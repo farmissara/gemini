@@ -1,24 +1,35 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  adoptCityPet,
   advanceCityDay,
   applyForCityJob,
   bankDeposit,
   bankWithdraw,
+  buyCityFurniture,
   buyCityHome,
   buyCityVehicle,
+  buyRealEstateProperty,
   buyShopItem,
   calculateCityNetWorth,
+  claimCityAchievement,
   claimCityQuestReward,
+  completeJobMiniGame,
   createInitialLifeCityState,
   exchangeBankCoinsToGems,
   foundOrUpgradeCompany,
+  getCityAchievementProgress,
+  getCityBreakingNews,
   getCityDailyQuestProgress,
   getCityPrestigeRank,
+  getCitySeasonForDay,
+  getDailyLivingBill,
+  getDailyRealEstateIncome,
   getMaxEnergyForState,
   getWorkEnergyCost,
   hireCompanyStaff,
   interactWithCitizen,
+  interactWithCityPet,
   performPoliceAction,
   performTempleAction,
   playCommunityLottery,
@@ -26,6 +37,7 @@ import {
   resolveCityEventChoice,
   selectCityCareer,
   sellFarmItemToCityMarket,
+  sendCoinGiftToClassmate,
   takeBankLoan,
   tradeMarketCommodity,
   useInventoryItem,
@@ -327,5 +339,84 @@ describe('lifeCityEngine — complete city simulation', () => {
     const rank = getCityPrestigeRank(netWorth);
     assert.ok(rank.titleTh.length > 0);
     assert.ok(rank.nextTarget > 0);
+  });
+
+  it('supports seasons, breaking news, real estate rent, furniture, pets, mini-games, achievements, and gifting', () => {
+    let state = createInitialLifeCityState('school-1', 'user-2');
+    let coins = 5000;
+
+    // 1. Seasons & breaking news
+    assert.equal(getCitySeasonForDay(1).id, 'sunny_harvest');
+    assert.equal(getCitySeasonForDay(6).id, 'rainy_bloom');
+    assert.ok(getCityBreakingNews(state).length > 10);
+
+    // 2. Real estate + furniture + max energy increase
+    const baseMaxEnergy = getMaxEnergyForState(state);
+    const propRes = buyRealEstateProperty(state, 'street_food_stall', coins);
+    assert.equal(propRes.ok, true);
+    coins += propRes.coinDelta;
+    state = propRes.state;
+    assert.ok(getDailyRealEstateIncome(state) >= 85);
+
+    const furnRes = buyCityFurniture(state, 'espresso_bar', coins);
+    assert.equal(furnRes.ok, true);
+    coins += furnRes.coinDelta;
+    state = furnRes.state;
+    assert.ok(getMaxEnergyForState(state) > baseMaxEnergy);
+
+    // 3. Pet adoption & daily interaction limit
+    const petRes = adoptCityPet(state, 'thai_cat', coins);
+    assert.equal(petRes.ok, true);
+    coins += petRes.coinDelta;
+    state = petRes.state;
+    assert.equal(state.petId, 'thai_cat');
+
+    const playPetRes = interactWithCityPet(state);
+    assert.equal(playPetRes.ok, true);
+    assert.ok(playPetRes.coinDelta > 0);
+    coins += playPetRes.coinDelta;
+    state = playPetRes.state;
+    assert.equal(state.petInteractedToday, true);
+
+    const doublePetRes = interactWithCityPet(state);
+    assert.equal(doublePetRes.ok, false);
+
+    // 4. Career shift mini-game rewards & XP
+    const miniRes = completeJobMiniGame(state, 4, 4);
+    assert.equal(miniRes.ok, true);
+    assert.ok(miniRes.coinDelta > 0);
+    assert.ok((miniRes.xpGain || 0) > 0);
+    coins += miniRes.coinDelta;
+    state = miniRes.state;
+    assert.equal(state.miniGamesWonToday, 1);
+
+    // 5. Achievements progress & single claim
+    assert.ok(getCityAchievementProgress(state, 'pet_companion') >= 1);
+    const claimPetAch = claimCityAchievement(state, 'pet_companion');
+    assert.equal(claimPetAch.ok, true);
+    assert.ok(claimPetAch.coinDelta > 0);
+    assert.ok((claimPetAch.gemGain || 0) >= 1);
+    coins += claimPetAch.coinDelta;
+    state = claimPetAch.state;
+
+    const dupPetAch = claimCityAchievement(state, 'pet_companion');
+    assert.equal(dupPetAch.ok, false);
+
+    // 6. Send coin gift to classmate
+    const giftRes = sendCoinGiftToClassmate(state, 'ต้นกล้า ม.2', 50, coins);
+    assert.equal(giftRes.ok, true);
+    assert.equal(giftRes.coinDelta, -50);
+    coins += giftRes.coinDelta;
+    state = giftRes.state;
+    assert.ok(state.karmaPoints > 0);
+
+    // 7. Day advance applies realEstateRent - livingBill and resets daily pet flag
+    const bill = getDailyLivingBill(state);
+    const rent = getDailyRealEstateIncome(state);
+    const advRes = advanceCityDay(state, coins, () => 0.99);
+    assert.equal(advRes.ok, true);
+    assert.equal(advRes.coinDelta, rent - bill);
+    assert.equal(advRes.state.petInteractedToday, false);
+    assert.equal(advRes.state.miniGamesWonToday, 0);
   });
 });
