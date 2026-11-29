@@ -772,6 +772,19 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                       ? () => navigateToAppTab('boss_raid')
                       : undefined
                   }
+                  onOpenHallOfFame={
+                    isTabEnabledByFeatureFlags('hall_of_fame', activeFeatureFlags, currentRole)
+                      ? () => navigateToAppTab('hall_of_fame')
+                      : undefined
+                  }
+                  onSwitchToFarmPlots={
+                    isTabEnabledByFeatureFlags('school_farm', activeFeatureFlags, currentRole)
+                      ? () => {
+                          setSchoolFarmLaunchTarget({ mode: 'farm', nonce: Date.now() });
+                          navigateToAppTab('school_farm');
+                        }
+                      : undefined
+                  }
                   onExit={() => {
                     setEduBattleInitialSubTab(undefined);
                     setCurrentTab('dashboard');
@@ -831,6 +844,10 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                   rewardItems={rewardItems}
                   onEarnRewards={props.onEarnRewards}
                   onRedeemReward={props.onRedeemReward}
+                  onOpenGamesHub={(subTab) => {
+                    setEduBattleInitialSubTab((subTab as any) || 'hub');
+                    navigateToAppTab('games');
+                  }}
                   initialWorldMode={schoolFarmLaunchTarget?.mode}
                   initialCityDistrict={schoolFarmLaunchTarget?.district}
                   launchNonce={schoolFarmLaunchTarget?.nonce}

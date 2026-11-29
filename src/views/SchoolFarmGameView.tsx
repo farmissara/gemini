@@ -155,7 +155,7 @@ import {
   type LifeChallengeScenario,
   type LifeSubjectId,
 } from '../lib/farmLifeSubjects';
-import { LifeCitySimulationView } from '../components/games/LifeCitySimulationView';
+import { GeminIslandHubView } from '../components/games/geminisland/GeminIslandHubView';
 import {
   loadLifeCityState,
   saveLifeCityState,
@@ -180,6 +180,7 @@ interface SchoolFarmGameViewProps {
   rewardItems?: RewardItem[];
   onEarnRewards?: (userId: string, exp: number, gems: number, isWin: boolean) => void;
   onRedeemReward?: (itemId: string, costGems: number) => void;
+  onOpenGamesHub?: (subTab?: string) => void;
   onExit?: () => void;
   initialWorldMode?: 'farm' | 'city';
   initialCityDistrict?: CityDistrictId;
@@ -338,6 +339,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
   rewardItems = [],
   onEarnRewards,
   onRedeemReward,
+  onOpenGamesHub,
   onExit,
   initialWorldMode,
   initialCityDistrict,
@@ -1580,16 +1582,25 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
       className={wrapperClass}
     >
       {worldMode === 'city' ? (
-        <LifeCitySimulationView
-          lang={lang}
-          farmState={farmState}
-          cityState={cityState}
-          playerGems={playerGems}
+        <GeminIslandHubView
+          currentUser={currentUser}
+          schoolId={activeSchool.id}
           students={students}
+          lang={lang}
+          playerScores={playerScores}
+          rewardItems={rewardItems}
+          arcadeCards={[]}
+          isLiveRoomEnabled={false}
+          onEarnRewards={(uid, xp, gems, isWin) => onEarnRewards?.(uid, xp, gems, isWin)}
+          onRedeemReward={onRedeemReward}
+          onLaunchArcadeSubTab={(sub) => onOpenGamesHub?.(sub)}
+          onSwitchToFarmPlots={() => setWorldMode('farm')}
+          onExit={onExit}
           initialDistrict={initialCityDistrict}
-          onApplyCityResult={handleApplyCityResult}
-          onSwitchToFarm={() => setWorldMode('farm')}
-          onExitGame={onExit}
+          externalFarmState={farmState}
+          externalCityState={cityState}
+          externalPlayerGems={playerGems}
+          externalApplyCityResult={handleApplyCityResult}
         />
       ) : (
         <>
@@ -1709,7 +1720,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
           className="h-9 px-3 rounded-full bg-indigo-600/95 hover:bg-indigo-500 border border-indigo-300/60 text-white text-xs font-bold shadow-lg inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition"
         >
           <Building2 className="w-3.5 h-3.5" />
-          <span>เมืองจำลอง</span>
+          <span>เกาะ GeminIsland 3D</span>
         </button>
       </div>
 
@@ -2487,8 +2498,8 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
                 {
                   id: 'life_city' as const,
                   icon: <Building2 className="w-5 h-5 text-indigo-700" />,
-                  title: 'เข้าชมเมืองจำลองชุมชน (ครบทุกสถานที่)',
-                  desc: 'เยี่ยมสวนเพื่อน ร้านค้า บริษัท ตลาด ธนาคาร(กู้ยืม) โรงพยาบาล(เจ็บป่วย) ตำรวจ วัด และเลือกอาชีพ',
+                  title: 'เข้าเกาะ GeminIsland 3D (เมือง · เกมส์ · โปรไฟล์)',
+                  desc: 'เดิน 3 มิติรอบเกาะ เยี่ยมร้านค้า บริษัท ตลาด ธนาคาร โรงพยาบาล ตำรวจ วัด & อารีน่าเกมส์',
                   badge: cityState.illness !== 'none' || cityState.wantedLevel > 0 ? 1 : undefined,
                   onClick: () => {
                     farmAudio.playSfx('open');

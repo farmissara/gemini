@@ -1698,6 +1698,10 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
           onReviewRedemption={onReviewRedemption}
           onCreateCustomReward={onCreateCustomReward}
           onOpenLifeCityDistrict={openLifeCityDistrict}
+          onOpenArcadeOverlay={(view) => {
+            setFarmLaunchTarget(view === 'school_farm' ? { mode: 'farm', nonce: Date.now() } : null);
+            setActiveGameView(view);
+          }}
           onExitGame={() => {
             setFarmLaunchTarget(null);
             setActiveGameView('hub');

@@ -1,0 +1,1908 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Award,
+  Backpack,
+  Building2,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  ClipboardCheck,
+  Clock,
+  CloudRain,
+  Coins,
+  Compass,
+  Eye,
+  EyeOff,
+  Flame,
+  Gamepad2,
+  Gift,
+  HeartPulse,
+  Home,
+  Landmark,
+  MapPin,
+  Moon,
+  Navigation,
+  Palette,
+  PartyPopper,
+  Plus,
+  Radio,
+  ShoppingBag,
+  Sparkles,
+  Sprout,
+  Sun,
+  Sunset,
+  Trophy,
+  Users,
+  Volume2,
+  VolumeX,
+  Wind,
+  X,
+  Zap,
+} from 'lucide-react';
+import type {
+  AppLanguage,
+  AuthUser,
+  PlayerScore,
+  RewardItem,
+  RewardRedemptionRequest,
+  SchoolFeatureFlags,
+  Student,
+} from '../../../types';
+import { isGameEnabledByFeatureFlags } from '../../../lib/schoolFeatureFlags';
+import {
+  applyCityAccountAction,
+  readCityAccountBundle,
+} from '../../../lib/cityAccountSync';
+import { CAMPUS_DATA_UPDATED_EVENT } from '../../../lib/campusDataStore';
+import { farmAudio } from '../../../lib/farmAudioEngine';
+import { emitAppToast } from '../../common/ToastProvider';
+import { getProfileFrame, triggerHaptic } from '../../../lib/arcadeStore';
+import type { SchoolFarmState } from '../../../lib/schoolFarmEngine';
+import {
+  advanceCityDay,
+  buildCityLeaderboard,
+  calculateCityNetWorth,
+  CAREER_DEF_MAP,
+  CITY_DAILY_QUESTS,
+  CITY_TIME_OF_DAY_META,
+  CITY_WEATHER_META,
+  claimCityQuestReward,
+  cycleCityTimeOfDay,
+  getActiveCityFestival,
+  getCareerRankTitle,
+  getCityDailyQuestProgress,
+  getCityPrestigeRank,
+  getMaxEnergyForState,
+  HOME_TIERS,
+  ILLNESS_META,
+  participateCityFestival,
+  resolveCityEventChoice,
+  VEHICLE_TIERS,
+  type CityActionResult,
+  type CityDistrictId,
+  type LifeCityState,
+} from '../../../lib/lifeCityEngine';
+import {
+  DAILY_ARCADE_MISSIONS,
+  type ArcadeMissionProgress,
+  type DailyArcadeMission,
+} from '../../../data/arcadeGamesData';
+import { LifeCityDistrictPanel, DistrictIcon } from '../LifeCityDistrictPanel';
+import {
+  GeminIsland3DCanvas,
+  type WarpTargetCommand,
+} from './GeminIsland3DCanvas';
+import {
+  districtToLandmarkId,
+  ISLAND_LANDMARKS,
+  ISLAND_ZONES,
+  type IslandLandmarkId,
+  type IslandZoneId,
+  LANDMARK_MAP,
+} from './islandProceduralAssets';
+
+export interface IslandArcadeCardDef {
+  id:
+    | 'meteor_blaster'
+    | 'concept_match'
+    | 'word_builder'
+    | 'chrono_sort'
+    | 'arena'
+    | 'battle_royale_3d'
+    | 'subject_labs';
+  category: 'arcade' | 'battle' | 'lab';
+  titleTh: string;
+  tagEn: string;
+  descriptionTh: string;
+  strandsTh: string;
+  imageUrl: string;
+  accentText: string;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+export interface GeminIslandHubViewProps {
+  currentUser: AuthUser | null;
+  schoolId: string;
+  students: Student[];
+  lang: AppLanguage;
+  featureFlags?: SchoolFeatureFlags;
+  playerScores?: PlayerScore[];
+  rewardItems?: RewardItem[];
+  rewardRedemptions?: RewardRedemptionRequest[];
+  arcadeCards: IslandArcadeCardDef[];
+  isLiveRoomEnabled?: boolean;
+  missionProgress?: ArcadeMissionProgress;
+  onClaimArcadeMission?: (mission: DailyArcadeMission) => void;
+  onLaunchArcadeSubTab?: (
+    subTab:
+      | 'live_room'
+      | 'meteor_blaster'
+      | 'concept_match'
+      | 'word_builder'
+      | 'chrono_sort'
+      | 'battle_royale_3d'
+      | 'subject_labs'
+      | 'arena'
+      | 'bank'
+      | 'leaderboard'
+      | 'shop'
+  ) => void;
+  onEarnRewards: (userId: string, exp: number, gems: number, isWin: boolean) => void;
+  onRedeemReward?: (itemId: string, costGems: number) => void;
+  onEquipCosmetic?: (payload: { frameId?: string; title?: string }) => void;
+  onReviewRedemption?: (
+    requestId: string,
+    status: 'approved' | 'rejected',
+    teacherNote?: string
+  ) => void;
+  onCreateCustomReward?: (item: RewardItem) => void;
+  onOpenCentralExamHub?: () => void;
+  onOpenCareerQuest?: () => void;
+  onOpenBossRaid?: () => void;
+  onOpenHallOfFame?: () => void;
+  onSwitchToFarmPlots?: () => void;
+  onExit?: () => void;
+  initialDistrict?: CityDistrictId;
+  externalFarmState?: SchoolFarmState;
+  externalCityState?: LifeCityState;
+  externalPlayerGems?: number;
+  externalApplyCityResult?: (result: CityActionResult) => void;
+}
+
+type DrawerMode = 'none' | 'district' | 'arcade' | 'profile';
+type ProfileSubTab = 'overview' | 'quests' | 'leaderboard' | 'shop';
+
+export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
+  currentUser,
+  schoolId,
+  students,
+  lang,
+  featureFlags,
+  playerScores = [],
+  rewardItems = [],
+  rewardRedemptions = [],
+  arcadeCards,
+  isLiveRoomEnabled = true,
+  missionProgress,
+  onClaimArcadeMission,
+  onLaunchArcadeSubTab,
+  onEarnRewards,
+  onRedeemReward,
+  onEquipCosmetic,
+  onReviewRedemption,
+  onCreateCustomReward,
+  onOpenCentralExamHub,
+  onOpenCareerQuest,
+  onOpenBossRaid,
+  onOpenHallOfFame,
+  onSwitchToFarmPlots,
+  onExit,
+  initialDistrict,
+  externalFarmState,
+  externalCityState,
+  externalPlayerGems,
+  externalApplyCityResult,
+}) => {
+  const effectiveUserId = currentUser?.id || 'temp';
+  const effectiveSchoolId = schoolId || currentUser?.schoolId || 'default-school';
+  const canManageBank =
+    currentUser?.role === 'teacher' ||
+    currentUser?.role === 'admin' ||
+    currentUser?.role === 'super_admin';
+
+  // Live synced city + farm bundle when not controlled externally by SchoolFarmGameView
+  const [internalBundle, setInternalBundle] = useState(() =>
+    readCityAccountBundle(effectiveSchoolId, effectiveUserId, currentUser, students)
+  );
+
+  useEffect(() => {
+    if (externalFarmState && externalCityState) return;
+    const syncNow = () => {
+      setInternalBundle(
+        readCityAccountBundle(effectiveSchoolId, effectiveUserId, currentUser, students)
+      );
+    };
+    syncNow();
+    window.addEventListener(CAMPUS_DATA_UPDATED_EVENT, syncNow);
+    return () => window.removeEventListener(CAMPUS_DATA_UPDATED_EVENT, syncNow);
+  }, [
+    effectiveSchoolId,
+    effectiveUserId,
+    currentUser,
+    students,
+    externalFarmState,
+    externalCityState,
+  ]);
+
+  const farmState = externalFarmState || internalBundle.farmState;
+  const cityState = externalCityState || internalBundle.cityState;
+
+  const handleApplyCityResult = useCallback(
+    (res: CityActionResult) => {
+      if (externalApplyCityResult) {
+        externalApplyCityResult(res);
+        return;
+      }
+      if (!res.ok) {
+        emitAppToast({
+          tone: 'warning',
+          title: 'ไม่สามารถดำเนินการได้',
+          message: res.errorTh || res.messageTh,
+        });
+        return;
+      }
+      const next = applyCityAccountAction({
+        schoolId: effectiveSchoolId,
+        userId: effectiveUserId,
+        currentUser,
+        students,
+        runAction: () => res,
+        onEarnRewards,
+      });
+      setInternalBundle((prev) => ({
+        ...prev,
+        cityState: next.cityState,
+        farmState: next.farmState,
+      }));
+      emitAppToast({
+        tone: 'success',
+        title: res.messageTh,
+        message: 'อัปเดตข้อมูลเมืองและฟาร์มเรียบร้อย',
+      });
+    },
+    [
+      externalApplyCityResult,
+      effectiveSchoolId,
+      effectiveUserId,
+      currentUser,
+      students,
+      onEarnRewards,
+    ]
+  );
+
+  // Island Navigation, Drawer & Warp State
+  const [drawerMode, setDrawerMode] = useState<DrawerMode>(() =>
+    initialDistrict && initialDistrict !== 'overview' ? 'district' : 'none'
+  );
+  const [activeDistrict, setActiveDistrict] = useState<Exclude<CityDistrictId, 'overview'>>(
+    () =>
+      initialDistrict && initialDistrict !== 'overview'
+        ? initialDistrict === 'city_hall'
+          ? 'job_board'
+          : initialDistrict
+        : 'community'
+  );
+  const [selectedLandmarkId, setSelectedLandmarkId] = useState<IslandLandmarkId | null>(() =>
+    initialDistrict && initialDistrict !== 'overview'
+      ? districtToLandmarkId(initialDistrict)
+      : null
+  );
+  const [nearbyLandmarkId, setNearbyLandmarkId] = useState<IslandLandmarkId | null>(null);
+  const [expandedZone, setExpandedZone] = useState<IslandZoneId | null>(null);
+  const [warpTarget, setWarpTarget] = useState<WarpTargetCommand | null>(null);
+  const [profileSubTab, setProfileSubTab] = useState<ProfileSubTab>('overview');
+  const [communityTabOverride, setCommunityTabOverride] = useState<
+    'leaderboard' | 'p2p' | 'achievements' | 'feed' | undefined
+  >(undefined);
+  const [arcadeFilter, setArcadeFilter] = useState<'all' | 'arcade' | 'battle' | 'lab'>('all');
+  const [shopSection, setShopSection] = useState<'perks' | 'cosmetics' | 'history' | 'approvals'>(
+    'perks'
+  );
+  const [showCreateRewardForm, setShowCreateRewardForm] = useState(false);
+  const [newRewardTitle, setNewRewardTitle] = useState('');
+  const [newRewardDesc, setNewRewardDesc] = useState('');
+  const [newRewardCost, setNewRewardCost] = useState(80);
+  const [newRewardStock, setNewRewardStock] = useState(20);
+  const [shopNotice, setShopNotice] = useState<string | null>(null);
+  const [zenHud, setZenHud] = useState(false);
+  const [ambienceOn, setAmbienceOn] = useState(false);
+  const [showTouchPad, setShowTouchPad] = useState(false);
+
+  const inputDirRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+
+  useEffect(() => {
+    if (initialDistrict && initialDistrict !== 'overview') {
+      const lmId = districtToLandmarkId(initialDistrict);
+      const lm = LANDMARK_MAP[lmId];
+      setSelectedLandmarkId(lmId);
+      setWarpTarget({ x: lm.enterX, z: lm.enterZ, nonce: Date.now() });
+      if (lmId === 'arcade') {
+        setDrawerMode('arcade');
+      } else {
+        setActiveDistrict(lmId);
+        setDrawerMode('district');
+      }
+    }
+  }, [initialDistrict]);
+
+  useEffect(() => {
+    if (!ambienceOn) {
+      farmAudio.stopCityAmbience();
+      return;
+    }
+    const audioDistrict = drawerMode === 'district' ? activeDistrict : 'overview';
+    farmAudio.startCityAmbience(audioDistrict, cityState.weather, cityState.timeOfDay);
+  }, [ambienceOn, drawerMode, activeDistrict, cityState.weather, cityState.timeOfDay]);
+
+  useEffect(() => () => farmAudio.stopCityAmbience(), []);
+
+  // Player Profile & Stats
+  const currentPlayerStats: PlayerScore = useMemo(() => {
+    const found = playerScores.find((p) => p.userId === currentUser?.id);
+    if (found) return found;
+    return {
+      userId: effectiveUserId,
+      name: currentUser?.fullNameTh || currentUser?.fullNameEn || 'ผู้เล่น',
+      role: currentUser?.role === 'teacher' ? 'teacher' : 'student',
+      avatarUrl: currentUser?.avatarUrl || '',
+      exp: 0,
+      gems: externalPlayerGems ?? 0,
+      rankTitle: 'Rookie Explorer',
+      battleWins: 0,
+      streak: 0,
+      dailyStreak: 0,
+      equippedFrameId: 'frame-default',
+      unlockedItemIds: [],
+    };
+  }, [playerScores, currentUser, effectiveUserId, externalPlayerGems]);
+
+  const effectiveGems =
+    externalPlayerGems !== undefined ? externalPlayerGems : currentPlayerStats.gems;
+  const currentFrame = getProfileFrame(currentPlayerStats.equippedFrameId);
+  const playerLevel = Math.floor(currentPlayerStats.exp / 500) + 1;
+  const levelProgressPct = Math.round(((currentPlayerStats.exp % 500) / 500) * 100);
+
+  const activeCareer = CAREER_DEF_MAP[cityState.careerId];
+  const careerRankTitle = getCareerRankTitle(cityState.careerId, cityState.careerLevel);
+  const currentTimeMeta = CITY_TIME_OF_DAY_META[cityState.timeOfDay || 'morning'];
+  const currentWeatherMeta = CITY_WEATHER_META[cityState.weather || 'clear'];
+  const activeFestival = getActiveCityFestival(cityState.day);
+  const illnessInfo = ILLNESS_META[cityState.illness];
+  const maxEnergy = getMaxEnergyForState(cityState);
+  const netWorth = useMemo(
+    () => calculateCityNetWorth(cityState, farmState.coins),
+    [cityState, farmState.coins]
+  );
+  const prestigeRank = getCityPrestigeRank(netWorth);
+  const currentHome = HOME_TIERS.find((h) => h.id === cityState.homeId) || HOME_TIERS[0];
+  const currentVehicle =
+    VEHICLE_TIERS.find((v) => v.id === cityState.vehicleId) || VEHICLE_TIERS[0];
+  const cityLeaderboard = useMemo(
+    () =>
+      buildCityLeaderboard({
+        schoolId: effectiveSchoolId,
+        currentState: cityState,
+        currentUserCoins: farmState.coins,
+        currentUserNameTh: currentPlayerStats.name,
+        students,
+      }),
+    [effectiveSchoolId, cityState, farmState.coins, students, currentPlayerStats.name]
+  );
+
+  // Quests readiness badge
+  const readyCityQuests = CITY_DAILY_QUESTS.filter((q) => {
+    const current = getCityDailyQuestProgress(cityState, q.id);
+    const claimed = cityState.claimedDailyQuests.includes(q.id);
+    return !claimed && current >= q.target;
+  }).length;
+  const readyArcadeQuests = missionProgress
+    ? DAILY_ARCADE_MISSIONS.filter((m) => {
+        const cnt = missionProgress.counts[m.id] || 0;
+        return cnt >= m.target && !missionProgress.claimed[m.id];
+      }).length
+    : 0;
+  const totalReadyQuests = readyCityQuests + readyArcadeQuests;
+
+  // 1-Click Warp & Landmark Open Handler
+  const handleSelectLandmark = useCallback((id: IslandLandmarkId, openImmediately = true) => {
+    triggerHaptic('light');
+    const lm = LANDMARK_MAP[id];
+    setSelectedLandmarkId(id);
+    setExpandedZone(null);
+    setWarpTarget({
+      x: lm.enterX,
+      z: lm.enterZ,
+      nonce: Date.now(),
+    });
+    if (openImmediately) {
+      if (id === 'arcade') {
+        setDrawerMode('arcade');
+      } else {
+        setCommunityTabOverride(undefined);
+        setActiveDistrict(id);
+        setDrawerMode('district');
+      }
+    }
+  }, []);
+
+  const handleWarpZoneOnly = (zoneId: IslandZoneId) => {
+    triggerHaptic('light');
+    if (zoneId === 'arcade') {
+      const lm = LANDMARK_MAP.arcade;
+      setSelectedLandmarkId('arcade');
+      setExpandedZone(null);
+      setWarpTarget({ x: lm.enterX, z: lm.enterZ, nonce: Date.now() });
+      setDrawerMode('arcade');
+      return;
+    }
+    const zone = ISLAND_ZONES.find((z) => z.id === zoneId);
+    if (zone) {
+      setWarpTarget({
+        x: zone.overviewX,
+        z: zone.overviewZ,
+        cameraOffsetX: 16,
+        cameraOffsetY: 22,
+        cameraOffsetZ: 24,
+        nonce: Date.now(),
+      });
+    }
+    setExpandedZone((prev) => (prev === zoneId ? null : zoneId));
+  };
+
+  const handleCycleTime = () => {
+    triggerHaptic('light');
+    handleApplyCityResult(cycleCityTimeOfDay(cityState));
+  };
+
+  const handleNewDay = () => {
+    triggerHaptic('success');
+    handleApplyCityResult(advanceCityDay(cityState, farmState.coins));
+  };
+
+  const filteredArcadeCards = useMemo(() => {
+    if (arcadeFilter === 'all') return arcadeCards;
+    return arcadeCards.filter((c) => c.category === arcadeFilter);
+  }, [arcadeCards, arcadeFilter]);
+
+  const missionTargetTabMap: Record<
+    DailyArcadeMission['id'],
+    'meteor_blaster' | 'concept_match' | 'word_builder' | 'chrono_sort' | 'arena'
+  > = {
+    meteor: 'meteor_blaster',
+    match: 'concept_match',
+    word: 'word_builder',
+    sort: 'chrono_sort',
+    duel: 'arena',
+  };
+
+  const nearbyMeta = nearbyLandmarkId ? LANDMARK_MAP[nearbyLandmarkId] : null;
+  const activeDistrictName =
+    activeDistrict === 'job_board'
+      ? LANDMARK_MAP.job_board.nameTh
+      : LANDMARK_MAP[activeDistrict as IslandLandmarkId]?.nameTh || activeDistrict;
+
+  const isBossRaidEnabled = isGameEnabledByFeatureFlags(
+    'boss_raid',
+    featureFlags,
+    currentUser?.role
+  );
+
+  // Touch D-Pad helper
+  const bindTouchDir = (dx: number, dy: number) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      e.preventDefault();
+      inputDirRef.current = { x: dx, y: dy };
+    },
+    onPointerUp: () => {
+      inputDirRef.current = { x: 0, y: 0 };
+    },
+    onPointerLeave: () => {
+      inputDirRef.current = { x: 0, y: 0 };
+    },
+    onPointerCancel: () => {
+      inputDirRef.current = { x: 0, y: 0 };
+    },
+  });
+
+  return (
+    <div className="relative w-full h-full min-h-0 overflow-hidden bg-[#081326] text-slate-100 select-none font-sans">
+      {/* FULL-SCREEN INTERACTIVE 3D GEMINISLAND WORLD */}
+      <div className="absolute inset-0 z-0">
+        <GeminIsland3DCanvas
+          cityState={cityState}
+          playerName={currentPlayerStats.name}
+          selectedLandmarkId={selectedLandmarkId}
+          nearbyLandmarkId={nearbyLandmarkId}
+          warpTarget={warpTarget}
+          inputDirRef={inputDirRef}
+          onSelectLandmark={(id) => handleSelectLandmark(id, true)}
+          onNearbyLandmarkChange={setNearbyLandmarkId}
+        />
+      </div>
+
+      {/* CLEAN FLOATING TOP HUD (Zero backdrop-blur over WebGL, unobstructed center) */}
+      <div className="pointer-events-none absolute top-0 left-0 right-0 z-20 p-2.5 sm:p-3.5 flex items-start justify-between gap-2">
+        {/* Top-Left: Unified Player Profile Crest */}
+        <div className="pointer-events-auto flex items-center gap-2 min-w-0">
+          {onExit && (
+            <button
+              type="button"
+              onClick={onExit}
+              className="h-10 px-3 rounded-xl bg-[#0B1222]/95 hover:bg-slate-800 border border-white/15 text-slate-200 hover:text-white text-xs font-semibold flex items-center gap-1.5 shadow-lg cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span className="hidden sm:inline">ออก</span>
+            </button>
+          )}
+
+          {!zenHud && (
+            <button
+              type="button"
+              onClick={() => {
+                setProfileSubTab('overview');
+                setDrawerMode((m) => (m === 'profile' ? 'none' : 'profile'));
+              }}
+              className="h-11 sm:h-12 pl-1.5 pr-3.5 rounded-2xl bg-[#0B1222]/95 hover:bg-slate-900 border border-white/15 hover:border-indigo-400/60 flex items-center gap-2.5 shadow-xl cursor-pointer transition min-w-0 max-w-[230px] sm:max-w-[300px]"
+            >
+              {currentPlayerStats.avatarUrl ? (
+                <img
+                  src={currentPlayerStats.avatarUrl}
+                  alt={currentPlayerStats.name}
+                  className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl object-cover shrink-0 ${currentFrame.ringClass}`}
+                />
+              ) : (
+                <div
+                  className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-500 text-white font-bold text-xs flex items-center justify-center shrink-0 ${currentFrame.ringClass}`}
+                >
+                  Lv.{playerLevel}
+                </div>
+              )}
+              <div className="min-w-0 text-left">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-bold text-white truncate">
+                    {currentPlayerStats.name}
+                  </span>
+                  <span className="text-[10px] font-mono font-bold text-cyan-300 shrink-0 tabular-nums">
+                    Lv.{playerLevel}
+                  </span>
+                </div>
+                <p className="text-[10px] text-slate-300 truncate">
+                  {activeCareer.nameTh} · {prestigeRank.titleTh}
+                </p>
+              </div>
+              {totalReadyQuests > 0 && (
+                <span className="ml-0.5 px-1.5 py-0.5 rounded-md bg-amber-500 text-slate-950 font-mono font-bold text-[10px] tabular-nums shrink-0">
+                  {totalReadyQuests}
+                </span>
+              )}
+            </button>
+          )}
+        </div>
+
+        {/* Top-Right: Unified Wallet & Time Strip */}
+        <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
+          {!zenHud && (
+            <>
+              <div className="h-9 px-2.5 rounded-xl bg-[#0B1222]/95 border border-white/15 flex items-center gap-2.5 text-xs font-mono font-bold tabular-nums shadow-lg">
+                <span className="flex items-center gap-1 text-amber-300" title="เหรียญเมือง & ฟาร์ม">
+                  <Coins className="w-3.5 h-3.5 text-amber-400" />
+                  {farmState.coins.toLocaleString()}
+                </span>
+                <span className="hidden md:flex items-center gap-1 text-emerald-300" title="เงินฝากธนาคาร">
+                  <Landmark className="w-3.5 h-3.5 text-emerald-400" />
+                  {cityState.bankSavings.toLocaleString()}
+                </span>
+                <span className="flex items-center gap-1 text-cyan-300" title="Gems">
+                  <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+                  {effectiveGems}
+                </span>
+              </div>
+
+              <div className="hidden sm:flex h-9 px-2.5 rounded-xl bg-[#0B1222]/95 border border-white/15 items-center gap-2.5 text-xs font-mono font-bold tabular-nums shadow-lg">
+                <span className="flex items-center gap-1 text-sky-300" title="พลังงาน">
+                  <Zap className="w-3.5 h-3.5 text-sky-400" />
+                  {cityState.energy}/{maxEnergy}
+                </span>
+                <span
+                  className={`flex items-center gap-1 ${
+                    cityState.health >= 70 ? 'text-emerald-300' : 'text-rose-300'
+                  }`}
+                  title="สุขภาพ"
+                >
+                  <HeartPulse className="w-3.5 h-3.5" />
+                  {cityState.health}%
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleCycleTime}
+                title={`${currentTimeMeta.nameTh} · ${currentWeatherMeta.nameTh} (แตะเพื่อสลับเวลา)`}
+                className="h-9 px-2.5 rounded-xl bg-[#0B1222]/95 hover:bg-slate-800 border border-white/15 text-slate-200 text-xs font-semibold flex items-center gap-1.5 shadow-lg cursor-pointer whitespace-nowrap"
+              >
+                {cityState.timeOfDay === 'night' ? (
+                  <Moon className="w-3.5 h-3.5 text-indigo-300" />
+                ) : cityState.timeOfDay === 'evening' ? (
+                  <Sunset className="w-3.5 h-3.5 text-orange-300" />
+                ) : cityState.weather === 'rain' ? (
+                  <CloudRain className="w-3.5 h-3.5 text-sky-300" />
+                ) : (
+                  <Sun className="w-3.5 h-3.5 text-amber-300" />
+                )}
+                <span className="hidden md:inline">วันที่ {cityState.day}</span>
+                <span className="text-[11px] text-slate-300">{currentTimeMeta.nameTh}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleNewDay}
+                className="h-9 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1 shadow-lg cursor-pointer whitespace-nowrap"
+              >
+                <Wind className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">ขึ้นวันใหม่</span>
+                <span className="sm:hidden">+1 วัน</span>
+              </button>
+
+              {onSwitchToFarmPlots && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('light');
+                    onSwitchToFarmPlots();
+                  }}
+                  className="h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg cursor-pointer whitespace-nowrap"
+                >
+                  <Sprout className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">แปลงปลูกผัก 3D</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setAmbienceOn((v) => !v)}
+                title={ambienceOn ? 'ปิดเสียงบรรยากาศเมือง' : 'เปิดเสียงบรรยากาศเมือง'}
+                className="h-9 w-9 rounded-xl bg-[#0B1222]/95 hover:bg-slate-800 border border-white/15 text-slate-200 flex items-center justify-center shadow-lg cursor-pointer"
+              >
+                {ambienceOn ? (
+                  <Volume2 className="w-4 h-4 text-emerald-400" />
+                ) : (
+                  <VolumeX className="w-4 h-4 text-slate-400" />
+                )}
+              </button>
+            </>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setZenHud((v) => !v)}
+            title={zenHud ? 'แสดงแถบเครื่องมือ' : 'ซ่อน HUD ชมวิวเกาะ'}
+            className="h-9 w-9 rounded-xl bg-[#0B1222]/95 hover:bg-slate-800 border border-white/15 text-slate-200 flex items-center justify-center shadow-lg cursor-pointer"
+          >
+            {zenHud ? <Eye className="w-4 h-4 text-cyan-300" /> : <EyeOff className="w-4 h-4" />}
+          </button>
+        </div>
+      </div>
+
+      {/* COMPACT STATUS / FESTIVAL BANNER (Top-Center Pill when applicable) */}
+      {!zenHud && drawerMode === 'none' && (activeFestival || cityState.illness !== 'none') && (
+        <div className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-2 px-3 max-w-full">
+          {cityState.illness !== 'none' && (
+            <button
+              type="button"
+              onClick={() => handleSelectLandmark('hospital', true)}
+              className="pointer-events-auto px-3 py-1 rounded-full bg-rose-950/95 border border-rose-400/60 text-rose-200 text-[11px] font-bold flex items-center gap-1.5 shadow-lg cursor-pointer whitespace-nowrap"
+            >
+              <HeartPulse className="w-3.5 h-3.5 text-rose-400" />
+              <span>ป่วย: {illnessInfo.nameTh} · วาร์ปไปโรงพยาบาล</span>
+            </button>
+          )}
+          {activeFestival && cityState.festivalParticipatedDay !== cityState.day && (
+            <button
+              type="button"
+              onClick={() => handleApplyCityResult(participateCityFestival(cityState, farmState.coins))}
+              className="pointer-events-auto px-3 py-1 rounded-full bg-indigo-950/95 border border-amber-400/60 text-amber-200 text-[11px] font-bold flex items-center gap-1.5 shadow-lg cursor-pointer whitespace-nowrap"
+            >
+              <PartyPopper className="w-3.5 h-3.5 text-amber-300" />
+              <span>{activeFestival.titleTh} · แตะร่วมงาน</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* ACTIVE CITY RANDOM EVENT DIALOG */}
+      {cityState.activeEvent && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4">
+          <div className="max-w-lg w-full rounded-2xl bg-[#0F172A] border border-amber-400/40 p-5 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-[11px] font-mono font-bold text-amber-300 uppercase">
+                  {cityState.activeEvent.categoryTh} · วันที่ {cityState.day}
+                </p>
+                <h3 className="text-base sm:text-lg font-bold text-white mt-0.5">
+                  {cityState.activeEvent.titleTh}
+                </h3>
+              </div>
+            </div>
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              {cityState.activeEvent.descTh}
+            </p>
+            <div className="space-y-2">
+              {cityState.activeEvent.options.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() =>
+                    handleApplyCityResult(
+                      resolveCityEventChoice(cityState, opt.id, farmState.coins)
+                    )
+                  }
+                  className="w-full p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/15 hover:border-amber-400/60 text-left transition cursor-pointer"
+                >
+                  <p className="text-xs sm:text-sm font-bold text-white">{opt.labelTh}</p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">{opt.hintTh}</p>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* NEARBY LANDMARK PROMPT + OPTIONAL COMPACT MOBILE D-PAD */}
+      {!zenHud && drawerMode === 'none' && (
+        <div className="pointer-events-none absolute bottom-20 left-3 right-3 z-20 flex items-end justify-between gap-3">
+          {/* Left: Compact Touch Steering Toggle & Mini D-Pad */}
+          <div className="pointer-events-auto flex flex-col items-start gap-2">
+            {showTouchPad && (
+              <div className="p-2 rounded-2xl bg-[#0B1222]/95 border border-white/15 grid grid-cols-3 gap-1 w-28 shadow-xl">
+                <div />
+                <button
+                  type="button"
+                  {...bindTouchDir(0, -1)}
+                  className="h-8 rounded-lg bg-slate-800 active:bg-indigo-600 text-white text-xs font-bold flex items-center justify-center"
+                >
+                  ▲
+                </button>
+                <div />
+                <button
+                  type="button"
+                  {...bindTouchDir(-1, 0)}
+                  className="h-8 rounded-lg bg-slate-800 active:bg-indigo-600 text-white text-xs font-bold flex items-center justify-center"
+                >
+                  ◀
+                </button>
+                <div className="h-8 rounded-lg bg-slate-900 border border-white/10 flex items-center justify-center text-[9px] text-slate-400">
+                  เดิน
+                </div>
+                <button
+                  type="button"
+                  {...bindTouchDir(1, 0)}
+                  className="h-8 rounded-lg bg-slate-800 active:bg-indigo-600 text-white text-xs font-bold flex items-center justify-center"
+                >
+                  ▶
+                </button>
+                <div />
+                <button
+                  type="button"
+                  {...bindTouchDir(0, 1)}
+                  className="h-8 rounded-lg bg-slate-800 active:bg-indigo-600 text-white text-xs font-bold flex items-center justify-center"
+                >
+                  ▼
+                </button>
+                <div />
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowTouchPad((v) => !v)}
+              className="h-8 px-2.5 rounded-xl bg-[#0B1222]/92 hover:bg-slate-800 border border-white/15 text-[11px] font-semibold text-slate-300 flex items-center gap-1.5 shadow-lg cursor-pointer"
+            >
+              <Navigation className="w-3 h-3 text-cyan-400" />
+              <span className="hidden sm:inline">เดิน WASD / แตะพื้น</span>
+              <span className="sm:hidden">{showTouchPad ? 'ซ่อนปุ่มเดิน' : 'ปุ่มเดิน'}</span>
+            </button>
+          </div>
+
+          {/* Right: Nearby Landmark Quick Enter Action */}
+          {nearbyMeta && (
+            <button
+              type="button"
+              onClick={() => handleSelectLandmark(nearbyMeta.id, true)}
+              className="pointer-events-auto px-4 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 border border-indigo-300/60 text-white shadow-2xl flex items-center gap-2.5 cursor-pointer transition-transform active:scale-95"
+            >
+              <MapPin className="w-4 h-4 text-amber-300 shrink-0" />
+              <div className="text-left">
+                <p className="text-[10px] text-indigo-100 leading-none">อยู่หน้าสถานที่</p>
+                <p className="text-xs font-bold leading-tight mt-0.5">
+                  เข้า {nearbyMeta.shortNameTh}
+                </p>
+              </div>
+              <ArrowRight className="w-4 h-4 shrink-0" />
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* BOTTOM 1-CLICK QUICK WARP DOCK */}
+      {!zenHud && (
+        <div className="pointer-events-none absolute bottom-2.5 left-0 right-0 z-30 px-2.5 flex flex-col items-center gap-2">
+          {/* Expandable Zone Sub-Landmarks Strip (1-Click Warp + Open) */}
+          {expandedZone && expandedZone !== 'arcade' && (
+            <div className="pointer-events-auto max-w-3xl w-full sm:w-auto px-2.5 py-2 rounded-2xl bg-[#0B1222]/95 border border-white/15 shadow-2xl flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              {ISLAND_LANDMARKS.filter((lm) => lm.zone === expandedZone).map((lm) => {
+                const active = selectedLandmarkId === lm.id && drawerMode === 'district';
+                return (
+                  <button
+                    key={lm.id}
+                    type="button"
+                    onClick={() => handleSelectLandmark(lm.id, true)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap transition cursor-pointer border ${
+                      active
+                        ? 'bg-indigo-600 text-white border-indigo-400'
+                        : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-white/10'
+                    }`}
+                  >
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: lm.accentHex }}
+                    />
+                    <span>{lm.shortNameTh}</span>
+                  </button>
+                );
+              })}
+              {expandedZone === 'home' && onSwitchToFarmPlots && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExpandedZone(null);
+                    onSwitchToFarmPlots();
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer"
+                >
+                  <Sprout className="w-3.5 h-3.5" />
+                  <span>แปลงปลูกผัก 3D</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setExpandedZone(null)}
+                aria-label="ปิดแถบสถานที่"
+                className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center shrink-0 cursor-pointer ml-1"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* Main 5-Button Quick Warp Bar */}
+          <div className="pointer-events-auto max-w-full overflow-x-auto no-scrollbar px-1.5 py-1.5 rounded-2xl bg-[#0B1222]/95 border border-white/15 shadow-2xl flex items-center gap-1 sm:gap-1.5">
+            {ISLAND_ZONES.map((z) => {
+              const isOpen = expandedZone === z.id || (z.id === 'arcade' && drawerMode === 'arcade');
+              const Icon =
+                z.id === 'home'
+                  ? Home
+                  : z.id === 'business'
+                    ? Building2
+                    : z.id === 'civic'
+                      ? Users
+                      : Gamepad2;
+              return (
+                <button
+                  key={z.id}
+                  type="button"
+                  onClick={() => handleWarpZoneOnly(z.id)}
+                  className={`h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap transition cursor-pointer ${
+                    isOpen
+                      ? 'bg-indigo-600 text-white shadow'
+                      : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border border-white/10'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" style={{ color: isOpen ? '#fff' : z.accentHex }} />
+                  <span>{z.labelTh}</span>
+                  {z.id !== 'arcade' &&
+                    (expandedZone === z.id ? (
+                      <ChevronDown className="w-3 h-3 opacity-80" />
+                    ) : (
+                      <ChevronUp className="w-3 h-3 opacity-60" />
+                    ))}
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={() => {
+                setExpandedZone(null);
+                setProfileSubTab('quests');
+                setDrawerMode((m) => (m === 'profile' ? 'none' : 'profile'));
+              }}
+              className={`h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap transition cursor-pointer ${
+                drawerMode === 'profile'
+                  ? 'bg-amber-500 text-slate-950'
+                  : 'bg-slate-900 hover:bg-slate-800 text-amber-300 border border-amber-400/30'
+              }`}
+            >
+              <Award className="w-3.5 h-3.5 shrink-0" />
+              <span>โปรไฟล์ & ภารกิจ</span>
+              {totalReadyQuests > 0 && (
+                <span className="px-1.5 py-0.2 rounded bg-amber-400 text-slate-950 font-mono text-[10px] tabular-nums">
+                  {totalReadyQuests}
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* UNIFIED DRAWER 1: BUILDING / CITY DISTRICT INTERIOR */}
+      {drawerMode === 'district' && (
+        <div className="fixed inset-0 z-40 bg-slate-950/65 flex justify-end">
+          <div className="w-full max-w-4xl h-full bg-[#0B1222] border-l border-white/15 flex flex-col shadow-2xl">
+            <header className="shrink-0 px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2 bg-[#0F172A]">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-indigo-600/20 border border-indigo-400/40 text-indigo-300 flex items-center justify-center shrink-0">
+                  <DistrictIcon district={activeDistrict} className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-bold text-white truncate">
+                    {activeDistrictName}
+                  </h3>
+                  <p className="text-[11px] text-slate-400 truncate">
+                    {LANDMARK_MAP[activeDistrict as IslandLandmarkId]?.subtitleTh ||
+                      'จัดการกิจกรรมและรายได้ในอาคารนี้'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {activeDistrict === 'gardens' && onSwitchToFarmPlots && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDrawerMode('none');
+                      onSwitchToFarmPlots();
+                    }}
+                    className="h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <Sprout className="w-3.5 h-3.5" />
+                    <span>เข้าแปลงปลูกผัก 3D</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setDrawerMode('none')}
+                  className="h-9 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                >
+                  <X className="w-4 h-4" />
+                  <span>กลับเกาะ 3D</span>
+                </button>
+              </div>
+            </header>
+
+            <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5">
+              <LifeCityDistrictPanel
+                district={activeDistrict}
+                lang={lang}
+                farmState={farmState}
+                cityState={cityState}
+                playerGems={effectiveGems}
+                students={students}
+                showHeader={false}
+                initialCommunitySubTab={communityTabOverride}
+                onRunAction={(res) => handleApplyCityResult(res)}
+                onSwitchToFarm={() => {
+                  setDrawerMode('none');
+                  onSwitchToFarmPlots?.();
+                }}
+                onSelectDistrict={(d) => {
+                  if (d === 'overview') {
+                    setDrawerMode('none');
+                    return;
+                  }
+                  const lmId = districtToLandmarkId(d);
+                  handleSelectLandmark(lmId, lmId !== 'arcade');
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* UNIFIED DRAWER 2: GEMINARCADE PIER & ARENA HUB */}
+      {drawerMode === 'arcade' && (
+        <div className="fixed inset-0 z-40 bg-slate-950/65 flex justify-end">
+          <div className="w-full max-w-4xl h-full bg-[#0B1222] border-l border-white/15 flex flex-col shadow-2xl">
+            <header className="shrink-0 px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2 bg-[#0F172A]">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-pink-500/20 border border-pink-400/40 text-pink-300 flex items-center justify-center shrink-0">
+                  <Gamepad2 className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-bold text-white truncate">
+                    GeminArcade ท่าเรือเกมส์การเรียนรู้
+                  </h3>
+                  <p className="text-[11px] text-slate-400 truncate">
+                    รวมทุกเกมส์แข่งขัน ห้องแข่งสด PIN, บอสเรด, 3D Royale และแล็บทดลอง
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrawerMode('none')}
+                className="h-9 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              >
+                <X className="w-4 h-4" />
+                <span>กลับเกาะ 3D</span>
+              </button>
+            </header>
+
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-5">
+              {/* Featured Multiplayer & Special Modes (Clean Unified Row) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {isLiveRoomEnabled && onLaunchArcadeSubTab && (
+                  <button
+                    type="button"
+                    onClick={() => onLaunchArcadeSubTab('live_room')}
+                    className="p-4 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-cyan-500/35 hover:border-cyan-400 text-left flex items-center gap-3 transition cursor-pointer"
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 flex items-center justify-center shrink-0">
+                      <Radio className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-mono font-bold text-cyan-300 uppercase">
+                        Live 6-Digit PIN
+                      </p>
+                      <p className="text-xs font-bold text-white truncate">
+                        ห้องแข่งสดทั้งห้องเรียน
+                      </p>
+                    </div>
+                  </button>
+                )}
+
+                {onOpenBossRaid && isBossRaidEnabled && (
+                  <button
+                    type="button"
+                    onClick={onOpenBossRaid}
+                    className="p-4 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-orange-500/35 hover:border-orange-400 text-left flex items-center gap-3 transition cursor-pointer"
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-orange-500/15 border border-orange-400/30 text-orange-300 flex items-center justify-center shrink-0">
+                      <Flame className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-mono font-bold text-orange-300 uppercase">
+                        Co-op Boss Raid
+                      </p>
+                      <p className="text-xs font-bold text-white truncate">
+                        ศึกปราบบอสทั้งห้องเรียน
+                      </p>
+                    </div>
+                  </button>
+                )}
+
+                {onOpenCareerQuest && (
+                  <button
+                    type="button"
+                    onClick={onOpenCareerQuest}
+                    className="p-4 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-indigo-500/35 hover:border-indigo-400 text-left flex items-center gap-3 transition cursor-pointer"
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-400/30 text-indigo-300 flex items-center justify-center shrink-0">
+                      <Compass className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-mono font-bold text-indigo-300 uppercase">
+                        Career Quest AI
+                      </p>
+                      <p className="text-xs font-bold text-white truncate">
+                        เส้นทางอาชีพในฝัน
+                      </p>
+                    </div>
+                  </button>
+                )}
+              </div>
+
+              {/* Filter + Teacher Question Bank / Hall of Fame Shortcuts */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                  {(
+                    [
+                      { id: 'all', label: `ทั้งหมด (${arcadeCards.length})` },
+                      { id: 'arcade', label: 'Arcade ไวๆ' },
+                      { id: 'battle', label: 'ดวล & 3D' },
+                      { id: 'lab', label: 'แล็บจำลอง' },
+                    ] as const
+                  ).map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setArcadeFilter(cat.id)}
+                      className={`h-8 px-3 rounded-lg text-xs font-semibold shrink-0 cursor-pointer transition ${
+                        arcadeFilter === cat.id
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-slate-900 border border-white/10 text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  {onOpenHallOfFame && (
+                    <button
+                      type="button"
+                      onClick={onOpenHallOfFame}
+                      className="h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-400/30 text-amber-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Trophy className="w-3.5 h-3.5" />
+                      <span>หอเกียรติยศ 3D</span>
+                    </button>
+                  )}
+                  {canManageBank && onLaunchArcadeSubTab && (
+                    <button
+                      type="button"
+                      onClick={() => onLaunchArcadeSubTab('bank')}
+                      className="h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 border border-white/15 text-indigo-300 text-xs font-semibold cursor-pointer"
+                    >
+                      คลังข้อสอบ
+                    </button>
+                  )}
+                  {canManageBank && onOpenCentralExamHub && (
+                    <button
+                      type="button"
+                      onClick={onOpenCentralExamHub}
+                      className="h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 border border-cyan-400/30 text-cyan-300 text-xs font-semibold cursor-pointer"
+                    >
+                      ข้อสอบกลาง
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Clean Game Cards Grid */}
+              {filteredArcadeCards.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                  {filteredArcadeCards.map((card) => {
+                    const Icon = card.icon;
+                    return (
+                      <button
+                        key={card.id}
+                        type="button"
+                        onClick={() => onLaunchArcadeSubTab?.(card.id)}
+                        className="group text-left rounded-2xl overflow-hidden bg-slate-900 border border-white/10 hover:border-cyan-400/60 transition flex flex-col justify-between cursor-pointer shadow-lg"
+                      >
+                        <div className="relative aspect-video w-full overflow-hidden bg-slate-950">
+                          <img
+                            src={card.imageUrl}
+                            alt={card.titleTh}
+                            loading="lazy"
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/35 to-transparent" />
+                          <div className="absolute top-2.5 left-2.5 w-8 h-8 rounded-lg bg-slate-950/90 border border-white/15 flex items-center justify-center">
+                            <Icon className={`w-4 h-4 ${card.accentText}`} />
+                          </div>
+                          <span className="absolute bottom-2 left-3 text-[10px] font-mono font-bold text-slate-200 uppercase">
+                            {card.tagEn}
+                          </span>
+                        </div>
+                        <div className="p-3.5 space-y-1.5">
+                          <h4 className="text-sm font-bold text-white group-hover:text-cyan-300 transition-colors">
+                            {card.titleTh}
+                          </h4>
+                          <p className="text-[11px] text-slate-400 line-clamp-2">
+                            {card.descriptionTh}
+                          </p>
+                          <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[11px]">
+                            <span className="text-slate-400">{card.strandsTh}</span>
+                            <span className="font-bold text-cyan-300">เข้าเล่น →</span>
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="p-6 rounded-2xl bg-slate-900 border border-white/10 text-center space-y-3">
+                  <p className="text-sm font-bold text-white">
+                    พร้อมเข้าสู่มินิเกมส์การเรียนรู้ทั้ง 7 โหมด
+                  </p>
+                  <p className="text-xs text-slate-400">
+                    Meteor Blaster, Match & Memory, Word Builder, ChronoSort, 1v1 Duel, 3D Royale และ Subject Labs
+                  </p>
+                  {onLaunchArcadeSubTab && (
+                    <button
+                      type="button"
+                      onClick={() => onLaunchArcadeSubTab('meteor_blaster')}
+                      className="h-10 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer"
+                    >
+                      เปิดศูนย์เกมส์อารีน่า
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* UNIFIED DRAWER 3: PLAYER PROFILE, QUESTS, LEADERBOARD & REWARD SHOP */}
+      {drawerMode === 'profile' && (
+        <div className="fixed inset-0 z-40 bg-slate-950/65 flex justify-end">
+          <div className="w-full max-w-4xl h-full bg-[#0B1222] border-l border-white/15 flex flex-col shadow-2xl">
+            <header className="shrink-0 px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2 bg-[#0F172A]">
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+                {(
+                  [
+                    { id: 'overview', label: 'โปรไฟล์ & สิทธิ์ชีวิต', icon: Backpack },
+                    { id: 'quests', label: `ภารกิจ (${totalReadyQuests})`, icon: Award },
+                    { id: 'leaderboard', label: 'อันดับเมือง & EXP', icon: Trophy },
+                    { id: 'shop', label: 'ร้านแลกของ & กรอบ', icon: ShoppingBag },
+                  ] as const
+                ).map(({ id, label, icon: Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setProfileSubTab(id)}
+                    className={`h-9 px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer transition ${
+                      profileSubTab === id
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-slate-900 border border-white/10 text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrawerMode('none')}
+                className="h-9 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+                <span>ปิด</span>
+              </button>
+            </header>
+
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-5">
+              {/* TAB 1: UNIFIED PROFILE */}
+              {profileSubTab === 'overview' && (
+                <div className="space-y-4">
+                  <div className="p-4 sm:p-5 rounded-2xl bg-slate-900 border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      {currentPlayerStats.avatarUrl ? (
+                        <img
+                          src={currentPlayerStats.avatarUrl}
+                          alt={currentPlayerStats.name}
+                          className={`w-16 h-16 rounded-2xl object-cover shrink-0 ${currentFrame.ringClass}`}
+                        />
+                      ) : (
+                        <div
+                          className={`w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-cyan-500 text-white font-bold text-lg flex items-center justify-center shrink-0 ${currentFrame.ringClass}`}
+                        >
+                          Lv.{playerLevel}
+                        </div>
+                      )}
+                      <div className="min-w-0 space-y-1.5">
+                        <div className="flex items-center flex-wrap gap-2">
+                          <h4 className="text-base sm:text-lg font-bold text-white truncate">
+                            {currentPlayerStats.name}
+                          </h4>
+                          <span className="text-xs font-mono font-bold text-cyan-300 tabular-nums">
+                            Lv.{playerLevel} · {currentPlayerStats.exp.toLocaleString()} XP
+                          </span>
+                          {(currentPlayerStats.dailyStreak || 0) > 0 && (
+                            <span className="inline-flex items-center gap-1 text-xs font-mono font-bold text-orange-400">
+                              <Flame className="w-3.5 h-3.5" />
+                              {currentPlayerStats.dailyStreak} วัน
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-300">
+                          {currentPlayerStats.equippedTitle || currentPlayerStats.rankTitle} ·{' '}
+                          {activeCareer.nameTh} ({careerRankTitle})
+                        </p>
+                        <div className="w-56 max-w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+                          <div
+                            className="h-full bg-gradient-to-r from-indigo-400 to-cyan-400 rounded-full"
+                            style={{ width: `${Math.max(5, levelProgressPct)}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectLandmark('job_board', true)}
+                        className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer"
+                      >
+                        เปลี่ยนอาชีพ
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectLandmark('lifestyle', true)}
+                        className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/15 text-slate-200 text-xs font-bold cursor-pointer"
+                      >
+                        อัปเกรดบ้าน/รถ EV
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Unified Life & Economy Stats Grid */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">
+                    {[
+                      { label: 'เงินสด (Coins)', val: `${farmState.coins.toLocaleString()}`, tone: 'text-amber-300' },
+                      { label: 'เงินฝากธนาคาร', val: `${cityState.bankSavings.toLocaleString()}`, tone: 'text-emerald-300' },
+                      { label: 'มูลค่าสุทธิเมือง', val: `${netWorth.toLocaleString()}`, tone: 'text-indigo-300' },
+                      { label: 'เครดิตสกอร์', val: `${cityState.creditScore}`, tone: 'text-cyan-300' },
+                      { label: 'พลังงาน', val: `${cityState.energy}/${maxEnergy}`, tone: 'text-sky-300' },
+                      { label: 'สุขภาพ', val: `${cityState.health}%`, tone: 'text-rose-300' },
+                      { label: 'ที่พักปัจจุบัน', val: currentHome.nameTh, tone: 'text-slate-100' },
+                      { label: 'พาหนะเดินทาง', val: currentVehicle.nameTh, tone: 'text-slate-100' },
+                    ].map((card) => (
+                      <div
+                        key={card.label}
+                        className="p-3.5 rounded-xl bg-slate-900 border border-white/10 space-y-1"
+                      >
+                        <p className="text-[11px] text-slate-400">{card.label}</p>
+                        <p className={`text-sm font-bold truncate ${card.tone}`}>{card.val}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 2: UNIFIED DAILY QUESTS (CITY + ARCADE) */}
+              {profileSubTab === 'quests' && (
+                <div className="space-y-5">
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-sm font-bold text-white">ภารกิจเมือง GeminIsland รายวัน</h4>
+                      <span className="text-[11px] text-slate-400">
+                        แตะ “วาร์ปไปทำ” เพื่อเดินทางไปสถานที่เป้าหมายทันที
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {CITY_DAILY_QUESTS.map((q) => {
+                        const current = getCityDailyQuestProgress(cityState, q.id);
+                        const claimed = cityState.claimedDailyQuests.includes(q.id);
+                        const ready = !claimed && current >= q.target;
+                        return (
+                          <div
+                            key={q.id}
+                            className="p-4 rounded-xl bg-slate-900 border border-white/10 flex flex-col justify-between gap-3"
+                          >
+                            <div className="space-y-1">
+                              <div className="flex items-start justify-between gap-2">
+                                <p className="text-xs font-bold text-white">{q.titleTh}</p>
+                                <span className="text-[11px] font-mono text-cyan-300 tabular-nums shrink-0">
+                                  {current}/{q.target}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-slate-400">{q.descTh}</p>
+                            </div>
+                            <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
+                              <span className="text-[11px] font-mono text-amber-300 tabular-nums">
+                                +{q.rewardCoins} เหรียญ · +{q.rewardXp} XP
+                                {q.rewardGems > 0 ? ` · +${q.rewardGems} Gems` : ''}
+                              </span>
+                              {claimed ? (
+                                <span className="text-[11px] font-bold text-emerald-400 flex items-center gap-1">
+                                  <Check className="w-3.5 h-3.5" /> รับแล้ว
+                                </span>
+                              ) : ready ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleApplyCityResult(claimCityQuestReward(cityState, q.id))
+                                  }
+                                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
+                                >
+                                  รับรางวัล
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleSelectLandmark(districtToLandmarkId(q.targetDistrict), true)
+                                  }
+                                  className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer"
+                                >
+                                  วาร์ปไปทำ
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {missionProgress && (
+                    <div className="space-y-2.5">
+                      <h4 className="text-sm font-bold text-white">ภารกิจมินิเกมส์อารีน่ารายวัน</h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {DAILY_ARCADE_MISSIONS.map((m) => {
+                          const cnt = missionProgress.counts[m.id] || 0;
+                          const clamped = Math.min(cnt, m.target);
+                          const isReady = cnt >= m.target;
+                          const isClaimed = missionProgress.claimed[m.id];
+                          const targetTab = missionTargetTabMap[m.id];
+
+                          return (
+                            <div
+                              key={m.id}
+                              className="p-4 rounded-xl bg-slate-900 border border-white/10 flex flex-col justify-between gap-3"
+                            >
+                              <div className="space-y-2">
+                                <div className="flex items-start justify-between gap-2">
+                                  <p className="text-xs font-bold text-white">{m.titleTh}</p>
+                                  <span className="text-[11px] font-mono text-indigo-300 tabular-nums">
+                                    {clamped}/{m.target}
+                                  </span>
+                                </div>
+                                <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                                  <div
+                                    className="h-full bg-cyan-400 rounded-full"
+                                    style={{ width: `${Math.round((clamped / m.target) * 100)}%` }}
+                                  />
+                                </div>
+                              </div>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] font-mono text-slate-300 tabular-nums">
+                                  +{m.rewardExp} XP · +{m.rewardGems} Gems
+                                </span>
+                                {isClaimed ? (
+                                  <span className="text-[11px] font-bold text-emerald-400 flex items-center gap-1">
+                                    <Check className="w-3.5 h-3.5" /> รับแล้ว
+                                  </span>
+                                ) : isReady && onClaimArcadeMission ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => onClaimArcadeMission(m)}
+                                    className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer"
+                                  >
+                                    รับรางวัล
+                                  </button>
+                                ) : onLaunchArcadeSubTab ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => onLaunchArcadeSubTab(targetTab)}
+                                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-bold cursor-pointer"
+                                  >
+                                    เล่นเลย
+                                  </button>
+                                ) : null}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB 3: UNIFIED LEADERBOARD */}
+              {profileSubTab === 'leaderboard' && (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  <div className="rounded-2xl bg-slate-900 border border-white/10 overflow-hidden">
+                    <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
+                      <span className="text-xs font-bold text-white">อันดับ EXP อารีน่าโรงเรียน</span>
+                      <span className="text-[11px] font-mono text-indigo-300">
+                        {playerScores.length} คน
+                      </span>
+                    </div>
+                    <div className="divide-y divide-white/10">
+                      {playerScores.length === 0 ? (
+                        <p className="p-6 text-center text-xs text-slate-400">
+                          ยังไม่มีคะแนน EXP ในระบบ
+                        </p>
+                      ) : (
+                        playerScores.slice(0, 12).map((p, idx) => (
+                          <div key={p.userId} className="px-4 py-2.5 flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span className="w-6 font-mono text-xs font-bold text-slate-400">
+                                #{idx + 1}
+                              </span>
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold text-white truncate">
+                                  {p.name} {p.userId === currentUser?.id ? '(คุณ)' : ''}
+                                </p>
+                                <p className="text-[10px] text-slate-400 truncate">
+                                  {p.equippedTitle || p.rankTitle}
+                                </p>
+                              </div>
+                            </div>
+                            <span className="text-xs font-mono font-bold text-indigo-300 tabular-nums shrink-0">
+                              {p.exp.toLocaleString()} XP
+                            </span>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="rounded-2xl bg-slate-900 border border-white/10 overflow-hidden">
+                    <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
+                      <span className="text-xs font-bold text-white">อันดับเศรษฐี & มูลค่าสุทธิเมือง</span>
+                      <span className="text-[11px] font-mono text-amber-300">
+                        {cityLeaderboard.length} คน
+                      </span>
+                    </div>
+                    <div className="divide-y divide-white/10">
+                      {cityLeaderboard.slice(0, 12).map((entry, idx) => (
+                        <div key={entry.id} className="px-4 py-2.5 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="w-6 font-mono text-xs font-bold text-slate-400">
+                              #{idx + 1}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-white truncate">
+                                {entry.nameTh} {entry.isCurrentUser ? '(คุณ)' : ''}
+                              </p>
+                              <p className="text-[10px] text-slate-400 truncate">
+                                {entry.careerNameTh}
+                              </p>
+                            </div>
+                          </div>
+                          <span className="text-xs font-mono font-bold text-amber-300 tabular-nums shrink-0">
+                            {entry.netWorth.toLocaleString()} เหรียญ
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 4: REWARD SHOP & COSMETICS */}
+              {profileSubTab === 'shop' &&
+                (() => {
+                  const perkItems = rewardItems.filter(
+                    (i) => i.category !== 'frame' && i.category !== 'title'
+                  );
+                  const cosmeticItems = rewardItems.filter(
+                    (i) => i.category === 'frame' || i.category === 'title'
+                  );
+                  const unlockedSet = new Set(currentPlayerStats.unlockedItemIds || []);
+                  const myRedemptions = rewardRedemptions.filter((r) => r.userId === effectiveUserId);
+                  const pendingCount = rewardRedemptions.filter((r) => r.status === 'pending').length;
+
+                  const handleCreatePerk = (e: React.FormEvent) => {
+                    e.preventDefault();
+                    if (!newRewardTitle.trim() || !onCreateCustomReward) return;
+                    onCreateCustomReward({
+                      id: `perk-school-${Date.now()}`,
+                      titleTh: newRewardTitle.trim(),
+                      titleEn: newRewardTitle.trim(),
+                      costGems: Math.max(10, Number(newRewardCost) || 50),
+                      category: 'perk',
+                      stock: Math.max(1, Number(newRewardStock) || 10),
+                      iconName: 'gift',
+                      descriptionTh:
+                        newRewardDesc.trim() ||
+                        'สิทธิพิเศษของโรงเรียน (ครูอนุมัติเมื่อนักเรียนแลก)',
+                      requiresApproval: true,
+                    });
+                    setNewRewardTitle('');
+                    setNewRewardDesc('');
+                    setShowCreateRewardForm(false);
+                    setShopNotice('เพิ่มรางวัลสิทธิพิเศษของโรงเรียนเรียบร้อยแล้ว');
+                    setTimeout(() => setShopNotice(null), 3500);
+                  };
+
+                  return (
+                    <div className="space-y-4">
+                      <div className="p-4 rounded-2xl bg-slate-900 border border-white/10 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <h4 className="text-sm font-bold text-white">
+                            ร้านค้าสิทธิพิเศษ & แต่งโปรไฟล์
+                          </h4>
+                          <p className="text-xs text-slate-400">
+                            ใช้ Gems แลกสิทธิพิเศษจริงในโรงเรียน หรือกรอบโปรไฟล์ & ฉายา
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="px-3 py-1.5 rounded-xl bg-slate-950 border border-white/10 text-cyan-300 font-mono font-bold text-sm tabular-nums">
+                            {effectiveGems} Gems
+                          </span>
+                          {canManageBank && onCreateCustomReward && (
+                            <button
+                              type="button"
+                              onClick={() => setShowCreateRewardForm((v) => !v)}
+                              className="h-9 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
+                            >
+                              <Plus className="w-4 h-4" />
+                              <span>เพิ่มรางวัล</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {shopNotice && (
+                        <div className="px-3.5 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-xs font-semibold flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 shrink-0" />
+                          <span>{shopNotice}</span>
+                        </div>
+                      )}
+
+                      {showCreateRewardForm && canManageBank && (
+                        <form
+                          onSubmit={handleCreatePerk}
+                          className="p-4 rounded-2xl bg-slate-900 border border-indigo-400/35 space-y-2.5"
+                        >
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <input
+                              type="text"
+                              required
+                              placeholder="ชื่อรางวัล เช่น คูปองน้ำฟรี"
+                              value={newRewardTitle}
+                              onChange={(e) => setNewRewardTitle(e.target.value)}
+                              className="sm:col-span-2 h-9 px-3 rounded-xl bg-slate-950 border border-white/10 text-xs text-white"
+                            />
+                            <div className="grid grid-cols-2 gap-2">
+                              <input
+                                type="number"
+                                min={10}
+                                value={newRewardCost}
+                                onChange={(e) => setNewRewardCost(Number(e.target.value))}
+                                className="h-9 px-3 rounded-xl bg-slate-950 border border-white/10 text-xs text-white font-mono"
+                              />
+                              <input
+                                type="number"
+                                min={1}
+                                value={newRewardStock}
+                                onChange={(e) => setNewRewardStock(Number(e.target.value))}
+                                className="h-9 px-3 rounded-xl bg-slate-950 border border-white/10 text-xs text-white font-mono"
+                              />
+                            </div>
+                          </div>
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              placeholder="รายละเอียดสิทธิ์..."
+                              value={newRewardDesc}
+                              onChange={(e) => setNewRewardDesc(e.target.value)}
+                              className="flex-1 h-9 px-3 rounded-xl bg-slate-950 border border-white/10 text-xs text-white"
+                            />
+                            <button
+                              type="submit"
+                              className="h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
+                            >
+                              บันทึก
+                            </button>
+                          </div>
+                        </form>
+                      )}
+
+                      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                        {[
+                          { id: 'perks' as const, label: 'สิทธิพิเศษโรงเรียน', icon: Gift },
+                          { id: 'cosmetics' as const, label: 'กรอบ & ฉายา', icon: Palette },
+                          { id: 'history' as const, label: `ประวัติ (${myRedemptions.length})`, icon: Clock },
+                          ...(canManageBank
+                            ? [{ id: 'approvals' as const, label: `อนุมัติ (${pendingCount})`, icon: ClipboardCheck }]
+                            : []),
+                        ].map(({ id, label, icon: Icon }) => (
+                          <button
+                            key={id}
+                            type="button"
+                            onClick={() => setShopSection(id)}
+                            className={`h-8 px-3 rounded-lg text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer ${
+                              shopSection === id
+                                ? 'bg-indigo-600 text-white'
+                                : 'bg-slate-900 border border-white/10 text-slate-300'
+                            }`}
+                          >
+                            <Icon className="w-3.5 h-3.5" />
+                            <span>{label}</span>
+                          </button>
+                        ))}
+                      </div>
+
+                      {shopSection === 'perks' && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                          {perkItems.map((item) => {
+                            const canAfford = effectiveGems >= item.costGems && item.stock > 0;
+                            return (
+                              <div
+                                key={item.id}
+                                className="p-4 rounded-2xl bg-slate-900 border border-white/10 flex flex-col justify-between gap-3"
+                              >
+                                <div className="space-y-1.5">
+                                  <div className="flex items-center justify-between text-xs font-mono font-bold text-cyan-300">
+                                    <span>{item.costGems} Gems</span>
+                                    <span className="text-slate-400">เหลือ {item.stock}</span>
+                                  </div>
+                                  <h5 className="text-sm font-bold text-white">{item.titleTh}</h5>
+                                  <p className="text-[11px] text-slate-400 line-clamp-2">
+                                    {item.descriptionTh}
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={!canAfford || !onRedeemReward}
+                                  onClick={() => {
+                                    onRedeemReward?.(item.id, item.costGems);
+                                    setShopNotice(`ส่งคำขอแลก "${item.titleTh}" แล้ว`);
+                                    setTimeout(() => setShopNotice(null), 3000);
+                                  }}
+                                  className={`h-9 rounded-xl text-xs font-bold cursor-pointer ${
+                                    canAfford
+                                      ? 'bg-indigo-600 hover:bg-indigo-500 text-white'
+                                      : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                                  }`}
+                                >
+                                  {item.stock <= 0 ? 'หมดชั่วคราว' : canAfford ? 'ขอแลกสิทธิ์' : 'Gems ไม่พอ'}
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {shopSection === 'cosmetics' && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                          {cosmeticItems.map((item) => {
+                            const isOwned = unlockedSet.has(item.id);
+                            const isEquipped =
+                              (item.frameId && currentPlayerStats.equippedFrameId === item.frameId) ||
+                              (item.titleLabel && currentPlayerStats.equippedTitle === item.titleLabel);
+                            const canAfford = effectiveGems >= item.costGems;
+                            return (
+                              <div
+                                key={item.id}
+                                className="p-4 rounded-2xl bg-slate-900 border border-white/10 flex flex-col justify-between gap-3"
+                              >
+                                <div className="space-y-1.5">
+                                  <div className="flex items-center justify-between text-xs font-mono font-bold text-cyan-300">
+                                    <span>{isOwned ? 'เป็นเจ้าของแล้ว' : `${item.costGems} Gems`}</span>
+                                  </div>
+                                  <h5 className="text-sm font-bold text-white">{item.titleTh}</h5>
+                                  <p className="text-[11px] text-slate-400 line-clamp-2">
+                                    {item.descriptionTh}
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={!isOwned && !canAfford}
+                                  onClick={() => {
+                                    if (isOwned) {
+                                      onEquipCosmetic?.({
+                                        frameId: item.frameId,
+                                        title: item.titleLabel,
+                                      });
+                                      setShopNotice(`สวมใส่ "${item.titleTh}" แล้ว`);
+                                    } else {
+                                      onRedeemReward?.(item.id, item.costGems);
+                                      setShopNotice(`ปลดล็อก "${item.titleTh}" แล้ว!`);
+                                    }
+                                    setTimeout(() => setShopNotice(null), 2500);
+                                  }}
+                                  className={`h-9 rounded-xl text-xs font-bold cursor-pointer ${
+                                    isEquipped
+                                      ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-400/40'
+                                      : isOwned
+                                        ? 'bg-slate-100 text-slate-950'
+                                        : canAfford
+                                          ? 'bg-indigo-600 text-white'
+                                          : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                                  }`}
+                                >
+                                  {isEquipped
+                                    ? 'กำลังใช้งาน'
+                                    : isOwned
+                                      ? 'สวมใส่เลย'
+                                      : canAfford
+                                        ? 'ปลดล็อก & ใส่เลย'
+                                        : 'Gems ไม่พอ'}
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {shopSection === 'history' && (
+                        <div className="rounded-2xl bg-slate-900 border border-white/10 divide-y divide-white/10">
+                          {myRedemptions.length === 0 ? (
+                            <p className="p-6 text-center text-xs text-slate-400">
+                              ยังไม่มีประวัติการแลกสิทธิพิเศษ
+                            </p>
+                          ) : (
+                            myRedemptions.map((req) => (
+                              <div key={req.id} className="p-3.5 flex items-center justify-between gap-2">
+                                <div>
+                                  <p className="text-xs font-bold text-white">{req.itemTitleTh}</p>
+                                  <p className="text-[11px] text-slate-400">
+                                    {req.costGems} Gems · {new Date(req.requestedAt).toLocaleDateString('th-TH')}
+                                  </p>
+                                </div>
+                                <span
+                                  className={`text-xs font-bold ${
+                                    req.status === 'approved'
+                                      ? 'text-emerald-400'
+                                      : req.status === 'rejected'
+                                        ? 'text-rose-400'
+                                        : 'text-amber-300'
+                                  }`}
+                                >
+                                  {req.status === 'approved'
+                                    ? 'อนุมัติแล้ว'
+                                    : req.status === 'rejected'
+                                      ? 'ไม่อนุมัติ'
+                                      : 'รออนุมัติ'}
+                                </span>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      )}
+
+                      {shopSection === 'approvals' && canManageBank && (
+                        <div className="rounded-2xl bg-slate-900 border border-white/10 divide-y divide-white/10">
+                          {rewardRedemptions.length === 0 ? (
+                            <p className="p-6 text-center text-xs text-slate-400">
+                              ไม่มีคำขอรออนุมัติ
+                            </p>
+                          ) : (
+                            rewardRedemptions.map((req) => (
+                              <div key={req.id} className="p-3.5 flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                  <p className="text-xs font-bold text-white">{req.studentName}</p>
+                                  <p className="text-[11px] text-indigo-300">
+                                    ขอแลก {req.itemTitleTh} ({req.costGems} Gems)
+                                  </p>
+                                </div>
+                                {req.status === 'pending' && onReviewRedemption ? (
+                                  <div className="flex items-center gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => onReviewRedemption(req.id, 'approved')}
+                                      className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold cursor-pointer"
+                                    >
+                                      อนุมัติ
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => onReviewRedemption(req.id, 'rejected')}
+                                      className="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold cursor-pointer"
+                                    >
+                                      ปฏิเสธ
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <span className="text-xs font-bold text-slate-300">
+                                    {req.status}
+                                  </span>
+                                )}
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

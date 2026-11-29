@@ -37,7 +37,6 @@ import type {
 } from '../../types';
 import { isGameEnabledByFeatureFlags } from '../../lib/schoolFeatureFlags';
 import arcadeBannerImg from '../../assets/images/edu_arcade_hero_1795925992529.jpg';
-import townMapImg from '../../assets/images/life_city_town_map_1795925991544.jpg';
 import spaceDioramaImg from '../../assets/images/world_meteor_space_diorama_1795935055382.jpg';
 import academyBoardImg from '../../assets/images/world_memory_academy_table_1795935056208.jpg';
 import skyLibraryImg from '../../assets/images/world_word_library_sanctuary_1795935056175.jpg';
@@ -54,7 +53,6 @@ import { CoopBossRaidView } from '../../views/CoopBossRaidView';
 import { SubjectLabSimulationView } from '../../views/SubjectLabSimulationView';
 import { HallOfFame3DView } from '../../views/HallOfFame3DView';
 import { SchoolFarmGameView } from '../../views/SchoolFarmGameView';
-import { CityJobBoardAndQuestsWidget } from '../../components/games/CityJobBoardAndQuestsWidget';
 import type { CityDistrictId } from '../../lib/lifeCityEngine';
 import type { ActiveGameView, MobileTab } from './types';
 
@@ -225,11 +223,15 @@ export const MobileGamesHubTab: React.FC<MobileGamesHubTabProps> = ({
 
   return (
     <div className="animate-in fade-in duration-200 space-y-4 pb-6">
-      {/* Sleek Gen Z Arcade Hero Banner */}
-      <section className="relative rounded-3xl overflow-hidden bg-[#09090B] border border-zinc-800 min-h-[148px] flex flex-col justify-end">
+      {/* Unified 1-Tap GeminIsland 3D World Portal */}
+      <button
+        type="button"
+        onClick={() => openArcadeSubTab('hub')}
+        className="relative w-full rounded-3xl overflow-hidden bg-[#09090B] border border-indigo-500/45 hover:border-cyan-400 min-h-[168px] flex flex-col justify-end text-left transition active:scale-[0.98] cursor-pointer shadow-xl"
+      >
         <img
           src={arcadeBannerImg}
-          alt={lang === 'th' ? 'ศูนย์เกมความรู้' : 'Learning Arcade'}
+          alt={lang === 'th' ? 'เกาะ GeminIsland 3D' : 'GeminIsland 3D'}
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
@@ -237,13 +239,13 @@ export const MobileGamesHubTab: React.FC<MobileGamesHubTabProps> = ({
         />
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-t from-[#09090B] via-[#09090B]/70 to-transparent"
+          className="absolute inset-0 bg-gradient-to-t from-[#09090B] via-[#09090B]/75 to-transparent"
         />
-        <div className="relative z-10 p-4 space-y-2">
+        <div className="relative z-10 p-4 space-y-2.5 w-full">
           <div className="flex items-center justify-between gap-2 text-xs font-mono font-black tabular-nums">
-            <span className="text-amber-400">
+            <span className="text-cyan-300">
               LV.{playerLv}
-              {(currentScore.dailyStreak || 0) > 0 ? ` · 🔥 ${currentScore.dailyStreak} วัน` : ' ARCADE'}
+              {(currentScore.dailyStreak || 0) > 0 ? ` · ${currentScore.dailyStreak} วันติด` : ' GEMINISLAND 3D'}
             </span>
             <div className="flex items-center gap-2.5">
               <span className="text-amber-300 flex items-center gap-1">
@@ -256,121 +258,75 @@ export const MobileGamesHubTab: React.FC<MobileGamesHubTabProps> = ({
               </span>
             </div>
           </div>
-          <h2 className="text-lg font-black text-white tracking-tight">
-            {lang === 'th' ? 'กดแล้วเล่นได้ทันที' : 'Tap & Play Instantly'}
-          </h2>
+          <div className="flex items-end justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-lg font-black text-white tracking-tight">
+                {lang === 'th' ? 'เข้าสู่เกาะ GeminIsland 3D' : 'Enter GeminIsland 3D'}
+              </h2>
+              <p className="text-[11px] text-zinc-300 line-clamp-1">
+                {lang === 'th'
+                  ? 'รวมเมืองจำลอง โปรไฟล์ ภารกิจ แปลงฟาร์ม และอารีน่าเกมส์ไว้ในเกาะเดียว'
+                  : 'Unified 3D Life City, Profile, Farm & Learning Arcade'}
+              </p>
+            </div>
+            <span className="h-9 px-3.5 rounded-xl bg-indigo-600 text-white text-xs font-bold inline-flex items-center gap-1 shrink-0 whitespace-nowrap">
+              <span>เปิดเกาะ 3D</span>
+              <ChevronRight className="w-4 h-4" />
+            </span>
+          </div>
         </div>
-      </section>
+      </button>
 
-      {/* Featured Life City & School Farm Card */}
-      {isModuleEnabled('school_farm') && isGameEnabledByFeatureFlags('school_farm', featureFlags, currentRole) && (
-        <>
+      {/* Clean Compact Shortcuts Row (Live PIN · Career Quest · Farm 3D) */}
+      <div className="grid grid-cols-3 gap-2">
+        {isModuleEnabled('games') && isGameEnabledByFeatureFlags('live_room', featureFlags, currentRole) && (
           <button
             type="button"
-            onClick={() =>
-              onOpenLifeCityDistrict ? onOpenLifeCityDistrict() : setActiveGameView('school_farm')
-            }
-            className="relative w-full p-3.5 rounded-2xl overflow-hidden bg-[#09090B] border border-emerald-500/45 hover:border-emerald-400 text-left flex items-center justify-between gap-3 transition active:scale-[0.98] cursor-pointer"
+            onClick={() => openArcadeSubTab('live_room')}
+            className="p-2.5 rounded-2xl bg-[var(--color-card)] border border-[var(--color-border)] text-left flex items-center gap-2 transition active:scale-[0.98] cursor-pointer"
           >
-            <img
-              src={townMapImg}
-              alt="เมืองจำลองชุมชน"
-              referrerPolicy="no-referrer"
-              className="absolute inset-0 w-full h-full object-cover opacity-20"
-            />
-            <div className="relative z-10 flex items-center gap-3 min-w-0">
-              <div className="w-11 h-11 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
-                <Sprout className="w-5 h-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-[10px] font-mono font-bold text-emerald-300 uppercase tracking-wider">
-                  Life City Sim & Career Farm
-                </p>
-                <h3 className="text-sm font-black text-white truncate">
-                  {lang === 'th' ? 'เมืองจำลองชุมชน & ฟาร์มอาชีพ' : 'Life City & Career Farm'}
-                </h3>
-                <p className="text-[11px] text-zinc-300 truncate">
-                  {lang === 'th'
-                    ? 'เลือกอาชีพ ร้านค้า บริษัท ตลาด ธนาคาร โรงพยาบาล ตำรวจ วัด & บ้าน EV'
-                    : 'Choose careers, shops, companies, market, bank, hospital, police & temple'}
-                </p>
-              </div>
+            <div className="w-8 h-8 rounded-xl bg-rose-500/15 text-rose-500 flex items-center justify-center shrink-0">
+              <Radio className="w-4 h-4" />
             </div>
-            <ChevronRight className="relative z-10 w-5 h-5 text-emerald-400 shrink-0" />
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold text-[var(--color-text-title)] truncate">ห้องแข่ง PIN</p>
+              <p className="text-[10px] text-[var(--color-text-muted)] truncate">6 หลัก</p>
+            </div>
           </button>
+        )}
 
-          <CityJobBoardAndQuestsWidget
-            compact
-            schoolId={schoolId}
-            currentUser={currentUser}
-            students={students}
-            lang={lang}
-            onEarnRewards={onEarnRewards}
-            onOpenCityDistrict={(district) => {
-              if (onOpenLifeCityDistrict) {
-                onOpenLifeCityDistrict(district);
-              } else {
-                setActiveGameView('school_farm');
-              }
-            }}
-          />
-        </>
-      )}
-
-      {/* Featured 1-Tap Live Classroom 6-Digit PIN Card */}
-      {isModuleEnabled('games') && isGameEnabledByFeatureFlags('live_room', featureFlags, currentRole) && (
-        <button
-          type="button"
-          onClick={() => openArcadeSubTab('live_room')}
-          className="w-full p-3.5 rounded-2xl bg-[#09090B] border border-rose-500/45 hover:border-rose-400 text-left flex items-center justify-between gap-3 transition active:scale-[0.98] cursor-pointer"
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0">
-              <Radio className="w-5 h-5" />
+        {isModuleEnabled('school_farm') && isGameEnabledByFeatureFlags('school_farm', featureFlags, currentRole) && (
+          <button
+            type="button"
+            onClick={() => setActiveGameView('school_farm')}
+            className="p-2.5 rounded-2xl bg-[var(--color-card)] border border-[var(--color-border)] text-left flex items-center gap-2 transition active:scale-[0.98] cursor-pointer"
+          >
+            <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
+              <Sprout className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <p className="text-[10px] font-mono font-bold text-rose-300 uppercase tracking-wider">
-                Live PIN · 6 หลัก
-              </p>
-              <h3 className="text-sm font-black text-white truncate">ห้องแข่งสดทั้งห้อง (Quiz & Boss)</h3>
-              <p className="text-[11px] text-zinc-400 truncate">
-                {currentRole === 'student'
-                  ? 'กรอกรหัส PIN 6 หลักแข่งสดกับเพื่อน'
-                  : 'เปิดห้องสร้างรหัส PIN 6 หลักขึ้นจอ'}
-              </p>
+              <p className="text-[11px] font-bold text-[var(--color-text-title)] truncate">ฟาร์ม 3D</p>
+              <p className="text-[10px] text-[var(--color-text-muted)] truncate">ปลูก & ค้า</p>
             </div>
-          </div>
-          <ChevronRight className="w-5 h-5 text-rose-400 shrink-0" />
-        </button>
-      )}
+          </button>
+        )}
 
-      {canOpenCareerQuest && (
-        <button
-          type="button"
-          onClick={() => setActiveTab('career_quest')}
-          className="w-full p-3.5 rounded-2xl bg-[#09090B] border border-violet-500/45 hover:border-violet-400 text-left flex items-center justify-between gap-3 transition active:scale-[0.98] cursor-pointer"
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-xl bg-violet-500/20 text-violet-300 flex items-center justify-center shrink-0">
-              <Compass className="w-5 h-5" />
+        {canOpenCareerQuest && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('career_quest')}
+            className="p-2.5 rounded-2xl bg-[var(--color-card)] border border-[var(--color-border)] text-left flex items-center gap-2 transition active:scale-[0.98] cursor-pointer"
+          >
+            <div className="w-8 h-8 rounded-xl bg-violet-500/15 text-violet-500 flex items-center justify-center shrink-0">
+              <Compass className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <p className="text-[10px] font-mono font-bold text-violet-300 uppercase tracking-wider">
-                Career Quest AI
-              </p>
-              <h3 className="text-sm font-black text-white truncate">
-                {lang === 'th' ? 'เส้นทางสู่อาชีพในฝัน & Role-Play' : 'Career Quest AI'}
-              </h3>
-              <p className="text-[11px] text-zinc-400 truncate">
-                {lang === 'th'
-                  ? 'Vibe Quiz 5 ข้อ · เช็กพลังความพร้อมจากเกรดจริง'
-                  : '5-question quiz & real-grade readiness'}
-              </p>
+              <p className="text-[11px] font-bold text-[var(--color-text-title)] truncate">อาชีพ AI</p>
+              <p className="text-[10px] text-[var(--color-text-muted)] truncate">Career</p>
             </div>
-          </div>
-          <ChevronRight className="w-5 h-5 text-violet-400 shrink-0" />
-        </button>
-      )}
+          </button>
+        )}
+      </div>
 
       {/* Category Filter Strip */}
       <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
@@ -528,6 +484,7 @@ interface MobileFullscreenGameOverlayProps {
   onReviewRedemption?: (requestId: string, status: 'approved' | 'rejected', teacherNote?: string) => void;
   onCreateCustomReward?: (item: RewardItem) => void;
   onOpenLifeCityDistrict?: (district?: CityDistrictId) => void;
+  onOpenArcadeOverlay?: (view: Exclude<ActiveGameView, 'hub'>) => void;
   onExitGame: () => void;
   onOpenPortfolio: () => void;
 }
@@ -561,6 +518,7 @@ export const MobileFullscreenGameOverlay: React.FC<MobileFullscreenGameOverlayPr
   onReviewRedemption,
   onCreateCustomReward,
   onOpenLifeCityDistrict,
+  onOpenArcadeOverlay,
   onExitGame,
   onOpenPortfolio,
 }) => {
@@ -590,6 +548,7 @@ export const MobileFullscreenGameOverlay: React.FC<MobileFullscreenGameOverlayPr
               rewardItems={rewardItems}
               onEarnRewards={onEarnRewards}
               onRedeemReward={onRedeemReward}
+              onOpenGamesHub={() => onOpenArcadeOverlay?.('arcade_studio')}
               initialWorldMode={farmLaunchTarget?.mode}
               initialCityDistrict={farmLaunchTarget?.district}
               launchNonce={farmLaunchTarget?.nonce}
@@ -632,6 +591,9 @@ export const MobileFullscreenGameOverlay: React.FC<MobileFullscreenGameOverlayPr
               onReviewRedemption={onReviewRedemption}
               onCreateCustomReward={onCreateCustomReward}
               onOpenLifeCity={onOpenLifeCityDistrict}
+              onOpenBossRaid={() => onOpenArcadeOverlay?.('boss_raid')}
+              onOpenHallOfFame={() => onOpenArcadeOverlay?.('hall_of_fame')}
+              onSwitchToFarmPlots={() => onOpenArcadeOverlay?.('school_farm')}
               onExit={onExitGame}
             />
           </div>

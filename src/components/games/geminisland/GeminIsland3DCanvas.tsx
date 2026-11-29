@@ -1,0 +1,866 @@
+import React, { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import type {
+  CityTimeOfDay,
+  CityWeatherId,
+  LifeCityState,
+} from '../../../lib/lifeCityEngine';
+import { CAREER_DEF_MAP } from '../../../lib/lifeCityEngine';
+import {
+  buildCitizenNpcMeshes,
+  buildGeminIslandWorld,
+  buildPlayerAvatarRig,
+  clampToIsland,
+  groundHeightAt,
+  ISLAND_LANDMARKS,
+  IslandAssetTracker,
+  type IslandLandmarkId,
+  LANDMARK_MAP,
+} from './islandProceduralAssets';
+
+export interface WarpTargetCommand {
+  x: number;
+  z: number;
+  cameraOffsetX?: number;
+  cameraOffsetY?: number;
+  cameraOffsetZ?: number;
+  nonce: number;
+}
+
+interface GeminIsland3DCanvasProps {
+  cityState: LifeCityState;
+  playerName: string;
+  selectedLandmarkId: IslandLandmarkId | null;
+  nearbyLandmarkId: IslandLandmarkId | null;
+  warpTarget: WarpTargetCommand | null;
+  inputDirRef: React.MutableRefObject<{ x: number; y: number }>;
+  onSelectLandmark: (id: IslandLandmarkId) => void;
+  onNearbyLandmarkChange: (id: IslandLandmarkId | null) => void;
+}
+
+// Pre-allocated scratch math vectors (zero allocations inside RAF loop)
+const _projVec = new THREE.Vector3();
+const _targetGoal = new THREE.Vector3();
+const _camGoal = new THREE.Vector3();
+const _moveDir = new THREE.Vector3();
+const _skyTarget = new THREE.Color();
+const _hemiSkyTarget = new THREE.Color();
+const _hemiGroundTarget = new THREE.Color();
+const _sunColorTarget = new THREE.Color();
+
+const TIME_PALETTES: Record<
+  CityTimeOfDay,
+  {
+    sky: string;
+    hemiSky: string;
+    hemiGround: string;
+    sunColor: string;
+    sunIntensity: number;
+    hemiIntensity: number;
+    sunPos: [number, number, number];
+    emissive: number;
+  }
+> = {
+  morning: {
+    sky: '#93c5fd',
+    hemiSky: '#e0f2fe',
+    hemiGround: '#166534',
+    sunColor: '#fff7ed',
+    sunIntensity: 2.35,
+    hemiIntensity: 1.05,
+    sunPos: [26, 36, 22],
+    emissive: 0.25,
+  },
+  afternoon: {
+    sky: '#7dd3fc',
+    hemiSky: '#bae6fd',
+    hemiGround: '#15803d',
+    sunColor: '#ffffff',
+    sunIntensity: 2.6,
+    hemiIntensity: 1.15,
+    sunPos: [14, 42, -16],
+    emissive: 0.2,
+  },
+  evening: {
+    sky: '#fb923c',
+    hemiSky: '#fed7aa',
+    hemiGround: '#312e81',
+    sunColor: '#fdba74',
+    sunIntensity: 1.8,
+    hemiIntensity: 0.85,
+    sunPos: [-32, 16, 18],
+    emissive: 0.95,
+  },
+  night: {
+    sky: '#0f172a',
+    hemiSky: '#312e81',
+    hemiGround: '#090d16',
+    sunColor: '#93c5fd',
+    sunIntensity: 0.78,
+    hemiIntensity: 0.58,
+    sunPos: [-20, 32, -24],
+    emissive: 1.45,
+  },
+};
+
+function detectSoftwareWebGL(): boolean {
+  try {
+    const probe = document.createElement('canvas');
+    const gl =
+      (probe.getContext('webgl2') as WebGL2RenderingContext | null) ||
+      (probe.getContext('webgl') as WebGLRenderingContext | null);
+    if (!gl) return true;
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : '';
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /swiftshader|llvmpipe|softpipe|software|warp|basic render/i.test(renderer);
+  } catch {
+    return true;
+  }
+}
+
+export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
+  cityState,
+  playerName,
+  selectedLandmarkId,
+  nearbyLandmarkId,
+  warpTarget,
+  inputDirRef,
+  onSelectLandmark,
+  onNearbyLandmarkChange,
+}) => {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const labelRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const playerTagRef = useRef<HTMLDivElement | null>(null);
+  const [webglUnavailable, setWebglUnavailable] = useState(false);
+
+  // Latest callbacks & mutable states read directly inside RAF without re-creating scene
+  const callbacksRef = useRef({
+    onSelectLandmark,
+    onNearbyLandmarkChange,
+  });
+  callbacksRef.current = { onSelectLandmark, onNearbyLandmarkChange };
+
+  const simEnvRef = useRef<{
+    timeOfDay: CityTimeOfDay;
+    weather: CityWeatherId;
+    speedMult: number;
+  }>({
+    timeOfDay: cityState.timeOfDay || 'morning',
+    weather: cityState.weather || 'clear',
+    speedMult:
+      cityState.vehicleId === 'ev_sports'
+        ? 1.55
+        : cityState.vehicleId === 'ev_scooter'
+          ? 1.32
+          : cityState.vehicleId === 'ebike'
+            ? 1.18
+            : 1.0,
+  });
+  simEnvRef.current = {
+    timeOfDay: cityState.timeOfDay || 'morning',
+    weather: cityState.weather || 'clear',
+    speedMult:
+      cityState.vehicleId === 'ev_sports'
+        ? 1.55
+        : cityState.vehicleId === 'ev_scooter'
+          ? 1.32
+          : cityState.vehicleId === 'ebike'
+            ? 1.18
+            : 1.0,
+  };
+
+  // Camera glide + walk-to-point state shared cleanly with Scene effect
+  const warpCommandRef = useRef<WarpTargetCommand | null>(null);
+  const walkToRef = useRef<{ x: number; z: number } | null>(null);
+  const playerPosRef = useRef<{ x: number; z: number; yaw: number }>({
+    x: 0,
+    z: 8,
+    yaw: 0,
+  });
+
+  // Trigger camera + avatar glide when quick warp is requested
+  const lastWarpNonceRef = useRef<number>(0);
+  useEffect(() => {
+    if (warpTarget && warpTarget.nonce !== lastWarpNonceRef.current) {
+      lastWarpNonceRef.current = warpTarget.nonce;
+      warpCommandRef.current = warpTarget;
+      walkToRef.current = { x: warpTarget.x, z: warpTarget.z };
+    }
+  }, [warpTarget]);
+
+  // Dynamic rig rebuilder handle when homeId, company.level, vehicleId, petId, or careerId changes
+  const dynamicRigRef = useRef<{
+    rebuildPlayer: (
+      shirtHex: string,
+      vehicleId: LifeCityState['vehicleId'],
+      petId: LifeCityState['petId']
+    ) => void;
+  } | null>(null);
+
+  const careerHex = CAREER_DEF_MAP[cityState.careerId]?.accentColor || '#4f46e5';
+
+  useEffect(() => {
+    dynamicRigRef.current?.rebuildPlayer(
+      careerHex,
+      cityState.vehicleId,
+      cityState.petId
+    );
+  }, [careerHex, cityState.vehicleId, cityState.petId]);
+
+  useEffect(() => {
+    const container = hostRef.current;
+    if (!container) return;
+
+    const isSoftwareGl = detectSoftwareWebGL();
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        powerPreference: isSoftwareGl ? 'low-power' : 'high-performance',
+        alpha: false,
+      });
+    } catch {
+      setWebglUnavailable(true);
+      return;
+    }
+
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(container.clientWidth || 800, container.clientHeight || 600);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.06;
+    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+
+    container.innerHTML = '';
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const initialPalette = TIME_PALETTES[simEnvRef.current.timeOfDay];
+    scene.background = new THREE.Color(initialPalette.sky);
+    scene.fog = new THREE.FogExp2(initialPalette.sky, 0.0052);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const roomEnv = new RoomEnvironment();
+    const envTarget = pmrem.fromScene(roomEnv, 0.04);
+    scene.environment = envTarget.texture;
+    roomEnv.dispose();
+    pmrem.dispose();
+
+    const camera = new THREE.PerspectiveCamera(
+      46,
+      (container.clientWidth || 800) / Math.max(1, container.clientHeight || 600),
+      0.5,
+      360
+    );
+    camera.position.set(18, 22, 34);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 1.2, 4);
+    controls.enableDamping = !isSoftwareGl;
+    controls.dampingFactor = 0.08;
+    controls.maxPolarAngle = Math.PI * 0.44;
+    controls.minPolarAngle = 0.25;
+    controls.minDistance = 12;
+    controls.maxDistance = 88;
+    controls.update();
+
+    // Cancel camera auto-glide if user takes manual orbit/zoom control
+    let isGlidingCamera = false;
+    const onControlStart = () => {
+      isGlidingCamera = false;
+      warpCommandRef.current = null;
+    };
+    controls.addEventListener('start', onControlStart);
+
+    // Three-point outdoor lighting
+    const hemiLight = new THREE.HemisphereLight(
+      initialPalette.hemiSky,
+      initialPalette.hemiGround,
+      initialPalette.hemiIntensity
+    );
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(
+      initialPalette.sunColor,
+      initialPalette.sunIntensity
+    );
+    sunLight.position.set(...initialPalette.sunPos);
+    sunLight.castShadow = !isSoftwareGl;
+    sunLight.shadow.mapSize.set(1024, 1024);
+    sunLight.shadow.camera.near = 5;
+    sunLight.shadow.camera.far = 125;
+    sunLight.shadow.camera.left = -46;
+    sunLight.shadow.camera.right = 46;
+    sunLight.shadow.camera.top = 46;
+    sunLight.shadow.camera.bottom = -46;
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
+
+    // Build GeminIsland 3D World
+    const built = buildGeminIslandWorld(cityState);
+    scene.add(built.worldGroup);
+
+    // Build Citizen NPCs
+    const npcTracker = new IslandAssetTracker();
+    const npcHandles = buildCitizenNpcMeshes(npcTracker, cityState.citizens || []);
+    npcHandles.forEach((h) => scene.add(h.root));
+
+    // Build Dynamic Player Avatar + Vehicle + Pet
+    let rigTracker = new IslandAssetTracker();
+    let playerRig = buildPlayerAvatarRig(
+      rigTracker,
+      careerHex,
+      cityState.vehicleId,
+      cityState.petId
+    );
+    playerRig.root.position.set(
+      playerPosRef.current.x,
+      groundHeightAt(playerPosRef.current.x, playerPosRef.current.z),
+      playerPosRef.current.z
+    );
+    scene.add(playerRig.root);
+
+    dynamicRigRef.current = {
+      rebuildPlayer: (nextShirtHex, nextVehicleId, nextPetId) => {
+        scene.remove(playerRig.root);
+        rigTracker.dispose();
+        rigTracker = new IslandAssetTracker();
+        playerRig = buildPlayerAvatarRig(rigTracker, nextShirtHex, nextVehicleId, nextPetId);
+        playerRig.root.position.set(
+          playerPosRef.current.x,
+          groundHeightAt(playerPosRef.current.x, playerPosRef.current.z),
+          playerPosRef.current.z
+        );
+        playerRig.root.rotation.y = playerPosRef.current.yaw;
+        scene.add(playerRig.root);
+      },
+    };
+
+    // Walk destination ring indicator on ground
+    const ringGeo = new THREE.RingGeometry(0.45, 0.72, 24);
+    ringGeo.rotateX(-Math.PI / 2);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: '#22d3ee',
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.85,
+    });
+    const walkTargetRing = new THREE.Mesh(ringGeo, ringMat);
+    walkTargetRing.visible = false;
+    scene.add(walkTargetRing);
+
+    // Selection halo ring beneath selected landmark
+    const selGeo = new THREE.RingGeometry(5.6, 6.2, 36);
+    selGeo.rotateX(-Math.PI / 2);
+    const selMat = new THREE.MeshBasicMaterial({
+      color: '#facc15',
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.88,
+    });
+    const selectRing = new THREE.Mesh(selGeo, selMat);
+    selectRing.visible = false;
+    scene.add(selectRing);
+
+    // Keyboard WASD / Arrow state
+    const pressedKeys = new Set<string>();
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'W', 'a', 'A', 's', 'S', 'd', 'D'].includes(e.key)) {
+        pressedKeys.add(e.key.toLowerCase());
+        walkToRef.current = null;
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      pressedKeys.delete(e.key.toLowerCase());
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+
+    // Pointer Raycast: Click building to open OR tap ground to walk
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    let pointerDownPos = { x: 0, y: 0 };
+    let hoveredLandmark: IslandLandmarkId | null = null;
+
+    const getNdc = (clientX: number, clientY: number) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNdc.x = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+      pointerNdc.y = -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      getNdc(e.clientX, e.clientY);
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObjects(built.landmarkHitboxes, false);
+      const hitId = (hits[0]?.object?.userData?.landmarkId as IslandLandmarkId | undefined) || null;
+      if (hitId !== hoveredLandmark) {
+        hoveredLandmark = hitId;
+        renderer.domElement.style.cursor = hitId ? 'pointer' : 'grab';
+      }
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (dist > 7) return; // User dragged to orbit camera
+      getNdc(e.clientX, e.clientY);
+      raycaster.setFromCamera(pointerNdc, camera);
+
+      const buildingHits = raycaster.intersectObjects(built.landmarkHitboxes, false);
+      if (buildingHits.length > 0) {
+        const hitId = buildingHits[0].object.userData.landmarkId as IslandLandmarkId | undefined;
+        if (hitId) {
+          const lm = LANDMARK_MAP[hitId];
+          walkToRef.current = { x: lm.enterX, z: lm.enterZ };
+          warpCommandRef.current = {
+            x: lm.enterX,
+            z: lm.enterZ,
+            nonce: Date.now(),
+          };
+          callbacksRef.current.onSelectLandmark(hitId);
+          return;
+        }
+      }
+
+      // Intersect island terrain to walk directly to tapped spot
+      const groundHits = raycaster.intersectObject(built.worldGroup, true);
+      for (let i = 0; i < groundHits.length; i++) {
+        const pt = groundHits[i].point;
+        if (pt.y > -0.35) {
+          const clamped = clampToIsland(pt.x, pt.z);
+          walkToRef.current = clamped;
+          break;
+        }
+      }
+    };
+
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    renderer.domElement.addEventListener('pointermove', onPointerMove);
+    renderer.domElement.addEventListener('pointerup', onPointerUp);
+
+    // ResizeObserver for crisp responsive viewport fit
+    const handleResize = () => {
+      if (!container) return;
+      const w = container.clientWidth || 800;
+      const h = container.clientHeight || 600;
+      camera.aspect = w / Math.max(1, h);
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    };
+    const resizeObserver = new ResizeObserver(handleResize);
+    resizeObserver.observe(container);
+
+    // WebGL Context Loss handling
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      setWebglUnavailable(true);
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost);
+
+    // Animation loop state
+    let rafId = 0;
+    let disposed = false;
+    let prevTime = performance.now();
+    let lastNearbySent: IslandLandmarkId | null = null;
+    const rawGl = renderer.getContext();
+    const isWebGL2 = typeof WebGL2RenderingContext !== 'undefined' && rawGl instanceof WebGL2RenderingContext;
+
+    const afterDraw = (nextTick: () => void) => {
+      if (disposed) return;
+      if (!isSoftwareGl || !isWebGL2) {
+        rafId = requestAnimationFrame(nextTick);
+        return;
+      }
+      const gl2 = rawGl as WebGL2RenderingContext;
+      const sync = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (!sync) {
+        rafId = requestAnimationFrame(nextTick);
+        return;
+      }
+      gl2.flush();
+      const poll = () => {
+        if (disposed) {
+          gl2.deleteSync(sync);
+          return;
+        }
+        const status = gl2.clientWaitSync(sync, 0, 0);
+        if (status === gl2.ALREADY_SIGNALED || status === gl2.CONDITION_SATISFIED || status === gl2.WAIT_FAILED) {
+          gl2.deleteSync(sync);
+          rafId = requestAnimationFrame(nextTick);
+        } else {
+          setTimeout(poll, 4);
+        }
+      };
+      setTimeout(poll, 0);
+    };
+
+    const tick = () => {
+      if (disposed) return;
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - prevTime) / 1000);
+      prevTime = now;
+      const tSec = now * 0.001;
+
+      // 1. Dynamic Time of Day & Weather Lighting
+      const palette = TIME_PALETTES[simEnvRef.current.timeOfDay] || TIME_PALETTES.morning;
+      _skyTarget.set(palette.sky);
+      if (simEnvRef.current.weather === 'rain') {
+        _skyTarget.lerp(_hemiGroundTarget.set('#475569'), 0.42);
+      }
+      (scene.background as THREE.Color).lerp(_skyTarget, Math.min(1, dt * 3));
+      if (scene.fog instanceof THREE.FogExp2) {
+        scene.fog.color.copy(scene.background as THREE.Color);
+        const targetDensity = simEnvRef.current.weather === 'rain' ? 0.0075 : 0.0046;
+        scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, targetDensity, dt * 3);
+      }
+      hemiLight.color.lerp(_hemiSkyTarget.set(palette.hemiSky), dt * 3);
+      hemiLight.groundColor.lerp(_hemiGroundTarget.set(palette.hemiGround), dt * 3);
+      hemiLight.intensity = THREE.MathUtils.lerp(hemiLight.intensity, palette.hemiIntensity, dt * 3);
+      sunLight.color.lerp(_sunColorTarget.set(palette.sunColor), dt * 3);
+      sunLight.intensity = THREE.MathUtils.lerp(
+        sunLight.intensity,
+        simEnvRef.current.weather === 'rain' ? palette.sunIntensity * 0.6 : palette.sunIntensity,
+        dt * 3
+      );
+      sunLight.position.x = THREE.MathUtils.lerp(sunLight.position.x, palette.sunPos[0], dt * 2);
+      sunLight.position.y = THREE.MathUtils.lerp(sunLight.position.y, palette.sunPos[1], dt * 2);
+      sunLight.position.z = THREE.MathUtils.lerp(sunLight.position.z, palette.sunPos[2], dt * 2);
+
+      for (let i = 0; i < built.lampMaterials.length; i++) {
+        built.lampMaterials[i].emissiveIntensity = THREE.MathUtils.lerp(
+          built.lampMaterials[i].emissiveIntensity,
+          palette.emissive,
+          dt * 3
+        );
+      }
+
+      // Rain particles
+      built.rainPoints.visible = simEnvRef.current.weather === 'rain';
+      if (built.rainPoints.visible) {
+        const attr = built.rainPoints.geometry.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < attr.count; i++) {
+          let y = attr.getY(i) - dt * 24;
+          if (y < 0.2) y = 24;
+          attr.setY(i, y);
+        }
+        attr.needsUpdate = true;
+      }
+
+      // 2. Living World Animations (Ocean, Fountain, EV Bus, Arcade Beacon, Clouds)
+      built.oceanMesh.position.y = -0.58 + Math.sin(tSec * 1.4) * 0.06;
+      built.arcadeHoloRing.rotation.z = tSec * 0.85;
+      built.arcadeHoloRing.position.y = 5.4 + Math.sin(tSec * 2.1) * 0.25;
+      built.arcadeBeaconCone.rotation.y = tSec * 0.6;
+      built.cloudsGroup.rotation.y = tSec * 0.015;
+
+      for (let i = 0; i < built.fountainHandles.droplets.length; i++) {
+        const d = built.fountainHandles.droplets[i];
+        d.position.y = 2.0 + Math.abs(Math.sin(tSec * 2.8 + i * 1.1)) * 1.05;
+      }
+
+      const busAngle = tSec * 0.22;
+      const busR = 17.4;
+      const bx = Math.cos(busAngle) * busR;
+      const bz = Math.sin(busAngle) * busR;
+      built.evBus.position.set(bx, groundHeightAt(bx, bz) + 0.12, bz);
+      built.evBus.rotation.y = -busAngle;
+
+      // Citizens wandering gently near their home landmark
+      for (let i = 0; i < npcHandles.length; i++) {
+        const npc = npcHandles[i];
+        const nx = npc.anchorX + Math.sin(tSec * 0.55 + npc.phase) * 1.15;
+        const nz = npc.anchorZ + Math.cos(tSec * 0.45 + npc.phase) * 1.15;
+        npc.root.position.set(nx, groundHeightAt(nx, nz), nz);
+        npc.root.rotation.y = Math.atan2(
+          Math.cos(tSec * 0.55 + npc.phase),
+          -Math.sin(tSec * 0.45 + npc.phase)
+        );
+      }
+
+      // 3. Player Avatar Locomotion (WASD/Arrows + Touch Input + Tap-Ground Target)
+      let ix = inputDirRef.current.x;
+      let iz = inputDirRef.current.y;
+      if (pressedKeys.has('a') || pressedKeys.has('arrowleft')) ix -= 1;
+      if (pressedKeys.has('d') || pressedKeys.has('arrowright')) ix += 1;
+      if (pressedKeys.has('w') || pressedKeys.has('arrowup')) iz -= 1;
+      if (pressedKeys.has('s') || pressedKeys.has('arrowdown')) iz += 1;
+
+      const hasManualInput = Math.hypot(ix, iz) > 0.08;
+      let isMoving = false;
+      const speed = 10.5 * simEnvRef.current.speedMult;
+
+      if (hasManualInput) {
+        walkToRef.current = null;
+        isGlidingCamera = false;
+        _moveDir.set(ix, 0, iz).normalize();
+        const nextPos = clampToIsland(
+          playerPosRef.current.x + _moveDir.x * speed * dt,
+          playerPosRef.current.z + _moveDir.z * speed * dt
+        );
+        playerPosRef.current.x = nextPos.x;
+        playerPosRef.current.z = nextPos.z;
+        playerPosRef.current.yaw = Math.atan2(_moveDir.x, _moveDir.z);
+        isMoving = true;
+
+        // Smoothly follow avatar while manually walking
+        controls.target.x = THREE.MathUtils.damp(controls.target.x, nextPos.x, 4.5, dt);
+        controls.target.z = THREE.MathUtils.damp(controls.target.z, nextPos.z, 4.5, dt);
+        camera.position.x += _moveDir.x * speed * dt * 0.45;
+        camera.position.z += _moveDir.z * speed * dt * 0.45;
+      } else if (walkToRef.current) {
+        const dx = walkToRef.current.x - playerPosRef.current.x;
+        const dz = walkToRef.current.z - playerPosRef.current.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 0.35) {
+          const step = Math.min(dist, speed * 1.15 * dt);
+          const nx = playerPosRef.current.x + (dx / dist) * step;
+          const nz = playerPosRef.current.z + (dz / dist) * step;
+          const clamped = clampToIsland(nx, nz);
+          playerPosRef.current.x = clamped.x;
+          playerPosRef.current.z = clamped.z;
+          playerPosRef.current.yaw = Math.atan2(dx, dz);
+          isMoving = true;
+          walkTargetRing.visible = true;
+          walkTargetRing.position.set(
+            walkToRef.current.x,
+            groundHeightAt(walkToRef.current.x, walkToRef.current.z) + 0.12,
+            walkToRef.current.z
+          );
+          walkTargetRing.scale.setScalar(0.9 + 0.15 * Math.sin(tSec * 6));
+        } else {
+          walkToRef.current = null;
+          walkTargetRing.visible = false;
+        }
+      } else {
+        walkTargetRing.visible = false;
+      }
+
+      const py = groundHeightAt(playerPosRef.current.x, playerPosRef.current.z);
+      playerRig.root.position.set(playerPosRef.current.x, py, playerPosRef.current.z);
+      playerRig.root.rotation.y = playerPosRef.current.yaw;
+
+      if (isMoving) {
+        const swing = Math.sin(tSec * 12) * 0.55;
+        playerRig.leftLeg.rotation.x = swing;
+        playerRig.rightLeg.rotation.x = -swing;
+        playerRig.leftArm.rotation.x = -swing * 0.8;
+        playerRig.rightArm.rotation.x = swing * 0.8;
+      } else {
+        playerRig.leftLeg.rotation.x = THREE.MathUtils.lerp(playerRig.leftLeg.rotation.x, 0, dt * 8);
+        playerRig.rightLeg.rotation.x = THREE.MathUtils.lerp(playerRig.rightLeg.rotation.x, 0, dt * 8);
+        playerRig.leftArm.rotation.x = THREE.MathUtils.lerp(playerRig.leftArm.rotation.x, 0, dt * 8);
+        playerRig.rightArm.rotation.x = THREE.MathUtils.lerp(playerRig.rightArm.rotation.x, 0, dt * 8);
+      }
+      playerRig.petGroup.position.y = Math.abs(Math.sin(tSec * 4.5)) * 0.14;
+
+      // 4. Quick Warp Camera Glide (Smooth MathUtils.damp; stopped when user touches OrbitControls)
+      if (warpCommandRef.current) {
+        isGlidingCamera = true;
+        _targetGoal.set(warpCommandRef.current.x, py + 1.2, warpCommandRef.current.z);
+        _camGoal.set(
+          warpCommandRef.current.x + (warpCommandRef.current.cameraOffsetX ?? 12),
+          warpCommandRef.current.cameraOffsetY ?? 15.5,
+          warpCommandRef.current.z + (warpCommandRef.current.cameraOffsetZ ?? 18)
+        );
+      }
+
+      if (isGlidingCamera) {
+        controls.target.x = THREE.MathUtils.damp(controls.target.x, _targetGoal.x, 6.5, dt);
+        controls.target.y = THREE.MathUtils.damp(controls.target.y, _targetGoal.y, 6.5, dt);
+        controls.target.z = THREE.MathUtils.damp(controls.target.z, _targetGoal.z, 6.5, dt);
+        camera.position.x = THREE.MathUtils.damp(camera.position.x, _camGoal.x, 5.5, dt);
+        camera.position.y = THREE.MathUtils.damp(camera.position.y, _camGoal.y, 5.5, dt);
+        camera.position.z = THREE.MathUtils.damp(camera.position.z, _camGoal.z, 5.5, dt);
+        if (camera.position.distanceTo(_camGoal) < 0.25 && controls.target.distanceTo(_targetGoal) < 0.2) {
+          isGlidingCamera = false;
+          warpCommandRef.current = null;
+        }
+      }
+
+      controls.update();
+
+      // 5. Nearby Landmark Detection (throttled change callback)
+      let closestId: IslandLandmarkId | null = null;
+      let closestDist = Infinity;
+      for (let i = 0; i < ISLAND_LANDMARKS.length; i++) {
+        const lm = ISLAND_LANDMARKS[i];
+        const d = Math.hypot(playerPosRef.current.x - lm.x, playerPosRef.current.z - lm.z);
+        if (d <= lm.triggerRadius && d < closestDist) {
+          closestDist = d;
+          closestId = lm.id;
+        }
+      }
+      if (closestId !== lastNearbySent) {
+        lastNearbySent = closestId;
+        callbacksRef.current.onNearbyLandmarkChange(closestId);
+      }
+
+      // Highlight ring on active/nearby building
+      const ringTargetId = hoveredLandmark || closestId;
+      if (ringTargetId) {
+        const lm = LANDMARK_MAP[ringTargetId];
+        selectRing.visible = true;
+        selectRing.position.set(lm.x, groundHeightAt(lm.x, lm.z) + 0.25, lm.z);
+        selectRing.rotation.z = tSec * 0.4;
+      } else {
+        selectRing.visible = false;
+      }
+
+      // Render WebGL Scene
+      renderer.render(scene, camera);
+
+      // 6. Project 3D Landmark & Avatar Badges into Ref-Driven DOM Transforms (zero setState per frame)
+      const w = container.clientWidth || 800;
+      const h = container.clientHeight || 600;
+      for (let i = 0; i < ISLAND_LANDMARKS.length; i++) {
+        const lm = ISLAND_LANDMARKS[i];
+        const el = labelRefs.current[lm.id];
+        if (!el) continue;
+        _projVec.set(lm.x, groundHeightAt(lm.x, lm.z) + 6.4, lm.z);
+        _projVec.project(camera);
+        const visible = _projVec.z >= -1 && _projVec.z <= 1;
+        if (!visible) {
+          el.style.opacity = '0';
+          el.style.pointerEvents = 'none';
+        } else {
+          const sx = (_projVec.x * 0.5 + 0.5) * w;
+          const sy = (-_projVec.y * 0.5 + 0.5) * h;
+          const outOfFrame = sx < -40 || sx > w + 40 || sy < 44 || sy > h - 40;
+          el.style.opacity = outOfFrame ? '0' : '1';
+          el.style.pointerEvents = outOfFrame ? 'none' : 'auto';
+          el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+        }
+      }
+
+      if (playerTagRef.current) {
+        _projVec.set(playerPosRef.current.x, py + 2.65, playerPosRef.current.z);
+        _projVec.project(camera);
+        if (_projVec.z >= -1 && _projVec.z <= 1) {
+          const sx = (_projVec.x * 0.5 + 0.5) * w;
+          const sy = (-_projVec.y * 0.5 + 0.5) * h;
+          playerTagRef.current.style.opacity = '1';
+          playerTagRef.current.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+        } else {
+          playerTagRef.current.style.opacity = '0';
+        }
+      }
+
+      afterDraw(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(rafId);
+      resizeObserver.disconnect();
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      controls.removeEventListener('start', onControlStart);
+      controls.dispose();
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('pointermove', onPointerMove);
+      renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+      ringGeo.dispose();
+      ringMat.dispose();
+      selGeo.dispose();
+      selMat.dispose();
+      envTarget.dispose();
+      built.dispose();
+      npcTracker.dispose();
+      rigTracker.dispose();
+      renderer.dispose();
+    };
+    // Build scene cleanly once on mount; dynamic changes update via refs & dynamicRigRef
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (webglUnavailable) {
+    return (
+      <div className="w-full h-full bg-[#091528] p-4 sm:p-6 overflow-y-auto flex flex-col items-center justify-center">
+        <div className="max-w-3xl w-full space-y-4">
+          <div className="text-center space-y-1">
+            <p className="text-xs font-mono text-cyan-300 uppercase">GeminIsland Interactive Map</p>
+            <h3 className="text-lg font-bold text-white">แผนผังสถานที่ทั้ง 13 แห่งบนเกาะ</h3>
+            <p className="text-xs text-slate-300">
+              แตะสถานที่ที่ต้องการวาร์ปเพื่อเปิดใช้งานทันที
+            </p>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+            {ISLAND_LANDMARKS.map((lm) => (
+              <button
+                key={lm.id}
+                type="button"
+                onClick={() => onSelectLandmark(lm.id)}
+                className="p-3 rounded-xl bg-slate-900 border border-white/15 hover:border-cyan-400 text-left transition cursor-pointer"
+              >
+                <span
+                  className="inline-block w-2.5 h-2.5 rounded-full mb-1.5"
+                  style={{ backgroundColor: lm.accentHex }}
+                />
+                <p className="text-xs font-bold text-white truncate">{lm.shortNameTh}</p>
+                <p className="text-[11px] text-slate-400 line-clamp-1">{lm.subtitleTh}</p>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative w-full h-full overflow-hidden bg-[#0b1b33] select-none">
+      {/* WebGL Canvas Host */}
+      <div ref={hostRef} className="w-full h-full touch-none" />
+
+      {/* Projected 3D Landmark Floating Chips (Ref-driven transforms, NO backdrop-blur over WebGL) */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
+        {ISLAND_LANDMARKS.map((lm) => {
+          const isSelected = selectedLandmarkId === lm.id;
+          const isNearby = nearbyLandmarkId === lm.id;
+          return (
+            <button
+              key={lm.id}
+              ref={(el) => {
+                labelRefs.current[lm.id] = el;
+              }}
+              type="button"
+              onClick={() => onSelectLandmark(lm.id)}
+              style={{ opacity: 0, willChange: 'transform, opacity' }}
+              className={`absolute top-0 left-0 px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1.5 whitespace-nowrap shadow-lg transition-colors cursor-pointer border ${
+                isSelected || isNearby
+                  ? 'bg-slate-950 text-white border-amber-400 ring-2 ring-amber-400/50'
+                  : 'bg-[#0b1324]/92 text-slate-100 border-white/20 hover:border-cyan-400 hover:bg-slate-900'
+              }`}
+            >
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ backgroundColor: lm.accentHex }}
+              />
+              <span>{lm.shortNameTh}</span>
+            </button>
+          );
+        })}
+
+        {/* Projected Player Name Tag */}
+        <div
+          ref={playerTagRef}
+          style={{ opacity: 0, willChange: 'transform, opacity' }}
+          className="absolute top-0 left-0 px-2 py-0.5 rounded-full bg-indigo-600/95 border border-indigo-300/60 text-white text-[10px] font-bold whitespace-nowrap shadow"
+        >
+          {playerName}
+        </div>
+      </div>
+    </div>
+  );
+};

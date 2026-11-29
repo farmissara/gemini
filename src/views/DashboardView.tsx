@@ -2811,12 +2811,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           const hubItems = [
             {
               id: 'games',
-              title: 'EduBattle Royale 3D',
-              desc: lang === 'th' ? 'สมรภูมิประลองปัญญา 3D แข่งตอบคำถามชิงตำแหน่งแชมป์' : '3D interactive academic quiz battle arena with live avatars',
+              title: 'GeminIsland 3D · เกมส์ & เมือง',
+              desc: lang === 'th' ? 'เกาะ 3 มิติที่รวมเมืองจำลอง โปรไฟล์ ภารกิจ และมินิเกมส์การเรียนรู้ไว้ในที่เดียว' : 'Unified 3D GeminIsland with Life City, Profile, Quests, and Learning Arcade',
               icon: Swords,
               color: 'bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-200 border-purple-300 dark:border-purple-700',
-              badge: '3D Realtime',
-              actionLabel: lang === 'th' ? 'เข้าสู่สนาม 3D' : 'Enter 3D Arena',
+              badge: 'GeminIsland 3D',
+              actionLabel: lang === 'th' ? 'เข้าเกาะ 3D' : 'Enter 3D Island',
             },
             {
               id: 'socratic_tutor',
@@ -2838,12 +2838,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             },
             {
               id: 'school_farm',
-              title: lang === 'th' ? 'เมืองอาชีพแสนสนุก' : 'Career Valley & Farm',
-              desc: lang === 'th' ? 'ทำฟาร์ม ประมง คาเฟ่ และลองทำหลากหลายอาชีพพร้อมทุนสร้างกิจการ' : 'Farm, fishery, craft studios & career startup capital powered by daily learning',
+              title: lang === 'th' ? 'ฟาร์ม 3D & เมืองอาชีพ' : '3D Career Farm & Valley',
+              desc: lang === 'th' ? 'ทำฟาร์ม ประมง คาเฟ่ และเชื่อมโยงกับเกาะ GeminIsland 3D โดยตรง' : 'Farm, fishery, craft studios & career valley synced with GeminIsland 3D',
               icon: Sparkles,
               color: 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700',
               badge: 'Career & Farm',
-              actionLabel: lang === 'th' ? 'เข้าสู่เมืองอาชีพ' : 'Enter Town',
+              actionLabel: lang === 'th' ? 'เข้าสู่ฟาร์ม 3D' : 'Enter 3D Farm',
             },
             {
               id: 'boss_raid',

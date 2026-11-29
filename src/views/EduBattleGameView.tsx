@@ -36,32 +36,24 @@ import {
   Timer,
   Award,
   ChevronRight,
-  ChevronDown,
-  ChevronUp,
   Bot,
   Play,
-  Radio,
   Gift,
   Palette,
   ClipboardCheck,
-  Compass,
-  Building2,
   X,
 } from 'lucide-react';
-import eduArcadeHeroImg from '../assets/images/edu_arcade_hero_1795925992529.jpg';
-import townMapImg from '../assets/images/life_city_town_map_1795925991544.jpg';
 import spaceDioramaImg from '../assets/images/world_meteor_space_diorama_1795935055382.jpg';
 import academyBoardImg from '../assets/images/world_memory_academy_table_1795935056208.jpg';
 import skyLibraryImg from '../assets/images/world_word_library_sanctuary_1795935056175.jpg';
 import clockworkTowerImg from '../assets/images/world_chronosort_clockwork_1795935056383.jpg';
-import bossCitadelImg from '../assets/images/world_boss_citadel_arena_1795935056410.jpg';
 import duelColosseumImg from '../assets/images/world_duel_colosseum_stage_1795935057569.jpg';
 import featureEduArenaImg from '../assets/images/feature_eduarena_game_learning_1793951856246.jpg';
 import featureSmartLmsImg from '../assets/images/feature_smart_lms_classroom_1793951856137.jpg';
 import { QuizQuestion, PlayerScore, RewardItem, RewardRedemptionRequest, AuthUser, AppLanguage, SchoolFeatureFlags, GameControlId, Student } from '../types';
 import { isGameEnabledByFeatureFlags } from '../lib/schoolFeatureFlags';
-import { CityJobBoardAndQuestsWidget } from '../components/games/CityJobBoardAndQuestsWidget';
 import type { CityDistrictId } from '../lib/lifeCityEngine';
+import { GeminIslandHubView } from '../components/games/geminisland/GeminIslandHubView';
 import { BaseModal } from '../components/common/BaseModal';
 import { COMPREHENSIVE_QUESTION_BANK } from '../data/examQuestionBanks';
 import { EduBattleRoyale3DView } from './EduBattleRoyale3DView';
@@ -126,6 +118,8 @@ interface EduBattleGameViewProps {
   onOpenCareerQuest?: () => void;
   onOpenLifeCity?: (district?: CityDistrictId) => void;
   onOpenBossRaid?: () => void;
+  onOpenHallOfFame?: () => void;
+  onSwitchToFarmPlots?: () => void;
   onExit?: () => void;
 }
 
@@ -164,6 +158,8 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
   onOpenCareerQuest,
   onOpenLifeCity,
   onOpenBossRaid,
+  onOpenHallOfFame,
+  onSwitchToFarmPlots,
   onExit
 }) => {
   const effectiveUserId = currentUser?.id || 'temp';
@@ -175,8 +171,6 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
   const [activeSubTab, setActiveSubTab] = useState<EduGameSubTab>(
     initialSubTab || 'hub'
   );
-  const [hubCategory, setHubCategory] = useState<'all' | 'arcade' | 'battle' | 'lab'>('all');
-  const [showMissionsDrawer, setShowMissionsDrawer] = useState(false);
   const [shopSection, setShopSection] = useState<'perks' | 'cosmetics' | 'history' | 'approvals'>('perks');
   const [showCreateRewardForm, setShowCreateRewardForm] = useState(false);
   const [newRewardTitle, setNewRewardTitle] = useState('');
@@ -758,33 +752,18 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
 
   const isLiveRoomEnabled = isGameEnabledByFeatureFlags('live_room', featureFlags, currentUser?.role);
 
-  const visibleGameCards =
-    hubCategory === 'all'
-      ? enabledArcadeGameCards
-      : enabledArcadeGameCards.filter((c) => c.category === hubCategory);
-
-  const missionTargetTabMap: Record<DailyArcadeMission['id'], EduGameSubTab> = {
-    meteor: 'meteor_blaster',
-    match: 'concept_match',
-    word: 'word_builder',
-    sort: 'chrono_sort',
-    duel: 'arena',
-  };
-
-  const readyMissionCount = DAILY_ARCADE_MISSIONS.filter((m) => {
-    const count = missionProgress.counts[m.id] || 0;
-    return count >= m.target && !missionProgress.claimed[m.id];
-  }).length;
-
-  const completedMissionCount = DAILY_ARCADE_MISSIONS.filter(
-    (m) => missionProgress.claimed[m.id]
-  ).length;
-
-  // Hide ALL outer chrome while inside any playable game so there is NEVER a double/triple header!
+  // Hide outer chrome when inside GeminIsland 3D Hub or any playable mini-game
   const isInActiveGame =
-    ['live_room', 'meteor_blaster', 'concept_match', 'word_builder', 'chrono_sort', 'battle_royale_3d', 'subject_labs'].includes(
-      activeSubTab
-    ) ||
+    [
+      'hub',
+      'live_room',
+      'meteor_blaster',
+      'concept_match',
+      'word_builder',
+      'chrono_sort',
+      'battle_royale_3d',
+      'subject_labs',
+    ].includes(activeSubTab) ||
     (activeSubTab === 'arena' && battleState === 'playing');
 
   return (
@@ -862,435 +841,51 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
         </div>
       )}
 
-      {/* TAB: ARCADE STUDIO HUB */}
+      {/* TAB: GEMINISLAND 3D UNIFIED WORLD (CITY + PROFILE + ARCADE + QUESTS) */}
       {activeSubTab === 'hub' && (
-        <div className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-6 py-5 sm:py-7">
-          <div className="max-w-5xl mx-auto space-y-5">
-            {/* Modern Illustrated Hero Showcase & Player Profile */}
-            <section className="relative rounded-2xl overflow-hidden bg-slate-900 border border-white/[0.1] min-h-[180px] flex flex-col justify-end shadow-xl">
-              <img
-                src={eduArcadeHeroImg}
-                alt={lang === 'th' ? 'ศูนย์รวมเกมการเรียนรู้สมัยใหม่' : 'EduVerse Game Studio'}
-                referrerPolicy="no-referrer"
-                className="absolute inset-0 w-full h-full object-cover opacity-55"
-              />
-              <div
-                aria-hidden="true"
-                className="absolute inset-0 bg-gradient-to-t from-[#070B14] via-[#070B14]/75 to-transparent"
-              />
-              <div className="relative z-10 p-4 sm:p-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                <div className="flex items-center gap-3.5 min-w-0">
-                  {currentPlayerStats.avatarUrl ? (
-                    <img
-                      src={currentPlayerStats.avatarUrl}
-                      alt={currentPlayerStats.name}
-                      className={`w-14 h-14 rounded-2xl object-cover shrink-0 ${currentFrame.ringClass}`}
-                    />
-                  ) : (
-                    <div
-                      className={`w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-500 to-cyan-500 text-white font-bold text-base flex items-center justify-center shrink-0 ${currentFrame.ringClass}`}
-                    >
-                      Lv.{playerLevel}
-                    </div>
-                  )}
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex items-center flex-wrap gap-x-2.5 gap-y-0.5">
-                      <h1 className="text-base sm:text-xl font-bold tracking-tight text-white truncate">
-                        {currentPlayerStats.name}
-                      </h1>
-                      <span className="text-xs font-mono font-semibold text-cyan-300 shrink-0 tabular-nums">
-                        Lv.{playerLevel} · {currentPlayerStats.exp.toLocaleString()} XP
-                      </span>
-                      <span className="inline-flex items-center gap-1 text-xs font-mono font-semibold text-orange-400 shrink-0 tabular-nums">
-                        <Flame className="w-3.5 h-3.5 shrink-0" />
-                        <span>{currentPlayerStats.dailyStreak || 0} วันติด</span>
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2.5 max-w-xs">
-                      <div className="flex-1 h-2 bg-slate-800/90 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-gradient-to-r from-indigo-400 via-cyan-400 to-emerald-400 rounded-full transition-all duration-500"
-                          style={{ width: `${Math.max(4, levelProgressPct)}%` }}
-                        />
-                      </div>
-                      <span className="text-[11px] font-mono text-slate-300 shrink-0 tabular-nums">
-                        {currentPlayerStats.equippedTitle || currentPlayerStats.rankTitle}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setShowMissionsDrawer((v) => !v)}
-                    className={`min-h-[38px] px-3.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap ${
-                      readyMissionCount > 0
-                        ? 'bg-indigo-600 hover:bg-indigo-500 text-white border-indigo-400/60'
-                        : 'bg-slate-950/80 hover:bg-slate-800 text-slate-200 border-white/[0.12]'
-                    }`}
-                  >
-                    <Award className="w-4 h-4" />
-                    <span className="tabular-nums">
-                      ภารกิจ ({completedMissionCount}/{DAILY_ARCADE_MISSIONS.length})
-                    </span>
-                    {showMissionsDrawer ? (
-                      <ChevronUp className="w-3.5 h-3.5" />
-                    ) : (
-                      <ChevronDown className="w-3.5 h-3.5" />
-                    )}
-                  </button>
-
-                  {onOpenCentralExamHub && canManageBank && (
-                    <button
-                      type="button"
-                      onClick={onOpenCentralExamHub}
-                      className="min-h-[38px] px-3.5 rounded-xl bg-slate-950/80 hover:bg-slate-800 border border-white/[0.12] text-indigo-300 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>ข้อสอบกลาง</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-            </section>
-
-            {/* Featured Life City & Community Sim Portal Card */}
-            {onOpenLifeCity && (
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('light');
-                  onOpenLifeCity();
-                }}
-                className="relative w-full rounded-2xl overflow-hidden bg-slate-900 border border-emerald-500/35 hover:border-emerald-400 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 sm:p-5 transition-all active:scale-[0.99] cursor-pointer"
-              >
-                <img
-                  src={townMapImg}
-                  alt="เมืองจำลองชุมชน"
-                  referrerPolicy="no-referrer"
-                  className="absolute inset-0 w-full h-full object-cover opacity-20"
-                />
-                <div
-                  aria-hidden="true"
-                  className="absolute inset-0 bg-gradient-to-r from-[#071118]/95 via-[#071118]/85 to-transparent"
-                />
-                <div className="relative z-10 flex items-center gap-3.5 min-w-0">
-                  <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 flex items-center justify-center shrink-0">
-                    <Building2 className="w-6 h-6" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-mono font-semibold text-emerald-300 uppercase tracking-wider">
-                      Life City Simulation · Open World
-                    </p>
-                    <h2 className="text-base sm:text-lg font-bold text-white tracking-tight mt-0.5">
-                      เมืองจำลองชุมชน & ฟาร์มอาชีพ (ครบทุกสถานที่)
-                    </h2>
-                    <p className="text-xs text-slate-300 mt-0.5 line-clamp-1">
-                      เลือกอาชีพที่ชอบ เยี่ยมสวน ร้านค้า บริษัท ตลาด ธนาคาร(กู้ยืม) โรงพยาบาล ตำรวจ วัด บ้าน & รถ EV
-                    </p>
-                  </div>
-                </div>
-                <span className="relative z-10 min-h-[40px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap">
-                  <span>เข้าเมืองจำลอง</span>
-                  <ChevronRight className="w-4 h-4" />
-                </span>
-              </button>
-            )}
-
-            {onOpenLifeCity && (
-              <CityJobBoardAndQuestsWidget
-                schoolId={schoolId || currentUser?.schoolId || 'default-school'}
-                currentUser={currentUser}
-                students={students}
-                lang={lang}
-                onEarnRewards={onEarnRewards}
-                onOpenCityDistrict={(district) => onOpenLifeCity(district)}
-              />
-            )}
-
-            {/* Collapsible Daily Missions Drawer */}
-            {showMissionsDrawer && (
-              <section className="rounded-2xl bg-slate-900/75 backdrop-blur-md border border-white/[0.08] p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {DAILY_ARCADE_MISSIONS.map((mission) => {
-                  const currentCount = missionProgress.counts[mission.id] || 0;
-                  const clamped = Math.min(currentCount, mission.target);
-                  const pct = Math.round((clamped / mission.target) * 100);
-                  const isReady = currentCount >= mission.target;
-                  const isClaimed = missionProgress.claimed[mission.id];
-
-                  return (
-                    <div
-                      key={mission.id}
-                      className="p-3.5 rounded-xl bg-slate-950/70 border border-white/[0.06] flex flex-col justify-between gap-3"
-                    >
-                      <div className="space-y-2">
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="text-xs font-semibold text-slate-100 leading-snug">
-                            {mission.titleTh}
-                          </span>
-                          <span className="text-[11px] font-mono font-semibold text-indigo-300 shrink-0 tabular-nums">
-                            {clamped}/{mission.target}
-                          </span>
-                        </div>
-                        <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
-                          <div
-                            className={`h-full rounded-full transition-all duration-300 ${
-                              isClaimed ? 'bg-emerald-400' : isReady ? 'bg-indigo-400' : 'bg-cyan-400'
-                            }`}
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-mono font-medium text-slate-400 tabular-nums">
-                          +{mission.rewardExp} XP · +{mission.rewardGems}
-                        </span>
-                        {isClaimed ? (
-                          <span className="text-[11px] font-semibold text-emerald-400 flex items-center gap-1">
-                            <Check className="w-3 h-3" /> รับแล้ว
-                          </span>
-                        ) : isReady ? (
-                          <button
-                            type="button"
-                            onClick={() => handleClaimMission(mission)}
-                            className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold cursor-pointer transition"
-                          >
-                            รับรางวัล
-                          </button>
-                        ) : (() => {
-                          const targetTab = missionTargetTabMap[mission.id];
-                          const targetControl = SUBTAB_TO_GAME_CONTROL[targetTab];
-                          const targetEnabled = !targetControl || isGameEnabledByFeatureFlags(targetControl, featureFlags, currentUser?.role);
-                          return targetEnabled ? (
-                            <button
-                              type="button"
-                              onClick={() => setActiveSubTab(targetTab)}
-                              className="text-[11px] font-semibold text-cyan-400 hover:text-cyan-300 cursor-pointer"
-                            >
-                              เล่นเลย
-                            </button>
-                          ) : (
-                            <span className="text-[11px] font-medium text-slate-500">ปิดชั่วคราว</span>
-                          );
-                        })()}
-                      </div>
-                    </div>
-                  );
-                })}
-              </section>
-            )}
-
-            {onOpenBossRaid && (
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('light');
-                  onOpenBossRaid();
-                }}
-                className="relative w-full overflow-hidden p-4 sm:p-5 rounded-2xl bg-slate-900 border border-orange-500/35 hover:border-orange-400 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all hover:-translate-y-0.5 active:scale-[0.99] cursor-pointer shadow-lg"
-              >
-                <img
-                  src={bossCitadelImg}
-                  alt="ศึกปราบบอสทั้งห้องเรียน"
-                  referrerPolicy="no-referrer"
-                  className="absolute inset-0 w-full h-full object-cover opacity-30"
-                />
-                <div
-                  aria-hidden="true"
-                  className="absolute inset-0 bg-gradient-to-r from-slate-950/95 via-slate-950/80 to-orange-950/40"
-                />
-                <div className="relative z-10 flex items-center gap-3.5 min-w-0">
-                  <div className="w-11 h-11 rounded-2xl bg-orange-500/20 border border-orange-400/40 text-orange-300 flex items-center justify-center shrink-0">
-                    <Flame className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-mono font-semibold text-orange-300 uppercase tracking-wider">
-                      Co-op Classroom Raid · Citadel Arena
-                    </p>
-                    <h3 className="text-sm sm:text-base font-bold text-white tracking-tight">
-                      ศึกปราบบอสทั้งห้องเรียน (Co-op Boss Raid)
-                    </h3>
-                    <p className="text-xs text-slate-300 mt-0.5 truncate">
-                      รวมพลังเพื่อนทั้งห้องตอบคำถามทำคอมโบโจมตีบอสรับรางวัลเกียรติบัตร
-                    </p>
-                  </div>
-                </div>
-                <span className="relative z-10 min-h-[38px] px-4 rounded-xl bg-orange-600 hover:bg-orange-500 border-b-2 border-orange-800 text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap">
-                  <span>ลุยศึกบอส</span>
-                  <ChevronRight className="w-4 h-4" />
-                </span>
-              </button>
-            )}
-
-            {/* Featured Real-Time 6-Digit PIN Classroom Arena Banner */}
-            {isLiveRoomEnabled && (
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic('light');
-                setActiveSubTab('live_room');
-              }}
-              className="w-full p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-indigo-950/60 via-slate-900/85 to-cyan-950/50 backdrop-blur-md border border-indigo-500/25 hover:border-cyan-400/50 hover:shadow-[0_12px_36px_-14px_rgba(34,211,238,0.28)] text-left flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all active:scale-[0.99] cursor-pointer"
-            >
-              <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-11 h-11 rounded-2xl bg-cyan-500/12 border border-cyan-400/25 text-cyan-400 flex items-center justify-center shrink-0">
-                  <Radio className="w-5 h-5" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[11px] font-mono font-semibold text-cyan-400 uppercase tracking-wider">
-                    Live Classroom · 6-Digit PIN
-                  </p>
-                  <h2 className="text-base sm:text-lg font-bold text-white tracking-tight mt-0.5">
-                    ห้องแข่งสดทั้งห้อง (Quiz Race & Live Boss Raid)
-                  </h2>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    {canManageBank
-                      ? 'เปิดห้องสร้างรหัส PIN 6 หลักขึ้นจอโปรเจกเตอร์ ให้นักเรียนแข่งตอบสดพร้อมกันทั้งห้อง'
-                      : 'กรอกรหัส PIN 6 หลักจากหน้าจอคุณครู เพื่อแข่งความเร็วและร่วมตีบอสกับเพื่อนแบบเรียลไทม์'}
-                  </p>
-                </div>
-              </div>
-              <span className="min-h-[40px] px-4 rounded-xl bg-indigo-600 text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5 shrink-0">
-                <span>{canManageBank ? 'เปิดห้อง / กรอก PIN' : 'กรอก PIN เข้าร่วม'}</span>
-                <ChevronRight className="w-4 h-4" />
-              </span>
-            </button>
-            )}
-
-            {onOpenCareerQuest && (
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('light');
-                  onOpenCareerQuest();
-                }}
-                className="w-full p-4 rounded-2xl bg-slate-900/75 backdrop-blur-md border border-white/[0.08] hover:border-indigo-400/50 hover:shadow-[0_12px_32px_-12px_rgba(99,102,241,0.3)] text-left flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all active:scale-[0.99] cursor-pointer"
-              >
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="w-11 h-11 rounded-2xl bg-indigo-500/12 border border-indigo-400/25 text-indigo-300 flex items-center justify-center shrink-0">
-                    <Compass className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-mono font-semibold text-indigo-300 uppercase tracking-wider">
-                      Career Quest AI · RPG Path
-                    </p>
-                    <h3 className="text-sm sm:text-base font-bold text-white tracking-tight">
-                      {lang === 'th' ? 'เส้นทางสู่อาชีพในฝัน & Role-Play AI' : 'Career Quest AI & Role-Play'}
-                    </h3>
-                    <p className="text-xs text-slate-400 mt-0.5 truncate">
-                      {lang === 'th'
-                        ? 'ทำควิซค้นหาตัวตน เช็กพลังความพร้อมจากเกรดจริง และเล่นภารกิจสะสม EXP'
-                        : 'Discover your dream career, check real-grade readiness, and earn EXP'}
-                    </p>
-                  </div>
-                </div>
-                <span className="min-h-[38px] px-3.5 rounded-xl bg-slate-800 border border-white/[0.1] text-slate-100 font-semibold text-xs inline-flex items-center justify-center gap-1.5 shrink-0">
-                  <span>{lang === 'th' ? 'เปิด Career Quest' : 'Open Career Quest'}</span>
-                  <ChevronRight className="w-4 h-4" />
-                </span>
-              </button>
-            )}
-
-            {/* Category Filter Row */}
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              {([
-                { id: 'all', label: `ทั้งหมด (${enabledArcadeGameCards.length})` },
-                { id: 'arcade', label: 'Arcade ไวๆ' },
-                { id: 'battle', label: 'ดวล & 3D' },
-                { id: 'lab', label: 'แล็บจำลอง' },
-              ] as const).map((cat) => (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setHubCategory(cat.id)}
-                  className={`min-h-[36px] px-3.5 rounded-xl text-xs font-semibold shrink-0 transition cursor-pointer ${
-                    hubCategory === cat.id
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-slate-900/75 border border-white/[0.08] text-slate-300 hover:text-white hover:border-white/20'
-                  }`}
-                >
-                  {cat.label}
-                </button>
-              ))}
-            </div>
-
-            {/* 3D Dimensional World Portal Game Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pb-4">
-              {visibleGameCards.map((card) => {
-                const Icon = card.icon;
-                return (
-                  <button
-                    key={card.id}
-                    type="button"
-                    onClick={() => setActiveSubTab(card.id)}
-                    className={`group text-left rounded-2xl overflow-hidden bg-slate-900/90 border border-white/[0.1] border-b-4 border-b-slate-950 ${card.accentBorder} transition-all duration-200 hover:-translate-y-1 active:translate-y-0 flex flex-col justify-between cursor-pointer shadow-xl`}
-                  >
-                    {/* 16:9 Isometric / 3D Diorama World Preview */}
-                    <div className="relative aspect-video w-full overflow-hidden bg-gradient-to-br from-slate-800 via-slate-900 to-indigo-950">
-                      <img
-                        src={card.imageUrl}
-                        alt={card.titleTh}
-                        loading="lazy"
-                        decoding="async"
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-105"
-                      />
-                      <div
-                        aria-hidden="true"
-                        className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/35 to-transparent"
-                      />
-                      <div className="absolute top-3 left-3 flex items-center gap-2">
-                        <div
-                          className={`w-9 h-9 rounded-xl backdrop-blur-md ${card.accentBg} ${card.accentText} flex items-center justify-center shrink-0 shadow-md`}
-                        >
-                          <Icon className="w-4 h-4" />
-                        </div>
-                      </div>
-                      <span className="absolute bottom-2.5 left-4 text-[10px] font-mono font-bold tracking-wider text-slate-200 uppercase">
-                        {card.tagEn}
-                      </span>
-                    </div>
-
-                    <div className="p-4 flex-1 flex flex-col justify-between gap-3">
-                      <div className="space-y-1">
-                        <h3 className="text-base font-bold text-white tracking-tight group-hover:text-cyan-300 transition-colors">
-                          {card.titleTh}
-                        </h3>
-                        <p className="text-xs text-slate-400 leading-relaxed line-clamp-2">
-                          {card.descriptionTh}
-                        </p>
-                      </div>
-
-                      <div className="pt-2.5 border-t border-white/[0.06] flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-medium text-slate-400">{card.strandsTh}</span>
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-100 group-hover:text-cyan-300 transition-colors whitespace-nowrap shrink-0">
-                          <span>เข้าเล่น</span>
-                          <ChevronRight className="w-4 h-4" />
-                        </span>
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {visibleGameCards.length === 0 && (
-              <div className="rounded-2xl border border-white/[0.08] bg-slate-900/65 p-6 text-center space-y-1.5">
-                <p className="text-sm font-bold text-slate-200">
-                  {enabledArcadeGameCards.length === 0
-                    ? 'เกมในหมวดนี้ถูกปิดการใช้งานชั่วคราวโดยผู้ดูแลโรงเรียน'
-                    : 'ไม่พบเกมในหมวดหมู่นี้ที่เปิดใช้งานอยู่'}
-                </p>
-                <p className="text-xs text-slate-400">
-                  {enabledArcadeGameCards.length === 0
-                    ? 'หากคุณเป็นผู้ดูแลระบบ สามารถเปิดใช้งานเกมได้ที่ ตั้งค่าระบบ → เปิด-ปิดเกมส์'
-                    : 'ลองเลือกหมวดหมู่อื่นเพื่อเข้าเล่นเกมที่เปิดให้บริการ'}
-                </p>
-              </div>
-            )}
-          </div>
+        <div className="flex-1 min-h-0 w-full overflow-hidden">
+          <GeminIslandHubView
+            currentUser={currentUser}
+            schoolId={schoolId || currentUser?.schoolId || 'default-school'}
+            students={students}
+            lang={lang}
+            featureFlags={featureFlags}
+            playerScores={playerScores}
+            rewardItems={rewardItems}
+            rewardRedemptions={rewardRedemptions}
+            arcadeCards={enabledArcadeGameCards.map((c) => ({
+              id: c.id as any,
+              category: c.category,
+              titleTh: c.titleTh,
+              tagEn: c.tagEn,
+              descriptionTh: c.descriptionTh,
+              strandsTh: c.strandsTh,
+              imageUrl: c.imageUrl,
+              accentText: c.accentText,
+              icon: c.icon,
+            }))}
+            isLiveRoomEnabled={isLiveRoomEnabled}
+            missionProgress={missionProgress}
+            onClaimArcadeMission={handleClaimMission}
+            onLaunchArcadeSubTab={(sub) => {
+              triggerHaptic('light');
+              setBattleState('idle');
+              setActiveSubTab(sub);
+            }}
+            onEarnRewards={onEarnRewards}
+            onRedeemReward={onRedeemReward}
+            onEquipCosmetic={onEquipCosmetic}
+            onReviewRedemption={onReviewRedemption}
+            onCreateCustomReward={onCreateCustomReward}
+            onOpenCentralExamHub={onOpenCentralExamHub}
+            onOpenCareerQuest={onOpenCareerQuest}
+            onOpenBossRaid={onOpenBossRaid}
+            onOpenHallOfFame={onOpenHallOfFame}
+            onSwitchToFarmPlots={
+              onSwitchToFarmPlots || (onOpenLifeCity ? () => onOpenLifeCity('gardens') : undefined)
+            }
+            onExit={onExit}
+          />
         </div>
       )}
 
