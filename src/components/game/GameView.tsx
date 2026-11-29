@@ -37,8 +37,6 @@ import {
   type IsoCropId,
   type IsometricFarmTile,
 } from '../../features/game/useFarmGameState';
-import farmValleyLandscapeImg from '../../assets/images/farm_valley_landscape_diorama_1795935575661.jpg';
-import farmValleyPortraitImg from '../../assets/images/farm_valley_portrait_diorama_1795935576493.jpg';
 import {
   HayDayCoinIcon,
   HayDayGemIcon,
@@ -634,21 +632,6 @@ export const GameView: React.FC<GameViewProps> = ({
   const latestEventsRef = useRef<FarmGameEvent[]>(events);
   latestEventsRef.current = events;
 
-  const landscapeImgRef = useRef<HTMLImageElement | null>(null);
-  const portraitImgRef = useRef<HTMLImageElement | null>(null);
-
-  useEffect(() => {
-    const lImg = new Image();
-    lImg.referrerPolicy = 'no-referrer';
-    lImg.src = farmValleyLandscapeImg;
-    landscapeImgRef.current = lImg;
-
-    const pImg = new Image();
-    pImg.referrerPolicy = 'no-referrer';
-    pImg.src = farmValleyPortraitImg;
-    portraitImgRef.current = pImg;
-  }, []);
-
   // Check viewport orientation (landscape optimization hint)
   useEffect(() => {
     const check = () => {
@@ -829,46 +812,35 @@ export const GameView: React.FC<GameViewProps> = ({
       ctx.save();
       ctx.scale(dpr, dpr);
 
-      // 1. Render 3D Stylized Valley Diorama Backdrop (Full-bleed cover, zero flat neon green void)
-      const bgImg = width < height ? portraitImgRef.current : landscapeImgRef.current;
-      if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
-        const imgRatio = bgImg.naturalWidth / bgImg.naturalHeight;
-        const viewRatio = width / Math.max(1, height);
-        let drawW = width;
-        let drawH = height;
-        let drawX = 0;
-        let drawY = 0;
-        if (viewRatio > imgRatio) {
-          drawW = width;
-          drawH = width / imgRatio;
-          drawY = (height - drawH) * 0.5;
-        } else {
-          drawH = height;
-          drawW = height * imgRatio;
-          drawX = (width - drawW) * 0.5;
-        }
-        ctx.drawImage(bgImg, drawX, drawY, drawW, drawH);
-        const vig = ctx.createRadialGradient(
-          width * 0.5,
-          height * 0.5,
-          Math.min(width, height) * 0.25,
-          width * 0.5,
-          height * 0.5,
-          Math.max(width, height) * 0.72
-        );
-        vig.addColorStop(0, 'rgba(254, 249, 195, 0.08)');
-        vig.addColorStop(1, 'rgba(15, 23, 42, 0.34)');
-        ctx.fillStyle = vig;
-        ctx.fillRect(0, 0, width, height);
-      } else {
-        const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
-        skyGrad.addColorStop(0, '#bae6fd');
-        skyGrad.addColorStop(0.26, '#86efac');
-        skyGrad.addColorStop(0.65, '#4d7c0f');
-        skyGrad.addColorStop(1, '#1a2e05');
-        ctx.fillStyle = skyGrad;
-        ctx.fillRect(0, 0, width, height);
-      }
+      // 1. Cohesive Sunlit Valley Sky & Rolling Meadow Hills
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+      skyGrad.addColorStop(0, '#9bd8f5');
+      skyGrad.addColorStop(0.24, '#c7f0d2');
+      skyGrad.addColorStop(0.45, '#72b633');
+      skyGrad.addColorStop(1, '#3b6d13');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, width, height);
+
+      // Distant soft layered hills
+      ctx.fillStyle = 'rgba(77, 134, 34, 0.45)';
+      ctx.beginPath();
+      ctx.moveTo(0, height * 0.34);
+      ctx.quadraticCurveTo(width * 0.25, height * 0.22, width * 0.52, height * 0.31);
+      ctx.quadraticCurveTo(width * 0.78, height * 0.38, width, height * 0.26);
+      ctx.lineTo(width, height);
+      ctx.lineTo(0, height);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(101, 163, 13, 0.5)';
+      ctx.beginPath();
+      ctx.moveTo(0, height * 0.4);
+      ctx.quadraticCurveTo(width * 0.32, height * 0.3, width * 0.65, height * 0.39);
+      ctx.quadraticCurveTo(width * 0.88, height * 0.44, width, height * 0.36);
+      ctx.lineTo(width, height);
+      ctx.lineTo(0, height);
+      ctx.closePath();
+      ctx.fill();
 
       const tileW = BASE_TILE_W * cam.zoom;
       const tileH = BASE_TILE_H * cam.zoom;

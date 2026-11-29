@@ -1661,7 +1661,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
 
       {/* TOP-LEFT COMPACT PLAYER CREST (TAP TO VIEW PROFILE / LEVEL / RENAME) */}
       <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5 pointer-events-auto">
-        <div className="h-9 px-1.5 rounded-full bg-[#241b11]/78 backdrop-blur-md border border-[#d6b37c]/60 text-amber-50 shadow-lg flex items-center gap-1.5">
+        <div className="h-9 px-1.5 rounded-full bg-[#241b11]/92 border border-[#d6b37c]/60 text-amber-50 shadow-lg flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => {
@@ -1722,7 +1722,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
             setOpenMenu((p) => (p === 'supplies' ? 'none' : 'supplies'));
           }}
           aria-label="ดูคลังเหรียญ เพชร น้ำ และปุ๋ย"
-          className="relative h-9 px-2.5 rounded-full bg-[#241b11]/78 backdrop-blur-md border border-[#d6b37c]/60 text-white shadow-lg flex items-center gap-2 hover:bg-[#332618]/85 cursor-pointer transition"
+          className="relative h-9 px-2.5 rounded-full bg-[#241b11]/92 border border-[#d6b37c]/60 text-white shadow-lg flex items-center gap-2 hover:bg-[#332618]/85 cursor-pointer transition"
         >
           <span className="flex items-center gap-1 text-xs font-black tabular-nums">
             {farmState.coins.toLocaleString()}
@@ -1745,10 +1745,10 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
             setOpenMenu((p) => (p === 'settings' ? 'none' : 'settings'));
           }}
           aria-label="ตั้งค่าเสียงและคู่มือ"
-          className={`w-9 h-9 rounded-full backdrop-blur-md border shadow-lg flex items-center justify-center cursor-pointer transition ${
+          className={`w-9 h-9 rounded-full border shadow-lg flex items-center justify-center cursor-pointer transition ${
             openMenu === 'settings'
               ? 'bg-amber-200 border-amber-400 text-[#45270f]'
-              : 'bg-[#241b11]/78 border-[#d6b37c]/60 text-amber-100 hover:bg-[#332618]/85'
+              : 'bg-[#241b11]/92 border-[#d6b37c]/60 text-amber-100 hover:bg-[#332618]/95'
           }`}
         >
           <Settings className="w-4 h-4" />
@@ -1757,7 +1757,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
 
       {/* TOP-LEFT TAP POPOVER: PROFILE & FARM INFO */}
       {openMenu === 'profile' && (
-        <div className="absolute top-13 left-2.5 z-30 w-[264px] rounded-2xl border border-[#c8a165]/90 bg-[#fcf7ec]/96 backdrop-blur-xl p-3 shadow-2xl space-y-2.5 pointer-events-auto">
+        <div className="absolute top-13 left-2.5 z-30 w-[264px] rounded-2xl border border-[#c8a165]/90 bg-[#fcf7ec]/98 p-3 shadow-2xl space-y-2.5 pointer-events-auto">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <FarmOwnerPortraitSvg character={farmState.ownerCharacter} className="w-9 h-9 rounded-full border border-amber-400 shrink-0" />
@@ -1830,7 +1830,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
 
       {/* TOP-RIGHT TAP POPOVER: SUPPLIES & RESOURCES */}
       {openMenu === 'supplies' && (
-        <div className="absolute top-13 right-2.5 z-30 w-[272px] rounded-2xl border border-[#c8a165]/90 bg-[#fcf7ec]/96 backdrop-blur-xl p-3 shadow-2xl space-y-2.5 pointer-events-auto">
+        <div className="absolute top-13 right-2.5 z-30 w-[272px] rounded-2xl border border-[#c8a165]/90 bg-[#fcf7ec]/98 p-3 shadow-2xl space-y-2.5 pointer-events-auto">
           <div className="flex items-center justify-between">
             <p className="text-xs font-black text-[#45270f]">ทรัพยากร & ทุนสร้างกิจการ</p>
             <button
@@ -1912,7 +1912,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
 
       {/* TOP-RIGHT TAP POPOVER: AUDIO, SCREEN & GUIDE */}
       {openMenu === 'settings' && (
-        <div className="absolute top-13 right-2.5 z-30 w-[240px] rounded-2xl border border-[#c8a165]/90 bg-[#fcf7ec]/96 backdrop-blur-xl p-2.5 shadow-2xl space-y-1.5 pointer-events-auto">
+        <div className="absolute top-13 right-2.5 z-30 w-[240px] rounded-2xl border border-[#c8a165]/90 bg-[#fcf7ec]/98 p-2.5 shadow-2xl space-y-1.5 pointer-events-auto">
           <div className="flex items-center justify-between px-1 pb-1 border-b border-[#d6b37c]/40">
             <span className="text-xs font-black text-[#45270f]">ตั้งค่า & คู่มือ</span>
             <button
@@ -1994,7 +1994,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
 
       {/* COMPACT MOBILE LANDSCAPE PROMPT */}
       {isPortraitMobile && !dismissedPortraitHint && (
-        <div className="absolute top-14 inset-x-3 z-20 rounded-2xl border border-[#d6b37c] bg-[#2c2116]/90 backdrop-blur-md text-amber-50 px-3 py-2 flex items-center justify-between gap-2 shadow-xl">
+        <div className="absolute top-14 inset-x-3 z-20 rounded-2xl border border-[#d6b37c] bg-[#2c2116]/95 text-amber-50 px-3 py-2 flex items-center justify-between gap-2 shadow-xl">
           <div className="flex items-center gap-2 min-w-0 text-[11px] font-bold">
             <RotateCw className="w-4 h-4 text-amber-300 shrink-0" />
             <span className="truncate">หมุนจอแนวนอน เพื่อชมวิวสวนคาเฟ่เต็มตา</span>
@@ -2055,7 +2055,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
 
       {/* SLIM FLOATING SELECTED TILE POPOVER */}
       {selectedTile && openMenu === 'none' && activeTool !== 'plant' && activeTool !== 'build' && (
-        <div className="absolute bottom-[68px] left-1/2 -translate-x-1/2 z-20 w-[256px] rounded-2xl border border-[#c8a165] bg-[#fcf7ec]/96 backdrop-blur-md p-2.5 shadow-xl space-y-2 pointer-events-auto">
+        <div className="absolute bottom-[68px] left-1/2 -translate-x-1/2 z-20 w-[256px] rounded-2xl border border-[#c8a165] bg-[#fcf7ec]/98 p-2.5 shadow-xl space-y-2 pointer-events-auto">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-black text-[#45270f] truncate">
               {!selectedTile.unlocked
@@ -2216,7 +2216,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
       <div className="absolute bottom-2.5 inset-x-3 z-20 flex flex-col items-center gap-2 pointer-events-none">
         {/* POPOVER 1: INSPECT / HARVEST EXPLAINER */}
         {openMenu === 'inspect' && (
-          <div className="pointer-events-auto w-[280px] max-w-[92vw] rounded-2xl border border-[#c8a165]/90 bg-[#fcf7ec]/96 backdrop-blur-xl p-3 shadow-2xl space-y-2">
+          <div className="pointer-events-auto w-[280px] max-w-[92vw] rounded-2xl border border-[#c8a165]/90 bg-[#fcf7ec]/98 p-3 shadow-2xl space-y-2">
             <div className="flex items-center justify-between">
               <p className="text-xs font-black text-[#45270f]">โหมดแตะ & เก็บเกี่ยว</p>
               <button
@@ -2238,7 +2238,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
 
         {/* POPOVER 2: PLANT SEEDS (TAP TO PICK + EXPLANATION) */}
         {openMenu === 'plant' && (
-          <div className="pointer-events-auto w-[320px] max-w-[94vw] rounded-2xl border border-[#c8a165]/90 bg-[#fcf7ec]/96 backdrop-blur-xl p-3 shadow-2xl space-y-2">
+          <div className="pointer-events-auto w-[320px] max-w-[94vw] rounded-2xl border border-[#c8a165]/90 bg-[#fcf7ec]/98 p-3 shadow-2xl space-y-2">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-black text-[#45270f]">ปลูกพืชลงแปลง</p>
@@ -2301,7 +2301,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
 
         {/* POPOVER 3: CARE TOOLS WITH CLEAR "WHAT IT DOES" LIST */}
         {openMenu === 'care' && (
-          <div className="pointer-events-auto w-[280px] max-w-[92vw] rounded-2xl border border-[#c8a165]/90 bg-[#fcf7ec]/96 backdrop-blur-xl p-2.5 shadow-2xl space-y-1.5">
+          <div className="pointer-events-auto w-[280px] max-w-[92vw] rounded-2xl border border-[#c8a165]/90 bg-[#fcf7ec]/98 p-2.5 shadow-2xl space-y-1.5">
             <div className="flex items-center justify-between px-1">
               <p className="text-xs font-black text-[#45270f]">ดูแลสวน (เลือกแล้วแตะแปลง)</p>
               <button
@@ -2361,7 +2361,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
 
         {/* POPOVER 4: BUILD & EXPAND LAND */}
         {openMenu === 'build' && (
-          <div className="pointer-events-auto w-[328px] max-w-[94vw] rounded-2xl border border-[#c8a165]/90 bg-[#fcf7ec]/96 backdrop-blur-xl p-3 shadow-2xl space-y-2">
+          <div className="pointer-events-auto w-[328px] max-w-[94vw] rounded-2xl border border-[#c8a165]/90 bg-[#fcf7ec]/98 p-3 shadow-2xl space-y-2">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-black text-[#45270f]">สร้างสวน & ขยายพื้นที่</p>
@@ -2469,7 +2469,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
 
         {/* POPOVER 5: GARDEN HUB MENU (REPLACES 6 SIDE MEDALLIONS — TAP TO SEE WHAT EACH MENU DOES) */}
         {openMenu === 'hub' && (
-          <div className="pointer-events-auto w-[328px] max-w-[94vw] rounded-2xl border border-[#c8a165]/90 bg-[#fcf7ec]/96 backdrop-blur-xl p-2.5 shadow-2xl space-y-1.5">
+          <div className="pointer-events-auto w-[328px] max-w-[94vw] rounded-2xl border border-[#c8a165]/90 bg-[#fcf7ec]/98 p-2.5 shadow-2xl space-y-1.5">
             <div className="flex items-center justify-between px-1">
               <p className="text-xs font-black text-[#45270f]">เมืองอาชีพแสนสนุก · เมนูกิจการ</p>
               <button
@@ -2594,7 +2594,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
 
         {/* COMPACT ACTIVE TOOL CHIP (ONLY WHEN PLANTING, CARING, BUILDING, OR UNLOCKING WITH POPOVER CLOSED) */}
         {openMenu === 'none' && activeTool !== 'inspect' && (
-          <div className="pointer-events-auto h-7 px-3 rounded-full bg-[#241b11]/80 backdrop-blur-md border border-[#d6b37c]/55 text-[11px] font-bold text-amber-100 flex items-center gap-2 shadow">
+          <div className="pointer-events-auto h-7 px-3 rounded-full bg-[#241b11]/92 border border-[#d6b37c]/55 text-[11px] font-bold text-amber-100 flex items-center gap-2 shadow">
             <span>
               {activeTool === 'plant'
                 ? `ปลูก: ${CROP_MAP[selectedCropId].nameTh} (มี ${farmState.seeds[selectedCropId] || 0})`
@@ -2619,7 +2619,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
         <div
           role="toolbar"
           aria-label="แถบเครื่องมือหลักของสวน"
-          className="pointer-events-auto rounded-full border border-[#c8a165]/85 bg-[#2d1e0f]/86 backdrop-blur-md shadow-[0_8px_22px_rgba(10,18,8,0.5)] px-2 py-1.5 flex items-center gap-1.5"
+          className="pointer-events-auto rounded-full border border-[#c8a165]/85 bg-[#2d1e0f]/94 shadow-[0_8px_22px_rgba(10,18,8,0.5)] px-2 py-1.5 flex items-center gap-1.5"
         >
           {/* 1. Tap / Harvest */}
           <button
