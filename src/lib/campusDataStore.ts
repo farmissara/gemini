@@ -17,6 +17,8 @@ const SCHOOL_FARM_PREFIX = 'baanpakkru_school_farm_v1_';
 const LIFE_CITY_PREFIX = 'baanpakkru_life_city_v1_';
 const CITY_P2P_PREFIX = 'baanpakkru_city_p2p_v1_';
 const CITY_COOP_PREFIX = 'baanpakkru_city_coop_v1_';
+const DREAM_TOWN_PREFIX = 'baanpakkru_dream_town_v1_';
+const DREAM_PLOT_PREFIX = 'baanpakkru_dream_plot_v1_';
 const CAREER_QUEST_PREFIX = 'baanpakkru_career_quest_v1_';
 
 export const CAMPUS_DATA_UPDATED_EVENT = 'baanpakkru:campus-data-updated';
@@ -55,7 +57,9 @@ export type CampusRecordKind =
   | 'school_farm'
   | 'life_city'
   | 'city_p2p'
-  | 'city_coop';
+  | 'city_coop'
+  | 'dream_town'
+  | 'dream_plot';
 
 async function upsertCampusRecordToSupabase(params: {
   schoolId: string;
@@ -71,9 +75,12 @@ async function upsertCampusRecordToSupabase(params: {
   const userId = sessionData.session?.user?.id;
   if (!userId) return;
 
-  // Prevent overwriting another classmate's personal farm/city row during local neighbor actions
+  // Prevent overwriting another classmate's personal farm/city/dream row during local neighbor actions
   if (
-    (params.recordKind === 'school_farm' || params.recordKind === 'life_city') &&
+    (params.recordKind === 'school_farm' ||
+      params.recordKind === 'life_city' ||
+      params.recordKind === 'dream_town' ||
+      params.recordKind === 'dream_plot') &&
     params.recordId !== userId
   ) {
     return;
@@ -168,6 +175,10 @@ export async function hydrateCampusDataFromSupabase(
       }
     } else if (row.record_kind === 'city_coop') {
       safeWrite(`${CITY_COOP_PREFIX}${schoolId}`, payload);
+    } else if (row.record_kind === 'dream_town' && typeof row.record_id === 'string') {
+      safeWrite(`${DREAM_TOWN_PREFIX}${schoolId}_${row.record_id}`, payload);
+    } else if (row.record_kind === 'dream_plot' && typeof row.record_id === 'string') {
+      safeWrite(`${DREAM_PLOT_PREFIX}${schoolId}_${row.record_id}`, payload);
     }
   }
 
@@ -542,6 +553,69 @@ export const saveCityCoopGoalToStore = <T>(schoolId: string, goal: T): void => {
     recordKind: 'city_coop',
     recordId: 'active_goal',
     payload: goal,
+  });
+};
+
+// Dream Town Personal Profile (Wardrobe, Room Decor, Likes, Player Shop)
+export const loadDreamTownFromStore = <T>(schoolId: string, userId: string): T | null => {
+  if (!schoolId || !userId) return null;
+  return safeRead<T | null>(`${DREAM_TOWN_PREFIX}${schoolId}_${userId}`, null);
+};
+
+export const saveDreamTownToStore = <T>(
+  schoolId: string,
+  userId: string,
+  state: T,
+  studentId?: string
+): void => {
+  if (!schoolId || !userId) return;
+  safeWrite(`${DREAM_TOWN_PREFIX}${schoolId}_${userId}`, state);
+  void upsertCampusRecordToSupabase({
+    schoolId,
+    recordKind: 'dream_town',
+    recordId: userId,
+    studentId: studentId || null,
+    payload: state,
+  });
+};
+
+export const listDreamTownSnapshotsFromStore = <T>(schoolId: string): T[] => {
+  if (typeof window === 'undefined' || !schoolId) return [];
+  const prefix = `${DREAM_TOWN_PREFIX}${schoolId}_`;
+  const results: T[] = [];
+  try {
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i);
+      if (!key || !key.startsWith(prefix)) continue;
+      const parsed = safeRead<T | null>(key, null);
+      if (parsed) results.push(parsed);
+    }
+  } catch {
+    // ignore storage iteration errors
+  }
+  return results;
+};
+
+// Personal Voxel Dream Plot (16x16 per student/teacher)
+export const loadDreamPlotFromStore = <T>(schoolId: string, userId: string): T | null => {
+  if (!schoolId || !userId) return null;
+  return safeRead<T | null>(`${DREAM_PLOT_PREFIX}${schoolId}_${userId}`, null);
+};
+
+export const saveDreamPlotToStore = <T>(
+  schoolId: string,
+  userId: string,
+  blocks: T,
+  studentId?: string
+): void => {
+  if (!schoolId || !userId) return;
+  safeWrite(`${DREAM_PLOT_PREFIX}${schoolId}_${userId}`, blocks);
+  void upsertCampusRecordToSupabase({
+    schoolId,
+    recordKind: 'dream_plot',
+    recordId: userId,
+    studentId: studentId || null,
+    payload: blocks,
   });
 };
 

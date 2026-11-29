@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { AttendanceRecord, Student } from '../../../types';
+import type { AvatarWardrobeConfig } from '../../../lib/dreamTownEngine';
 import type {
   CityTimeOfDay,
   CityWeatherId,
@@ -67,6 +68,7 @@ interface GeminIsland3DCanvasProps {
   cameraPreset?: 'diorama' | 'follow';
   students?: Student[];
   attendance?: AttendanceRecord[];
+  wardrobe?: AvatarWardrobeConfig;
   onSelectLandmark: (id: IslandLandmarkId) => void;
   onNearbyLandmarkChange: (id: IslandLandmarkId | null) => void;
   onPaintRoadStroke?: (points: Array<{ x: number; z: number }>) => void;
@@ -178,6 +180,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   cameraPreset = 'diorama',
   students = [],
   attendance = [],
+  wardrobe,
   onSelectLandmark,
   onNearbyLandmarkChange,
   onPaintRoadStroke,
@@ -361,7 +364,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     rebuildPlayer: (
       shirtHex: string,
       vehicleId: LifeCityState['vehicleId'],
-      petId: LifeCityState['petId']
+      petId: LifeCityState['petId'],
+      nextWardrobe?: AvatarWardrobeConfig
     ) => void;
     rebuildTownCustomLayer: (layout: TownLayoutState | undefined) => void;
     rebuildCheckedInStudents: (profiles: CheckedInStudentProfile[], wps: BuildingWaypoint[]) => void;
@@ -374,9 +378,10 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     dynamicRigRef.current?.rebuildPlayer(
       careerHex,
       cityState.vehicleId,
-      cityState.petId
+      cityState.petId,
+      wardrobe
     );
-  }, [careerHex, cityState.vehicleId, cityState.petId]);
+  }, [careerHex, cityState.vehicleId, cityState.petId, wardrobe]);
 
   useEffect(() => {
     dynamicRigRef.current?.rebuildTownCustomLayer(effectiveTownLayout);
@@ -583,7 +588,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       rigTracker,
       careerHex,
       cityState.vehicleId,
-      cityState.petId
+      cityState.petId,
+      wardrobe
     );
     playerRig.root.position.set(
       playerPosRef.current.x,
@@ -593,11 +599,17 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     scene.add(playerRig.root);
 
     dynamicRigRef.current = {
-      rebuildPlayer: (nextShirtHex, nextVehicleId, nextPetId) => {
+      rebuildPlayer: (nextShirtHex, nextVehicleId, nextPetId, nextWardrobe) => {
         scene.remove(playerRig.root);
         rigTracker.dispose();
         rigTracker = new IslandAssetTracker();
-        playerRig = buildPlayerAvatarRig(rigTracker, nextShirtHex, nextVehicleId, nextPetId);
+        playerRig = buildPlayerAvatarRig(
+          rigTracker,
+          nextShirtHex,
+          nextVehicleId,
+          nextPetId,
+          nextWardrobe
+        );
         playerRig.root.position.set(
           playerPosRef.current.x,
           groundHeightAt(playerPosRef.current.x, playerPosRef.current.z),

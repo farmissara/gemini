@@ -1,0 +1,1142 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import {
+  Armchair,
+  Coins,
+  Home,
+  MousePointerClick,
+  Palette,
+  RotateCw,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  calculateDreamRoomComfort,
+  DREAM_ROOM_GRID_SIZE,
+  ROOM_FLOOR_THEMES,
+  ROOM_FURNITURE_CATALOG,
+  ROOM_WALL_THEMES,
+  type DreamTownState,
+  type RoomFloorTheme,
+  type RoomFurnitureType,
+  type RoomPlacedFurniture,
+  type RoomWallTheme,
+} from '../../../lib/dreamTownEngine';
+import {
+  buildPlayerAvatarRig,
+  IslandAssetTracker,
+  type PlayerRigHandles,
+} from '../geminisland/islandProceduralAssets';
+
+export interface DreamRoom3DModalProps {
+  dreamState: DreamTownState;
+  coins: number;
+  readOnly?: boolean;
+  onPlaceFurniture: (type: RoomFurnitureType, gx: number, gz: number) => void;
+  onRotateFurniture: (id: string) => void;
+  onRemoveFurniture: (id: string) => void;
+  onUpdateThemes: (patch: { wallTheme?: RoomWallTheme; floorTheme?: RoomFloorTheme }) => void;
+  onClose: () => void;
+}
+
+const TILE_SIZE = 1.25;
+const ROOM_SPAN = DREAM_ROOM_GRID_SIZE * TILE_SIZE; // 7.5
+const HALF_SPAN = ROOM_SPAN / 2; // 3.75
+
+const ROOM_CAMERA_QUADRANTS: Array<{ x: number; y: number; z: number }> = [
+  { x: 10.5, y: 8.8, z: 10.5 },
+  { x: -10.5, y: 8.8, z: 10.5 },
+  { x: -10.5, y: 8.8, z: -10.5 },
+  { x: 10.5, y: 8.8, z: -10.5 },
+];
+
+const _roomCamGoal = new THREE.Vector3();
+
+function detectSoftwareWebGL(): boolean {
+  try {
+    const probe = document.createElement('canvas');
+    const gl =
+      (probe.getContext('webgl2') as WebGL2RenderingContext | null) ||
+      (probe.getContext('webgl') as WebGLRenderingContext | null);
+    if (!gl) return true;
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : '';
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /swiftshader|llvmpipe|softpipe|software|warp|basic render/i.test(renderer);
+  } catch {
+    return true;
+  }
+}
+
+function gridToRoomWorld(gx: number, gz: number): { x: number; z: number } {
+  return {
+    x: -HALF_SPAN + (gx + 0.5) * TILE_SIZE,
+    z: -HALF_SPAN + (gz + 0.5) * TILE_SIZE,
+  };
+}
+
+function createRoomFloorTexture(
+  tracker: IslandAssetTracker,
+  theme: RoomFloorTheme
+): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const step = size / DREAM_ROOM_GRID_SIZE;
+    for (let gz = 0; gz < DREAM_ROOM_GRID_SIZE; gz++) {
+      for (let gx = 0; gx < DREAM_ROOM_GRID_SIZE; gx++) {
+        const even = (gx + gz) % 2 === 0;
+        if (theme === 'oak_warm') {
+          ctx.fillStyle = even ? '#c27d43' : '#b26f37';
+        } else if (theme === 'birch_light') {
+          ctx.fillStyle = even ? '#ebd5b8' : '#dfc6a4';
+        } else {
+          ctx.fillStyle = even ? '#e2e8f0' : '#cbd5e1';
+        }
+        ctx.fillRect(gx * step, gz * step, step, step);
+        // Subtle plank or terrazzo detail
+        ctx.fillStyle = 'rgba(0,0,0,0.06)';
+        ctx.fillRect(gx * step, gz * step + step * 0.48, step, 2);
+        ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(gx * step + 0.5, gz * step + 0.5, step - 1, step - 1);
+      }
+    }
+  }
+  const tex = tracker.trackTex(new THREE.CanvasTexture(canvas));
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  return tex;
+}
+
+function addBoxMesh(
+  tracker: IslandAssetTracker,
+  parent: THREE.Object3D,
+  w: number,
+  h: number,
+  d: number,
+  x: number,
+  y: number,
+  z: number,
+  mat: THREE.Material,
+  castShadow = true
+): THREE.Mesh {
+  const mesh = new THREE.Mesh(tracker.trackGeo(new THREE.BoxGeometry(w, h, d)), mat);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function buildFurnitureMesh(
+  tracker: IslandAssetTracker,
+  item: RoomPlacedFurniture
+): THREE.Group {
+  const g = new THREE.Group();
+  const oakMat = tracker.mat({ color: '#a16207', roughness: 0.65 });
+  const darkWoodMat = tracker.mat({ color: '#5c3a21', roughness: 0.7 });
+  const whiteMat = tracker.mat({ color: '#f8fafc', roughness: 0.65 });
+  const creamMat = tracker.mat({ color: '#fef3c7', roughness: 0.72 });
+
+  switch (item.type) {
+    case 'bed_cozy': {
+      const blanketMat = tracker.mat({ color: '#fb7185', roughness: 0.72 });
+      const pillowMat = tracker.mat({ color: '#ffffff', roughness: 0.7 });
+      // Frame & headboard
+      addBoxMesh(tracker, g, 1.05, 0.22, 1.12, 0, 0.16, 0, oakMat);
+      addBoxMesh(tracker, g, 1.05, 0.68, 0.1, 0, 0.38, -0.5, oakMat);
+      // Legs
+      for (const lx of [-0.46, 0.46]) {
+        for (const lz of [-0.48, 0.48]) {
+          addBoxMesh(tracker, g, 0.08, 0.1, 0.08, lx, 0.05, lz, darkWoodMat);
+        }
+      }
+      // Mattress + folded cozy blanket + 2 pillows
+      addBoxMesh(tracker, g, 0.96, 0.16, 1.0, 0, 0.34, 0.02, creamMat);
+      addBoxMesh(tracker, g, 0.98, 0.18, 0.64, 0, 0.35, 0.21, blanketMat);
+      addBoxMesh(tracker, g, 0.38, 0.12, 0.22, -0.22, 0.46, -0.31, pillowMat);
+      addBoxMesh(tracker, g, 0.38, 0.12, 0.22, 0.22, 0.46, -0.31, pillowMat);
+      break;
+    }
+    case 'study_desk': {
+      const screenGlow = tracker.mat({
+        color: '#38bdf8',
+        emissive: '#0284c7',
+        emissiveIntensity: 0.65,
+        roughness: 0.2,
+      });
+      const metalMat = tracker.mat({ color: '#475569', roughness: 0.4, metalness: 0.55 });
+      // Desktop & 4 legs
+      addBoxMesh(tracker, g, 1.08, 0.08, 0.68, 0, 0.62, -0.1, oakMat);
+      for (const lx of [-0.48, 0.48]) {
+        for (const lz of [-0.38, 0.18]) {
+          addBoxMesh(tracker, g, 0.07, 0.6, 0.07, lx, 0.3, lz, darkWoodMat);
+        }
+      }
+      // Laptop
+      addBoxMesh(tracker, g, 0.38, 0.03, 0.26, -0.05, 0.68, -0.05, metalMat);
+      const lid = addBoxMesh(tracker, g, 0.38, 0.24, 0.03, -0.05, 0.8, -0.18, metalMat);
+      lid.rotation.x = -0.18;
+      const lcd = addBoxMesh(tracker, g, 0.33, 0.19, 0.015, -0.05, 0.8, -0.165, screenGlow, false);
+      lcd.rotation.x = -0.18;
+      // Desk lamp
+      const lampMat = tracker.mat({ color: '#f59e0b', emissive: '#fbbf24', emissiveIntensity: 0.5 });
+      addBoxMesh(tracker, g, 0.14, 0.04, 0.14, 0.35, 0.68, -0.24, metalMat);
+      addBoxMesh(tracker, g, 0.04, 0.28, 0.04, 0.35, 0.82, -0.24, metalMat);
+      addBoxMesh(tracker, g, 0.16, 0.12, 0.16, 0.31, 0.96, -0.18, lampMat);
+      // Small stool
+      addBoxMesh(tracker, g, 0.4, 0.07, 0.4, 0, 0.38, 0.36, creamMat);
+      addBoxMesh(tracker, g, 0.1, 0.36, 0.1, 0, 0.18, 0.36, metalMat);
+      break;
+    }
+    case 'bookshelf': {
+      addBoxMesh(tracker, g, 1.02, 1.35, 0.38, 0, 0.68, -0.25, oakMat);
+      // Shelving recesses + colorful book spines
+      const shelfColors = ['#ef4444', '#3b82f6', '#10b981', '#f59e0b', '#a855f7', '#06b6d4'];
+      for (let row = 0; row < 3; row++) {
+        const sy = 0.26 + row * 0.38;
+        addBoxMesh(tracker, g, 0.92, 0.05, 0.34, 0, sy, -0.21, darkWoodMat);
+        for (let b = 0; b < 5; b++) {
+          const bMat = tracker.mat({ color: shelfColors[(row * 5 + b) % shelfColors.length], roughness: 0.6 });
+          const bh = 0.22 + ((row + b) % 3) * 0.03;
+          addBoxMesh(tracker, g, 0.11, bh, 0.24, -0.32 + b * 0.16, sy + 0.03 + bh / 2, -0.17, bMat);
+        }
+      }
+      break;
+    }
+    case 'sofa_lounge': {
+      const cushionMat = tracker.mat({ color: '#10b981', roughness: 0.78 });
+      const accentPillow = tracker.mat({ color: '#fef08a', roughness: 0.7 });
+      // Base, seat cushions, backrest, armrests
+      addBoxMesh(tracker, g, 1.08, 0.18, 0.72, 0, 0.14, 0, darkWoodMat);
+      addBoxMesh(tracker, g, 0.94, 0.16, 0.6, 0, 0.3, 0.04, cushionMat);
+      addBoxMesh(tracker, g, 1.08, 0.46, 0.18, 0, 0.48, -0.27, cushionMat);
+      addBoxMesh(tracker, g, 0.14, 0.32, 0.72, -0.47, 0.36, 0, cushionMat);
+      addBoxMesh(tracker, g, 0.14, 0.32, 0.72, 0.47, 0.36, 0, cushionMat);
+      const pil = addBoxMesh(tracker, g, 0.22, 0.2, 0.12, -0.28, 0.46, -0.1, accentPillow);
+      pil.rotation.x = -0.2;
+      break;
+    }
+    case 'espresso_bar': {
+      const counterMat = tracker.mat({ color: '#78350f', roughness: 0.6 });
+      const chromeMat = tracker.mat({ color: '#e2e8f0', metalness: 0.75, roughness: 0.22 });
+      const cupMat = tracker.mat({ color: '#ffffff', roughness: 0.3 });
+      addBoxMesh(tracker, g, 1.06, 0.64, 0.58, 0, 0.32, 0, counterMat);
+      addBoxMesh(tracker, g, 1.12, 0.07, 0.64, 0, 0.67, 0, creamMat);
+      // Espresso machine
+      addBoxMesh(tracker, g, 0.38, 0.34, 0.32, -0.2, 0.87, -0.06, chromeMat);
+      addBoxMesh(tracker, g, 0.26, 0.08, 0.18, -0.2, 0.75, 0.08, darkWoodMat);
+      // Two coffee mugs
+      for (const mx of [0.24, 0.4]) {
+        const mug = new THREE.Mesh(tracker.trackGeo(new THREE.CylinderGeometry(0.05, 0.045, 0.1, 10)), cupMat);
+        mug.position.set(mx, 0.75, 0.1);
+        mug.castShadow = true;
+        g.add(mug);
+      }
+      break;
+    }
+    case 'hydroponic_shelf': {
+      const frameMat = tracker.mat({ color: '#cbd5e1', metalness: 0.6, roughness: 0.3 });
+      const leafMat = tracker.mat({ color: '#22c55e', roughness: 0.55 });
+      const growLed = tracker.mat({ color: '#e879f9', emissive: '#d946ef', emissiveIntensity: 0.85 });
+      for (const px of [-0.46, 0.46]) {
+        for (const pz of [-0.26, 0.26]) {
+          addBoxMesh(tracker, g, 0.06, 1.25, 0.06, px, 0.625, pz, frameMat);
+        }
+      }
+      for (const ty of [0.35, 0.82]) {
+        addBoxMesh(tracker, g, 0.92, 0.08, 0.52, 0, ty, 0, whiteMat);
+        addBoxMesh(tracker, g, 0.84, 0.03, 0.1, 0, ty + 0.34, 0, growLed, false);
+        for (let p = -1; p <= 1; p++) {
+          const sprout = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.11, 10, 8)), leafMat);
+          sprout.scale.set(1.15, 0.9, 1.15);
+          sprout.position.set(p * 0.27, ty + 0.12, 0);
+          sprout.castShadow = true;
+          g.add(sprout);
+        }
+      }
+      break;
+    }
+    case 'gaming_rig': {
+      const deskMat = tracker.mat({ color: '#1e293b', roughness: 0.5 });
+      const monGlow = tracker.mat({ color: '#6366f1', emissive: '#4f46e5', emissiveIntensity: 0.75 });
+      const rgbMat = tracker.mat({ color: '#ec4899', emissive: '#ec4899', emissiveIntensity: 0.8 });
+      addBoxMesh(tracker, g, 1.1, 0.08, 0.66, 0, 0.62, -0.08, deskMat);
+      for (const lx of [-0.48, 0.48]) {
+        addBoxMesh(tracker, g, 0.07, 0.6, 0.56, lx, 0.3, -0.08, deskMat);
+      }
+      // Dual monitors
+      for (const mx of [-0.24, 0.2]) {
+        const mon = addBoxMesh(tracker, g, 0.38, 0.28, 0.04, mx, 0.88, -0.25, deskMat);
+        mon.rotation.y = mx < 0 ? 0.16 : -0.16;
+        const scr = addBoxMesh(tracker, g, 0.34, 0.24, 0.02, mx, 0.88, -0.23, monGlow, false);
+        scr.rotation.y = mon.rotation.y;
+      }
+      // PC Tower with RGB strip
+      addBoxMesh(tracker, g, 0.18, 0.36, 0.34, 0.43, 0.84, -0.14, deskMat);
+      addBoxMesh(tracker, g, 0.03, 0.3, 0.03, 0.36, 0.84, 0.03, rgbMat, false);
+      // Gaming chair
+      addBoxMesh(tracker, g, 0.44, 0.08, 0.42, 0, 0.36, 0.36, deskMat);
+      addBoxMesh(tracker, g, 0.4, 0.52, 0.09, 0, 0.64, 0.53, rgbMat);
+      break;
+    }
+    case 'potted_monstera':
+    default: {
+      const potMat = tracker.mat({ color: '#ea580c', roughness: 0.72 });
+      const soilMat = tracker.mat({ color: '#451a03', roughness: 0.9 });
+      const leafMat = tracker.mat({ color: '#16a34a', roughness: 0.52 });
+      const pot = new THREE.Mesh(
+        tracker.trackGeo(new THREE.CylinderGeometry(0.24, 0.17, 0.32, 12)),
+        potMat
+      );
+      pot.position.y = 0.16;
+      pot.castShadow = true;
+      g.add(pot);
+      const soil = new THREE.Mesh(
+        tracker.trackGeo(new THREE.CylinderGeometry(0.22, 0.22, 0.05, 12)),
+        soilMat
+      );
+      soil.position.y = 0.31;
+      g.add(soil);
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2;
+        const leaf = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.18, 8, 6)), leafMat);
+        leaf.scale.set(1.15, 0.22, 1.55);
+        leaf.position.set(Math.cos(ang) * 0.22, 0.55 + (i % 2) * 0.14, Math.sin(ang) * 0.22);
+        leaf.rotation.y = -ang;
+        leaf.rotation.x = 0.35;
+        leaf.castShadow = true;
+        g.add(leaf);
+      }
+      break;
+    }
+  }
+  return g;
+}
+
+export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
+  dreamState,
+  coins,
+  readOnly = false,
+  onPlaceFurniture,
+  onRotateFurniture,
+  onRemoveFurniture,
+  onUpdateThemes,
+  onClose,
+}) => {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const [webglUnavailable, setWebglUnavailable] = useState(false);
+  const [catalogPopupOpen, setCatalogPopupOpen] = useState(false);
+  const [catalogTab, setCatalogTab] = useState<'furniture' | 'themes'>('furniture');
+  const [roomToolMode, setRoomToolMode] = useState<'select' | 'place'>('select');
+  const [selectedFurnitureType, setSelectedFurnitureType] = useState<RoomFurnitureType>('sofa_lounge');
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [cameraQuadrant, setCameraQuadrant] = useState(0);
+
+  const comfortScore = useMemo(
+    () => calculateDreamRoomComfort(dreamState.roomDecor),
+    [dreamState.roomDecor]
+  );
+
+  const selectedPlacedItem = useMemo(
+    () => dreamState.roomDecor.placedFurniture.find((f) => f.id === selectedItemId) || null,
+    [dreamState.roomDecor.placedFurniture, selectedItemId]
+  );
+
+  const selectedFurnitureDef = useMemo(
+    () => ROOM_FURNITURE_CATALOG.find((f) => f.type === selectedFurnitureType) || ROOM_FURNITURE_CATALOG[0],
+    [selectedFurnitureType]
+  );
+
+  // Sync refs for Three.js pointer handler without re-mounting WebGLRenderer
+  const latestPropsRef = useRef({
+    roomDecor: dreamState.roomDecor,
+    wardrobe: dreamState.wardrobe,
+    readOnly,
+    roomToolMode,
+    selectedFurnitureType,
+    onPlaceFurniture,
+  });
+  latestPropsRef.current = {
+    roomDecor: dreamState.roomDecor,
+    wardrobe: dreamState.wardrobe,
+    readOnly,
+    roomToolMode,
+    selectedFurnitureType,
+    onPlaceFurniture,
+  };
+
+  const sceneSyncRef = useRef<(() => void) | null>(null);
+  const camSnapRef = useRef<{ quadrant: number } | null>(null);
+
+  useEffect(() => {
+    sceneSyncRef.current?.();
+  }, [dreamState.roomDecor, dreamState.wardrobe]);
+
+  const handleRotateCam = useCallback(() => {
+    setCameraQuadrant((q) => {
+      const next = (q + 1) % ROOM_CAMERA_QUADRANTS.length;
+      camSnapRef.current = { quadrant: next };
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const container = hostRef.current;
+    if (!container) return;
+
+    const isSoftwareGl = detectSoftwareWebGL();
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      setWebglUnavailable(true);
+      return;
+    }
+
+    const width = container.clientWidth || 900;
+    const height = container.clientHeight || 620;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isSoftwareGl ? 1 : 2));
+    renderer.setSize(width, height);
+    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    container.innerHTML = '';
+    container.appendChild(renderer.domElement);
+
+    const onContextLost = (ev: Event) => {
+      ev.preventDefault();
+      setWebglUnavailable(true);
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#0c1729');
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const roomEnv = new RoomEnvironment();
+    const envTarget = pmrem.fromScene(roomEnv, 0.04);
+    scene.environment = envTarget.texture;
+    roomEnv.dispose();
+    pmrem.dispose();
+
+    const frustumSize = 11.2;
+    const aspect = width / Math.max(1, height);
+    const camera = new THREE.OrthographicCamera(
+      (-frustumSize * aspect) / 2,
+      (frustumSize * aspect) / 2,
+      frustumSize / 2,
+      -frustumSize / 2,
+      0.1,
+      90
+    );
+    camera.position.set(
+      ROOM_CAMERA_QUADRANTS[0].x,
+      ROOM_CAMERA_QUADRANTS[0].y,
+      ROOM_CAMERA_QUADRANTS[0].z
+    );
+    camera.lookAt(0, 0.9, 0);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 0.9, 0);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.minZoom = 0.7;
+    controls.maxZoom = 2.0;
+    controls.minPolarAngle = 0.35;
+    controls.maxPolarAngle = Math.PI * 0.44;
+    controls.update();
+
+    let isSnappingCam = false;
+    const onControlStart = () => {
+      isSnappingCam = false;
+    };
+    controls.addEventListener('start', onControlStart);
+
+    // Warm indoor + sunlight lighting
+    scene.add(new THREE.HemisphereLight('#fffbeb', '#334155', 0.85));
+    const sun = new THREE.DirectionalLight('#fff5db', 1.45);
+    sun.position.set(8, 12, 7);
+    if (!isSoftwareGl) {
+      sun.castShadow = true;
+      sun.shadow.mapSize.set(1024, 1024);
+      sun.shadow.camera.left = -7;
+      sun.shadow.camera.right = 7;
+      sun.shadow.camera.top = 7;
+      sun.shadow.camera.bottom = -7;
+      sun.shadow.bias = -0.0008;
+    }
+    scene.add(sun);
+
+    const staticTracker = new IslandAssetTracker();
+    let dynamicTracker = new IslandAssetTracker();
+    const roomShellGroup = new THREE.Group();
+    const dynamicGroup = new THREE.Group();
+    scene.add(roomShellGroup);
+    scene.add(dynamicGroup);
+
+    // Sub-floor plinth base
+    const plinthMesh = new THREE.Mesh(
+      staticTracker.trackGeo(new THREE.BoxGeometry(ROOM_SPAN + 0.4, 0.42, ROOM_SPAN + 0.4)),
+      staticTracker.mat({ color: '#1e293b', roughness: 0.78 })
+    );
+    plinthMesh.position.y = -0.22;
+    plinthMesh.receiveShadow = true;
+    staticTracker.trackGeo(plinthMesh.geometry);
+    scene.add(plinthMesh);
+
+    // Floor picking plane
+    const floorHitbox = new THREE.Mesh(
+      staticTracker.trackGeo(new THREE.PlaneGeometry(ROOM_SPAN, ROOM_SPAN)),
+      staticTracker.mat({ visible: false })
+    );
+    floorHitbox.rotation.x = -Math.PI / 2;
+    floorHitbox.position.y = 0.01;
+    scene.add(floorHitbox);
+
+    // Hover placement guide box
+    const hoverMatOk = staticTracker.mat({
+      color: '#34d399',
+      transparent: true,
+      opacity: 0.45,
+      roughness: 0.3,
+    });
+    const hoverMatErr = staticTracker.mat({
+      color: '#fb7185',
+      transparent: true,
+      opacity: 0.48,
+      roughness: 0.3,
+    });
+    const hoverBox = new THREE.Mesh(
+      staticTracker.trackGeo(new THREE.BoxGeometry(TILE_SIZE * 0.9, 0.14, TILE_SIZE * 0.9)),
+      hoverMatOk
+    );
+    hoverBox.visible = false;
+    scene.add(hoverBox);
+
+    let furnitureHitboxes: THREE.Mesh[] = [];
+    let playerRig: PlayerRigHandles | null = null;
+
+    const rebuildRoomScene = () => {
+      while (roomShellGroup.children.length > 0) {
+        roomShellGroup.remove(roomShellGroup.children[0]);
+      }
+      while (dynamicGroup.children.length > 0) {
+        dynamicGroup.remove(dynamicGroup.children[0]);
+      }
+      dynamicTracker.dispose();
+      dynamicTracker = new IslandAssetTracker();
+      furnitureHitboxes = [];
+
+      const { roomDecor, wardrobe } = latestPropsRef.current;
+
+      // 1. Floor surface
+      const floorTex = createRoomFloorTexture(dynamicTracker, roomDecor.floorTheme);
+      const floorMesh = new THREE.Mesh(
+        dynamicTracker.trackGeo(new THREE.PlaneGeometry(ROOM_SPAN, ROOM_SPAN)),
+        dynamicTracker.mat({ map: floorTex, roughness: 0.72 })
+      );
+      floorMesh.rotation.x = -Math.PI / 2;
+      floorMesh.receiveShadow = true;
+      roomShellGroup.add(floorMesh);
+
+      // Cozy center woven rug
+      const rugMesh = addBoxMesh(
+        dynamicTracker,
+        roomShellGroup,
+        TILE_SIZE * 2.6,
+        0.025,
+        TILE_SIZE * 2.2,
+        0.1,
+        0.015,
+        0.35,
+        dynamicTracker.mat({ color: '#fde68a', roughness: 0.92 }),
+        false
+      );
+      rugMesh.receiveShadow = true;
+      addBoxMesh(
+        dynamicTracker,
+        roomShellGroup,
+        TILE_SIZE * 2.2,
+        0.028,
+        TILE_SIZE * 1.8,
+        0.1,
+        0.017,
+        0.35,
+        dynamicTracker.mat({ color: '#fca5a5', roughness: 0.92 }),
+        false
+      );
+
+      // 2. Cutaway dollhouse back walls (-Z and -X)
+      const wallMeta = ROOM_WALL_THEMES.find((w) => w.id === roomDecor.wallTheme) || ROOM_WALL_THEMES[0];
+      const wallMat = dynamicTracker.mat({ color: wallMeta.colorHex, roughness: 0.85 });
+      const trimMat = dynamicTracker.mat({ color: '#ffffff', roughness: 0.55 });
+      const wallH = 3.2;
+
+      // Back wall (-Z)
+      addBoxMesh(dynamicTracker, roomShellGroup, ROOM_SPAN + 0.2, wallH, 0.2, 0, wallH / 2, -HALF_SPAN - 0.1, wallMat);
+      addBoxMesh(dynamicTracker, roomShellGroup, ROOM_SPAN + 0.2, 0.14, 0.24, 0, 0.07, -HALF_SPAN - 0.09, trimMat);
+
+      // Left wall (-X)
+      addBoxMesh(dynamicTracker, roomShellGroup, 0.2, wallH, ROOM_SPAN + 0.2, -HALF_SPAN - 0.1, wallH / 2, 0, wallMat);
+      addBoxMesh(dynamicTracker, roomShellGroup, 0.24, 0.14, ROOM_SPAN + 0.2, -HALF_SPAN - 0.09, 0.07, 0, trimMat);
+
+      // Cozy sunny window on Back Wall
+      const skyPaneMat = dynamicTracker.mat({
+        color: '#bae6fd',
+        emissive: '#38bdf8',
+        emissiveIntensity: 0.38,
+        roughness: 0.15,
+      });
+      addBoxMesh(dynamicTracker, roomShellGroup, 1.9, 1.35, 0.08, -0.6, 1.85, -HALF_SPAN + 0.02, trimMat);
+      addBoxMesh(dynamicTracker, roomShellGroup, 1.66, 1.12, 0.09, -0.6, 1.85, -HALF_SPAN + 0.03, skyPaneMat, false);
+      addBoxMesh(dynamicTracker, roomShellGroup, 0.08, 1.18, 0.11, -0.6, 1.85, -HALF_SPAN + 0.04, trimMat);
+      addBoxMesh(dynamicTracker, roomShellGroup, 2.05, 0.08, 0.22, -0.6, 1.15, -HALF_SPAN + 0.06, trimMat);
+
+      // Picture frame on Left Wall
+      addBoxMesh(dynamicTracker, roomShellGroup, 0.08, 0.95, 1.25, -HALF_SPAN + 0.02, 1.95, 0.4, trimMat);
+      addBoxMesh(
+        dynamicTracker,
+        roomShellGroup,
+        0.09,
+        0.78,
+        1.08,
+        -HALF_SPAN + 0.03,
+        1.95,
+        0.4,
+        dynamicTracker.mat({ color: '#818cf8', roughness: 0.6 }),
+        false
+      );
+
+      // 3. Furniture pieces
+      roomDecor.placedFurniture.forEach((item) => {
+        const { x, z } = gridToRoomWorld(item.gx, item.gz);
+        const fMesh = buildFurnitureMesh(dynamicTracker, item);
+        fMesh.position.set(x, 0, z);
+        fMesh.rotation.y = item.rotY;
+        dynamicGroup.add(fMesh);
+
+        const hb = new THREE.Mesh(
+          dynamicTracker.trackGeo(new THREE.BoxGeometry(TILE_SIZE * 0.92, 1.25, TILE_SIZE * 0.92)),
+          dynamicTracker.mat({ visible: false })
+        );
+        hb.position.set(x, 0.62, z);
+        hb.userData.furnitureId = item.id;
+        dynamicGroup.add(hb);
+        furnitureHitboxes.push(hb);
+      });
+
+      // 4. Player Avatar standing comfortably in an open spot (fallback center)
+      const occupiedSet = new Set(roomDecor.placedFurniture.map((f) => `${f.gx},${f.gz}`));
+      const candidateSpots: Array<[number, number]> = [
+        [3, 3],
+        [2, 3],
+        [3, 4],
+        [4, 3],
+        [2, 2],
+        [5, 5],
+      ];
+      const spot =
+        candidateSpots.find(([gx, gz]) => !occupiedSet.has(`${gx},${gz}`)) || [3, 3];
+      const avatarPos = gridToRoomWorld(spot[0], spot[1]);
+      playerRig = buildPlayerAvatarRig(
+        dynamicTracker,
+        wardrobe.outfitColor,
+        'walk',
+        'none',
+        wardrobe
+      );
+      playerRig.root.scale.setScalar(0.72);
+      playerRig.root.position.set(avatarPos.x, 0, avatarPos.z);
+      playerRig.root.rotation.y = Math.PI * 0.25;
+      dynamicGroup.add(playerRig.root);
+    };
+
+    rebuildRoomScene();
+    sceneSyncRef.current = rebuildRoomScene;
+
+    // Pointer interaction
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    let pointerDownPos = { x: 0, y: 0 };
+
+    const updateNdc = (e: PointerEvent) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNdc.x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+      pointerNdc.y = -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      const state = latestPropsRef.current;
+      if (state.readOnly || state.roomToolMode !== 'place') {
+        hoverBox.visible = false;
+        return;
+      }
+      updateNdc(e);
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObject(floorHitbox, false);
+      if (hits.length === 0) {
+        hoverBox.visible = false;
+        return;
+      }
+      const pt = hits[0].point;
+      const gx = Math.floor((pt.x + HALF_SPAN) / TILE_SIZE);
+      const gz = Math.floor((pt.z + HALF_SPAN) / TILE_SIZE);
+      if (gx < 0 || gx >= DREAM_ROOM_GRID_SIZE || gz < 0 || gz >= DREAM_ROOM_GRID_SIZE) {
+        hoverBox.visible = false;
+        return;
+      }
+      const { x, z } = gridToRoomWorld(gx, gz);
+      const occupied = state.roomDecor.placedFurniture.some((f) => f.gx === gx && f.gz === gz);
+      hoverBox.material = occupied ? hoverMatErr : hoverMatOk;
+      hoverBox.position.set(x, 0.08, z);
+      hoverBox.visible = true;
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (dist > 6) return; // dragged camera
+
+      const state = latestPropsRef.current;
+      updateNdc(e);
+      raycaster.setFromCamera(pointerNdc, camera);
+
+      if (state.roomToolMode === 'select') {
+        const furnHits = raycaster.intersectObjects(furnitureHitboxes, false);
+        if (furnHits.length > 0) {
+          const fid = furnHits[0].object.userData.furnitureId as string | undefined;
+          if (fid) {
+            setSelectedItemId(fid);
+            return;
+          }
+        }
+        setSelectedItemId(null);
+        return;
+      }
+
+      if (state.readOnly) return;
+      const floorHits = raycaster.intersectObject(floorHitbox, false);
+      if (floorHits.length === 0) return;
+      const pt = floorHits[0].point;
+      const gx = Math.floor((pt.x + HALF_SPAN) / TILE_SIZE);
+      const gz = Math.floor((pt.z + HALF_SPAN) / TILE_SIZE);
+      if (gx >= 0 && gx < DREAM_ROOM_GRID_SIZE && gz >= 0 && gz < DREAM_ROOM_GRID_SIZE) {
+        state.onPlaceFurniture(state.selectedFurnitureType, gx, gz);
+      }
+    };
+
+    renderer.domElement.addEventListener('pointermove', onPointerMove);
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    renderer.domElement.addEventListener('pointerup', onPointerUp);
+
+    const resizeObserver = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const w = Math.max(300, entry.contentRect.width);
+      const h = Math.max(240, entry.contentRect.height);
+      const asp = w / h;
+      camera.left = (-frustumSize * asp) / 2;
+      camera.right = (frustumSize * asp) / 2;
+      camera.top = frustumSize / 2;
+      camera.bottom = -frustumSize / 2;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    });
+    resizeObserver.observe(container);
+
+    let rafId = 0;
+    let disposed = false;
+    let prevTime = performance.now();
+    const rawGl = renderer.getContext();
+    const isWebGL2 =
+      typeof WebGL2RenderingContext !== 'undefined' && rawGl instanceof WebGL2RenderingContext;
+
+    const afterDraw = (nextTick: () => void) => {
+      if (disposed) return;
+      if (!isSoftwareGl || !isWebGL2) {
+        rafId = requestAnimationFrame(nextTick);
+        return;
+      }
+      const gl2 = rawGl as WebGL2RenderingContext;
+      const sync = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (!sync) {
+        rafId = requestAnimationFrame(nextTick);
+        return;
+      }
+      gl2.flush();
+      const poll = () => {
+        if (disposed) {
+          gl2.deleteSync(sync);
+          return;
+        }
+        const st = gl2.clientWaitSync(sync, 0, 0);
+        if (
+          st === gl2.ALREADY_SIGNALED ||
+          st === gl2.CONDITION_SATISFIED ||
+          st === gl2.WAIT_FAILED
+        ) {
+          gl2.deleteSync(sync);
+          rafId = requestAnimationFrame(nextTick);
+        } else {
+          setTimeout(poll, 4);
+        }
+      };
+      setTimeout(poll, 0);
+    };
+
+    const tick = () => {
+      if (disposed) return;
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - prevTime) / 1000);
+      prevTime = now;
+
+      if (camSnapRef.current) {
+        isSnappingCam = true;
+        const q =
+          ROOM_CAMERA_QUADRANTS[camSnapRef.current.quadrant] || ROOM_CAMERA_QUADRANTS[0];
+        _roomCamGoal.set(q.x, q.y, q.z);
+        camSnapRef.current = null;
+      }
+      if (isSnappingCam) {
+        camera.position.x = THREE.MathUtils.damp(camera.position.x, _roomCamGoal.x, 7, dt);
+        camera.position.y = THREE.MathUtils.damp(camera.position.y, _roomCamGoal.y, 7, dt);
+        camera.position.z = THREE.MathUtils.damp(camera.position.z, _roomCamGoal.z, 7, dt);
+        if (camera.position.distanceTo(_roomCamGoal) < 0.15) {
+          isSnappingCam = false;
+        }
+      }
+      controls.update();
+
+      if (playerRig) {
+        const phase = now * 0.0022;
+        playerRig.bodyGroup.position.y = Math.sin(phase) * 0.03;
+        playerRig.leftArm.rotation.x = Math.sin(phase) * 0.08;
+        playerRig.rightArm.rotation.x = -Math.sin(phase) * 0.08;
+      }
+
+      renderer.render(scene, camera);
+      afterDraw(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+
+    return () => {
+      disposed = true;
+      sceneSyncRef.current = null;
+      cancelAnimationFrame(rafId);
+      resizeObserver.disconnect();
+      controls.removeEventListener('start', onControlStart);
+      controls.dispose();
+      renderer.domElement.removeEventListener('pointermove', onPointerMove);
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+      envTarget.dispose();
+      dynamicTracker.dispose();
+      staticTracker.dispose();
+      renderer.dispose();
+    };
+  }, []);
+
+  if (webglUnavailable) {
+    return (
+      <div className="fixed inset-0 z-50 bg-[#0b1526] flex items-center justify-center p-6">
+        <div className="max-w-md w-full rounded-2xl bg-slate-900 border border-white/15 p-6 text-center space-y-3">
+          <Home className="w-10 h-10 text-amber-400 mx-auto" />
+          <h3 className="text-base font-bold text-white">ห้องในฝัน 3D ของ {dreamState.ownerNameTh}</h3>
+          <p className="text-xs text-slate-300">
+            อุปกรณ์นี้ไม่รองรับ WebGL 3D ในขณะนี้ แต่เฟอร์นิเจอร์ในห้อง ({dreamState.roomDecor.placedFurniture.length} ชิ้น) บันทึกปลอดภัยแล้ว
+          </p>
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-9 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer"
+          >
+            กลับหน้าเมืองจำลอง
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-[#0c1729] select-none overflow-hidden">
+      {/* Unobstructed 3D Dollhouse Viewport */}
+      <div ref={hostRef} className="w-full h-full touch-none" />
+
+      {/* Minimal Top Bar */}
+      <div className="pointer-events-none absolute top-3 left-3 right-3 z-20 flex items-center justify-between gap-2">
+        <div className="pointer-events-auto rounded-xl bg-[#0B1222]/92 border border-white/15 px-3 py-1.5 shadow-xl flex items-center gap-2.5">
+          <Home className="w-4 h-4 text-amber-400 shrink-0" />
+          <div>
+            <h2 className="text-xs sm:text-sm font-bold text-white leading-tight whitespace-nowrap">
+              {readOnly ? `เยี่ยมชมห้องในฝัน · ${dreamState.ownerNameTh}` : 'ห้องในฝัน 3D ของฉัน'}
+            </h2>
+            <p className="text-[10px] text-slate-300 font-mono tabular-nums">
+              ความอบอุ่น <span className="text-emerald-300 font-bold">{comfortScore}</span>/200 · เฟอร์นิเจอร์{' '}
+              {dreamState.roomDecor.placedFurniture.length} ชิ้น
+            </p>
+          </div>
+        </div>
+
+        <div className="pointer-events-auto flex items-center gap-1.5">
+          <div className="hidden sm:flex items-center gap-1 px-2.5 h-9 rounded-xl bg-[#0B1222]/92 border border-white/15 text-xs font-mono font-bold text-amber-300 tabular-nums">
+            <Coins className="w-3.5 h-3.5 text-amber-400" />
+            <span>{coins.toLocaleString()}</span>
+          </div>
+          <button
+            type="button"
+            onClick={handleRotateCam}
+            title={`หมุนมุมกล้อง 90° (${cameraQuadrant + 1}/4)`}
+            className="h-9 px-3 rounded-xl bg-[#0B1222]/92 hover:bg-slate-800 border border-white/15 text-cyan-300 text-xs font-bold flex items-center gap-1.5 shadow-xl cursor-pointer"
+          >
+            <RotateCw className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">90°</span>
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-9 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-xl cursor-pointer whitespace-nowrap"
+          >
+            <X className="w-4 h-4" />
+            <span className="hidden sm:inline">กลับเมือง</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Selected Placed Furniture Quick Action Strip (Only appears when user clicks furniture) */}
+      {!readOnly && selectedPlacedItem && roomToolMode === 'select' && (
+        <div className="pointer-events-auto absolute bottom-16 left-1/2 -translate-x-1/2 z-20 rounded-xl bg-[#0B1222]/96 border border-amber-400/50 px-3 py-2 shadow-2xl flex items-center gap-2">
+          <span className="text-xs font-bold text-white whitespace-nowrap">
+            {ROOM_FURNITURE_CATALOG.find((c) => c.type === selectedPlacedItem.type)?.nameTh || 'เฟอร์นิเจอร์'}
+          </span>
+          <button
+            type="button"
+            onClick={() => onRotateFurniture(selectedPlacedItem.id)}
+            className="h-8 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-white/15 text-cyan-300 text-xs font-bold flex items-center gap-1 cursor-pointer"
+          >
+            <RotateCw className="w-3.5 h-3.5" />
+            <span>หมุน 90°</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onRemoveFurniture(selectedPlacedItem.id);
+              setSelectedItemId(null);
+            }}
+            className="h-8 px-2.5 rounded-lg bg-rose-950/90 hover:bg-rose-900 border border-rose-500/40 text-rose-200 text-xs font-bold flex items-center gap-1 cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>เก็บออก</span>
+          </button>
+        </div>
+      )}
+
+      {/* Minimal Bottom Center Launcher (Zero Viewport Clutter) */}
+      {!readOnly && (
+        <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-20 flex items-center justify-center gap-2">
+          {roomToolMode === 'place' && (
+            <button
+              type="button"
+              onClick={() => setRoomToolMode('select')}
+              className="pointer-events-auto h-10 px-3.5 rounded-xl bg-slate-900/95 hover:bg-slate-800 border border-white/20 text-cyan-300 text-xs font-bold flex items-center gap-1.5 shadow-xl cursor-pointer"
+            >
+              <MousePointerClick className="w-4 h-4" />
+              <span>สลับเป็นโหมดเลือก/หมุน</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setCatalogPopupOpen(true)}
+            className="pointer-events-auto h-10 px-4 rounded-xl bg-[#0B1222]/94 hover:bg-slate-800 border border-amber-400/50 text-white text-xs font-bold flex items-center gap-2 shadow-2xl cursor-pointer transition"
+          >
+            <SlidersHorizontal className="w-4 h-4 text-amber-300" />
+            <span>
+              {roomToolMode === 'place'
+                ? `กำลังวาง: ${selectedFurnitureDef.nameTh} (แตะเปลี่ยน)`
+                : 'แต่งห้อง 3D · เลือกเฟอร์นิเจอร์ & สีผนัง'}
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* Pop-up Room Decorator Dialog */}
+      {catalogPopupOpen && !readOnly && (
+        <div
+          className="fixed inset-0 z-30 bg-slate-950/65 flex items-center justify-center p-4"
+          onClick={() => setCatalogPopupOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-2xl w-full max-h-[85vh] overflow-y-auto rounded-2xl bg-[#0B1222] border border-white/15 p-5 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-amber-300" />
+                <div>
+                  <h3 className="text-sm font-bold text-white">ตกแต่งห้องในฝัน 3D (6×6)</h3>
+                  <p className="text-[11px] text-slate-400">
+                    เลือกเฟอร์นิเจอร์แล้วแตะช่องบนพื้นห้องเพื่อวาง หรือแตะของเดิมเพื่อหมุน 90°
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCatalogPopupOpen(false)}
+                className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCatalogTab('furniture')}
+                className={`h-9 px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer border ${
+                  catalogTab === 'furniture'
+                    ? 'bg-amber-500 border-amber-400 text-slate-950'
+                    : 'bg-slate-900 border-white/10 text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                <Armchair className="w-3.5 h-3.5" />
+                <span>เฟอร์นิเจอร์ ({ROOM_FURNITURE_CATALOG.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCatalogTab('themes')}
+                className={`h-9 px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer border ${
+                  catalogTab === 'themes'
+                    ? 'bg-indigo-600 border-indigo-400 text-white'
+                    : 'bg-slate-900 border-white/10 text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                <Palette className="w-3.5 h-3.5" />
+                <span>สีผนัง & ลายพื้น</span>
+              </button>
+              <div className="ml-auto text-xs font-mono font-bold text-amber-300 tabular-nums">
+                {coins.toLocaleString()} เหรียญ
+              </div>
+            </div>
+
+            {catalogTab === 'furniture' ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {ROOM_FURNITURE_CATALOG.map((item) => {
+                  const canAfford = coins >= item.costCoins;
+                  const active = roomToolMode === 'place' && selectedFurnitureType === item.type;
+                  return (
+                    <button
+                      key={item.type}
+                      type="button"
+                      onClick={() => {
+                        setSelectedFurnitureType(item.type);
+                        setRoomToolMode('place');
+                        setSelectedItemId(null);
+                        setCatalogPopupOpen(false);
+                      }}
+                      className={`p-3 rounded-xl border text-left transition cursor-pointer flex items-center justify-between gap-2 ${
+                        active
+                          ? 'bg-amber-500/20 border-amber-400 text-white'
+                          : 'bg-slate-900 border-white/10 hover:bg-slate-800 text-slate-200'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className="w-4 h-4 rounded shrink-0 border border-white/25"
+                          style={{ backgroundColor: item.accentHex }}
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold truncate">{item.nameTh}</p>
+                          <p className="text-[11px] text-slate-400 truncate">{item.descTh}</p>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0 font-mono tabular-nums">
+                        <p className={`text-xs font-bold ${canAfford ? 'text-amber-300' : 'text-rose-300'}`}>
+                          {item.costCoins} 🪙
+                        </p>
+                        <p className="text-[10px] text-emerald-300">+{item.comfortPoints} อบอุ่น</p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div>
+                  <p className="text-xs font-bold text-white mb-2">วอลเปเปอร์ผนังห้อง</p>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {ROOM_WALL_THEMES.map((w) => {
+                      const active = dreamState.roomDecor.wallTheme === w.id;
+                      return (
+                        <button
+                          key={w.id}
+                          type="button"
+                          onClick={() => onUpdateThemes({ wallTheme: w.id })}
+                          className={`p-2.5 rounded-xl border text-left flex items-center gap-2 cursor-pointer transition ${
+                            active
+                              ? 'bg-indigo-600/25 border-indigo-400 text-white'
+                              : 'bg-slate-900 border-white/10 text-slate-200 hover:bg-slate-800'
+                          }`}
+                        >
+                          <span
+                            className="w-5 h-5 rounded-md border border-white/25 shrink-0"
+                            style={{ backgroundColor: w.colorHex }}
+                          />
+                          <span className="text-xs font-semibold truncate">{w.nameTh}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="text-xs font-bold text-white mb-2">พื้นไม้และกระเบื้อง</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {ROOM_FLOOR_THEMES.map((f) => {
+                      const active = dreamState.roomDecor.floorTheme === f.id;
+                      return (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => onUpdateThemes({ floorTheme: f.id })}
+                          className={`p-2.5 rounded-xl border text-left flex items-center gap-2 cursor-pointer transition ${
+                            active
+                              ? 'bg-amber-500/20 border-amber-400 text-white'
+                              : 'bg-slate-900 border-white/10 text-slate-200 hover:bg-slate-800'
+                          }`}
+                        >
+                          <span
+                            className="w-5 h-5 rounded-md border border-white/25 shrink-0"
+                            style={{ backgroundColor: f.colorHex }}
+                          />
+                          <span className="text-xs font-semibold truncate">{f.nameTh}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

@@ -13,6 +13,7 @@ import type {
   CheckedInStudentProfile,
   StudentLifeAnimation,
 } from '../../../lib/voxelLifeSim';
+import type { AvatarWardrobeConfig } from '../../../lib/dreamTownEngine';
 
 export type IslandZoneId = 'home' | 'business' | 'civic' | 'arcade';
 
@@ -2363,7 +2364,8 @@ export function buildPlayerAvatarRig(
   tracker: IslandAssetTracker,
   shirtHex: string,
   vehicleId: CityVehicleId,
-  petId: CityPetId
+  petId: CityPetId,
+  wardrobe?: AvatarWardrobeConfig
 ): PlayerRigHandles {
   const root = new THREE.Group();
   const bodyGroup = new THREE.Group();
@@ -2379,13 +2381,13 @@ export function buildPlayerAvatarRig(
   root.add(shadowPlane);
 
   const skinMat = tracker.mat({ color: '#fbd3b6', roughness: 0.64 });
-  const shirtMat = tracker.mat({ color: shirtHex || '#4f46e5', roughness: 0.54 });
+  const shirtMat = tracker.mat({ color: wardrobe?.outfitColor || shirtHex || '#4f46e5', roughness: 0.54 });
   const jacketTrimMat = tracker.mat({ color: '#ffffff', roughness: 0.58 });
   const pantsMat = tracker.mat({ color: '#1e293b', roughness: 0.72 });
   const shoeMat = tracker.mat({ color: '#0f172a', roughness: 0.68 });
   const soleMat = tracker.mat({ color: '#f8fafc', roughness: 0.75 });
-  const hairMat = tracker.mat({ color: '#1e293b', roughness: 0.78 });
-  const packMat = tracker.mat({ color: '#f59e0b', roughness: 0.58 });
+  const hairMat = tracker.mat({ color: wardrobe?.hairColor || '#1e293b', roughness: 0.78 });
+  const packMat = tracker.mat({ color: wardrobe?.backpackColor || '#f59e0b', roughness: 0.58 });
 
   // Hip-pivoted articulated legs + two-tone sneakers
   const buildLegPivot = (sideX: number) => {
@@ -2425,7 +2427,43 @@ export function buildPlayerAvatarRig(
   const leftArm = buildArmPivot(-0.34);
   const rightArm = buildArmPivot(0.34);
 
-  buildSculptedCharacterHead(tracker, bodyGroup, 1.73, 0.31, skinMat, hairMat, 'short');
+  const hairStyle = wardrobe?.hatId === 'sun_cap' ? 'cap' : wardrobe?.hairStyle || 'short';
+  buildSculptedCharacterHead(tracker, bodyGroup, 1.73, 0.31, skinMat, hairMat, hairStyle);
+
+  // Dream Town Custom Headwear / Hats
+  const hatId = wardrobe?.hatId || 'none';
+  if (hatId === 'beret') {
+    const beretMat = tracker.mat({ color: '#e11d48', roughness: 0.62 });
+    const beret = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.34, 14, 10)), beretMat);
+    beret.scale.set(1.1, 0.45, 1.1);
+    beret.position.set(-0.04, 2.02, -0.02);
+    beret.rotation.z = 0.16;
+    bodyGroup.add(beret);
+    addCyl(tracker, bodyGroup, 0.025, 0.025, 0.08, 8, -0.05, 2.18, -0.02, beretMat);
+  } else if (hatId === 'crown_star') {
+    const goldMat = tracker.mat({ color: '#facc15', metalness: 0.82, roughness: 0.22 });
+    const band = addCyl(tracker, bodyGroup, 0.22, 0.2, 0.1, 12, 0, 2.07, 0, goldMat);
+    band.castShadow = true;
+    for (let i = 0; i < 4; i++) {
+      const ang = (i * Math.PI) / 2;
+      const spike = new THREE.Mesh(tracker.trackGeo(new THREE.ConeGeometry(0.05, 0.14, 6)), goldMat);
+      spike.position.set(Math.cos(ang) * 0.17, 2.16, Math.sin(ang) * 0.17);
+      bodyGroup.add(spike);
+    }
+  } else if (hatId === 'cat_ears') {
+    const earMat = tracker.mat({ color: '#0f172a', roughness: 0.55 });
+    const innerEarMat = tracker.mat({ color: '#fb7185', roughness: 0.5 });
+    for (const side of [-1, 1]) {
+      const ear = new THREE.Mesh(tracker.trackGeo(new THREE.ConeGeometry(0.09, 0.18, 8)), earMat);
+      ear.position.set(side * 0.2, 2.08, 0.04);
+      ear.rotation.z = -side * 0.28;
+      bodyGroup.add(ear);
+      const inner = new THREE.Mesh(tracker.trackGeo(new THREE.ConeGeometry(0.048, 0.11, 8)), innerEarMat);
+      inner.position.set(side * 0.2, 2.06, 0.075);
+      inner.rotation.z = -side * 0.28;
+      bodyGroup.add(inner);
+    }
+  }
 
   // Detailed Vehicles with metallic clearcoat paint, chrome wheel rims, headlights & taillights
   const vehicleGroup = new THREE.Group();

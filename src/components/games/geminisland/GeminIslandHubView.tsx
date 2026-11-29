@@ -6,15 +6,11 @@ import {
   ArrowUpCircle,
   Award,
   Backpack,
-  Blocks,
   Building2,
   Check,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   ClipboardCheck,
   Clock,
-  CloudRain,
   Coins,
   Compass,
   Eye,
@@ -22,32 +18,21 @@ import {
   Flame,
   Gamepad2,
   Gift,
-  Hammer,
   HeartPulse,
-  Home,
+  LayoutGrid,
   MapPin,
-  Moon,
-  Navigation,
   Palette,
   PartyPopper,
   Plus,
   Radio,
-  Receipt,
   RotateCw,
   Route,
   ShieldAlert,
   ShoppingBag,
   Sparkles,
-  Sun,
-  Sunset,
   Trash2,
   Trophy,
   Undo2,
-  Users,
-  Video,
-  Volume2,
-  VolumeX,
-  Wind,
   X,
   Zap,
 } from 'lucide-react';
@@ -61,7 +46,6 @@ import type {
   SchoolFeatureFlags,
   Student,
 } from '../../../types';
-import { deriveCheckedInStudentProfiles } from '../../../lib/voxelLifeSim';
 import { isGameEnabledByFeatureFlags } from '../../../lib/schoolFeatureFlags';
 import {
   applyCityAccountAction,
@@ -93,7 +77,6 @@ import {
   CAREER_DEF_MAP,
   CITY_DAILY_QUESTS,
   CITY_TIME_OF_DAY_META,
-  CITY_WEATHER_META,
   claimCityQuestReward,
   cycleCityTimeOfDay,
   getActiveCityFestival,
@@ -124,6 +107,29 @@ import {
   type TownBuildingBlueprintId,
 } from '../../../lib/lifeCityEngine';
 import {
+  addDreamShopListing,
+  calculateDreamRoomComfort,
+  listDreamNeighborCards,
+  loadDreamTownState,
+  markHelpedDreamNeighbor,
+  placeRoomFurniture,
+  removeDreamShopListing,
+  removeRoomFurniture,
+  ROOM_FURNITURE_CATALOG,
+  rotateRoomFurniture,
+  saveDreamTownState,
+  toggleLikeDreamNeighbor,
+  updateDreamWardrobe,
+  updateRoomThemes,
+  type AvatarWardrobeConfig,
+  type DreamNeighborCard,
+  type DreamShopListing,
+  type DreamTownState,
+  type RoomFloorTheme,
+  type RoomFurnitureType,
+  type RoomWallTheme,
+} from '../../../lib/dreamTownEngine';
+import {
   DAILY_ARCADE_MISSIONS,
   type ArcadeMissionProgress,
   type DailyArcadeMission,
@@ -136,14 +142,12 @@ import {
 } from './GeminIsland3DCanvas';
 import {
   districtToLandmarkId,
-  ISLAND_LANDMARKS,
-  ISLAND_ZONES,
   type IslandLandmarkId,
-  type IslandZoneId,
   LANDMARK_MAP,
 } from './islandProceduralAssets';
 import { buildLandmarkInspectorSpec } from './islandLandmarkSpecs';
 import { LandmarkInspectorCard } from './LandmarkInspectorCard';
+import { DreamTownMenuModal, type DreamMenuTab } from './DreamTownMenuModal';
 
 const EmbeddedGardenWorkspace = lazy(() =>
   import('../../../views/SchoolFarmGameView').then((m) => ({
@@ -154,6 +158,12 @@ const EmbeddedGardenWorkspace = lazy(() =>
 const LazyVoxelEngine = lazy(() =>
   import('../voxel/VoxelEngine').then((m) => ({
     default: m.VoxelEngine,
+  }))
+);
+
+const LazyDreamRoom3DModal = lazy(() =>
+  import('../voxel/DreamRoom3DModal').then((m) => ({
+    default: m.DreamRoom3DModal,
   }))
 );
 
@@ -228,7 +238,15 @@ export interface GeminIslandHubViewProps {
   externalApplyCityResult?: (result: CityActionResult) => void;
 }
 
-type DrawerMode = 'none' | 'district' | 'arcade' | 'profile' | 'school_land';
+type DrawerMode =
+  | 'none'
+  | 'district'
+  | 'arcade'
+  | 'profile'
+  | 'school_land'
+  | 'dream_plot'
+  | 'dream_room'
+  | 'dream_menu';
 type ProfileSubTab = 'overview' | 'quests' | 'leaderboard' | 'shop';
 
 export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
@@ -379,9 +397,10 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
       : null
   );
   const [nearbyLandmarkId, setNearbyLandmarkId] = useState<IslandLandmarkId | null>(null);
-  const [expandedZone, setExpandedZone] = useState<IslandZoneId | null>(null);
   const [warpTarget, setWarpTarget] = useState<WarpTargetCommand | null>(null);
   const [profileSubTab, setProfileSubTab] = useState<ProfileSubTab>('overview');
+  const [dreamMenuInitialTab, setDreamMenuInitialTab] = useState<DreamMenuTab>('dream');
+  const [visitingNeighbor, setVisitingNeighbor] = useState<DreamNeighborCard | null>(null);
   const [communityTabOverride, setCommunityTabOverride] = useState<
     'leaderboard' | 'p2p' | 'achievements' | 'feed' | undefined
   >(undefined);
@@ -509,7 +528,6 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const activeCareer = CAREER_DEF_MAP[cityState.careerId];
   const careerRankTitle = getCareerRankTitle(cityState.careerId, cityState.careerLevel);
   const currentTimeMeta = CITY_TIME_OF_DAY_META[cityState.timeOfDay || 'morning'];
-  const currentWeatherMeta = CITY_WEATHER_META[cityState.weather || 'clear'];
   const activeFestival = getActiveCityFestival(cityState.day);
   const illnessInfo = ILLNESS_META[cityState.illness];
   const maxEnergy = getMaxEnergyForState(cityState);
@@ -522,12 +540,228 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const currentVehicle =
     VEHICLE_TIERS.find((v) => v.id === cityState.vehicleId) || VEHICLE_TIERS[0];
   const townMetrics = useMemo(() => getTownMetrics(cityState), [cityState]);
-  const checkedInCount = useMemo(
-    () => deriveCheckedInStudentProfiles(students, attendance, { maxAgents: 14 }).length,
-    [students, attendance]
-  );
   const billBreakdown = useMemo(() => getDailyBillBreakdown(cityState), [cityState]);
   const burnoutStatus = useMemo(() => getBurnoutStatus(cityState), [cityState]);
+
+  // Dream Town Persistent State (3D Room, Wardrobe, Neighbor Likes/Help, Player Shop)
+  const [dreamTownState, setDreamTownState] = useState<DreamTownState>(() =>
+    loadDreamTownState(effectiveSchoolId, effectiveUserId, currentPlayerStats.name)
+  );
+
+  useEffect(() => {
+    const refreshDream = () => {
+      setDreamTownState(
+        loadDreamTownState(effectiveSchoolId, effectiveUserId, currentPlayerStats.name)
+      );
+    };
+    refreshDream();
+    window.addEventListener(CAMPUS_DATA_UPDATED_EVENT, refreshDream);
+    return () => window.removeEventListener(CAMPUS_DATA_UPDATED_EVENT, refreshDream);
+  }, [effectiveSchoolId, effectiveUserId, currentPlayerStats.name]);
+
+  const persistDreamState = useCallback(
+    (next: DreamTownState) => {
+      setDreamTownState(next);
+      saveDreamTownState(effectiveSchoolId, effectiveUserId, next, currentUser?.studentRecordId);
+    },
+    [effectiveSchoolId, effectiveUserId, currentUser?.studentRecordId]
+  );
+
+  const roomComfortScore = useMemo(
+    () => calculateDreamRoomComfort(dreamTownState.roomDecor),
+    [dreamTownState.roomDecor]
+  );
+
+  const dreamNeighbors = useMemo(
+    () =>
+      listDreamNeighborCards({
+        schoolId: effectiveSchoolId,
+        currentUserId: effectiveUserId,
+        currentState: dreamTownState,
+        cityState,
+        students,
+      }),
+    [effectiveSchoolId, effectiveUserId, dreamTownState, cityState, students]
+  );
+
+  const handleUpdateWardrobe = useCallback(
+    (patch: Partial<AvatarWardrobeConfig>) => {
+      const next = updateDreamWardrobe(dreamTownState, patch);
+      persistDreamState(next);
+      triggerHaptic('light');
+    },
+    [dreamTownState, persistDreamState]
+  );
+
+  const handleRenameDreamTown = useCallback(
+    (townNameTh: string, townMottoTh: string) => {
+      const next: DreamTownState = {
+        ...dreamTownState,
+        townNameTh: townNameTh.trim() || dreamTownState.townNameTh,
+        townMottoTh: townMottoTh.trim() || dreamTownState.townMottoTh,
+        updatedAt: new Date().toISOString(),
+      };
+      persistDreamState(next);
+      emitAppToast({
+        tone: 'success',
+        title: 'บันทึกชื่อ Dream Town แล้ว',
+        message: next.townNameTh,
+      });
+    },
+    [dreamTownState, persistDreamState]
+  );
+
+  const handlePlaceRoomFurniture = useCallback(
+    (type: RoomFurnitureType, gx: number, gz: number) => {
+      const def = ROOM_FURNITURE_CATALOG.find((f) => f.type === type);
+      const cost = def?.costCoins || 0;
+      if (farmState.coins < cost) {
+        emitAppToast({
+          tone: 'warning',
+          title: 'เหรียญไม่พอซื้อเฟอร์นิเจอร์',
+          message: `ต้องการ ${cost} เหรียญสำหรับ ${def?.nameTh || 'ชิ้นนี้'}`,
+        });
+        return;
+      }
+      const res = placeRoomFurniture(dreamTownState, type, gx, gz, 0);
+      if (!res.ok) {
+        emitAppToast({
+          tone: 'warning',
+          title: 'วางเฟอร์นิเจอร์ไม่ได้',
+          message: res.errorTh || 'ช่องนี้ไม่ว่าง',
+        });
+        return;
+      }
+      if (cost > 0) {
+        handleApplyCityResult({
+          ok: true,
+          state: cityState,
+          coinDelta: -cost,
+          xpGain: 6,
+          messageTh: `วาง ${def?.nameTh || 'เฟอร์นิเจอร์'} ในห้อง 3D`,
+        });
+      }
+      persistDreamState(res.state);
+      farmAudio.playSfx('open');
+    },
+    [dreamTownState, farmState.coins, cityState, handleApplyCityResult, persistDreamState]
+  );
+
+  const handleRotateRoomFurniture = useCallback(
+    (id: string) => {
+      persistDreamState(rotateRoomFurniture(dreamTownState, id));
+      triggerHaptic('light');
+    },
+    [dreamTownState, persistDreamState]
+  );
+
+  const handleRemoveRoomFurniture = useCallback(
+    (id: string) => {
+      persistDreamState(removeRoomFurniture(dreamTownState, id));
+      emitAppToast({
+        tone: 'info',
+        title: 'เก็บเฟอร์นิเจอร์ออกจากห้องแล้ว',
+        message: 'พื้นที่พร้อมจัดวางมุมใหม่',
+      });
+    },
+    [dreamTownState, persistDreamState]
+  );
+
+  const handleUpdateRoomThemes = useCallback(
+    (patch: { wallTheme?: RoomWallTheme; floorTheme?: RoomFloorTheme }) => {
+      persistDreamState(updateRoomThemes(dreamTownState, patch));
+    },
+    [dreamTownState, persistDreamState]
+  );
+
+  const handleToggleHeartNeighbor = useCallback(
+    (neighborId: string) => {
+      const res = toggleLikeDreamNeighbor(dreamTownState, neighborId);
+      persistDreamState(res.state);
+      triggerHaptic('light');
+      if (res.liked) {
+        farmAudio.playSfx('coin');
+      }
+    },
+    [dreamTownState, persistDreamState]
+  );
+
+  const handleHelpNeighbor = useCallback(
+    (neighborId: string) => {
+      const res = markHelpedDreamNeighbor(dreamTownState, neighborId);
+      if (!res.ok) {
+        emitAppToast({
+          tone: 'info',
+          title: 'ช่วยดูแลบ้านเพื่อนครบแล้ววันนี้',
+          message: res.errorTh || '',
+        });
+        return;
+      }
+      persistDreamState(res.state);
+      handleApplyCityResult({
+        ok: true,
+        state: cityState,
+        coinDelta: 15,
+        xpGain: 8,
+        messageTh: 'ช่วยดูแล Dream Town เพื่อนบ้าน (+15 เหรียญ)',
+      });
+    },
+    [dreamTownState, persistDreamState, handleApplyCityResult, cityState]
+  );
+
+  const handleAddShopListing = useCallback(
+    (input: {
+      titleTh: string;
+      categoryTh: DreamShopListing['categoryTh'];
+      priceCoins: number;
+    }) => {
+      const res = addDreamShopListing(dreamTownState, input);
+      if (!res.ok) {
+        emitAppToast({
+          tone: 'warning',
+          title: 'เพิ่มสินค้าไม่สำเร็จ',
+          message: res.errorTh || '',
+        });
+        return;
+      }
+      persistDreamState(res.state);
+      emitAppToast({
+        tone: 'success',
+        title: 'วางขายสินค้าในร้านของฉันแล้ว!',
+        message: `${input.titleTh} · ${input.priceCoins} เหรียญ`,
+      });
+    },
+    [dreamTownState, persistDreamState]
+  );
+
+  const handleRemoveShopListing = useCallback(
+    (listingId: string) => {
+      persistDreamState(removeDreamShopListing(dreamTownState, listingId));
+    },
+    [dreamTownState, persistDreamState]
+  );
+
+  const handleBuyNeighborShopItem = useCallback(
+    (neighbor: DreamNeighborCard, item: DreamShopListing) => {
+      if (farmState.coins < item.priceCoins) {
+        emitAppToast({
+          tone: 'warning',
+          title: 'เหรียญไม่พอซื้อสินค้า',
+          message: `ต้องการ ${item.priceCoins} เหรียญ`,
+        });
+        return;
+      }
+      handleApplyCityResult({
+        ok: true,
+        state: cityState,
+        coinDelta: -item.priceCoins,
+        xpGain: 5,
+        messageTh: `อุดหนุน "${item.titleTh}" จากร้านของ${neighbor.nameTh}`,
+      });
+    },
+    [farmState.coins, cityState, handleApplyCityResult]
+  );
+
   const selectedPlacedItem = useMemo(
     () => (cityState.townLayout?.placedItems || []).find((i) => i.id === selectedPlacedItemId) || null,
     [cityState.townLayout, selectedPlacedItemId]
@@ -570,7 +804,6 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
     triggerHaptic('light');
     const lm = LANDMARK_MAP[id];
     setSelectedLandmarkId(id);
-    setExpandedZone(null);
     setWarpTarget({
       x: lm.enterX,
       z: lm.enterZ,
@@ -610,38 +843,6 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
     },
     []
   );
-
-  const handleWarpZoneOnly = (zoneId: IslandZoneId) => {
-    triggerHaptic('light');
-    if (zoneId === 'arcade') {
-      const lm = LANDMARK_MAP.arcade;
-      setSelectedLandmarkId('arcade');
-      setExpandedZone(null);
-      setDrawerMode('none');
-      setInspectedLandmarkId('arcade');
-      setWarpTarget({
-        x: lm.enterX,
-        z: lm.enterZ,
-        focusX: lm.x,
-        focusZ: lm.z,
-        nonce: Date.now(),
-      });
-      return;
-    }
-    setInspectedLandmarkId(null);
-    const zone = ISLAND_ZONES.find((z) => z.id === zoneId);
-    if (zone) {
-      setWarpTarget({
-        x: zone.overviewX,
-        z: zone.overviewZ,
-        cameraOffsetX: 16,
-        cameraOffsetY: 22,
-        cameraOffsetZ: 24,
-        nonce: Date.now(),
-      });
-    }
-    setExpandedZone((prev) => (prev === zoneId ? null : zoneId));
-  };
 
   const handleCycleTime = () => {
     triggerHaptic('light');
@@ -704,11 +905,17 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         <GeminIsland3DCanvas
           cityState={cityState}
           playerName={currentPlayerStats.name}
+          wardrobe={dreamTownState.wardrobe}
           selectedLandmarkId={selectedLandmarkId}
           nearbyLandmarkId={nearbyLandmarkId}
           warpTarget={warpTarget}
           inputDirRef={inputDirRef}
-          paused={paused || drawerMode === 'school_land'}
+          paused={
+            paused ||
+            drawerMode === 'school_land' ||
+            drawerMode === 'dream_plot' ||
+            drawerMode === 'dream_room'
+          }
           townLayout={cityState.townLayout}
           interactionMode={builderMode}
           activeBlueprintId={selectedBlueprintId}
@@ -746,29 +953,29 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         />
       </div>
 
-      {/* CLEAN SINGLE-ROW TOP HUD (Zero backdrop-blur over WebGL, unobstructed 3D viewport) */}
+      {/* ULTRA-CLEAN MINIMAL TOP HUD (Unobstructed 3D Viewport — all tools inside Pop-up Menu) */}
       <div className="pointer-events-none absolute top-0 left-0 right-0 z-20 p-2.5 sm:p-3 flex items-center justify-between gap-2">
-        {/* Top-Left: Exit + Profile Crest + LifeTown 3D & Survival Status Strip */}
+        {/* Top-Left: Exit + Dream Town Crest */}
         <div className="pointer-events-auto flex items-center gap-1.5 min-w-0">
           {!hasExternalHud && onExit && (
             <button
               type="button"
               onClick={onExit}
-              className="h-9 px-2.5 rounded-xl bg-[#0B1222]/92 hover:bg-slate-800 border border-white/12 text-slate-200 hover:text-white text-xs font-semibold flex items-center gap-1 shadow-lg cursor-pointer shrink-0 whitespace-nowrap"
+              className="h-9 px-2.5 rounded-xl bg-[#0B1222]/90 hover:bg-slate-800 border border-white/15 text-slate-200 hover:text-white text-xs font-semibold flex items-center gap-1 shadow-lg cursor-pointer shrink-0 whitespace-nowrap"
             >
               <ArrowLeft className="w-4 h-4" />
               <span className="hidden sm:inline">ออก</span>
             </button>
           )}
 
-          {!hasExternalHud && !zenHud && (
+          {!zenHud && (
             <button
               type="button"
               onClick={() => {
-                setProfileSubTab('overview');
-                setDrawerMode((m) => (m === 'profile' ? 'none' : 'profile'));
+                setDreamMenuInitialTab('dream');
+                setDrawerMode('dream_menu');
               }}
-              className="h-9 sm:h-10 pl-1 pr-3 rounded-xl bg-[#0B1222]/92 hover:bg-slate-900 border border-white/12 hover:border-indigo-400/60 flex items-center gap-2 shadow-lg cursor-pointer transition min-w-0 max-w-[190px] sm:max-w-[235px]"
+              className="h-9 sm:h-10 pl-1.5 pr-3 rounded-xl bg-[#0B1222]/90 hover:bg-slate-900 border border-white/15 hover:border-indigo-400/60 flex items-center gap-2 shadow-lg cursor-pointer transition min-w-0 max-w-[220px] sm:max-w-[270px]"
             >
               {currentPlayerStats.avatarUrl ? (
                 <img
@@ -786,14 +993,14 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               <div className="min-w-0 text-left">
                 <div className="flex items-center gap-1.5">
                   <span className="text-xs font-bold text-white truncate">
-                    {currentPlayerStats.name}
+                    {dreamTownState.townNameTh}
                   </span>
                   <span className="text-[10px] font-mono font-bold text-cyan-300 shrink-0 tabular-nums">
                     Lv.{playerLevel}
                   </span>
                 </div>
-                <p className="hidden sm:block text-[10px] text-slate-400 truncate leading-tight">
-                  {activeCareer.nameTh} · {prestigeRank.titleTh}
+                <p className="text-[10px] text-slate-400 truncate leading-tight">
+                  {townMetrics.tierTitleTh} · ความอบอุ่น {roomComfortScore}
                 </p>
               </div>
               {totalReadyQuests > 0 && (
@@ -803,60 +1010,16 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               )}
             </button>
           )}
-
-          {!zenHud && (
-            <button
-              type="button"
-              onClick={() => setSurvivalModalOpen(true)}
-              title="เมืองจำลองชีวิต LifeTown 3D — แตะดูงบประมาณรายวัน, บิลค่าครองชีพ และความเสี่ยง Burnout"
-              className={`h-9 sm:h-10 px-2.5 rounded-xl border flex items-center gap-2 shadow-lg cursor-pointer transition whitespace-nowrap ${
-                burnoutStatus.level === 'burnout' || (cityState.unpaidBillDays || 0) > 0
-                  ? 'bg-rose-950/95 border-rose-400/55 text-rose-100'
-                  : burnoutStatus.level === 'warning' || farmState.coins < billBreakdown.totalBill
-                    ? 'bg-amber-950/95 border-amber-400/45 text-amber-100'
-                    : 'bg-[#0B1222]/92 hover:bg-slate-900 border-white/12 text-slate-100'
-              }`}
-            >
-              <div className="text-left leading-tight">
-                <div className="flex items-center gap-1.5 text-[11px] font-bold">
-                  <Building2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  <span className="hidden md:inline">LifeTown:</span>
-                  <span className="text-emerald-300 truncate max-w-[115px]">{townMetrics.tierTitleTh}</span>
-                  <span className="hidden sm:inline font-mono text-[10px] text-slate-300 tabular-nums">
-                    ({townMetrics.population} คน)
-                  </span>
-                  {checkedInCount > 0 && (
-                    <span className="hidden xl:inline font-mono text-[10px] text-cyan-300 tabular-nums">
-                      · เช็คอิน {checkedInCount} คน
-                    </span>
-                  )}
-                </div>
-                <div className="flex items-center gap-2 text-[10px] font-mono tabular-nums text-slate-300">
-                  <span className={farmState.coins < billBreakdown.totalBill ? 'text-rose-300 font-bold' : 'text-amber-300'}>
-                    บิล -{billBreakdown.totalBill}/วัน
-                  </span>
-                  <span className={burnoutStatus.score >= 56 ? 'text-rose-300 font-bold' : 'text-cyan-300'}>
-                    Burnout {burnoutStatus.score}%
-                  </span>
-                  <span className="hidden lg:inline text-emerald-300">
-                    Credit {cityState.creditScore}
-                  </span>
-                </div>
-              </div>
-              <Receipt className="w-3.5 h-3.5 text-slate-300 shrink-0" />
-            </button>
-          )}
         </div>
 
-        {/* Top-Right: LifeTown World Time, Energy & Ambience Bar */}
-        <div className="pointer-events-auto flex items-center gap-1 rounded-xl bg-[#0B1222]/92 border border-white/12 px-1.5 py-1 shadow-lg">
+        {/* Top-Right: Compact Currencies & Zen Eye */}
+        <div className="pointer-events-auto flex items-center gap-1 rounded-xl bg-[#0B1222]/90 border border-white/15 px-2 py-1 shadow-lg">
           {!zenHud && (
             <>
-              {/* Currencies (only when no outer Centralized HUD) & Town Energy/Health */}
-              <div className="flex items-center gap-2 px-1.5 text-[11px] sm:text-xs font-mono font-bold tabular-nums">
+              <div className="flex items-center gap-2.5 px-1.5 text-[11px] sm:text-xs font-mono font-bold tabular-nums">
                 {!hasExternalHud && (
                   <>
-                    <span className="flex items-center gap-1 text-amber-300" title="เหรียญเมือง & สวน">
+                    <span className="flex items-center gap-1 text-amber-300" title="เหรียญ">
                       <Coins className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                       {farmState.coins.toLocaleString()}
                     </span>
@@ -870,63 +1033,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   <Zap className="w-3.5 h-3.5 text-sky-400 shrink-0" />
                   {cityState.energy}/{maxEnergy}
                 </span>
-                {(cityState.health < 65 || cityState.illness !== 'none') && (
-                  <span
-                    className="hidden sm:flex items-center gap-1 text-rose-300"
-                    title="สุขภาพต่ำ — แวะโรงพยาบาล"
-                  >
-                    <HeartPulse className="w-3.5 h-3.5 shrink-0" />
-                    {cityState.health}%
-                  </span>
-                )}
               </div>
-
               <span className="w-px h-4 bg-white/12 shrink-0" />
-
-              {/* Day / Time & Next Day */}
-              <button
-                type="button"
-                onClick={handleCycleTime}
-                title={`${currentTimeMeta.nameTh} · ${currentWeatherMeta.nameTh} (แตะสลับเวลา)`}
-                className="h-7 px-2 rounded-lg hover:bg-white/10 text-slate-200 text-[11px] font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
-              >
-                {cityState.timeOfDay === 'night' ? (
-                  <Moon className="w-3.5 h-3.5 text-indigo-300" />
-                ) : cityState.timeOfDay === 'evening' ? (
-                  <Sunset className="w-3.5 h-3.5 text-orange-300" />
-                ) : cityState.weather === 'rain' ? (
-                  <CloudRain className="w-3.5 h-3.5 text-sky-300" />
-                ) : (
-                  <Sun className="w-3.5 h-3.5 text-amber-300" />
-                )}
-                <span className="hidden lg:inline">วัน {cityState.day}</span>
-                <span className="text-slate-300">{currentTimeMeta.nameTh}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleNewDay}
-                title="พักผ่อนและขึ้นวันใหม่ (ชำระบิลรายวัน + สุ่มเหตุการณ์ชีวิต)"
-                className="h-7 px-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] flex items-center gap-1 cursor-pointer whitespace-nowrap"
-              >
-                <Wind className="w-3 h-3" />
-                <span>+1 วัน</span>
-              </button>
-
-              <span className="w-px h-4 bg-white/12 shrink-0" />
-
-              <button
-                type="button"
-                onClick={() => setAmbienceOn((v) => !v)}
-                title={ambienceOn ? 'ปิดเสียงเมือง' : 'เปิดเสียงเมือง'}
-                className="h-7 w-7 rounded-lg hover:bg-white/10 text-slate-300 flex items-center justify-center cursor-pointer shrink-0"
-              >
-                {ambienceOn ? (
-                  <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
-                ) : (
-                  <VolumeX className="w-3.5 h-3.5 text-slate-400" />
-                )}
-              </button>
             </>
           )}
 
@@ -1356,17 +1464,17 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         </div>
       )}
 
-      {/* BOTTOM TOWN-TO-CITY BUILDER & 1-CLICK QUICK WARP DOCK */}
-      {!zenHud && (
-        <div className="pointer-events-none absolute bottom-2.5 left-0 right-0 z-30 px-2.5 flex flex-col items-center gap-1.5">
-          {/* Town Builder Contextual Bar (Road Brush / Place Blueprints / Upgrade Hint) */}
+      {/* UNCLUTTERED BOTTOM LAUNCHER (Pop-up Menu Replaces Bulky Icon Dock) */}
+      {!zenHud && drawerMode === 'none' && (
+        <div className="pointer-events-none absolute bottom-3 left-0 right-0 z-30 px-3 flex flex-col items-center gap-2">
+          {/* Active Builder Contextual Bar (Only visible when actively building) */}
           {builderMode === 'paint_road' && (
             <div className="pointer-events-auto max-w-2xl px-3 py-1.5 rounded-xl bg-[#0B1222]/96 border border-cyan-400/40 shadow-2xl flex flex-wrap items-center gap-2 text-xs">
               <span className="font-bold text-cyan-300 flex items-center gap-1.5">
                 <Route className="w-3.5 h-3.5" />
                 โหมดลากถนน Cozy:
               </span>
-              <span className="text-slate-300">ลากนิ้วหรือเมาส์บนพื้นหญ้าเพื่อปูถนน (-15 เหรียญ/เส้น)</span>
+              <span className="text-slate-300">ลากนิ้วหรือเมาส์บนพื้นหญ้า (-15/เส้น)</span>
               <button
                 type="button"
                 onClick={() => handleApplyCityResult(removeLastTownRoad(cityState))}
@@ -1374,7 +1482,14 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 className="h-7 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-45 text-amber-300 font-bold flex items-center gap-1 cursor-pointer"
               >
                 <Undo2 className="w-3 h-3" />
-                <span>เลิกทำถนนล่าสุด (+10)</span>
+                <span>ย้อนกลับ</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setBuilderMode('explore')}
+                className="h-7 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer"
+              >
+                เสร็จสิ้น
               </button>
             </div>
           )}
@@ -1386,8 +1501,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   {(
                     [
                       { id: 'all', label: 'ทั้งหมด' },
-                      { id: 'building', label: 'อาคาร (+ประชากร/ภาษี)' },
-                      { id: 'prop', label: 'ตกแต่งเมือง (+ความงาม)' },
+                      { id: 'building', label: 'อาคาร' },
+                      { id: 'prop', label: 'ตกแต่ง' },
                     ] as const
                   ).map((cat) => (
                     <button
@@ -1410,9 +1525,13 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                     </button>
                   ))}
                 </div>
-                <span className="font-mono text-emerald-300 tabular-nums">
-                  {townMetrics.tierTitleTh} · {townMetrics.population}/{townMetrics.nextPopulationTarget} คน
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setBuilderMode('explore')}
+                  className="h-6 px-2.5 rounded-md bg-rose-600 hover:bg-rose-500 text-white font-bold cursor-pointer"
+                >
+                  เสร็จสิ้นวางอาคาร
+                </button>
               </div>
 
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
@@ -1423,7 +1542,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   className="h-8 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-bold flex items-center gap-1 shrink-0 cursor-pointer tabular-nums"
                 >
                   <RotateCw className="w-3.5 h-3.5" />
-                  <span>หมุน {Math.round((placementRotationY * 180) / Math.PI) % 360}°</span>
+                  <span>{Math.round((placementRotationY * 180) / Math.PI) % 360}°</span>
                 </button>
                 <span className="w-px h-4 bg-white/15 shrink-0" />
                 {TOWN_BUILDING_BLUEPRINTS.filter(
@@ -1444,8 +1563,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                     >
                       <p className="text-[11px] font-bold whitespace-nowrap">{bp.nameTh}</p>
                       <p className={`text-[10px] font-mono tabular-nums ${canAfford ? 'text-amber-300' : 'text-rose-300'}`}>
-                        {bp.costCoins} เหรียญ · +{bp.populationGain} คน
-                        {bp.dailyTaxIncome > 0 ? ` · +${bp.dailyTaxIncome}/วัน` : ''}
+                        {bp.costCoins} 🪙 · +{bp.populationGain} คน
                       </p>
                     </button>
                   );
@@ -1455,181 +1573,37 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           )}
 
           {builderMode === 'upgrade_prop' && !selectedPlacedItem && (
-            <div className="pointer-events-auto px-3 py-1.5 rounded-xl bg-[#0B1222]/96 border border-amber-400/40 shadow-2xl text-xs text-amber-200 font-semibold">
-              แตะที่บ้านหรืออาคารที่คุณสร้างไว้บนเมือง 3D เพื่ออัปเกรด Lv.1 → Lv.3 หรือรื้อถอนคืนทุน 50%
-            </div>
-          )}
-
-          {/* Expandable Zone Sub-Landmarks Strip (1-Click Warp + Open) */}
-          {expandedZone && expandedZone !== 'arcade' && (
-            <div className="pointer-events-auto max-w-3xl w-full sm:w-auto px-2 py-1.5 rounded-xl bg-[#0B1222]/95 border border-white/12 shadow-2xl flex items-center gap-1 overflow-x-auto no-scrollbar">
-              {ISLAND_LANDMARKS.filter((lm) => lm.zone === expandedZone).map((lm) => {
-                const active = selectedLandmarkId === lm.id && (inspectedLandmarkId === lm.id || drawerMode === 'district');
-                return (
-                  <button
-                    key={lm.id}
-                    type="button"
-                    onClick={() => handleSelectLandmark(lm.id, true)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 shrink-0 whitespace-nowrap transition cursor-pointer ${
-                      active
-                        ? 'bg-indigo-600 text-white'
-                        : 'hover:bg-white/10 text-slate-200'
-                    }`}
-                  >
-                    <span
-                      className="w-1.5 h-1.5 rotate-45 shrink-0"
-                      style={{ backgroundColor: lm.accentHex }}
-                    />
-                    <span>{lm.shortNameTh}</span>
-                  </button>
-                );
-              })}
+            <div className="pointer-events-auto px-3 py-1.5 rounded-xl bg-[#0B1222]/96 border border-amber-400/40 shadow-2xl text-xs text-amber-200 font-semibold flex items-center gap-2">
+              <span>แตะที่อาคารที่สร้างไว้เพื่ออัปเกรด Lv.1 → Lv.3 หรือรื้อถอน</span>
               <button
                 type="button"
-                onClick={() => setExpandedZone(null)}
-                aria-label="ปิดแถบสถานที่"
-                className="w-6 h-6 rounded-md hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center shrink-0 cursor-pointer ml-1"
+                onClick={() => setBuilderMode('explore')}
+                className="h-7 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer"
               >
-                <X className="w-3.5 h-3.5" />
+                เสร็จสิ้น
               </button>
             </div>
           )}
 
-          {/* Main Compact Quick Warp & Town Builder Dock */}
-          <div className="pointer-events-auto max-w-full overflow-x-auto no-scrollbar px-1.5 py-1 rounded-2xl bg-[#0B1222]/92 border border-white/12 shadow-2xl flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setShowTouchPad((v) => !v)}
-              title="เปิด/ปิดปุ่มกดเดินบนจอ (หรือใช้ WASD / แตะพื้น)"
-              className={`h-8 sm:h-9 w-8 sm:w-9 rounded-xl flex items-center justify-center shrink-0 transition cursor-pointer ${
-                showTouchPad
-                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-400/40'
-                  : 'text-slate-400 hover:text-white hover:bg-white/10'
-              }`}
-            >
-              <Navigation className="w-3.5 h-3.5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setCameraPreset((p) => (p === 'diorama' ? 'follow' : 'diorama'))}
-              title="สลับมุมกล้อง (ไดโอรามา Town-to-City / ตามตัวละคร)"
-              className="h-8 sm:h-9 px-2 rounded-xl text-[11px] font-bold text-slate-200 hover:text-white hover:bg-white/10 flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer"
-            >
-              <Video className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
-              <span className="hidden md:inline">{cameraPreset === 'diorama' ? 'ไดโอรามา' : 'ตามตัว'}</span>
-            </button>
-
-            <span className="w-px h-4 bg-white/10 shrink-0" />
-
-            {/* Town-to-City Mode Toggle Buttons */}
-            {(
-              [
-                { id: 'explore', label: 'ใช้ชีวิต', icon: Compass, activeBg: 'bg-indigo-600 text-white' },
-                { id: 'paint_road', label: 'ลากถนน', icon: Route, activeBg: 'bg-cyan-600 text-white' },
-                { id: 'place_prop', label: 'วางอาคาร', icon: Hammer, activeBg: 'bg-emerald-600 text-white' },
-                { id: 'upgrade_prop', label: 'อัปเกรด', icon: ArrowUpCircle, activeBg: 'bg-amber-500 text-slate-950' },
-              ] as const
-            ).map(({ id, label, icon: Icon, activeBg }) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => {
-                  setExpandedZone(null);
-                  setInspectedLandmarkId(null);
-                  setSelectedPlacedItemId(null);
-                  setBuilderMode(id);
-                }}
-                className={`h-8 sm:h-9 px-2.5 rounded-xl text-xs font-bold flex items-center gap-1 shrink-0 whitespace-nowrap transition cursor-pointer ${
-                  builderMode === id ? `${activeBg} shadow` : 'text-slate-200 hover:text-white hover:bg-white/10'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span>{label}</span>
-              </button>
-            ))}
-
+          {/* Single Sleek Pop-up Menu Launcher */}
+          {builderMode === 'explore' && (
             <button
               type="button"
               onClick={() => {
-                setExpandedZone(null);
-                setInspectedLandmarkId(null);
-                setSelectedPlacedItemId(null);
-                setBuilderMode('explore');
-                setDrawerMode('school_land');
+                setDreamMenuInitialTab('dream');
+                setDrawerMode('dream_menu');
               }}
-              title="เปิดที่ดินโรงเรียน 3D Isometric Voxel สำหรับวางบล็อกสร้างโครงสร้าง"
-              className={`h-8 sm:h-9 px-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap transition cursor-pointer ${
-                drawerMode === 'school_land'
-                  ? 'bg-emerald-500 text-slate-950 shadow'
-                  : 'text-emerald-300 hover:bg-white/10'
-              }`}
+              className="pointer-events-auto h-11 px-5 rounded-2xl bg-[#0B1222]/94 hover:bg-slate-900 border border-indigo-400/45 hover:border-cyan-400 text-white text-xs sm:text-sm font-bold flex items-center gap-2 shadow-2xl cursor-pointer transition active:scale-95"
             >
-              <Blocks className="w-3.5 h-3.5 shrink-0" />
-              <span>ที่ดินโรงเรียน</span>
-            </button>
-
-            <span className="w-px h-4 bg-white/10 shrink-0" />
-
-            {ISLAND_ZONES.map((z) => {
-              const isOpen = expandedZone === z.id || (z.id === 'arcade' && (inspectedLandmarkId === 'arcade' || drawerMode === 'arcade'));
-              const Icon =
-                z.id === 'home'
-                  ? Home
-                  : z.id === 'business'
-                    ? Building2
-                    : z.id === 'civic'
-                      ? Users
-                      : Gamepad2;
-              return (
-                <button
-                  key={z.id}
-                  type="button"
-                  onClick={() => {
-                    setBuilderMode('explore');
-                    handleWarpZoneOnly(z.id);
-                  }}
-                  className={`h-8 sm:h-9 px-2.5 sm:px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap transition cursor-pointer ${
-                    isOpen
-                      ? 'bg-indigo-600 text-white shadow'
-                      : 'text-slate-200 hover:text-white hover:bg-white/10'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5 shrink-0" style={{ color: isOpen ? '#fff' : z.accentHex }} />
-                  <span>{z.labelTh}</span>
-                  {z.id !== 'arcade' &&
-                    (expandedZone === z.id ? (
-                      <ChevronDown className="w-3 h-3 opacity-80" />
-                    ) : (
-                      <ChevronUp className="w-3 h-3 opacity-50" />
-                    ))}
-                </button>
-              );
-            })}
-
-            <button
-              type="button"
-              onClick={() => {
-                setExpandedZone(null);
-                setInspectedLandmarkId(null);
-                setProfileSubTab('quests');
-                setDrawerMode((m) => (m === 'profile' ? 'none' : 'profile'));
-              }}
-              className={`h-8 sm:h-9 px-2.5 sm:px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap transition cursor-pointer ${
-                drawerMode === 'profile'
-                  ? 'bg-amber-500 text-slate-950'
-                  : 'text-amber-300 hover:bg-white/10'
-              }`}
-            >
-              <Award className="w-3.5 h-3.5 shrink-0" />
-              <span>โปรไฟล์ & ภารกิจ</span>
+              <LayoutGrid className="w-4 h-4 text-cyan-300 shrink-0" />
+              <span>เมนู Dream Town</span>
               {totalReadyQuests > 0 && (
-                <span className="px-1.5 py-0.2 rounded bg-amber-400 text-slate-950 font-mono text-[10px] tabular-nums">
+                <span className="px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 font-mono text-[10px] font-bold tabular-nums">
                   {totalReadyQuests}
                 </span>
               )}
             </button>
-          </div>
+          )}
         </div>
       )}
 
@@ -1762,12 +1736,12 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         </div>
       )}
 
-      {/* OPTIONAL EXPANDED PANEL 1B: ISOMETRIC SCHOOL LAND VOXEL BUILDER */}
-      {drawerMode === 'school_land' && (
+      {/* OPTIONAL EXPANDED PANEL 1B: ISOMETRIC SCHOOL LAND & PERSONAL DREAM PLOT VOXEL BUILDER */}
+      {(drawerMode === 'school_land' || drawerMode === 'dream_plot') && (
         <Suspense
           fallback={
             <div className="fixed inset-0 z-50 bg-[#0b1526] flex items-center justify-center text-xs font-bold text-slate-300">
-              กำลังเปิดที่ดินโรงเรียน Isometric Voxel 3D...
+              กำลังเปิดพื้นที่ Voxel 3D...
             </div>
           }
         >
@@ -1776,9 +1750,125 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             currentUser={currentUser}
             students={students}
             attendance={attendance}
+            plotMode={drawerMode === 'dream_plot' ? 'dream_plot' : 'school_land'}
+            plotOwnerId={
+              drawerMode === 'dream_plot'
+                ? visitingNeighbor?.id || effectiveUserId
+                : undefined
+            }
+            plotOwnerName={
+              drawerMode === 'dream_plot'
+                ? visitingNeighbor?.nameTh || currentPlayerStats.name
+                : undefined
+            }
+            readOnly={
+              drawerMode === 'dream_plot' &&
+              Boolean(visitingNeighbor && visitingNeighbor.id !== effectiveUserId)
+            }
+            heartsCount={visitingNeighbor?.heartsCount ?? 0}
+            likedByMe={
+              visitingNeighbor
+                ? dreamTownState.likedNeighborIds.includes(visitingNeighbor.id)
+                : false
+            }
+            onToggleHeart={
+              visitingNeighbor
+                ? () => handleToggleHeartNeighbor(visitingNeighbor.id)
+                : undefined
+            }
+            onEnterInteriorRoom={
+              drawerMode === 'dream_plot' && !visitingNeighbor
+                ? () => setDrawerMode('dream_room')
+                : undefined
+            }
+            onClose={() => {
+              setVisitingNeighbor(null);
+              setDrawerMode('none');
+            }}
+          />
+        </Suspense>
+      )}
+
+      {/* OPTIONAL EXPANDED PANEL 1C: 3D ISOMETRIC DREAM ROOM DECORATOR */}
+      {drawerMode === 'dream_room' && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 bg-[#0c1729] flex items-center justify-center text-xs font-bold text-slate-300">
+              กำลังเปิดห้องในฝัน 3D...
+            </div>
+          }
+        >
+          <LazyDreamRoom3DModal
+            dreamState={dreamTownState}
+            coins={farmState.coins}
+            onPlaceFurniture={handlePlaceRoomFurniture}
+            onRotateFurniture={handleRotateRoomFurniture}
+            onRemoveFurniture={handleRemoveRoomFurniture}
+            onUpdateThemes={handleUpdateRoomThemes}
             onClose={() => setDrawerMode('none')}
           />
         </Suspense>
+      )}
+
+      {/* POP-UP UNIFIED DREAM TOWN MENU HUB */}
+      {drawerMode === 'dream_menu' && (
+        <DreamTownMenuModal
+          initialTab={dreamMenuInitialTab}
+          dreamState={dreamTownState}
+          comfortScore={roomComfortScore}
+          neighbors={dreamNeighbors}
+          townTierTitleTh={townMetrics.tierTitleTh}
+          townPopulation={townMetrics.population}
+          townNextPopulation={townMetrics.nextPopulationTarget}
+          coins={farmState.coins}
+          gems={effectiveGems}
+          builderMode={builderMode}
+          cameraPreset={cameraPreset}
+          showTouchPad={showTouchPad}
+          ambienceOn={ambienceOn}
+          timeLabelTh={currentTimeMeta.nameTh}
+          dayNumber={cityState.day}
+          totalReadyQuests={totalReadyQuests}
+          onClose={() => setDrawerMode('none')}
+          onOpenMyRoom3D={() => setDrawerMode('dream_room')}
+          onOpenMyDreamPlot={() => {
+            setVisitingNeighbor(null);
+            setDrawerMode('dream_plot');
+          }}
+          onOpenSchoolLandPlot={() => {
+            setVisitingNeighbor(null);
+            setDrawerMode('school_land');
+          }}
+          onOpenProfileDrawer={(subTab) => {
+            setProfileSubTab(subTab);
+            setDrawerMode('profile');
+          }}
+          onSelectBuilderMode={(mode) => {
+            setInspectedLandmarkId(null);
+            setSelectedPlacedItemId(null);
+            setBuilderMode(mode);
+          }}
+          onWarpLandmark={(id) => handleSelectLandmark(id, true)}
+          onUpdateWardrobe={handleUpdateWardrobe}
+          onRenameTown={handleRenameDreamTown}
+          onVisitNeighborPlot={(neighbor) => {
+            setVisitingNeighbor(neighbor);
+            setDrawerMode('dream_plot');
+          }}
+          onToggleHeartNeighbor={handleToggleHeartNeighbor}
+          onHelpNeighbor={handleHelpNeighbor}
+          onAddShopListing={handleAddShopListing}
+          onRemoveShopListing={handleRemoveShopListing}
+          onBuyNeighborShopItem={handleBuyNeighborShopItem}
+          onToggleCameraPreset={() =>
+            setCameraPreset((p) => (p === 'diorama' ? 'follow' : 'diorama'))
+          }
+          onToggleTouchPad={() => setShowTouchPad((v) => !v)}
+          onToggleAmbience={() => setAmbienceOn((v) => !v)}
+          onCycleTime={handleCycleTime}
+          onAdvanceDay={handleNewDay}
+          onOpenSurvivalModal={() => setSurvivalModalOpen(true)}
+        />
       )}
 
       {/* OPTIONAL EXPANDED PANEL 2: GEMINARCADE PIER & ARENA HUB */}

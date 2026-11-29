@@ -1,4 +1,5 @@
 import type { AttendanceRecord, Student } from '../types';
+import { loadDreamPlotFromStore, saveDreamPlotToStore } from './campusDataStore';
 import { getLocalDateString } from './date';
 import { getTodayBangkokDate } from './schoolFarmEngine';
 
@@ -410,6 +411,86 @@ export function saveSchoolLandBlocks(schoolId: string, blocks: SchoolLandBlock[]
   } catch {
     // Ignore storage quota errors
   }
+}
+
+export function createStarterDreamPlotBlocks(ownerName = 'ฉัน'): SchoolLandBlock[] {
+  const blocks: SchoolLandBlock[] = [];
+  const push = (gx: number, gy: number, gz: number, type: VoxelBlockType) => {
+    blocks.push({
+      id: `dream-starter-${gx}-${gy}-${gz}`,
+      gx,
+      gy,
+      gz,
+      type,
+      placedBy: ownerName,
+      placedByRole: 'owner',
+    });
+  };
+
+  // Cozy Dream Cottage at center-north (6..9, 4..7)
+  for (let gx = 6; gx <= 9; gx++) {
+    for (let gz = 4; gz <= 7; gz++) {
+      push(gx, 0, gz, 'stone');
+      const isEdge = gx === 6 || gx === 9 || gz === 4 || gz === 7;
+      if (isEdge) {
+        const isDoor = gz === 7 && (gx === 7 || gx === 8);
+        const isWindow = (gz === 4 && gx === 7) || (gx === 6 && gz === 5);
+        if (!isDoor) {
+          push(gx, 1, gz, isWindow ? 'glass' : 'brick');
+        }
+        push(gx, 2, gz, isWindow ? 'glass' : 'brick');
+      }
+      push(gx, 3, gz, 'roof_terra');
+    }
+  }
+  // Roof crest & lantern porch
+  push(7, 4, 5, 'roof_terra');
+  push(8, 4, 5, 'roof_terra');
+  push(7, 4, 6, 'gold_accent');
+  push(6, 1, 8, 'lantern');
+  push(9, 1, 8, 'lantern');
+
+  // Front garden walkway & flower bed
+  for (let z = 8; z <= 12; z++) {
+    push(7, 0, z, 'stone');
+    push(8, 0, z, 'stone');
+  }
+  const garden = SCHOOL_LAND_STRUCTURES.find((s) => s.id === 'garden_bed')!;
+  garden.blocks.forEach((b) => push(10 + b.dx, b.dy, 9 + b.dz, b.type));
+
+  const lampTree = SCHOOL_LAND_STRUCTURES.find((s) => s.id === 'school_lamp_tree')!;
+  lampTree.blocks.forEach((b) => push(3 + b.dx, b.dy, 9 + b.dz, b.type));
+
+  return blocks;
+}
+
+export function loadDreamPlotBlocks(
+  schoolId: string,
+  ownerUserId: string,
+  ownerName = 'ฉัน'
+): SchoolLandBlock[] {
+  const stored = loadDreamPlotFromStore<SchoolLandBlock[]>(schoolId, ownerUserId);
+  if (!Array.isArray(stored) || stored.length === 0) {
+    return createStarterDreamPlotBlocks(ownerName);
+  }
+  return stored.filter(
+    (b): b is SchoolLandBlock =>
+      Boolean(b) &&
+      typeof b.gx === 'number' &&
+      typeof b.gy === 'number' &&
+      typeof b.gz === 'number' &&
+      typeof b.type === 'string' &&
+      b.type in VOXEL_BLOCK_MAP
+  );
+}
+
+export function saveDreamPlotBlocks(
+  schoolId: string,
+  ownerUserId: string,
+  blocks: SchoolLandBlock[],
+  studentId?: string
+): void {
+  saveDreamPlotToStore(schoolId, ownerUserId, blocks, studentId);
 }
 
 export type StudentLifeAnimation =
