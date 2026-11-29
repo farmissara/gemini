@@ -2812,12 +2812,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           const hubItems = [
             {
               id: 'games',
-              title: lang === 'th' ? 'เกาะ GeminIsland 3D' : 'GeminIsland 3D',
-              desc: lang === 'th' ? 'รวมเมืองจำลอง 12 ย่าน ฟาร์ม 3D โปรไฟล์ ภารกิจ บอสเรด และห้องแล็บไว้ในเกาะเดียว' : 'Unified 3D GeminIsland with Life City, 3D Farm, Profile, Quests, Labs & Arcade',
+              title: lang === 'th' ? 'เมืองจำลองชีวิต LifeTown 3D' : 'LifeTown 3D',
+              desc: lang === 'th' ? 'สร้างเมือง Town-to-City ลากถนน ทดลองใช้ชีวิตจริง จัดการบิล-ความเครียด และฟาร์ม 3D' : 'Cozy Voxel Town-to-City simulation with real-life bills, burnout, careers & 3D farm',
               icon: Swords,
               color: 'bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-200 border-purple-300 dark:border-purple-700',
-              badge: 'GeminIsland 3D',
-              actionLabel: lang === 'th' ? 'เข้าเกาะ 3D' : 'Enter 3D Island',
+              badge: 'LifeTown 3D',
+              actionLabel: lang === 'th' ? 'เข้าเมือง 3D' : 'Enter LifeTown 3D',
             },
             {
               id: 'socratic_tutor',
@@ -2842,7 +2842,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   {
                     id: 'school_farm',
                     title: lang === 'th' ? 'ฟาร์ม 3D & เมืองอาชีพ' : '3D Career Farm & Valley',
-                    desc: lang === 'th' ? 'ทำฟาร์ม ประมง คาเฟ่ และเชื่อมโยงกับเกาะ GeminIsland 3D โดยตรง' : 'Farm, fishery, craft studios & career valley synced with GeminIsland 3D',
+                    desc: lang === 'th' ? 'ทำฟาร์ม ประมง คาเฟ่ และเชื่อมโยงกับเมืองจำลองชีวิต LifeTown 3D โดยตรง' : 'Farm, fishery, craft studios & career valley synced with LifeTown 3D',
                     icon: Sparkles,
                     color: 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700',
                     badge: 'Career & Farm',

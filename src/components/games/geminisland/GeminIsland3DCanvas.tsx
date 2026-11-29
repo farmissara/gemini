@@ -6,12 +6,17 @@ import type {
   CityTimeOfDay,
   CityWeatherId,
   LifeCityState,
+  TownBuildingBlueprintId,
+  TownLayoutState,
 } from '../../../lib/lifeCityEngine';
 import { CAREER_DEF_MAP } from '../../../lib/lifeCityEngine';
 import {
   buildCitizenNpcMeshes,
-  buildGeminIslandWorld,
+  buildLifeTownWorld,
+  buildPlacedTownItemMesh,
   buildPlayerAvatarRig,
+  buildTownRoadStrokeMesh,
+  canalCenterZAtX,
   clampToIsland,
   groundHeightAt,
   ISLAND_LANDMARKS,
@@ -19,6 +24,8 @@ import {
   type IslandLandmarkId,
   LANDMARK_MAP,
 } from './islandProceduralAssets';
+
+export type TownInteractionMode = 'explore' | 'paint_road' | 'place_prop' | 'upgrade_prop';
 
 export interface WarpTargetCommand {
   x: number;
@@ -39,8 +46,16 @@ interface GeminIsland3DCanvasProps {
   warpTarget: WarpTargetCommand | null;
   inputDirRef: React.MutableRefObject<{ x: number; y: number }>;
   paused?: boolean;
+  townLayout?: TownLayoutState;
+  interactionMode?: TownInteractionMode;
+  activeBlueprintId?: TownBuildingBlueprintId;
+  placementRotationY?: number;
+  cameraPreset?: 'diorama' | 'follow';
   onSelectLandmark: (id: IslandLandmarkId) => void;
   onNearbyLandmarkChange: (id: IslandLandmarkId | null) => void;
+  onPaintRoadStroke?: (points: Array<{ x: number; z: number }>) => void;
+  onPlaceTownProp?: (x: number, z: number, rotationY: number) => void;
+  onSelectPlacedItem?: (placedId: string) => void;
 }
 
 // Pre-allocated scratch math vectors (zero allocations inside RAF loop)
@@ -139,8 +154,16 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   warpTarget,
   inputDirRef,
   paused = false,
+  townLayout,
+  interactionMode = 'explore',
+  activeBlueprintId = 'cozy_cottage',
+  placementRotationY = 0,
+  cameraPreset = 'diorama',
   onSelectLandmark,
   onNearbyLandmarkChange,
+  onPaintRoadStroke,
+  onPlaceTownProp,
+  onSelectPlacedItem,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const labelRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -154,8 +177,28 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   const callbacksRef = useRef({
     onSelectLandmark,
     onNearbyLandmarkChange,
+    onPaintRoadStroke,
+    onPlaceTownProp,
+    onSelectPlacedItem,
   });
-  callbacksRef.current = { onSelectLandmark, onNearbyLandmarkChange };
+  callbacksRef.current = {
+    onSelectLandmark,
+    onNearbyLandmarkChange,
+    onPaintRoadStroke,
+    onPlaceTownProp,
+    onSelectPlacedItem,
+  };
+
+  const builderConfigRef = useRef({
+    interactionMode,
+    activeBlueprintId,
+    placementRotationY,
+  });
+  builderConfigRef.current = {
+    interactionMode,
+    activeBlueprintId,
+    placementRotationY,
+  };
 
   const simEnvRef = useRef<{
     timeOfDay: CityTimeOfDay;
@@ -205,13 +248,45 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     }
   }, [warpTarget]);
 
-  // Dynamic rig rebuilder handle when homeId, company.level, vehicleId, petId, or careerId changes
+  const lastCameraPresetRef = useRef<'diorama' | 'follow'>(cameraPreset);
+  useEffect(() => {
+    if (cameraPreset !== lastCameraPresetRef.current) {
+      lastCameraPresetRef.current = cameraPreset;
+      if (cameraPreset === 'diorama') {
+        warpCommandRef.current = {
+          x: playerPosRef.current.x,
+          z: playerPosRef.current.z,
+          focusX: 0,
+          focusZ: 3,
+          cameraOffsetX: 28,
+          cameraOffsetY: 30,
+          cameraOffsetZ: 36,
+          nonce: Date.now(),
+        };
+      } else {
+        warpCommandRef.current = {
+          x: playerPosRef.current.x,
+          z: playerPosRef.current.z,
+          focusX: playerPosRef.current.x,
+          focusZ: playerPosRef.current.z,
+          cameraOffsetX: 7,
+          cameraOffsetY: 11,
+          cameraOffsetZ: 12,
+          nonce: Date.now(),
+        };
+      }
+    }
+  }, [cameraPreset]);
+
+  // Dynamic rig & custom Town-to-City builder layer rebuild handles
   const dynamicRigRef = useRef<{
     rebuildPlayer: (
       shirtHex: string,
       vehicleId: LifeCityState['vehicleId'],
       petId: LifeCityState['petId']
     ) => void;
+    rebuildTownCustomLayer: (layout: TownLayoutState | undefined) => void;
+    clearPreview: () => void;
   } | null>(null);
 
   const careerHex = CAREER_DEF_MAP[cityState.careerId]?.accentColor || '#4f46e5';
@@ -223,6 +298,17 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       cityState.petId
     );
   }, [careerHex, cityState.vehicleId, cityState.petId]);
+
+  const effectiveTownLayout = townLayout || cityState.townLayout;
+  useEffect(() => {
+    dynamicRigRef.current?.rebuildTownCustomLayer(effectiveTownLayout);
+  }, [effectiveTownLayout]);
+
+  useEffect(() => {
+    if (interactionMode === 'explore' || interactionMode === 'upgrade_prop') {
+      dynamicRigRef.current?.clearPreview();
+    }
+  }, [interactionMode, activeBlueprintId, placementRotationY]);
 
   useEffect(() => {
     if (!paused) {
@@ -320,9 +406,50 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     sunLight.shadow.bias = -0.0005;
     scene.add(sunLight);
 
-    // Build GeminIsland 3D World
-    const built = buildGeminIslandWorld(cityState, { isSoftwareGl });
+    // Build LifeTown 3D Cozy Voxel World
+    const built = buildLifeTownWorld(cityState, { isSoftwareGl });
     scene.add(built.worldGroup);
+
+    // Custom Town-to-City Player Roads & Buildings Layer
+    const townCustomGroup = new THREE.Group();
+    scene.add(townCustomGroup);
+    let customTownTracker = new IslandAssetTracker();
+    let customHitboxes: THREE.Object3D[] = [];
+
+    // Live Builder Ghost Preview Group (Road stroke or Building placement preview)
+    const builderPreviewGroup = new THREE.Group();
+    scene.add(builderPreviewGroup);
+    let builderPreviewTracker = new IslandAssetTracker();
+
+    const clearBuilderPreview = () => {
+      builderPreviewGroup.clear();
+      builderPreviewTracker.dispose();
+      builderPreviewTracker = new IslandAssetTracker();
+    };
+
+    const rebuildTownCustomLayer = (layout: TownLayoutState | undefined) => {
+      townCustomGroup.clear();
+      customTownTracker.dispose();
+      customTownTracker = new IslandAssetTracker();
+      customHitboxes = [];
+      if (!layout) return;
+
+      (layout.roadStrokes || []).forEach((stroke) => {
+        const roadMesh = buildTownRoadStrokeMesh(customTownTracker, stroke.points, false);
+        townCustomGroup.add(roadMesh);
+      });
+
+      (layout.placedItems || []).forEach((item) => {
+        const itemMesh = buildPlacedTownItemMesh(customTownTracker, item);
+        townCustomGroup.add(itemMesh);
+        itemMesh.traverse((child) => {
+          if (child.userData?.placedItemId) {
+            customHitboxes.push(child);
+          }
+        });
+      });
+    };
+    rebuildTownCustomLayer(effectiveTownLayout);
 
     // Build Citizen NPCs
     const npcTracker = new IslandAssetTracker();
@@ -358,6 +485,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         playerRig.root.rotation.y = playerPosRef.current.yaw;
         scene.add(playerRig.root);
       },
+      rebuildTownCustomLayer,
+      clearPreview: clearBuilderPreview,
     };
 
     // Walk destination ring indicator on ground
@@ -402,11 +531,13 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
 
-    // Pointer Raycast: Click building to open OR tap ground to walk
+    // Pointer Raycast: Mode-aware Explore / Road Paint / Prop Place / Building Upgrade
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
     let pointerDownPos = { x: 0, y: 0 };
     let hoveredLandmark: IslandLandmarkId | null = null;
+    let isPaintingRoad = false;
+    let roadStrokePoints: Array<{ x: number; z: number }> = [];
 
     const getNdc = (clientX: number, clientY: number) => {
       const rect = renderer.domElement.getBoundingClientRect();
@@ -414,26 +545,158 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       pointerNdc.y = -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
     };
 
+    const raycastTerrainPoint = (clientX: number, clientY: number): { x: number; y: number; z: number } | null => {
+      getNdc(clientX, clientY);
+      raycaster.setFromCamera(pointerNdc, camera);
+      const groundHits = raycaster.intersectObject(built.worldGroup, true);
+      for (let i = 0; i < groundHits.length; i++) {
+        const pt = groundHits[i].point;
+        if (pt.y > -0.25 && Math.abs(pt.x) <= 44 && Math.abs(pt.z) <= 44) {
+          return { x: pt.x, y: pt.y, z: pt.z };
+        }
+      }
+      return null;
+    };
+
+    const isValidPropSpot = (x: number, z: number): boolean => {
+      const h = groundHeightAt(x, z);
+      if (h < 0.08) return false;
+      if (Math.abs(z - canalCenterZAtX(x)) < 4.1) return false;
+      for (let i = 0; i < ISLAND_LANDMARKS.length; i++) {
+        const lm = ISLAND_LANDMARKS[i];
+        if (Math.hypot(x - lm.x, z - lm.z) < 5.0) return false;
+      }
+      return true;
+    };
+
     const onPointerDown = (e: PointerEvent) => {
       pointerDownPos = { x: e.clientX, y: e.clientY };
+      if (builderConfigRef.current.interactionMode === 'paint_road' && e.button === 0) {
+        const pt = raycastTerrainPoint(e.clientX, e.clientY);
+        if (pt) {
+          const clamped = clampToIsland(pt.x, pt.z);
+          isPaintingRoad = true;
+          controls.enabled = false;
+          roadStrokePoints = [clamped];
+          clearBuilderPreview();
+          builderPreviewGroup.add(buildTownRoadStrokeMesh(builderPreviewTracker, roadStrokePoints, true));
+        }
+      }
     };
 
     const onPointerMove = (e: PointerEvent) => {
+      const mode = builderConfigRef.current.interactionMode;
+      if (mode === 'paint_road') {
+        renderer.domElement.style.cursor = 'crosshair';
+        if (isPaintingRoad) {
+          const pt = raycastTerrainPoint(e.clientX, e.clientY);
+          if (pt) {
+            const clamped = clampToIsland(pt.x, pt.z);
+            const last = roadStrokePoints[roadStrokePoints.length - 1];
+            if (last && Math.hypot(clamped.x - last.x, clamped.z - last.z) >= 0.9 && roadStrokePoints.length < 28) {
+              roadStrokePoints.push(clamped);
+              clearBuilderPreview();
+              builderPreviewGroup.add(buildTownRoadStrokeMesh(builderPreviewTracker, roadStrokePoints, true));
+            }
+          }
+        }
+        return;
+      }
+
+      if (mode === 'place_prop') {
+        const pt = raycastTerrainPoint(e.clientX, e.clientY);
+        clearBuilderPreview();
+        if (pt) {
+          const clamped = clampToIsland(pt.x, pt.z);
+          const valid = isValidPropSpot(clamped.x, clamped.z);
+          renderer.domElement.style.cursor = valid ? 'copy' : 'not-allowed';
+          builderPreviewGroup.add(
+            buildPlacedTownItemMesh(
+              builderPreviewTracker,
+              {
+                id: 'preview',
+                blueprintId: builderConfigRef.current.activeBlueprintId,
+                x: clamped.x,
+                z: clamped.z,
+                rotY: builderConfigRef.current.placementRotationY,
+                level: 1,
+              },
+              { preview: true, valid }
+            )
+          );
+        } else {
+          renderer.domElement.style.cursor = 'grab';
+        }
+        return;
+      }
+
+      if (mode === 'upgrade_prop') {
+        getNdc(e.clientX, e.clientY);
+        raycaster.setFromCamera(pointerNdc, camera);
+        const hits = raycaster.intersectObjects(customHitboxes, false);
+        renderer.domElement.style.cursor = hits.length > 0 ? 'pointer' : 'grab';
+        return;
+      }
+
+      // Explore mode
       getNdc(e.clientX, e.clientY);
       raycaster.setFromCamera(pointerNdc, camera);
       const hits = raycaster.intersectObjects(built.landmarkHitboxes, false);
       const hitId = (hits[0]?.object?.userData?.landmarkId as IslandLandmarkId | undefined) || null;
+      const propHits = !hitId ? raycaster.intersectObjects(customHitboxes, false) : [];
       if (hitId !== hoveredLandmark) {
         hoveredLandmark = hitId;
-        renderer.domElement.style.cursor = hitId ? 'pointer' : 'grab';
       }
+      renderer.domElement.style.cursor = hitId || propHits.length > 0 ? 'pointer' : 'grab';
+    };
+
+    const finishRoadStroke = () => {
+      if (!isPaintingRoad) return;
+      isPaintingRoad = false;
+      controls.enabled = true;
+      clearBuilderPreview();
+      if (roadStrokePoints.length >= 2) {
+        callbacksRef.current.onPaintRoadStroke?.([...roadStrokePoints]);
+      }
+      roadStrokePoints = [];
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      const mode = builderConfigRef.current.interactionMode;
+      if (mode === 'paint_road') {
+        finishRoadStroke();
+        return;
+      }
+
       const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
       if (dist > 7) return; // User dragged to orbit camera
+
+      if (mode === 'place_prop') {
+        const pt = raycastTerrainPoint(e.clientX, e.clientY);
+        if (pt) {
+          const clamped = clampToIsland(pt.x, pt.z);
+          if (isValidPropSpot(clamped.x, clamped.z)) {
+            callbacksRef.current.onPlaceTownProp?.(
+              Number(clamped.x.toFixed(2)),
+              Number(clamped.z.toFixed(2)),
+              builderConfigRef.current.placementRotationY
+            );
+          }
+        }
+        return;
+      }
+
       getNdc(e.clientX, e.clientY);
       raycaster.setFromCamera(pointerNdc, camera);
+
+      if (mode === 'upgrade_prop') {
+        const propHits = raycaster.intersectObjects(customHitboxes, false);
+        const placedId = propHits[0]?.object?.userData?.placedItemId as string | undefined;
+        if (placedId) {
+          callbacksRef.current.onSelectPlacedItem?.(placedId);
+        }
+        return;
+      }
 
       const buildingHits = raycaster.intersectObjects(built.landmarkHitboxes, false);
       if (buildingHits.length > 0) {
@@ -453,11 +716,18 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         }
       }
 
-      // Intersect island terrain to walk directly to tapped spot
+      const propHits = raycaster.intersectObjects(customHitboxes, false);
+      const placedId = propHits[0]?.object?.userData?.placedItemId as string | undefined;
+      if (placedId && callbacksRef.current.onSelectPlacedItem) {
+        callbacksRef.current.onSelectPlacedItem(placedId);
+        return;
+      }
+
+      // Intersect valley terrain to walk directly to tapped spot
       const groundHits = raycaster.intersectObject(built.worldGroup, true);
       for (let i = 0; i < groundHits.length; i++) {
         const pt = groundHits[i].point;
-        if (pt.y > -0.35) {
+        if (pt.y > -0.25) {
           const clamped = clampToIsland(pt.x, pt.z);
           walkToRef.current = clamped;
           break;
@@ -468,6 +738,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     renderer.domElement.addEventListener('pointermove', onPointerMove);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
+    renderer.domElement.addEventListener('pointercancel', finishRoadStroke);
 
     // ResizeObserver for crisp responsive viewport fit
     const handleResize = () => {
@@ -590,12 +861,12 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         attr.needsUpdate = true;
       }
 
-      // 2. Living World Animations (Ocean, Shore Foam, Fountain, Sailboats, Cafe Steam, EV Bus, Arcade Beacon, Clouds)
-      built.oceanMesh.position.y = -0.58 + Math.sin(tSec * 1.4) * 0.06;
+      // 2. Living World Animations (Canal Water, Foam, Fountain, Riverboats, Cafe Steam, Tram, Beacon, Clouds)
+      built.oceanMesh.position.y = -0.34 + Math.sin(tSec * 1.4) * 0.04;
       built.waterNormalTex.offset.set(tSec * 0.045, tSec * 0.032);
-      built.shoreFoamMesh.scale.setScalar(1 + Math.sin(tSec * 1.6) * 0.012);
+      built.shoreFoamMesh.scale.set(1, 1 + Math.sin(tSec * 1.6) * 0.05, 1);
       (built.shoreFoamMesh.material as THREE.MeshStandardMaterial).opacity =
-        0.36 + Math.sin(tSec * 1.6 + 0.8) * 0.09;
+        0.26 + Math.sin(tSec * 1.6 + 0.8) * 0.08;
       built.arcadeHoloRing.rotation.z = tSec * 0.85;
       built.arcadeHoloRing.position.y = 5.4 + Math.sin(tSec * 2.1) * 0.25;
       built.arcadeBeaconCone.rotation.y = tSec * 0.6;
@@ -609,7 +880,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
 
       for (let i = 0; i < built.sailboats.length; i++) {
         const sb = built.sailboats[i];
-        sb.group.position.y = -0.45 + Math.sin(tSec * 1.5 + sb.phase) * 0.1;
+        sb.group.position.y = -0.28 + Math.sin(tSec * 1.5 + sb.phase) * 0.07;
         sb.group.rotation.z = Math.sin(tSec * 1.2 + sb.phase) * 0.04;
       }
 
@@ -845,6 +1116,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      renderer.domElement.removeEventListener('pointercancel', finishRoadStroke);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       ringGeo.dispose();
       ringMat.dispose();
@@ -852,6 +1124,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       selMat.dispose();
       envTarget.dispose();
       built.dispose();
+      customTownTracker.dispose();
+      builderPreviewTracker.dispose();
       npcTracker.dispose();
       rigTracker.dispose();
       renderer.dispose();
@@ -865,8 +1139,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       <div className="w-full h-full bg-[#091528] p-4 sm:p-6 overflow-y-auto flex flex-col items-center justify-center">
         <div className="max-w-3xl w-full space-y-4">
           <div className="text-center space-y-1">
-            <p className="text-xs font-mono text-cyan-300 uppercase">GeminIsland Interactive Map</p>
-            <h3 className="text-lg font-bold text-white">แผนผังสถานที่ทั้ง 13 แห่งบนเกาะ</h3>
+            <p className="text-xs font-mono text-cyan-300 uppercase">LifeTown 3D — เมืองจำลองชีวิต</p>
+            <h3 className="text-lg font-bold text-white">แผนผังสถานที่ทั้ง 13 แห่งในเมืองจำลองชีวิต</h3>
             <p className="text-xs text-slate-300">
               แตะสถานที่ที่ต้องการวาร์ปเพื่อเปิดใช้งานทันที
             </p>

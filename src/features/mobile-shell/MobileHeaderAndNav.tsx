@@ -907,7 +907,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             >
               <FutureNavIcon tab="games" size={18} active={gamesActive} />
             </span>
-            <span className="text-[11px] truncate max-w-full">{lang === 'th' ? 'เกาะ 3D' : 'Island 3D'}</span>
+            <span className="text-[11px] truncate max-w-full">{lang === 'th' ? 'เมือง 3D' : 'LifeTown'}</span>
           </button>
         )}
 

@@ -117,10 +117,10 @@ export const QuickWarpMenu: React.FC<QuickWarpMenuProps> = ({
     },
     {
       id: 'island',
-      labelTh: 'เกาะ 3D',
-      labelEn: '3D Island',
-      shortTh: 'เกาะ 3D',
-      shortEn: 'Island',
+      labelTh: 'เมืองชีวิต 3D',
+      labelEn: 'LifeTown 3D',
+      shortTh: 'เมือง 3D',
+      shortEn: 'LifeTown',
       icon: Compass,
       visible: canWarpIsland,
     },
@@ -286,7 +286,7 @@ export const CentralHudTelemetry: React.FC<CentralHudTelemetryProps> = ({
       <button
         type="button"
         onClick={onWarpToIsland}
-        title={lang === 'th' ? 'วาร์ปไปเกาะ GeminIsland 3D' : 'Warp to GeminIsland 3D'}
+        title={lang === 'th' ? 'วาร์ปไปเมืองจำลองชีวิต LifeTown 3D' : 'Warp to LifeTown 3D'}
         className={`${layoutCls} cursor-pointer`}
       >
         {content}

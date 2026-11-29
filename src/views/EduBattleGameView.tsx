@@ -912,7 +912,7 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
                   className="min-h-[36px] px-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/[0.1] text-slate-200 hover:text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shrink-0"
                 >
                   <ArrowLeft className="w-4 h-4" />
-                  <span>กลับเกาะ 3D</span>
+                  <span>กลับเมือง 3D</span>
                 </button>
 
                 <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-900/80 border border-white/[0.08] overflow-x-auto no-scrollbar">

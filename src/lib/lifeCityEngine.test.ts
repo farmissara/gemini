@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  addTownRoadStroke,
   adoptCityPet,
   advanceCityDay,
   applyForCityJob,
@@ -25,15 +26,18 @@ import {
   exchangeBankCoinsToGems,
   foundOrUpgradeCompany,
   getActiveCityFestival,
+  getBurnoutStatus,
   getCityAchievementProgress,
   getCityBreakingNews,
   getCityCoopGoal,
   getCityDailyQuestProgress,
   getCityPrestigeRank,
   getCitySeasonForDay,
+  getDailyBillBreakdown,
   getDailyLivingBill,
   getDailyRealEstateIncome,
   getMaxEnergyForState,
+  getTownMetrics,
   getWorkEnergyCost,
   hireCompanyStaff,
   inspectClassmateCityHome,
@@ -43,14 +47,19 @@ import {
   partnerWithCitizen,
   performPoliceAction,
   performTempleAction,
+  placeTownBuilding,
   playCommunityLottery,
+  removeLastTownRoad,
+  removeTownBuilding,
   repayBankLoan,
   resolveCityEventChoice,
+  restructureBankLoans,
   selectCityCareer,
   sellFarmItemToCityMarket,
   sendCoinGiftToClassmate,
   takeBankLoan,
   tradeMarketCommodity,
+  upgradeTownBuilding,
   useInventoryItem,
   visitCityGardenAction,
   visitHospitalAction,
@@ -557,4 +566,76 @@ describe('lifeCityEngine — complete city simulation', () => {
     assert.ok(miniAligned.coinDelta > miniNormal.coinDelta);
     assert.ok((miniAligned.xpGain || 0) > (miniNormal.xpGain || 0));
   });
+
+  it('supports Town-to-City road painting, building placement/upgrade/removal, burnout warnings, and debt restructuring', () => {
+    let state = createInitialLifeCityState('school-1', 'user-town');
+    let coins = 2000;
+
+    // 1. Town metrics & road painting
+    const metricsBefore = getTownMetrics(state);
+    const roadRes = addTownRoadStroke(
+      state,
+      [
+        { x: -8, z: 4 },
+        { x: -2, z: 6 },
+        { x: 4, z: 6 },
+      ],
+      coins
+    );
+    assert.equal(roadRes.ok, true);
+    assert.equal(roadRes.coinDelta, -15);
+    coins += roadRes.coinDelta;
+    state = roadRes.state;
+    assert.ok(getTownMetrics(state).beautyScore > metricsBefore.beautyScore);
+
+    // Undo road returns partial coins
+    const undoRoad = removeLastTownRoad(state);
+    assert.equal(undoRoad.ok, true);
+    assert.equal(undoRoad.coinDelta, 10);
+    coins += undoRoad.coinDelta;
+    state = undoRoad.state;
+
+    // 2. Place Town building and upgrade Lv.1 -> Lv.2
+    const placeRes = placeTownBuilding(state, 'bakery_cafe', 8, 8, 0.2, coins);
+    assert.equal(placeRes.ok, true);
+    coins += placeRes.coinDelta;
+    state = placeRes.state;
+    const placed = state.townLayout!.placedItems[state.townLayout!.placedItems.length - 1];
+    assert.equal(placed.blueprintId, 'bakery_cafe');
+
+    const upgRes = upgradeTownBuilding(state, placed.id, coins);
+    assert.equal(upgRes.ok, true);
+    coins += upgRes.coinDelta;
+    state = upgRes.state;
+    const upgraded = state.townLayout!.placedItems.find((i) => i.id === placed.id)!;
+    assert.equal(upgraded.level, 2);
+
+    const remRes = removeTownBuilding(state, placed.id);
+    assert.equal(remRes.ok, true);
+    assert.ok(remRes.coinDelta > 0);
+    state = remRes.state;
+
+    // 3. Burnout risk detection & daily bill breakdown
+    const bill = getDailyBillBreakdown(state);
+    assert.equal(bill.totalBill, getDailyLivingBill(state));
+    const burnoutFresh = getBurnoutStatus(state);
+    assert.equal(burnoutFresh.level, 'fresh');
+
+    const stressedState = { ...state, stress: 85, energy: 15, consecutiveWorkShiftsToday: 3 };
+    const burnoutHigh = getBurnoutStatus(stressedState);
+    assert.equal(burnoutHigh.level, 'burnout');
+
+    // 4. Unpaid bill shortfall triggers credit drop
+    const brokeState = { ...state, creditScore: 650 };
+    const brokeDay = advanceCityDay(brokeState, 0, () => 0.99);
+    assert.ok(brokeDay.state.creditScore < 650);
+    assert.equal(brokeDay.state.unpaidBillDays, 1);
+
+    // 5. Debt restructuring extends loan due days
+    const loanState = takeBankLoan(state, 'micro').state;
+    const restruc = restructureBankLoans(loanState, 500);
+    assert.equal(restruc.ok, true);
+    assert.ok(restruc.state.loans[0].daysLeft > loanState.loans[0].daysLeft);
+  });
 });
+

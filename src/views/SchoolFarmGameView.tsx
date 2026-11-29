@@ -1842,7 +1842,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
             className="h-9 px-3 rounded-full bg-indigo-600/95 hover:bg-indigo-500 border border-indigo-300/60 text-white text-xs font-bold shadow-lg inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition"
           >
             <Building2 className="w-3.5 h-3.5" />
-            <span>เกาะ GeminIsland 3D</span>
+            <span>เมืองจำลองชีวิต LifeTown 3D</span>
           </button>
         )}
       </div>
@@ -2624,8 +2624,8 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
                       {
                         id: 'life_city' as const,
                         icon: <Building2 className="w-5 h-5 text-indigo-700" />,
-                        title: 'เข้าเกาะ GeminIsland 3D (เมือง · เกมส์ · โปรไฟล์)',
-                        desc: 'เดิน 3 มิติรอบเกาะ เยี่ยมร้านค้า บริษัท ตลาด ธนาคาร โรงพยาบาล ตำรวจ วัด & อารีน่าเกมส์',
+                        title: 'เข้าเมืองจำลองชีวิต LifeTown 3D (สร้างเมือง · เกมส์ · โปรไฟล์)',
+                        desc: 'ลากถนน วางบ้าน อัปเกรดเมือง จัดการบิล-ความเครียด เยี่ยมร้านค้า ธนาคาร โรงพยาบาล & อารีน่าเกมส์',
                         badge: cityState.illness !== 'none' || cityState.wantedLevel > 0 ? 1 : undefined,
                         onClick: () => {
                           farmAudio.playSfx('open');

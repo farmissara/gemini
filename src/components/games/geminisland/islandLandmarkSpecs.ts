@@ -20,6 +20,7 @@ import {
   performTempleAction,
   playCommunityLottery,
   repayBankLoan,
+  restructureBankLoans,
   takeBankLoan,
   useInventoryItem,
   VEHICLE_TIERS,
@@ -212,12 +213,30 @@ export function buildLandmarkInspectorSpec(params: BuildLandmarkSpecParams): Lan
             quickActions: activeLoan
               ? [
                   {
+                    id: 'repay-part',
+                    labelTh: `จ่ายบางส่วน (-${Math.min(150, activeLoan.remainingDue)})`,
+                    tone: 'secondary',
+                    disabled: coins < Math.min(150, activeLoan.remainingDue),
+                    onTrigger: () =>
+                      onRunCityAction(
+                        repayBankLoan(cityState, activeLoan.id, Math.min(150, activeLoan.remainingDue), coins)
+                      ),
+                  },
+                  {
                     id: 'repay-loan',
                     labelTh: `ปิดหนี้ (${activeLoan.remainingDue.toLocaleString()})`,
                     tone: 'primary',
                     disabled: coins < activeLoan.remainingDue,
                     onTrigger: () =>
                       onRunCityAction(repayBankLoan(cityState, activeLoan.id, activeLoan.remainingDue, coins)),
+                  },
+                  {
+                    id: 'restructure-loan',
+                    labelTh: 'ปรับโครงสร้างหนี้ (+3 วัน · -45)',
+                    tone: 'amber',
+                    disabled: coins < 45,
+                    onTrigger: () =>
+                      onRunCityAction(restructureBankLoans(cityState, coins)),
                   },
                 ]
               : [

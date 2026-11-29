@@ -1,7 +1,9 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  ArrowUpCircle,
   Award,
   Backpack,
   Building2,
@@ -19,6 +21,7 @@ import {
   Flame,
   Gamepad2,
   Gift,
+  Hammer,
   HeartPulse,
   Home,
   MapPin,
@@ -28,12 +31,19 @@ import {
   PartyPopper,
   Plus,
   Radio,
+  Receipt,
+  RotateCw,
+  Route,
+  ShieldAlert,
   ShoppingBag,
   Sparkles,
   Sun,
   Sunset,
+  Trash2,
   Trophy,
+  Undo2,
   Users,
+  Video,
   Volume2,
   VolumeX,
   Wind,
@@ -73,6 +83,7 @@ import {
   type SchoolFarmState,
 } from '../../../lib/schoolFarmEngine';
 import {
+  addTownRoadStroke,
   advanceCityDay,
   buildCityLeaderboard,
   calculateCityNetWorth,
@@ -83,18 +94,30 @@ import {
   claimCityQuestReward,
   cycleCityTimeOfDay,
   getActiveCityFestival,
+  getBurnoutStatus,
   getCareerRankTitle,
   getCityDailyQuestProgress,
   getCityPrestigeRank,
+  getDailyBillBreakdown,
   getMaxEnergyForState,
+  getTownMetrics,
   HOME_TIERS,
   ILLNESS_META,
   participateCityFestival,
+  performTempleAction,
+  placeTownBuilding,
+  removeLastTownRoad,
+  removeTownBuilding,
   resolveCityEventChoice,
+  restructureBankLoans,
+  TOWN_BUILDING_BLUEPRINTS,
+  upgradeTownBuilding,
   VEHICLE_TIERS,
+  visitHospitalAction,
   type CityActionResult,
   type CityDistrictId,
   type LifeCityState,
+  type TownBuildingBlueprintId,
 } from '../../../lib/lifeCityEngine';
 import {
   DAILY_ARCADE_MISSIONS,
@@ -104,6 +127,7 @@ import {
 import { LifeCityDistrictPanel, DistrictIcon } from '../LifeCityDistrictPanel';
 import {
   GeminIsland3DCanvas,
+  type TownInteractionMode,
   type WarpTargetCommand,
 } from './GeminIsland3DCanvas';
 import {
@@ -393,6 +417,14 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const [ambienceOn, setAmbienceOn] = useState(false);
   const [showTouchPad, setShowTouchPad] = useState(false);
 
+  // Town-to-City 3D Builder & Real-Life Survival HUD State
+  const [builderMode, setBuilderMode] = useState<TownInteractionMode>('explore');
+  const [selectedBlueprintId, setSelectedBlueprintId] = useState<TownBuildingBlueprintId>('cozy_cottage');
+  const [placementRotationY, setPlacementRotationY] = useState<number>(0);
+  const [selectedPlacedItemId, setSelectedPlacedItemId] = useState<string | null>(null);
+  const [cameraPreset, setCameraPreset] = useState<'diorama' | 'follow'>('diorama');
+  const [survivalModalOpen, setSurvivalModalOpen] = useState<boolean>(false);
+
   const inputDirRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
   useEffect(() => {
@@ -467,6 +499,20 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const currentHome = HOME_TIERS.find((h) => h.id === cityState.homeId) || HOME_TIERS[0];
   const currentVehicle =
     VEHICLE_TIERS.find((v) => v.id === cityState.vehicleId) || VEHICLE_TIERS[0];
+  const townMetrics = useMemo(() => getTownMetrics(cityState), [cityState]);
+  const billBreakdown = useMemo(() => getDailyBillBreakdown(cityState), [cityState]);
+  const burnoutStatus = useMemo(() => getBurnoutStatus(cityState), [cityState]);
+  const selectedPlacedItem = useMemo(
+    () => (cityState.townLayout?.placedItems || []).find((i) => i.id === selectedPlacedItemId) || null,
+    [cityState.townLayout, selectedPlacedItemId]
+  );
+  const selectedPlacedBlueprint = useMemo(
+    () =>
+      selectedPlacedItem
+        ? TOWN_BUILDING_BLUEPRINTS.find((b) => b.id === selectedPlacedItem.blueprintId) || null
+        : null,
+    [selectedPlacedItem]
+  );
   const cityLeaderboard = useMemo(
     () =>
       buildCityLeaderboard({
@@ -628,7 +674,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
 
   return (
     <div className="relative w-full h-full min-h-0 overflow-hidden bg-[#081326] text-slate-100 select-none font-sans">
-      {/* FULL-SCREEN INTERACTIVE 3D GEMINISLAND WORLD */}
+      {/* FULL-SCREEN INTERACTIVE 3D LIFETOWN COZY VOXEL WORLD */}
       <div className="absolute inset-0 z-0">
         <GeminIsland3DCanvas
           cityState={cityState}
@@ -638,14 +684,39 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           warpTarget={warpTarget}
           inputDirRef={inputDirRef}
           paused={paused}
-          onSelectLandmark={(id) => handleSelectLandmark(id, true)}
+          townLayout={cityState.townLayout}
+          interactionMode={builderMode}
+          activeBlueprintId={selectedBlueprintId}
+          placementRotationY={placementRotationY}
+          cameraPreset={cameraPreset}
+          onSelectLandmark={(id) => {
+            setSelectedPlacedItemId(null);
+            handleSelectLandmark(id, true);
+          }}
           onNearbyLandmarkChange={setNearbyLandmarkId}
+          onPaintRoadStroke={(pts) => {
+            triggerHaptic('light');
+            farmAudio.playSfx('coin');
+            handleApplyCityResult(addTownRoadStroke(cityState, pts, farmState.coins));
+          }}
+          onPlaceTownProp={(x, z, rotY) => {
+            triggerHaptic('success');
+            farmAudio.playSfx('coin');
+            handleApplyCityResult(
+              placeTownBuilding(cityState, selectedBlueprintId, x, z, rotY, farmState.coins)
+            );
+          }}
+          onSelectPlacedItem={(placedId) => {
+            triggerHaptic('light');
+            setInspectedLandmarkId(null);
+            setSelectedPlacedItemId(placedId);
+          }}
         />
       </div>
 
       {/* CLEAN SINGLE-ROW TOP HUD (Zero backdrop-blur over WebGL, unobstructed 3D viewport) */}
       <div className="pointer-events-none absolute top-0 left-0 right-0 z-20 p-2.5 sm:p-3 flex items-center justify-between gap-2">
-        {/* Top-Left: Exit + Unified Profile Crest (Hidden when outer Centralized Persistent HUD is active) */}
+        {/* Top-Left: Exit + Profile Crest + LifeTown 3D & Survival Status Strip */}
         <div className="pointer-events-auto flex items-center gap-1.5 min-w-0">
           {!hasExternalHud && onExit && (
             <button
@@ -665,7 +736,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 setProfileSubTab('overview');
                 setDrawerMode((m) => (m === 'profile' ? 'none' : 'profile'));
               }}
-              className="h-9 sm:h-10 pl-1 pr-3 rounded-xl bg-[#0B1222]/92 hover:bg-slate-900 border border-white/12 hover:border-indigo-400/60 flex items-center gap-2 shadow-lg cursor-pointer transition min-w-0 max-w-[205px] sm:max-w-[260px]"
+              className="h-9 sm:h-10 pl-1 pr-3 rounded-xl bg-[#0B1222]/92 hover:bg-slate-900 border border-white/12 hover:border-indigo-400/60 flex items-center gap-2 shadow-lg cursor-pointer transition min-w-0 max-w-[190px] sm:max-w-[235px]"
             >
               {currentPlayerStats.avatarUrl ? (
                 <img
@@ -700,13 +771,51 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               )}
             </button>
           )}
+
+          {!zenHud && (
+            <button
+              type="button"
+              onClick={() => setSurvivalModalOpen(true)}
+              title="เมืองจำลองชีวิต LifeTown 3D — แตะดูงบประมาณรายวัน, บิลค่าครองชีพ และความเสี่ยง Burnout"
+              className={`h-9 sm:h-10 px-2.5 rounded-xl border flex items-center gap-2 shadow-lg cursor-pointer transition whitespace-nowrap ${
+                burnoutStatus.level === 'burnout' || (cityState.unpaidBillDays || 0) > 0
+                  ? 'bg-rose-950/95 border-rose-400/55 text-rose-100'
+                  : burnoutStatus.level === 'warning' || farmState.coins < billBreakdown.totalBill
+                    ? 'bg-amber-950/95 border-amber-400/45 text-amber-100'
+                    : 'bg-[#0B1222]/92 hover:bg-slate-900 border-white/12 text-slate-100'
+              }`}
+            >
+              <div className="text-left leading-tight">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold">
+                  <Building2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span className="hidden md:inline">LifeTown:</span>
+                  <span className="text-emerald-300 truncate max-w-[115px]">{townMetrics.tierTitleTh}</span>
+                  <span className="hidden sm:inline font-mono text-[10px] text-slate-300 tabular-nums">
+                    ({townMetrics.population} คน)
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 text-[10px] font-mono tabular-nums text-slate-300">
+                  <span className={farmState.coins < billBreakdown.totalBill ? 'text-rose-300 font-bold' : 'text-amber-300'}>
+                    บิล -{billBreakdown.totalBill}/วัน
+                  </span>
+                  <span className={burnoutStatus.score >= 56 ? 'text-rose-300 font-bold' : 'text-cyan-300'}>
+                    Burnout {burnoutStatus.score}%
+                  </span>
+                  <span className="hidden lg:inline text-emerald-300">
+                    Credit {cityState.creditScore}
+                  </span>
+                </div>
+              </div>
+              <Receipt className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+            </button>
+          )}
         </div>
 
-        {/* Top-Right: Island-Specific World Time, Energy & Ambience Bar */}
+        {/* Top-Right: LifeTown World Time, Energy & Ambience Bar */}
         <div className="pointer-events-auto flex items-center gap-1 rounded-xl bg-[#0B1222]/92 border border-white/12 px-1.5 py-1 shadow-lg">
           {!zenHud && (
             <>
-              {/* Currencies (only when no outer Centralized HUD) & Island Energy/Health */}
+              {/* Currencies (only when no outer Centralized HUD) & Town Energy/Health */}
               <div className="flex items-center gap-2 px-1.5 text-[11px] sm:text-xs font-mono font-bold tabular-nums">
                 {!hasExternalHud && (
                   <>
@@ -760,7 +869,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               <button
                 type="button"
                 onClick={handleNewDay}
-                title="พักผ่อนและขึ้นวันใหม่"
+                title="พักผ่อนและขึ้นวันใหม่ (ชำระบิลรายวัน + สุ่มเหตุการณ์ชีวิต)"
                 className="h-7 px-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] flex items-center gap-1 cursor-pointer whitespace-nowrap"
               >
                 <Wind className="w-3 h-3" />
@@ -787,7 +896,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           <button
             type="button"
             onClick={() => setZenHud((v) => !v)}
-            title={zenHud ? 'แสดง HUD' : 'ซ่อน HUD ชมเกาะ'}
+            title={zenHud ? 'แสดง HUD' : 'ซ่อน HUD ชมเมือง'}
             className="h-7 w-7 rounded-lg hover:bg-white/10 text-slate-300 flex items-center justify-center cursor-pointer shrink-0"
           >
             {zenHud ? <Eye className="w-3.5 h-3.5 text-cyan-300" /> : <EyeOff className="w-3.5 h-3.5" />}
@@ -918,6 +1027,80 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         </div>
       )}
 
+      {/* FLOATING PLACED BUILDING INSPECTOR CARD (Town-to-City Custom Building Upgrade & Removal) */}
+      {!zenHud && drawerMode === 'none' && selectedPlacedItem && selectedPlacedBlueprint && (
+        <div className="pointer-events-auto absolute bottom-20 right-3 z-30 w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-[#0B1222]/96 border border-emerald-400/40 p-4 shadow-2xl space-y-3">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-[10px] font-mono font-bold text-emerald-300 uppercase">
+                สิ่งปลูกสร้างในเมือง · Lv.{selectedPlacedItem.level}/3
+              </p>
+              <h4 className="text-sm font-bold text-white">{selectedPlacedBlueprint.nameTh}</h4>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedPlacedItemId(null)}
+              className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <p className="text-xs text-slate-300 leading-relaxed">{selectedPlacedBlueprint.descTh}</p>
+          <div className="grid grid-cols-2 gap-2 text-[11px] font-mono tabular-nums">
+            <div className="p-2 rounded-lg bg-slate-900 border border-white/10">
+              <p className="text-slate-400">ประชากรที่เพิ่ม</p>
+              <p className="font-bold text-cyan-300">
+                +{Math.round(selectedPlacedBlueprint.populationGain * (1 + (selectedPlacedItem.level - 1) * 0.55))} คน
+              </p>
+            </div>
+            <div className="p-2 rounded-lg bg-slate-900 border border-white/10">
+              <p className="text-slate-400">ภาษีชุมชน/วัน</p>
+              <p className="font-bold text-amber-300">
+                +{Math.round(selectedPlacedBlueprint.dailyTaxIncome * (1 + (selectedPlacedItem.level - 1) * 0.55))} เหรียญ
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            {selectedPlacedItem.level < 3 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const res = upgradeTownBuilding(cityState, selectedPlacedItem.id, farmState.coins);
+                  handleApplyCityResult(res);
+                }}
+                className="flex-1 h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <ArrowUpCircle className="w-4 h-4 shrink-0" />
+                <span>
+                  อัปเกรด Lv.{selectedPlacedItem.level + 1} (-
+                  {Math.round(
+                    selectedPlacedBlueprint.costCoins * (selectedPlacedItem.level === 1 ? 0.85 : 1.25)
+                  ).toLocaleString()}
+                  )
+                </span>
+              </button>
+            ) : (
+              <div className="flex-1 h-9 px-3 rounded-xl bg-slate-800 border border-emerald-500/30 text-emerald-300 text-xs font-bold flex items-center justify-center">
+                อัปเกรดสูงสุด (Lv.3)
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                const res = removeTownBuilding(cityState, selectedPlacedItem.id);
+                handleApplyCityResult(res);
+                if (res.ok) setSelectedPlacedItemId(null);
+              }}
+              title="รื้อถอนและรับคืนทุน 50%"
+              className="h-9 px-3 rounded-xl bg-rose-950/90 hover:bg-rose-900 border border-rose-500/40 text-rose-200 text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>รื้อ</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* FLOATING SPATIAL LANDMARK INSPECTOR (Non-blocking card beside 3D building) */}
       {!zenHud && drawerMode === 'none' && inspectedLandmarkId && (
         <LandmarkInspectorCard
@@ -950,9 +1133,231 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         />
       )}
 
-      {/* BOTTOM 1-CLICK QUICK WARP DOCK (Single clean centered strip) */}
+      {/* REAL-LIFE SURVIVAL, BUDGET BREAKDOWN & BURNOUT MODAL */}
+      {survivalModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4">
+          <div className="max-w-xl w-full max-h-[90vh] overflow-y-auto rounded-2xl bg-[#0F172A] border border-white/15 p-5 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-2 border-b border-white/10 pb-3">
+              <div>
+                <p className="text-[11px] font-mono font-bold text-emerald-300 uppercase">
+                  LifeTown 3D · เมืองจำลองชีวิตจริง
+                </p>
+                <h3 className="text-base sm:text-lg font-bold text-white">
+                  งบประมาณรายวัน, อุปสรรคชีวิต & ป้องกัน Burnout
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSurvivalModalOpen(false)}
+                className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Section 1: Town Progress & Living Bills */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="p-3.5 rounded-xl bg-slate-900 border border-white/10 space-y-2">
+                <div className="flex items-center justify-between text-xs font-bold text-emerald-300">
+                  <span>ระดับเมืองของคุณ</span>
+                  <span className="font-mono">{townMetrics.population} / {townMetrics.nextPopulationTarget} คน</span>
+                </div>
+                <p className="text-sm font-bold text-white">{townMetrics.tierTitleTh}</p>
+                <div className="text-[11px] text-slate-300 flex items-center justify-between font-mono tabular-nums">
+                  <span>ถนน {townMetrics.roadCount} เส้น · สิ่งปลูกสร้าง {townMetrics.placedCount}</span>
+                  <span className="text-amber-300">ภาษี +{townMetrics.dailyCivicIncome}/วัน</span>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-slate-900 border border-white/10 space-y-1.5 text-xs">
+                <div className="flex items-center justify-between font-bold text-amber-300">
+                  <span>บิลค่าครองชีพเมื่อ +1 วัน</span>
+                  <span className="font-mono tabular-nums">-{billBreakdown.totalBill} เหรียญ</span>
+                </div>
+                <div className="text-[11px] text-slate-300 space-y-0.5 font-mono tabular-nums">
+                  <div className="flex justify-between">
+                    <span>ค่าเช่าบ้าน/สาธารณูปโภค:</span>
+                    <span>-{billBreakdown.homeRentBill}</span>
+                  </div>
+                  {billBreakdown.commuteVehicleSave > 0 && (
+                    <div className="flex justify-between text-emerald-300">
+                      <span>ประหยัดค่าน้ำมัน (EV):</span>
+                      <span>+{billBreakdown.commuteVehicleSave}</span>
+                    </div>
+                  )}
+                  {billBreakdown.roommateDiscount > 0 && (
+                    <div className="flex justify-between text-cyan-300">
+                      <span>แชร์ค่าบ้านกับรูมเมท:</span>
+                      <span>+{billBreakdown.roommateDiscount}</span>
+                    </div>
+                  )}
+                </div>
+                {(cityState.unpaidBillDays || 0) > 0 && (
+                  <p className="text-[11px] text-rose-300 font-bold flex items-center gap-1 pt-1">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    ค้างบิลติดต่อกัน {cityState.unpaidBillDays} วัน (เครดิตถูกหักและเครียดเพิ่ม)
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Section 2: Burnout Gauge & Recovery */}
+            <div className="p-4 rounded-xl bg-slate-900 border border-white/10 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold text-white flex items-center gap-1.5">
+                    <ShieldAlert className={`w-4 h-4 ${burnoutStatus.score >= 56 ? 'text-rose-400' : 'text-cyan-400'}`} />
+                    สถานะสมดุลชีวิต: {burnoutStatus.labelTh}
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">{burnoutStatus.hintTh}</p>
+                </div>
+                <span className="text-sm font-mono font-bold text-white tabular-nums shrink-0">
+                  {burnoutStatus.score}/100
+                </span>
+              </div>
+              <div className="h-2 w-full rounded-full bg-slate-800 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all ${
+                    burnoutStatus.level === 'burnout'
+                      ? 'bg-rose-500'
+                      : burnoutStatus.level === 'warning'
+                        ? 'bg-amber-500'
+                        : burnoutStatus.level === 'tired'
+                          ? 'bg-sky-400'
+                          : 'bg-emerald-500'
+                  }`}
+                  style={{ width: `${Math.max(4, burnoutStatus.score)}%` }}
+                />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleApplyCityResult(performTempleAction(cityState, 'meditate_free', farmState.coins))}
+                  className="h-8 px-3 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-xs font-bold cursor-pointer"
+                >
+                  นั่งสมาธิที่วัด (ฟรี · ลดเครียด)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleApplyCityResult(visitHospitalAction(cityState, 'check_in_wellness', farmState.coins))}
+                  className="h-8 px-3 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-xs font-bold cursor-pointer"
+                >
+                  ตรวจสุขภาพฟรี (+8 HP)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleApplyCityResult(visitHospitalAction(cityState, 'rest_ward', farmState.coins))}
+                  className="h-8 px-3 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-rose-200 text-xs font-bold cursor-pointer"
+                >
+                  พักฟื้นคลินิก (-90 เหรียญ)
+                </button>
+              </div>
+            </div>
+
+            {/* Section 3: Debt & Credit Health */}
+            <div className="p-4 rounded-xl bg-slate-900 border border-white/10 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold text-white">
+                  สินเชื่อคงค้าง {cityState.loans.length} สัญญา · Credit Score {cityState.creditScore}/850
+                </p>
+                <p className="text-[11px] text-slate-400">
+                  {cityState.loans.length > 0
+                    ? `ยอดรวมคงค้าง ${cityState.loans.reduce((s, l) => s + l.remainingDue, 0).toLocaleString()} เหรียญ`
+                    : 'ปลอดหนี้สิน · พร้อมขอสินเชื่อขยายเมืองได้ที่ธนาคาร'}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {cityState.loans.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={farmState.coins < 45}
+                    onClick={() => handleApplyCityResult(restructureBankLoans(cityState, farmState.coins))}
+                    className="h-8 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-45 text-white text-xs font-bold cursor-pointer"
+                  >
+                    ปรับโครงสร้างหนี้ (+3 วัน · -45)
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSurvivalModalOpen(false);
+                    handleSelectLandmark('bank', true);
+                  }}
+                  className="h-8 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 border border-white/15 text-slate-200 text-xs font-bold cursor-pointer"
+                >
+                  ไปธนาคาร
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* BOTTOM TOWN-TO-CITY BUILDER & 1-CLICK QUICK WARP DOCK */}
       {!zenHud && (
         <div className="pointer-events-none absolute bottom-2.5 left-0 right-0 z-30 px-2.5 flex flex-col items-center gap-1.5">
+          {/* Town Builder Contextual Bar (Road Brush / Place Blueprints / Upgrade Hint) */}
+          {builderMode === 'paint_road' && (
+            <div className="pointer-events-auto max-w-2xl px-3 py-1.5 rounded-xl bg-[#0B1222]/96 border border-cyan-400/40 shadow-2xl flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-bold text-cyan-300 flex items-center gap-1.5">
+                <Route className="w-3.5 h-3.5" />
+                โหมดลากถนน Cozy:
+              </span>
+              <span className="text-slate-300">ลากนิ้วหรือเมาส์บนพื้นหญ้าเพื่อปูถนน (-15 เหรียญ/เส้น)</span>
+              <button
+                type="button"
+                onClick={() => handleApplyCityResult(removeLastTownRoad(cityState))}
+                disabled={!(cityState.townLayout?.roadStrokes?.length)}
+                className="h-7 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-45 text-amber-300 font-bold flex items-center gap-1 cursor-pointer"
+              >
+                <Undo2 className="w-3 h-3" />
+                <span>เลิกทำถนนล่าสุด (+10)</span>
+              </button>
+            </div>
+          )}
+
+          {builderMode === 'place_prop' && (
+            <div className="pointer-events-auto max-w-4xl w-full sm:w-auto px-2 py-1.5 rounded-xl bg-[#0B1222]/96 border border-emerald-400/40 shadow-2xl flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              <button
+                type="button"
+                onClick={() => setPlacementRotationY((r) => (r + Math.PI / 2) % (Math.PI * 2))}
+                title="หมุนทิศทางอาคาร 90 องศา"
+                className="h-8 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-bold flex items-center gap-1 shrink-0 cursor-pointer"
+              >
+                <RotateCw className="w-3.5 h-3.5" />
+                <span>หมุน</span>
+              </button>
+              <span className="w-px h-4 bg-white/15 shrink-0" />
+              {TOWN_BUILDING_BLUEPRINTS.map((bp) => {
+                const active = selectedBlueprintId === bp.id;
+                const canAfford = farmState.coins >= bp.costCoins;
+                return (
+                  <button
+                    key={bp.id}
+                    type="button"
+                    onClick={() => setSelectedBlueprintId(bp.id)}
+                    className={`px-2.5 py-1 rounded-lg text-left shrink-0 transition cursor-pointer border ${
+                      active
+                        ? 'bg-emerald-600 border-emerald-300 text-white'
+                        : 'bg-slate-900 border-white/10 hover:bg-slate-800 text-slate-200'
+                    }`}
+                  >
+                    <p className="text-[11px] font-bold whitespace-nowrap">{bp.nameTh}</p>
+                    <p className={`text-[10px] font-mono tabular-nums ${canAfford ? 'text-amber-300' : 'text-rose-300'}`}>
+                      {bp.costCoins} เหรียญ · +{bp.populationGain} คน
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {builderMode === 'upgrade_prop' && !selectedPlacedItem && (
+            <div className="pointer-events-auto px-3 py-1.5 rounded-xl bg-[#0B1222]/96 border border-amber-400/40 shadow-2xl text-xs text-amber-200 font-semibold">
+              แตะที่บ้านหรืออาคารที่คุณสร้างไว้บนเมือง 3D เพื่ออัปเกรด Lv.1 → Lv.3 หรือรื้อถอนคืนทุน 50%
+            </div>
+          )}
+
           {/* Expandable Zone Sub-Landmarks Strip (1-Click Warp + Open) */}
           {expandedZone && expandedZone !== 'arcade' && (
             <div className="pointer-events-auto max-w-3xl w-full sm:w-auto px-2 py-1.5 rounded-xl bg-[#0B1222]/95 border border-white/12 shadow-2xl flex items-center gap-1 overflow-x-auto no-scrollbar">
@@ -988,7 +1393,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             </div>
           )}
 
-          {/* Main Compact Quick Warp Dock */}
+          {/* Main Compact Quick Warp & Town Builder Dock */}
           <div className="pointer-events-auto max-w-full overflow-x-auto no-scrollbar px-1.5 py-1 rounded-2xl bg-[#0B1222]/92 border border-white/12 shadow-2xl flex items-center gap-1">
             <button
               type="button"
@@ -1002,6 +1407,45 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             >
               <Navigation className="w-3.5 h-3.5" />
             </button>
+
+            <button
+              type="button"
+              onClick={() => setCameraPreset((p) => (p === 'diorama' ? 'follow' : 'diorama'))}
+              title="สลับมุมกล้อง (ไดโอรามา Town-to-City / ตามตัวละคร)"
+              className="h-8 sm:h-9 px-2 rounded-xl text-[11px] font-bold text-slate-200 hover:text-white hover:bg-white/10 flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer"
+            >
+              <Video className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+              <span className="hidden md:inline">{cameraPreset === 'diorama' ? 'ไดโอรามา' : 'ตามตัว'}</span>
+            </button>
+
+            <span className="w-px h-4 bg-white/10 shrink-0" />
+
+            {/* Town-to-City Mode Toggle Buttons */}
+            {(
+              [
+                { id: 'explore', label: 'ใช้ชีวิต', icon: Compass, activeBg: 'bg-indigo-600 text-white' },
+                { id: 'paint_road', label: 'ลากถนน', icon: Route, activeBg: 'bg-cyan-600 text-white' },
+                { id: 'place_prop', label: 'วางอาคาร', icon: Hammer, activeBg: 'bg-emerald-600 text-white' },
+                { id: 'upgrade_prop', label: 'อัปเกรด', icon: ArrowUpCircle, activeBg: 'bg-amber-500 text-slate-950' },
+              ] as const
+            ).map(({ id, label, icon: Icon, activeBg }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  setExpandedZone(null);
+                  setInspectedLandmarkId(null);
+                  setSelectedPlacedItemId(null);
+                  setBuilderMode(id);
+                }}
+                className={`h-8 sm:h-9 px-2.5 rounded-xl text-xs font-bold flex items-center gap-1 shrink-0 whitespace-nowrap transition cursor-pointer ${
+                  builderMode === id ? `${activeBg} shadow` : 'text-slate-200 hover:text-white hover:bg-white/10'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span>{label}</span>
+              </button>
+            ))}
 
             <span className="w-px h-4 bg-white/10 shrink-0" />
 
@@ -1019,7 +1463,10 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 <button
                   key={z.id}
                   type="button"
-                  onClick={() => handleWarpZoneOnly(z.id)}
+                  onClick={() => {
+                    setBuilderMode('explore');
+                    handleWarpZoneOnly(z.id);
+                  }}
                   className={`h-8 sm:h-9 px-2.5 sm:px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap transition cursor-pointer ${
                     isOpen
                       ? 'bg-indigo-600 text-white shadow'
@@ -1121,7 +1568,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   className="h-9 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
                   <X className="w-4 h-4" />
-                  <span>กลับเกาะ 3D</span>
+                  <span>กลับเมือง 3D</span>
                 </button>
               </div>
             </header>
@@ -1131,7 +1578,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 <Suspense
                   fallback={
                     <div className="flex-1 flex items-center justify-center rounded-2xl bg-slate-900 border border-white/10 text-xs font-semibold text-slate-300">
-                      กำลังเปิดแปลงปลูกผักในเมือง GeminIsland...
+                      กำลังเปิดแปลงปลูกผักในเมืองจำลองชีวิต LifeTown 3D...
                     </div>
                   }
                 >
@@ -1205,7 +1652,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 className="h-9 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap"
               >
                 <X className="w-4 h-4" />
-                <span>กลับเกาะ 3D</span>
+                <span>กลับเมือง 3D</span>
               </button>
             </header>
 
@@ -1531,7 +1978,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 <div className="space-y-5">
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between">
-                      <h4 className="text-sm font-bold text-white">ภารกิจเมือง GeminIsland รายวัน</h4>
+                      <h4 className="text-sm font-bold text-white">ภารกิจเมืองจำลองชีวิต (LifeTown 3D) รายวัน</h4>
                       <span className="text-[11px] text-slate-400">
                         แตะ “วาร์ปไปทำ” เพื่อเดินทางไปสถานที่เป้าหมายทันที
                       </span>

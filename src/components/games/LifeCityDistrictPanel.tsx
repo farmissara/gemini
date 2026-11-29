@@ -107,6 +107,7 @@ import {
   playCommunityLottery,
   postCityP2PListing,
   repayBankLoan,
+  restructureBankLoans,
   sellFarmItemToCityMarket,
   sendCoinGiftToClassmate,
   takeBankLoan,
@@ -486,7 +487,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
               <div>
                 <h3 className="text-sm font-bold text-white">สวนของคุณ: {farmState.farmName}</h3>
                 <p className="text-xs text-slate-400">
-                  ปลูกผัก รดน้ำ เลี้ยงสัตว์ ประมง และเสิร์ฟคาเฟ่ได้ทันทีภายในเกาะ GeminIsland
+                  ปลูกผัก รดน้ำ เลี้ยงสัตว์ ประมง และเสิร์ฟคาเฟ่ได้ทันทีภายในเมืองจำลองชีวิต (LifeTown 3D)
                 </p>
               </div>
               <button
@@ -1815,7 +1816,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                         {loan.overdueDays > 0 ? `เกินกำหนด ${loan.overdueDays} วัน` : `เหลือเวลา ${loan.daysLeft} วัน`}
                       </p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() =>
@@ -1827,6 +1828,16 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                         className="min-h-[34px] px-3 rounded-lg border border-amber-400/50 bg-slate-950 text-amber-200 text-xs font-semibold cursor-pointer whitespace-nowrap"
                       >
                         จ่ายครึ่งหนึ่ง
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onRunAction(restructureBankLoans(cityState, farmState.coins), 'coin')
+                        }
+                        disabled={farmState.coins < 45}
+                        className="min-h-[34px] px-3 rounded-lg border border-indigo-400/50 bg-indigo-950/70 hover:bg-indigo-900 disabled:opacity-45 text-indigo-200 text-xs font-semibold cursor-pointer whitespace-nowrap"
+                      >
+                        ปรับโครงสร้าง (+3 วัน · -45)
                       </button>
                       <button
                         type="button"

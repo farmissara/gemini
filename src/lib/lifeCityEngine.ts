@@ -431,12 +431,86 @@ export interface LifeCityState {
   avatarPos: { x: number; y: number };
   activeEvent: CityLifeEvent | null;
   cityLog: CityLogEntry[];
+  townLayout?: TownLayoutState;
+  unpaidBillDays?: number;
+  consecutiveWorkShiftsToday?: number;
+  scamsAvoidedCount?: number;
   studentId?: string;
   ownerNameTh?: string;
   lastKnownCoins?: number;
   alignedShiftCountToday?: number;
   claimedAiCareerDailyBonusDate?: string;
   updatedAt: string;
+}
+
+export type TownBuildingBlueprintId =
+  | 'cozy_cottage'
+  | 'bakery_cafe'
+  | 'market_stall'
+  | 'townhouse_apt'
+  | 'tech_studio'
+  | 'flower_plaza'
+  | 'voxel_tree'
+  | 'vintage_lamp'
+  | 'park_bench';
+
+export interface TownBuildingBlueprintDef {
+  id: TownBuildingBlueprintId;
+  category: 'building' | 'prop';
+  nameTh: string;
+  descTh: string;
+  costCoins: number;
+  populationGain: number;
+  beautyGain: number;
+  dailyTaxIncome: number;
+  accentHex: string;
+  footprintRadius: number;
+}
+
+export interface TownRoadStroke {
+  id: string;
+  points: Array<{ x: number; z: number }>;
+  width: number;
+}
+
+export interface TownPlacedItem {
+  id: string;
+  blueprintId: TownBuildingBlueprintId;
+  x: number;
+  z: number;
+  rotY: number;
+  level: number;
+}
+
+export interface TownLayoutState {
+  roadStrokes: TownRoadStroke[];
+  placedItems: TownPlacedItem[];
+}
+
+export interface TownMetricsSummary {
+  tierId: 'hamlet' | 'village' | 'town' | 'city';
+  tierTitleTh: string;
+  population: number;
+  beautyScore: number;
+  nextPopulationTarget: number;
+  dailyCivicIncome: number;
+  roadCount: number;
+  placedCount: number;
+}
+
+export interface DailyBillBreakdown {
+  homeRentBill: number;
+  foodUtilityBill: number;
+  commuteVehicleSave: number;
+  roommateDiscount: number;
+  totalBill: number;
+}
+
+export interface BurnoutStatus {
+  score: number; // 0..100
+  level: 'fresh' | 'tired' | 'warning' | 'burnout';
+  labelTh: string;
+  hintTh: string;
 }
 
 export interface CityActionResult {
@@ -927,6 +1001,157 @@ export const CITY_LIFE_EVENTS: CityLifeEvent[] = [
       { id: 'marathon', labelTh: 'ร่วมวิ่งเพื่อสุขภาพ (+HP +ความสุข)', hintTh: 'ฟรี! สุขภาพแข็งแรงขึ้น', coinDelta: 0, healthDelta: 15, happinessDelta: 14, stressDelta: -14, energyDelta: -10 },
       { id: 'donate_med', labelTh: 'บริจาคสมทบทุนเครื่องมือแพทย์ (-100 เหรียญ)', hintTh: 'ได้แต้มบุญสูงและชื่อเสียง', coinDelta: -100, karmaDelta: 22, creditDelta: 12, happinessDelta: 15 },
     ],
+  },
+  {
+    id: 'ponzi_scam_check',
+    titleTh: 'แจ้งเตือนภัย: คนแปลกหน้าชวนลงทุน "กำไร 300% ใน 1 วัน"',
+    descTh: 'มีข้อความส่งตรงชวนโอนเงินเข้าแอปลงทุนลึกลับ อ้างว่าได้กำไร 3 เท่าในวันเดียวโดยไม่ต้องทำงาน',
+    categoryTh: 'ภูมิคุ้มกันการเงิน',
+    options: [
+      { id: 'reject_scam', labelTh: 'ตรวจสอบข้อมูลและปฏิเสธทันที (ปลอดภัย!)', hintTh: 'ได้เครดิตสกอร์ +18 และภูมิคุ้มกันการเงิน', coinDelta: 35, creditDelta: 18, karmaDelta: 12, happinessDelta: 6 },
+      { id: 'fall_for_scam', labelTh: 'ลองโอนเงิน 220 เหรียญเสี่ยงดวงดู', hintTh: 'เสี่ยงถูกมิจฉาชีพเชิดเงินหนีและเครดิตตก', coinDelta: -220, creditDelta: -25, stressDelta: 18, happinessDelta: -14 },
+    ],
+  },
+  {
+    id: 'emergency_repair_bill',
+    titleTh: 'เหตุฉุกเฉิน: หลังคารั่วและอุปกรณ์ทำงานขัดข้อง',
+    descTh: 'ระบบน้ำไฟในห้องพักและอุปกรณ์ทำงานเกิดขัดข้องกะทันหัน ต้องตัดสินใจจัดการทันทีก่อนบานปลาย',
+    categoryTh: 'วิกฤตค่าใช้จ่าย',
+    options: [
+      { id: 'pro_repair', labelTh: 'เรียกช่างซ่อมมาตรฐาน (-110 เหรียญ)', hintTh: 'จบปัญหาทันที ไม่เสียพลังงาน', coinDelta: -110, creditDelta: 6, stressDelta: -4 },
+      { id: 'diy_fix', labelTh: 'ลงมือซ่อมเองด้วยทักษะช่าง (-28 ⚡ · -30 เหรียญ)', hintTh: 'ประหยัดเงินแต่เหนื่อยมาก', coinDelta: -30, energyDelta: -28, stressDelta: 12, healthDelta: -4 },
+    ],
+  },
+  {
+    id: 'inflation_food_spike',
+    titleTh: 'ภาวะค่าครองชีพพุ่ง: ราคาสินค้าอุปโภคบริโภคปรับตัวสูงขึ้น',
+    descTh: 'สัปดาห์นี้วัตถุดิบและค่าเดินทางในเมืองแพงขึ้น คุณจะวางแผนปรับพฤติกรรมใช้ชีวิตอย่างไร?',
+    categoryTh: 'เศรษฐกิจจริง',
+    options: [
+      { id: 'cook_budget', labelTh: 'ทำอาหารจากผลผลิตฟาร์มเอง (-25 เหรียญ)', hintTh: 'ประหยัดและสุขภาพดี', coinDelta: -25, healthDelta: 8, energyDelta: 12, happinessDelta: 4 },
+      { id: 'ot_push', labelTh: 'รับงานล่วงเวลาชดเชยรายจ่าย (+150 เหรียญ)', hintTh: 'ได้เงินหมุนเพิ่มแต่ความเครียดพุ่ง', coinDelta: 150, energyDelta: -22, stressDelta: 18 },
+    ],
+  },
+  {
+    id: 'career_upskill_workshop',
+    titleTh: 'เวิร์กช็อปทักษะแห่งอนาคต: AI & บริหารการเงินส่วนบุคคล',
+    descTh: 'ศูนย์การเรียนรู้เปิดอบรมเข้มข้น 1 วัน ช่วยเพิ่มโอกาสก้าวหน้าในสายอาชีพและเครดิตความน่าเชื่อถือ',
+    categoryTh: 'พัฒนาทักษะชีวิต',
+    options: [
+      { id: 'join_course', labelTh: 'ลงทะเบียนเรียน (-90 เหรียญ · +เครดิต +สุข)', hintTh: 'ลงทุนพัฒนาตัวเองระยะยาว', coinDelta: -90, creditDelta: 20, happinessDelta: 12, energyDelta: -12 },
+      { id: 'skip_course', labelTh: 'เก็บเงินสดไว้สำรองฉุกเฉิน (ไม่เสียเงิน)', hintTh: 'ปลอดภัยต่อสภาพคล่องวันนี้', coinDelta: 0, stressDelta: -4 },
+    ],
+  },
+];
+
+export const TOWN_BUILDING_BLUEPRINTS: TownBuildingBlueprintDef[] = [
+  {
+    id: 'cozy_cottage',
+    category: 'building',
+    nameTh: 'บ้านพัก Voxel อบอุ่น',
+    descTh: 'เพิ่มผู้อยู่อาศัยในเมือง +12 คน และเก็บภาษีชุมชนรายวัน +20 เหรียญ',
+    costCoins: 180,
+    populationGain: 12,
+    beautyGain: 8,
+    dailyTaxIncome: 20,
+    accentHex: '#f59e0b',
+    footprintRadius: 2.3,
+  },
+  {
+    id: 'bakery_cafe',
+    category: 'building',
+    nameTh: 'ร้านเบเกอรี่ & คาเฟ่',
+    descTh: 'ดึงดูดนักท่องเที่ยว +16 ประชากร และสร้างรายได้รายวัน +32 เหรียญ',
+    costCoins: 280,
+    populationGain: 16,
+    beautyGain: 14,
+    dailyTaxIncome: 32,
+    accentHex: '#fb923c',
+    footprintRadius: 2.5,
+  },
+  {
+    id: 'market_stall',
+    category: 'building',
+    nameTh: 'ตลาดซุ้มผ้าใบชุมชน',
+    descTh: 'แผงค้าสไตล์ Town-to-City เพิ่มการค้า +26 เหรียญ/วัน',
+    costCoins: 220,
+    populationGain: 10,
+    beautyGain: 10,
+    dailyTaxIncome: 26,
+    accentHex: '#eab308',
+    footprintRadius: 2.2,
+  },
+  {
+    id: 'townhouse_apt',
+    category: 'building',
+    nameTh: 'ทาวน์เฮาส์ 3 ชั้น',
+    descTh: 'รองรับครอบครัวเมือง +28 คน และรับค่าเช่ารายวัน +48 เหรียญ',
+    costCoins: 420,
+    populationGain: 28,
+    beautyGain: 16,
+    dailyTaxIncome: 48,
+    accentHex: '#0ea5e9',
+    footprintRadius: 2.7,
+  },
+  {
+    id: 'tech_studio',
+    category: 'building',
+    nameTh: 'สตูดิโอสตาร์ทอัพ',
+    descTh: 'อาคารทำงานสมัยใหม่ เพิ่ม +22 คน และผลตอบแทน +58 เหรียญ/วัน',
+    costCoins: 520,
+    populationGain: 22,
+    beautyGain: 18,
+    dailyTaxIncome: 58,
+    accentHex: '#6366f1',
+    footprintRadius: 2.8,
+  },
+  {
+    id: 'flower_plaza',
+    category: 'prop',
+    nameTh: 'ลานสวนดอกไม้เมือง',
+    descTh: 'เพิ่มความสวยงาม +20 และทำให้ชาวเมืองมีความสุขมากขึ้น',
+    costCoins: 110,
+    populationGain: 6,
+    beautyGain: 20,
+    dailyTaxIncome: 8,
+    accentHex: '#ec4899',
+    footprintRadius: 2.0,
+  },
+  {
+    id: 'voxel_tree',
+    category: 'prop',
+    nameTh: 'ต้นไม้ Voxel ริมทาง',
+    descTh: 'เติมพื้นที่สีเขียว เพิ่มความงามเมือง +10',
+    costCoins: 45,
+    populationGain: 2,
+    beautyGain: 10,
+    dailyTaxIncome: 0,
+    accentHex: '#22c55e',
+    footprintRadius: 1.2,
+  },
+  {
+    id: 'vintage_lamp',
+    category: 'prop',
+    nameTh: 'เสาไฟถนนวินเทจ',
+    descTh: 'ส่องสว่างถนนยามค่ำคืน เพิ่มความงาม +8',
+    costCoins: 35,
+    populationGain: 2,
+    beautyGain: 8,
+    dailyTaxIncome: 0,
+    accentHex: '#fde047',
+    footprintRadius: 0.9,
+  },
+  {
+    id: 'park_bench',
+    category: 'prop',
+    nameTh: 'ม้านั่ง & กระถางดอกไม้',
+    descTh: 'มุมพักผ่อนริมถนน ลดความเครียดพลเมือง (+9 ความงาม)',
+    costCoins: 55,
+    populationGain: 3,
+    beautyGain: 9,
+    dailyTaxIncome: 0,
+    accentHex: '#14b8a6',
+    footprintRadius: 1.1,
   },
 ];
 
@@ -1452,17 +1677,131 @@ export const getCareerRankTitle = (careerId: LifeCityCareerId, level: number): s
   }
 };
 
-export const getDailyLivingBill = (state: LifeCityState): number => {
+export const getDailyBillBreakdown = (state: LifeCityState): DailyBillBreakdown => {
   const baseByHome: Record<CityHomeId, number> = {
     dorm: 15,
     condo: 30,
     garden_villa: 45,
     penthouse: 65,
   };
+  const homeRentBill = baseByHome[state.homeId] || 15;
   const evDiscount = state.vehicleId === 'ev_sports' || state.vehicleId === 'ev_scooter' ? 5 : 0;
-  const raw = Math.max(10, (baseByHome[state.homeId] || 15) - evDiscount);
-  const roommateMult = state.roommateId ? 0.7 : 1;
-  return Math.max(8, Math.round(raw * roommateMult));
+  const raw = Math.max(10, homeRentBill - evDiscount);
+  const totalBill = Math.max(8, Math.round(raw * (state.roommateId ? 0.7 : 1)));
+  const roommateDiscount = Math.max(0, raw - totalBill);
+  return {
+    homeRentBill,
+    foodUtilityBill: Math.min(totalBill, 8),
+    commuteVehicleSave: evDiscount,
+    roommateDiscount,
+    totalBill,
+  };
+};
+
+export const getDailyLivingBill = (state: LifeCityState): number => {
+  return getDailyBillBreakdown(state).totalBill;
+};
+
+export const getBurnoutStatus = (state: LifeCityState): BurnoutStatus => {
+  const shiftPenalty = Math.max(0, (state.consecutiveWorkShiftsToday || 0) - 1) * 10;
+  const energyStrain = state.energy < 25 ? 16 : 0;
+  const illnessStrain = state.illness === 'exhaustion' ? 25 : state.illness !== 'none' ? 12 : 0;
+  const rawScore = clamp(
+    Math.round(state.stress * 0.72 + (100 - state.happiness) * 0.25 + shiftPenalty + energyStrain + illnessStrain),
+    0,
+    100
+  );
+  if (state.illness === 'exhaustion' || rawScore >= 78) {
+    return {
+      score: rawScore,
+      level: 'burnout',
+      labelTh: 'วิกฤตหมดไฟ (Burnout)',
+      hintTh: 'ทำงานหนักเกินขีดจำกัด! แนะนำให้พักโรงพยาบาล นั่งสมาธิที่วัด หรือกินข้าวกล่องทันที',
+    };
+  }
+  if (rawScore >= 56) {
+    return {
+      score: rawScore,
+      level: 'warning',
+      labelTh: 'เสี่ยง Burnout สูง',
+      hintTh: 'ความเครียดสะสมสูงมาก ควรพักเบรกหรือลดกะทำงานลงก่อนจะป่วย',
+    };
+  }
+  if (rawScore >= 32) {
+    return {
+      score: rawScore,
+      level: 'tired',
+      labelTh: 'เริ่มล้าจากการทำงาน',
+      hintTh: 'ยังทำงานไหว แต่ควรจิบกาแฟสมุนไพรหรือเดินเล่นสวนสาธารณะเพื่อปรับสมดุล',
+    };
+  }
+  return {
+    score: rawScore,
+    level: 'fresh',
+    labelTh: 'สมดุลชีวิตดีเยี่ยม',
+    hintTh: 'ร่างกายและจิตใจพร้อมเรียนรู้งานและพัฒนาเมือง',
+  };
+};
+
+export const getTownMetrics = (state: LifeCityState): TownMetricsSummary => {
+  const layout = state.townLayout || { roadStrokes: [], placedItems: [] };
+  const placedItems = layout.placedItems || [];
+  const roadStrokes = layout.roadStrokes || [];
+
+  let pop = 24 + (state.citizens?.length || 6) * 4;
+  let beauty = 18 + roadStrokes.length * 4;
+  let taxIncome = 0;
+
+  placedItems.forEach((item) => {
+    const bp = TOWN_BUILDING_BLUEPRINTS.find((b) => b.id === item.blueprintId);
+    if (!bp) return;
+    const lvMult = 1 + (Math.max(1, item.level) - 1) * 0.55;
+    pop += Math.round(bp.populationGain * lvMult);
+    beauty += Math.round(bp.beautyGain * (1 + (Math.max(1, item.level) - 1) * 0.3));
+    taxIncome += Math.round(bp.dailyTaxIncome * lvMult);
+  });
+
+  if (state.homeId === 'condo') pop += 8;
+  if (state.homeId === 'garden_villa') {
+    pop += 18;
+    beauty += 15;
+  }
+  if (state.homeId === 'penthouse') {
+    pop += 30;
+    beauty += 25;
+  }
+  if (state.company?.founded) {
+    pop += 15 * state.company.level;
+  }
+
+  let tierId: TownMetricsSummary['tierId'] = 'hamlet';
+  let tierTitleTh = 'ชุมชนเริ่มต้น (Hamlet)';
+  let nextPopulationTarget = 90;
+
+  if (pop >= 240) {
+    tierId = 'city';
+    tierTitleTh = 'มหานครชีวิต (Bustling City)';
+    nextPopulationTarget = 400;
+  } else if (pop >= 150) {
+    tierId = 'town';
+    tierTitleTh = 'เมืองการค้า (Growing Town)';
+    nextPopulationTarget = 240;
+  } else if (pop >= 90) {
+    tierId = 'village';
+    tierTitleTh = 'หมู่บ้านพัฒนา (Cozy Village)';
+    nextPopulationTarget = 150;
+  }
+
+  return {
+    tierId,
+    tierTitleTh,
+    population: pop,
+    beautyScore: beauty,
+    nextPopulationTarget,
+    dailyCivicIncome: taxIncome,
+    roadCount: roadStrokes.length,
+    placedCount: placedItems.length,
+  };
 };
 
 export const getDailyRealEstateIncome = (state: LifeCityState): number => {
@@ -1688,13 +2027,37 @@ export const createInitialLifeCityState = (
     miniGamesWonToday: 0,
     avatarPos: { x: 52, y: 58 },
     activeEvent: null,
+    townLayout: {
+      roadStrokes: [],
+      placedItems: [
+        {
+          id: 'starter-cottage-1',
+          blueprintId: 'cozy_cottage',
+          x: -9.5,
+          z: 8.5,
+          rotY: 0.4,
+          level: 1,
+        },
+        {
+          id: 'starter-tree-1',
+          blueprintId: 'voxel_tree',
+          x: -5.5,
+          z: 5.5,
+          rotY: 0,
+          level: 1,
+        },
+      ],
+    },
+    unpaidBillDays: 0,
+    consecutiveWorkShiftsToday: 0,
+    scamsAvoidedCount: 0,
     cityLog: [
       {
         id: 'log-init-1',
         day: 1,
         district: 'overview',
         tone: 'info',
-        textTh: 'ยินดีต้อนรับสู่เมืองจำลองชุมชน! สมัครงานบนกระดานงาน แวะห้องสมุด และทำเควสรายวันได้เลย',
+        textTh: 'ยินดีต้อนรับสู่เมืองจำลองชีวิต (LifeTown 3D)! ลากถนน วางอาคาร ทำงานสู้บิลรายวัน และดูแลสมดุลชีวิตได้เลย',
       },
     ],
     updatedAt: new Date().toISOString(),
@@ -1714,6 +2077,13 @@ export const normalizeLifeCityState = (
   const safeDay = Math.max(1, Number(raw.day ?? base.day));
   const validTimes: CityTimeOfDay[] = ['morning', 'afternoon', 'evening', 'night'];
   const validWeathers: CityWeatherId[] = ['clear', 'breeze', 'rain', 'golden_hour'];
+  const rawTown = raw.townLayout;
+  const mergedTown: TownLayoutState = rawTown && typeof rawTown === 'object'
+    ? {
+        roadStrokes: Array.isArray(rawTown.roadStrokes) ? rawTown.roadStrokes.slice(0, 60) : [],
+        placedItems: Array.isArray(rawTown.placedItems) ? rawTown.placedItems.slice(0, 80) : [],
+      }
+    : base.townLayout!;
   const merged: LifeCityState = {
     ...base,
     ...raw,
@@ -1771,6 +2141,10 @@ export const normalizeLifeCityState = (
         ? { x: clamp(raw.avatarPos.x, 8, 92), y: clamp(raw.avatarPos.y, 12, 88) }
         : base.avatarPos,
     activeEvent: raw.activeEvent ?? null,
+    townLayout: mergedTown,
+    unpaidBillDays: Math.max(0, Number(raw.unpaidBillDays || 0)),
+    consecutiveWorkShiftsToday: isNewRealDay ? 0 : Math.max(0, Number(raw.consecutiveWorkShiftsToday || 0)),
+    scamsAvoidedCount: Math.max(0, Number(raw.scamsAvoidedCount || 0)),
     cityLog: Array.isArray(raw.cityLog) && raw.cityLog.length > 0 ? raw.cityLog.slice(0, 40) : base.cityLog,
     studentId: raw.studentId,
     ownerNameTh: raw.ownerNameTh,
@@ -1980,19 +2354,23 @@ export const workCareerShift = (
   const illnessPenalty = 1 - ILLNESS_META[state.illness].workPenaltyPct / 100;
   const weatherBonus = 1 + (CITY_WEATHER_META[state.weather]?.workBonusPct || 0) / 100;
   const companyBonus = state.company.founded ? state.company.level * 18 : 0;
+  const prevShiftsToday = state.consecutiveWorkShiftsToday || 0;
+  const overworkFactor = prevShiftsToday >= 3 ? 0.85 : 1;
   const earned = Math.max(
     40,
-    Math.round(career.baseSalary * levelBonus * illnessPenalty * weatherBonus * alignSalaryMult + companyBonus)
+    Math.round(career.baseSalary * levelBonus * illnessPenalty * weatherBonus * alignSalaryMult * overworkFactor + companyBonus)
   );
 
   const xpEarned = isCareerAligned ? 32 : 25;
   const nextXp = state.careerXp + xpEarned;
   const nextLevel = 1 + Math.floor(nextXp / 100);
-  const nextStress = clamp(state.stress + career.stressGain, 0, 100);
+  const extraBurnoutStress = prevShiftsToday >= 2 ? 10 : 0;
+  const nextStress = clamp(state.stress + career.stressGain + extraBurnoutStress, 0, 100);
   const nextEnergy = clamp(state.energy - energyNeeded, 0, getMaxEnergyForState(state));
 
   let nextIllness = state.illness;
-  if (nextIllness === 'none' && nextStress >= 88) {
+  const triggeredBurnoutNow = nextIllness === 'none' && nextStress >= 88;
+  if (triggeredBurnoutNow) {
     nextIllness = 'exhaustion';
   }
 
@@ -2000,9 +2378,14 @@ export const workCareerShift = (
   const alignSuffix = isCareerAligned
     ? ` (✨ ตรงสาย Career Quest AI +20%)`
     : '';
+  const burnoutWarning = triggeredBurnoutNow
+    ? ' · ⚠️ ระวัง! ความเครียดพุ่งสูงจนเกิดภาวะ Burnout ควรพักผ่อน'
+    : prevShiftsToday >= 2
+      ? ' · ทำงานหลายกะติดกัน ความเครียดขึ้นเร็วขึ้น'
+      : '';
   const msg = leveledUp
-    ? `ทำงาน ${career.nameTh} รับเงิน +${earned} เหรียญ${alignSuffix} และเลื่อนขั้นอาชีพเป็น Lv.${nextLevel}!`
-    : `ทำงานกะ ${career.nameTh} สำเร็จ! รับค่าตอบแทน +${earned} เหรียญ${alignSuffix}`;
+    ? `ทำงาน ${career.nameTh} รับเงิน +${earned} เหรียญ${alignSuffix} และเลื่อนขั้นอาชีพเป็น Lv.${nextLevel}!${burnoutWarning}`
+    : `ทำงานกะ ${career.nameTh} สำเร็จ! รับค่าตอบแทน +${earned} เหรียญ${alignSuffix}${burnoutWarning}`;
 
   const nextState: LifeCityState = {
     ...state,
@@ -2011,10 +2394,16 @@ export const workCareerShift = (
     energy: nextEnergy,
     stress: nextStress,
     illness: nextIllness,
+    consecutiveWorkShiftsToday: prevShiftsToday + 1,
     alignedShiftCountToday: (state.alignedShiftCountToday || 0) + (isCareerAligned ? 1 : 0),
     dailyStats: { ...state.dailyStats, workedToday: state.dailyStats.workedToday + 1 },
     visitedLocationsToday: markVisited(state, 'job_board', { company: true }),
-    cityLog: appendLog(state, 'company', leveledUp || isCareerAligned ? 'success' : 'info', msg),
+    cityLog: appendLog(
+      state,
+      'company',
+      triggeredBurnoutNow ? 'warning' : leveledUp || isCareerAligned ? 'success' : 'info',
+      msg
+    ),
     updatedAt: new Date().toISOString(),
   };
 
@@ -3335,12 +3724,27 @@ export const advanceCityDay = (
   }
 
   const realEstateRent = state.jailDaysRemaining === 0 ? getDailyRealEstateIncome(state) : 0;
+  // Exclude starter default cottage unless player placed/upgraded items to preserve clean living-bill math
+  const customTaxIncome = state.jailDaysRemaining === 0
+    ? (state.townLayout?.placedItems || []).reduce((sum, item) => {
+        if (item.id === 'starter-cottage-1' && item.level === 1) return sum;
+        const bp = TOWN_BUILDING_BLUEPRINTS.find((b) => b.id === item.blueprintId);
+        if (!bp) return sum;
+        const lvMult = 1 + (Math.max(1, item.level) - 1) * 0.55;
+        return sum + Math.round(bp.dailyTaxIncome * lvMult);
+      }, 0)
+    : 0;
   const livingBill = getDailyLivingBill(state);
-  const rawCoinDelta = companyProfit + realEstateRent - livingBill;
-  const finalCoinDelta = currentCoins + rawCoinDelta < 0 ? -currentCoins : rawCoinDelta;
-  const unpaidBillStress = currentCoins + rawCoinDelta < 0 ? 6 : 0;
+  const rawCoinDelta = companyProfit + realEstateRent + customTaxIncome - livingBill;
+  const billShortfall = currentCoins + rawCoinDelta < 0;
+  const finalCoinDelta = billShortfall ? -currentCoins : rawCoinDelta;
+  const nextUnpaidDays = billShortfall ? (state.unpaidBillDays || 0) + 1 : 0;
+  const unpaidBillStress = billShortfall ? 14 : 0;
 
   let nextCredit = state.creditScore;
+  if (billShortfall) {
+    nextCredit = clamp(nextCredit - 20, 300, 850);
+  }
   let nextWanted = state.wantedLevel;
   const loanMessages: string[] = [];
   const nextLoans = state.loans.map((loan) => {
@@ -3393,9 +3797,9 @@ export const advanceCityDay = (
     };
   });
 
-  // Trigger a random interactive Life Event on ~65% of days when not in jail
+  // Trigger a random interactive Life Event on ~75% of days when not in jail
   const spawnedEvent =
-    nextJail === 0 && rng() < 0.65
+    nextJail === 0 && rng() < 0.75
       ? CITY_LIFE_EVENTS[Math.floor(rng() * CITY_LIFE_EVENTS.length) % CITY_LIFE_EVENTS.length]
       : null;
 
@@ -3403,7 +3807,9 @@ export const advanceCityDay = (
   if (bankInterest > 0) summaryParts.push(`ดอกเบี้ยธนาคาร +${bankInterest}`);
   if (companyProfit > 0) summaryParts.push(`กำไรบริษัท +${companyProfit}`);
   if (realEstateRent > 0) summaryParts.push(`ค่าเช่าอสังหาฯ +${realEstateRent}`);
+  if (customTaxIncome > 0) summaryParts.push(`รายได้ย่านเมือง +${customTaxIncome}`);
   summaryParts.push(`ค่าครองชีพ -${livingBill}`);
+  if (billShortfall) summaryParts.push(`⚠️ เงินไม่พอจ่ายบิล! เครดิตลด -20`);
   if (nextIllness !== state.illness && nextIllness !== 'none') {
     summaryParts.push(`เริ่มมีอาการ "${ILLNESS_META[nextIllness].nameTh}"`);
   }
@@ -3415,7 +3821,7 @@ export const advanceCityDay = (
   let nextLog = appendLog(
     state,
     'overview',
-    loanMessages.length > 0 || nextIllness !== state.illness ? 'warning' : 'success',
+    billShortfall || loanMessages.length > 0 || nextIllness !== state.illness ? 'warning' : 'success',
     summaryParts.join(' · ')
   );
   nextLog = nextLog.map((e, i) => (i === 0 ? { ...e, day: nextDay } : e));
@@ -3432,9 +3838,11 @@ export const advanceCityDay = (
     season: nextSeason.id,
     energy: getMaxEnergyForState(state),
     health: nextHealth,
-    happiness: clamp(state.happiness + home.dailyHappinessBonus + roommateHappyBonus, 0, 100),
+    happiness: clamp(state.happiness + home.dailyHappinessBonus + roommateHappyBonus - (billShortfall ? 8 : 0), 0, 100),
     stress: clamp(state.stress + unpaidBillStress - (18 + home.dailyStressReduce + furnitureStressReduce), 0, 100),
     illness: nextIllness,
+    unpaidBillDays: nextUnpaidDays,
+    consecutiveWorkShiftsToday: 0,
     petInteractedToday: false,
     miniGamesWonToday: 0,
     bankSavings: nextSavings,
@@ -4436,3 +4844,250 @@ export const inspectClassmateCityHome = (params: {
 
   return null;
 };
+
+export const addTownRoadStroke = (
+  state: LifeCityState,
+  points: Array<{ x: number; z: number }>,
+  currentCoins: number
+): CityActionResult => {
+  if (points.length < 2) {
+    return { ok: false, messageTh: '', errorTh: 'ลากเส้นถนนให้ยาวขึ้นอีกนิด', state, coinDelta: 0 };
+  }
+  const roadCost = 15;
+  if (currentCoins < roadCost) {
+    return {
+      ok: false,
+      messageTh: '',
+      errorTh: `ต้องการ ${roadCost} เหรียญสำหรับปูถนนหินกรวด`,
+      state,
+      coinDelta: 0,
+    };
+  }
+  const prevLayout = state.townLayout || { roadStrokes: [], placedItems: [] };
+  const stroke: TownRoadStroke = {
+    id: `road-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    points: points.slice(0, 48).map((p) => ({
+      x: Number(p.x.toFixed(2)),
+      z: Number(p.z.toFixed(2)),
+    })),
+    width: 1.5,
+  };
+  const nextLayout: TownLayoutState = {
+    roadStrokes: [...(prevLayout.roadStrokes || []), stroke].slice(-45),
+    placedItems: prevLayout.placedItems || [],
+  };
+  const nextState: LifeCityState = {
+    ...state,
+    townLayout: nextLayout,
+    happiness: clamp(state.happiness + 2, 0, 100),
+    cityLog: appendLog(state, 'overview', 'success', 'ตัดถนนหินกรวดเชื่อมต่อย่านใหม่ (+4 ความสวยงามเมือง)'),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ok: true,
+    messageTh: 'ปูถนนหินกรวดสำเร็จ! (-15 เหรียญ · +6 XP)',
+    state: nextState,
+    coinDelta: -roadCost,
+    xpGain: 6,
+  };
+};
+
+export const removeLastTownRoad = (state: LifeCityState): CityActionResult => {
+  const prevLayout = state.townLayout || { roadStrokes: [], placedItems: [] };
+  if (!prevLayout.roadStrokes.length) {
+    return { ok: false, messageTh: '', errorTh: 'ยังไม่มีถนนที่ลากไว้เพิ่มเติม', state, coinDelta: 0 };
+  }
+  const nextState: LifeCityState = {
+    ...state,
+    townLayout: {
+      ...prevLayout,
+      roadStrokes: prevLayout.roadStrokes.slice(0, -1),
+    },
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ok: true,
+    messageTh: 'ยกเลิกเส้นถนนล่าสุดแล้ว (คืนเงิน +10 เหรียญ)',
+    state: nextState,
+    coinDelta: 10,
+  };
+};
+
+export const placeTownBuilding = (
+  state: LifeCityState,
+  blueprintId: TownBuildingBlueprintId,
+  x: number,
+  z: number,
+  rotY: number,
+  currentCoins: number
+): CityActionResult => {
+  const bp = TOWN_BUILDING_BLUEPRINTS.find((b) => b.id === blueprintId);
+  if (!bp) {
+    return { ok: false, messageTh: '', errorTh: 'ไม่พบแบบสิ่งปลูกสร้างที่เลือก', state, coinDelta: 0 };
+  }
+  if (currentCoins < bp.costCoins) {
+    return {
+      ok: false,
+      messageTh: '',
+      errorTh: `เงินไม่พอวาง "${bp.nameTh}" (ต้องการ ${bp.costCoins} เหรียญ)`,
+      state,
+      coinDelta: 0,
+    };
+  }
+  const prevLayout = state.townLayout || { roadStrokes: [], placedItems: [] };
+  const tooClose = (prevLayout.placedItems || []).some(
+    (p) => Math.hypot(p.x - x, p.z - z) < Math.max(1.2, bp.footprintRadius * 0.72)
+  );
+  if (tooClose) {
+    return {
+      ok: false,
+      messageTh: '',
+      errorTh: 'พื้นที่ตรงนี้ชิดกับสิ่งปลูกสร้างอื่นเกินไป ขยับออกอีกนิดนะ',
+      state,
+      coinDelta: 0,
+    };
+  }
+  const placed: TownPlacedItem = {
+    id: `bld-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    blueprintId,
+    x: Number(x.toFixed(2)),
+    z: Number(z.toFixed(2)),
+    rotY: Number(rotY.toFixed(2)),
+    level: 1,
+  };
+  const nextState: LifeCityState = {
+    ...state,
+    townLayout: {
+      roadStrokes: prevLayout.roadStrokes || [],
+      placedItems: [...(prevLayout.placedItems || []), placed].slice(-75),
+    },
+    happiness: clamp(state.happiness + (bp.category === 'prop' ? 4 : 6), 0, 100),
+    stress: clamp(state.stress - (bp.category === 'prop' ? 4 : 2), 0, 100),
+    cityLog: appendLog(
+      state,
+      'overview',
+      'success',
+      `สร้าง "${bp.nameTh}" ในเมือง (+${bp.populationGain} ประชากร · +${bp.beautyGain} ความงาม)`
+    ),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ok: true,
+    messageTh: `วาง "${bp.nameTh}" สำเร็จ! (+${bp.populationGain} ประชากร · +${bp.beautyGain} ความงาม)`,
+    state: nextState,
+    coinDelta: -bp.costCoins,
+    xpGain: bp.category === 'building' ? 22 : 10,
+  };
+};
+
+export const upgradeTownBuilding = (
+  state: LifeCityState,
+  placedId: string,
+  currentCoins: number
+): CityActionResult => {
+  const prevLayout = state.townLayout || { roadStrokes: [], placedItems: [] };
+  const target = (prevLayout.placedItems || []).find((i) => i.id === placedId);
+  if (!target) {
+    return { ok: false, messageTh: '', errorTh: 'ไม่พบสิ่งปลูกสร้างนี้ในเมือง', state, coinDelta: 0 };
+  }
+  if (target.level >= 3) {
+    return { ok: false, messageTh: '', errorTh: 'สิ่งปลูกสร้างนี้อัปเกรดถึง Lv.3 สูงสุดแล้ว', state, coinDelta: 0 };
+  }
+  const bp = TOWN_BUILDING_BLUEPRINTS.find((b) => b.id === target.blueprintId);
+  if (!bp) {
+    return { ok: false, messageTh: '', errorTh: 'ไม่พบข้อมูลแบบแปลน', state, coinDelta: 0 };
+  }
+  const upgradeCost = Math.round(bp.costCoins * (target.level === 1 ? 0.85 : 1.25));
+  if (currentCoins < upgradeCost) {
+    return {
+      ok: false,
+      messageTh: '',
+      errorTh: `ต้องการ ${upgradeCost.toLocaleString()} เหรียญเพื่ออัปเกรดเป็น Lv.${target.level + 1}`,
+      state,
+      coinDelta: 0,
+    };
+  }
+  const nextItems = prevLayout.placedItems.map((item) =>
+    item.id === placedId ? { ...item, level: item.level + 1 } : item
+  );
+  const nextState: LifeCityState = {
+    ...state,
+    townLayout: { ...prevLayout, placedItems: nextItems },
+    happiness: clamp(state.happiness + 5, 0, 100),
+    cityLog: appendLog(
+      state,
+      'overview',
+      'success',
+      `อัปเกรด "${bp.nameTh}" เป็น Lv.${target.level + 1} เพิ่มประชากรและรายได้เมือง!`
+    ),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ok: true,
+    messageTh: `อัปเกรด "${bp.nameTh}" เป็น Lv.${target.level + 1} สำเร็จ!`,
+    state: nextState,
+    coinDelta: -upgradeCost,
+    xpGain: 28,
+  };
+};
+
+export const removeTownBuilding = (state: LifeCityState, placedId: string): CityActionResult => {
+  const prevLayout = state.townLayout || { roadStrokes: [], placedItems: [] };
+  const target = (prevLayout.placedItems || []).find((i) => i.id === placedId);
+  if (!target) {
+    return { ok: false, messageTh: '', errorTh: 'ไม่พบสิ่งปลูกสร้างที่ต้องการรื้อถอน', state, coinDelta: 0 };
+  }
+  const bp = TOWN_BUILDING_BLUEPRINTS.find((b) => b.id === target.blueprintId);
+  const refund = Math.round((bp?.costCoins || 60) * 0.5);
+  const nextState: LifeCityState = {
+    ...state,
+    townLayout: {
+      ...prevLayout,
+      placedItems: prevLayout.placedItems.filter((i) => i.id !== placedId),
+    },
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ok: true,
+    messageTh: `รื้อถอน "${bp?.nameTh || 'สิ่งปลูกสร้าง'}" และรับคืนทุน +${refund} เหรียญ`,
+    state: nextState,
+    coinDelta: refund,
+  };
+};
+
+export const restructureBankLoans = (state: LifeCityState, currentCoins: number): CityActionResult => {
+  if (!state.loans.length) {
+    return { ok: false, messageTh: '', errorTh: 'คุณไม่มีสัญญาสินเชื่อที่ต้องปรับโครงสร้างหนี้', state, coinDelta: 0 };
+  }
+  const fee = 45;
+  if (currentCoins < fee) {
+    return {
+      ok: false,
+      messageTh: '',
+      errorTh: `ต้องมีค่าธรรมเนียมปรับโครงสร้างหนี้ ${fee} เหรียญ`,
+      state,
+      coinDelta: 0,
+    };
+  }
+  const nextLoans = state.loans.map((l) => ({
+    ...l,
+    daysLeft: Math.min(10, l.daysLeft + 3),
+    overdueDays: 0,
+  }));
+  const nextState: LifeCityState = {
+    ...state,
+    loans: nextLoans,
+    stress: clamp(state.stress - 12, 0, 100),
+    creditScore: clamp(state.creditScore + 8, 300, 850),
+    cityLog: appendLog(state, 'bank', 'info', 'เจรจาปรับโครงสร้างหนี้ธนาคาร ยืดเวลาผ่อนเพิ่ม +3 วัน ลดความเสี่ยงหมายจับ'),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ok: true,
+    messageTh: 'ปรับโครงสร้างหนี้สำเร็จ! ขยายเวลาชำระ +3 วัน และปลดสถานะค้างชำระ (-45 เหรียญ)',
+    state: nextState,
+    coinDelta: -fee,
+    xpGain: 12,
+  };
+};
+

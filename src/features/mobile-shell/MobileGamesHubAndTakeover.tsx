@@ -84,7 +84,7 @@ export const MobileGamesHubTab: React.FC<MobileGamesHubTabProps> = ({
         >
           <img
             src={arcadeBannerImg}
-            alt={lang === 'th' ? 'เกาะ GeminIsland 3D' : 'GeminIsland 3D'}
+            alt={lang === 'th' ? 'เมืองจำลองชีวิต LifeTown 3D' : 'LifeTown 3D'}
             loading="lazy"
             decoding="async"
             referrerPolicy="no-referrer"
@@ -117,16 +117,16 @@ export const MobileGamesHubTab: React.FC<MobileGamesHubTabProps> = ({
           <div className="relative z-10 p-4 space-y-3 w-full">
             <div className="min-w-0">
               <h2 className="text-xl font-black text-white tracking-tight">
-                {lang === 'th' ? 'เกาะ GeminIsland 3D' : 'GeminIsland 3D'}
+                {lang === 'th' ? 'เมืองจำลองชีวิต LifeTown 3D' : 'LifeTown 3D'}
               </h2>
               <p className="text-xs text-slate-200 mt-1 leading-relaxed">
                 {lang === 'th'
-                  ? 'เมืองจำลอง 12 ย่าน ฟาร์ม 3D โปรไฟล์ ภารกิจ ร้านแลกรางวัล และเกมส์การเรียนรู้ทั้งหมดรวมอยู่ในเกาะเดียว'
-                  : 'Life City, 3D Farm, Profile, Quests, Shop & Mini-Games all in one 3D island'}
+                  ? 'สร้างเมือง Town-to-City ลากถนน ทดลองใช้ชีวิตจริง จัดการบิล-ความเครียด ฟาร์ม 3D และเกมส์การเรียนรู้ครบในที่เดียว'
+                  : 'Cozy Voxel Town-to-City with real-life survival, 3D farm, careers & mini-games'}
               </p>
             </div>
             <div className="w-full h-11 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-black flex items-center justify-center gap-1.5 shadow-lg shadow-indigo-600/30">
-              <span>{lang === 'th' ? 'เข้าสู่เกาะ 3D ทันที' : 'Enter 3D Island'}</span>
+              <span>{lang === 'th' ? 'เข้าสู่เมืองชีวิต 3D ทันที' : 'Enter LifeTown 3D'}</span>
               <ChevronRight className="w-4 h-4" />
             </div>
           </div>
