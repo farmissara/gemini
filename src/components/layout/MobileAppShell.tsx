@@ -57,6 +57,7 @@ import { TimetablePeriodAttendanceModal } from '../modals/TimetablePeriodAttenda
 import type { CorrectionPrefillSeed } from '../attendance/AttendanceCorrectionHub';
 import { MobileAttendanceView } from '../../views/MobileAttendanceView';
 import type { EduGameSubTab } from '../../views/EduBattleGameView';
+import type { CityDistrictId } from '../../lib/lifeCityEngine';
 import { StudentMobileHome } from '../student/StudentMobileHome';
 import { ViewErrorBoundary } from '../common/ViewErrorBoundary';
 import { MobileAdminQuickHub, MobileSuperAdminHub } from './MobileRoleWorkspace';
@@ -196,6 +197,11 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
   });
   const [activeGameView, setActiveGameView] = useState<ActiveGameView>('hub');
   const [arcadeInitialSubTab, setArcadeInitialSubTab] = useState<EduGameSubTab>('hub');
+  const [farmLaunchTarget, setFarmLaunchTarget] = useState<{
+    mode: 'farm' | 'city';
+    district?: CityDistrictId;
+    nonce: number;
+  } | null>(null);
   const [profilePage, setProfilePage] = useState(0);
   const [selectedAnnouncement, setSelectedAnnouncement] = useState<typeof announcements[number] | null>(null);
   const [mobilePeriodRosterTarget, setMobilePeriodRosterTarget] = useState<{
@@ -206,6 +212,11 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
   const openArcadeSubTab = (tab: EduGameSubTab) => {
     setArcadeInitialSubTab(tab);
     setActiveGameView('arcade_studio');
+  };
+
+  const openLifeCityDistrict = (district?: CityDistrictId) => {
+    setFarmLaunchTarget({ mode: 'city', district, nonce: Date.now() });
+    setActiveGameView('school_farm');
   };
 
   useEffect(() => {
@@ -1439,6 +1450,9 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
           {/* TAB D: GAMES HUB */}
           {activeTab === 'games' && (
             <MobileGamesHubTab
+              schoolId={activeSchool.id}
+              currentUser={currentUser}
+              students={students}
               currentRole={currentRole}
               lang={lang}
               currentScore={currentScore}
@@ -1447,6 +1461,8 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
               featureFlags={featureFlags}
               isModuleEnabled={isModuleEnabled}
               openArcadeSubTab={openArcadeSubTab}
+              onEarnRewards={onEarnRewards}
+              onOpenLifeCityDistrict={openLifeCityDistrict}
               setActiveGameView={setActiveGameView}
               setActiveTab={setActiveTab}
             />
@@ -1656,6 +1672,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
         <MobileFullscreenGameOverlay
           activeGameView={activeGameView}
           arcadeInitialSubTab={arcadeInitialSubTab}
+          farmLaunchTarget={farmLaunchTarget}
           lang={lang}
           currentRole={currentRole}
           currentUser={currentUser}
@@ -1680,7 +1697,11 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
           onEquipCosmetic={onEquipCosmetic}
           onReviewRedemption={onReviewRedemption}
           onCreateCustomReward={onCreateCustomReward}
-          onExitGame={() => setActiveGameView('hub')}
+          onOpenLifeCityDistrict={openLifeCityDistrict}
+          onExitGame={() => {
+            setFarmLaunchTarget(null);
+            setActiveGameView('hub');
+          }}
           onOpenPortfolio={() => {
             setActiveGameView('hub');
             setActiveTab('portfolio');

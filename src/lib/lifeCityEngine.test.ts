@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   advanceCityDay,
+  applyForCityJob,
   bankDeposit,
   bankWithdraw,
   buyCityHome,
@@ -12,6 +13,7 @@ import {
   createInitialLifeCityState,
   exchangeBankCoinsToGems,
   foundOrUpgradeCompany,
+  getCityDailyQuestProgress,
   getCityPrestigeRank,
   getMaxEnergyForState,
   getWorkEnergyCost,
@@ -29,6 +31,7 @@ import {
   useInventoryItem,
   visitCityGardenAction,
   visitHospitalAction,
+  visitLibraryAction,
   workCareerShift,
 } from './lifeCityEngine';
 
@@ -233,26 +236,71 @@ describe('lifeCityEngine — complete city simulation', () => {
     state = hangoutRes.state;
     assert.equal(state.dailyStats.socializedToday, 2);
 
-    // 3. Daily Quest Claiming (work_shift target is 1, social_visit target is 1)
-    const unreadyClaim = claimCityQuestReward(state, 'work_shift');
-    assert.equal(unreadyClaim.ok, false);
+    // 3. Interactive Job Board Applications & Signing Bonus
+    const policeApply = applyForCityJob(state, 'police_officer');
+    assert.equal(policeApply.ok, true);
+    assert.ok(policeApply.coinDelta > 0); // first-time signing bonus
+    coins += policeApply.coinDelta;
+    state = policeApply.state;
+    assert.equal(state.careerId, 'police_officer');
+    assert.ok(state.appliedCareers.includes('police_officer'));
+
+    // Switching back later still changes career without re-awarding signing bonus
+    const doctorApply = applyForCityJob(state, 'doctor_medic');
+    assert.equal(doctorApply.ok, true);
+    assert.ok(doctorApply.coinDelta > 0);
+    coins += doctorApply.coinDelta;
+    state = doctorApply.state;
+
+    const reapplyPolice = applyForCityJob(state, 'police_officer');
+    assert.equal(reapplyPolice.ok, true);
+    assert.equal(reapplyPolice.coinDelta, 0);
+    state = reapplyPolice.state;
+
+    // 4. Daily Quests: library, hospital check-in, and career shift
+    const unreadyLibrary = claimCityQuestReward(state, 'visit_library');
+    assert.equal(unreadyLibrary.ok, false);
+
+    const libRes = visitLibraryAction(state, 'read_focus', coins);
+    assert.equal(libRes.ok, true);
+    assert.ok((libRes.xpGain || 0) > 0);
+    state = libRes.state;
+    assert.equal(state.visitedLocationsToday.library, true);
+    assert.equal(getCityDailyQuestProgress(state, 'visit_library'), 1);
+
+    const claimLib = claimCityQuestReward(state, 'visit_library');
+    assert.equal(claimLib.ok, true);
+    assert.ok(claimLib.coinDelta > 0);
+    assert.ok((claimLib.gemGain || 0) >= 1);
+    coins += claimLib.coinDelta;
+    state = claimLib.state;
+    assert.ok(state.claimedDailyQuests.includes('visit_library'));
+
+    const doubleClaimLib = claimCityQuestReward(state, 'visit_library');
+    assert.equal(doubleClaimLib.ok, false);
+
+    const hospCheckin = visitHospitalAction(state, 'check_in_wellness', coins);
+    assert.equal(hospCheckin.ok, true);
+    state = hospCheckin.state;
+    assert.equal(state.visitedLocationsToday.hospital, true);
+
+    const claimHosp = claimCityQuestReward(state, 'checkin_hospital');
+    assert.equal(claimHosp.ok, true);
+    coins += claimHosp.coinDelta;
+    state = claimHosp.state;
 
     const workRes = workCareerShift(state, coins);
     assert.equal(workRes.ok, true);
     coins += workRes.coinDelta;
     state = workRes.state;
 
-    const claimWork = claimCityQuestReward(state, 'work_shift');
+    const claimWork = claimCityQuestReward(state, 'job_board_work');
     assert.equal(claimWork.ok, true);
-    assert.ok(claimWork.coinDelta > 0);
     coins += claimWork.coinDelta;
     state = claimWork.state;
-    assert.ok(state.claimedDailyQuests.includes('work_shift'));
+    assert.ok(state.claimedDailyQuests.includes('job_board_work'));
 
-    const doubleClaim = claimCityQuestReward(state, 'work_shift');
-    assert.equal(doubleClaim.ok, false);
-
-    // 4. Community Lottery jackpot & loss paths
+    // 5. Community Lottery jackpot & loss paths
     const jackpotRes = playCommunityLottery(state, coins, () => 0.01);
     assert.equal(jackpotRes.ok, true);
     assert.equal(jackpotRes.coinDelta, 450); // 500 - 50 ticket

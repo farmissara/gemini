@@ -46,9 +46,14 @@ import { CoopBossRaidView } from '../../views/CoopBossRaidView';
 import { SubjectLabSimulationView } from '../../views/SubjectLabSimulationView';
 import { HallOfFame3DView } from '../../views/HallOfFame3DView';
 import { SchoolFarmGameView } from '../../views/SchoolFarmGameView';
+import { CityJobBoardAndQuestsWidget } from '../../components/games/CityJobBoardAndQuestsWidget';
+import type { CityDistrictId } from '../../lib/lifeCityEngine';
 import type { ActiveGameView, MobileTab } from './types';
 
 interface MobileGamesHubTabProps {
+  schoolId: string;
+  currentUser: AuthUser | null;
+  students?: Student[];
   currentRole: UserRole;
   lang: AppLanguage;
   currentScore: PlayerScore;
@@ -57,11 +62,16 @@ interface MobileGamesHubTabProps {
   featureFlags?: SchoolFeatureFlags;
   isModuleEnabled: (tab: NavTab) => boolean;
   openArcadeSubTab: (tab: EduGameSubTab) => void;
+  onEarnRewards?: (userId: string, exp: number, gems: number, isWin: boolean) => void;
+  onOpenLifeCityDistrict?: (district?: CityDistrictId) => void;
   setActiveGameView: (view: ActiveGameView) => void;
   setActiveTab: (tab: MobileTab) => void;
 }
 
 export const MobileGamesHubTab: React.FC<MobileGamesHubTabProps> = ({
+  schoolId,
+  currentUser,
+  students = [],
   currentRole,
   lang,
   currentScore,
@@ -70,6 +80,8 @@ export const MobileGamesHubTab: React.FC<MobileGamesHubTabProps> = ({
   featureFlags,
   isModuleEnabled,
   openArcadeSubTab,
+  onEarnRewards,
+  onOpenLifeCityDistrict,
   setActiveGameView,
   setActiveTab,
 }) => {
@@ -235,37 +247,57 @@ export const MobileGamesHubTab: React.FC<MobileGamesHubTabProps> = ({
 
       {/* Featured Life City & School Farm Card */}
       {isModuleEnabled('school_farm') && isGameEnabledByFeatureFlags('school_farm', featureFlags, currentRole) && (
-        <button
-          type="button"
-          onClick={() => setActiveGameView('school_farm')}
-          className="relative w-full p-3.5 rounded-2xl overflow-hidden bg-[#09090B] border border-emerald-500/45 hover:border-emerald-400 text-left flex items-center justify-between gap-3 transition active:scale-[0.98] cursor-pointer"
-        >
-          <img
-            src={townMapImg}
-            alt="เมืองจำลองชุมชน"
-            referrerPolicy="no-referrer"
-            className="absolute inset-0 w-full h-full object-cover opacity-20"
+        <>
+          <button
+            type="button"
+            onClick={() =>
+              onOpenLifeCityDistrict ? onOpenLifeCityDistrict() : setActiveGameView('school_farm')
+            }
+            className="relative w-full p-3.5 rounded-2xl overflow-hidden bg-[#09090B] border border-emerald-500/45 hover:border-emerald-400 text-left flex items-center justify-between gap-3 transition active:scale-[0.98] cursor-pointer"
+          >
+            <img
+              src={townMapImg}
+              alt="เมืองจำลองชุมชน"
+              referrerPolicy="no-referrer"
+              className="absolute inset-0 w-full h-full object-cover opacity-20"
+            />
+            <div className="relative z-10 flex items-center gap-3 min-w-0">
+              <div className="w-11 h-11 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+                <Sprout className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[10px] font-mono font-bold text-emerald-300 uppercase tracking-wider">
+                  Life City Sim & Career Farm
+                </p>
+                <h3 className="text-sm font-black text-white truncate">
+                  {lang === 'th' ? 'เมืองจำลองชุมชน & ฟาร์มอาชีพ' : 'Life City & Career Farm'}
+                </h3>
+                <p className="text-[11px] text-zinc-300 truncate">
+                  {lang === 'th'
+                    ? 'เลือกอาชีพ ร้านค้า บริษัท ตลาด ธนาคาร โรงพยาบาล ตำรวจ วัด & บ้าน EV'
+                    : 'Choose careers, shops, companies, market, bank, hospital, police & temple'}
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="relative z-10 w-5 h-5 text-emerald-400 shrink-0" />
+          </button>
+
+          <CityJobBoardAndQuestsWidget
+            compact
+            schoolId={schoolId}
+            currentUser={currentUser}
+            students={students}
+            lang={lang}
+            onEarnRewards={onEarnRewards}
+            onOpenCityDistrict={(district) => {
+              if (onOpenLifeCityDistrict) {
+                onOpenLifeCityDistrict(district);
+              } else {
+                setActiveGameView('school_farm');
+              }
+            }}
           />
-          <div className="relative z-10 flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
-              <Sprout className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-[10px] font-mono font-bold text-emerald-300 uppercase tracking-wider">
-                Life City Sim & Career Farm
-              </p>
-              <h3 className="text-sm font-black text-white truncate">
-                {lang === 'th' ? 'เมืองจำลองชุมชน & ฟาร์มอาชีพ' : 'Life City & Career Farm'}
-              </h3>
-              <p className="text-[11px] text-zinc-300 truncate">
-                {lang === 'th'
-                  ? 'เลือกอาชีพ ร้านค้า บริษัท ตลาด ธนาคาร โรงพยาบาล ตำรวจ วัด & บ้าน EV'
-                  : 'Choose careers, shops, companies, market, bank, hospital, police & temple'}
-              </p>
-            </div>
-          </div>
-          <ChevronRight className="relative z-10 w-5 h-5 text-emerald-400 shrink-0" />
-        </button>
+        </>
       )}
 
       {/* Featured 1-Tap Live Classroom 6-Digit PIN Card */}
@@ -439,6 +471,7 @@ export const MobileGamesHubTab: React.FC<MobileGamesHubTabProps> = ({
 interface MobileFullscreenGameOverlayProps {
   activeGameView: Exclude<ActiveGameView, 'hub'>;
   arcadeInitialSubTab: EduGameSubTab;
+  farmLaunchTarget?: { mode: 'farm' | 'city'; district?: CityDistrictId; nonce: number } | null;
   lang: AppLanguage;
   currentRole: UserRole;
   currentUser: AuthUser | null;
@@ -463,6 +496,7 @@ interface MobileFullscreenGameOverlayProps {
   onEquipCosmetic?: (payload: { frameId?: string; title?: string }) => void;
   onReviewRedemption?: (requestId: string, status: 'approved' | 'rejected', teacherNote?: string) => void;
   onCreateCustomReward?: (item: RewardItem) => void;
+  onOpenLifeCityDistrict?: (district?: CityDistrictId) => void;
   onExitGame: () => void;
   onOpenPortfolio: () => void;
 }
@@ -470,6 +504,7 @@ interface MobileFullscreenGameOverlayProps {
 export const MobileFullscreenGameOverlay: React.FC<MobileFullscreenGameOverlayProps> = ({
   activeGameView,
   arcadeInitialSubTab,
+  farmLaunchTarget,
   lang,
   currentRole,
   currentUser,
@@ -494,6 +529,7 @@ export const MobileFullscreenGameOverlay: React.FC<MobileFullscreenGameOverlayPr
   onEquipCosmetic,
   onReviewRedemption,
   onCreateCustomReward,
+  onOpenLifeCityDistrict,
   onExitGame,
   onOpenPortfolio,
 }) => {
@@ -523,6 +559,9 @@ export const MobileFullscreenGameOverlay: React.FC<MobileFullscreenGameOverlayPr
               rewardItems={rewardItems}
               onEarnRewards={onEarnRewards}
               onRedeemReward={onRedeemReward}
+              initialWorldMode={farmLaunchTarget?.mode}
+              initialCityDistrict={farmLaunchTarget?.district}
+              launchNonce={farmLaunchTarget?.nonce}
               onExit={onExitGame}
             />
           </div>
@@ -548,6 +587,8 @@ export const MobileFullscreenGameOverlay: React.FC<MobileFullscreenGameOverlayPr
               rewardItems={rewardItems}
               rewardRedemptions={rewardRedemptions}
               currentUser={currentUser}
+              schoolId={activeSchool.id}
+              students={students.length > 0 ? students : linkedStudents}
               lang={lang}
               initialSubTab={arcadeInitialSubTab}
               isMobileMode={true}
@@ -559,6 +600,7 @@ export const MobileFullscreenGameOverlay: React.FC<MobileFullscreenGameOverlayPr
               onEquipCosmetic={onEquipCosmetic}
               onReviewRedemption={onReviewRedemption}
               onCreateCustomReward={onCreateCustomReward}
+              onOpenLifeCity={onOpenLifeCityDistrict}
               onExit={onExitGame}
             />
           </div>

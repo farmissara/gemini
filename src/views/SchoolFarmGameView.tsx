@@ -160,6 +160,7 @@ import {
   loadLifeCityState,
   saveLifeCityState,
   type CityActionResult,
+  type CityDistrictId,
   type LifeCityState,
 } from '../lib/lifeCityEngine';
 
@@ -180,6 +181,9 @@ interface SchoolFarmGameViewProps {
   onEarnRewards?: (userId: string, exp: number, gems: number, isWin: boolean) => void;
   onRedeemReward?: (itemId: string, costGems: number) => void;
   onExit?: () => void;
+  initialWorldMode?: 'farm' | 'city';
+  initialCityDistrict?: CityDistrictId;
+  launchNonce?: number;
 }
 
 const PRODUCTION_BUILDINGS = new Set<BuildingId>([
@@ -335,6 +339,9 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
   onEarnRewards,
   onRedeemReward,
   onExit,
+  initialWorldMode,
+  initialCityDistrict,
+  launchNonce,
 }) => {
   const schoolId = activeSchool.id || 'default-school';
   const userId = currentUser?.id || 'guest-farmer';
@@ -361,7 +368,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
   });
 
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [worldMode, setWorldMode] = useState<'farm' | 'city'>('farm');
+  const [worldMode, setWorldMode] = useState<'farm' | 'city'>(() => initialWorldMode || 'farm');
   const [cityState, setCityState] = useState<LifeCityState>(() => loadLifeCityState(schoolId, userId, students));
   const [isFullscreen, setIsFullscreen] = useState(true);
   const [isPortraitMobile, setIsPortraitMobile] = useState(false);
@@ -440,6 +447,12 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
   useEffect(() => {
     farmAudio.setMutedState(farmState.soundMuted, farmState.musicMuted);
   }, [farmState.soundMuted, farmState.musicMuted]);
+
+  useEffect(() => {
+    if (initialWorldMode) {
+      setWorldMode(initialWorldMode);
+    }
+  }, [initialWorldMode, launchNonce]);
 
   useEffect(() => {
     return () => {
@@ -1573,6 +1586,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
           cityState={cityState}
           playerGems={playerGems}
           students={students}
+          initialDistrict={initialCityDistrict}
           onApplyCityResult={handleApplyCityResult}
           onSwitchToFarm={() => setWorldMode('farm')}
           onExitGame={onExit}

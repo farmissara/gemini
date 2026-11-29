@@ -49,6 +49,7 @@ import type {
   UserRole,
 } from '../../types';
 import type { SchoolPermissionsState } from '../../lib/schoolPermissions';
+import type { CityDistrictId } from '../../lib/lifeCityEngine';
 import { getPackageLevelLabel, isProgramModeEnabledByFeatureFlags, isTabEnabledByFeatureFlags } from '../../lib/schoolFeatureFlags';
 import { saveSuperAdminSetting, saveSuperAdminSettings } from '../../lib/superAdminSettings';
 import { appendAuditLog } from '../../lib/auditLog';
@@ -394,6 +395,11 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
   } = props;
 
   const isDeveloperPlatformMode = currentRole === 'super_admin' && !isSuperAdminSchoolView;
+  const [schoolFarmLaunchTarget, setSchoolFarmLaunchTarget] = React.useState<{
+    mode: 'farm' | 'city';
+    district?: CityDistrictId;
+    nonce: number;
+  } | null>(null);
 
   return (
     <ViewErrorBoundary
@@ -732,6 +738,8 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                   playerScores={viewPlayerScores}
                   rewardItems={rewardItems}
                   currentUser={currentUser}
+                  schoolId={activeSchool.id}
+                  students={props.schoolStudents ?? viewStudents}
                   lang={lang}
                   initialSubTab={eduBattleInitialSubTab}
                   isMobileMode={shouldShowMobileView}
@@ -753,7 +761,10 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                   }
                   onOpenLifeCity={
                     isTabEnabledByFeatureFlags('school_farm', activeFeatureFlags, currentRole)
-                      ? () => navigateToAppTab('school_farm')
+                      ? (district) => {
+                          setSchoolFarmLaunchTarget({ mode: 'city', district, nonce: Date.now() });
+                          navigateToAppTab('school_farm');
+                        }
                       : undefined
                   }
                   onOpenBossRaid={
@@ -820,7 +831,13 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                   rewardItems={rewardItems}
                   onEarnRewards={props.onEarnRewards}
                   onRedeemReward={props.onRedeemReward}
-                  onExit={() => setCurrentTab('dashboard')}
+                  initialWorldMode={schoolFarmLaunchTarget?.mode}
+                  initialCityDistrict={schoolFarmLaunchTarget?.district}
+                  launchNonce={schoolFarmLaunchTarget?.nonce}
+                  onExit={() => {
+                    setSchoolFarmLaunchTarget(null);
+                    setCurrentTab('dashboard');
+                  }}
                 />
               )}
 

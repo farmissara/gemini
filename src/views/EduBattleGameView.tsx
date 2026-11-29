@@ -50,8 +50,10 @@ import {
 } from 'lucide-react';
 import eduArcadeHeroImg from '../assets/images/edu_arcade_hero_1795925992529.jpg';
 import townMapImg from '../assets/images/life_city_town_map_1795925991544.jpg';
-import { QuizQuestion, PlayerScore, RewardItem, RewardRedemptionRequest, AuthUser, AppLanguage, SchoolFeatureFlags, GameControlId } from '../types';
+import { QuizQuestion, PlayerScore, RewardItem, RewardRedemptionRequest, AuthUser, AppLanguage, SchoolFeatureFlags, GameControlId, Student } from '../types';
 import { isGameEnabledByFeatureFlags } from '../lib/schoolFeatureFlags';
+import { CityJobBoardAndQuestsWidget } from '../components/games/CityJobBoardAndQuestsWidget';
+import type { CityDistrictId } from '../lib/lifeCityEngine';
 import { BaseModal } from '../components/common/BaseModal';
 import { COMPREHENSIVE_QUESTION_BANK } from '../data/examQuestionBanks';
 import { EduBattleRoyale3DView } from './EduBattleRoyale3DView';
@@ -98,6 +100,8 @@ interface EduBattleGameViewProps {
   rewardItems: RewardItem[];
   rewardRedemptions?: RewardRedemptionRequest[];
   currentUser: AuthUser | null;
+  schoolId?: string;
+  students?: Student[];
   lang: AppLanguage;
   initialSubTab?: EduGameSubTab;
   isMobileMode?: boolean;
@@ -112,7 +116,7 @@ interface EduBattleGameViewProps {
   onCreateCustomReward?: (item: RewardItem) => void;
   onOpenCentralExamHub?: () => void;
   onOpenCareerQuest?: () => void;
-  onOpenLifeCity?: () => void;
+  onOpenLifeCity?: (district?: CityDistrictId) => void;
   onOpenBossRaid?: () => void;
   onExit?: () => void;
 }
@@ -134,6 +138,8 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
   rewardItems,
   rewardRedemptions = [],
   currentUser,
+  schoolId,
+  students = [],
   lang,
   initialSubTab,
   isMobileMode = false,
@@ -974,6 +980,17 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
                   <ChevronRight className="w-4 h-4" />
                 </span>
               </button>
+            )}
+
+            {onOpenLifeCity && (
+              <CityJobBoardAndQuestsWidget
+                schoolId={schoolId || currentUser?.schoolId || 'default-school'}
+                currentUser={currentUser}
+                students={students}
+                lang={lang}
+                onEarnRewards={onEarnRewards}
+                onOpenCityDistrict={(district) => onOpenLifeCity(district)}
+              />
             )}
 
             {/* Collapsible Daily Missions Drawer */}

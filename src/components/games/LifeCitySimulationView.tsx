@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDownRight,
   ArrowLeft,
   ArrowUpRight,
   Award,
+  BookOpen,
   Briefcase,
   Building2,
   Car,
@@ -39,6 +40,7 @@ import {
 } from '../../lib/schoolFarmEngine';
 import {
   advanceCityDay,
+  applyForCityJob,
   bankDeposit,
   bankWithdraw,
   buyCityHome,
@@ -54,6 +56,7 @@ import {
   claimCityQuestReward,
   exchangeBankCoinsToGems,
   foundOrUpgradeCompany,
+  getCityDailyQuestProgress,
   getCityMarketDemandMultiplier,
   getCityPrestigeRank,
   getCommodityCurrentPrice,
@@ -69,7 +72,6 @@ import {
   playCommunityLottery,
   repayBankLoan,
   resolveCityEventChoice,
-  selectCityCareer,
   sellFarmItemToCityMarket,
   takeBankLoan,
   tradeMarketCommodity,
@@ -77,10 +79,12 @@ import {
   VEHICLE_TIERS,
   visitCityGardenAction,
   visitHospitalAction,
+  visitLibraryAction,
   workCareerShift,
   type CityActionResult,
   type CityCitizen,
   type CityDistrictId,
+  type LifeCityCareerDef,
   type LifeCityState,
 } from '../../lib/lifeCityEngine';
 
@@ -90,6 +94,7 @@ interface LifeCitySimulationViewProps {
   cityState: LifeCityState;
   playerGems: number;
   students: Student[];
+  initialDistrict?: CityDistrictId;
   onApplyCityResult: (result: CityActionResult) => void;
   onSwitchToFarm: () => void;
   onExitGame?: () => void;
@@ -102,12 +107,15 @@ const DistrictIcon: React.FC<{ district: Exclude<CityDistrictId, 'overview'>; cl
   switch (district) {
     case 'gardens':
       return <Sprout className={className} />;
+    case 'library':
+      return <BookOpen className={className} />;
     case 'shops':
       return <ShoppingBag className={className} />;
     case 'company':
       return <Building2 className={className} />;
     case 'market':
       return <Store className={className} />;
+    case 'job_board':
     case 'city_hall':
       return <Briefcase className={className} />;
     case 'bank':
@@ -173,15 +181,23 @@ export const LifeCitySimulationView: React.FC<LifeCitySimulationViewProps> = ({
   farmState,
   cityState,
   playerGems,
+  initialDistrict,
   onApplyCityResult,
   onSwitchToFarm,
   onExitGame,
 }) => {
-  const [activeDistrict, setActiveDistrict] = useState<CityDistrictId>('overview');
+  const [activeDistrict, setActiveDistrict] = useState<CityDistrictId>(initialDistrict || 'overview');
   const [companyNameDraft, setCompanyNameDraft] = useState(cityState.company.name);
   const [bankAmountDraft, setBankAmountDraft] = useState<string>('200');
   const [marketSubTab, setMarketSubTab] = useState<'commodities' | 'farm_goods'>('commodities');
+  const [jobSectorFilter, setJobSectorFilter] = useState<'all' | LifeCityCareerDef['jobSector']>('all');
   const [showQuestsDrawer, setShowQuestsDrawer] = useState(false);
+
+  useEffect(() => {
+    if (initialDistrict) {
+      setActiveDistrict(initialDistrict);
+    }
+  }, [initialDistrict]);
 
   const activeCareer = CAREER_DEF_MAP[cityState.careerId];
   const illnessInfo = ILLNESS_META[cityState.illness];
@@ -236,15 +252,8 @@ export const LifeCitySimulationView: React.FC<LifeCitySimulationViewProps> = ({
     [farmState.goods]
   );
 
-  const questProgressMap: Record<string, number> = {
-    work_shift: cityState.dailyStats.workedToday,
-    market_trade: cityState.dailyStats.tradedToday,
-    social_visit: cityState.dailyStats.socializedToday,
-    good_deed: cityState.dailyStats.goodDeedsToday,
-  };
-
   const readyQuestCount = CITY_DAILY_QUESTS.filter(
-    (q) => (questProgressMap[q.id] || 0) >= q.target && !cityState.claimedDailyQuests.includes(q.id)
+    (q) => getCityDailyQuestProgress(cityState, q.id) >= q.target && !cityState.claimedDailyQuests.includes(q.id)
   ).length;
 
   return (
@@ -351,9 +360,9 @@ export const LifeCitySimulationView: React.FC<LifeCitySimulationViewProps> = ({
       {/* Collapsible Daily Quests Drawer */}
       {showQuestsDrawer && (
         <section className="shrink-0 bg-slate-900/95 border-b border-white/[0.08] px-4 py-3">
-          <div className="max-w-6xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <div className="max-w-6xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
             {CITY_DAILY_QUESTS.map((q) => {
-              const progress = Math.min(q.target, questProgressMap[q.id] || 0);
+              const progress = Math.min(q.target, getCityDailyQuestProgress(cityState, q.id));
               const claimed = cityState.claimedDailyQuests.includes(q.id);
               const ready = progress >= q.target && !claimed;
               return (
@@ -365,23 +374,39 @@ export const LifeCitySimulationView: React.FC<LifeCitySimulationViewProps> = ({
                     <p className="text-xs font-semibold text-white truncate">{q.titleTh}</p>
                     <p className="text-[11px] text-slate-400 tabular-nums">
                       {progress}/{q.target} · +{q.rewardCoins} เหรียญ · +{q.rewardXp} XP
+                      {q.rewardGems > 0 ? ` · +${q.rewardGems} 💎` : ''}
                     </p>
                   </div>
-                  {claimed ? (
-                    <span className="text-xs font-semibold text-emerald-400 inline-flex items-center gap-1 shrink-0">
-                      <Check className="w-3.5 h-3.5" /> รับแล้ว
-                    </span>
-                  ) : ready ? (
-                    <button
-                      type="button"
-                      onClick={() => runAction(claimCityQuestReward(cityState, q.id), 'coin')}
-                      className="min-h-[30px] px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      รับรางวัล
-                    </button>
-                  ) : (
-                    <span className="text-[11px] text-slate-500 tabular-nums shrink-0">กำลังทำ</span>
-                  )}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {!claimed && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          farmAudio.playSfx('open');
+                          setActiveDistrict(q.targetDistrict);
+                          setShowQuestsDrawer(false);
+                        }}
+                        className="min-h-[30px] px-2.5 rounded-lg border border-white/[0.12] bg-slate-900 hover:bg-slate-800 text-cyan-300 text-xs font-semibold cursor-pointer whitespace-nowrap"
+                      >
+                        ไปสถานที่
+                      </button>
+                    )}
+                    {claimed ? (
+                      <span className="text-xs font-semibold text-emerald-400 inline-flex items-center gap-1 shrink-0">
+                        <Check className="w-3.5 h-3.5" /> รับแล้ว
+                      </span>
+                    ) : ready ? (
+                      <button
+                        type="button"
+                        onClick={() => runAction(claimCityQuestReward(cityState, q.id), 'coin')}
+                        className="min-h-[30px] px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        รับรางวัล
+                      </button>
+                    ) : (
+                      <span className="text-[11px] text-slate-500 tabular-nums shrink-0">กำลังทำ</span>
+                    )}
+                  </div>
                 </div>
               );
             })}
@@ -959,10 +984,10 @@ export const LifeCitySimulationView: React.FC<LifeCitySimulationViewProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => setActiveDistrict('city_hall')}
+                        onClick={() => setActiveDistrict('job_board')}
                         className="min-h-[40px] px-4 rounded-xl border border-white/[0.12] bg-slate-950/60 hover:bg-slate-800 text-slate-200 text-xs font-semibold cursor-pointer whitespace-nowrap"
                       >
-                        เปลี่ยนอาชีพที่ศาลากลาง
+                        เปิดกระดานสมัครงาน
                       </button>
                     </div>
                   </div>
@@ -1500,6 +1525,13 @@ export const LifeCitySimulationView: React.FC<LifeCitySimulationViewProps> = ({
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
+                        onClick={() => runAction(visitHospitalAction(cityState, 'check_in_wellness', farmState.coins), 'tap')}
+                        className="min-h-[38px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                      >
+                        เช็กอินตรวจสุขภาพประจำวัน (ฟรี)
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => runAction(visitHospitalAction(cityState, 'treat_illness', farmState.coins), 'tap')}
                         className="min-h-[38px] px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
                       >
@@ -1686,23 +1718,163 @@ export const LifeCitySimulationView: React.FC<LifeCitySimulationViewProps> = ({
                 </section>
               )}
 
-              {/* 10. CITY HALL & CAREERS SELECTION */}
-              {activeDistrict === 'city_hall' && (
-                <section className="rounded-2xl bg-slate-900/80 border border-white/[0.08] p-4 space-y-4">
+              {/* 10. CITY LIBRARY */}
+              {activeDistrict === 'library' && (
+                <section className="rounded-2xl bg-slate-900/80 border border-sky-500/25 p-4 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <h3 className="text-sm font-bold text-white">ศาลากลางเมือง · เลือกอาชีพที่คุณชอบ</h3>
+                      <h3 className="text-sm font-bold text-white">ห้องสมุดกลาง · พัฒนาทักษะและวิจัยชุมชน</h3>
                       <p className="text-xs text-slate-400">
-                        เลือกเปลี่ยนอาชีพได้อิสระทุกอาชีพ เพื่อรับสิทธิพิเศษเฉพาะในแต่ละย่าน
+                        อ่านหนังสือเพิ่ม Career XP ฟรี ช่วยงานวิจัยรับเหรียญ หรือเป็นติวเตอร์อาสาช่วยเพื่อน
                       </p>
                     </div>
-                    <span className="text-xs font-semibold text-indigo-300 tabular-nums">
-                      อาชีพปัจจุบัน: {activeCareer.nameTh} · Lv.{cityState.careerLevel} ({cityState.careerXp} XP)
+                    <span className="text-xs font-bold text-sky-300 tabular-nums">
+                      Career Lv.{cityState.careerLevel} · {cityState.careerXp} XP
                     </span>
                   </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div className="p-3.5 rounded-xl bg-slate-950/65 border border-white/[0.07] space-y-2.5 flex flex-col justify-between">
+                      <div>
+                        <p className="text-xs font-bold text-white">อ่านหนังสือทบทวนความรู้ (ฟรี)</p>
+                        <p className="text-[11px] text-slate-400 mt-1">
+                          เพิ่ม +20 Career XP, +15 Account XP, ความสุข +8 และลดความเครียด -12
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => runAction(visitLibraryAction(cityState, 'read_focus', farmState.coins), 'tap')}
+                        className="w-full min-h-[36px] rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer"
+                      >
+                        อ่านหนังสือฟรี
+                      </button>
+                    </div>
+
+                    <div className="p-3.5 rounded-xl bg-slate-950/65 border border-white/[0.07] space-y-2.5 flex flex-col justify-between">
+                      <div>
+                        <p className="text-xs font-bold text-white">ช่วยงานวิจัยบรรณารักษ์</p>
+                        <p className="text-[11px] text-slate-400 mt-1 tabular-nums">
+                          ใช้ {getWorkEnergyCost(cityState, 16)} พลังงาน · รับ{' '}
+                          {cityState.careerId === 'software_dev' || cityState.careerId === 'civic_creator'
+                            ? '+160'
+                            : '+110'}{' '}
+                          เหรียญ และ +30 Career XP
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => runAction(visitLibraryAction(cityState, 'research_task', farmState.coins), 'coin')}
+                        className="w-full min-h-[36px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer"
+                      >
+                        ช่วยงานวิจัย (+เหรียญ)
+                      </button>
+                    </div>
+
+                    <div className="p-3.5 rounded-xl bg-slate-950/65 border border-white/[0.07] space-y-2.5 flex flex-col justify-between">
+                      <div>
+                        <p className="text-xs font-bold text-white">เป็นติวเตอร์อาสาห้องสมุด</p>
+                        <p className="text-[11px] text-slate-400 mt-1 tabular-nums">
+                          ใช้ {getWorkEnergyCost(cityState, 20)} พลังงาน · รับ +130 เหรียญ และแต้มบุญ +10
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => runAction(visitLibraryAction(cityState, 'tutor_shift', farmState.coins), 'coin')}
+                        className="w-full min-h-[36px] rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+                      >
+                        สอนเสริมอาสา (+130 เหรียญ)
+                      </button>
+                    </div>
+                  </div>
+                </section>
+              )}
+
+              {/* 11. INTERACTIVE CITY JOB BOARD & CAREERS */}
+              {(activeDistrict === 'job_board' || activeDistrict === 'city_hall') && (
+                <section className="rounded-2xl bg-slate-900/80 border border-white/[0.08] p-4 space-y-4">
+                  <div className="p-3.5 rounded-xl bg-slate-950/75 border border-indigo-500/35 flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-semibold text-indigo-300">
+                        ตำแหน่งงานปัจจุบันของคุณ · {activeCareer.workplaceNameTh}
+                      </p>
+                      <h3 className="text-sm font-bold text-white">
+                        {activeCareer.nameTh} · Lv.{cityState.careerLevel} ({cityState.careerXp} XP)
+                      </h3>
+                      <p className="text-xs text-slate-400 tabular-nums">
+                        เงินเดือน {activeCareer.baseSalary} เหรียญ/กะ · ใช้{' '}
+                        {getWorkEnergyCost(cityState, activeCareer.energyCost)} พลังงาน
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => runAction(workCareerShift(cityState, farmState.coins), 'coin')}
+                        className="min-h-[38px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                      >
+                        ทำงานเข้ากะ (+เหรียญ)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveDistrict(activeCareer.specialtyDistrict)}
+                        className="min-h-[38px] px-3.5 rounded-xl border border-white/[0.12] bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs font-semibold cursor-pointer whitespace-nowrap"
+                      >
+                        ไปสถานที่ทำงาน
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h4 className="text-sm font-bold text-white">กระดานรับสมัครงานเมืองจำลอง (Job Board)</h4>
+                      <p className="text-xs text-slate-400">
+                        สมัครตำแหน่งต่างๆ เช่น ตำรวจ แพทย์ นายธนาคาร วิศวกร เพื่อรับโบนัสแรกเข้าและทำงานสร้างรายได้
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                      {(
+                        [
+                          { id: 'all', label: 'ทั้งหมด' },
+                          { id: 'public_service', label: 'บริการสาธารณะ' },
+                          { id: 'business_tech', label: 'ธุรกิจ & เทค' },
+                          { id: 'craft_food', label: 'เกษตร & คาเฟ่' },
+                        ] as const
+                      ).map((sec) => (
+                        <button
+                          key={sec.id}
+                          type="button"
+                          onClick={() => setJobSectorFilter(sec.id)}
+                          className={`min-h-[32px] px-3 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition ${
+                            jobSectorFilter === sec.id
+                              ? 'bg-indigo-600 text-white'
+                              : 'bg-slate-950/70 border border-white/[0.08] text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          {sec.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {LIFE_CITY_CAREERS.map((career) => {
+                    {LIFE_CITY_CAREERS.filter(
+                      (c) => jobSectorFilter === 'all' || c.jobSector === jobSectorFilter
+                    ).map((career) => {
                       const selected = cityState.careerId === career.id;
+                      const alreadyApplied = cityState.appliedCareers.includes(career.id);
+                      const blockedByJail = cityState.jailDaysRemaining > 0;
+                      const blockedByWanted = Boolean(career.requiresCleanRecord && cityState.wantedLevel > 0);
+                      const blockedByCredit = Boolean(
+                        career.minCreditScore && cityState.creditScore < career.minCreditScore
+                      );
+                      const isBlocked = blockedByJail || blockedByWanted || blockedByCredit;
+                      const blockText = blockedByJail
+                        ? `ถูกคุมขังเหลือ ${cityState.jailDaysRemaining} วัน`
+                        : blockedByWanted
+                          ? 'ต้องไม่มีหมายจับ (ชำระค่าปรับก่อน)'
+                          : blockedByCredit
+                            ? `ต้องการเครดิต ≥ ${career.minCreditScore} (ปัจจุบัน ${cityState.creditScore})`
+                            : career.requirementTh;
+
                       return (
                         <div
                           key={career.id}
@@ -1715,27 +1887,43 @@ export const LifeCitySimulationView: React.FC<LifeCitySimulationViewProps> = ({
                           <div className="space-y-1">
                             <div className="flex items-center justify-between gap-2">
                               <span className="text-xs font-bold text-white">{career.nameTh}</span>
-                              <span className="text-[11px] font-semibold text-emerald-400 tabular-nums">
+                              <span className="text-[11px] font-semibold text-emerald-400 tabular-nums shrink-0">
                                 +{career.baseSalary}/กะ
                               </span>
                             </div>
-                            <p className="text-[11px] text-slate-400">
-                              {career.categoryTh} · ใช้พลังงาน {getWorkEnergyCost(cityState, career.energyCost)}
+                            <p className="text-[11px] text-slate-400 tabular-nums">
+                              {career.workplaceNameTh} · ใช้ {getWorkEnergyCost(cityState, career.energyCost)} พลังงาน
                             </p>
-                            <p className="text-xs text-slate-300 pt-1">{career.perkTh}</p>
+                            <p className="text-xs text-slate-300 pt-0.5">{career.perkTh}</p>
+                            <p className={`text-[11px] tabular-nums ${isBlocked ? 'text-rose-400 font-semibold' : 'text-amber-300'}`}>
+                              {blockText}
+                              {!isBlocked && !alreadyApplied ? ` · โบนัสแรกเข้า +${career.signingBonusCoins}` : ''}
+                            </p>
                           </div>
-                          <button
-                            type="button"
-                            disabled={selected}
-                            onClick={() => runAction(selectCityCareer(cityState, career.id), 'build')}
-                            className={`w-full min-h-[34px] rounded-lg text-xs font-semibold cursor-pointer ${
-                              selected
-                                ? 'bg-indigo-600 text-white cursor-default'
-                                : 'bg-slate-800 hover:bg-slate-700 text-white'
-                            }`}
-                          >
-                            {selected ? 'กำลังประกอบอาชีพนี้' : 'เลือกอาชีพนี้'}
-                          </button>
+                          {selected ? (
+                            <button
+                              type="button"
+                              onClick={() => runAction(workCareerShift(cityState, farmState.coins), 'coin')}
+                              className="w-full min-h-[34px] rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+                            >
+                              กำลังทำตำแหน่งนี้ · กดทำงาน (+{career.baseSalary})
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={isBlocked}
+                              onClick={() => runAction(applyForCityJob(cityState, career.id), 'build')}
+                              className={`w-full min-h-[34px] rounded-lg text-xs font-semibold cursor-pointer ${
+                                isBlocked
+                                  ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                                  : 'bg-indigo-600 hover:bg-indigo-500 text-white'
+                              }`}
+                            >
+                              {alreadyApplied
+                                ? 'ย้ายมาประจำตำแหน่งนี้'
+                                : `สมัครงาน (+${career.signingBonusCoins} เหรียญ)`}
+                            </button>
+                          )}
                         </div>
                       );
                     })}
