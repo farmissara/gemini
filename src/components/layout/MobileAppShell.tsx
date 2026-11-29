@@ -6,7 +6,6 @@ import {
   Compass,
   CreditCard,
   FileText,
-  Gamepad2,
   GraduationCap,
   HeartHandshake,
   HeartPulse,
@@ -786,18 +785,6 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
           onClick: () => setActiveTab('executive'),
         });
       }
-      if (canPlayGames) {
-        items.push({
-          id: 'games',
-          label: lang === 'th' ? 'เกม & แล็บ 8 สาระ' : 'Games & Labs',
-          icon: <Gamepad2 className="w-4 h-4 text-purple-600 dark:text-purple-400" />,
-          active: activeTab === 'games',
-          onClick: () => {
-            setActiveTab('games');
-            setActiveGameView('hub');
-          },
-        });
-      }
       if (canOpenCareerQuest) {
         items.push({
           id: 'career_quest',
@@ -864,18 +851,6 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
         active: activeTab === 'attendance_history',
         onClick: () => setActiveTab('attendance_history'),
       });
-      if (canPlayGames && !slot3IsGames) {
-        items.push({
-          id: 'games',
-          label: lang === 'th' ? 'เกม & แล็บ' : 'Games & Labs',
-          icon: <Gamepad2 className="w-4 h-4 text-violet-600 dark:text-violet-400" />,
-          active: activeTab === 'games',
-          onClick: () => {
-            setActiveTab('games');
-            setActiveGameView('hub');
-          },
-        });
-      }
       if (canOpenCareerQuest) {
         items.push({
           id: 'career_quest',

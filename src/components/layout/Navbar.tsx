@@ -26,7 +26,7 @@ import {
   Eye,
   EyeOff,
   MoreVertical,
-  Sprout,
+  Gamepad2,
 } from 'lucide-react';
 import { PWAInstallButton } from '../PWAInstallButton';
 import { UnifiedNavbarSearch } from './UnifiedNavbarSearch';
@@ -474,15 +474,15 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             onClick={onToggleGameView}
             aria-pressed={isGameViewActive}
-            className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 ${
+            className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 ${
               isGameViewActive
-                ? 'border-emerald-600 bg-emerald-600 text-white shadow-sm'
-                : 'border-emerald-500/40 bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
+                : 'border-indigo-500/40 bg-indigo-500/12 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300'
             }`}
-            title={lang === 'th' ? 'สลับเข้าสู่เกมฟาร์มไอโซเมตริกเต็มจอ' : 'Toggle Full-Screen Isometric Farm Game'}
+            title={lang === 'th' ? 'เข้าสู่เกาะ GeminIsland 3D' : 'Open GeminIsland 3D'}
           >
-            <Sprout className="w-4 h-4 shrink-0" />
-            <span>{lang === 'th' ? 'โหมดฟาร์ม' : 'Farm View'}</span>
+            <Gamepad2 className="w-4 h-4 shrink-0" />
+            <span>GeminIsland 3D</span>
           </button>
         )}
 

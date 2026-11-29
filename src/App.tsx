@@ -12,7 +12,7 @@ import { ViewErrorBoundary } from './components/common/ViewErrorBoundary';
 import { PageSkeleton } from './components/common/PageSkeleton';
 import { GuideTourProvider } from './components/guide/GuideTourContext';
 import { getModuleTone } from './lib/moduleTheme';
-import { getSchoolFeatureFlags } from './lib/schoolFeatureFlags';
+import { getSchoolFeatureFlags, isTabEnabledByFeatureFlags } from './lib/schoolFeatureFlags';
 import { loadSchoolLessons } from './lib/lmsPersistence';
 import { getLocalDateString } from './lib/date';
 import { useDeepLinkParams } from './features/navigation/useDeepLinkParams';
@@ -43,10 +43,6 @@ const MobileAppShell = lazyNamedWithRetry(
   () => import('./components/layout/MobileAppShell'),
   'MobileAppShell',
 );
-const GameView = lazyNamedWithRetry(
-  () => import('./components/game/GameView'),
-  'GameView',
-);
 
 export const App: React.FC = () => {
   const prefs = useAppPreferences();
@@ -70,7 +66,6 @@ export const App: React.FC = () => {
   const [showNotificationModal, setShowNotificationModal] = useState(false);
   const [showCentralExamPopup, setShowCentralExamPopup] = useState(false);
   const [showSchemaMigrationModal, setShowSchemaMigrationModal] = useState(false);
-  const [isStudentGameViewActive, setIsStudentGameViewActive] = useState(false);
 
   const navCallbacksRef = useRef<NavCallbacks>({
     onLoginNavigate: () => {},
@@ -273,12 +268,6 @@ export const App: React.FC = () => {
     schoolCourses: scope.schoolCourses,
   });
 
-  useEffect(() => {
-    if (!data.currentUser || data.currentRole !== 'student') {
-      setIsStudentGameViewActive(false);
-    }
-  }, [data.currentUser, data.currentRole]);
-
   if (!data.currentUser) {
     return (
       <AuthLayout
@@ -451,29 +440,6 @@ export const App: React.FC = () => {
     />
   );
 
-  // Full-Screen Student Isometric Game View Toggle
-  if (data.currentRole === 'student' && isStudentGameViewActive) {
-    return (
-      <div className="h-dvh w-full overflow-hidden bg-[#65a30d] font-sans">
-        <ViewErrorBoundary
-          resetKey={`game-view:${data.activeSchool.id}:${data.currentUser.id}`}
-          lang={prefs.lang}
-          viewName="GameView"
-          onBackHome={() => setIsStudentGameViewActive(false)}
-        >
-          <Suspense fallback={<div className="p-6"><PageSkeleton rows={5} /></div>}>
-            <GameView
-              lang={prefs.lang}
-              currentUser={data.currentUser}
-              activeSchool={data.activeSchool}
-              onExit={() => setIsStudentGameViewActive(false)}
-            />
-          </Suspense>
-        </ViewErrorBoundary>
-      </div>
-    );
-  }
-
   // Mobile App Shell View
   if (prefs.shouldShowMobileView) {
     return (
@@ -599,11 +565,6 @@ export const App: React.FC = () => {
               onEquipCosmetic={data.handleEquipCosmetic}
               onReviewRedemption={data.handleReviewRedemption}
               onCreateCustomReward={data.handleCreateCustomReward}
-              onToggleGameView={
-                data.currentRole === 'student'
-                  ? () => setIsStudentGameViewActive((prev) => !prev)
-                  : undefined
-              }
             />
             {sharedModalsHost}
           </Suspense>
@@ -728,10 +689,13 @@ export const App: React.FC = () => {
             onSwitchOperationalRole={(nextRole) =>
               data.handleSwitchOperationalRole(nextRole, scope.canUseAdminMode, scope.canUseTeacherMode)
             }
-            isGameViewActive={isStudentGameViewActive}
+            isGameViewActive={nav.currentTab === 'games'}
             onToggleGameView={
-              data.currentRole === 'student'
-                ? () => setIsStudentGameViewActive((prev) => !prev)
+              data.currentRole === 'student' && isTabEnabledByFeatureFlags('games', scope.activeFeatureFlags, data.currentRole)
+                ? () => {
+                    nav.handleChangeProgramMode('school_erp');
+                    nav.navigateToAppTab(nav.currentTab === 'games' ? 'dashboard' : 'games');
+                  }
                 : undefined
             }
           />

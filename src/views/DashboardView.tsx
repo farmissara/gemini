@@ -2808,11 +2808,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         {/* TAB 3: INNOVATIVE CLASSROOM HUB */}
         {dashboardTab === 'innovative_hub' && (() => {
+          const hasUnifiedIsland = isModuleEnabled('games');
           const hubItems = [
             {
               id: 'games',
-              title: 'GeminIsland 3D · เกมส์ & เมือง',
-              desc: lang === 'th' ? 'เกาะ 3 มิติที่รวมเมืองจำลอง โปรไฟล์ ภารกิจ และมินิเกมส์การเรียนรู้ไว้ในที่เดียว' : 'Unified 3D GeminIsland with Life City, Profile, Quests, and Learning Arcade',
+              title: lang === 'th' ? 'เกาะ GeminIsland 3D' : 'GeminIsland 3D',
+              desc: lang === 'th' ? 'รวมเมืองจำลอง 12 ย่าน ฟาร์ม 3D โปรไฟล์ ภารกิจ บอสเรด และห้องแล็บไว้ในเกาะเดียว' : 'Unified 3D GeminIsland with Life City, 3D Farm, Profile, Quests, Labs & Arcade',
               icon: Swords,
               color: 'bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-200 border-purple-300 dark:border-purple-700',
               badge: 'GeminIsland 3D',
@@ -2827,33 +2828,55 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               badge: 'AI Powered',
               actionLabel: lang === 'th' ? 'เริ่มติว' : 'Start Tutoring',
             },
-            {
-              id: 'study_streak',
-              title: 'Study Streak & Quest Pass',
-              desc: lang === 'th' ? 'สะสมแต้มการเข้าเรียนต่อเนื่อง ปลดล็อกสกินการ์ดและเหรียญรางวัล' : 'Daily streak challenges, avatar card borders, and rewards',
-              icon: Flame,
-              color: 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-700',
-              badge: 'Gamified',
-              actionLabel: lang === 'th' ? 'ดูเควสต์' : 'View Quests',
-            },
-            {
-              id: 'school_farm',
-              title: lang === 'th' ? 'ฟาร์ม 3D & เมืองอาชีพ' : '3D Career Farm & Valley',
-              desc: lang === 'th' ? 'ทำฟาร์ม ประมง คาเฟ่ และเชื่อมโยงกับเกาะ GeminIsland 3D โดยตรง' : 'Farm, fishery, craft studios & career valley synced with GeminIsland 3D',
-              icon: Sparkles,
-              color: 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700',
-              badge: 'Career & Farm',
-              actionLabel: lang === 'th' ? 'เข้าสู่ฟาร์ม 3D' : 'Enter 3D Farm',
-            },
-            {
-              id: 'boss_raid',
-              title: 'Co-op Boss Raid',
-              desc: lang === 'th' ? 'รวมพลังตอบโจทย์ความยากระดับบอส ประสานงานพิชิตด่านร่วมกัน' : 'Collaborative classroom quiz raid with team boss battles',
-              icon: ShieldAlert,
-              color: 'bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-200 border-rose-300 dark:border-rose-700',
-              badge: 'Multiplayer',
-              actionLabel: lang === 'th' ? 'เข้าร่วมเรดบอส' : 'Join Boss Raid',
-            },
+            ...(!hasUnifiedIsland
+              ? [
+                  {
+                    id: 'study_streak',
+                    title: 'Study Streak & Quest Pass',
+                    desc: lang === 'th' ? 'สะสมแต้มการเข้าเรียนต่อเนื่อง ปลดล็อกสกินการ์ดและเหรียญรางวัล' : 'Daily streak challenges, avatar card borders, and rewards',
+                    icon: Flame,
+                    color: 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-700',
+                    badge: 'Gamified',
+                    actionLabel: lang === 'th' ? 'ดูเควสต์' : 'View Quests',
+                  },
+                  {
+                    id: 'school_farm',
+                    title: lang === 'th' ? 'ฟาร์ม 3D & เมืองอาชีพ' : '3D Career Farm & Valley',
+                    desc: lang === 'th' ? 'ทำฟาร์ม ประมง คาเฟ่ และเชื่อมโยงกับเกาะ GeminIsland 3D โดยตรง' : 'Farm, fishery, craft studios & career valley synced with GeminIsland 3D',
+                    icon: Sparkles,
+                    color: 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700',
+                    badge: 'Career & Farm',
+                    actionLabel: lang === 'th' ? 'เข้าสู่ฟาร์ม 3D' : 'Enter 3D Farm',
+                  },
+                  {
+                    id: 'boss_raid',
+                    title: 'Co-op Boss Raid',
+                    desc: lang === 'th' ? 'รวมพลังตอบโจทย์ความยากระดับบอส ประสานงานพิชิตด่านร่วมกัน' : 'Collaborative classroom quiz raid with team boss battles',
+                    icon: ShieldAlert,
+                    color: 'bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-200 border-rose-300 dark:border-rose-700',
+                    badge: 'Multiplayer',
+                    actionLabel: lang === 'th' ? 'เข้าร่วมเรดบอส' : 'Join Boss Raid',
+                  },
+                  {
+                    id: 'subject_labs',
+                    title: 'Subject Lab Simulation',
+                    desc: lang === 'th' ? 'ห้องทดลองวิทยาศาสตร์และฟิสิกส์เสมือนจริง ทดลองผสมสารได้อย่างปลอดภัย' : 'Interactive STEM lab simulator with chemistry & optics modules',
+                    icon: FlaskConical,
+                    color: 'bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-200 border-indigo-300 dark:border-indigo-700',
+                    badge: 'Interactive Lab',
+                    actionLabel: lang === 'th' ? 'เปิดห้องแล็บ' : 'Launch Lab',
+                  },
+                  {
+                    id: 'hall_of_fame',
+                    title: '3D Hall of Fame',
+                    desc: lang === 'th' ? 'หอเกียรติยศ 3 มิติ จัดแสดงผลงานยอดเยี่ยมและถ้วยรางวัลโรงเรียน' : 'Immersive 3D gallery honoring top academic and sports achievers',
+                    icon: Trophy,
+                    color: 'bg-yellow-100 dark:bg-yellow-950 text-yellow-800 dark:text-yellow-200 border-yellow-300 dark:border-yellow-700',
+                    badge: '3D Gallery',
+                    actionLabel: lang === 'th' ? 'ชมหอเกียรติยศ' : 'Visit Hall of Fame',
+                  },
+                ]
+              : []),
             {
               id: 'realworld_quests',
               title: 'Real-World Snap Quest',
@@ -2864,15 +2887,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               actionLabel: lang === 'th' ? 'ส่งเควสต์ภาพ' : 'Snap Quests',
             },
             {
-              id: 'subject_labs',
-              title: 'Subject Lab Simulation',
-              desc: lang === 'th' ? 'ห้องทดลองวิทยาศาสตร์และฟิสิกส์เสมือนจริง ทดลองผสมสารได้อย่างปลอดภัย' : 'Interactive STEM lab simulator with chemistry & optics modules',
-              icon: FlaskConical,
-              color: 'bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-200 border-indigo-300 dark:border-indigo-700',
-              badge: 'Interactive Lab',
-              actionLabel: lang === 'th' ? 'เปิดห้องแล็บ' : 'Launch Lab',
-            },
-            {
               id: 'ai_diagnostic',
               title: 'AI Diagnostic Learning',
               desc: lang === 'th' ? 'ระบบตรวจวินิจฉัยจุดอ่อนรายบุคคล แนะนำเนื้อหาเสริมเฉพาะจุดอย่างแม่นยำ' : 'Personalized diagnostic learning paths detecting knowledge gaps',
@@ -2880,15 +2894,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               color: 'bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-200 border-blue-300 dark:border-blue-700',
               badge: 'Adaptive',
               actionLabel: lang === 'th' ? 'ดูผลวินิจฉัย' : 'View Diagnostics',
-            },
-            {
-              id: 'hall_of_fame',
-              title: '3D Hall of Fame',
-              desc: lang === 'th' ? 'หอเกียรติยศ 3 มิติ จัดแสดงผลงานยอดเยี่ยมและถ้วยรางวัลโรงเรียน' : 'Immersive 3D gallery honoring top academic and sports achievers',
-              icon: Trophy,
-              color: 'bg-yellow-100 dark:bg-yellow-950 text-yellow-800 dark:text-yellow-200 border-yellow-300 dark:border-yellow-700',
-              badge: '3D Gallery',
-              actionLabel: lang === 'th' ? 'ชมหอเกียรติยศ' : 'Visit Hall of Fame',
             },
             ...(canViewEarlyWarning
               ? [{

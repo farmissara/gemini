@@ -234,6 +234,14 @@ const REPORT_DEEP_LINK_TABS = new Set<NavTab>([
   'pp6_executive_dashboard',
   'report_insights',
 ]);
+// Sub-experiences unified inside GeminIsland 3D remain searchable via search/Cmd+K without cluttering the sidebar
+const UNIFIED_ISLAND_SUB_TABS = new Set<NavTab>([
+  'school_farm',
+  'boss_raid',
+  'study_streak',
+  'subject_labs',
+  'hall_of_fame',
+]);
 const SIDEBAR_FOCUS_STORAGE_KEY = 'baanpakkru_sidebar_focus_mode';
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -808,6 +816,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
           roles: ['super_admin', 'admin', 'teacher', 'student', 'parent'],
         },
         {
+          id: 'games',
+          labelTh: 'เกาะ GeminIsland 3D',
+          labelEn: 'GeminIsland 3D',
+          shortLabelTh: 'เกาะ 3D',
+          shortLabelEn: 'Island 3D',
+          icon: Swords,
+          badge: '3D',
+          roles: ['super_admin', 'admin', 'teacher', 'student', 'parent'],
+        },
+        {
           id: 'subject_labs',
           labelTh: 'ห้องปฏิบัติการเสมือนจริง',
           labelEn: 'Virtual Subject Labs',
@@ -837,18 +855,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
         },
         {
           id: 'school_farm',
-          labelTh: 'GeminIsland 3D · ฟาร์ม & อาชีพ',
-          labelEn: 'GeminIsland 3D · Farm & City',
-          shortLabelTh: 'เกาะ & ฟาร์ม',
-          shortLabelEn: 'Island',
+          labelTh: 'ฟาร์ม 3D & เมืองอาชีพ',
+          labelEn: '3D Farm & Career Valley',
+          shortLabelTh: 'ฟาร์ม 3D',
+          shortLabelEn: 'Farm 3D',
           icon: Sprout,
-          roles: ['super_admin', 'admin', 'teacher', 'student', 'parent'],
-        },
-        {
-          id: 'games',
-          labelTh: 'GeminIsland 3D · เกมส์ & เมือง',
-          labelEn: 'GeminIsland 3D · Arcade',
-          icon: Swords,
           roles: ['super_admin', 'admin', 'teacher', 'student', 'parent'],
         },
         {
@@ -958,7 +969,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
         }
   ), [currentRole, isDeveloperPlatformMode]);
 
-  // Visible items per category (redundant settings/report deep-links are excluded unless active; still searchable)
+  // Visible items per category (redundant settings/report/unified-island deep-links are excluded unless active; still searchable)
+  const hasUnifiedIslandHub =
+    isTabEnabledByFeatureFlags('games', featureFlags, currentRole) && isAllowedBySchoolPolicy('games');
+
   const visibleCategories = useMemo(() => {
     return categories
       .map((cat) => {
@@ -973,6 +987,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             isAllowedBySchoolPolicy(i.id) &&
             (!SETTINGS_DEEP_LINK_TABS.has(i.id) || i.id === resolvedSidebarActiveTab) &&
             (!REPORT_DEEP_LINK_TABS.has(i.id) || i.id === resolvedSidebarActiveTab) &&
+            (!hasUnifiedIslandHub || !UNIFIED_ISLAND_SUB_TABS.has(i.id) || i.id === resolvedSidebarActiveTab) &&
             (isSimplifiedAdmin
               ? ADMIN_SIMPLIFIED_TABS.has(i.id)
               : !focusMode || !supportsFocusMode || focusTabs.has(i.id) || i.id === resolvedSidebarActiveTab)
@@ -980,7 +995,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         return { ...cat, items };
       })
       .filter((cat) => cat.items.length > 0);
-  }, [categories, currentRole, featureFlags, schoolPermissions, isSimplifiedAdmin, focusMode, supportsFocusMode, focusTabs, resolvedSidebarActiveTab]);
+  }, [categories, currentRole, featureFlags, schoolPermissions, hasUnifiedIslandHub, isSimplifiedAdmin, focusMode, supportsFocusMode, focusTabs, resolvedSidebarActiveTab]);
 
   // Search filters across ALL role-allowed modules (including hidden extra ones)
   const searchResults = useMemo(() => {
