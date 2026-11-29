@@ -6,20 +6,27 @@ import {
   applyForCityJob,
   bankDeposit,
   bankWithdraw,
+  buildTownSocialFeed,
   buyCityFurniture,
   buyCityHome,
   buyCityVehicle,
+  buyNightMarketSpecial,
   buyRealEstateProperty,
   buyShopItem,
   calculateCityNetWorth,
   claimCityAchievement,
+  claimCityCoopReward,
   claimCityQuestReward,
   completeJobMiniGame,
+  contributeCityCoopGoal,
   createInitialLifeCityState,
+  cycleCityTimeOfDay,
   exchangeBankCoinsToGems,
   foundOrUpgradeCompany,
+  getActiveCityFestival,
   getCityAchievementProgress,
   getCityBreakingNews,
+  getCityCoopGoal,
   getCityDailyQuestProgress,
   getCityPrestigeRank,
   getCitySeasonForDay,
@@ -28,8 +35,11 @@ import {
   getMaxEnergyForState,
   getWorkEnergyCost,
   hireCompanyStaff,
+  inspectClassmateCityHome,
   interactWithCitizen,
   interactWithCityPet,
+  participateCityFestival,
+  partnerWithCitizen,
   performPoliceAction,
   performTempleAction,
   playCommunityLottery,
@@ -418,5 +428,93 @@ describe('lifeCityEngine — complete city simulation', () => {
     assert.equal(advRes.coinDelta, rent - bill);
     assert.equal(advRes.state.petInteractedToday, false);
     assert.equal(advRes.state.miniGamesWonToday, 0);
+  });
+
+  it('supports day/night cycle, night market, festivals, roommate discount, co-op goal, social feed, and home showcase', () => {
+    let state = createInitialLifeCityState('school-1', 'user-living');
+    let coins = 2000;
+
+    // 1. Night market blocked during morning, opens in evening
+    const blockedNight = buyNightMarketSpecial(state, 'night_padthai', coins);
+    assert.equal(blockedNight.ok, false);
+
+    state = cycleCityTimeOfDay(state).state; // afternoon
+    assert.equal(state.timeOfDay, 'afternoon');
+    state = cycleCityTimeOfDay(state).state; // evening
+    assert.equal(state.timeOfDay, 'evening');
+
+    const openNight = buyNightMarketSpecial(state, 'night_padthai', coins);
+    assert.equal(openNight.ok, true);
+    assert.ok(openNight.coinDelta < 0);
+    coins += openNight.coinDelta;
+    state = openNight.state;
+
+    // 2. Town festival active on day 3
+    state = { ...state, day: 3 };
+    const festival = getActiveCityFestival(state.day);
+    assert.ok(festival !== null);
+    const festRes = participateCityFestival(state, coins);
+    assert.equal(festRes.ok, true);
+    assert.ok(festRes.coinDelta > 0);
+    assert.ok((festRes.gemGain || 0) >= 1);
+    coins += festRes.coinDelta;
+    state = festRes.state;
+
+    const dupFest = participateCityFestival(state, coins);
+    assert.equal(dupFest.ok, false);
+
+    // 3. Roommate partnership reduces living bill
+    const baseBill = getDailyLivingBill(state);
+    const firstCitizen = state.citizens[0];
+    state = {
+      ...state,
+      citizens: state.citizens.map((c) => (c.id === firstCitizen.id ? { ...c, friendship: 70 } : c)),
+    };
+    const roomRes = partnerWithCitizen(state, firstCitizen.id);
+    assert.equal(roomRes.ok, true);
+    state = roomRes.state;
+    assert.equal(state.roommateId, firstCitizen.id);
+    assert.ok(getDailyLivingBill(state) < baseBill);
+
+    // 4. School co-op goal contribution, social feed, and home showcase
+    const coopBefore = getCityCoopGoal(state.schoolId);
+    const contribOut = contributeCityCoopGoal(state, 'มินนี่', coins);
+    assert.equal(contribOut.result.ok, true);
+    assert.ok(contribOut.goal.currentActions >= coopBefore.currentActions);
+    state = contribOut.result.state;
+
+    // Claim requires full goal
+    const unreadyClaim = claimCityCoopReward(state);
+    assert.equal(unreadyClaim.result.ok, false);
+
+    const feed = buildTownSocialFeed({
+      schoolId: state.schoolId,
+      currentState: state,
+      currentUserNameTh: 'มินนี่',
+      students: [],
+    });
+    assert.ok(feed.length > 0);
+
+    const showcaseSelf = inspectClassmateCityHome({
+      schoolId: state.schoolId,
+      targetId: state.userId,
+      currentState: state,
+      currentUserCoins: coins,
+      currentUserNameTh: 'มินนี่',
+      students: [],
+    });
+    assert.ok(showcaseSelf !== null);
+    assert.equal(showcaseSelf!.nameTh, 'มินนี่');
+
+    const showcaseNpc = inspectClassmateCityHome({
+      schoolId: state.schoolId,
+      targetId: firstCitizen.id,
+      currentState: state,
+      currentUserCoins: coins,
+      currentUserNameTh: 'มินนี่',
+      students: [],
+    });
+    assert.ok(showcaseNpc !== null);
+    assert.equal(showcaseNpc!.nameTh, firstCitizen.nameTh);
   });
 });

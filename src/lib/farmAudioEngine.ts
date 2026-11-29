@@ -140,6 +140,11 @@ class FarmAudioEngine {
   private musicRunning = false;
   private stepIndex = 0;
   private timerId: number | null = null;
+  private cityAmbienceTimerId: number | null = null;
+  private cityAmbienceEnabled = false;
+  private currentCityDistrict = 'overview';
+  private currentCityWeather = 'clear';
+  private currentCityTime = 'morning';
   private noiseBuffer: AudioBuffer | null = null;
 
   private ensureContext(): AudioContext | null {
@@ -638,6 +643,59 @@ class FarmAudioEngine {
       }
     } catch {
       // Ignore autoplay errors gracefully
+    }
+  }
+
+  public startCityAmbience(district: string, weather: string, timeOfDay: string) {
+    this.currentCityDistrict = district;
+    this.currentCityWeather = weather;
+    this.currentCityTime = timeOfDay;
+    this.cityAmbienceEnabled = true;
+    if (this.cityAmbienceTimerId !== null || typeof window === 'undefined') return;
+
+    const pulse = () => {
+      if (!this.cityAmbienceEnabled || this.musicMuted) return;
+      const ctx = this.ensureContext();
+      if (!ctx || ctx.state !== 'running') return;
+      const bus = this.getMusicBus(ctx);
+      const now = ctx.currentTime;
+
+      try {
+        if (this.currentCityWeather === 'rain') {
+          this.playFilteredNoise(ctx, now, 0.48, 'bandpass', 1100, 1400, 0.012, bus);
+        }
+        if (this.currentCityDistrict === 'temple') {
+          this.playTone(ctx, 528, now, 1.35, 'sine', 0.014, 526, bus);
+          this.playTone(ctx, 1056, now, 0.9, 'sine', 0.005, undefined, bus);
+        } else if (this.currentCityDistrict === 'gardens' || (this.currentCityDistrict === 'overview' && this.currentCityTime !== 'night')) {
+          const chirpFreq = 1650 + Math.random() * 450;
+          this.playTone(ctx, chirpFreq, now + 0.05, 0.07, 'sine', 0.009, chirpFreq * 1.24, bus);
+          this.playTone(ctx, chirpFreq * 1.15, now + 0.16, 0.08, 'sine', 0.008, chirpFreq * 1.4, bus);
+        } else if (this.currentCityDistrict === 'market' || this.currentCityDistrict === 'shops') {
+          const pentatonic = [523.25, 587.33, 659.25, 783.99, 880];
+          const note = pentatonic[Math.floor(Math.random() * pentatonic.length)];
+          this.playTone(ctx, note, now, 0.22, 'triangle', 0.011, undefined, bus);
+        } else if (this.currentCityDistrict === 'police' || this.currentCityDistrict === 'hospital') {
+          this.playTone(ctx, 392, now, 0.3, 'sine', 0.007, undefined, bus);
+        } else {
+          const chord = this.currentCityTime === 'night' ? [329.63, 392.0, 493.88] : [392.0, 493.88, 587.33];
+          const note = chord[Math.floor(Math.random() * chord.length)];
+          this.playTone(ctx, note, now, 0.45, 'sine', 0.008, undefined, bus);
+        }
+      } catch {
+        // Ignore ambient Web Audio glitches
+      }
+    };
+
+    pulse();
+    this.cityAmbienceTimerId = window.setInterval(pulse, 2400);
+  }
+
+  public stopCityAmbience() {
+    this.cityAmbienceEnabled = false;
+    if (this.cityAmbienceTimerId !== null && typeof window !== 'undefined') {
+      window.clearInterval(this.cityAmbienceTimerId);
+      this.cityAmbienceTimerId = null;
     }
   }
 }

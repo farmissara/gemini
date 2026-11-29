@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Ambulance,
   ArrowDownRight,
   ArrowLeft,
   ArrowUpRight,
@@ -8,29 +9,42 @@ import {
   BookOpen,
   Briefcase,
   Building2,
+  Bus,
   Car,
   Check,
+  CloudRain,
   Coins,
   Compass,
   Crown,
+  Eye,
   Gift,
+  Handshake,
   Heart,
   HeartPulse,
   Home,
   Landmark,
   MessageCircle,
+  Moon,
   Newspaper,
+  PartyPopper,
   PawPrint,
+  Radio,
   Scale,
   ShieldAlert,
   ShoppingBag,
+  Siren,
   Sparkles,
   Sprout,
   Store,
   Sun,
+  Sunset,
   Ticket,
   Trophy,
   Users,
+  Volume2,
+  VolumeX,
+  Wind,
+  X,
   Zap,
 } from 'lucide-react';
 import type { AppLanguage, Student } from '../../types';
@@ -53,10 +67,12 @@ import {
   bankDeposit,
   bankWithdraw,
   buildCityLeaderboard,
+  buildTownSocialFeed,
   buyCityFurniture,
   buyCityHome,
   buyCityP2PListing,
   buyCityVehicle,
+  buyNightMarketSpecial,
   buyRealEstateProperty,
   buyShopItem,
   calculateCityNetWorth,
@@ -67,17 +83,25 @@ import {
   CITY_FURNITURE,
   CITY_LOAN_TIERS,
   CITY_MARKET_COMMODITIES,
+  CITY_NIGHT_MARKET_ITEMS,
   CITY_PETS,
   CITY_REAL_ESTATE,
   CITY_SHOP_ITEMS,
+  CITY_TIME_OF_DAY_META,
+  CITY_WEATHER_META,
   claimCityAchievement,
+  claimCityCoopReward,
   claimCityQuestReward,
   completeJobMiniGame,
+  contributeCityCoopGoal,
+  cycleCityTimeOfDay,
   exchangeBankCoinsToGems,
   foundOrUpgradeCompany,
+  getActiveCityFestival,
   getCareerRankTitle,
   getCityAchievementProgress,
   getCityBreakingNews,
+  getCityCoopGoal,
   getCityDailyQuestProgress,
   getCityMarketDemandMultiplier,
   getCityPrestigeRank,
@@ -90,10 +114,13 @@ import {
   hireCompanyStaff,
   HOME_TIERS,
   ILLNESS_META,
+  inspectClassmateCityHome,
   interactWithCitizen,
   interactWithCityPet,
   LIFE_CITY_CAREERS,
   listCityP2PListings,
+  participateCityFestival,
+  partnerWithCitizen,
   performPoliceAction,
   performTempleAction,
   playCommunityLottery,
@@ -112,7 +139,9 @@ import {
   workCareerShift,
   type CityActionResult,
   type CityCitizen,
+  type CityCoopGoalState,
   type CityDistrictId,
+  type CityHomeShowcase,
   type CityP2PListing,
   type LifeCityCareerDef,
   type LifeCityState,
@@ -224,10 +253,16 @@ export const LifeCitySimulationView: React.FC<LifeCitySimulationViewProps> = ({
   const [bankAmountDraft, setBankAmountDraft] = useState<string>('200');
   const [marketSubTab, setMarketSubTab] = useState<'commodities' | 'farm_goods'>('commodities');
   const [lifestyleSubTab, setLifestyleSubTab] = useState<'homes' | 'realestate' | 'pets'>('homes');
-  const [communitySubTab, setCommunitySubTab] = useState<'leaderboard' | 'p2p' | 'achievements'>('leaderboard');
+  const [communitySubTab, setCommunitySubTab] = useState<'leaderboard' | 'p2p' | 'achievements' | 'feed'>('leaderboard');
   const [jobSectorFilter, setJobSectorFilter] = useState<'all' | LifeCityCareerDef['jobSector']>('all');
   const [showQuestsDrawer, setShowQuestsDrawer] = useState(false);
   const [showJobMiniGame, setShowJobMiniGame] = useState(false);
+  const [ambienceOn, setAmbienceOn] = useState(false);
+  const [inspectedHome, setInspectedHome] = useState<CityHomeShowcase | null>(null);
+  const [coopGoal, setCoopGoal] = useState<CityCoopGoalState>(() => getCityCoopGoal(cityState.schoolId));
+  const [floatingPopups, setFloatingPopups] = useState<Array<{ id: string; text: string; tone: 'coin' | 'xp' | 'gem' }>>([]);
+  const [trafficTick, setTrafficTick] = useState(0);
+  const [roamOffsetByCitizen, setRoamOffsetByCitizen] = useState<Record<string, { dx: number; dy: number }>>({});
   const [avatarPos, setAvatarPos] = useState<{ x: number; y: number }>(
     () => cityState.avatarPos || { x: 52, y: 58 }
   );
@@ -246,7 +281,37 @@ export const LifeCitySimulationView: React.FC<LifeCitySimulationViewProps> = ({
 
   useEffect(() => {
     setP2pListings(listCityP2PListings(cityState.schoolId));
+    setCoopGoal(getCityCoopGoal(cityState.schoolId));
   }, [cityState.schoolId, activeDistrict]);
+
+  useEffect(() => {
+    if (!ambienceOn) {
+      farmAudio.stopCityAmbience();
+      return;
+    }
+    farmAudio.startCityAmbience(activeDistrict, cityState.weather, cityState.timeOfDay);
+  }, [ambienceOn, activeDistrict, cityState.weather, cityState.timeOfDay]);
+
+  useEffect(() => () => farmAudio.stopCityAmbience(), []);
+
+  useEffect(() => {
+    if (activeDistrict !== 'overview') return;
+    const interval = window.setInterval(() => {
+      setTrafficTick((t) => (t + 1) % 1000);
+      setRoamOffsetByCitizen((prev) => {
+        const next: Record<string, { dx: number; dy: number }> = { ...prev };
+        cityState.citizens.forEach((c, idx) => {
+          const angle = ((Date.now() / 1800 + idx * 1.37) % (Math.PI * 2));
+          next[c.id] = {
+            dx: Number((Math.cos(angle) * 5.2).toFixed(1)),
+            dy: Number((Math.sin(angle) * 4.2).toFixed(1)),
+          };
+        });
+        return next;
+      });
+    }, 1800);
+    return () => window.clearInterval(interval);
+  }, [activeDistrict, cityState.citizens]);
 
   useEffect(() => {
     if (activeDistrict !== 'overview') return;
@@ -274,6 +339,9 @@ export const LifeCitySimulationView: React.FC<LifeCitySimulationViewProps> = ({
   const activeCareer = CAREER_DEF_MAP[cityState.careerId];
   const careerRankTitle = getCareerRankTitle(cityState.careerId, cityState.careerLevel);
   const currentSeason = getCitySeasonForDay(cityState.day);
+  const currentTimeMeta = CITY_TIME_OF_DAY_META[cityState.timeOfDay || 'morning'];
+  const currentWeatherMeta = CITY_WEATHER_META[cityState.weather || 'clear'];
+  const activeFestival = getActiveCityFestival(cityState.day);
   const breakingNews = useMemo(() => getCityBreakingNews(cityState), [cityState]);
   const illnessInfo = ILLNESS_META[cityState.illness];
   const maxEnergy = getMaxEnergyForState(cityState);
@@ -296,6 +364,27 @@ export const LifeCitySimulationView: React.FC<LifeCitySimulationViewProps> = ({
       }),
     [cityState, farmState.coins, farmState.ownerName, students]
   );
+  const socialFeed = useMemo(
+    () =>
+      buildTownSocialFeed({
+        schoolId: cityState.schoolId,
+        currentState: cityState,
+        currentUserNameTh: farmState.ownerName || 'ฉัน',
+        students,
+      }),
+    [cityState, farmState.ownerName, students]
+  );
+
+  const roamingCitizens = useMemo(() => {
+    return cityState.citizens.map((c) => {
+      const dist = CITY_DISTRICTS_META.find((d) => d.id === c.location);
+      const offset = roamOffsetByCitizen[c.id] || { dx: 0, dy: 0 };
+      const x = Math.max(10, Math.min(90, (dist?.mapX || 50) + offset.dx));
+      const y = Math.max(14, Math.min(86, (dist?.mapY || 50) + offset.dy));
+      const nearPlayer = Math.hypot(x - avatarPos.x, y - avatarPos.y) <= 13;
+      return { citizen: c, x, y, nearPlayer };
+    });
+  }, [cityState.citizens, roamOffsetByCitizen, avatarPos.x, avatarPos.y]);
 
   const nearbyDistrict = useMemo(() => {
     let best: (typeof CITY_DISTRICTS_META)[number] | null = null;
@@ -317,6 +406,14 @@ export const LifeCitySimulationView: React.FC<LifeCitySimulationViewProps> = ({
 
   const activeDistrictMeta = CITY_DISTRICTS_META.find((d) => d.id === activeDistrict);
 
+  const pushFloatingPopup = (text: string, tone: 'coin' | 'xp' | 'gem') => {
+    const id = `pop-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setFloatingPopups((prev) => [...prev.slice(-3), { id, text, tone }]);
+    window.setTimeout(() => {
+      setFloatingPopups((prev) => prev.filter((p) => p.id !== id));
+    }, 1700);
+  };
+
   const runAction = (res: CityActionResult, sfx: 'coin' | 'tap' | 'build' | 'gift' = 'tap') => {
     if (!res.ok) {
       emitAppToast({
@@ -328,6 +425,18 @@ export const LifeCitySimulationView: React.FC<LifeCitySimulationViewProps> = ({
     }
     if (res.coinDelta > 0) farmAudio.playSfx('coin');
     else farmAudio.playSfx(sfx);
+
+    if (res.coinDelta !== 0) {
+      pushFloatingPopup(
+        `${res.coinDelta > 0 ? '+' : ''}${res.coinDelta.toLocaleString()} เหรียญ`,
+        'coin'
+      );
+    } else if (res.xpGain && res.xpGain > 0) {
+      pushFloatingPopup(`+${res.xpGain} XP`, 'xp');
+    }
+    if (res.gemGain && res.gemGain > 0) {
+      pushFloatingPopup(`+${res.gemGain} 💎`, 'gem');
+    }
 
     onApplyCityResult(res);
     emitAppToast({
@@ -443,6 +552,44 @@ export const LifeCitySimulationView: React.FC<LifeCitySimulationViewProps> = ({
               </span>
             </>
           )}
+
+          <button
+            type="button"
+            onClick={() => runAction(cycleCityTimeOfDay(cityState), 'tap')}
+            title={`เวลา: ${currentTimeMeta.nameTh} · สภาพอากาศ: ${currentWeatherMeta.nameTh}`}
+            className="min-h-[34px] px-3 rounded-xl border border-white/[0.12] bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition"
+          >
+            {cityState.timeOfDay === 'night' ? (
+              <Moon className="w-3.5 h-3.5 text-indigo-300" />
+            ) : cityState.timeOfDay === 'evening' ? (
+              <Sunset className="w-3.5 h-3.5 text-orange-300" />
+            ) : (
+              <Sun className="w-3.5 h-3.5 text-amber-300" />
+            )}
+            <span>{currentTimeMeta.nameTh.split(' ')[0]}</span>
+            <span className="text-slate-500" aria-hidden="true">·</span>
+            {cityState.weather === 'rain' ? (
+              <CloudRain className="w-3.5 h-3.5 text-sky-400" />
+            ) : cityState.weather === 'breeze' ? (
+              <Wind className="w-3.5 h-3.5 text-emerald-400" />
+            ) : (
+              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+            )}
+            <span className="hidden md:inline">{currentWeatherMeta.nameTh}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAmbienceOn((v) => !v)}
+            title={ambienceOn ? 'ปิดเสียงบรรยากาศเมือง' : 'เปิดเสียงบรรยากาศเมือง'}
+            className={`min-h-[34px] w-[34px] rounded-xl border inline-flex items-center justify-center cursor-pointer shrink-0 transition ${
+              ambienceOn
+                ? 'bg-emerald-600/25 border-emerald-400/50 text-emerald-300'
+                : 'bg-slate-900 border-white/[0.1] text-slate-400 hover:text-white'
+            }`}
+          >
+            {ambienceOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+          </button>
 
           <button
             type="button"
@@ -617,18 +764,39 @@ export const LifeCitySimulationView: React.FC<LifeCitySimulationViewProps> = ({
         })}
       </nav>
 
+      {/* Floating Reward Popups */}
+      {floatingPopups.length > 0 && (
+        <div className="fixed top-20 right-5 z-50 pointer-events-none flex flex-col items-end gap-1.5">
+          {floatingPopups.map((pop) => (
+            <div
+              key={pop.id}
+              className={`px-3 py-1.5 rounded-xl border text-xs font-bold shadow-lg tabular-nums backdrop-blur-md transition-all animate-bounce ${
+                pop.tone === 'coin'
+                  ? 'bg-amber-950/90 border-amber-400/60 text-amber-300'
+                  : pop.tone === 'gem'
+                    ? 'bg-fuchsia-950/90 border-fuchsia-400/60 text-fuchsia-200'
+                    : 'bg-emerald-950/90 border-emerald-400/60 text-emerald-200'
+              }`}
+            >
+              {pop.text}
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Main Scrollable Viewport */}
       <main className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5">
         <div className="max-w-6xl mx-auto space-y-5">
-          {/* Season & Breaking News Strip */}
+          {/* Season, Weather & Breaking News Strip */}
           <div className="rounded-xl bg-slate-900/75 border border-white/[0.08] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 min-w-0 text-slate-200">
               <Newspaper className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-              <span className="truncate">{breakingNews}</span>
+              <span className="truncate">{breakingNews} · สภาพอากาศ: {currentWeatherMeta.effectTh}</span>
             </div>
             <div className="flex items-center gap-3 text-[11px] tabular-nums shrink-0">
               <span className="text-slate-400">
                 ค่าครองชีพ -{dailyLivingBill}/วัน
+                {cityState.roommateNameTh ? ` (รูมเมท ${cityState.roommateNameTh})` : ''}
                 {dailyRealEstateRent > 0 ? ` · ค่าเช่า +${dailyRealEstateRent}/วัน` : ''}
               </span>
               {readyAchievementCount > 0 && (
@@ -645,6 +813,35 @@ export const LifeCitySimulationView: React.FC<LifeCitySimulationViewProps> = ({
               )}
             </div>
           </div>
+
+          {/* Town Festival Event Banner */}
+          {activeFestival && (
+            <section className="rounded-2xl bg-gradient-to-r from-amber-950/75 via-slate-900 to-fuchsia-950/70 border border-amber-400/40 p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <div
+                  className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0"
+                  style={{ backgroundColor: activeFestival.accentHex }}
+                >
+                  <PartyPopper className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold text-amber-300">เทศกาลเมืองประจำวันที่ {cityState.day}</p>
+                  <h3 className="text-sm font-bold text-white truncate">{activeFestival.titleTh}</h3>
+                  <p className="text-xs text-slate-300">
+                    {activeFestival.descTh} (สุทธิ +{activeFestival.rewardCoins - activeFestival.entryCostCoins} เหรียญ · +{activeFestival.rewardGems} 💎)
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={cityState.festivalParticipatedDay === cityState.day}
+                onClick={() => runAction(participateCityFestival(cityState, farmState.coins), 'gift')}
+                className="min-h-[36px] px-4 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-400 text-slate-950 text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+              >
+                {cityState.festivalParticipatedDay === cityState.day ? 'เข้าร่วมแล้ววันนี้' : `ร่วมงาน (${activeFestival.entryCostCoins} เหรียญ)`}
+              </button>
+            </section>
+          )}
 
           {/* Interactive Random Life Event Banner */}
           {cityState.activeEvent && (
@@ -709,16 +906,43 @@ export const LifeCitySimulationView: React.FC<LifeCitySimulationViewProps> = ({
                     src={townMapImg}
                     alt="แผนที่เมืองจำลองชุมชน"
                     referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover select-none"
+                    className={`w-full h-full object-cover select-none transition-all duration-700 ${
+                      cityState.timeOfDay === 'night'
+                        ? 'brightness-55 saturate-125 contrast-110'
+                        : cityState.timeOfDay === 'evening'
+                          ? 'brightness-85 sepia-[.18] saturate-125'
+                          : cityState.weather === 'rain'
+                            ? 'brightness-85 saturate-75'
+                            : 'brightness-100'
+                    }`}
                   />
                   <div
                     aria-hidden="true"
-                    className="absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-slate-950/20 pointer-events-none"
+                    className={`absolute inset-0 pointer-events-none transition-colors duration-700 ${
+                      cityState.timeOfDay === 'night'
+                        ? 'bg-gradient-to-t from-indigo-950/75 via-slate-950/35 to-indigo-950/55'
+                        : cityState.timeOfDay === 'evening'
+                          ? 'bg-gradient-to-t from-slate-950/60 via-orange-500/10 to-amber-500/20'
+                          : 'bg-gradient-to-t from-slate-950/55 via-transparent to-slate-950/15'
+                    }`}
                   />
+
+                  {/* Dynamic Weather Effect Layer */}
+                  {cityState.weather === 'rain' && (
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-0 pointer-events-none opacity-45"
+                      style={{
+                        backgroundImage:
+                          'repeating-linear-gradient(108deg, rgba(147,197,253,0.45) 0px, rgba(147,197,253,0.45) 1px, transparent 1px, transparent 14px)',
+                      }}
+                    />
+                  )}
 
                   {CITY_DISTRICTS_META.map((dist) => {
                     const visitors = cityState.citizens.filter((c) => c.location === dist.id);
                     const isBonus = activeCareer.specialtyDistrict === dist.id;
+                    const nightLit = cityState.timeOfDay === 'night' || cityState.timeOfDay === 'evening';
                     return (
                       <button
                         key={dist.id}
@@ -737,7 +961,9 @@ export const LifeCitySimulationView: React.FC<LifeCitySimulationViewProps> = ({
                             className={`px-2 py-1 rounded-xl border shadow-lg backdrop-blur-md flex items-center gap-1.5 text-[11px] font-bold text-white whitespace-nowrap ${
                               isBonus
                                 ? 'border-amber-300 bg-slate-950/90'
-                                : 'border-white/25 bg-slate-950/80 group-hover:bg-slate-900'
+                                : nightLit
+                                  ? 'border-amber-400/50 bg-slate-950/90 shadow-amber-500/20'
+                                  : 'border-white/25 bg-slate-950/80 group-hover:bg-slate-900'
                             }`}
                           >
                             <span
@@ -755,6 +981,73 @@ export const LifeCitySimulationView: React.FC<LifeCitySimulationViewProps> = ({
                       </button>
                     );
                   })}
+
+                  {/* Roaming Autonomous NPC Citizens with Nearby Greeting Bubbles */}
+                  {roamingCitizens.map(({ citizen, x, y, nearPlayer }) => (
+                    <div
+                      key={`roam-${citizen.id}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        farmAudio.playSfx('tap');
+                        runAction(interactWithCitizen(cityState, citizen.id, 'chat'), 'tap');
+                      }}
+                      style={{ left: `${x}%`, top: `${y}%` }}
+                      className="absolute -translate-x-1/2 -translate-y-1/2 z-10 cursor-pointer transition-all duration-[1700ms] ease-linear"
+                    >
+                      <div className="relative flex flex-col items-center">
+                        {nearPlayer && (
+                          <div className="mb-1 px-2 py-1 rounded-lg bg-slate-950/95 border border-cyan-400/60 text-[10px] text-cyan-200 whitespace-nowrap max-w-[170px] truncate shadow-md">
+                            {citizen.nameTh.split(' ')[0]}: "{citizen.dialogueTh}"
+                          </div>
+                        )}
+                        <div
+                          className="w-6 h-6 rounded-full border border-white/60 shadow-md flex items-center justify-center text-[9px] font-bold text-white"
+                          style={{ backgroundColor: citizen.avatarColor }}
+                          title={`${citizen.nameTh} — คลิกเพื่อทักทาย`}
+                        >
+                          {citizen.nameTh.slice(0, 2)}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+
+                  {/* Autonomous EV City Bus & Emergency Vehicles */}
+                  <div
+                    aria-hidden="true"
+                    style={{ left: `${14 + ((trafficTick * 9) % 72)}%`, top: '48%' }}
+                    className="absolute -translate-x-1/2 -translate-y-1/2 z-10 pointer-events-none transition-all duration-[1700ms] ease-linear"
+                  >
+                    <div className="px-1.5 py-0.5 rounded-lg bg-emerald-600/90 border border-emerald-300/60 text-white shadow-md flex items-center gap-1 text-[9px] font-bold whitespace-nowrap">
+                      <Bus className="w-3 h-3" />
+                      <span className="hidden md:inline">EV Bus</span>
+                    </div>
+                  </div>
+
+                  {cityState.wantedLevel > 0 && (
+                    <div
+                      aria-hidden="true"
+                      style={{ left: `${82 - ((trafficTick * 11) % 66)}%`, top: '66%' }}
+                      className="absolute -translate-x-1/2 -translate-y-1/2 z-10 pointer-events-none transition-all duration-[1700ms] ease-linear"
+                    >
+                      <div className="px-1.5 py-0.5 rounded-lg bg-blue-700/95 border border-rose-400 text-white shadow-md flex items-center gap-1 text-[9px] font-bold whitespace-nowrap">
+                        <Siren className="w-3 h-3 text-rose-300" />
+                        <span>สายตรวจ</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {(cityState.illness !== 'none' || cityState.health < 55) && (
+                    <div
+                      aria-hidden="true"
+                      style={{ left: '72%', top: `${20 + ((trafficTick * 10) % 60)}%` }}
+                      className="absolute -translate-x-1/2 -translate-y-1/2 z-10 pointer-events-none transition-all duration-[1700ms] ease-linear"
+                    >
+                      <div className="px-1.5 py-0.5 rounded-lg bg-rose-600/95 border border-white/70 text-white shadow-md flex items-center gap-1 text-[9px] font-bold whitespace-nowrap">
+                        <Ambulance className="w-3 h-3" />
+                        <span>รถพยาบาล</span>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Walkable Player Avatar + Driven EV Vehicle + Pet */}
                   <div
@@ -992,22 +1285,53 @@ export const LifeCitySimulationView: React.FC<LifeCitySimulationViewProps> = ({
                             <p className="text-xs text-slate-200 pt-0.5">"{c.dialogueTh}"</p>
                           </div>
                         </div>
-                        <div className="flex items-center gap-2 pt-1">
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
                           <button
                             type="button"
                             onClick={() => runAction(interactWithCitizen(cityState, c.id, 'chat'), 'tap')}
-                            className="flex-1 min-h-[32px] px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+                            className="flex-1 min-h-[32px] px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
                           >
                             <MessageCircle className="w-3 h-3" />
-                            <span>ทักทายฟรี</span>
+                            <span>ทักทาย</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => runAction(interactWithCitizen(cityState, c.id, 'hangout'), 'gift')}
-                            className="flex-1 min-h-[32px] px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
+                            className="flex-1 min-h-[32px] px-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
                           >
-                            นั่งคุย (-10 ⚡)
+                            คุย (-10⚡)
                           </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const showcase = inspectClassmateCityHome({
+                                schoolId: cityState.schoolId,
+                                targetId: c.id,
+                                currentState: cityState,
+                                currentUserCoins: farmState.coins,
+                                currentUserNameTh: farmState.ownerName || 'ฉัน',
+                                students,
+                              });
+                              if (showcase) {
+                                farmAudio.playSfx('open');
+                                setInspectedHome(showcase);
+                              }
+                            }}
+                            className="min-h-[32px] px-2 rounded-lg border border-white/[0.12] bg-slate-900 hover:bg-slate-800 text-cyan-300 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                          >
+                            <Eye className="w-3 h-3" />
+                            <span>บ้าน</span>
+                          </button>
+                          {c.friendship >= 55 && cityState.roommateId !== c.id && (
+                            <button
+                              type="button"
+                              onClick={() => runAction(partnerWithCitizen(cityState, c.id), 'gift')}
+                              className="w-full min-h-[30px] px-2 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+                            >
+                              <Handshake className="w-3 h-3" />
+                              <span>ชวนเป็นรูมเมท (-30% ค่าครองชีพ)</span>
+                            </button>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -1306,6 +1630,60 @@ export const LifeCitySimulationView: React.FC<LifeCitySimulationViewProps> = ({
                         </button>
                       </div>
                     </div>
+                  </div>
+
+                  {/* Night Market Special Section (Active in Evening / Night) */}
+                  <div
+                    className={`p-3.5 rounded-xl border space-y-2.5 ${
+                      currentTimeMeta.nightMarketOpen
+                        ? 'border-orange-400/50 bg-gradient-to-r from-orange-950/60 via-slate-950 to-indigo-950/60'
+                        : 'border-white/[0.08] bg-slate-950/55'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-bold text-orange-300 inline-flex items-center gap-1.5">
+                          <Moon className="w-3.5 h-3.5" />
+                          <span>ตลาดนัดกลางคืน (Night Market)</span>
+                        </p>
+                        <p className="text-[11px] text-slate-300">
+                          {currentTimeMeta.nightMarketOpen
+                            ? 'เปิดร้านแล้ว! ซื้อเมนูสตรีทฟู้ดราคาพิเศษเพิ่มพลังงานและลดความเครียดทันที'
+                            : 'เปิดบริการช่วงยามเย็นและกลางคืน กดปุ่มเวลาด้านบนเพื่อแวะมาช้อปยามค่ำได้'}
+                        </p>
+                      </div>
+                      {!currentTimeMeta.nightMarketOpen && (
+                        <button
+                          type="button"
+                          onClick={() => runAction(cycleCityTimeOfDay(cityState), 'tap')}
+                          className="min-h-[30px] px-3 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                        >
+                          เลื่อนเวลาในเมือง
+                        </button>
+                      )}
+                    </div>
+                    {currentTimeMeta.nightMarketOpen && (
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                        {CITY_NIGHT_MARKET_ITEMS.map((nm) => (
+                          <div
+                            key={nm.id}
+                            className="p-3 rounded-xl bg-slate-900/90 border border-orange-400/25 flex flex-col justify-between gap-2"
+                          >
+                            <div>
+                              <p className="text-xs font-bold text-white">{nm.titleTh}</p>
+                              <p className="text-[11px] text-slate-300 mt-0.5">{nm.descTh}</p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => runAction(buyNightMarketSpecial(cityState, nm.id, farmState.coins), 'coin')}
+                              className="w-full min-h-[32px] rounded-lg bg-orange-500 hover:bg-orange-400 text-slate-950 text-xs font-bold cursor-pointer tabular-nums"
+                            >
+                              ซื้อทานทันที ({nm.priceCoins} เหรียญ)
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   {marketSubTab === 'commodities' ? (
@@ -1766,10 +2144,11 @@ export const LifeCitySimulationView: React.FC<LifeCitySimulationViewProps> = ({
                         เทียบอันดับความมั่งคั่งกับเพื่อนในโรงเรียน แลกเปลี่ยนสินค้า P2P ส่งของขวัญ และรับรางวัลเหรียญตรา
                       </p>
                     </div>
-                    <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-950 border border-white/[0.08]">
+                    <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-950 border border-white/[0.08]">
                       {(
                         [
                           { id: 'leaderboard', label: 'อันดับเศรษฐีเมือง' },
+                          { id: 'feed', label: 'ฟีดข่าว & กิจกรรมร่วม' },
                           { id: 'p2p', label: `ตลาด P2P (${p2pListings.length})` },
                           { id: 'achievements', label: `เหรียญตรา (${readyAchievementCount})` },
                         ] as const
@@ -1787,6 +2166,65 @@ export const LifeCitySimulationView: React.FC<LifeCitySimulationViewProps> = ({
                           {tab.label}
                         </button>
                       ))}
+                    </div>
+                  </div>
+
+                  {/* School-Wide Co-op Goal Card */}
+                  <div className="p-3.5 rounded-xl bg-gradient-to-r from-indigo-950/60 to-emerald-950/50 border border-indigo-400/35 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-[11px] font-semibold text-indigo-300">
+                          เป้าหมายรวมพลังทั้งโรงเรียน · รอบที่ {coopGoal.cycle}
+                        </p>
+                        <h4 className="text-xs sm:text-sm font-bold text-white">{coopGoal.titleTh}</h4>
+                      </div>
+                      <span className="text-xs font-bold text-emerald-300 tabular-nums">
+                        {coopGoal.currentActions}/{coopGoal.targetActions} ครั้ง
+                      </span>
+                    </div>
+                    <div className="w-full h-2 rounded-full bg-slate-900 overflow-hidden">
+                      <div
+                        className="h-full bg-gradient-to-r from-indigo-500 to-emerald-400 transition-all duration-300"
+                        style={{
+                          width: `${Math.min(100, Math.round((coopGoal.currentActions / Math.max(1, coopGoal.targetActions)) * 100))}%`,
+                        }}
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <span className="text-slate-300">
+                        รางวัลร่วมกัน: +{coopGoal.rewardCoins} เหรียญ · +{coopGoal.rewardGems} 💎
+                      </span>
+                      <div className="flex items-center gap-2">
+                        {coopGoal.currentActions < coopGoal.targetActions ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const out = contributeCityCoopGoal(
+                                cityState,
+                                farmState.ownerName || 'นักเรียน',
+                                farmState.coins
+                              );
+                              setCoopGoal(out.goal);
+                              runAction(out.result, 'gift');
+                            }}
+                            className="min-h-[32px] px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                          >
+                            ร่วมสมทบ 30 เหรียญ (+8 แต้มบุญ)
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const out = claimCityCoopReward(cityState);
+                              setCoopGoal(out.goal);
+                              runAction(out.result, 'coin');
+                            }}
+                            className="min-h-[32px] px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold cursor-pointer whitespace-nowrap"
+                          >
+                            รับรางวัลทั้งโรงเรียน!
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
 
@@ -1824,10 +2262,31 @@ export const LifeCitySimulationView: React.FC<LifeCitySimulationViewProps> = ({
                               </p>
                             </div>
                           </div>
-                          <div className="flex items-center gap-3 shrink-0 tabular-nums">
+                          <div className="flex items-center gap-2 shrink-0 tabular-nums">
                             <span className="text-xs font-bold text-amber-300">
                               {entry.netWorth.toLocaleString()} เหรียญ
                             </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const showcase = inspectClassmateCityHome({
+                                  schoolId: cityState.schoolId,
+                                  targetId: entry.id,
+                                  currentState: cityState,
+                                  currentUserCoins: farmState.coins,
+                                  currentUserNameTh: farmState.ownerName || 'ฉัน',
+                                  students,
+                                });
+                                if (showcase) {
+                                  farmAudio.playSfx('open');
+                                  setInspectedHome(showcase);
+                                }
+                              }}
+                              className="min-h-[30px] px-2.5 rounded-lg border border-white/[0.12] bg-slate-900 hover:bg-slate-800 text-cyan-300 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                            >
+                              <Eye className="w-3 h-3" />
+                              <span>เยี่ยมชมบ้าน</span>
+                            </button>
                             {!entry.isCurrentUser && (
                               <button
                                 type="button"
@@ -1846,6 +2305,34 @@ export const LifeCitySimulationView: React.FC<LifeCitySimulationViewProps> = ({
                           </div>
                         </div>
                       ))}
+                    </div>
+                  )}
+
+                  {communitySubTab === 'feed' && (
+                    <div className="space-y-2.5">
+                      <div className="flex items-center gap-2 text-xs text-slate-300">
+                        <Radio className="w-4 h-4 text-emerald-400" />
+                        <span>ฟีดเหตุการณ์สดของเพื่อนร่วมโรงเรียนและชาวเมือง</span>
+                      </div>
+                      <div className="space-y-2">
+                        {socialFeed.map((item) => (
+                          <div
+                            key={item.id}
+                            className="p-3 rounded-xl bg-slate-950/70 border border-white/[0.07] flex items-start justify-between gap-3"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-white">
+                                {item.authorNameTh}{' '}
+                                <span className="font-normal text-slate-400">· {item.careerNameTh}</span>
+                              </p>
+                              <p className="text-xs text-slate-300 mt-0.5">{item.textTh}</p>
+                            </div>
+                            <span className="text-[11px] text-slate-500 tabular-nums shrink-0">
+                              วัน {item.day}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   )}
 
@@ -2589,6 +3076,109 @@ export const LifeCitySimulationView: React.FC<LifeCitySimulationViewProps> = ({
           runAction(completeJobMiniGame(cityState, correctCount, totalRounds), 'coin');
         }}
       />
+
+      {/* Home Showcase Visiting Modal */}
+      {inspectedHome && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setInspectedHome(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl bg-[#0F172A] border border-white/[0.12] shadow-2xl overflow-hidden text-slate-100"
+          >
+            <div className="relative h-28 bg-slate-900">
+              <img
+                src={villaBannerImg}
+                alt={inspectedHome.homeNameTh}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover opacity-55"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#0F172A] via-transparent to-transparent" />
+              <button
+                type="button"
+                onClick={() => setInspectedHome(null)}
+                aria-label="ปิดหน้าต่างเยี่ยมชมบ้าน"
+                className="absolute top-3 right-3 w-8 h-8 rounded-lg bg-slate-950/80 hover:bg-slate-900 border border-white/15 flex items-center justify-center text-slate-200 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-3.5">
+              <div>
+                <p className="text-[11px] font-semibold text-cyan-300">
+                  เยี่ยมชมบ้านพักและทรัพย์สิน · {inspectedHome.rankTitleTh}
+                </p>
+                <h3 className="text-base font-bold text-white">{inspectedHome.nameTh}</h3>
+                <p className="text-xs text-slate-400">
+                  {inspectedHome.careerNameTh} · ความมั่งคั่งสุทธิ {inspectedHome.netWorth.toLocaleString()} เหรียญ
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 text-xs">
+                <div className="p-2.5 rounded-xl bg-slate-900 border border-white/[0.08]">
+                  <p className="text-[11px] text-slate-400">ที่อยู่อาศัย</p>
+                  <p className="font-bold text-white mt-0.5 truncate">{inspectedHome.homeNameTh}</p>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-900 border border-white/[0.08]">
+                  <p className="text-[11px] text-slate-400">ยานพาหนะ</p>
+                  <p className="font-bold text-cyan-300 mt-0.5 truncate">{inspectedHome.vehicleNameTh}</p>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-900 border border-white/[0.08]">
+                  <p className="text-[11px] text-slate-400">สัตว์เลี้ยงคู่ใจ</p>
+                  <p className="font-bold text-amber-300 mt-0.5 truncate">
+                    {inspectedHome.petNameTh || 'ยังไม่ได้เลี้ยง'}
+                  </p>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-900 border border-white/[0.08]">
+                  <p className="text-[11px] text-slate-400">อสังหาฯ ปล่อยเช่า</p>
+                  <p className="font-bold text-emerald-300 mt-0.5 tabular-nums">
+                    {inspectedHome.realEstateCount} แห่ง
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl bg-slate-900/90 border border-white/[0.08] text-xs">
+                <p className="text-[11px] text-slate-400 mb-1">เฟอร์นิเจอร์ภายในบ้าน</p>
+                <p className="text-slate-200">
+                  {inspectedHome.furnitureNamesTh.length > 0
+                    ? inspectedHome.furnitureNamesTh.join(' · ')
+                    : 'ยังไม่มีเฟอร์นิเจอร์ตกแต่งเพิ่มเติม'}
+                </p>
+              </div>
+
+              {inspectedHome.id !== cityState.userId && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      runAction(sendCoinGiftToClassmate(cityState, inspectedHome.nameTh, 50, farmState.coins), 'gift');
+                      setInspectedHome(null);
+                    }}
+                    className="flex-1 min-h-[36px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <Gift className="w-3.5 h-3.5" />
+                    <span>ส่งของขวัญ 50 เหรียญ</span>
+                  </button>
+                  {!inspectedHome.isRealClassmate && inspectedHome.friendship >= 55 && cityState.roommateId !== inspectedHome.id && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        runAction(partnerWithCitizen(cityState, inspectedHome.id), 'gift');
+                        setInspectedHome(null);
+                      }}
+                      className="flex-1 min-h-[36px] px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    >
+                      <Handshake className="w-3.5 h-3.5" />
+                      <span>ชวนเป็นรูมเมท</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
