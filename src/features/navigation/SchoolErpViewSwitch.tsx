@@ -739,7 +739,13 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                   rewardItems={rewardItems}
                   currentUser={currentUser}
                   schoolId={activeSchool.id}
+                  school={activeSchool}
                   students={props.schoolStudents ?? viewStudents}
+                  portfolioItems={viewPortfolioItems}
+                  courses={viewCourses}
+                  grades={viewGrades}
+                  attendance={props.schoolAttendance ?? viewAttendance}
+                  gradingSystem={systemConfig.gradingSystem}
                   lang={lang}
                   initialSubTab={eduBattleInitialSubTab}
                   isMobileMode={shouldShowMobileView}
@@ -752,37 +758,12 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                   onEquipCosmetic={props.onEquipCosmetic}
                   onReviewRedemption={props.onReviewRedemption}
                   onCreateCustomReward={props.onCreateCustomReward}
+                  onAddPortfolioItem={props.onAddPortfolioItem}
                   onGamePlayingChange={setIsGamePlaying}
                   onOpenCentralExamHub={() => navigateToAppTab('central_exam_hub')}
                   onOpenCareerQuest={
                     isTabEnabledByFeatureFlags('career_quest', activeFeatureFlags, currentRole)
                       ? () => navigateToAppTab('career_quest')
-                      : undefined
-                  }
-                  onOpenLifeCity={
-                    isTabEnabledByFeatureFlags('school_farm', activeFeatureFlags, currentRole)
-                      ? (district) => {
-                          setSchoolFarmLaunchTarget({ mode: 'city', district, nonce: Date.now() });
-                          navigateToAppTab('school_farm');
-                        }
-                      : undefined
-                  }
-                  onOpenBossRaid={
-                    isTabEnabledByFeatureFlags('boss_raid', activeFeatureFlags, currentRole)
-                      ? () => navigateToAppTab('boss_raid')
-                      : undefined
-                  }
-                  onOpenHallOfFame={
-                    isTabEnabledByFeatureFlags('hall_of_fame', activeFeatureFlags, currentRole)
-                      ? () => navigateToAppTab('hall_of_fame')
-                      : undefined
-                  }
-                  onSwitchToFarmPlots={
-                    isTabEnabledByFeatureFlags('school_farm', activeFeatureFlags, currentRole)
-                      ? () => {
-                          setSchoolFarmLaunchTarget({ mode: 'farm', nonce: Date.now() });
-                          navigateToAppTab('school_farm');
-                        }
                       : undefined
                   }
                   onExit={() => {

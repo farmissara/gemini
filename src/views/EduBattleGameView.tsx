@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, lazy, useState, useEffect } from 'react';
 import { 
   Swords, 
   Trophy, 
@@ -50,7 +50,23 @@ import clockworkTowerImg from '../assets/images/world_chronosort_clockwork_17959
 import duelColosseumImg from '../assets/images/world_duel_colosseum_stage_1795935057569.jpg';
 import featureEduArenaImg from '../assets/images/feature_eduarena_game_learning_1793951856246.jpg';
 import featureSmartLmsImg from '../assets/images/feature_smart_lms_classroom_1793951856137.jpg';
-import { QuizQuestion, PlayerScore, RewardItem, RewardRedemptionRequest, AuthUser, AppLanguage, SchoolFeatureFlags, GameControlId, Student } from '../types';
+import {
+  QuizQuestion,
+  PlayerScore,
+  RewardItem,
+  RewardRedemptionRequest,
+  AuthUser,
+  AppLanguage,
+  SchoolFeatureFlags,
+  GameControlId,
+  Student,
+  School,
+  PortfolioItem,
+  Course,
+  GradeRecord,
+  AttendanceRecord,
+  GradingSystem,
+} from '../types';
 import { isGameEnabledByFeatureFlags } from '../lib/schoolFeatureFlags';
 import type { CityDistrictId } from '../lib/lifeCityEngine';
 import { GeminIslandHubView } from '../components/games/geminisland/GeminIslandHubView';
@@ -80,6 +96,16 @@ import {
 } from '../lib/labSoundEffects';
 import { getProfileFrame, triggerHaptic } from '../lib/arcadeStore';
 
+const LazyCoopBossRaidView = lazy(() =>
+  import('./CoopBossRaidView').then((m) => ({ default: m.CoopBossRaidView }))
+);
+const LazyHallOfFame3DView = lazy(() =>
+  import('./HallOfFame3DView').then((m) => ({ default: m.HallOfFame3DView }))
+);
+const LazyCareerQuestView = lazy(() =>
+  import('./CareerQuestView').then((m) => ({ default: m.CareerQuestView }))
+);
+
 export type EduGameSubTab =
   | 'hub'
   | 'live_room'
@@ -90,6 +116,9 @@ export type EduGameSubTab =
   | 'battle_royale_3d'
   | 'subject_labs'
   | 'arena'
+  | 'boss_raid'
+  | 'hall_of_fame'
+  | 'career_quest'
   | 'bank'
   | 'leaderboard'
   | 'shop';
@@ -101,7 +130,13 @@ interface EduBattleGameViewProps {
   rewardRedemptions?: RewardRedemptionRequest[];
   currentUser: AuthUser | null;
   schoolId?: string;
+  school?: School;
   students?: Student[];
+  portfolioItems?: PortfolioItem[];
+  courses?: Course[];
+  grades?: GradeRecord[];
+  attendance?: AttendanceRecord[];
+  gradingSystem?: GradingSystem;
   lang: AppLanguage;
   initialSubTab?: EduGameSubTab;
   isMobileMode?: boolean;
@@ -114,6 +149,7 @@ interface EduBattleGameViewProps {
   onEquipCosmetic?: (payload: { frameId?: string; title?: string }) => void;
   onReviewRedemption?: (requestId: string, status: 'approved' | 'rejected', teacherNote?: string) => void;
   onCreateCustomReward?: (item: RewardItem) => void;
+  onAddPortfolioItem?: (item: PortfolioItem) => void;
   onOpenCentralExamHub?: () => void;
   onOpenCareerQuest?: () => void;
   onOpenLifeCity?: (district?: CityDistrictId) => void;
@@ -132,6 +168,8 @@ const SUBTAB_TO_GAME_CONTROL: Partial<Record<EduGameSubTab, GameControlId>> = {
   arena: 'arena_1v1',
   battle_royale_3d: 'battle_royale_3d',
   subject_labs: 'subject_labs',
+  boss_raid: 'boss_raid',
+  hall_of_fame: 'hall_of_fame',
 };
 
 export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
@@ -141,7 +179,13 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
   rewardRedemptions = [],
   currentUser,
   schoolId,
+  school,
   students = [],
+  portfolioItems = [],
+  courses = [],
+  grades = [],
+  attendance = [],
+  gradingSystem = 'thai',
   lang,
   initialSubTab,
   isMobileMode = false,
@@ -153,13 +197,14 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
   onEquipCosmetic,
   onReviewRedemption,
   onCreateCustomReward,
+  onAddPortfolioItem,
   onGamePlayingChange,
   onOpenCentralExamHub,
   onOpenCareerQuest,
-  onOpenLifeCity,
-  onOpenBossRaid,
-  onOpenHallOfFame,
-  onSwitchToFarmPlots,
+  onOpenLifeCity: _onOpenLifeCity,
+  onOpenBossRaid: _onOpenBossRaid,
+  onOpenHallOfFame: _onOpenHallOfFame,
+  onSwitchToFarmPlots: _onSwitchToFarmPlots,
   onExit
 }) => {
   const effectiveUserId = currentUser?.id || 'temp';
@@ -751,8 +796,14 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
   });
 
   const isLiveRoomEnabled = isGameEnabledByFeatureFlags('live_room', featureFlags, currentUser?.role);
+  const isBossRaidEnabled = isGameEnabledByFeatureFlags('boss_raid', featureFlags, currentUser?.role);
+  const isHallOfFameEnabled = isGameEnabledByFeatureFlags('hall_of_fame', featureFlags, currentUser?.role);
+  const canOpenCareerInPage = Boolean(
+    school &&
+      (!currentUser || ['super_admin', 'admin', 'teacher', 'student'].includes(currentUser.role))
+  );
 
-  // Hide outer chrome when inside GeminIsland 3D Hub or any playable mini-game
+  // Hide outer chrome inside GeminIsland 3D Hub or any self-contained full-screen mini-game
   const isInActiveGame =
     [
       'hub',
@@ -763,228 +814,340 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
       'chrono_sort',
       'battle_royale_3d',
       'subject_labs',
+      'boss_raid',
+      'hall_of_fame',
     ].includes(activeSubTab) ||
     (activeSubTab === 'arena' && battleState === 'playing');
 
   return (
-    <div className="w-full h-full min-h-0 flex flex-col overflow-hidden bg-[#070B14] bg-[radial-gradient(ellipse_at_top,_rgba(99,102,241,0.12),transparent_60%)] text-slate-100 select-none font-sans">
-      {/* SINGLE CRISP SPATIAL TOP BAR (Only shown on Hub / 1v1 Lobby / Leaderboard / Shop / Bank) */}
-      {!isInActiveGame && (
-        <header className="shrink-0 h-14 px-3 sm:px-6 bg-[#070B14]/85 backdrop-blur-md border-b border-white/[0.08] flex items-center justify-between gap-2 z-20">
-          <div className="flex items-center gap-2.5 min-w-0">
-            {onExit && (
-              <button
-                type="button"
-                onClick={onExit}
-                className="min-h-[38px] px-3 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-white/[0.08] text-slate-300 hover:text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shrink-0"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span className="hidden sm:inline">ออก</span>
-              </button>
-            )}
+    <div className="relative w-full h-full min-h-0 flex flex-col overflow-hidden bg-[#070B14] text-slate-100 select-none font-sans">
+      {/* PERSISTENT BASE LAYER: GEMINISLAND 3D UNIFIED WORLD (Never unmounts — preserves WebGL & island state) */}
+      <div
+        aria-hidden={activeSubTab !== 'hub'}
+        className={
+          activeSubTab === 'hub'
+            ? 'absolute inset-0 z-0 overflow-hidden'
+            : 'absolute inset-0 z-0 overflow-hidden invisible pointer-events-none'
+        }
+      >
+        <GeminIslandHubView
+          currentUser={currentUser}
+          schoolId={schoolId || currentUser?.schoolId || 'default-school'}
+          students={students}
+          lang={lang}
+          featureFlags={featureFlags}
+          playerScores={playerScores}
+          rewardItems={rewardItems}
+          rewardRedemptions={rewardRedemptions}
+          arcadeCards={enabledArcadeGameCards.map((c) => ({
+            id: c.id as any,
+            category: c.category,
+            titleTh: c.titleTh,
+            tagEn: c.tagEn,
+            descriptionTh: c.descriptionTh,
+            strandsTh: c.strandsTh,
+            imageUrl: c.imageUrl,
+            accentText: c.accentText,
+            icon: c.icon,
+          }))}
+          isLiveRoomEnabled={isLiveRoomEnabled}
+          missionProgress={missionProgress}
+          paused={activeSubTab !== 'hub'}
+          onClaimArcadeMission={handleClaimMission}
+          onLaunchArcadeSubTab={(sub) => {
+            triggerHaptic('light');
+            setBattleState('idle');
+            setActiveSubTab(sub);
+          }}
+          onEarnRewards={onEarnRewards}
+          onRedeemReward={onRedeemReward}
+          onEquipCosmetic={onEquipCosmetic}
+          onReviewRedemption={onReviewRedemption}
+          onCreateCustomReward={onCreateCustomReward}
+          onOpenCentralExamHub={onOpenCentralExamHub}
+          onOpenCareerQuest={
+            canOpenCareerInPage
+              ? () => {
+                  triggerHaptic('light');
+                  setBattleState('idle');
+                  setActiveSubTab('career_quest');
+                }
+              : onOpenCareerQuest
+          }
+          onOpenBossRaid={
+            isBossRaidEnabled
+              ? () => {
+                  triggerHaptic('light');
+                  setBattleState('idle');
+                  setActiveSubTab('boss_raid');
+                }
+              : undefined
+          }
+          onOpenHallOfFame={
+            isHallOfFameEnabled
+              ? () => {
+                  triggerHaptic('light');
+                  setBattleState('idle');
+                  setActiveSubTab('hall_of_fame');
+                }
+              : undefined
+          }
+          onExit={onExit}
+        />
+      </div>
 
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-900/80 border border-white/[0.08] overflow-x-auto no-scrollbar">
-              {[
-                { id: 'hub' as const, label: 'เกม', icon: LayoutGrid },
-                { id: 'leaderboard' as const, label: 'อันดับ', icon: Trophy },
-                { id: 'shop' as const, label: 'แลกของ', icon: ShoppingBag },
-                ...(canManageBank
-                  ? [{ id: 'bank' as const, label: 'คลังข้อสอบ', icon: BookOpen }]
-                  : []),
-              ].map(({ id, label, icon: Icon }) => {
-                const isActive = activeSubTab === id || (id === 'hub' && activeSubTab === 'arena');
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => {
-                      setBattleState('idle');
-                      setActiveSubTab(id);
-                    }}
-                    className={`min-h-[32px] px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 shrink-0 transition cursor-pointer ${
-                      isActive
-                        ? 'bg-indigo-600 text-white shadow-sm'
-                        : 'text-slate-400 hover:text-slate-100'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span>{label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+      {/* IN-PAGE OVERLAY STAGE FOR ALL MINI-GAMES, ARENAS, RAID, HALL OF FAME & TOOLS */}
+      {activeSubTab !== 'hub' && (
+        <div className="relative z-20 flex-1 min-h-0 w-full flex flex-col overflow-hidden bg-[#070B14] bg-[radial-gradient(ellipse_at_top,_rgba(99,102,241,0.12),transparent_60%)]">
+          {/* SINGLE CRISP TOP BAR FOR NON-FULLSCREEN SUB-VIEWS (Back returns directly to 3D Island!) */}
+          {!isInActiveGame && (
+            <header className="shrink-0 h-14 px-3 sm:px-6 bg-[#070B14]/92 border-b border-white/[0.08] flex items-center justify-between gap-2 z-20">
+              <div className="flex items-center gap-2 min-w-0">
+                <button
+                  type="button"
+                  onClick={handleBackFromGame}
+                  className="min-h-[36px] px-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/[0.1] text-slate-200 hover:text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shrink-0"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>กลับเกาะ 3D</span>
+                </button>
 
-          <div className="flex items-center gap-2 shrink-0 tabular-nums">
-            {(currentPlayerStats.dailyStreak || 0) > 0 && (
-              <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-900/80 border border-white/[0.08] text-orange-400 text-xs font-semibold font-mono">
-                <Flame className="w-3.5 h-3.5" />
-                <span>{currentPlayerStats.dailyStreak} วัน</span>
+                <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-900/80 border border-white/[0.08] overflow-x-auto no-scrollbar">
+                  {[
+                    ...(activeSubTab === 'arena'
+                      ? [{ id: 'arena' as const, label: 'ดวล 1v1', icon: Swords }]
+                      : []),
+                    ...(activeSubTab === 'career_quest'
+                      ? [{ id: 'career_quest' as const, label: 'Career Quest', icon: Award }]
+                      : []),
+                    { id: 'leaderboard' as const, label: 'อันดับ', icon: Trophy },
+                    { id: 'shop' as const, label: 'แลกของ', icon: ShoppingBag },
+                    ...(canManageBank
+                      ? [{ id: 'bank' as const, label: 'คลังข้อสอบ', icon: BookOpen }]
+                      : []),
+                  ].map(({ id, label, icon: Icon }) => {
+                    const isActive = activeSubTab === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => {
+                          setBattleState('idle');
+                          setActiveSubTab(id);
+                        }}
+                        className={`min-h-[30px] px-2.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shrink-0 transition cursor-pointer ${
+                          isActive
+                            ? 'bg-indigo-600 text-white shadow-sm'
+                            : 'text-slate-400 hover:text-slate-100'
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                        <span>{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            )}
-            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-900/80 border border-white/[0.08] text-indigo-300 text-xs font-semibold font-mono">
-              <Zap className="w-3.5 h-3.5 text-indigo-400" />
-              <span>{currentPlayerStats.exp.toLocaleString()}</span>
+
+              <div className="flex items-center gap-2 shrink-0 tabular-nums">
+                {(currentPlayerStats.dailyStreak || 0) > 0 && (
+                  <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900/80 border border-white/[0.08] text-orange-400 text-xs font-semibold font-mono">
+                    <Flame className="w-3.5 h-3.5" />
+                    <span>{currentPlayerStats.dailyStreak} วัน</span>
+                  </div>
+                )}
+                <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900/80 border border-white/[0.08] text-indigo-300 text-xs font-semibold font-mono">
+                  <Zap className="w-3.5 h-3.5 text-indigo-400" />
+                  <span>{currentPlayerStats.exp.toLocaleString()}</span>
+                </div>
+                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900/80 border border-white/[0.08] text-cyan-300 text-xs font-semibold font-mono">
+                  <Coins className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>{currentPlayerStats.gems}</span>
+                </div>
+              </div>
+            </header>
+          )}
+
+          {importNotification && !isInActiveGame && (
+            <div className="shrink-0 mx-4 mt-2 flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-500/12 text-emerald-300 border border-emerald-500/25 text-xs font-medium">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>{importNotification}</span>
             </div>
-            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-900/80 border border-white/[0.08] text-cyan-300 text-xs font-semibold font-mono">
-              <Coins className="w-3.5 h-3.5 text-cyan-400" />
-              <span>{currentPlayerStats.gems}</span>
+          )}
+
+          {/* IN-PAGE: REAL-TIME 6-DIGIT PIN LIVE CLASSROOM ARENA */}
+          {activeSubTab === 'live_room' && (
+            <div className="flex-1 min-h-0 w-full overflow-hidden">
+              <LiveClassroomArenaView
+                questions={questions}
+                currentUser={currentUser}
+                currentPlayerProfile={currentPlayerStats}
+                lang={lang}
+                onEarnRewards={onEarnRewards}
+                onBack={handleBackFromGame}
+              />
             </div>
-          </div>
-        </header>
-      )}
+          )}
 
-      {importNotification && !isInActiveGame && (
-        <div className="shrink-0 mx-4 mt-2 flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-500/12 text-emerald-300 border border-emerald-500/25 text-xs font-medium">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>{importNotification}</span>
-        </div>
-      )}
+          {/* IN-PAGE: CO-OP BOSS RAID */}
+          {activeSubTab === 'boss_raid' && (
+            <div className="flex-1 min-h-0 w-full overflow-hidden">
+              <Suspense
+                fallback={
+                  <div className="flex-1 h-full flex items-center justify-center text-xs text-slate-300">
+                    กำลังเข้าสู่โหมด Co-op Boss Raid...
+                  </div>
+                }
+              >
+                <LazyCoopBossRaidView
+                  questions={questions}
+                  lang={lang}
+                  currentRole={currentUser?.role || 'student'}
+                  currentUserName={currentPlayerStats.name}
+                  schoolId={schoolId || currentUser?.schoolId}
+                  currentUser={currentUser}
+                  onEarnRewards={onEarnRewards}
+                  onAwardPortfolioItem={onAddPortfolioItem}
+                  onExit={handleBackFromGame}
+                />
+              </Suspense>
+            </div>
+          )}
 
-      {/* TAB: GEMINISLAND 3D UNIFIED WORLD (CITY + PROFILE + ARCADE + QUESTS) */}
-      {activeSubTab === 'hub' && (
-        <div className="flex-1 min-h-0 w-full overflow-hidden">
-          <GeminIslandHubView
-            currentUser={currentUser}
-            schoolId={schoolId || currentUser?.schoolId || 'default-school'}
-            students={students}
-            lang={lang}
-            featureFlags={featureFlags}
-            playerScores={playerScores}
-            rewardItems={rewardItems}
-            rewardRedemptions={rewardRedemptions}
-            arcadeCards={enabledArcadeGameCards.map((c) => ({
-              id: c.id as any,
-              category: c.category,
-              titleTh: c.titleTh,
-              tagEn: c.tagEn,
-              descriptionTh: c.descriptionTh,
-              strandsTh: c.strandsTh,
-              imageUrl: c.imageUrl,
-              accentText: c.accentText,
-              icon: c.icon,
-            }))}
-            isLiveRoomEnabled={isLiveRoomEnabled}
-            missionProgress={missionProgress}
-            onClaimArcadeMission={handleClaimMission}
-            onLaunchArcadeSubTab={(sub) => {
-              triggerHaptic('light');
-              setBattleState('idle');
-              setActiveSubTab(sub);
-            }}
-            onEarnRewards={onEarnRewards}
-            onRedeemReward={onRedeemReward}
-            onEquipCosmetic={onEquipCosmetic}
-            onReviewRedemption={onReviewRedemption}
-            onCreateCustomReward={onCreateCustomReward}
-            onOpenCentralExamHub={onOpenCentralExamHub}
-            onOpenCareerQuest={onOpenCareerQuest}
-            onOpenBossRaid={onOpenBossRaid}
-            onOpenHallOfFame={onOpenHallOfFame}
-            onSwitchToFarmPlots={
-              onSwitchToFarmPlots || (onOpenLifeCity ? () => onOpenLifeCity('gardens') : undefined)
-            }
-            onExit={onExit}
-          />
-        </div>
-      )}
+          {/* IN-PAGE: 3D HALL OF FAME */}
+          {activeSubTab === 'hall_of_fame' && (
+            <div className="flex-1 min-h-0 w-full overflow-y-auto">
+              <Suspense
+                fallback={
+                  <div className="h-full flex items-center justify-center text-xs text-slate-300">
+                    กำลังเปิดหอเกียรติยศ 3 มิติ...
+                  </div>
+                }
+              >
+                <LazyHallOfFame3DView
+                  lang={lang}
+                  school={school}
+                  students={students}
+                  portfolioItems={portfolioItems}
+                  playerScores={playerScores}
+                  currentUser={currentUser}
+                  onExit={handleBackFromGame}
+                />
+              </Suspense>
+            </div>
+          )}
 
-      {/* TAB: REAL-TIME 6-DIGIT PIN LIVE CLASSROOM ARENA */}
-      {activeSubTab === 'live_room' && (
-        <div className="flex-1 min-h-0 w-full overflow-hidden">
-          <LiveClassroomArenaView
-            questions={questions}
-            currentUser={currentUser}
-            currentPlayerProfile={currentPlayerStats}
-            lang={lang}
-            onEarnRewards={onEarnRewards}
-            onBack={handleBackFromGame}
-          />
-        </div>
-      )}
+          {/* IN-PAGE: CAREER QUEST AI */}
+          {activeSubTab === 'career_quest' && school && (
+            <div className="flex-1 min-h-0 w-full overflow-y-auto bg-[var(--color-bg,#F8FAFC)] text-[var(--color-text,#0F172A)] p-3 sm:p-6">
+              <Suspense
+                fallback={
+                  <div className="h-full flex items-center justify-center text-xs text-slate-400">
+                    กำลังเปิด Career Quest AI...
+                  </div>
+                }
+              >
+                <LazyCareerQuestView
+                  currentUser={currentUser}
+                  school={school}
+                  students={students}
+                  courses={courses}
+                  grades={grades}
+                  attendance={attendance}
+                  portfolioItems={portfolioItems}
+                  playerScores={playerScores}
+                  gradingSystem={gradingSystem}
+                  lang={lang}
+                  onEarnRewards={onEarnRewards}
+                  onEquipCosmetic={onEquipCosmetic}
+                  onAddPortfolioItem={onAddPortfolioItem}
+                />
+              </Suspense>
+            </div>
+          )}
 
-      {/* TAB: METEOR EQUATION BLASTER */}
-      {activeSubTab === 'meteor_blaster' && (
-        <div className="flex-1 min-h-0 w-full overflow-hidden">
-          <MeteorMathBlasterGame
-            userId={effectiveUserId}
-            onEarnRewards={onEarnRewards}
-            onMissionProgress={(count) => recordMissionProgress('meteor', count)}
-            onBack={handleBackFromGame}
-          />
-        </div>
-      )}
+          {/* IN-PAGE: METEOR EQUATION BLASTER */}
+          {activeSubTab === 'meteor_blaster' && (
+            <div className="flex-1 min-h-0 w-full overflow-hidden">
+              <MeteorMathBlasterGame
+                userId={effectiveUserId}
+                onEarnRewards={onEarnRewards}
+                onMissionProgress={(count) => recordMissionProgress('meteor', count)}
+                onBack={handleBackFromGame}
+              />
+            </div>
+          )}
 
-      {/* TAB: 8-STRAND CONCEPT MATCH & MEMORY BLITZ */}
-      {activeSubTab === 'concept_match' && (
-        <div className="flex-1 min-h-0 w-full overflow-y-auto">
-          <ConceptMatchBlitzGame
-            userId={effectiveUserId}
-            onEarnRewards={onEarnRewards}
-            onMissionProgress={() => recordMissionProgress('match', 1)}
-            onBack={handleBackFromGame}
-          />
-        </div>
-      )}
+          {/* IN-PAGE: 8-STRAND CONCEPT MATCH & MEMORY BLITZ */}
+          {activeSubTab === 'concept_match' && (
+            <div className="flex-1 min-h-0 w-full overflow-y-auto">
+              <ConceptMatchBlitzGame
+                userId={effectiveUserId}
+                onEarnRewards={onEarnRewards}
+                onMissionProgress={() => recordMissionProgress('match', 1)}
+                onBack={handleBackFromGame}
+              />
+            </div>
+          )}
 
-      {/* TAB: BILINGUAL WORD BUILDER */}
-      {activeSubTab === 'word_builder' && (
-        <div className="flex-1 min-h-0 w-full overflow-y-auto">
-          <WordBuilderPuzzleGame
-            userId={effectiveUserId}
-            onEarnRewards={onEarnRewards}
-            onMissionProgress={(solvedCount) => recordMissionProgress('word', solvedCount)}
-            onBack={handleBackFromGame}
-          />
-        </div>
-      )}
+          {/* IN-PAGE: BILINGUAL WORD BUILDER */}
+          {activeSubTab === 'word_builder' && (
+            <div className="flex-1 min-h-0 w-full overflow-y-auto">
+              <WordBuilderPuzzleGame
+                userId={effectiveUserId}
+                onEarnRewards={onEarnRewards}
+                onMissionProgress={(solvedCount) => recordMissionProgress('word', solvedCount)}
+                onBack={handleBackFromGame}
+              />
+            </div>
+          )}
 
-      {/* TAB: CHRONOSORT & CONVEYOR LOGIC */}
-      {activeSubTab === 'chrono_sort' && (
-        <div className="flex-1 min-h-0 w-full overflow-y-auto">
-          <ChronoSortTowerGame
-            userId={effectiveUserId}
-            onEarnRewards={onEarnRewards}
-            onMissionProgress={() => recordMissionProgress('sort', 1)}
-            onBack={handleBackFromGame}
-          />
-        </div>
-      )}
+          {/* IN-PAGE: CHRONOSORT & CONVEYOR LOGIC */}
+          {activeSubTab === 'chrono_sort' && (
+            <div className="flex-1 min-h-0 w-full overflow-y-auto">
+              <ChronoSortTowerGame
+                userId={effectiveUserId}
+                onEarnRewards={onEarnRewards}
+                onMissionProgress={() => recordMissionProgress('sort', 1)}
+                onBack={handleBackFromGame}
+              />
+            </div>
+          )}
 
-      {/* TAB 0: 3D EduArena Battle Royale */}
-      {activeSubTab === 'battle_royale_3d' && (
-        <div className="flex-1 min-h-0 w-full overflow-hidden">
-          <EduBattleRoyale3DView
-            questions={questions}
-            currentUser={currentUser}
-            lang={lang}
-            rewardItems={rewardItems}
-            onEarnRewards={onEarnRewards}
-            onGamePhaseChange={setIs3DBattlePlaying}
-            onExit={handleBackFromGame}
-          />
-        </div>
-      )}
+          {/* IN-PAGE: 3D EduArena Battle Royale */}
+          {activeSubTab === 'battle_royale_3d' && (
+            <div className="flex-1 min-h-0 w-full overflow-hidden">
+              <EduBattleRoyale3DView
+                questions={questions}
+                currentUser={currentUser}
+                lang={lang}
+                rewardItems={rewardItems}
+                onEarnRewards={onEarnRewards}
+                onGamePhaseChange={setIs3DBattlePlaying}
+                onExit={handleBackFromGame}
+              />
+            </div>
+          )}
 
-      {/* TAB 0.5: Subject Labs Simulation */}
-      {activeSubTab === 'subject_labs' && (
-        <div className="flex-1 min-h-0 w-full overflow-hidden">
-          <SubjectLabSimulationView
-            currentUserRole={currentUser?.role}
-            currentUserName={currentUser?.fullNameTh || currentUser?.fullNameEn || 'นักเรียน'}
-            schoolId={currentUser?.schoolId}
-            userId={currentUser?.id}
-            studentId={currentUser?.studentRecordId}
-            lang={lang}
-            onEarnRewards={onEarnRewards}
-            onBackToGames={handleBackFromGame}
-          />
-        </div>
-      )}
+          {/* IN-PAGE: Subject Labs Simulation */}
+          {activeSubTab === 'subject_labs' && (
+            <div className="flex-1 min-h-0 w-full overflow-hidden">
+              <SubjectLabSimulationView
+                currentUserRole={currentUser?.role}
+                currentUserName={currentUser?.fullNameTh || currentUser?.fullNameEn || 'นักเรียน'}
+                schoolId={currentUser?.schoolId}
+                userId={currentUser?.id}
+                studentId={currentUser?.studentRecordId}
+                lang={lang}
+                onEarnRewards={onEarnRewards}
+                onBackToGames={handleBackFromGame}
+              />
+            </div>
+          )}
 
-      {/* TAB 1: 1v1 Speed Duel Sky-Colosseum Arena */}
-      {activeSubTab === 'arena' && (
-        <div className="relative w-full flex-1 min-h-0 flex flex-col overflow-y-auto bg-transparent">
+          {/* IN-PAGE: 1v1 Speed Duel Sky-Colosseum Arena */}
+          {activeSubTab === 'arena' && (
+            <div className="relative w-full flex-1 min-h-0 flex flex-col overflow-y-auto bg-transparent">
           {/* Sky-Colosseum Diorama Backdrop */}
           <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 opacity-22">
             <img
@@ -2111,6 +2274,8 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
           </div>
         );
       })()}
+        </div>
+      )}
 
       {/* Add New Question Modal */}
       <BaseModal

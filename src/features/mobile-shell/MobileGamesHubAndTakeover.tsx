@@ -307,7 +307,10 @@ export const MobileFullscreenGameOverlay: React.FC<MobileFullscreenGameOverlayPr
               rewardRedemptions={rewardRedemptions}
               currentUser={currentUser}
               schoolId={activeSchool.id}
+              school={activeSchool}
               students={students.length > 0 ? students : linkedStudents}
+              portfolioItems={portfolioItems}
+              attendance={attendance}
               lang={lang}
               initialSubTab={arcadeInitialSubTab}
               isMobileMode={true}
@@ -319,10 +322,6 @@ export const MobileFullscreenGameOverlay: React.FC<MobileFullscreenGameOverlayPr
               onEquipCosmetic={onEquipCosmetic}
               onReviewRedemption={onReviewRedemption}
               onCreateCustomReward={onCreateCustomReward}
-              onOpenLifeCity={onOpenLifeCityDistrict}
-              onOpenBossRaid={() => onOpenArcadeOverlay?.('boss_raid')}
-              onOpenHallOfFame={() => onOpenArcadeOverlay?.('hall_of_fame')}
-              onSwitchToFarmPlots={() => onOpenArcadeOverlay?.('school_farm')}
               onExit={onExitGame}
             />
           </div>

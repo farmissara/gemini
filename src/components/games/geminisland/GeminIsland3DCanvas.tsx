@@ -36,6 +36,7 @@ interface GeminIsland3DCanvasProps {
   nearbyLandmarkId: IslandLandmarkId | null;
   warpTarget: WarpTargetCommand | null;
   inputDirRef: React.MutableRefObject<{ x: number; y: number }>;
+  paused?: boolean;
   onSelectLandmark: (id: IslandLandmarkId) => void;
   onNearbyLandmarkChange: (id: IslandLandmarkId | null) => void;
 }
@@ -128,6 +129,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   nearbyLandmarkId,
   warpTarget,
   inputDirRef,
+  paused = false,
   onSelectLandmark,
   onNearbyLandmarkChange,
 }) => {
@@ -135,6 +137,9 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   const labelRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const playerTagRef = useRef<HTMLDivElement | null>(null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
+  const pausedRef = useRef<boolean>(paused);
+  pausedRef.current = paused;
+  const resumeTickRef = useRef<(() => void) | null>(null);
 
   // Latest callbacks & mutable states read directly inside RAF without re-creating scene
   const callbacksRef = useRef({
@@ -209,6 +214,12 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       cityState.petId
     );
   }, [careerHex, cityState.vehicleId, cityState.petId]);
+
+  useEffect(() => {
+    if (!paused) {
+      resumeTickRef.current?.();
+    }
+  }, [paused]);
 
   useEffect(() => {
     const container = hostRef.current;
@@ -503,8 +514,14 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       setTimeout(poll, 0);
     };
 
+    let loopRunning = true;
     const tick = () => {
       if (disposed) return;
+      if (pausedRef.current) {
+        loopRunning = false;
+        return;
+      }
+      loopRunning = true;
       const now = performance.now();
       const dt = Math.min(0.05, (now - prevTime) / 1000);
       prevTime = now;
@@ -734,7 +751,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         } else {
           const sx = (_projVec.x * 0.5 + 0.5) * w;
           const sy = (-_projVec.y * 0.5 + 0.5) * h;
-          const outOfFrame = sx < -40 || sx > w + 40 || sy < 44 || sy > h - 40;
+          const outOfFrame = sx < -40 || sx > w + 40 || sy < 56 || sy > h - 66;
           el.style.opacity = outOfFrame ? '0' : '1';
           el.style.pointerEvents = outOfFrame ? 'none' : 'auto';
           el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
@@ -757,10 +774,22 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       afterDraw(tick);
     };
 
-    rafId = requestAnimationFrame(tick);
+    resumeTickRef.current = () => {
+      if (disposed || loopRunning || pausedRef.current) return;
+      prevTime = performance.now();
+      loopRunning = true;
+      rafId = requestAnimationFrame(tick);
+    };
+
+    if (!pausedRef.current) {
+      rafId = requestAnimationFrame(tick);
+    } else {
+      loopRunning = false;
+    }
 
     return () => {
       disposed = true;
+      resumeTickRef.current = null;
       cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
       window.removeEventListener('keydown', onKeyDown);
@@ -823,11 +852,12 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       {/* WebGL Canvas Host */}
       <div ref={hostRef} className="w-full h-full touch-none" />
 
-      {/* Projected 3D Landmark Floating Chips (Ref-driven transforms, NO backdrop-blur over WebGL) */}
+      {/* Projected 3D Landmark Labels (Clean unboxed spatial markers, zero pill clutter, NO backdrop-blur) */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
         {ISLAND_LANDMARKS.map((lm) => {
           const isSelected = selectedLandmarkId === lm.id;
           const isNearby = nearbyLandmarkId === lm.id;
+          const emphasized = isSelected || isNearby;
           return (
             <button
               key={lm.id}
@@ -836,15 +866,19 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
               }}
               type="button"
               onClick={() => onSelectLandmark(lm.id)}
-              style={{ opacity: 0, willChange: 'transform, opacity' }}
-              className={`absolute top-0 left-0 px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1.5 whitespace-nowrap shadow-lg transition-colors cursor-pointer border ${
-                isSelected || isNearby
-                  ? 'bg-slate-950 text-white border-amber-400 ring-2 ring-amber-400/50'
-                  : 'bg-[#0b1324]/92 text-slate-100 border-white/20 hover:border-cyan-400 hover:bg-slate-900'
+              style={{
+                opacity: 0,
+                willChange: 'transform, opacity',
+                ...(emphasized ? { borderBottomColor: lm.accentHex } : {}),
+              }}
+              className={`group absolute top-0 left-0 px-2 py-0.5 rounded-md text-[11px] font-bold flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
+                emphasized
+                  ? 'bg-[#09111f]/92 text-white border border-white/15 border-b-2 shadow-xl scale-105'
+                  : 'bg-transparent text-slate-100/85 hover:text-white hover:bg-[#09111f]/80 [text-shadow:0_1px_4px_rgba(2,6,23,0.95),0_0_8px_rgba(2,6,23,0.9)]'
               }`}
             >
               <span
-                className="w-2 h-2 rounded-full shrink-0"
+                className="w-1.5 h-1.5 rotate-45 shrink-0 transition-transform group-hover:scale-125"
                 style={{ backgroundColor: lm.accentHex }}
               />
               <span>{lm.shortNameTh}</span>
@@ -856,9 +890,10 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         <div
           ref={playerTagRef}
           style={{ opacity: 0, willChange: 'transform, opacity' }}
-          className="absolute top-0 left-0 px-2 py-0.5 rounded-full bg-indigo-600/95 border border-indigo-300/60 text-white text-[10px] font-bold whitespace-nowrap shadow"
+          className="absolute top-0 left-0 px-1.5 py-0.5 text-cyan-200 text-[10px] font-bold whitespace-nowrap [text-shadow:0_1px_4px_rgba(2,6,23,0.95),0_0_8px_rgba(2,6,23,0.9)] flex items-center gap-1"
         >
-          {playerName}
+          <span className="w-1.5 h-1.5 rotate-45 bg-cyan-400 shrink-0" />
+          <span>{playerName}</span>
         </div>
       </div>
     </div>

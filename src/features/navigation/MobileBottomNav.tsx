@@ -85,7 +85,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   const showGamesSlot =
     (currentRole !== 'student' || schoolPermissions.student_treasure_game !== false) &&
     (canFarm || canGames);
-  const gamesTarget: NavTab = canFarm ? 'school_farm' : 'games';
+  const gamesTarget: NavTab = canGames ? 'games' : 'school_farm';
 
   const isHomeActive = programMode === 'school_erp' && currentTab === 'dashboard';
   const isSlot2Active = programMode === 'school_erp' && currentTab === slot2Target;

@@ -168,14 +168,14 @@ interface SchoolFarmGameViewProps {
   lang: AppLanguage;
   currentUser: AuthUser | null;
   currentRole: UserRole;
-  activeSchool: School;
+  activeSchool?: School;
   students: Student[];
-  attendance: AttendanceRecord[];
-  periodAttendance: PeriodAttendanceRecord[];
-  homeworkSubmissions: HomeworkSubmission[];
-  assignments: Assignment[];
-  behaviorRecords: BehaviorRecord[];
-  questions: QuizQuestion[];
+  attendance?: AttendanceRecord[];
+  periodAttendance?: PeriodAttendanceRecord[];
+  homeworkSubmissions?: HomeworkSubmission[];
+  assignments?: Assignment[];
+  behaviorRecords?: BehaviorRecord[];
+  questions?: QuizQuestion[];
   playerScores?: PlayerScore[];
   rewardItems?: RewardItem[];
   onEarnRewards?: (userId: string, exp: number, gems: number, isWin: boolean) => void;
@@ -185,6 +185,7 @@ interface SchoolFarmGameViewProps {
   initialWorldMode?: 'farm' | 'city';
   initialCityDistrict?: CityDistrictId;
   launchNonce?: number;
+  embeddedInIsland?: boolean;
 }
 
 const PRODUCTION_BUILDINGS = new Set<BuildingId>([
@@ -329,12 +330,12 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
   currentRole,
   activeSchool,
   students,
-  attendance,
-  periodAttendance,
-  homeworkSubmissions,
-  assignments,
-  behaviorRecords,
-  questions,
+  attendance = [],
+  periodAttendance = [],
+  homeworkSubmissions = [],
+  assignments = [],
+  behaviorRecords = [],
+  questions = [],
   playerScores = [],
   rewardItems = [],
   onEarnRewards,
@@ -344,8 +345,9 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
   initialWorldMode,
   initialCityDistrict,
   launchNonce,
+  embeddedInIsland = false,
 }) => {
-  const schoolId = activeSchool.id || 'default-school';
+  const schoolId = activeSchool?.id || currentUser?.schoolId || 'default-school';
   const userId = currentUser?.id || 'guest-farmer';
   const matchedStudent = useMemo(() => resolveStudentForUser(currentUser, students), [currentUser, students]);
   const ownerName =
@@ -493,7 +495,16 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
   };
 
   useEffect(() => {
-    const hydrateFromStore = () => {
+    const hydrateFromStore = (ev?: Event) => {
+      const detail = (ev as CustomEvent | undefined)?.detail as
+        | { source?: string }
+        | undefined;
+      if (detail?.source === 'farm' && worldMode === 'farm' && !embeddedInIsland) {
+        return;
+      }
+      if (detail?.source === 'farm' && embeddedInIsland) {
+        return;
+      }
       const saved = loadSchoolFarmState<Partial<SchoolFarmState>>(schoolId, userId);
       const normalized = normalizeFarmState(saved, {
         schoolId,
@@ -509,7 +520,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
     hydrateFromStore();
     window.addEventListener(CAMPUS_DATA_UPDATED_EVENT, hydrateFromStore);
     return () => window.removeEventListener(CAMPUS_DATA_UPDATED_EVENT, hydrateFromStore);
-  }, [schoolId, userId, matchedStudent?.id, currentUser?.studentRecordId, ownerName, ownerRoom, students]);
+  }, [schoolId, userId, matchedStudent?.id, currentUser?.studentRecordId, ownerName, ownerRoom, students, worldMode, embeddedInIsland]);
 
   const handleApplyCityResult = (result: CityActionResult) => {
     setCityState(result.state);
@@ -554,6 +565,13 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
     const nextLv = getTownLevelFromXp(nextState.farmXp).level;
     setFarmState(nextState);
     saveSchoolFarmState(schoolId, userId, nextState, nextState.studentId);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent(CAMPUS_DATA_UPDATED_EVENT, {
+          detail: { schoolId, source: 'farm' },
+        })
+      );
+    }
     setNeighborSyncTick((t) => t + 1);
     if (nextLv > prevLv) {
       farmAudio.playSfx('levelUp');
@@ -1561,11 +1579,13 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
     (b) => buildCategoryFilter === 'all' || b.category === buildCategoryFilter
   );
 
-  const wrapperClass = isFullscreen
-    ? onExit
-      ? `relative w-full h-full overflow-hidden select-none ${getModuleTone('school_farm')}`
-      : `fixed inset-0 z-50 h-dvh w-full overflow-hidden select-none ${getModuleTone('school_farm')}`
-    : `relative w-full h-[640px] rounded-2xl border border-[var(--color-border)] overflow-hidden select-none ${getModuleTone('school_farm')}`;
+  const wrapperClass = embeddedInIsland
+    ? `relative w-full h-full min-h-[480px] overflow-hidden select-none rounded-2xl border border-white/10 ${getModuleTone('school_farm')}`
+    : isFullscreen
+      ? onExit
+        ? `relative w-full h-full overflow-hidden select-none ${getModuleTone('school_farm')}`
+        : `fixed inset-0 z-50 h-dvh w-full overflow-hidden select-none ${getModuleTone('school_farm')}`
+      : `relative w-full h-[640px] rounded-2xl border border-[var(--color-border)] overflow-hidden select-none ${getModuleTone('school_farm')}`;
 
   const xpProgressPct = Math.min(
     100,
@@ -1581,10 +1601,10 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
       }}
       className={wrapperClass}
     >
-      {worldMode === 'city' ? (
+      {worldMode === 'city' && !embeddedInIsland ? (
         <GeminIslandHubView
           currentUser={currentUser}
-          schoolId={activeSchool.id}
+          schoolId={schoolId}
           students={students}
           lang={lang}
           playerScores={playerScores}
@@ -1673,23 +1693,25 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
       {/* TOP-LEFT COMPACT PLAYER CREST (TAP TO VIEW PROFILE / LEVEL / RENAME) */}
       <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5 pointer-events-auto">
         <div className="h-9 px-1.5 rounded-full bg-[#241b11]/92 border border-[#d6b37c]/60 text-amber-50 shadow-lg flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              if (onExit) onExit();
-              else setIsFullscreen((prev) => !prev);
-            }}
-            aria-label={onExit ? 'ออกจากสวน' : 'สลับเต็มจอ'}
-            className="w-7 h-7 rounded-full bg-amber-100/15 hover:bg-amber-100/25 text-amber-100 flex items-center justify-center cursor-pointer transition shrink-0"
-          >
-            {onExit ? (
-              <ArrowLeft className="w-3.5 h-3.5" strokeWidth={2.5} />
-            ) : isFullscreen ? (
-              <Minimize2 className="w-3.5 h-3.5" strokeWidth={2.5} />
-            ) : (
-              <Maximize2 className="w-3.5 h-3.5" strokeWidth={2.5} />
-            )}
-          </button>
+          {!embeddedInIsland && (
+            <button
+              type="button"
+              onClick={() => {
+                if (onExit) onExit();
+                else setIsFullscreen((prev) => !prev);
+              }}
+              aria-label={onExit ? 'ออกจากสวน' : 'สลับเต็มจอ'}
+              className="w-7 h-7 rounded-full bg-amber-100/15 hover:bg-amber-100/25 text-amber-100 flex items-center justify-center cursor-pointer transition shrink-0"
+            >
+              {onExit ? (
+                <ArrowLeft className="w-3.5 h-3.5" strokeWidth={2.5} />
+              ) : isFullscreen ? (
+                <Minimize2 className="w-3.5 h-3.5" strokeWidth={2.5} />
+              ) : (
+                <Maximize2 className="w-3.5 h-3.5" strokeWidth={2.5} />
+              )}
+            </button>
+          )}
 
           <button
             type="button"
@@ -1698,7 +1720,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
               setOpenMenu((p) => (p === 'profile' ? 'none' : 'profile'));
             }}
             aria-label="ข้อมูลเจ้าของสวนและเลเวล"
-            className="flex items-center gap-1.5 pr-1.5 rounded-full hover:bg-white/10 transition cursor-pointer"
+            className="flex items-center gap-1.5 px-1.5 rounded-full hover:bg-white/10 transition cursor-pointer"
           >
             <FarmOwnerPortraitSvg character={farmState.ownerCharacter} className="w-6 h-6 rounded-full border border-amber-300/70 shrink-0" />
             <span className="text-[11px] font-black text-amber-300 tabular-nums whitespace-nowrap">
@@ -1710,18 +1732,20 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            farmAudio.playSfx('open');
-            setOpenMenu('none');
-            setWorldMode('city');
-          }}
-          className="h-9 px-3 rounded-full bg-indigo-600/95 hover:bg-indigo-500 border border-indigo-300/60 text-white text-xs font-bold shadow-lg inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition"
-        >
-          <Building2 className="w-3.5 h-3.5" />
-          <span>เกาะ GeminIsland 3D</span>
-        </button>
+        {!embeddedInIsland && (
+          <button
+            type="button"
+            onClick={() => {
+              farmAudio.playSfx('open');
+              setOpenMenu('none');
+              setWorldMode('city');
+            }}
+            className="h-9 px-3 rounded-full bg-indigo-600/95 hover:bg-indigo-500 border border-indigo-300/60 text-white text-xs font-bold shadow-lg inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition"
+          >
+            <Building2 className="w-3.5 h-3.5" />
+            <span>เกาะ GeminIsland 3D</span>
+          </button>
+        )}
       </div>
 
       {/* TOP-RIGHT COMPACT CURRENCY & SETTINGS (TAP TO REVEAL SUPPLIES / AUDIO) */}
@@ -2495,18 +2519,22 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
 
             <div className="space-y-1 max-h-[60dvh] overflow-y-auto no-scrollbar">
               {[
-                {
-                  id: 'life_city' as const,
-                  icon: <Building2 className="w-5 h-5 text-indigo-700" />,
-                  title: 'เข้าเกาะ GeminIsland 3D (เมือง · เกมส์ · โปรไฟล์)',
-                  desc: 'เดิน 3 มิติรอบเกาะ เยี่ยมร้านค้า บริษัท ตลาด ธนาคาร โรงพยาบาล ตำรวจ วัด & อารีน่าเกมส์',
-                  badge: cityState.illness !== 'none' || cityState.wantedLevel > 0 ? 1 : undefined,
-                  onClick: () => {
-                    farmAudio.playSfx('open');
-                    setOpenMenu('none');
-                    setWorldMode('city');
-                  },
-                },
+                ...(embeddedInIsland
+                  ? []
+                  : [
+                      {
+                        id: 'life_city' as const,
+                        icon: <Building2 className="w-5 h-5 text-indigo-700" />,
+                        title: 'เข้าเกาะ GeminIsland 3D (เมือง · เกมส์ · โปรไฟล์)',
+                        desc: 'เดิน 3 มิติรอบเกาะ เยี่ยมร้านค้า บริษัท ตลาด ธนาคาร โรงพยาบาล ตำรวจ วัด & อารีน่าเกมส์',
+                        badge: cityState.illness !== 'none' || cityState.wantedLevel > 0 ? 1 : undefined,
+                        onClick: () => {
+                          farmAudio.playSfx('open');
+                          setOpenMenu('none');
+                          setWorldMode('city');
+                        },
+                      },
+                    ]),
                 {
                   id: 'careers' as const,
                   icon: <GardenCareerIcon className="w-6 h-6" />,

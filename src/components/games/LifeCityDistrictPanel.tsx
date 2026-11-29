@@ -29,13 +29,15 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import type { AppLanguage, Student } from '../../types';
+import type { AppLanguage, RewardItem, Student } from '../../types';
 import { emitAppToast } from '../common/ToastProvider';
 import { farmAudio } from '../../lib/farmAudioEngine';
 import villaBannerImg from '../../assets/images/city_lifestyle_villa_1795925992692.jpg';
 import { CityJobMiniGameModal } from './CityJobMiniGameModal';
 import {
   CROP_CATALOG,
+  getTownLevelFromXp,
+  isCropUnlocked,
   PRODUCT_CATALOG,
   type CropId,
   type ProductId,
@@ -204,6 +206,10 @@ export interface LifeCityDistrictPanelProps {
   onSelectDistrict: (district: CityDistrictId) => void;
   onRunAction: (res: CityActionResult, sfx?: 'coin' | 'tap' | 'build' | 'gift') => void;
   onSwitchToFarm: () => void;
+  onBuySeed?: (cropId: CropId) => void;
+  rewardItems?: RewardItem[];
+  onRedeemReward?: (itemId: string, costGems: number) => void;
+  hideFarmSwitchBanner?: boolean;
   showHeader?: boolean;
   backButtonLabel?: string;
   initialCommunitySubTab?: 'leaderboard' | 'p2p' | 'achievements' | 'feed';
@@ -219,12 +225,17 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
   onSelectDistrict,
   onRunAction,
   onSwitchToFarm,
+  onBuySeed,
+  rewardItems = [],
+  onRedeemReward,
+  hideFarmSwitchBanner = false,
   showHeader = true,
   backButtonLabel = 'กลับแผนที่เมือง',
   initialCommunitySubTab,
 }) => {
   const [companyNameDraft, setCompanyNameDraft] = useState(cityState.company.name);
   const [bankAmountDraft, setBankAmountDraft] = useState<string>('200');
+  const [shopSubTab, setShopSubTab] = useState<'cafe' | 'seeds' | 'rewards'>('cafe');
   const [marketSubTab, setMarketSubTab] = useState<'commodities' | 'farm_goods'>('commodities');
   const [lifestyleSubTab, setLifestyleSubTab] = useState<'homes' | 'realestate' | 'pets'>('homes');
   const [communitySubTab, setCommunitySubTab] = useState<'leaderboard' | 'p2p' | 'achievements' | 'feed'>(
@@ -426,21 +437,23 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
       {/* 1. COMMUNITY GARDENS */}
       {district === 'gardens' && (
         <section className="space-y-4">
-          <div className="rounded-2xl bg-slate-900/95 border border-emerald-500/30 p-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="text-sm font-bold text-white">สวนของคุณ: {farmState.farmName}</h3>
-              <p className="text-xs text-slate-400">
-                เปิดแปลงปลูกผัก 3 มิติ เลี้ยงสัตว์ ประมง และรับออเดอร์ร้านกาแฟแบบเต็มจอได้ทันที
-              </p>
+          {!hideFarmSwitchBanner && (
+            <div className="rounded-2xl bg-slate-900/95 border border-emerald-500/30 p-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-white">สวนของคุณ: {farmState.farmName}</h3>
+                <p className="text-xs text-slate-400">
+                  ปลูกผัก รดน้ำ เลี้ยงสัตว์ ประมง และเสิร์ฟคาเฟ่ได้ทันทีภายในเกาะ GeminIsland
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onSwitchToFarm}
+                className="min-h-[38px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+              >
+                เปิดแปลงปลูกผักของฉัน
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={onSwitchToFarm}
-              className="min-h-[38px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
-            >
-              เปิดแปลงปลูกผัก 3D
-            </button>
-          </div>
+          )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             {cityState.citizens.map((citizen) => (
@@ -487,83 +500,217 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
         </section>
       )}
 
-      {/* 2. SHOPS & CAFE */}
+      {/* 2. UNIFIED SHOPS: CAFE SUPPLIES + FARM SEEDS + SCHOOL REWARDS */}
       {district === 'shops' && (
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <div className="lg:col-span-8 rounded-2xl bg-slate-900/95 border border-white/[0.08] p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-white">สินค้าในร้านค้า & คาเฟ่ชุมชน</h3>
-              {cityState.careerId === 'chef_cafe' && (
-                <span className="text-xs font-semibold text-orange-300">ส่วนลดอาชีพเชฟ -15% หมวดอาหาร</span>
-              )}
+        <section className="space-y-4">
+          <div className="rounded-2xl bg-slate-900/95 border border-white/[0.08] p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-950 border border-white/[0.08] overflow-x-auto no-scrollbar">
+              {[
+                { id: 'cafe' as const, label: 'เสบียง & คาเฟ่เมือง (เหรียญ)' },
+                ...(onBuySeed ? [{ id: 'seeds' as const, label: 'เมล็ดพันธุ์สวน (เหรียญ)' }] : []),
+                ...(onRedeemReward ? [{ id: 'rewards' as const, label: 'แลกของรางวัลครู (Gems)' }] : []),
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setShopSubTab(t.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition ${
+                    shopSubTab === t.id ? 'bg-orange-600 text-white' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {CITY_SHOP_ITEMS.map((item) => {
-                const finalPrice =
-                  cityState.careerId === 'chef_cafe' && item.category === 'food'
-                    ? Math.round(item.priceCoins * 0.85)
-                    : item.priceCoins;
-                return (
-                  <div
-                    key={item.id}
-                    className="p-3.5 rounded-xl bg-slate-950/90 border border-white/[0.07] flex flex-col justify-between gap-2.5"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-white">{item.nameTh}</span>
-                        <span className="text-xs font-bold text-amber-300 tabular-nums">{finalPrice} เหรียญ</span>
-                      </div>
-                      <p className="text-[11px] text-slate-400">{item.descTh}</p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onRunAction(buyShopItem(cityState, item.id, 1, farmState.coins), 'coin')}
-                        className="flex-1 min-h-[34px] px-3 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
-                      >
-                        ซื้อ 1 ชิ้น
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onRunAction(buyShopItem(cityState, item.id, 3, farmState.coins), 'coin')}
-                        className="min-h-[34px] px-3 rounded-lg border border-white/[0.12] bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs font-semibold cursor-pointer whitespace-nowrap"
-                      >
-                        ×3
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
+            <div className="flex items-center gap-3 text-xs tabular-nums">
+              <span className="font-bold text-amber-300">{farmState.coins.toLocaleString()} เหรียญ</span>
+              <span className="text-slate-600">·</span>
+              <span className="font-bold text-cyan-300">{playerGems.toLocaleString()} Gems</span>
             </div>
           </div>
 
-          <div className="lg:col-span-4 rounded-2xl bg-slate-900/95 border border-white/[0.08] p-4 space-y-3">
-            <h3 className="text-sm font-bold text-white">กระเป๋าเสบียงของคุณ</h3>
-            <div className="space-y-2">
-              {CITY_SHOP_ITEMS.map((item) => {
-                const owned = cityState.bag[item.id] || 0;
-                return (
-                  <div
-                    key={item.id}
-                    className="p-2.5 rounded-xl bg-slate-950/90 border border-white/[0.07] flex items-center justify-between gap-2"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-white truncate">{item.nameTh}</p>
-                      <p className="text-[11px] text-slate-400 tabular-nums">คงเหลือ {owned} ชิ้น</p>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={owned <= 0}
-                      onClick={() => onRunAction(useInventoryItem(cityState, item.id), 'tap')}
-                      className="min-h-[32px] px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      ใช้งาน
-                    </button>
-                  </div>
-                );
-              })}
+          {shopSubTab === 'cafe' && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              <div className="lg:col-span-8 rounded-2xl bg-slate-900/95 border border-white/[0.08] p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-white">สินค้าในร้านค้า & คาเฟ่ชุมชน</h3>
+                  {cityState.careerId === 'chef_cafe' && (
+                    <span className="text-xs font-semibold text-orange-300">ส่วนลดอาชีพเชฟ -15% หมวดอาหาร</span>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {CITY_SHOP_ITEMS.map((item) => {
+                    const finalPrice =
+                      cityState.careerId === 'chef_cafe' && item.category === 'food'
+                        ? Math.round(item.priceCoins * 0.85)
+                        : item.priceCoins;
+                    return (
+                      <div
+                        key={item.id}
+                        className="p-3.5 rounded-xl bg-slate-950/90 border border-white/[0.07] flex flex-col justify-between gap-2.5"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-white">{item.nameTh}</span>
+                            <span className="text-xs font-bold text-amber-300 tabular-nums">{finalPrice} เหรียญ</span>
+                          </div>
+                          <p className="text-[11px] text-slate-400">{item.descTh}</p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onRunAction(buyShopItem(cityState, item.id, 1, farmState.coins), 'coin')}
+                            className="flex-1 min-h-[34px] px-3 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                          >
+                            ซื้อ 1 ชิ้น
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onRunAction(buyShopItem(cityState, item.id, 3, farmState.coins), 'coin')}
+                            className="min-h-[34px] px-3 rounded-lg border border-white/[0.12] bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs font-semibold cursor-pointer whitespace-nowrap"
+                          >
+                            ×3
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="lg:col-span-4 rounded-2xl bg-slate-900/95 border border-white/[0.08] p-4 space-y-3">
+                <h3 className="text-sm font-bold text-white">กระเป๋าเสบียงของคุณ</h3>
+                <div className="space-y-2">
+                  {CITY_SHOP_ITEMS.map((item) => {
+                    const owned = cityState.bag[item.id] || 0;
+                    return (
+                      <div
+                        key={item.id}
+                        className="p-2.5 rounded-xl bg-slate-950/90 border border-white/[0.07] flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-white truncate">{item.nameTh}</p>
+                          <p className="text-[11px] text-slate-400 tabular-nums">คงเหลือ {owned} ชิ้น</p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={owned <= 0}
+                          onClick={() => onRunAction(useInventoryItem(cityState, item.id), 'tap')}
+                          className="min-h-[32px] px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          ใช้งาน
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
-          </div>
+          )}
+
+          {shopSubTab === 'seeds' && onBuySeed && (
+            <div className="rounded-2xl bg-slate-900/95 border border-white/[0.08] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-white">ร้านเมล็ดพันธุ์สวนประจำเมือง</h3>
+                  <p className="text-xs text-slate-400">
+                    ซื้อเมล็ดด้วยเหรียญเมือง แล้วไปปลูกลงแปลงที่สวนของคุณ (Lv.{getTownLevelFromXp(farmState.farmXp).level})
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onSelectDistrict('gardens')}
+                  className="min-h-[34px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                >
+                  ไปแปลงปลูกผัก →
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {CROP_CATALOG.map((crop) => {
+                  const unlocked = isCropUnlocked(crop.id, farmState, 999);
+                  const owned = farmState.seeds[crop.id] || 0;
+                  const canAfford = farmState.coins >= crop.seedCost;
+                  return (
+                    <div
+                      key={crop.id}
+                      className="p-3.5 rounded-xl bg-slate-950/90 border border-white/[0.07] flex flex-col justify-between gap-2.5"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-white">{crop.nameTh}</span>
+                          <span className="text-xs font-bold text-amber-300 tabular-nums">
+                            {crop.seedCost} เหรียญ
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-400 tabular-nums">
+                          โตใน {crop.watersNeeded} น้ำ · ขายได้ {crop.sellPrice} เหรียญ · มี {owned} เมล็ด
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!unlocked || !canAfford}
+                        onClick={() => onBuySeed(crop.id)}
+                        className="min-h-[34px] px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-semibold cursor-pointer"
+                      >
+                        {!unlocked
+                          ? `ปลดล็อกที่สวน Lv.${crop.unlockTownLevel}`
+                          : canAfford
+                            ? `ซื้อเมล็ด (${crop.seedCost} เหรียญ)`
+                            : 'เหรียญไม่พอ'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {shopSubTab === 'rewards' && onRedeemReward && (
+            <div className="rounded-2xl bg-slate-900/95 border border-white/[0.08] p-4 space-y-3">
+              <div>
+                <h3 className="text-sm font-bold text-white">ร้านแลกของรางวัล & สิทธิพิเศษจากครู</h3>
+                <p className="text-xs text-slate-400">
+                  ใช้ Gems ที่สะสมจากการเล่นเกม การเรียน และคาเฟ่ในเมือง มาแลกของรางวัลจริงได้เลย
+                </p>
+              </div>
+              {rewardItems.filter((r) => r.category !== 'frame' && r.category !== 'title').length === 0 ? (
+                <p className="py-8 text-center text-xs text-slate-400">
+                  ยังไม่มีรายการสิทธิพิเศษจากครูในขณะนี้ — ดูกรอบโปรไฟล์และฉายาได้ในโปรไฟล์ & ภารกิจ
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {rewardItems
+                    .filter((r) => r.category !== 'frame' && r.category !== 'title')
+                    .map((item) => {
+                      const canAfford = playerGems >= item.costGems && item.stock > 0;
+                      return (
+                        <div
+                          key={item.id}
+                          className="p-3.5 rounded-xl bg-slate-950/90 border border-white/[0.07] flex flex-col justify-between gap-2.5"
+                        >
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between gap-2 text-xs font-mono font-bold">
+                              <span className="text-cyan-300">{item.costGems} Gems</span>
+                              <span className="text-slate-400">เหลือ {item.stock}</span>
+                            </div>
+                            <h4 className="text-xs font-bold text-white">{item.titleTh}</h4>
+                            <p className="text-[11px] text-slate-400 line-clamp-2">{item.descriptionTh}</p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={!canAfford}
+                            onClick={() => onRedeemReward(item.id, item.costGems)}
+                            className="min-h-[34px] px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-semibold cursor-pointer"
+                          >
+                            {item.stock <= 0 ? 'หมดชั่วคราว' : canAfford ? 'ขอแลกสิทธิ์' : 'Gems ไม่พอ'}
+                          </button>
+                        </div>
+                      );
+                    })}
+                </div>
+              )}
+            </div>
+          )}
         </section>
       )}
 
@@ -925,6 +1072,25 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                   })}
                 </div>
               )}
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/[0.06]">
+                <button
+                  type="button"
+                  onClick={() => onSelectDistrict('gardens')}
+                  className="min-h-[34px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+                >
+                  ไปแปลงปลูกผัก & เก็บเกี่ยว →
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShopSubTab('seeds');
+                    onSelectDistrict('shops');
+                  }}
+                  className="min-h-[34px] px-3.5 rounded-xl border border-white/[0.12] bg-slate-950 hover:bg-slate-800 text-slate-200 text-xs font-semibold cursor-pointer"
+                >
+                  ซื้อเมล็ดพันธุ์เพิ่มที่ร้านค้าเมือง
+                </button>
+              </div>
             </div>
           )}
         </section>
