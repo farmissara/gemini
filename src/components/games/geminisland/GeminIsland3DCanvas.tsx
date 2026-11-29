@@ -1,7 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import type { AttendanceRecord, Student } from '../../../types';
 import type {
   CityTimeOfDay,
   CityWeatherId,
@@ -12,6 +13,17 @@ import type {
 } from '../../../lib/lifeCityEngine';
 import { CAREER_DEF_MAP, TOWN_BUILDING_BLUEPRINTS } from '../../../lib/lifeCityEngine';
 import {
+  createStudentLifeSimAgents,
+  deriveCheckedInStudentProfiles,
+  stepStudentLifeSimAgents,
+  STUDENT_ACTIVITY_LABELS_TH,
+  type BuildingWaypoint,
+  type CheckedInStudentProfile,
+  type StudentLifeSimAgent,
+} from '../../../lib/voxelLifeSim';
+import {
+  applyStudentLifeAnimation,
+  buildCheckedInStudentRig,
   buildCitizenNpcMeshes,
   buildLifeTownWorld,
   buildPlacedTownItemMesh,
@@ -22,6 +34,7 @@ import {
   groundHeightAt,
   ISLAND_LANDMARKS,
   IslandAssetTracker,
+  type CheckedInStudentRigHandle,
   type IslandLandmarkId,
   LANDMARK_MAP,
 } from './islandProceduralAssets';
@@ -52,6 +65,8 @@ interface GeminIsland3DCanvasProps {
   activeBlueprintId?: TownBuildingBlueprintId;
   placementRotationY?: number;
   cameraPreset?: 'diorama' | 'follow';
+  students?: Student[];
+  attendance?: AttendanceRecord[];
   onSelectLandmark: (id: IslandLandmarkId) => void;
   onNearbyLandmarkChange: (id: IslandLandmarkId | null) => void;
   onPaintRoadStroke?: (points: Array<{ x: number; z: number }>) => void;
@@ -161,6 +176,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   activeBlueprintId = 'cozy_cottage',
   placementRotationY = 0,
   cameraPreset = 'diorama',
+  students = [],
+  attendance = [],
   onSelectLandmark,
   onNearbyLandmarkChange,
   onPaintRoadStroke,
@@ -171,6 +188,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   const hostRef = useRef<HTMLDivElement | null>(null);
   const labelRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const playerTagRef = useRef<HTMLDivElement | null>(null);
+  const studentTagRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const studentActivityRefs = useRef<Record<string, HTMLSpanElement | null>>({});
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const pausedRef = useRef<boolean>(paused);
   pausedRef.current = paused;
@@ -291,6 +310,52 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     }
   }, [cameraPreset]);
 
+  const checkedInStudents = useMemo(
+    () => deriveCheckedInStudentProfiles(students, attendance, { maxAgents: 14 }),
+    [students, attendance]
+  );
+
+  const cityWaypoints = useMemo<BuildingWaypoint[]>(() => {
+    const base: BuildingWaypoint[] = ISLAND_LANDMARKS.map((lm) => ({
+      id: `lm-${lm.id}`,
+      nameTh: lm.shortNameTh,
+      x: lm.enterX,
+      z: lm.enterZ,
+      preferredAnimation:
+        lm.id === 'gardens'
+          ? 'garden'
+          : lm.id === 'library'
+            ? 'read'
+            : lm.id === 'arcade' || lm.id === 'community'
+              ? 'cheer'
+              : lm.id === 'hospital' || lm.id === 'temple'
+                ? 'exercise'
+                : 'study',
+    }));
+    const customItems = effectiveTownLayout?.placedItems || [];
+    for (let i = 0; i < customItems.length && i < 8; i++) {
+      const item = customItems[i];
+      base.push({
+        id: `custom-${item.id}`,
+        nameTh: 'อาคารในเมือง',
+        x: item.x,
+        z: item.z + 2.1,
+        preferredAnimation:
+          item.blueprintId === 'flower_plaza' || item.blueprintId === 'voxel_tree'
+            ? 'garden'
+            : item.blueprintId === 'bakery_cafe' || item.blueprintId === 'park_bench'
+              ? 'read'
+              : 'study',
+      });
+    }
+    return base;
+  }, [effectiveTownLayout?.placedItems]);
+
+  const checkedInStudentsRef = useRef<CheckedInStudentProfile[]>(checkedInStudents);
+  checkedInStudentsRef.current = checkedInStudents;
+  const cityWaypointsRef = useRef<BuildingWaypoint[]>(cityWaypoints);
+  cityWaypointsRef.current = cityWaypoints;
+
   // Dynamic rig & custom Town-to-City builder layer rebuild handles
   const dynamicRigRef = useRef<{
     rebuildPlayer: (
@@ -299,6 +364,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       petId: LifeCityState['petId']
     ) => void;
     rebuildTownCustomLayer: (layout: TownLayoutState | undefined) => void;
+    rebuildCheckedInStudents: (profiles: CheckedInStudentProfile[], wps: BuildingWaypoint[]) => void;
     clearPreview: () => void;
   } | null>(null);
 
@@ -315,6 +381,10 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   useEffect(() => {
     dynamicRigRef.current?.rebuildTownCustomLayer(effectiveTownLayout);
   }, [effectiveTownLayout]);
+
+  useEffect(() => {
+    dynamicRigRef.current?.rebuildCheckedInStudents(checkedInStudents, cityWaypoints);
+  }, [checkedInStudents, cityWaypoints]);
 
   useEffect(() => {
     if (interactionMode === 'explore' || interactionMode === 'upgrade_prop') {
@@ -472,6 +542,41 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     const npcHandles = buildCitizenNpcMeshes(npcTracker, cityState.citizens || []);
     npcHandles.forEach((h) => scene.add(h.root));
 
+    // Checked-In Student Life Simulation Avatars
+    const checkedInGroup = new THREE.Group();
+    scene.add(checkedInGroup);
+    let checkedInTracker = new IslandAssetTracker();
+    let checkedInRigs: CheckedInStudentRigHandle[] = [];
+    let checkedInAgents: StudentLifeSimAgent[] = [];
+
+    const rebuildCheckedInStudents = (
+      profiles: CheckedInStudentProfile[],
+      wps: BuildingWaypoint[]
+    ) => {
+      checkedInGroup.clear();
+      checkedInTracker.dispose();
+      checkedInTracker = new IslandAssetTracker();
+      checkedInRigs = [];
+
+      const prevAgents = new Map<string, StudentLifeSimAgent>();
+      checkedInAgents.forEach((a) => prevAgents.set(a.profile.studentId, a));
+
+      const freshAgents = createStudentLifeSimAgents(profiles, wps);
+      checkedInAgents = freshAgents.map((ag) => {
+        const prev = prevAgents.get(ag.profile.studentId);
+        return prev ? { ...prev, profile: ag.profile } : ag;
+      });
+
+      checkedInAgents.forEach((ag) => {
+        const rig = buildCheckedInStudentRig(checkedInTracker, ag.profile, 0.92);
+        rig.root.position.set(ag.x, groundHeightAt(ag.x, ag.z), ag.z);
+        rig.root.rotation.y = ag.yaw;
+        checkedInGroup.add(rig.root);
+        checkedInRigs.push(rig);
+      });
+    };
+    rebuildCheckedInStudents(checkedInStudentsRef.current, cityWaypointsRef.current);
+
     // Build Dynamic Player Avatar + Vehicle + Pet
     let rigTracker = new IslandAssetTracker();
     let playerRig = buildPlayerAvatarRig(
@@ -502,6 +607,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         scene.add(playerRig.root);
       },
       rebuildTownCustomLayer,
+      rebuildCheckedInStudents,
       clearPreview: clearBuilderPreview,
     };
 
@@ -798,6 +904,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     let rafId = 0;
     let disposed = false;
     let prevTime = performance.now();
+    let lastStudentTagTextMs = 0;
     let lastNearbySent: IslandLandmarkId | null = null;
     const rawGl = renderer.getContext();
     const isWebGL2 = typeof WebGL2RenderingContext !== 'undefined' && rawGl instanceof WebGL2RenderingContext;
@@ -955,6 +1062,21 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         if (npc.rightLeg) npc.rightLeg.rotation.x = -npcSwing;
         if (npc.leftArm) npc.leftArm.rotation.x = -npcSwing * 0.72;
         if (npc.rightArm) npc.rightArm.rotation.x = npcSwing * 0.72;
+      }
+
+      // 2B. Checked-In Student Life Simulation Loop (walk between buildings & perform activities)
+      const simWaypoints = cityWaypointsRef.current;
+      if (checkedInAgents.length > 0 && simWaypoints.length > 0) {
+        stepStudentLifeSimAgents(checkedInAgents, simWaypoints, dt);
+        for (let i = 0; i < checkedInAgents.length; i++) {
+          const ag = checkedInAgents[i];
+          const rig = checkedInRigs[i];
+          if (!rig) continue;
+          const gy = groundHeightAt(ag.x, ag.z);
+          rig.root.position.set(ag.x, gy, ag.z);
+          rig.root.rotation.y = ag.yaw;
+          applyStudentLifeAnimation(rig, ag.animation, ag.animPhase, dt);
+        }
       }
 
       // 3. Player Avatar Locomotion (WASD/Arrows + Touch Input + Tap-Ground Target)
@@ -1130,6 +1252,33 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         }
       }
 
+      // Project Checked-In Student Name & Activity Badges
+      const refreshStudentText = now - lastStudentTagTextMs > 340;
+      if (refreshStudentText) lastStudentTagTextMs = now;
+      for (let i = 0; i < checkedInAgents.length; i++) {
+        const ag = checkedInAgents[i];
+        const tagEl = studentTagRefs.current[ag.profile.studentId];
+        if (!tagEl) continue;
+        const gy = groundHeightAt(ag.x, ag.z);
+        _projVec.set(ag.x, gy + 2.25, ag.z);
+        _projVec.project(camera);
+        if (_projVec.z < -1 || _projVec.z > 1) {
+          tagEl.style.opacity = '0';
+          continue;
+        }
+        const sx = (_projVec.x * 0.5 + 0.5) * w;
+        const sy = (-_projVec.y * 0.5 + 0.5) * h;
+        const clipped = sx < -30 || sx > w + 30 || sy < 52 || sy > h - 64;
+        tagEl.style.opacity = clipped ? '0' : '1';
+        tagEl.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+        if (refreshStudentText) {
+          const actEl = studentActivityRefs.current[ag.profile.studentId];
+          if (actEl) {
+            actEl.textContent = STUDENT_ACTIVITY_LABELS_TH[ag.animation];
+          }
+        }
+      }
+
       afterDraw(tick);
     };
 
@@ -1168,6 +1317,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       built.dispose();
       customTownTracker.dispose();
       builderPreviewTracker.dispose();
+      checkedInTracker.dispose();
       npcTracker.dispose();
       rigTracker.dispose();
       renderer.dispose();
@@ -1247,6 +1397,33 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
             </button>
           );
         })}
+
+        {/* Projected Checked-In Student Badges */}
+        {checkedInStudents.map((st) => (
+          <div
+            key={st.studentId}
+            ref={(el) => {
+              studentTagRefs.current[st.studentId] = el;
+            }}
+            style={{ opacity: 0, willChange: 'transform, opacity' }}
+            className="absolute top-0 left-0 px-1.5 py-0.5 rounded bg-[#09111f]/85 border border-white/15 flex items-center gap-1 whitespace-nowrap"
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                st.status === 'late' ? 'bg-amber-400' : 'bg-emerald-400'
+              }`}
+            />
+            <span className="text-[10px] font-bold text-white">{st.shortNameTh}</span>
+            <span
+              ref={(el) => {
+                studentActivityRefs.current[st.studentId] = el;
+              }}
+              className="text-[9px] text-emerald-300 font-medium"
+            >
+              เช็คอิน
+            </span>
+          </div>
+        ))}
 
         {/* Projected Player Name Tag */}
         <div

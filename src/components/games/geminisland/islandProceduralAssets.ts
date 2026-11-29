@@ -9,6 +9,10 @@ import type {
   TownBuildingBlueprintId,
   TownPlacedItem,
 } from '../../../lib/lifeCityEngine';
+import type {
+  CheckedInStudentProfile,
+  StudentLifeAnimation,
+} from '../../../lib/voxelLifeSim';
 
 export type IslandZoneId = 'home' | 'business' | 'civic' | 'arcade';
 
@@ -3044,4 +3048,196 @@ export function buildPlacedTownItemMesh(
 
   return g;
 }
+
+export interface CheckedInStudentRigHandle {
+  studentId: string;
+  root: THREE.Group;
+  bodyGroup: THREE.Group;
+  headGroup: THREE.Group;
+  leftLeg: THREE.Group;
+  rightLeg: THREE.Group;
+  leftArm: THREE.Group;
+  rightArm: THREE.Group;
+  propBook: THREE.Mesh;
+}
+
+export function buildCheckedInStudentRig(
+  tracker: IslandAssetTracker,
+  profile: CheckedInStudentProfile,
+  scale = 1
+): CheckedInStudentRigHandle {
+  const root = new THREE.Group();
+  root.scale.setScalar(scale);
+
+  const shadowTex = createIslandContactShadowTexture(tracker);
+  const shadowPlane = new THREE.Mesh(
+    tracker.trackGeo(new THREE.PlaneGeometry(1.18, 1.18)),
+    tracker.mat({ map: shadowTex, transparent: true, opacity: 0.44, depthWrite: false })
+  );
+  shadowPlane.rotation.x = -Math.PI / 2;
+  shadowPlane.position.y = 0.025;
+  root.add(shadowPlane);
+
+  const bodyGroup = new THREE.Group();
+  root.add(bodyGroup);
+
+  const skinMat = tracker.mat({ color: '#fbd3b6', roughness: 0.65 });
+  const shirtMat = tracker.mat({ color: '#ffffff', roughness: 0.56 });
+  const vestMat = tracker.mat({ color: profile.outfitColor || '#2563eb', roughness: 0.58 });
+  const pantsMat = tracker.mat({ color: '#1e293b', roughness: 0.74 });
+  const shoeMat = tracker.mat({ color: '#0f172a', roughness: 0.7 });
+  const hairMat = tracker.mat({ color: profile.hairColor || '#1e293b', roughness: 0.78 });
+  const packMat = tracker.mat({
+    color: profile.status === 'late' ? '#d97706' : '#0ea5e9',
+    roughness: 0.55,
+  });
+  const badgeMat = tracker.mat({
+    color: profile.status === 'late' ? '#fbbf24' : '#34d399',
+    emissive: profile.status === 'late' ? '#f59e0b' : '#10b981',
+    emissiveIntensity: 0.5,
+    roughness: 0.3,
+  });
+
+  const makeLeg = (lx: number) => {
+    const leg = new THREE.Group();
+    leg.position.set(lx, 0.5, 0);
+    addCyl(tracker, leg, 0.085, 0.072, 0.38, 8, 0, -0.19, 0, pantsMat);
+    addRoundedBox(tracker, leg, 0.15, 0.09, 0.22, 0.03, 0, -0.43, 0.03, shoeMat, 0.01);
+    bodyGroup.add(leg);
+    return leg;
+  };
+  const leftLeg = makeLeg(-0.105);
+  const rightLeg = makeLeg(0.105);
+
+  // School uniform vest + white shirt collar + backpack + check-in badge
+  addRoundedBox(tracker, bodyGroup, 0.38, 0.54, 0.25, 0.06, 0, 0.78, 0, vestMat, 0.02);
+  addCyl(tracker, bodyGroup, 0.12, 0.15, 0.09, 10, 0, 1.08, 0, shirtMat);
+  addRoundedBox(tracker, bodyGroup, 0.28, 0.36, 0.14, 0.04, 0, 0.8, -0.17, packMat, 0.02);
+  addBox(tracker, bodyGroup, 0.09, 0.09, 0.06, 0.11, 0.94, 0.13, badgeMat, false, false);
+
+  const makeArm = (ax: number) => {
+    const arm = new THREE.Group();
+    arm.position.set(ax, 1.02, 0);
+    addCyl(tracker, arm, 0.068, 0.058, 0.17, 8, 0, -0.08, 0, shirtMat);
+    addCyl(tracker, arm, 0.052, 0.046, 0.22, 8, 0, -0.25, 0, skinMat);
+    const hand = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.056, 7, 6)), skinMat);
+    hand.position.y = -0.37;
+    arm.add(hand);
+    bodyGroup.add(arm);
+    return arm;
+  };
+  const leftArm = makeArm(-0.26);
+  const rightArm = makeArm(0.26);
+
+  // Small handheld book shown during 'read' / 'study' animations
+  const bookMat = tracker.mat({ color: '#fef08a', roughness: 0.55 });
+  const propBook = new THREE.Mesh(tracker.trackGeo(new THREE.BoxGeometry(0.24, 0.05, 0.18)), bookMat);
+  propBook.position.set(0, -0.34, 0.12);
+  propBook.rotation.x = 0.35;
+  propBook.visible = false;
+  rightArm.add(propBook);
+
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 1.14, 0);
+  bodyGroup.add(headGroup);
+
+  const hash = profile.studentId.split('').reduce((s, ch) => s + ch.charCodeAt(0), 0);
+  const hairStyles: Array<'short' | 'bob' | 'ponytail' | 'cap'> = ['short', 'bob', 'ponytail', 'cap'];
+  buildSculptedCharacterHead(
+    tracker,
+    headGroup,
+    0.24,
+    0.245,
+    skinMat,
+    hairMat,
+    hairStyles[hash % hairStyles.length]
+  );
+
+  return {
+    studentId: profile.studentId,
+    root,
+    bodyGroup,
+    headGroup,
+    leftLeg,
+    rightLeg,
+    leftArm,
+    rightArm,
+    propBook,
+  };
+}
+
+export function applyStudentLifeAnimation(
+  rig: CheckedInStudentRigHandle,
+  animation: StudentLifeAnimation,
+  animPhase: number,
+  dt: number
+): void {
+  const blend = Math.min(1, dt * 10);
+  let targetBodyY = 0;
+  let targetBodyPitch = 0;
+  let targetHeadPitch = 0;
+  let targetHeadYaw = 0;
+  let targetLLeg = 0;
+  let targetRLeg = 0;
+  let targetLArmX = 0;
+  let targetRArmX = 0;
+  let targetLArmZ = 0;
+  let targetRArmZ = 0;
+  let showBook = false;
+
+  if (animation === 'walk') {
+    const s = Math.sin(animPhase);
+    targetBodyY = Math.abs(Math.cos(animPhase)) * 0.04;
+    targetLLeg = s * 0.58;
+    targetRLeg = -s * 0.58;
+    targetLArmX = -s * 0.48;
+    targetRArmX = s * 0.48;
+    targetHeadYaw = Math.sin(animPhase * 0.5) * 0.08;
+  } else if (animation === 'read' || animation === 'study') {
+    showBook = true;
+    targetBodyY = Math.sin(animPhase * 0.8) * 0.015;
+    targetHeadPitch = 0.24 + Math.sin(animPhase * 0.9) * 0.07;
+    targetHeadYaw = Math.sin(animPhase * 0.45) * 0.14;
+    targetLArmX = -0.78;
+    targetRArmX = -0.88 + Math.sin(animPhase) * 0.08;
+    targetLArmZ = -0.18;
+    targetRArmZ = 0.18;
+  } else if (animation === 'garden') {
+    targetBodyY = -0.06 + Math.sin(animPhase * 1.4) * 0.04;
+    targetBodyPitch = 0.22;
+    targetHeadPitch = 0.18;
+    targetLArmX = -0.65 + Math.sin(animPhase * 1.6) * 0.22;
+    targetRArmX = -0.72 - Math.sin(animPhase * 1.6) * 0.22;
+  } else if (animation === 'cheer') {
+    targetBodyY = Math.abs(Math.sin(animPhase * 1.6)) * 0.14;
+    targetHeadPitch = -0.12;
+    targetLArmX = -2.35 + Math.sin(animPhase * 2.2) * 0.25;
+    targetRArmX = -2.35 - Math.sin(animPhase * 2.2) * 0.25;
+    targetLArmZ = 0.35;
+    targetRArmZ = -0.35;
+  } else {
+    // exercise
+    const jump = Math.abs(Math.sin(animPhase * 1.8));
+    targetBodyY = jump * 0.12;
+    targetLLeg = Math.sin(animPhase * 1.8) * 0.22;
+    targetRLeg = -Math.sin(animPhase * 1.8) * 0.22;
+    targetLArmX = -1.35;
+    targetRArmX = -1.35;
+    targetLArmZ = 0.65 * jump;
+    targetRArmZ = -0.65 * jump;
+  }
+
+  rig.propBook.visible = showBook;
+  rig.bodyGroup.position.y = THREE.MathUtils.lerp(rig.bodyGroup.position.y, targetBodyY, blend);
+  rig.bodyGroup.rotation.x = THREE.MathUtils.lerp(rig.bodyGroup.rotation.x, targetBodyPitch, blend);
+  rig.headGroup.rotation.x = THREE.MathUtils.lerp(rig.headGroup.rotation.x, targetHeadPitch, blend);
+  rig.headGroup.rotation.y = THREE.MathUtils.lerp(rig.headGroup.rotation.y, targetHeadYaw, blend);
+  rig.leftLeg.rotation.x = THREE.MathUtils.lerp(rig.leftLeg.rotation.x, targetLLeg, blend);
+  rig.rightLeg.rotation.x = THREE.MathUtils.lerp(rig.rightLeg.rotation.x, targetRLeg, blend);
+  rig.leftArm.rotation.x = THREE.MathUtils.lerp(rig.leftArm.rotation.x, targetLArmX, blend);
+  rig.rightArm.rotation.x = THREE.MathUtils.lerp(rig.rightArm.rotation.x, targetRArmX, blend);
+  rig.leftArm.rotation.z = THREE.MathUtils.lerp(rig.leftArm.rotation.z, targetLArmZ, blend);
+  rig.rightArm.rotation.z = THREE.MathUtils.lerp(rig.rightArm.rotation.z, targetRArmZ, blend);
+}
+
 

@@ -1723,6 +1723,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
           currentUser={currentUser}
           schoolId={schoolId}
           students={students}
+          attendance={attendance}
           lang={lang}
           playerScores={playerScores}
           rewardItems={rewardItems}

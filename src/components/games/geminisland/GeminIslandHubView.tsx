@@ -6,6 +6,7 @@ import {
   ArrowUpCircle,
   Award,
   Backpack,
+  Blocks,
   Building2,
   Check,
   CheckCircle2,
@@ -52,6 +53,7 @@ import {
 } from 'lucide-react';
 import type {
   AppLanguage,
+  AttendanceRecord,
   AuthUser,
   PlayerScore,
   RewardItem,
@@ -59,6 +61,7 @@ import type {
   SchoolFeatureFlags,
   Student,
 } from '../../../types';
+import { deriveCheckedInStudentProfiles } from '../../../lib/voxelLifeSim';
 import { isGameEnabledByFeatureFlags } from '../../../lib/schoolFeatureFlags';
 import {
   applyCityAccountAction,
@@ -148,6 +151,12 @@ const EmbeddedGardenWorkspace = lazy(() =>
   }))
 );
 
+const LazyVoxelEngine = lazy(() =>
+  import('../voxel/VoxelEngine').then((m) => ({
+    default: m.VoxelEngine,
+  }))
+);
+
 export interface IslandArcadeCardDef {
   id:
     | 'meteor_blaster'
@@ -171,6 +180,7 @@ export interface GeminIslandHubViewProps {
   currentUser: AuthUser | null;
   schoolId: string;
   students: Student[];
+  attendance?: AttendanceRecord[];
   lang: AppLanguage;
   featureFlags?: SchoolFeatureFlags;
   playerScores?: PlayerScore[];
@@ -218,13 +228,14 @@ export interface GeminIslandHubViewProps {
   externalApplyCityResult?: (result: CityActionResult) => void;
 }
 
-type DrawerMode = 'none' | 'district' | 'arcade' | 'profile';
+type DrawerMode = 'none' | 'district' | 'arcade' | 'profile' | 'school_land';
 type ProfileSubTab = 'overview' | 'quests' | 'leaderboard' | 'shop';
 
 export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   currentUser,
   schoolId,
   students,
+  attendance = [],
   lang,
   featureFlags,
   playerScores = [],
@@ -511,6 +522,10 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const currentVehicle =
     VEHICLE_TIERS.find((v) => v.id === cityState.vehicleId) || VEHICLE_TIERS[0];
   const townMetrics = useMemo(() => getTownMetrics(cityState), [cityState]);
+  const checkedInCount = useMemo(
+    () => deriveCheckedInStudentProfiles(students, attendance, { maxAgents: 14 }).length,
+    [students, attendance]
+  );
   const billBreakdown = useMemo(() => getDailyBillBreakdown(cityState), [cityState]);
   const burnoutStatus = useMemo(() => getBurnoutStatus(cityState), [cityState]);
   const selectedPlacedItem = useMemo(
@@ -693,12 +708,14 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           nearbyLandmarkId={nearbyLandmarkId}
           warpTarget={warpTarget}
           inputDirRef={inputDirRef}
-          paused={paused}
+          paused={paused || drawerMode === 'school_land'}
           townLayout={cityState.townLayout}
           interactionMode={builderMode}
           activeBlueprintId={selectedBlueprintId}
           placementRotationY={placementRotationY}
           cameraPreset={cameraPreset}
+          students={students}
+          attendance={attendance}
           onSelectLandmark={(id) => {
             setSelectedPlacedItemId(null);
             handleSelectLandmark(id, true);
@@ -808,6 +825,11 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   <span className="hidden sm:inline font-mono text-[10px] text-slate-300 tabular-nums">
                     ({townMetrics.population} คน)
                   </span>
+                  {checkedInCount > 0 && (
+                    <span className="hidden xl:inline font-mono text-[10px] text-cyan-300 tabular-nums">
+                      · เช็คอิน {checkedInCount} คน
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center gap-2 text-[10px] font-mono tabular-nums text-slate-300">
                   <span className={farmState.coins < billBreakdown.totalBill ? 'text-rose-300 font-bold' : 'text-amber-300'}>
@@ -1527,6 +1549,26 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               </button>
             ))}
 
+            <button
+              type="button"
+              onClick={() => {
+                setExpandedZone(null);
+                setInspectedLandmarkId(null);
+                setSelectedPlacedItemId(null);
+                setBuilderMode('explore');
+                setDrawerMode('school_land');
+              }}
+              title="เปิดที่ดินโรงเรียน 3D Isometric Voxel สำหรับวางบล็อกสร้างโครงสร้าง"
+              className={`h-8 sm:h-9 px-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap transition cursor-pointer ${
+                drawerMode === 'school_land'
+                  ? 'bg-emerald-500 text-slate-950 shadow'
+                  : 'text-emerald-300 hover:bg-white/10'
+              }`}
+            >
+              <Blocks className="w-3.5 h-3.5 shrink-0" />
+              <span>ที่ดินโรงเรียน</span>
+            </button>
+
             <span className="w-px h-4 bg-white/10 shrink-0" />
 
             {ISLAND_ZONES.map((z) => {
@@ -1718,6 +1760,25 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             )}
           </div>
         </div>
+      )}
+
+      {/* OPTIONAL EXPANDED PANEL 1B: ISOMETRIC SCHOOL LAND VOXEL BUILDER */}
+      {drawerMode === 'school_land' && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 bg-[#0b1526] flex items-center justify-center text-xs font-bold text-slate-300">
+              กำลังเปิดที่ดินโรงเรียน Isometric Voxel 3D...
+            </div>
+          }
+        >
+          <LazyVoxelEngine
+            schoolId={effectiveSchoolId}
+            currentUser={currentUser}
+            students={students}
+            attendance={attendance}
+            onClose={() => setDrawerMode('none')}
+          />
+        </Suspense>
       )}
 
       {/* OPTIONAL EXPANDED PANEL 2: GEMINARCADE PIER & ARENA HUB */}

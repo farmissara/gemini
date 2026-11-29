@@ -836,6 +836,7 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
           currentUser={currentUser}
           schoolId={schoolId || currentUser?.schoolId || 'default-school'}
           students={students}
+          attendance={attendance}
           lang={lang}
           featureFlags={featureFlags}
           playerScores={playerScores}
