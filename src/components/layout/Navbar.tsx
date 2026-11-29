@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { UserRole, SystemConfig, AppProgramMode, AppLanguage, AppTheme, School, AuthUser, ThemePalette, Course, GradeRecord, Student, Teacher, SchoolFeatureFlags } from '../../types';
+import { UserRole, SystemConfig, AppProgramMode, AppLanguage, AppTheme, School, AuthUser, ThemePalette, Course, GradeRecord, Student, Teacher, SchoolFeatureFlags, PlayerScore } from '../../types';
 import {
   Globe,
   LogOut,
@@ -15,7 +15,6 @@ import {
   ShieldCheck,
   GraduationCap,
   Building2,
-  MonitorPlay,
   Users,
   Check,
   Sparkles,
@@ -26,7 +25,6 @@ import {
   Eye,
   EyeOff,
   MoreVertical,
-  Gamepad2,
 } from 'lucide-react';
 import { PWAInstallButton } from '../PWAInstallButton';
 import { UnifiedNavbarSearch } from './UnifiedNavbarSearch';
@@ -35,7 +33,12 @@ import type { NavTab } from './Sidebar';
 import type { SuperAdminSubTab } from '../../features/navigation/useTabNavigation';
 import { isAllowedProgramModeForRole } from '../../lib/attendanceScope';
 import { isProgramModeEnabledByFeatureFlags } from '../../lib/schoolFeatureFlags';
-import { getModuleGroupMeta, getModuleTone, MODULE_TONE_MAP } from '../../lib/moduleTheme';
+import {
+  CentralHudTelemetry,
+  QuickWarpMenu,
+  useLiveIslandTelemetry,
+  type QuickWarpTarget,
+} from './QuickWarpHud';
 
 interface NavbarProps {
   currentTab?: string;
@@ -73,6 +76,7 @@ interface NavbarProps {
   teachers?: Teacher[];
   courses?: Course[];
   grades?: GradeRecord[];
+  playerScores?: PlayerScore[];
   onOpenStudentProfile?: (student: Student) => void;
   onOpenReportCard?: (student: Student) => void;
   onNavigateTab?: (tab: NavTab) => void;
@@ -83,6 +87,10 @@ interface NavbarProps {
   onSwitchOperationalRole?: (nextRole: 'admin' | 'teacher') => void;
   isMascotHidden?: boolean;
   onToggleMascotHidden?: () => void;
+  isIslandActive?: boolean;
+  canWarpClassroom?: boolean;
+  canWarpIsland?: boolean;
+  onQuickWarp?: (target: QuickWarpTarget) => void;
   isGameViewActive?: boolean;
   onToggleGameView?: () => void;
 }
@@ -92,39 +100,8 @@ const buildInitialsAvatar = (name?: string) => {
   return `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><rect width="64" height="64" rx="32" fill="%23e2e8f0"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-size="24" font-weight="700" fill="%23334155">${ch}</text></svg>`;
 };
 
-const WORKSPACE_MODES = [
-  {
-    id: 'school_erp',
-    tone: 'tone-1',
-    th: 'บริหารโรงเรียน',
-    en: 'School SIS',
-    descTh: 'งานทะเบียน เช็คชื่อ ตารางสอน เกรด ปพ.',
-    descEn: 'Attendance, timetable, grading & admin',
-    icon: Building2,
-  },
-  {
-    id: 'lms_classroom',
-    tone: 'tone-2',
-    th: 'ห้องเรียน LMS',
-    en: 'Virtual LMS',
-    descTh: 'บทเรียนวิดีโอ ชีทสรุป และส่งการบ้าน',
-    descEn: 'Video lessons, materials & homework',
-    icon: MonitorPlay,
-  },
-  {
-    id: 'parent_portal',
-    tone: 'tone-6',
-    th: 'ผู้ปกครอง',
-    en: 'Parent Portal',
-    descTh: 'ติดตามเวลาเรียน ผลการเรียน และค่าเทอม',
-    descEn: 'Track attendance, grades & tuition',
-    icon: Users,
-  },
-] as const;
-
 export const Navbar: React.FC<NavbarProps> = ({
   currentTab,
-  superAdminSubTab = 'approvals',
   currentUser,
   activeSchool,
   currentRole,
@@ -155,6 +132,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   teachers = [],
   courses = [],
   grades = [],
+  playerScores = [],
   onOpenStudentProfile,
   onOpenReportCard,
   onNavigateTab,
@@ -165,62 +143,49 @@ export const Navbar: React.FC<NavbarProps> = ({
   onSwitchOperationalRole,
   isMascotHidden = false,
   onToggleMascotHidden,
-  isGameViewActive = false,
-  onToggleGameView,
+  isIslandActive = false,
+  canWarpClassroom = true,
+  canWarpIsland = false,
+  onQuickWarp,
 }) => {
-  const [isWorkspaceMenuOpen, setIsWorkspaceMenuOpen] = useState(false);
   const [isToolsMenuOpen, setIsToolsMenuOpen] = useState(false);
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
-  const workspaceMenuRef = useRef<HTMLDivElement>(null);
   const toolsMenuRef = useRef<HTMLDivElement>(null);
   const accountMenuRef = useRef<HTMLDivElement>(null);
   const isLight = !themePalette?.includes('dark') && themePalette !== 'sapphire';
   const isDeveloperPlatformMode = currentRole === 'super_admin' && !isSuperAdminSchoolView;
   const canAccessSchoolOperations = !isDeveloperPlatformMode;
   const canSwitchSchool = currentRole === 'super_admin';
-  const allowedWorkspaceModes = WORKSPACE_MODES
-    .map((mode) =>
-      currentRole === 'student' && mode.id === 'school_erp'
-        ? { ...mode, th: 'หน้าหลักนักเรียน', en: 'Student Home' }
-        : mode
-    )
-    .filter(
-      (mode) =>
-        isAllowedProgramModeForRole(currentRole, mode.id) &&
-        isProgramModeEnabledByFeatureFlags(mode.id, featureFlags)
-    );
 
-  const activeWorkspaceMode =
-    allowedWorkspaceModes.find((m) => m.id === programMode) || allowedWorkspaceModes[0];
-  const ActiveWorkspaceIcon = activeWorkspaceMode?.icon || Building2;
-  const subTabToNavTab: Record<SuperAdminSubTab, NavTab> = {
-    approvals: 'super_admin_approvals',
-    schools: 'super_admin_schools',
-    packages: 'super_admin_packages',
-    promotions: 'super_admin_promotions',
-    permissions: 'super_admin_permissions',
-    central_exams: 'super_admin_central_exams',
-    exam_payment: 'super_admin_exam_payment',
-    audit_logs: 'super_admin_audit',
-  };
-  const effectiveTabForTone =
-    isDeveloperPlatformMode && currentTab === 'super_admin_console'
-      ? subTabToNavTab[superAdminSubTab]
-      : currentTab;
-  const activeTabKey =
-    effectiveTabForTone && effectiveTabForTone in MODULE_TONE_MAP
-      ? (effectiveTabForTone as NavTab)
-      : null;
-  const activeGroupMeta = activeTabKey ? getModuleGroupMeta(activeTabKey) : null;
-  const activeModuleTone = activeTabKey ? getModuleTone(activeTabKey) : 'tone-1';
+  const islandTelemetry = useLiveIslandTelemetry({
+    schoolId: activeSchool?.id,
+    currentUser,
+    students,
+    playerScores,
+  });
+
+  const canPreviewParentPortal =
+    canAccessSchoolOperations &&
+    currentRole !== 'parent' &&
+    isAllowedProgramModeForRole(currentRole, 'parent_portal') &&
+    isProgramModeEnabledByFeatureFlags('parent_portal', featureFlags);
+
+  const canUseLmsMode =
+    isAllowedProgramModeForRole(currentRole, 'lms_classroom') &&
+    isProgramModeEnabledByFeatureFlags('lms_classroom', featureFlags);
+
+  const activeQuickWarpTarget: QuickWarpTarget | null = isIslandActive
+    ? 'island'
+    : programMode === 'lms_classroom' || (programMode === 'school_erp' && currentTab === 'courses' && !canUseLmsMode)
+      ? 'classroom'
+      : programMode === 'school_erp' && currentTab === 'dashboard'
+        ? 'dashboard'
+        : null;
 
   useEffect(() => {
-    if (!isWorkspaceMenuOpen && !isToolsMenuOpen && !isAccountMenuOpen) return;
+    if (!isToolsMenuOpen && !isAccountMenuOpen) return;
     const handlePointerDown = (event: MouseEvent) => {
       const target = event.target as Node;
-      if (isWorkspaceMenuOpen && workspaceMenuRef.current && !workspaceMenuRef.current.contains(target)) {
-        setIsWorkspaceMenuOpen(false);
-      }
       if (isToolsMenuOpen && toolsMenuRef.current && !toolsMenuRef.current.contains(target)) {
         setIsToolsMenuOpen(false);
       }
@@ -230,7 +195,6 @@ export const Navbar: React.FC<NavbarProps> = ({
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setIsWorkspaceMenuOpen(false);
         setIsToolsMenuOpen(false);
         setIsAccountMenuOpen(false);
       }
@@ -241,7 +205,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isWorkspaceMenuOpen, isToolsMenuOpen, isAccountMenuOpen]);
+  }, [isToolsMenuOpen, isAccountMenuOpen]);
 
   const roleLabelMap: Record<UserRole, { th: string; en: string }> = {
     super_admin: { th: 'ผู้ดูแลระบบแม่ข่าย', en: 'Super Admin' },
@@ -279,10 +243,16 @@ export const Navbar: React.FC<NavbarProps> = ({
     Boolean(onToggleFocusMode);
 
   return (
-    <header className="app-topbar h-14 border-b text-[var(--color-text-body)] sticky top-0 z-30 px-2 sm:px-6 flex items-center justify-between gap-1.5 sm:gap-4 w-full max-w-full">
-      {/* Zone 1: Brand + School Context / Developer Mode Switcher */}
-      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-        {onToggleMobileMenu && (
+    <header
+      className={`h-14 border-b sticky top-0 z-30 px-2 sm:px-5 flex items-center justify-between gap-2 sm:gap-3 w-full max-w-full transition-colors ${
+        isIslandActive
+          ? 'bg-[#0B1222] border-white/12 text-slate-100'
+          : 'app-topbar text-[var(--color-text-body)]'
+      }`}
+    >
+      {/* Zone 1: Brand + School Context */}
+      <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+        {onToggleMobileMenu && !isIslandActive && (
           <button
             type="button"
             onClick={onToggleMobileMenu}
@@ -295,7 +265,11 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         <div className="flex items-center gap-2 shrink-0">
           <BaanPakKruLogo size={26} />
-          <span className="hidden sm:inline font-bold text-[15px] sm:text-base tracking-tight text-[var(--color-text-title)] whitespace-nowrap shrink-0">
+          <span
+            className={`hidden sm:inline font-bold text-[15px] tracking-tight whitespace-nowrap shrink-0 ${
+              isIslandActive ? 'text-white' : 'text-[var(--color-text-title)]'
+            }`}
+          >
             BaanPakKru
           </span>
         </div>
@@ -324,21 +298,32 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {canAccessSchoolOperations && (
           <>
-            <span className="hidden sm:inline h-5 w-px bg-[var(--color-border)] select-none" aria-hidden="true" />
+            <span
+              className={`hidden md:inline h-4 w-px select-none ${
+                isIslandActive ? 'bg-white/15' : 'bg-[var(--color-border)]'
+              }`}
+              aria-hidden="true"
+            />
             {canSwitchSchool && !focusMode ? (
               <button
                 type="button"
                 data-guide-id="nav-school-switcher"
                 onClick={onOpenSchoolSwitcher}
-                className="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-xl hover:bg-[var(--color-card-subtle)] text-[var(--color-text-body)] hover:text-[var(--color-text-title)] text-[13px] font-medium transition min-w-0 max-w-[120px] sm:max-w-[200px] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40"
+                className={`hidden md:inline-flex items-center gap-1 h-8 px-2 rounded-lg text-xs font-medium transition min-w-0 max-w-[130px] lg:max-w-[175px] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40 ${
+                  isIslandActive
+                    ? 'text-slate-200 hover:text-white hover:bg-white/10'
+                    : 'hover:bg-[var(--color-card-subtle)] text-[var(--color-text-body)] hover:text-[var(--color-text-title)]'
+                }`}
                 title={lang === 'th' ? 'สลับโรงเรียน' : 'Switch School'}
               >
                 <span className="truncate">{lang === 'th' ? activeSchool.nameTh : activeSchool.nameEn}</span>
-                <ChevronDown className="w-4 h-4 text-[var(--color-text-muted)] shrink-0" />
+                <ChevronDown className="w-3.5 h-3.5 opacity-70 shrink-0" />
               </button>
             ) : (
               <span
-                className="hidden sm:inline-flex items-center px-1.5 py-1 text-[13px] font-medium text-[var(--color-text-body)] min-w-0 max-w-[150px] lg:max-w-[220px] truncate"
+                className={`hidden xl:inline-flex items-center px-1 py-1 text-xs font-medium min-w-0 max-w-[155px] truncate ${
+                  isIslandActive ? 'text-slate-300' : 'text-[var(--color-text-muted)]'
+                }`}
                 title={lang === 'th' ? activeSchool.nameTh : activeSchool.nameEn}
               >
                 <span className="truncate">{lang === 'th' ? activeSchool.nameTh : activeSchool.nameEn}</span>
@@ -346,107 +331,25 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </>
         )}
-
-        {/* Consolidated Workspace Mode Dropdown (Replaces multi-tab horizontal bar) */}
-        {canAccessSchoolOperations && !focusMode && allowedWorkspaceModes.length > 1 && activeWorkspaceMode && (
-          <div ref={workspaceMenuRef} className={`${activeWorkspaceMode.tone} relative shrink-0 ml-0.5 sm:ml-1`}>
-            <button
-              type="button"
-              data-guide-id={`nav-program-${programMode}`}
-              aria-expanded={isWorkspaceMenuOpen}
-              aria-haspopup="menu"
-              aria-label={lang === 'th' ? 'สลับโหมดการทำงาน' : 'Switch workspace mode'}
-              onClick={() => {
-                setIsWorkspaceMenuOpen((prev) => !prev);
-                setIsToolsMenuOpen(false);
-                setIsAccountMenuOpen(false);
-              }}
-              className="inline-flex items-center gap-2 h-9 px-2.5 sm:px-3 rounded-xl bg-[linear-gradient(135deg,color-mix(in_srgb,var(--tone)_14%,var(--color-card)),color-mix(in_srgb,var(--tone-2nd)_12%,var(--color-card)))] hover:brightness-[1.03] border border-[color-mix(in_srgb,var(--tone)_28%,var(--color-border))] text-[13px] font-semibold text-[var(--color-text-title)] transition cursor-pointer whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tone)]/40 shadow-2xs"
-            >
-              <span className="tone-chip-solid w-5 h-5 rounded-md flex items-center justify-center shrink-0">
-                <ActiveWorkspaceIcon className="w-3 h-3 shrink-0" strokeWidth={2.2} />
-              </span>
-              <span className="hidden xs:inline sm:inline">
-                {lang === 'th' ? activeWorkspaceMode.th : activeWorkspaceMode.en}
-              </span>
-              <ChevronDown
-                className={`w-4 h-4 text-[var(--color-text-muted)] transition-transform duration-150 ${
-                  isWorkspaceMenuOpen ? 'rotate-180' : ''
-                }`}
-              />
-            </button>
-
-            {isWorkspaceMenuOpen && (
-              <div
-                role="menu"
-                className="absolute left-0 top-full z-50 mt-2 w-[min(18rem,calc(100vw-1.5rem))] rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] p-2 shadow-[0_16px_40px_-12px_rgba(15,23,42,0.22)] space-y-1 animate-in fade-in duration-100"
-              >
-                <div className="px-3 pt-1.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
-                  {lang === 'th' ? 'สลับโหมดระบบ' : 'Workspace Mode'}
-                </div>
-                {allowedWorkspaceModes.map((mode) => {
-                  const Icon = mode.icon;
-                  const active = programMode === mode.id;
-                  return (
-                    <button
-                      key={mode.id}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={active}
-                      data-guide-id={`nav-program-${mode.id}`}
-                      onClick={() => {
-                        setProgramMode(mode.id);
-                        setIsWorkspaceMenuOpen(false);
-                      }}
-                      className={`${mode.tone} w-full flex items-start gap-3 rounded-xl px-3 py-2.5 text-left transition cursor-pointer ${
-                        active
-                          ? 'bg-[var(--tone-soft)] text-[var(--tone)]'
-                          : 'text-[var(--color-text-body)] hover:bg-[var(--color-card-subtle)] hover:text-[var(--color-text-title)]'
-                      }`}
-                    >
-                      <span
-                        className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-all ${
-                          active ? 'tone-chip-solid' : 'tone-chip'
-                        }`}
-                      >
-                        <Icon className="w-4 h-4 shrink-0" strokeWidth={2} />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[13px] font-semibold truncate">
-                            {lang === 'th' ? mode.th : mode.en}
-                          </span>
-                          {active && <Check className="w-4 h-4 shrink-0" />}
-                        </div>
-                        <p className="mt-0.5 text-xs leading-snug text-[var(--color-text-muted)] line-clamp-2">
-                          {lang === 'th' ? mode.descTh : mode.descEn}
-                        </p>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Active Functional Work Group Context Cue */}
-        {!focusMode && programMode === 'school_erp' && activeGroupMeta && (
-          <div
-            title={lang === 'th' ? activeGroupMeta.meaningTh : activeGroupMeta.meaningEn}
-            className={`${activeModuleTone} hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[linear-gradient(135deg,color-mix(in_srgb,var(--tone)_14%,var(--color-card)),color-mix(in_srgb,var(--tone-2nd)_12%,var(--color-card)))] border border-[color-mix(in_srgb,var(--tone)_28%,transparent)] text-[11px] font-bold text-[var(--tone)] whitespace-nowrap shrink-0`}
-          >
-            <span className="font-mono opacity-80">{activeGroupMeta.code}</span>
-            <span>·</span>
-            <span>{lang === 'th' ? activeGroupMeta.labelTh : activeGroupMeta.labelEn}</span>
-          </div>
-        )}
       </div>
 
-      {/* Zone 2: Compact Search + Alerts + System Tools Menu + Account Menu */}
+      {/* Zone 2: Persistent 1-Click Quick-Warp Menu (Dashboard · Classroom · 3D Island) */}
+      {canAccessSchoolOperations && !focusMode && onQuickWarp && currentRole !== 'parent' && (
+        <QuickWarpMenu
+          activeTarget={activeQuickWarpTarget}
+          lang={lang}
+          canWarpClassroom={canWarpClassroom}
+          canWarpIsland={canWarpIsland}
+          onWarp={onQuickWarp}
+          variant={isIslandActive ? 'island' : 'default'}
+          className="shrink-0"
+        />
+      )}
+
+      {/* Zone 3: Centralized Live Telemetry + Search + Alerts + Tools + Account */}
       <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        {!focusMode && canAccessSchoolOperations && (
-          <div className="hidden md:block">
+        {!focusMode && canAccessSchoolOperations && !isIslandActive && (
+          <div className="hidden xl:block">
             <UnifiedNavbarSearch
               searchQuery={searchQuery}
               setSearchQuery={setSearchQuery}
@@ -469,21 +372,15 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         )}
 
-        {!focusMode && currentRole === 'student' && onToggleGameView && (
-          <button
-            type="button"
-            onClick={onToggleGameView}
-            aria-pressed={isGameViewActive}
-            className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 ${
-              isGameViewActive
-                ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
-                : 'border-indigo-500/40 bg-indigo-500/12 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300'
-            }`}
-            title={lang === 'th' ? 'เข้าสู่เกาะ GeminIsland 3D' : 'Open GeminIsland 3D'}
-          >
-            <Gamepad2 className="w-4 h-4 shrink-0" />
-            <span>GeminIsland 3D</span>
-          </button>
+        {!focusMode && canAccessSchoolOperations && canWarpIsland && currentRole !== 'parent' && (
+          <CentralHudTelemetry
+            telemetry={islandTelemetry}
+            lang={lang}
+            variant={isIslandActive ? 'island' : 'default'}
+            showEnergy={isIslandActive}
+            onWarpToIsland={!isIslandActive && onQuickWarp ? () => onQuickWarp('island') : undefined}
+            className="hidden sm:inline-flex"
+          />
         )}
 
         {!focusMode && onOpenNotifications && (
@@ -491,13 +388,21 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             data-guide-id="nav-notifications"
             onClick={onOpenNotifications}
-            className="relative w-10 h-10 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center hover:bg-[var(--color-card-subtle)] text-[var(--color-text-muted)] hover:text-[var(--color-text-title)] transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40"
+            className={`relative w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40 ${
+              isIslandActive
+                ? 'hover:bg-white/10 text-slate-300 hover:text-white'
+                : 'hover:bg-[var(--color-card-subtle)] text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+            }`}
             aria-label={lang === 'th' ? 'การแจ้งเตือน' : 'Notifications'}
             title={lang === 'th' ? 'การแจ้งเตือน' : 'Notifications'}
           >
             <Bell className="w-[18px] h-[18px]" />
             {(unreadCount > 0 || coordinationUnreadCount > 0) && (
-              <span className="absolute top-2 right-2 sm:top-1.5 sm:right-1.5 w-2 h-2 rounded-full bg-rose-600 ring-2 ring-[var(--color-card)]" />
+              <span
+                className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-600 ring-2 ${
+                  isIslandActive ? 'ring-[#0B1222]' : 'ring-[var(--color-card)]'
+                }`}
+              />
             )}
           </button>
         )}
@@ -512,18 +417,23 @@ export const Navbar: React.FC<NavbarProps> = ({
             title={lang === 'th' ? 'เครื่องมือ คู่มือ และการตั้งค่า' : 'Tools, guides & settings'}
             onClick={() => {
               setIsToolsMenuOpen((prev) => !prev);
-              setIsWorkspaceMenuOpen(false);
               setIsAccountMenuOpen(false);
             }}
-            className={`relative w-10 h-10 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center border transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40 ${
+            className={`relative w-9 h-9 rounded-xl flex items-center justify-center border transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40 ${
               isToolsMenuOpen
                 ? 'border-[var(--color-primary)] bg-[var(--color-primary-light)] text-[var(--color-primary-text)]'
-                : 'border-transparent hover:bg-[var(--color-card-subtle)] text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+                : isIslandActive
+                  ? 'border-transparent hover:bg-white/10 text-slate-300 hover:text-white'
+                  : 'border-transparent hover:bg-[var(--color-card-subtle)] text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
             }`}
           >
             <MoreVertical className="w-[18px] h-[18px]" />
             {coordinationUnreadCount > 0 && (
-              <span className="absolute top-2 right-2 sm:top-1.5 sm:right-1.5 w-2 h-2 rounded-full bg-rose-600 ring-2 ring-[var(--color-card)]" />
+              <span
+                className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-600 ring-2 ${
+                  isIslandActive ? 'ring-[#0B1222]' : 'ring-[var(--color-card)]'
+                }`}
+              />
             )}
           </button>
 
@@ -776,24 +686,33 @@ export const Navbar: React.FC<NavbarProps> = ({
             aria-label={lang === 'th' ? 'บัญชีผู้ใช้' : 'User account'}
             onClick={() => {
               setIsAccountMenuOpen((prev) => !prev);
-              setIsWorkspaceMenuOpen(false);
               setIsToolsMenuOpen(false);
             }}
-            className="flex cursor-pointer items-center gap-2 rounded-xl p-1 sm:pl-1 sm:pr-2 hover:bg-[var(--color-card-subtle)] transition whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40"
+            className={`flex cursor-pointer items-center gap-2 rounded-xl p-1 sm:pl-1 sm:pr-2 transition whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40 ${
+              isIslandActive ? 'hover:bg-white/10' : 'hover:bg-[var(--color-card-subtle)]'
+            }`}
           >
             <img
               src={currentUser?.avatarUrl || buildInitialsAvatar(displayName)}
               alt={displayName}
               referrerPolicy="no-referrer"
-              className="w-8 h-8 rounded-full object-cover ring-2 ring-[var(--color-card)] border border-[var(--color-border)] shrink-0"
+              className={`w-8 h-8 rounded-full object-cover ring-2 shrink-0 ${
+                isIslandActive
+                  ? 'ring-[#0B1222] border border-white/20'
+                  : 'ring-[var(--color-card)] border border-[var(--color-border)]'
+              }`}
             />
-            <span className="hidden sm:inline text-[13px] font-medium text-[var(--color-text-title)] truncate max-w-[110px]">
+            <span
+              className={`hidden sm:inline text-[13px] font-medium truncate max-w-[100px] ${
+                isIslandActive ? 'text-slate-100' : 'text-[var(--color-text-title)]'
+              }`}
+            >
               {displayName.split(' ')[0]}
             </span>
             <ChevronDown
-              className={`hidden sm:block h-4 w-4 text-[var(--color-text-muted)] transition-transform duration-150 ${
-                isAccountMenuOpen ? 'rotate-180' : ''
-              }`}
+              className={`hidden sm:block h-4 w-4 transition-transform duration-150 ${
+                isIslandActive ? 'text-slate-400' : 'text-[var(--color-text-muted)]'
+              } ${isAccountMenuOpen ? 'rotate-180' : ''}`}
             />
           </button>
 
@@ -855,6 +774,24 @@ export const Navbar: React.FC<NavbarProps> = ({
                     </button>
                   </div>
                 </div>
+              )}
+
+              {canPreviewParentPortal && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsAccountMenuOpen(false);
+                    setProgramMode(programMode === 'parent_portal' ? 'school_erp' : 'parent_portal');
+                  }}
+                  className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-[var(--color-text-body)] hover:bg-[var(--color-card-subtle)] hover:text-[var(--color-text-title)] transition cursor-pointer"
+                >
+                  <span className="flex items-center gap-3">
+                    <Users className="h-4 w-4 text-[var(--color-text-muted)]" />
+                    <span>{lang === 'th' ? 'มุมมองผู้ปกครอง' : 'Parent Portal'}</span>
+                  </span>
+                  {programMode === 'parent_portal' && <Check className="h-4 w-4 text-[var(--color-primary-text)]" />}
+                </button>
               )}
 
               {onOpenProfile && (

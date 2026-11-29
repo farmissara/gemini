@@ -23,6 +23,8 @@ import {
 export interface WarpTargetCommand {
   x: number;
   z: number;
+  focusX?: number;
+  focusZ?: number;
   cameraOffsetX?: number;
   cameraOffsetY?: number;
   cameraOffsetZ?: number;
@@ -312,7 +314,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     scene.add(sunLight);
 
     // Build GeminIsland 3D World
-    const built = buildGeminIslandWorld(cityState);
+    const built = buildGeminIslandWorld(cityState, { isSoftwareGl });
     scene.add(built.worldGroup);
 
     // Build Citizen NPCs
@@ -435,6 +437,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
           warpCommandRef.current = {
             x: lm.enterX,
             z: lm.enterZ,
+            focusX: lm.x,
+            focusZ: lm.z,
             nonce: Date.now(),
           };
           callbacksRef.current.onSelectLandmark(hitId);
@@ -572,16 +576,30 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         attr.needsUpdate = true;
       }
 
-      // 2. Living World Animations (Ocean, Fountain, EV Bus, Arcade Beacon, Clouds)
+      // 2. Living World Animations (Ocean, Fountain, Sailboats, Cafe Steam, EV Bus, Arcade Beacon, Clouds)
       built.oceanMesh.position.y = -0.58 + Math.sin(tSec * 1.4) * 0.06;
       built.arcadeHoloRing.rotation.z = tSec * 0.85;
       built.arcadeHoloRing.position.y = 5.4 + Math.sin(tSec * 2.1) * 0.25;
       built.arcadeBeaconCone.rotation.y = tSec * 0.6;
       built.cloudsGroup.rotation.y = tSec * 0.015;
+      built.fountainHandles.globe.rotation.y = tSec * 0.45;
 
       for (let i = 0; i < built.fountainHandles.droplets.length; i++) {
         const d = built.fountainHandles.droplets[i];
         d.position.y = 2.0 + Math.abs(Math.sin(tSec * 2.8 + i * 1.1)) * 1.05;
+      }
+
+      for (let i = 0; i < built.sailboats.length; i++) {
+        const sb = built.sailboats[i];
+        sb.group.position.y = -0.45 + Math.sin(tSec * 1.5 + sb.phase) * 0.1;
+        sb.group.rotation.z = Math.sin(tSec * 1.2 + sb.phase) * 0.04;
+      }
+
+      for (let i = 0; i < built.steamPuffs.length; i++) {
+        const sp = built.steamPuffs[i];
+        const cycle = ((tSec * 0.45 + i * 0.33) % 1);
+        sp.position.y = 4.85 + cycle * 1.35;
+        sp.scale.setScalar(0.8 + cycle * 0.65);
       }
 
       const busAngle = tSec * 0.22;
@@ -679,14 +697,19 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       }
       playerRig.petGroup.position.y = Math.abs(Math.sin(tSec * 4.5)) * 0.14;
 
-      // 4. Quick Warp Camera Glide (Smooth MathUtils.damp; stopped when user touches OrbitControls)
+      // 4. Quick Warp Camera Glide (Smooth MathUtils.damp; frames building cleanly beside floating inspector card)
       if (warpCommandRef.current) {
         isGlidingCamera = true;
-        _targetGoal.set(warpCommandRef.current.x, py + 1.2, warpCommandRef.current.z);
+        const fx = warpCommandRef.current.focusX ?? warpCommandRef.current.x;
+        const fz = warpCommandRef.current.focusZ ?? warpCommandRef.current.z;
+        const focusGroundY = groundHeightAt(fx, fz);
+        // On wider viewports, nudge camera target slightly right (+2.8 X) so the 3D building frames nicely left of the right-docked card
+        const desktopPanOffset = (container.clientWidth || 800) >= 640 && warpCommandRef.current.focusX !== undefined ? 2.6 : 0;
+        _targetGoal.set(fx + desktopPanOffset, focusGroundY + 2.0, fz);
         _camGoal.set(
-          warpCommandRef.current.x + (warpCommandRef.current.cameraOffsetX ?? 12),
-          warpCommandRef.current.cameraOffsetY ?? 15.5,
-          warpCommandRef.current.z + (warpCommandRef.current.cameraOffsetZ ?? 18)
+          fx + (warpCommandRef.current.cameraOffsetX ?? 10.5) + desktopPanOffset,
+          warpCommandRef.current.cameraOffsetY ?? 13.5,
+          fz + (warpCommandRef.current.cameraOffsetZ ?? 15.5)
         );
       }
 

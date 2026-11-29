@@ -14,10 +14,16 @@ import {
   Sun,
   User,
 } from 'lucide-react';
-import type { AppLanguage, AuthUser, School, ThemePalette, UserRole } from '../../types';
+import type { AppLanguage, AuthUser, PlayerScore, School, Student, ThemePalette, UserRole } from '../../types';
 import { BaanPakKruLogo } from '../../components/common/BaanPakKruLogo';
 import { FutureNavIcon } from '../../components/common/FutureIcon';
 import { PWAInstallButton } from '../../components/PWAInstallButton';
+import {
+  CentralHudTelemetry,
+  QuickWarpMenu,
+  useLiveIslandTelemetry,
+  type QuickWarpTarget,
+} from '../../components/layout/QuickWarpHud';
 import type { ActiveGameView, MobileTab } from './types';
 
 export interface MobileQuickMenuItem {
@@ -84,6 +90,8 @@ interface MobileHeaderProps {
   activeSchool: School;
   currentUser?: AuthUser | null;
   currentRole: UserRole;
+  students?: Student[];
+  playerScores?: PlayerScore[];
   lang: AppLanguage;
   setLang?: (lang: AppLanguage) => void;
   isLight?: boolean;
@@ -101,12 +109,19 @@ interface MobileHeaderProps {
   onSwitchOperationalRole?: (nextRole: 'admin' | 'teacher') => void;
   onToggleGameView?: () => void;
   otherMenuItems?: MobileQuickMenuItem[];
+  isIslandActive?: boolean;
+  quickWarpTarget?: QuickWarpTarget | null;
+  canWarpClassroom?: boolean;
+  canWarpIsland?: boolean;
+  onQuickWarp?: (target: QuickWarpTarget) => void;
 }
 
 export const MobileHeader: React.FC<MobileHeaderProps> = ({
   activeSchool,
   currentUser,
   currentRole,
+  students = [],
+  playerScores = [],
   lang,
   setLang,
   isLight = true,
@@ -123,11 +138,23 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
   canSwitchAdminTeacherMode = false,
   onSwitchOperationalRole,
   otherMenuItems = [],
+  isIslandActive = false,
+  quickWarpTarget = null,
+  canWarpClassroom = false,
+  canWarpIsland = false,
+  onQuickWarp,
 }) => {
   const [isToolsMenuOpen, setIsToolsMenuOpen] = useState(false);
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
   const toolsMenuRef = useRef<HTMLDivElement>(null);
   const accountMenuRef = useRef<HTMLDivElement>(null);
+
+  const islandTelemetry = useLiveIslandTelemetry({
+    schoolId: activeSchool?.id,
+    currentUser: currentUser ?? null,
+    students,
+    playerScores,
+  });
 
   useEffect(() => {
     if (!isToolsMenuOpen && !isAccountMenuOpen) return;
@@ -171,28 +198,51 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
   const profileInitials = profileDisplayName.trim().slice(0, 2).toUpperCase();
   const hasUnread = unreadCount > 0 || coordinationUnreadCount > 0;
 
+  const showQuickWarpStrip = Boolean(onQuickWarp && currentRole !== 'parent' && (canWarpClassroom || canWarpIsland));
+
   return (
-    <header className="app-topbar sticky top-0 z-40 border-b border-[var(--color-border)] transition-colors">
-      <div className="px-3.5 sm:px-5 h-14 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <BaanPakKruLogo size={28} />
+    <header
+      className={`sticky top-0 z-40 border-b transition-colors ${
+        isIslandActive
+          ? 'bg-[#0B1222] border-white/12 text-slate-100'
+          : 'app-topbar border-[var(--color-border)]'
+      }`}
+    >
+      <div className="px-3.5 sm:px-5 h-12 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <BaanPakKruLogo size={24} />
           {onOpenSchoolSwitcher && currentRole === 'super_admin' ? (
             <button
               type="button"
               onClick={onOpenSchoolSwitcher}
-              className="inline-flex items-center gap-1 text-sm font-bold text-[var(--color-text-title)] truncate hover:underline cursor-pointer min-w-0"
+              className={`inline-flex items-center gap-1 text-xs sm:text-sm font-bold truncate hover:underline cursor-pointer min-w-0 ${
+                isIslandActive ? 'text-white' : 'text-[var(--color-text-title)]'
+              }`}
             >
               <span className="truncate">{lang === 'th' ? activeSchool.nameTh : activeSchool.nameEn}</span>
-              <ChevronDown className="w-4 h-4 text-[var(--color-text-muted)] shrink-0" />
+              <ChevronDown className="w-3.5 h-3.5 opacity-70 shrink-0" />
             </button>
           ) : (
-            <span className="text-sm font-bold text-[var(--color-text-title)] truncate">
+            <span
+              className={`text-xs sm:text-sm font-bold truncate ${
+                isIslandActive ? 'text-white' : 'text-[var(--color-text-title)]'
+              }`}
+            >
               {lang === 'th' ? activeSchool.nameTh : activeSchool.nameEn}
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          {canWarpIsland && currentRole !== 'parent' && (
+            <CentralHudTelemetry
+              telemetry={islandTelemetry}
+              lang={lang}
+              variant={isIslandActive ? 'island' : 'compact'}
+              onWarpToIsland={!isIslandActive && onQuickWarp ? () => onQuickWarp('island') : undefined}
+            />
+          )}
+
           {onOpenNotifications && (
             <button
               type="button"
@@ -201,13 +251,21 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
                 setIsAccountMenuOpen(false);
                 onOpenNotifications();
               }}
-              className="relative w-10 h-10 rounded-xl flex items-center justify-center text-[var(--color-text-muted)] hover:text-[var(--color-text-title)] hover:bg-[var(--color-card-subtle)] transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40"
+              className={`relative w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40 ${
+                isIslandActive
+                  ? 'text-slate-300 hover:text-white hover:bg-white/10'
+                  : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)] hover:bg-[var(--color-card-subtle)]'
+              }`}
               aria-label={lang === 'th' ? 'การแจ้งเตือน' : 'Notifications'}
               title={lang === 'th' ? 'การแจ้งเตือน' : 'Notifications'}
             >
-              <Bell className="w-[18px] h-[18px]" />
+              <Bell className="w-[17px] h-[17px]" />
               {hasUnread && (
-                <span className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-rose-600 ring-2 ring-[var(--color-card)]" />
+                <span
+                  className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-600 ring-2 ${
+                    isIslandActive ? 'ring-[#0B1222]' : 'ring-[var(--color-card)]'
+                  }`}
+                />
               )}
             </button>
           )}
@@ -224,13 +282,15 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
                 setIsToolsMenuOpen((prev) => !prev);
                 setIsAccountMenuOpen(false);
               }}
-              className={`relative w-10 h-10 rounded-xl flex items-center justify-center border transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40 ${
+              className={`relative w-9 h-9 rounded-xl flex items-center justify-center border transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40 ${
                 isToolsMenuOpen
                   ? 'border-[var(--color-primary)] bg-[var(--color-primary-light)] text-[var(--color-primary-text)]'
-                  : 'border-transparent hover:bg-[var(--color-card-subtle)] text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+                  : isIslandActive
+                    ? 'border-transparent hover:bg-white/10 text-slate-300 hover:text-white'
+                    : 'border-transparent hover:bg-[var(--color-card-subtle)] text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
               }`}
             >
-              <MoreVertical className="w-[18px] h-[18px]" />
+              <MoreVertical className="w-[17px] h-[17px]" />
             </button>
 
             {isToolsMenuOpen && (
@@ -519,6 +579,23 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
           </div>
         </div>
       </div>
+
+      {showQuickWarpStrip && onQuickWarp && (
+        <div
+          className={`px-3 pb-2 flex items-center justify-center ${
+            isIslandActive ? 'border-t border-white/[0.06] pt-1.5' : ''
+          }`}
+        >
+          <QuickWarpMenu
+            activeTarget={quickWarpTarget}
+            lang={lang}
+            canWarpClassroom={canWarpClassroom}
+            canWarpIsland={canWarpIsland}
+            onWarp={onQuickWarp}
+            variant={isIslandActive ? 'island' : 'compact'}
+          />
+        </div>
+      )}
     </header>
   );
 };

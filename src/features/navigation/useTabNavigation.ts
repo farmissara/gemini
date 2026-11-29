@@ -124,7 +124,7 @@ export function useTabNavigation({
   const [gradebookJumpTarget, setGradebookJumpTarget] = useState<GradebookJumpTarget | null>(null);
   const [eduBattleInitialSubTab, setEduBattleInitialSubTab] = useState<'battle_royale_3d' | 'bank' | undefined>(undefined);
 
-  const useImmersiveGameLayout = isGamePlaying || ['games', 'boss_raid', 'subject_labs'].includes(currentTab);
+  const useImmersiveGameLayout = isGamePlaying || ['boss_raid', 'subject_labs'].includes(currentTab);
 
   useEffect(() => {
     setIsGamePlaying(false);

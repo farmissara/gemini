@@ -106,6 +106,8 @@ import {
   type IslandZoneId,
   LANDMARK_MAP,
 } from './islandProceduralAssets';
+import { buildLandmarkInspectorSpec } from './islandLandmarkSpecs';
+import { LandmarkInspectorCard } from './LandmarkInspectorCard';
 
 const EmbeddedGardenWorkspace = lazy(() =>
   import('../../../views/SchoolFarmGameView').then((m) => ({
@@ -175,6 +177,7 @@ export interface GeminIslandHubViewProps {
   onSwitchToFarmPlots?: () => void;
   onExit?: () => void;
   paused?: boolean;
+  hasExternalHud?: boolean;
   initialDistrict?: CityDistrictId;
   externalFarmState?: SchoolFarmState;
   externalCityState?: LifeCityState;
@@ -211,6 +214,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   onSwitchToFarmPlots: _onSwitchToFarmPlots,
   onExit,
   paused = false,
+  hasExternalHud = false,
   initialDistrict,
   externalFarmState,
   externalCityState,
@@ -294,9 +298,12 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
     ]
   );
 
-  // Island Navigation, Drawer & Warp State
-  const [drawerMode, setDrawerMode] = useState<DrawerMode>(() =>
-    initialDistrict && initialDistrict !== 'overview' ? 'district' : 'none'
+  // Island Navigation, Floating Spatial Inspector & Optional Expanded Drawer State
+  const [drawerMode, setDrawerMode] = useState<DrawerMode>('none');
+  const [inspectedLandmarkId, setInspectedLandmarkId] = useState<IslandLandmarkId | null>(() =>
+    initialDistrict && initialDistrict !== 'overview'
+      ? districtToLandmarkId(initialDistrict)
+      : null
   );
   const [activeDistrict, setActiveDistrict] = useState<Exclude<CityDistrictId, 'overview'>>(
     () =>
@@ -373,12 +380,17 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
       const lmId = districtToLandmarkId(initialDistrict);
       const lm = LANDMARK_MAP[lmId];
       setSelectedLandmarkId(lmId);
-      setWarpTarget({ x: lm.enterX, z: lm.enterZ, nonce: Date.now() });
-      if (lmId === 'arcade') {
-        setDrawerMode('arcade');
-      } else {
+      setInspectedLandmarkId(lmId);
+      setDrawerMode('none');
+      setWarpTarget({
+        x: lm.enterX,
+        z: lm.enterZ,
+        focusX: lm.x,
+        focusZ: lm.z,
+        nonce: Date.now(),
+      });
+      if (lmId !== 'arcade') {
         setActiveDistrict(lmId);
-        setDrawerMode('district');
       }
     }
   }, [initialDistrict]);
@@ -461,7 +473,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
     : 0;
   const totalReadyQuests = readyCityQuests + readyArcadeQuests;
 
-  // 1-Click Warp & Landmark Open Handler
+  // 1-Click Warp & Floating Spatial Landmark Inspector Handler
   const handleSelectLandmark = useCallback((id: IslandLandmarkId, openImmediately = true) => {
     triggerHaptic('light');
     const lm = LANDMARK_MAP[id];
@@ -470,19 +482,42 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
     setWarpTarget({
       x: lm.enterX,
       z: lm.enterZ,
+      focusX: lm.x,
+      focusZ: lm.z,
       nonce: Date.now(),
     });
     if (openImmediately) {
-      if (id === 'arcade') {
-        setDrawerMode('arcade');
-      } else {
+      setDrawerMode('none');
+      setInspectedLandmarkId(id);
+      if (id !== 'arcade') {
         setCommunityTabOverride(undefined);
         if (id === 'gardens') setGardenSubTab('plots');
         setActiveDistrict(id);
-        setDrawerMode('district');
       }
     }
   }, []);
+
+  const handleOpenDeepLandmarkView = useCallback(
+    (
+      id: IslandLandmarkId,
+      opts?: {
+        gardenSubTab?: 'plots' | 'neighbors';
+        communityTab?: 'leaderboard' | 'p2p' | 'achievements' | 'feed';
+      }
+    ) => {
+      triggerHaptic('light');
+      setInspectedLandmarkId(null);
+      if (id === 'arcade') {
+        setDrawerMode('arcade');
+        return;
+      }
+      if (opts?.gardenSubTab) setGardenSubTab(opts.gardenSubTab);
+      if (opts?.communityTab) setCommunityTabOverride(opts.communityTab);
+      setActiveDistrict(id);
+      setDrawerMode('district');
+    },
+    []
+  );
 
   const handleWarpZoneOnly = (zoneId: IslandZoneId) => {
     triggerHaptic('light');
@@ -490,10 +525,18 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
       const lm = LANDMARK_MAP.arcade;
       setSelectedLandmarkId('arcade');
       setExpandedZone(null);
-      setWarpTarget({ x: lm.enterX, z: lm.enterZ, nonce: Date.now() });
-      setDrawerMode('arcade');
+      setDrawerMode('none');
+      setInspectedLandmarkId('arcade');
+      setWarpTarget({
+        x: lm.enterX,
+        z: lm.enterZ,
+        focusX: lm.x,
+        focusZ: lm.z,
+        nonce: Date.now(),
+      });
       return;
     }
+    setInspectedLandmarkId(null);
     const zone = ISLAND_ZONES.find((z) => z.id === zoneId);
     if (zone) {
       setWarpTarget({
@@ -582,9 +625,9 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
 
       {/* CLEAN SINGLE-ROW TOP HUD (Zero backdrop-blur over WebGL, unobstructed 3D viewport) */}
       <div className="pointer-events-none absolute top-0 left-0 right-0 z-20 p-2.5 sm:p-3 flex items-center justify-between gap-2">
-        {/* Top-Left: Exit + Unified Profile Crest */}
+        {/* Top-Left: Exit + Unified Profile Crest (Hidden when outer Centralized Persistent HUD is active) */}
         <div className="pointer-events-auto flex items-center gap-1.5 min-w-0">
-          {onExit && (
+          {!hasExternalHud && onExit && (
             <button
               type="button"
               onClick={onExit}
@@ -595,7 +638,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             </button>
           )}
 
-          {!zenHud && (
+          {!hasExternalHud && !zenHud && (
             <button
               type="button"
               onClick={() => {
@@ -639,21 +682,25 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           )}
         </div>
 
-        {/* Top-Right: Single Unified Status & Utility Bar */}
+        {/* Top-Right: Island-Specific World Time, Energy & Ambience Bar */}
         <div className="pointer-events-auto flex items-center gap-1 rounded-xl bg-[#0B1222]/92 border border-white/12 px-1.5 py-1 shadow-lg">
           {!zenHud && (
             <>
-              {/* Currencies & Energy */}
+              {/* Currencies (only when no outer Centralized HUD) & Island Energy/Health */}
               <div className="flex items-center gap-2 px-1.5 text-[11px] sm:text-xs font-mono font-bold tabular-nums">
-                <span className="flex items-center gap-1 text-amber-300" title="เหรียญเมือง & สวน">
-                  <Coins className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  {farmState.coins.toLocaleString()}
-                </span>
-                <span className="flex items-center gap-1 text-cyan-300" title="Gems">
-                  <Sparkles className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                  {effectiveGems}
-                </span>
-                <span className="hidden md:flex items-center gap-1 text-sky-300" title="พลังงาน">
+                {!hasExternalHud && (
+                  <>
+                    <span className="flex items-center gap-1 text-amber-300" title="เหรียญเมือง & สวน">
+                      <Coins className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      {farmState.coins.toLocaleString()}
+                    </span>
+                    <span className="flex items-center gap-1 text-cyan-300" title="Gems">
+                      <Sparkles className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                      {effectiveGems}
+                    </span>
+                  </>
+                )}
+                <span className="flex items-center gap-1 text-sky-300" title="พลังงาน">
                   <Zap className="w-3.5 h-3.5 text-sky-400 shrink-0" />
                   {cityState.energy}/{maxEnergy}
                 </span>
@@ -837,18 +884,40 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             )}
           </div>
 
-          {nearbyMeta && (
+          {nearbyMeta && inspectedLandmarkId !== nearbyMeta.id && (
             <button
               type="button"
               onClick={() => handleSelectLandmark(nearbyMeta.id, true)}
-              className="pointer-events-auto px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 border border-indigo-300/60 text-white shadow-2xl flex items-center gap-2 cursor-pointer transition-transform active:scale-95"
+              className="pointer-events-auto px-3.5 py-2 rounded-xl bg-[#0B1222]/94 hover:bg-slate-800 border border-white/20 text-white shadow-2xl flex items-center gap-2 cursor-pointer transition-transform active:scale-95"
             >
               <MapPin className="w-4 h-4 text-amber-300 shrink-0" />
-              <span className="text-xs font-bold whitespace-nowrap">เข้า {nearbyMeta.shortNameTh}</span>
+              <span className="text-xs font-bold whitespace-nowrap">ดูข้อมูล {nearbyMeta.shortNameTh}</span>
               <ArrowRight className="w-3.5 h-3.5 shrink-0" />
             </button>
           )}
         </div>
+      )}
+
+      {/* FLOATING SPATIAL LANDMARK INSPECTOR (Non-blocking card beside 3D building) */}
+      {!zenHud && drawerMode === 'none' && inspectedLandmarkId && (
+        <LandmarkInspectorCard
+          spec={buildLandmarkInspectorSpec({
+            landmarkId: inspectedLandmarkId,
+            cityState,
+            farmState,
+            playerGems: effectiveGems,
+            arcadeCount: arcadeCards.length,
+            onRunCityAction: handleApplyCityResult,
+            onOpenDeepDistrict: (opts) => handleOpenDeepLandmarkView(inspectedLandmarkId, opts),
+            onOpenArcadeFull: () => handleOpenDeepLandmarkView('arcade'),
+            onLaunchArcadeSubTab,
+            onOpenBossRaid,
+            isLiveRoomEnabled,
+            isBossRaidEnabled,
+          })}
+          onClose={() => setInspectedLandmarkId(null)}
+          onOpenDeepView={() => handleOpenDeepLandmarkView(inspectedLandmarkId)}
+        />
       )}
 
       {/* BOTTOM 1-CLICK QUICK WARP DOCK (Single clean centered strip) */}
@@ -858,7 +927,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           {expandedZone && expandedZone !== 'arcade' && (
             <div className="pointer-events-auto max-w-3xl w-full sm:w-auto px-2 py-1.5 rounded-xl bg-[#0B1222]/95 border border-white/12 shadow-2xl flex items-center gap-1 overflow-x-auto no-scrollbar">
               {ISLAND_LANDMARKS.filter((lm) => lm.zone === expandedZone).map((lm) => {
-                const active = selectedLandmarkId === lm.id && drawerMode === 'district';
+                const active = selectedLandmarkId === lm.id && (inspectedLandmarkId === lm.id || drawerMode === 'district');
                 return (
                   <button
                     key={lm.id}
@@ -907,7 +976,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             <span className="w-px h-4 bg-white/10 shrink-0" />
 
             {ISLAND_ZONES.map((z) => {
-              const isOpen = expandedZone === z.id || (z.id === 'arcade' && drawerMode === 'arcade');
+              const isOpen = expandedZone === z.id || (z.id === 'arcade' && (inspectedLandmarkId === 'arcade' || drawerMode === 'arcade'));
               const Icon =
                 z.id === 'home'
                   ? Home
@@ -943,6 +1012,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               type="button"
               onClick={() => {
                 setExpandedZone(null);
+                setInspectedLandmarkId(null);
                 setProfileSubTab('quests');
                 setDrawerMode((m) => (m === 'profile' ? 'none' : 'profile'));
               }}
@@ -964,9 +1034,9 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         </div>
       )}
 
-      {/* UNIFIED DRAWER 1: BUILDING / CITY DISTRICT INTERIOR */}
+      {/* OPTIONAL EXPANDED PANEL 1: FULL BUILDING / CITY DISTRICT MANAGEMENT (only when user clicks expand) */}
       {drawerMode === 'district' && (
-        <div className="fixed inset-0 z-40 bg-slate-950/65 flex justify-end">
+        <div className="fixed inset-0 z-40 bg-slate-950/35 flex justify-end">
           <div
             className={`w-full ${
               activeDistrict === 'gardens' && gardenSubTab === 'plots' ? 'max-w-5xl' : 'max-w-4xl'
@@ -1081,9 +1151,9 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         </div>
       )}
 
-      {/* UNIFIED DRAWER 2: GEMINARCADE PIER & ARENA HUB */}
+      {/* OPTIONAL EXPANDED PANEL 2: GEMINARCADE PIER & ARENA HUB */}
       {drawerMode === 'arcade' && (
-        <div className="fixed inset-0 z-40 bg-slate-950/65 flex justify-end">
+        <div className="fixed inset-0 z-40 bg-slate-950/35 flex justify-end">
           <div className="w-full max-w-4xl h-full bg-[#0B1222] border-l border-white/15 flex flex-col shadow-2xl">
             <header className="shrink-0 px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2 bg-[#0F172A]">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -1298,9 +1368,9 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         </div>
       )}
 
-      {/* UNIFIED DRAWER 3: PLAYER PROFILE, QUESTS, LEADERBOARD & REWARD SHOP */}
+      {/* OPTIONAL EXPANDED PANEL 3: PLAYER PROFILE, QUESTS, LEADERBOARD & REWARD SHOP */}
       {drawerMode === 'profile' && (
-        <div className="fixed inset-0 z-40 bg-slate-950/65 flex justify-end">
+        <div className="fixed inset-0 z-40 bg-slate-950/35 flex justify-end">
           <div className="w-full max-w-4xl h-full bg-[#0B1222] border-l border-white/15 flex flex-col shadow-2xl">
             <header className="shrink-0 px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2 bg-[#0F172A]">
               <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">

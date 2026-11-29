@@ -216,6 +216,9 @@ interface MobileFullscreenGameOverlayProps {
   onOpenArcadeOverlay?: (view: Exclude<ActiveGameView, 'hub'>) => void;
   onExitGame: () => void;
   onOpenPortfolio: () => void;
+  isSubGamePlaying?: boolean;
+  onSubGamePlayingChange?: (isPlaying: boolean) => void;
+  islandHudHeader?: React.ReactNode;
 }
 
 export const MobileFullscreenGameOverlay: React.FC<MobileFullscreenGameOverlayProps> = ({
@@ -250,9 +253,14 @@ export const MobileFullscreenGameOverlay: React.FC<MobileFullscreenGameOverlayPr
   onOpenArcadeOverlay,
   onExitGame,
   onOpenPortfolio,
+  isSubGamePlaying = false,
+  onSubGamePlayingChange,
+  islandHudHeader,
 }) => {
   return (
     <div className="game-immersive-root fixed inset-0 z-50 bg-[#09090B] w-full h-dvh flex flex-col overflow-hidden animate-in fade-in duration-200">
+      {activeGameView === 'arcade_studio' && !isSubGamePlaying && islandHudHeader}
+      <div className="flex-1 min-h-0 w-full flex flex-col overflow-hidden">
       <ViewErrorBoundary
         resetKey={`game:${activeGameView}:${arcadeInitialSubTab}`}
         lang={lang}
@@ -314,7 +322,9 @@ export const MobileFullscreenGameOverlay: React.FC<MobileFullscreenGameOverlayPr
               lang={lang}
               initialSubTab={arcadeInitialSubTab}
               isMobileMode={true}
+              hasExternalHud={Boolean(islandHudHeader)}
               featureFlags={featureFlags}
+              onGamePlayingChange={onSubGamePlayingChange}
               onAddQuestion={onAddQuestion}
               onImportQuestions={onImportQuestions}
               onEarnRewards={onEarnRewards}
@@ -396,6 +406,7 @@ export const MobileFullscreenGameOverlay: React.FC<MobileFullscreenGameOverlayPr
           </div>
         )}
       </ViewErrorBoundary>
+      </div>
     </div>
   );
 };

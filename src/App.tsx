@@ -12,7 +12,13 @@ import { ViewErrorBoundary } from './components/common/ViewErrorBoundary';
 import { PageSkeleton } from './components/common/PageSkeleton';
 import { GuideTourProvider } from './components/guide/GuideTourContext';
 import { getModuleTone } from './lib/moduleTheme';
-import { getSchoolFeatureFlags, isTabEnabledByFeatureFlags } from './lib/schoolFeatureFlags';
+import {
+  getSchoolFeatureFlags,
+  isProgramModeEnabledByFeatureFlags,
+  isTabEnabledByFeatureFlags,
+} from './lib/schoolFeatureFlags';
+import { isAllowedProgramModeForRole } from './lib/attendanceScope';
+import type { QuickWarpTarget } from './components/layout/QuickWarpHud';
 import { loadSchoolLessons } from './lib/lmsPersistence';
 import { getLocalDateString } from './lib/date';
 import { useDeepLinkParams } from './features/navigation/useDeepLinkParams';
@@ -573,6 +579,49 @@ export const App: React.FC = () => {
     );
   }
 
+  const isIslandView =
+    !nav.useImmersiveGameLayout &&
+    nav.programMode === 'school_erp' &&
+    nav.currentTab === 'games' &&
+    !(data.currentRole === 'super_admin' && !data.isSuperAdminSchoolView);
+
+  const canUseLmsMode =
+    isAllowedProgramModeForRole(data.currentRole, 'lms_classroom') &&
+    isProgramModeEnabledByFeatureFlags('lms_classroom', scope.activeFeatureFlags);
+
+  const canWarpClassroom =
+    data.currentRole !== 'parent' &&
+    (canUseLmsMode || isTabEnabledByFeatureFlags('courses', scope.activeFeatureFlags, data.currentRole));
+
+  const canWarpIsland =
+    !(data.currentRole === 'super_admin' && !data.isSuperAdminSchoolView) &&
+    data.currentRole !== 'parent' &&
+    isTabEnabledByFeatureFlags('games', scope.activeFeatureFlags, data.currentRole) &&
+    (data.currentRole !== 'student' || scope.schoolPermissions?.student_treasure_game !== false);
+
+  const handleQuickWarp = (target: QuickWarpTarget) => {
+    if (target === 'dashboard') {
+      nav.handleChangeProgramMode('school_erp');
+      nav.navigateToAppTab('dashboard');
+      return;
+    }
+    if (target === 'classroom') {
+      if (canUseLmsMode) {
+        nav.setIsGamePlaying(false);
+        nav.handleChangeProgramMode('lms_classroom');
+      } else {
+        nav.handleChangeProgramMode('school_erp');
+        nav.navigateToAppTab('courses');
+      }
+      return;
+    }
+    if (canWarpIsland) {
+      nav.handleChangeProgramMode('school_erp');
+      nav.setEduBattleInitialSubTab(undefined);
+      nav.navigateToAppTab('games');
+    }
+  };
+
   return (
     <GuideTourProvider
       currentRole={data.currentRole}
@@ -676,6 +725,7 @@ export const App: React.FC = () => {
             teachers={scope.viewTeachers}
             courses={scope.viewCourses}
             grades={scope.viewGrades}
+            playerScores={scope.viewPlayerScores}
             onOpenStudentProfile={setSelectedStudentForProfile}
             onOpenReportCard={setSelectedStudentForReport}
             onNavigateTab={(tab) => {
@@ -689,15 +739,10 @@ export const App: React.FC = () => {
             onSwitchOperationalRole={(nextRole) =>
               data.handleSwitchOperationalRole(nextRole, scope.canUseAdminMode, scope.canUseTeacherMode)
             }
-            isGameViewActive={nav.currentTab === 'games'}
-            onToggleGameView={
-              data.currentRole === 'student' && isTabEnabledByFeatureFlags('games', scope.activeFeatureFlags, data.currentRole)
-                ? () => {
-                    nav.handleChangeProgramMode('school_erp');
-                    nav.navigateToAppTab(nav.currentTab === 'games' ? 'dashboard' : 'games');
-                  }
-                : undefined
-            }
+            isIslandActive={isIslandView}
+            canWarpClassroom={canWarpClassroom}
+            canWarpIsland={canWarpIsland}
+            onQuickWarp={handleQuickWarp}
           />
         )}
 
@@ -759,7 +804,7 @@ export const App: React.FC = () => {
         <div
           className={`flex-1 flex min-w-0 min-h-0 ${nav.useImmersiveGameLayout ? 'fixed inset-0 z-50 bg-slate-950 overflow-hidden' : 'overflow-hidden'}`}
         >
-          {!nav.useImmersiveGameLayout && !prefs.focusMode && nav.programMode === 'school_erp' && (
+          {!nav.useImmersiveGameLayout && !isIslandView && !prefs.focusMode && nav.programMode === 'school_erp' && (
             <div className="hidden shrink-0 lg:flex">
               <Sidebar
                 currentTab={nav.currentTab}
@@ -791,8 +836,8 @@ export const App: React.FC = () => {
             </div>
           )}
 
-          <main className={`flex-1 w-full max-w-full min-w-0 min-h-0 flex flex-col ${nav.useImmersiveGameLayout ? 'p-0 overflow-hidden' : `app-workspace ${getModuleTone(nav.currentTab)} p-4 sm:p-5 lg:p-7 pb-20 md:pb-8 ${nav.currentTab === 'students' ? 'overflow-hidden' : 'overflow-y-auto'}`}`}>
-            <div className={`${nav.useImmersiveGameLayout ? 'max-w-none h-full' : 'w-full max-w-[1440px] mx-auto'} min-w-0 flex-1 min-h-0 flex flex-col`}>
+          <main className={`flex-1 w-full max-w-full min-w-0 min-h-0 flex flex-col ${nav.useImmersiveGameLayout || isIslandView ? 'p-0 overflow-hidden bg-[#070B14]' : `app-workspace ${getModuleTone(nav.currentTab)} p-4 sm:p-5 lg:p-7 pb-20 md:pb-8 ${nav.currentTab === 'students' ? 'overflow-hidden' : 'overflow-y-auto'}`}`}>
+            <div className={`${nav.useImmersiveGameLayout || isIslandView ? 'max-w-none h-full' : 'w-full max-w-[1440px] mx-auto'} min-w-0 flex-1 min-h-0 flex flex-col`}>
               {!nav.useImmersiveGameLayout && prefs.focusMode && (
                 <FocusToolbar
                   currentTab={nav.currentTab}
@@ -1010,7 +1055,7 @@ export const App: React.FC = () => {
         <MobileBottomNav
           currentRole={data.currentRole}
           isSuperAdminSchoolView={data.isSuperAdminSchoolView}
-          useImmersiveGameLayout={nav.useImmersiveGameLayout}
+          useImmersiveGameLayout={nav.useImmersiveGameLayout || isIslandView}
           programMode={nav.programMode}
           currentTab={nav.currentTab}
           activeFeatureFlags={scope.activeFeatureFlags}

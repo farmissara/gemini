@@ -140,6 +140,7 @@ interface EduBattleGameViewProps {
   lang: AppLanguage;
   initialSubTab?: EduGameSubTab;
   isMobileMode?: boolean;
+  hasExternalHud?: boolean;
   featureFlags?: SchoolFeatureFlags;
   onGamePlayingChange?: (isPlaying: boolean) => void;
   onAddQuestion: (q: QuizQuestion) => void;
@@ -189,6 +190,7 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
   lang,
   initialSubTab,
   isMobileMode = false,
+  hasExternalHud = false,
   featureFlags,
   onAddQuestion,
   onImportQuestions,
@@ -301,8 +303,8 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
   const [eliminatedIndices, setEliminatedIndices] = useState<number[]>([]);
 
   useEffect(() => {
-    onGamePlayingChange?.(battleState === 'playing' || is3DBattlePlaying);
-  }, [battleState, is3DBattlePlaying, onGamePlayingChange]);
+    onGamePlayingChange?.(activeSubTab !== 'hub');
+  }, [activeSubTab, onGamePlayingChange]);
 
   // New Question Modal State
   const [showAddModal, setShowAddModal] = useState(false);
@@ -853,6 +855,7 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
           isLiveRoomEnabled={isLiveRoomEnabled}
           missionProgress={missionProgress}
           paused={activeSubTab !== 'hub'}
+          hasExternalHud={hasExternalHud}
           onClaimArcadeMission={handleClaimMission}
           onLaunchArcadeSubTab={(sub) => {
             triggerHaptic('light');

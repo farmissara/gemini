@@ -257,7 +257,6 @@ export function islandRadiusAtAngle(theta: number): number {
 }
 
 export function groundHeightAt(x: number, z: number): number {
-  // Southern Arcade pier corridor extends cleanly over water
   if (Math.abs(x) < 4.4 && z >= 25 && z <= 40) {
     return 0.14;
   }
@@ -270,13 +269,11 @@ export function groundHeightAt(x: number, z: number): number {
     return -1.65;
   }
 
-  // Smooth beach falloff into turquoise sea
   if (r > coastR - 4.2) {
     const t = THREE.MathUtils.clamp((r - (coastR - 4.2)) / 6.7, 0, 1);
     return THREE.MathUtils.lerp(0.18, -1.65, t * t * (3 - 2 * t));
   }
 
-  // Keep roads, central plaza, and building pads flat so nothing clips or hovers
   const onNSRoad = Math.abs(x) < 3.1 && z > -30 && z < 32;
   const onEWRoad = Math.abs(z) < 3.1 && Math.abs(x) < 30;
   const onRingRoad = Math.abs(r - 17.5) < 2.6;
@@ -286,7 +283,6 @@ export function groundHeightAt(x: number, z: number): number {
     return 0.08;
   }
 
-  // Flatten pads under every landmark
   for (let i = 0; i < ISLAND_LANDMARKS.length; i++) {
     const lm = ISLAND_LANDMARKS[i];
     if (Math.hypot(x - lm.x, z - lm.z) < 6.4) {
@@ -299,13 +295,11 @@ export function groundHeightAt(x: number, z: number): number {
     0.42 * Math.sin(x * 0.14) * Math.cos(z * 0.14) +
     0.25 * Math.cos((x + z) * 0.09);
 
-  // Fade hills near road edges smoothly
   const edgeFade = THREE.MathUtils.clamp((coastR - 5.5 - r) / 5.0, 0, 1);
   return Math.max(0.12, hill * edgeFade + 0.12);
 }
 
 export function clampToIsland(x: number, z: number): { x: number; z: number } {
-  // Allow walking onto the southern arcade pier
   if (Math.abs(x) < 3.6 && z >= 25 && z <= 38) {
     return {
       x: THREE.MathUtils.clamp(x, -3.2, 3.2),
@@ -343,6 +337,14 @@ export interface CitizenRigHandle {
 export interface FountainHandles {
   waterRing: THREE.Mesh;
   droplets: THREE.Mesh[];
+  globe: THREE.Mesh;
+}
+
+export interface SailboatHandle {
+  group: THREE.Group;
+  baseX: number;
+  baseZ: number;
+  phase: number;
 }
 
 export interface BuiltIslandWorld {
@@ -353,6 +355,8 @@ export interface BuiltIslandWorld {
   arcadeHoloRing: THREE.Mesh;
   arcadeBeaconCone: THREE.Mesh;
   fountainHandles: FountainHandles;
+  sailboats: SailboatHandle[];
+  steamPuffs: THREE.Mesh[];
   evBus: THREE.Group;
   lampMaterials: THREE.MeshStandardMaterial[];
   windowMaterials: THREE.MeshStandardMaterial[];
@@ -383,8 +387,17 @@ export class IslandAssetTracker {
 
   mat(params: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
     const m = new THREE.MeshStandardMaterial({
-      roughness: 0.72,
+      roughness: 0.7,
       metalness: 0.08,
+      ...params,
+    });
+    return this.trackMat(m);
+  }
+
+  phys(params: THREE.MeshPhysicalMaterialParameters): THREE.MeshPhysicalMaterial {
+    const m = new THREE.MeshPhysicalMaterial({
+      roughness: 0.12,
+      metalness: 0.1,
       ...params,
     });
     return this.trackMat(m);
@@ -435,9 +448,9 @@ function createRoadAsphaltTexture(tracker: IslandAssetTracker): THREE.CanvasText
   if (ctx) {
     ctx.fillStyle = '#334155';
     ctx.fillRect(0, 0, 128, 256);
-    ctx.fillStyle = '#475569';
-    ctx.fillRect(0, 0, 8, 256);
-    ctx.fillRect(120, 0, 8, 256);
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(0, 0, 9, 256);
+    ctx.fillRect(119, 0, 9, 256);
     ctx.fillStyle = '#fde047';
     for (let y = 12; y < 256; y += 44) {
       ctx.fillRect(61, y, 6, 24);
@@ -497,6 +510,188 @@ function addBox(
   return mesh;
 }
 
+/**
+ * Beveled rounded-rectangle prism using ExtrudeGeometry — eliminates harsh 90-degree blocky edges.
+ */
+function addRoundedBox(
+  tracker: IslandAssetTracker,
+  parent: THREE.Object3D,
+  w: number,
+  h: number,
+  d: number,
+  radius: number,
+  x: number,
+  y: number,
+  z: number,
+  mat: THREE.Material,
+  bevelSize = 0.06,
+  castShadow = true,
+  receiveShadow = true
+): THREE.Mesh {
+  const r = Math.min(radius, w * 0.45, d * 0.45);
+  const hw = w / 2 - bevelSize;
+  const hd = d / 2 - bevelSize;
+  const shape = new THREE.Shape();
+  shape.moveTo(-hw + r, -hd);
+  shape.lineTo(hw - r, -hd);
+  shape.quadraticCurveTo(hw, -hd, hw, -hd + r);
+  shape.lineTo(hw, hd - r);
+  shape.quadraticCurveTo(hw, hd, hw - r, hd);
+  shape.lineTo(-hw + r, hd);
+  shape.quadraticCurveTo(-hw, hd, -hw, hd - r);
+  shape.lineTo(-hw, -hd + r);
+  shape.quadraticCurveTo(-hw, -hd, -hw + r, -hd);
+
+  const depth = Math.max(0.05, h - bevelSize * 2);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: bevelSize > 0,
+    bevelThickness: bevelSize,
+    bevelSize,
+    bevelSegments: 2,
+    curveSegments: 8,
+  });
+  geo.rotateX(-Math.PI / 2);
+  geo.center();
+  geo.computeVertexNormals();
+
+  const mesh = new THREE.Mesh(tracker.trackGeo(geo), mat);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = receiveShadow;
+  parent.add(mesh);
+  return mesh;
+}
+
+/**
+ * Smooth rotational LatheGeometry for domes, Thai Chedis, fountains, coffee mugs, and silos.
+ */
+function addLathe(
+  tracker: IslandAssetTracker,
+  parent: THREE.Object3D,
+  profile: [number, number][],
+  seg: number,
+  x: number,
+  y: number,
+  z: number,
+  mat: THREE.Material,
+  castShadow = true
+): THREE.Mesh {
+  const pts = profile.map(([rx, ry]) => new THREE.Vector2(rx, ry));
+  const geo = new THREE.LatheGeometry(pts, seg);
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(tracker.trackGeo(geo), mat);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+/**
+ * Pitched gable or triangular pediment prism using beveled ExtrudeGeometry.
+ */
+function addGablePrism(
+  tracker: IslandAssetTracker,
+  parent: THREE.Object3D,
+  spanW: number,
+  peakH: number,
+  depth: number,
+  x: number,
+  y: number,
+  z: number,
+  mat: THREE.Material,
+  bevel = 0.06
+): THREE.Mesh {
+  const hw = spanW / 2;
+  const shape = new THREE.Shape();
+  shape.moveTo(-hw, 0);
+  shape.lineTo(hw, 0);
+  shape.lineTo(0, peakH);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: Math.max(0.08, depth - bevel * 2),
+    bevelEnabled: bevel > 0,
+    bevelThickness: bevel,
+    bevelSize: bevel,
+    bevelSegments: 2,
+  });
+  geo.translate(0, 0, -(depth - bevel * 2) / 2);
+  geo.computeVertexNormals();
+
+  const mesh = new THREE.Mesh(tracker.trackGeo(geo), mat);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+/**
+ * Curved 2D side silhouette extruded along X for streamlined cars, patrol SUVs, and buses.
+ */
+function addExtrudedVehicleHull(
+  tracker: IslandAssetTracker,
+  parent: THREE.Object3D,
+  profileZX: [number, number][],
+  widthX: number,
+  x: number,
+  y: number,
+  z: number,
+  mat: THREE.Material,
+  bevel = 0.06
+): THREE.Mesh {
+  const shape = new THREE.Shape();
+  profileZX.forEach(([pz, py], idx) => {
+    if (idx === 0) shape.moveTo(pz, py);
+    else shape.lineTo(pz, py);
+  });
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: Math.max(0.1, widthX - bevel * 2),
+    bevelEnabled: bevel > 0,
+    bevelThickness: bevel,
+    bevelSize: bevel,
+    bevelSegments: 2,
+    curveSegments: 8,
+  });
+  geo.translate(0, 0, -(widthX - bevel * 2) / 2);
+  geo.rotateY(Math.PI / 2);
+  geo.computeVertexNormals();
+
+  const mesh = new THREE.Mesh(tracker.trackGeo(geo), mat);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function addCurvedTube(
+  tracker: IslandAssetTracker,
+  parent: THREE.Object3D,
+  pts: [number, number, number][],
+  radius: number,
+  tubSeg: number,
+  radSeg: number,
+  x: number,
+  y: number,
+  z: number,
+  mat: THREE.Material,
+  castShadow = true
+): THREE.Mesh {
+  const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
+  const geo = new THREE.TubeGeometry(curve, tubSeg, radius, radSeg, false);
+  const mesh = new THREE.Mesh(tracker.trackGeo(geo), mat);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
 function addCyl(
   tracker: IslandAssetTracker,
   parent: THREE.Object3D,
@@ -537,23 +732,29 @@ function addCone(
   return mesh;
 }
 
-export function buildGeminIslandWorld(cityState: LifeCityState): BuiltIslandWorld {
+export function buildGeminIslandWorld(
+  cityState: LifeCityState,
+  options?: { isSoftwareGl?: boolean }
+): BuiltIslandWorld {
+  const isSoftwareGl = Boolean(options?.isSoftwareGl);
   const tracker = new IslandAssetTracker();
   const worldGroup = new THREE.Group();
   const landmarkGroups = {} as Record<IslandLandmarkId, THREE.Group>;
   const landmarkHitboxes: THREE.Mesh[] = [];
   const lampMaterials: THREE.MeshStandardMaterial[] = [];
   const windowMaterials: THREE.MeshStandardMaterial[] = [];
+  const sailboats: SailboatHandle[] = [];
+  const steamPuffs: THREE.Mesh[] = [];
 
-  // 1. PROCEDURAL TERRAIN MESH WITH VERTEX COLORS (GRASS / SAND / ROCK / ROAD PLAZA)
-  const terrainGeo = tracker.trackGeo(new THREE.PlaneGeometry(110, 110, 96, 96));
+  // 1. SCULPTED TERRAIN MESH WITH VERTEX COLORS (GRASS / SAND / CORAL / PLAZA)
+  const terrainGeo = tracker.trackGeo(new THREE.PlaneGeometry(114, 114, 112, 112));
   terrainGeo.rotateX(-Math.PI / 2);
   const posAttr = terrainGeo.attributes.position as THREE.BufferAttribute;
   const colors = new Float32Array(posAttr.count * 3);
-  const cGrass = new THREE.Color('#3ca35a');
-  const cLush = new THREE.Color('#2d8b4e');
-  const cSand = new THREE.Color('#f1d494');
-  const cPlaza = new THREE.Color('#cbd5e1');
+  const cGrass = new THREE.Color('#42ab61');
+  const cLush = new THREE.Color('#278048');
+  const cSand = new THREE.Color('#f4d898');
+  const cPlaza = new THREE.Color('#d8e0ea');
   const cSeabed = new THREE.Color('#0c4a6e');
   const tmpColor = new THREE.Color();
 
@@ -574,7 +775,7 @@ export function buildGeminIslandWorld(cityState: LifeCityState): BuiltIslandWorl
     } else if (r < 8.5) {
       tmpColor.copy(cPlaza);
     } else {
-      const n = 0.5 + 0.5 * Math.sin(x * 0.23 + z * 0.17);
+      const n = 0.5 + 0.5 * Math.sin(x * 0.21 + z * 0.17);
       tmpColor.copy(cGrass).lerp(cLush, n);
     }
     colors[i * 3] = tmpColor.r;
@@ -591,13 +792,13 @@ export function buildGeminIslandWorld(cityState: LifeCityState): BuiltIslandWorl
   terrainMesh.receiveShadow = true;
   worldGroup.add(terrainMesh);
 
-  // 2. TURQUOISE OCEAN WATER PLANE
+  // 2. TURQUOISE OCEAN WATER & COASTAL REEF
   const oceanGeo = tracker.trackGeo(new THREE.PlaneGeometry(340, 340, 48, 48));
   oceanGeo.rotateX(-Math.PI / 2);
   const oceanMat = tracker.mat({
     color: '#0ea5e9',
-    roughness: 0.16,
-    metalness: 0.15,
+    roughness: 0.14,
+    metalness: 0.2,
     transparent: true,
     opacity: 0.88,
   });
@@ -606,20 +807,45 @@ export function buildGeminIslandWorld(cityState: LifeCityState): BuiltIslandWorl
   oceanMesh.receiveShadow = true;
   worldGroup.add(oceanMesh);
 
-  // Shallow coral / turquoise halo ring around island
   const reefMesh = new THREE.Mesh(
-    tracker.trackGeo(new THREE.RingGeometry(36, 46, 56)),
+    tracker.trackGeo(new THREE.RingGeometry(35.5, 47, 64)),
     tracker.mat({
       color: '#38bdf8',
       roughness: 0.4,
       transparent: true,
-      opacity: 0.35,
+      opacity: 0.34,
       side: THREE.DoubleSide,
     })
   );
   reefMesh.rotation.x = -Math.PI / 2;
-  reefMesh.position.y = -0.46;
+  reefMesh.position.y = -0.45;
   worldGroup.add(reefMesh);
+
+  // Coastal sculpted granite boulders around shoreline
+  const rockMat = tracker.mat({ color: '#64748b', roughness: 0.88, metalness: 0.04 });
+  const rockCount = 26;
+  const rockInst = new THREE.InstancedMesh(
+    tracker.trackGeo(new THREE.DodecahedronGeometry(0.95, 1)),
+    rockMat,
+    rockCount
+  );
+  const rockDummy = new THREE.Object3D();
+  for (let i = 0; i < rockCount; i++) {
+    const a = (i / rockCount) * Math.PI * 2 + 0.18;
+    if (Math.abs(Math.sin(a) - 1) < 0.12 && Math.cos(a) < 0.25) continue; // keep pier clear
+    const r = islandRadiusAtAngle(a) - 1.1;
+    const rx = Math.cos(a) * r;
+    const rz = Math.sin(a) * r;
+    rockDummy.position.set(rx, groundHeightAt(rx, rz) + 0.15, rz);
+    rockDummy.rotation.set(i * 0.4, i * 1.1, i * 0.3);
+    rockDummy.scale.set(1.1 + (i % 3) * 0.35, 0.65 + (i % 2) * 0.25, 0.95 + (i % 4) * 0.2);
+    rockDummy.updateMatrix();
+    rockInst.setMatrixAt(i, rockDummy.matrix);
+  }
+  rockInst.castShadow = true;
+  rockInst.receiveShadow = true;
+  rockInst.computeBoundingSphere();
+  worldGroup.add(rockInst);
 
   // 3. PAVED ROADS & ARCADE BOARDWALK PIER
   const roadTex = createRoadAsphaltTexture(tracker);
@@ -639,7 +865,7 @@ export function buildGeminIslandWorld(cityState: LifeCityState): BuiltIslandWorl
   worldGroup.add(ewRoad);
 
   const loopRoad = new THREE.Mesh(
-    tracker.trackGeo(new THREE.RingGeometry(15.3, 19.7, 56)),
+    tracker.trackGeo(new THREE.RingGeometry(15.3, 19.7, 64)),
     tracker.mat({ color: '#334155', roughness: 0.86, side: THREE.DoubleSide })
   );
   loopRoad.rotation.x = -Math.PI / 2;
@@ -647,63 +873,97 @@ export function buildGeminIslandWorld(cityState: LifeCityState): BuiltIslandWorl
   loopRoad.receiveShadow = true;
   worldGroup.add(loopRoad);
 
-  // Southern Pier Boardwalk leading to Arcade Dome
+  // Southern Pier Boardwalk leading to Arcade Dome with wooden rope-posts & curved lanterns
   const woodTex = createWoodPlankTexture(tracker);
   const pierMat = tracker.mat({ map: woodTex, roughness: 0.78 });
-  const pierDeck = addBox(tracker, worldGroup, 6.2, 0.28, 16, 0, 0.14, 33, pierMat);
-  pierDeck.receiveShadow = true;
+  addRoundedBox(tracker, worldGroup, 6.4, 0.3, 16, 0.45, 0, 0.14, 33, pierMat, 0.04, false, true);
   const pierPostMat = tracker.mat({ color: '#5c3317', roughness: 0.85 });
-  for (let pz = 27; pz <= 39; pz += 4) {
-    addCyl(tracker, worldGroup, 0.22, 0.25, 1.5, 8, -2.7, -0.3, pz, pierPostMat);
-    addCyl(tracker, worldGroup, 0.22, 0.25, 1.5, 8, 2.7, -0.3, pz, pierPostMat);
+  const pierLampMat = tracker.mat({
+    color: '#fef08a',
+    emissive: '#f59e0b',
+    emissiveIntensity: 0.45,
+    roughness: 0.3,
+  });
+  lampMaterials.push(pierLampMat);
+  for (let pz = 26; pz <= 39; pz += 4.3) {
+    for (const sx of [-2.8, 2.8]) {
+      addCyl(tracker, worldGroup, 0.2, 0.24, 1.8, 10, sx, 0.25, pz, pierPostMat);
+      const cap = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.22, 10, 8)), pierLampMat);
+      cap.position.set(sx, 1.25, pz);
+      worldGroup.add(cap);
+    }
   }
 
-  // Shared Architectural Materials
-  const whiteStucco = tracker.mat({ color: '#f8fafc', roughness: 0.65 });
-  const creamWall = tracker.mat({ color: '#fef3c7', roughness: 0.7 });
+  // Shared Architectural PBR Materials
+  const whiteStucco = tracker.mat({ color: '#f8fafc', roughness: 0.62 });
+  const creamWall = tracker.mat({ color: '#fef3c7', roughness: 0.68 });
   const warmWood = tracker.mat({ color: '#9a5b2d', roughness: 0.72 });
-  const darkRoof = tracker.mat({ color: '#1e293b', roughness: 0.55, metalness: 0.15 });
-  const goldMat = tracker.mat({ color: '#f59e0b', roughness: 0.28, metalness: 0.65 });
-  const glassMat = tracker.mat({ color: '#38bdf8', roughness: 0.12, metalness: 0.35, transparent: true, opacity: 0.82 });
-  const stonePadMat = tracker.mat({ color: '#94a3b8', roughness: 0.85 });
+  const darkRoof = tracker.mat({ color: '#1e293b', roughness: 0.52, metalness: 0.18 });
+  const goldMat = tracker.mat({ color: '#f59e0b', roughness: 0.24, metalness: 0.72 });
+  const marbleMat = tracker.mat({ color: '#e2e8f0', roughness: 0.42, metalness: 0.05 });
+  const copperMat = tracker.mat({ color: '#0d9488', roughness: 0.35, metalness: 0.42 });
+
+  const glassMat: THREE.Material = isSoftwareGl
+    ? tracker.mat({ color: '#38bdf8', roughness: 0.12, metalness: 0.38, transparent: true, opacity: 0.78 })
+    : tracker.phys({
+        color: '#7dd3fc',
+        roughness: 0.08,
+        metalness: 0.1,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.08,
+        transparent: true,
+        opacity: 0.72,
+      });
+
+  const stonePadMat = tracker.mat({ color: '#94a3b8', roughness: 0.82 });
   const facadeTex = createWindowFacadeTexture(tracker);
   const skyScraperGlass = tracker.mat({
     map: facadeTex,
     emissive: new THREE.Color('#0284c7'),
-    emissiveIntensity: 0.18,
-    roughness: 0.25,
-    metalness: 0.45,
+    emissiveIntensity: 0.22,
+    roughness: 0.22,
+    metalness: 0.48,
   });
   windowMaterials.push(skyScraperGlass);
 
-  // Helper to attach landmark root + invisible raycast hitbox + colored plaza border
+  // Helper to attach landmark root + invisible raycast hitbox + sculpted octagonal/circular terrace pad
   const registerLandmark = (id: IslandLandmarkId, accentHex: string, padRadius = 5.4): THREE.Group => {
     const lm = LANDMARK_MAP[id];
     const g = new THREE.Group();
     g.position.set(lm.x, groundHeightAt(lm.x, lm.z), lm.z);
     g.userData.landmarkId = id;
 
-    // Stone base pad
-    const pad = addCyl(tracker, g, padRadius, padRadius + 0.35, 0.22, 24, 0, 0.09, 0, stonePadMat, false);
-    pad.receiveShadow = true;
+    // Smooth chamfered circular terrace plinth
+    addLathe(
+      tracker,
+      g,
+      [
+        [padRadius + 0.35, 0],
+        [padRadius + 0.28, 0.14],
+        [padRadius, 0.22],
+        [0, 0.22],
+      ],
+      32,
+      0,
+      0,
+      0,
+      stonePadMat,
+      false
+    );
 
-    // Subtle colored ground trim ring
     const trim = new THREE.Mesh(
-      tracker.trackGeo(new THREE.RingGeometry(padRadius - 0.18, padRadius + 0.08, 32)),
-      tracker.mat({ color: accentHex, roughness: 0.4, side: THREE.DoubleSide })
+      tracker.trackGeo(new THREE.RingGeometry(padRadius - 0.16, padRadius + 0.06, 40)),
+      tracker.mat({ color: accentHex, roughness: 0.38, side: THREE.DoubleSide })
     );
     trim.rotation.x = -Math.PI / 2;
-    trim.position.y = 0.22;
+    trim.position.y = 0.23;
     g.add(trim);
 
-    // Raycast hitbox for generous clicking/tapping
     const hitbox = new THREE.Mesh(
-      tracker.trackGeo(new THREE.CylinderGeometry(padRadius, padRadius, 9, 12)),
-      tracker.trackMat(
-        new THREE.MeshBasicMaterial({ visible: false })
-      )
+      tracker.trackGeo(new THREE.CylinderGeometry(padRadius, padRadius, 9.5, 16)),
+      tracker.trackMat(new THREE.MeshBasicMaterial({ visible: false }))
     );
-    hitbox.position.y = 4.5;
+    hitbox.position.y = 4.6;
     hitbox.userData.landmarkId = id;
     g.add(hitbox);
     landmarkHitboxes.push(hitbox);
@@ -713,294 +973,683 @@ export function buildGeminIslandWorld(cityState: LifeCityState): BuiltIslandWorl
     return g;
   };
 
-  // --- LANDMARK 1: COMMUNITY PLAZA & FOUNTAIN ---
+  // --- LANDMARK 1: COMMUNITY PLAZA & SCULPTED MARBLE FOUNTAIN ---
   let fountainHandles: FountainHandles = {
     waterRing: new THREE.Mesh(),
     droplets: [],
+    globe: new THREE.Mesh(),
   };
   {
     const g = registerLandmark('community', '#10b981', 7.2);
-    // Fountain tiered basin
-    addCyl(tracker, g, 3.6, 3.9, 0.55, 24, 0, 0.45, 0, whiteStucco);
+    // Sculpted Lathe marble fountain basin + central pedestal + flared upper bowl
+    addLathe(
+      tracker,
+      g,
+      [
+        [3.9, 0.2],
+        [3.85, 0.65],
+        [3.65, 0.78],
+        [3.35, 0.78],
+        [3.25, 0.42],
+        [0.85, 0.42],
+        [0.65, 1.3],
+        [0.48, 2.1],
+        [1.75, 2.38],
+        [1.82, 2.52],
+        [1.55, 2.56],
+        [0.45, 2.35],
+        [0.35, 3.0],
+        [0, 3.05],
+      ],
+      32,
+      0,
+      0,
+      0,
+      marbleMat
+    );
     const poolWater = addCyl(
       tracker,
       g,
-      3.15,
-      3.15,
+      3.25,
+      3.25,
       0.16,
-      24,
+      28,
       0,
-      0.68,
+      0.62,
       0,
-      tracker.mat({ color: '#38bdf8', roughness: 0.15, metalness: 0.25 })
+      tracker.mat({ color: '#38bdf8', roughness: 0.12, metalness: 0.25 })
     );
-    addCyl(tracker, g, 0.55, 0.78, 2.2, 16, 0, 1.5, 0, whiteStucco);
-    addCyl(tracker, g, 1.65, 1.1, 0.35, 20, 0, 2.35, 0, whiteStucco);
-    const globe = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.62, 18, 14)), goldMat);
-    globe.position.set(0, 3.2, 0);
+
+    // Armillary golden globe monument + orbital torus rings
+    const globe = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.58, 20, 16)), goldMat);
+    globe.position.set(0, 3.55, 0);
     globe.castShadow = true;
     g.add(globe);
+    const armRing = new THREE.Mesh(tracker.trackGeo(new THREE.TorusGeometry(0.88, 0.06, 10, 28)), goldMat);
+    armRing.position.set(0, 3.55, 0);
+    armRing.rotation.set(0.55, 0.3, 0);
+    g.add(armRing);
 
     const droplets: THREE.Mesh[] = [];
-    const dropMat = tracker.mat({ color: '#bae6fd', roughness: 0.1, emissive: '#38bdf8', emissiveIntensity: 0.25 });
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const drop = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.18, 8, 8)), dropMat);
-      drop.position.set(Math.cos(a) * 1.4, 2.2, Math.sin(a) * 1.4);
+    const dropMat = tracker.mat({
+      color: '#bae6fd',
+      roughness: 0.1,
+      emissive: '#38bdf8',
+      emissiveIntensity: 0.35,
+    });
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const drop = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.16, 10, 10)), dropMat);
+      drop.position.set(Math.cos(a) * 1.45, 2.25, Math.sin(a) * 1.45);
       g.add(drop);
       droplets.push(drop);
     }
-    fountainHandles = { waterRing: poolWater, droplets };
-    // Community kiosk booth
-    addBox(tracker, g, 2.2, 1.8, 1.6, -4.6, 1.1, -3.5, warmWood);
-    addCone(tracker, g, 1.9, 1.2, 4, -4.6, 2.6, -3.5, tracker.mat({ color: '#10b981', roughness: 0.6 }));
+    fountainHandles = { waterRing: poolWater, droplets, globe };
+
+    // Curved park benches + rounded P2P gazebo kiosk
+    for (const angle of [Math.PI * 0.25, Math.PI * 1.25]) {
+      const bx = Math.cos(angle) * 5.2;
+      const bz = Math.sin(angle) * 5.2;
+      const bench = addRoundedBox(tracker, g, 1.8, 0.35, 0.65, 0.12, bx, 0.4, bz, warmWood, 0.04);
+      bench.rotation.y = -angle + Math.PI / 2;
+    }
+    // P2P Community Gazebo
+    addCyl(tracker, g, 1.55, 1.65, 0.35, 16, -4.6, 0.4, -3.5, stonePadMat);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      addCyl(tracker, g, 0.1, 0.12, 1.9, 8, -4.6 + Math.cos(a) * 1.15, 1.4, -3.5 + Math.sin(a) * 1.15, warmWood);
+    }
+    addLathe(
+      tracker,
+      g,
+      [
+        [1.85, 2.3],
+        [1.2, 2.9],
+        [0.15, 3.55],
+        [0, 3.65],
+      ],
+      16,
+      -4.6,
+      0,
+      -3.5,
+      tracker.mat({ color: '#10b981', roughness: 0.55 })
+    );
   }
 
-  // --- LANDMARK 2: GARDENS & 3D FARM GREENHOUSE ---
+  // --- LANDMARK 2: GARDENS & 3D FARM GREENHOUSE + SILO ---
   {
     const g = registerLandmark('gardens', '#16a34a', 5.8);
-    // Timber farmhouse barn + greenhouse + raised crop plots
-    const redBarn = tracker.mat({ color: '#dc2626', roughness: 0.68 });
-    addBox(tracker, g, 3.8, 2.6, 3.4, -1.6, 1.5, -1.2, redBarn);
-    addCone(tracker, g, 3.0, 2.0, 4, -1.6, 3.8, -1.2, darkRoof).rotation.y = Math.PI / 4;
-    addBox(tracker, g, 0.95, 1.6, 0.2, -1.6, 1.0, 0.52, creamWall);
-    // Glass greenhouse next door
-    addBox(tracker, g, 3.2, 0.5, 2.8, 2.4, 0.45, -1.2, whiteStucco);
-    addBox(tracker, g, 3.0, 1.7, 2.6, 2.4, 1.55, -1.2, glassMat);
-    // 3 raised soil beds with vibrant leafy crops
-    const soilMat = tracker.mat({ color: '#5c3a21', roughness: 0.95 });
+    const redBarn = tracker.mat({ color: '#dc2626', roughness: 0.65 });
+    const barnRoofMat = tracker.mat({ color: '#334155', roughness: 0.55 });
     const leafMat = tracker.mat({ color: '#22c55e', roughness: 0.65 });
+    const sunflowerMat = tracker.mat({ color: '#facc15', roughness: 0.55 });
+
+    // Beveled red farmhouse barn + pitched gable roof + arched hayloft door
+    addRoundedBox(tracker, g, 3.6, 2.3, 3.3, 0.2, -1.6, 1.35, -1.2, redBarn, 0.06);
+    addGablePrism(tracker, g, 4.1, 1.45, 3.65, -1.6, 2.45, -1.2, barnRoofMat, 0.06);
+    addRoundedBox(tracker, g, 1.05, 1.55, 0.18, 0.15, -1.6, 1.0, 0.48, creamWall, 0.03);
+
+    // Farm grain silo beside barn with smooth Lathe dome
+    addCyl(tracker, g, 0.68, 0.72, 2.8, 16, -3.6, 1.6, -2.0, whiteStucco);
+    addLathe(
+      tracker,
+      g,
+      [
+        [0.74, 3.0],
+        [0.65, 3.45],
+        [0.35, 3.72],
+        [0, 3.8],
+      ],
+      16,
+      -3.6,
+      0,
+      -2.0,
+      copperMat
+    );
+
+    // Arched Glass Greenhouse (half-cylinder glass vault over stone dwarf wall)
+    addRoundedBox(tracker, g, 3.2, 0.55, 2.9, 0.16, 2.25, 0.48, -1.1, whiteStucco, 0.04);
+    const vaultGeo = new THREE.CylinderGeometry(1.38, 1.38, 2.75, 16, 1, false, 0, Math.PI);
+    vaultGeo.rotateZ(Math.PI / 2);
+    vaultGeo.rotateY(Math.PI / 2);
+    const greenhouseDome = new THREE.Mesh(tracker.trackGeo(vaultGeo), glassMat);
+    greenhouseDome.position.set(2.25, 0.75, -1.1);
+    greenhouseDome.castShadow = true;
+    g.add(greenhouseDome);
+
+    // 3 sculpted raised timber beds with multi-petal foliage & blooms
+    const soilMat = tracker.mat({ color: '#5c3a21', roughness: 0.94 });
     for (let i = 0; i < 3; i++) {
-      const bx = -2.4 + i * 2.3;
-      addBox(tracker, g, 1.7, 0.3, 1.6, bx, 0.35, 2.5, soilMat);
-      addCone(tracker, g, 0.42, 0.75, 7, bx - 0.35, 0.85, 2.5, leafMat);
-      addCone(tracker, g, 0.42, 0.75, 7, bx + 0.35, 0.85, 2.5, leafMat);
+      const bx = -2.3 + i * 2.25;
+      addRoundedBox(tracker, g, 1.75, 0.34, 1.55, 0.18, bx, 0.36, 2.4, warmWood, 0.04);
+      addRoundedBox(tracker, g, 1.48, 0.12, 1.28, 0.1, bx, 0.54, 2.4, soilMat, 0.02);
+      for (const ox of [-0.36, 0.36]) {
+        const bush = new THREE.Mesh(tracker.trackGeo(new THREE.DodecahedronGeometry(0.32, 1)), leafMat);
+        bush.position.set(bx + ox, 0.78, 2.4);
+        bush.scale.set(1, 0.78, 1);
+        bush.castShadow = true;
+        g.add(bush);
+        if (i === 1) {
+          const bloom = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.14, 10, 8)), sunflowerMat);
+          bloom.position.set(bx + ox, 1.05, 2.4);
+          g.add(bloom);
+        }
+      }
     }
   }
 
-  // --- LANDMARK 3: CENTRAL MARKET ---
+  // --- LANDMARK 3: CENTRAL MARKET PAVILION ---
   {
     const g = registerLandmark('market', '#eab308', 5.4);
-    const awningA = tracker.mat({ color: '#ef4444', roughness: 0.6 });
-    const awningB = tracker.mat({ color: '#f59e0b', roughness: 0.6 });
-    const awningC = tracker.mat({ color: '#10b981', roughness: 0.6 });
-    // Main market pavilion roof
-    addBox(tracker, g, 5.4, 0.35, 4.0, 0, 3.2, 0, awningB);
-    addBox(tracker, g, 5.6, 0.25, 4.2, 0, 3.45, 0, creamWall);
-    // 4 corner pillars
-    for (const px of [-2.3, 2.3]) {
-      for (const pz of [-1.6, 1.6]) {
-        addCyl(tracker, g, 0.14, 0.16, 3.0, 8, px, 1.65, pz, warmWood);
+    const awningRed = tracker.mat({ color: '#ef4444', roughness: 0.58 });
+    const awningAmber = tracker.mat({ color: '#f59e0b', roughness: 0.58 });
+    const awningGreen = tracker.mat({ color: '#10b981', roughness: 0.58 });
+
+    // Arched market roof truss (Curved gable pavilion + beveled eaves)
+    for (const px of [-2.25, 2.25]) {
+      for (const pz of [-1.55, 1.55]) {
+        addCyl(tracker, g, 0.14, 0.17, 2.75, 10, px, 1.55, pz, warmWood);
       }
     }
-    // Colorful stall counters
-    addBox(tracker, g, 1.8, 0.9, 1.1, -1.6, 0.65, 0.6, warmWood);
-    addBox(tracker, g, 1.9, 0.25, 1.2, -1.6, 2.1, 0.6, awningA);
-    addBox(tracker, g, 1.8, 0.9, 1.1, 1.6, 0.65, 0.6, warmWood);
-    addBox(tracker, g, 1.9, 0.25, 1.2, 1.6, 2.1, 0.6, awningC);
-    // Glowing market lantern
+    addRoundedBox(tracker, g, 5.4, 0.24, 3.9, 0.22, 0, 2.95, 0, creamWall, 0.05);
+    addGablePrism(tracker, g, 5.3, 1.35, 3.8, 0, 3.05, 0, awningAmber, 0.08);
+
+    // 2 rounded merchant stalls with angled striped canopies
+    const stallSpecs = [
+      { sx: -1.55, mat: awningRed },
+      { sx: 1.55, mat: awningGreen },
+    ];
+    stallSpecs.forEach(({ sx, mat }) => {
+      addRoundedBox(tracker, g, 1.85, 0.88, 1.15, 0.18, sx, 0.65, 0.55, warmWood, 0.04);
+      const canopy = addRoundedBox(tracker, g, 2.0, 0.22, 1.3, 0.15, sx, 2.05, 0.65, mat, 0.04);
+      canopy.rotation.x = 0.24;
+    });
+
+    // Glowing lantern centerpiece hanging beneath gable ridge
     const lanternMat = tracker.mat({
       color: '#fde047',
       emissive: '#f59e0b',
       emissiveIntensity: 0.5,
-      roughness: 0.3,
+      roughness: 0.28,
     });
     lampMaterials.push(lanternMat);
-    const lantern = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.45, 12, 12)), lanternMat);
-    lantern.position.set(0, 4.15, 0);
+    const lantern = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.45, 14, 12)), lanternMat);
+    lantern.position.set(0, 4.75, 0);
     g.add(lantern);
   }
 
-  // --- LANDMARK 4: SHOPS & ARTISAN CAFE ---
+  // --- LANDMARK 4: SHOPS & ARTISAN CAFE (GIANT SCULPTED MUG + UMBRELLA PATIO) ---
   {
     const g = registerLandmark('shops', '#f97316', 5.2);
-    const terracotta = tracker.mat({ color: '#ea580c', roughness: 0.62 });
-    addBox(tracker, g, 4.6, 3.2, 3.8, 0, 1.8, -0.4, creamWall);
-    addBox(tracker, g, 5.0, 0.45, 4.2, 0, 3.6, -0.4, terracotta);
-    // Cafe striped terrace awning
-    const awning = addBox(tracker, g, 4.4, 0.22, 1.8, 0, 2.3, 2.1, terracotta);
-    awning.rotation.x = 0.22;
-    addBox(tracker, g, 2.6, 1.4, 0.18, 0, 1.2, 1.55, glassMat);
-    // Giant rooftop coffee mug sign
-    addCyl(tracker, g, 0.72, 0.6, 1.1, 16, 0, 4.4, -0.4, whiteStucco);
-    addCyl(tracker, g, 0.64, 0.64, 0.12, 16, 0, 4.92, -0.4, tracker.mat({ color: '#78350f', roughness: 0.4 }));
+    const terracotta = tracker.mat({ color: '#ea580c', roughness: 0.58 });
+    const coffeeMat = tracker.mat({ color: '#78350f', roughness: 0.35 });
+
+    // Rounded cafe building + warm cornice + glass shopfront
+    addRoundedBox(tracker, g, 4.5, 3.05, 3.7, 0.38, 0, 1.72, -0.45, creamWall, 0.08);
+    addRoundedBox(tracker, g, 4.9, 0.42, 4.1, 0.42, 0, 3.35, -0.45, terracotta, 0.06);
+    addRoundedBox(tracker, g, 2.8, 1.45, 0.2, 0.15, 0, 1.25, 1.38, glassMat, 0.03);
+
+    // Ribbed curved cafe awning over terrace
+    const awning = addRoundedBox(tracker, g, 4.3, 0.22, 1.65, 0.15, 0, 2.25, 2.0, terracotta, 0.05);
+    awning.rotation.x = 0.25;
+
+    // Outdoor patio table + bistro umbrella
+    addCyl(tracker, g, 0.65, 0.65, 0.08, 16, 1.85, 0.92, 2.5, marbleMat);
+    addCyl(tracker, g, 0.06, 0.08, 0.72, 8, 1.85, 0.56, 2.5, darkRoof);
+    addCyl(tracker, g, 0.04, 0.04, 1.9, 8, 1.85, 1.5, 2.5, darkRoof);
+    addCone(tracker, g, 1.15, 0.55, 12, 1.85, 2.45, 2.5, terracotta);
+
+    // Sculpted Lathe Coffee Cup + Torus Handle on rooftop + animated steam puffs
+    addLathe(
+      tracker,
+      g,
+      [
+        [0.52, 3.55],
+        [0.64, 3.72],
+        [0.74, 4.65],
+        [0.68, 4.72],
+        [0.62, 4.65],
+        [0.62, 4.45],
+        [0, 4.45],
+      ],
+      20,
+      0,
+      0,
+      -0.45,
+      whiteStucco
+    );
+    addCyl(tracker, g, 0.62, 0.62, 0.08, 18, 0, 4.5, -0.45, coffeeMat);
+    const mugHandle = new THREE.Mesh(
+      tracker.trackGeo(new THREE.TorusGeometry(0.32, 0.08, 10, 18, Math.PI)),
+      whiteStucco
+    );
+    mugHandle.position.set(0.7, 4.18, -0.45);
+    mugHandle.rotation.z = -Math.PI / 2;
+    g.add(mugHandle);
+
+    const steamMat = tracker.mat({ color: '#ffffff', roughness: 0.9, transparent: true, opacity: 0.55 });
+    for (let s = 0; s < 3; s++) {
+      const puff = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.18 + s * 0.05, 10, 8)), steamMat);
+      puff.position.set((s - 1) * 0.22, 4.95 + s * 0.45, -0.45);
+      g.add(puff);
+      steamPuffs.push(puff);
+    }
   }
 
-  // --- LANDMARK 5: LIFESTYLE HOMES & EV SHOWROOM (scales with cityState.homeId) ---
+  // --- LANDMARK 5: LIFESTYLE HOMES & AERODYNAMIC EV SHOWROOM ---
   {
     const g = registerLandmark('lifestyle', '#8b5cf6', 5.6);
     const tierScale: Record<CityHomeId, number> = {
       dorm: 1,
-      condo: 1.35,
-      garden_villa: 1.65,
-      penthouse: 2.0,
+      condo: 1.32,
+      garden_villa: 1.62,
+      penthouse: 1.95,
     };
     const hScale = tierScale[cityState.homeId || 'dorm'];
-    const villaWall = tracker.mat({ color: '#f1f5f9', roughness: 0.55 });
-    const violetAccent = tracker.mat({ color: '#7c3aed', roughness: 0.45 });
-    // Modern home tower / villa
-    addBox(tracker, g, 4.2, 2.5 * hScale, 3.6, -0.9, 1.25 * hScale + 0.15, -0.6, villaWall);
-    addBox(tracker, g, 4.6, 0.35, 4.0, -0.9, 2.5 * hScale + 0.35, -0.6, violetAccent);
-    addBox(tracker, g, 2.6, 1.4, 0.2, -0.9, 1.3, 1.25, glassMat);
-    // EV charging canopy & display pad
-    addBox(tracker, g, 2.8, 0.2, 3.2, 2.6, 2.4, 0.6, darkRoof);
-    addCyl(tracker, g, 0.14, 0.14, 2.2, 8, 3.7, 1.25, -0.6, violetAccent);
-    // Sleek parked showroom EV
-    addBox(tracker, g, 1.4, 0.55, 2.4, 2.6, 0.6, 0.8, tracker.mat({ color: '#38bdf8', roughness: 0.25, metalness: 0.55 }));
-    addBox(tracker, g, 1.15, 0.42, 1.2, 2.6, 1.05, 0.7, darkRoof);
+    const villaWall = tracker.mat({ color: '#f1f5f9', roughness: 0.5 });
+    const violetAccent = tracker.mat({ color: '#7c3aed', roughness: 0.42 });
+
+    // Rounded modern residential tower with cantilevered glass terrace overhang
+    const hTotal = 2.4 * hScale;
+    addRoundedBox(tracker, g, 4.1, hTotal, 3.5, 0.4, -0.9, hTotal / 2 + 0.2, -0.6, villaWall, 0.08);
+    addRoundedBox(tracker, g, 4.65, 0.32, 4.05, 0.45, -0.9, hTotal + 0.35, -0.6, violetAccent, 0.06);
+    addRoundedBox(tracker, g, 2.7, 1.35, 0.22, 0.16, -0.9, 1.3, 1.15, glassMat, 0.03);
+    if (hScale > 1.2) {
+      addRoundedBox(tracker, g, 4.5, 0.24, 3.9, 0.4, -0.9, hTotal * 0.55 + 0.2, -0.6, glassMat, 0.04);
+    }
+
+    // Curved EV charging arch canopy
+    addCurvedTube(
+      tracker,
+      g,
+      [
+        [3.65, 0.25, -1.3],
+        [3.65, 2.15, -0.7],
+        [2.65, 2.45, 0.5],
+        [1.7, 2.25, 1.1],
+      ],
+      0.14,
+      18,
+      10,
+      0,
+      0,
+      0,
+      violetAccent
+    );
+    addRoundedBox(tracker, g, 2.7, 0.18, 3.1, 0.4, 2.6, 2.38, 0.5, darkRoof, 0.04);
+
+    // Sleek sculpted aerodynamic EV car hull (ExtrudeGeometry silhouette)
+    const evPaint = tracker.mat({ color: '#38bdf8', roughness: 0.18, metalness: 0.65 });
+    addExtrudedVehicleHull(
+      tracker,
+      g,
+      [
+        [-1.3, 0.18],
+        [1.3, 0.18],
+        [1.32, 0.45],
+        [0.85, 0.62],
+        [0.25, 0.95],
+        [-0.65, 0.92],
+        [-1.18, 0.58],
+      ],
+      1.32,
+      2.6,
+      0.22,
+      0.7,
+      evPaint,
+      0.06
+    );
+    for (const wz of [-0.1, 1.45]) {
+      for (const wx of [1.96, 3.24]) {
+        const tire = addCyl(tracker, g, 0.24, 0.24, 0.16, 14, wx, 0.42, wz, darkRoof);
+        tire.rotation.z = Math.PI / 2;
+      }
+    }
   }
 
-  // --- LANDMARK 6: BUSINESS COMPANY TOWER (scales with company.level 1..5) ---
+  // --- LANDMARK 6: BUSINESS COMPANY STEPPED GLASS SKYSCRAPER ---
   {
     const g = registerLandmark('company', '#2563eb', 5.6);
     const floors = Math.max(2, (cityState.company?.level || 1) + 1);
-    const towerH = floors * 1.9;
-    addBox(tracker, g, 4.4, 0.9, 4.4, 0, 0.65, 0, darkRoof);
-    addBox(tracker, g, 3.8, towerH, 3.8, 0, 1.1 + towerH / 2, 0, skyScraperGlass);
-    // Glowing blue crown & spire
-    const crownMat = tracker.mat({ color: '#3b82f6', emissive: '#2563eb', emissiveIntensity: 0.6, roughness: 0.25 });
+    const baseH = floors * 1.45;
+    const crownMat = tracker.mat({
+      color: '#3b82f6',
+      emissive: '#2563eb',
+      emissiveIntensity: 0.55,
+      roughness: 0.24,
+    });
     lampMaterials.push(crownMat);
-    addBox(tracker, g, 4.1, 0.4, 4.1, 0, 1.3 + towerH, 0, crownMat);
-    addCyl(tracker, g, 0.08, 0.22, 2.4, 8, 0, 2.6 + towerH, 0, whiteStucco);
+
+    // Chamfered architectural podium
+    addRoundedBox(tracker, g, 4.8, 0.95, 4.8, 0.45, 0, 0.68, 0, darkRoof, 0.06);
+    // Main glass curtain-wall shaft (rounded corners!)
+    addRoundedBox(tracker, g, 3.9, baseH, 3.9, 0.45, 0, 1.15 + baseH / 2, 0, skyScraperGlass, 0.06);
+    // Tapered upper executive setback
+    const topH = Math.max(1.4, baseH * 0.42);
+    addRoundedBox(tracker, g, 2.8, topH, 2.8, 0.35, 0, 1.15 + baseH + topH / 2, 0, skyScraperGlass, 0.05);
+    // Glowing sky-collar + twin spires
+    addRoundedBox(tracker, g, 3.05, 0.28, 3.05, 0.38, 0, 1.25 + baseH + topH, 0, crownMat, 0.04);
+    addCyl(tracker, g, 0.06, 0.18, 2.4, 10, -0.45, 2.4 + baseH + topH, 0, whiteStucco);
+    addCyl(tracker, g, 0.04, 0.12, 1.6, 10, 0.45, 2.0 + baseH + topH, 0, whiteStucco);
   }
 
-  // --- LANDMARK 7: CENTRAL BANK ---
+  // --- LANDMARK 7: CENTRAL BANK (NEOCLASSICAL COLONNADE + PEDIMENT + FLUTED GOLDEN DOME) ---
   {
     const g = registerLandmark('bank', '#0d9488', 5.4);
-    const tealMat = tracker.mat({ color: '#0f766e', roughness: 0.45 });
-    // Stepped neoclassical podium
-    addBox(tracker, g, 5.4, 0.5, 4.4, 0, 0.45, 0, stonePadMat);
-    addBox(tracker, g, 4.6, 3.1, 3.4, 0, 2.25, -0.3, whiteStucco);
-    // 4 neoclassical columns
-    for (const cx of [-1.7, -0.6, 0.6, 1.7]) {
-      addCyl(tracker, g, 0.22, 0.26, 3.0, 12, cx, 2.2, 1.75, creamWall);
+    const tealMat = tracker.mat({ color: '#0f766e', roughness: 0.4 });
+    // Stepped marble podium
+    addRoundedBox(tracker, g, 5.5, 0.35, 4.6, 0.32, 0, 0.36, 0, marbleMat, 0.05);
+    addRoundedBox(tracker, g, 5.0, 0.26, 4.1, 0.26, 0, 0.62, 0, stonePadMat, 0.04);
+    // Main bank rotunda-winged hall
+    addRoundedBox(tracker, g, 4.4, 2.95, 3.3, 0.28, 0, 2.15, -0.3, whiteStucco, 0.06);
+    // Golden recessed vault entrance door frame
+    addRoundedBox(tracker, g, 1.25, 1.9, 0.25, 0.22, 0, 1.65, 1.38, goldMat, 0.04);
+    // 6 fluted Corinthian pillars along porch
+    for (const cx of [-1.85, -1.1, -0.38, 0.38, 1.1, 1.85]) {
+      addCyl(tracker, g, 0.17, 0.21, 2.85, 14, cx, 2.12, 1.72, creamWall);
     }
-    addBox(tracker, g, 5.1, 0.45, 4.1, 0, 3.95, 0, tealMat);
-    // Golden bank vault dome
-    const dome = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(1.45, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2)), goldMat);
-    dome.position.set(0, 4.18, -0.2);
-    dome.castShadow = true;
-    g.add(dome);
+    // Architrave cornice + triangular beveled neoclassical pediment
+    addRoundedBox(tracker, g, 5.15, 0.38, 4.15, 0.24, 0, 3.72, 0, tealMat, 0.05);
+    addGablePrism(tracker, g, 4.65, 1.15, 0.85, 0, 3.88, 1.65, whiteStucco, 0.06);
+
+    // Sculpted Lathe golden vault dome + lantern finial
+    addLathe(
+      tracker,
+      g,
+      [
+        [1.7, 3.88],
+        [1.62, 4.2],
+        [1.42, 4.85],
+        [0.92, 5.38],
+        [0.32, 5.68],
+        [0.24, 5.95],
+        [0.06, 6.45],
+        [0, 6.5],
+      ],
+      28,
+      0,
+      0,
+      -0.3,
+      goldMat
+    );
   }
 
-  // --- LANDMARK 8: JOB BOARD & CIVIC HALL ---
+  // --- LANDMARK 8: JOB BOARD & CIVIC CLOCKTOWER HALL ---
   {
     const g = registerLandmark('job_board', '#4f46e5', 5.2);
-    const indigoMat = tracker.mat({ color: '#4f46e5', roughness: 0.45 });
-    addBox(tracker, g, 4.8, 2.8, 3.6, 0, 1.6, -0.4, whiteStucco);
-    addCone(tracker, g, 3.4, 1.6, 4, 0, 3.8, -0.4, indigoMat).rotation.y = Math.PI / 4;
-    // Clock tower centerpiece
-    addBox(tracker, g, 1.5, 2.4, 1.5, 0, 4.2, -0.4, creamWall);
+    const indigoMat = tracker.mat({ color: '#4f46e5', roughness: 0.44 });
+    addRoundedBox(tracker, g, 4.7, 2.65, 3.5, 0.32, 0, 1.52, -0.4, whiteStucco, 0.06);
+    addGablePrism(tracker, g, 5.05, 1.35, 3.85, 0, 2.82, -0.4, indigoMat, 0.06);
+
+    // Stepped clocktower + illuminated clockface + copper cupola dome
+    addRoundedBox(tracker, g, 1.45, 2.4, 1.45, 0.22, 0, 4.2, -0.4, creamWall, 0.05);
     const clockFace = tracker.mat({ color: '#fef08a', emissive: '#f59e0b', emissiveIntensity: 0.45 });
     lampMaterials.push(clockFace);
-    addCyl(tracker, g, 0.52, 0.52, 0.2, 16, 0, 4.5, 0.4, clockFace).rotation.x = Math.PI / 2;
-    // Outdoor illuminated job board kiosk
-    addBox(tracker, g, 2.4, 1.5, 0.28, 0, 1.35, 2.2, darkRoof);
-    addBox(tracker, g, 2.1, 1.15, 0.32, 0, 1.4, 2.22, clockFace);
+    addCyl(tracker, g, 0.48, 0.48, 0.18, 18, 0, 4.5, 0.35, clockFace).rotation.x = Math.PI / 2;
+    addLathe(
+      tracker,
+      g,
+      [
+        [0.82, 5.35],
+        [0.72, 5.85],
+        [0.25, 6.25],
+        [0, 6.4],
+      ],
+      18,
+      0,
+      0,
+      -0.4,
+      indigoMat
+    );
+
+    // Outdoor rounded job marquee board
+    addRoundedBox(tracker, g, 2.45, 1.45, 0.28, 0.2, 0, 1.3, 2.15, darkRoof, 0.04);
+    addRoundedBox(tracker, g, 2.08, 1.08, 0.32, 0.14, 0, 1.32, 2.17, clockFace, 0.02);
   }
 
-  // --- LANDMARK 9: LIBRARY ROTUNDA ---
+  // --- LANDMARK 9: LIBRARY ROTUNDA & GLASS OBSERVATORY DOME ---
   {
     const g = registerLandmark('library', '#0284c7', 5.4);
-    const skyBlueMat = tracker.mat({ color: '#0284c7', roughness: 0.45 });
-    addCyl(tracker, g, 3.4, 3.7, 2.5, 24, 0, 1.45, 0, creamWall);
-    addCyl(tracker, g, 3.65, 3.65, 0.35, 24, 0, 2.8, 0, skyBlueMat);
+    const skyBlueMat = tracker.mat({ color: '#0284c7', roughness: 0.42 });
+    addCyl(tracker, g, 3.45, 3.72, 2.45, 28, 0, 1.42, 0, creamWall);
+    // Decorative exterior colonnade pilasters around rotunda
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      addCyl(tracker, g, 0.15, 0.18, 2.4, 10, Math.cos(a) * 3.55, 1.42, Math.sin(a) * 3.55, whiteStucco);
+    }
+    addCyl(tracker, g, 3.75, 3.75, 0.34, 28, 0, 2.75, 0, skyBlueMat);
     const libDome = new THREE.Mesh(
-      tracker.trackGeo(new THREE.SphereGeometry(2.6, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2)),
+      tracker.trackGeo(new THREE.SphereGeometry(2.65, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2)),
       glassMat
     );
-    libDome.position.set(0, 2.9, 0);
+    libDome.position.set(0, 2.88, 0);
     g.add(libDome);
-    // Rooftop open-book sculpture
-    const leftPage = addBox(tracker, g, 1.1, 0.14, 1.5, -0.55, 5.75, 0, whiteStucco);
+    // Sculpted open book crest on apex
+    const leftPage = addRoundedBox(tracker, g, 1.15, 0.14, 1.5, 0.1, -0.52, 5.75, 0, whiteStucco, 0.03);
     leftPage.rotation.z = 0.28;
-    const rightPage = addBox(tracker, g, 1.1, 0.14, 1.5, 0.55, 5.75, 0, whiteStucco);
+    const rightPage = addRoundedBox(tracker, g, 1.15, 0.14, 1.5, 0.1, 0.52, 5.75, 0, whiteStucco, 0.03);
     rightPage.rotation.z = -0.28;
   }
 
-  // --- LANDMARK 10: THAI COMMUNITY TEMPLE ---
+  // --- LANDMARK 10: THAI COMMUNITY TEMPLE (UBOSOT + GOLDEN LATHE CHEDI) ---
   {
     const g = registerLandmark('temple', '#d97706', 6.0);
-    const roofOrange = tracker.mat({ color: '#b45309', roughness: 0.55 });
-    const roofTeal = tracker.mat({ color: '#0f766e', roughness: 0.55 });
-    // Raised white sanctuary terrace
-    addBox(tracker, g, 6.2, 0.55, 5.6, 0, 0.45, 0, whiteStucco);
-    // Ubosot hall
-    addBox(tracker, g, 3.8, 2.4, 4.4, -0.7, 1.9, 0, whiteStucco);
-    // Two-tier Thai gable roof + gold chofah spires
-    addCone(tracker, g, 3.1, 1.8, 4, -0.7, 3.9, 0, roofOrange).rotation.y = Math.PI / 4;
-    addCone(tracker, g, 2.2, 1.5, 4, -0.7, 4.85, 0, roofTeal).rotation.y = Math.PI / 4;
-    addCone(tracker, g, 0.18, 1.2, 8, -0.7, 5.9, 1.4, goldMat);
-    addCone(tracker, g, 0.18, 1.2, 8, -0.7, 5.9, -1.4, goldMat);
-    // Golden Chedi pagoda beside hall
-    addCyl(tracker, g, 1.35, 1.55, 1.3, 16, 2.2, 1.35, -0.6, goldMat);
-    addCone(tracker, g, 1.15, 3.6, 16, 2.2, 3.7, -0.6, goldMat);
+    const roofOrange = tracker.mat({ color: '#b45309', roughness: 0.5 });
+    const roofTeal = tracker.mat({ color: '#0f766e', roughness: 0.48 });
+
+    // Raised white sanctuary terrace + boundary posts
+    addRoundedBox(tracker, g, 6.2, 0.52, 5.6, 0.35, 0, 0.44, 0, whiteStucco, 0.06);
+    // Ubosot hall + golden arched doorway
+    addRoundedBox(tracker, g, 3.6, 2.25, 4.2, 0.24, -0.75, 1.8, 0, whiteStucco, 0.05);
+    addRoundedBox(tracker, g, 1.0, 1.55, 0.22, 0.2, -0.75, 1.45, 2.1, goldMat, 0.04);
+
+    // Authentic 2-tier Thai pitched gable roof + Chofah curved golden finials
+    addGablePrism(tracker, g, 4.35, 1.65, 4.85, -0.75, 2.88, 0, roofOrange, 0.06);
+    addGablePrism(tracker, g, 3.15, 1.35, 3.85, -0.75, 3.85, 0, roofTeal, 0.06);
+    addCurvedTube(
+      tracker,
+      g,
+      [
+        [-0.75, 5.05, 1.82],
+        [-0.75, 5.65, 2.02],
+        [-0.75, 6.18, 1.88],
+      ],
+      0.09,
+      10,
+      8,
+      0,
+      0,
+      0,
+      goldMat
+    );
+    addCurvedTube(
+      tracker,
+      g,
+      [
+        [-0.75, 5.05, -1.82],
+        [-0.75, 5.65, -2.02],
+        [-0.75, 6.18, -1.88],
+      ],
+      0.09,
+      10,
+      8,
+      0,
+      0,
+      0,
+      goldMat
+    );
+
+    // Graceful bell-shaped LatheGeometry Golden Chedi stupa!
+    addLathe(
+      tracker,
+      g,
+      [
+        [1.55, 0.68],
+        [1.45, 1.15],
+        [1.22, 1.45],
+        [1.28, 1.85],
+        [1.05, 2.38],
+        [0.52, 2.95],
+        [0.34, 3.65],
+        [0.16, 4.7],
+        [0.04, 5.65],
+        [0, 5.75],
+      ],
+      28,
+      2.15,
+      0,
+      -0.65,
+      goldMat
+    );
   }
 
-  // --- LANDMARK 11: POLICE STATION ---
+  // --- LANDMARK 11: POLICE STATION & SCULPTED PATROL CRUISER ---
   {
     const g = registerLandmark('police', '#1e40af', 5.2);
-    const policeBlue = tracker.mat({ color: '#1e3a8a', roughness: 0.5 });
-    addBox(tracker, g, 4.8, 2.9, 3.6, 0, 1.65, -0.3, whiteStucco);
-    addBox(tracker, g, 5.1, 0.45, 3.9, 0, 3.25, -0.3, policeBlue);
-    addBox(tracker, g, 5.0, 0.42, 3.7, 0, 2.5, -0.3, policeBlue);
-    // Dual blue/red siren beacons
+    const policeBlue = tracker.mat({ color: '#1e3a8a', roughness: 0.45 });
+    addRoundedBox(tracker, g, 4.7, 2.85, 3.5, 0.34, 0, 1.62, -0.3, whiteStucco, 0.06);
+    addRoundedBox(tracker, g, 5.05, 0.42, 3.85, 0.36, 0, 3.18, -0.3, policeBlue, 0.05);
+    addRoundedBox(tracker, g, 4.85, 0.34, 3.65, 0.32, 0, 2.35, -0.3, policeBlue, 0.04);
+    addRoundedBox(tracker, g, 2.4, 1.25, 0.2, 0.15, 0, 1.18, 1.45, glassMat, 0.03);
+
     const beaconBlue = tracker.mat({ color: '#3b82f6', emissive: '#2563eb', emissiveIntensity: 0.9 });
     const beaconRed = tracker.mat({ color: '#ef4444', emissive: '#dc2626', emissiveIntensity: 0.9 });
     lampMaterials.push(beaconBlue, beaconRed);
-    addBox(tracker, g, 0.65, 0.35, 0.45, -0.45, 3.68, 0.9, beaconBlue);
-    addBox(tracker, g, 0.65, 0.35, 0.45, 0.45, 3.68, 0.9, beaconRed);
-    // Parked patrol cruiser
-    addBox(tracker, g, 1.25, 0.52, 2.2, -1.9, 0.55, 2.3, policeBlue);
-    addBox(tracker, g, 1.05, 0.38, 1.1, -1.9, 0.98, 2.25, whiteStucco);
+    addRoundedBox(tracker, g, 0.62, 0.32, 0.42, 0.1, -0.42, 3.55, 0.9, beaconBlue, 0.03);
+    addRoundedBox(tracker, g, 0.62, 0.32, 0.42, 0.1, 0.42, 3.55, 0.9, beaconRed, 0.03);
+
+    // Sculpted beveled patrol cruiser outside
+    addExtrudedVehicleHull(
+      tracker,
+      g,
+      [
+        [-1.1, 0.16],
+        [1.1, 0.16],
+        [1.12, 0.42],
+        [0.65, 0.58],
+        [0.25, 0.92],
+        [-0.65, 0.9],
+        [-1.05, 0.55],
+      ],
+      1.2,
+      -1.85,
+      0.22,
+      2.25,
+      policeBlue,
+      0.05
+    );
+    for (const wz of [1.55, 2.95]) {
+      for (const wx of [-2.42, -1.28]) {
+        const w = addCyl(tracker, g, 0.22, 0.22, 0.14, 12, wx, 0.4, wz, darkRoof);
+        w.rotation.z = Math.PI / 2;
+      }
+    }
   }
 
-  // --- LANDMARK 12: COMMUNITY HOSPITAL ---
+  // --- LANDMARK 12: COMMUNITY HOSPITAL & HELIPAD ---
   {
     const g = registerLandmark('hospital', '#e11d48', 5.6);
-    const medRed = tracker.mat({ color: '#e11d48', emissive: '#be123c', emissiveIntensity: 0.45, roughness: 0.35 });
+    const medRed = tracker.mat({ color: '#e11d48', emissive: '#be123c', emissiveIntensity: 0.48, roughness: 0.32 });
+    const medTeal = tracker.mat({ color: '#0f766e', roughness: 0.48 });
     lampMaterials.push(medRed);
-    addBox(tracker, g, 5.2, 3.6, 3.8, 0, 2.0, -0.4, whiteStucco);
-    addBox(tracker, g, 2.4, 2.1, 1.6, 0, 1.25, 1.9, creamWall);
-    addBox(tracker, g, 5.4, 0.35, 4.0, 0, 3.95, -0.4, tracker.mat({ color: '#0f766e', roughness: 0.5 }));
-    // Glowing red cross sign on rooftop & front
-    addBox(tracker, g, 1.4, 0.42, 0.35, 0, 4.95, 1.3, medRed);
-    addBox(tracker, g, 0.42, 1.4, 0.35, 0, 4.95, 1.3, medRed);
-    // Ambulance parked outside
-    addBox(tracker, g, 1.25, 0.85, 2.3, 2.2, 0.68, 2.2, whiteStucco);
-    addBox(tracker, g, 1.28, 0.22, 2.32, 2.2, 0.72, 2.2, medRed);
+
+    addRoundedBox(tracker, g, 5.1, 3.55, 3.7, 0.42, 0, 1.98, -0.4, whiteStucco, 0.07);
+    addRoundedBox(tracker, g, 2.55, 2.05, 1.75, 0.28, 0, 1.22, 1.85, creamWall, 0.05);
+    addRoundedBox(tracker, g, 5.35, 0.34, 3.95, 0.44, 0, 3.88, -0.4, medTeal, 0.05);
+    addRoundedBox(tracker, g, 3.4, 1.35, 0.2, 0.15, 0, 2.75, 1.45, glassMat, 0.03);
+
+    // Rooftop Red Cross Beacon
+    addRoundedBox(tracker, g, 1.42, 0.4, 0.34, 0.1, 0, 4.82, 1.25, medRed, 0.03);
+    addRoundedBox(tracker, g, 0.4, 1.42, 0.34, 0.1, 0, 4.82, 1.25, medRed, 0.03);
+
+    // Helipad ring on roof
+    const heliRing = new THREE.Mesh(
+      tracker.trackGeo(new THREE.RingGeometry(0.95, 1.18, 24)),
+      tracker.mat({ color: '#fde047', side: THREE.DoubleSide })
+    );
+    heliRing.rotation.x = -Math.PI / 2;
+    heliRing.position.set(-1.1, 4.08, -0.5);
+    g.add(heliRing);
+
+    // Sculpted rounded ambulance outside
+    addExtrudedVehicleHull(
+      tracker,
+      g,
+      [
+        [-1.15, 0.18],
+        [1.15, 0.18],
+        [1.15, 0.55],
+        [0.8, 0.92],
+        [-1.1, 0.92],
+      ],
+      1.2,
+      2.15,
+      0.22,
+      2.15,
+      whiteStucco,
+      0.05
+    );
+    for (const wz of [1.45, 2.85]) {
+      for (const wx of [1.58, 2.72]) {
+        const w = addCyl(tracker, g, 0.22, 0.22, 0.14, 12, wx, 0.4, wz, darkRoof);
+        w.rotation.z = Math.PI / 2;
+      }
+    }
   }
 
-  // --- LANDMARK 13: GEMINARCADE PIER ARENA DOME ---
+  // --- LANDMARK 13: GEMINARCADE PIER ARENA GEODESIC DOME ---
   let arcadeHoloRing: THREE.Mesh;
   let arcadeBeaconCone: THREE.Mesh;
   {
     const g = registerLandmark('arcade', '#ec4899', 6.4);
-    const arcadeDark = tracker.mat({ color: '#0f172a', roughness: 0.35, metalness: 0.6 });
+    const arcadeDark = tracker.mat({ color: '#0f172a', roughness: 0.32, metalness: 0.62 });
     const neonPink = tracker.mat({ color: '#ec4899', emissive: '#db2777', emissiveIntensity: 0.85, roughness: 0.25 });
     const neonCyan = tracker.mat({ color: '#22d3ee', emissive: '#06b6d4', emissiveIntensity: 0.85, roughness: 0.25 });
     lampMaterials.push(neonPink, neonCyan);
 
-    addCyl(tracker, g, 5.2, 5.5, 0.9, 24, 0, 0.6, 0, arcadeDark);
-    const dome = new THREE.Mesh(
-      tracker.trackGeo(new THREE.SphereGeometry(3.8, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2)),
-      tracker.mat({ color: '#312e81', roughness: 0.2, metalness: 0.45, emissive: '#4f46e5', emissiveIntensity: 0.32 })
+    addLathe(
+      tracker,
+      g,
+      [
+        [5.55, 0.2],
+        [5.35, 0.88],
+        [4.85, 1.05],
+        [0, 1.05],
+      ],
+      32,
+      0,
+      0,
+      0,
+      arcadeDark
     );
-    dome.position.set(0, 1.0, 0);
+
+    const dome = new THREE.Mesh(
+      tracker.trackGeo(new THREE.SphereGeometry(3.8, 28, 18, 0, Math.PI * 2, 0, Math.PI / 2)),
+      tracker.mat({ color: '#312e81', roughness: 0.18, metalness: 0.45, emissive: '#4f46e5', emissiveIntensity: 0.36 })
+    );
+    dome.position.set(0, 1.02, 0);
     dome.castShadow = true;
     g.add(dome);
 
-    arcadeHoloRing = new THREE.Mesh(tracker.trackGeo(new THREE.TorusGeometry(2.65, 0.16, 12, 36)), neonCyan);
+    // Geodesic outer structural rib cage
+    const ribWire = new THREE.Mesh(
+      tracker.trackGeo(new THREE.IcosahedronGeometry(3.92, 1)),
+      tracker.mat({ color: '#22d3ee', wireframe: true, transparent: true, opacity: 0.32 })
+    );
+    ribWire.position.set(0, 1.02, 0);
+    g.add(ribWire);
+
+    arcadeHoloRing = new THREE.Mesh(tracker.trackGeo(new THREE.TorusGeometry(2.65, 0.15, 12, 40)), neonCyan);
     arcadeHoloRing.rotation.x = Math.PI / 2;
     arcadeHoloRing.position.set(0, 5.4, 0);
     g.add(arcadeHoloRing);
 
-    const archFrame = new THREE.Mesh(tracker.trackGeo(new THREE.TorusGeometry(2.1, 0.22, 10, 24, Math.PI)), neonPink);
-    archFrame.position.set(0, 1.0, 3.85);
+    const archFrame = new THREE.Mesh(tracker.trackGeo(new THREE.TorusGeometry(2.15, 0.2, 12, 28, Math.PI)), neonPink);
+    archFrame.position.set(0, 1.02, 3.85);
     g.add(archFrame);
 
     arcadeBeaconCone = new THREE.Mesh(
-      tracker.trackGeo(new THREE.ConeGeometry(1.1, 3.2, 16)),
+      tracker.trackGeo(new THREE.ConeGeometry(1.1, 3.2, 18)),
       tracker.trackMat(
         new THREE.MeshBasicMaterial({
           color: '#22d3ee',
@@ -1015,10 +1664,43 @@ export function buildGeminIslandWorld(cityState: LifeCityState): BuiltIslandWorl
     g.add(arcadeBeaconCone);
   }
 
-  // 4. INSTANCED NATURE & STREETLAMPS & CLOUDS
+  // 4. DOCKED HARBOR SAILBOATS (bobbing gracefully beside pier & coast)
+  const hullMat = tracker.mat({ color: '#f8fafc', roughness: 0.45 });
+  const sailMat = tracker.mat({ color: '#fef3c7', roughness: 0.6, side: THREE.DoubleSide });
+  const boatConfigs = [
+    { x: -12, z: 36, yaw: 0.45, phase: 0 },
+    { x: 14, z: 34, yaw: -0.6, phase: 2.1 },
+  ];
+  boatConfigs.forEach((bc) => {
+    const boat = new THREE.Group();
+    boat.position.set(bc.x, -0.45, bc.z);
+    boat.rotation.y = bc.yaw;
+    addExtrudedVehicleHull(
+      tracker,
+      boat,
+      [
+        [-2.0, 0.35],
+        [2.0, 0.35],
+        [1.35, -0.25],
+        [-1.35, -0.25],
+      ],
+      1.35,
+      0,
+      0,
+      0,
+      hullMat,
+      0.08
+    );
+    addCyl(tracker, boat, 0.05, 0.08, 3.6, 8, 0, 1.85, 0, warmWood);
+    addGablePrism(tracker, boat, 2.2, 2.8, 0.06, 0, 0.65, 0.1, sailMat, 0);
+    worldGroup.add(boat);
+    sailboats.push({ group: boat, baseX: bc.x, baseZ: bc.z, phase: bc.phase });
+  });
+
+  // 5. ORGANIC PALM TREES (CURVED TRUNKS + DROOPING FROND CLUSTER) & MULTI-CROWN PARK TREES
   const treePositions: { x: number; z: number; palm: boolean; scale: number }[] = [];
-  for (let i = 0; i < 64; i++) {
-    const a = (i / 64) * Math.PI * 2 + (i % 3) * 0.11;
+  for (let i = 0; i < 68; i++) {
+    const a = (i / 68) * Math.PI * 2 + (i % 3) * 0.11;
     const isCoastal = i % 2 === 0;
     const r = isCoastal ? islandRadiusAtAngle(a) - 4.4 : 21 + ((i * 7) % 10);
     const tx = Math.cos(a) * r;
@@ -1039,32 +1721,62 @@ export function buildGeminIslandWorld(cityState: LifeCityState): BuiltIslandWorl
   const palmTrees = treePositions.filter((t) => t.palm);
   const parkTrees = treePositions.filter((t) => !t.palm);
   const dummy = new THREE.Object3D();
+  const tintColor = new THREE.Color();
 
   if (palmTrees.length > 0) {
+    // Curved palm trunk via TubeGeometry
+    const palmCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0.22, 1.15, 0.08),
+      new THREE.Vector3(0.45, 2.35, 0.15),
+      new THREE.Vector3(0.55, 3.25, 0.18),
+    ]);
+    const curvedTrunkGeo = tracker.trackGeo(new THREE.TubeGeometry(palmCurve, 10, 0.16, 7, false));
     const trunkInst = new THREE.InstancedMesh(
-      tracker.trackGeo(new THREE.CylinderGeometry(0.16, 0.28, 3.2, 7)),
-      tracker.mat({ color: '#92542b', roughness: 0.9 }),
+      curvedTrunkGeo,
+      tracker.mat({ color: '#92542b', roughness: 0.88 }),
       palmTrees.length
     );
+
+    // Multi-blade frond canopy (flattened drooping cone + 2 crossed ellipses)
+    const frondGeo = tracker.trackGeo(new THREE.ConeGeometry(1.75, 0.85, 7));
     const frondInst = new THREE.InstancedMesh(
-      tracker.trackGeo(new THREE.ConeGeometry(1.6, 1.35, 6)),
-      tracker.mat({ color: '#16a34a', roughness: 0.72 }),
-      palmTrees.length
+      frondGeo,
+      tracker.mat({ color: '#ffffff', roughness: 0.7 }),
+      palmTrees.length * 2
     );
+
     palmTrees.forEach((p, idx) => {
       const py = groundHeightAt(p.x, p.z);
-      dummy.position.set(p.x, py + 1.5 * p.scale, p.z);
-      dummy.rotation.set(0.08 * Math.sin(idx), idx * 0.8, 0.08 * Math.cos(idx));
+      const yaw = idx * 1.15;
+      dummy.position.set(p.x, py, p.z);
+      dummy.rotation.set(0, yaw, 0);
       dummy.scale.setScalar(p.scale);
       dummy.updateMatrix();
       trunkInst.setMatrixAt(idx, dummy.matrix);
 
-      dummy.position.set(p.x, py + 3.1 * p.scale, p.z);
-      dummy.rotation.set(0, idx * 0.6, 0);
-      dummy.scale.setScalar(p.scale);
+      // Crown top follows curve end (rotated by yaw)
+      const tipX = p.x + Math.cos(-yaw) * 0.55 * p.scale - Math.sin(-yaw) * 0.18 * p.scale;
+      const tipZ = p.z + Math.sin(-yaw) * 0.55 * p.scale + Math.cos(-yaw) * 0.18 * p.scale;
+      const tipY = py + 3.25 * p.scale;
+
+      dummy.position.set(tipX, tipY, tipZ);
+      dummy.rotation.set(0, yaw, 0);
+      dummy.scale.set(p.scale, p.scale * 0.85, p.scale);
       dummy.updateMatrix();
-      frondInst.setMatrixAt(idx, dummy.matrix);
+      frondInst.setMatrixAt(idx * 2, dummy.matrix);
+
+      dummy.position.set(tipX, tipY + 0.32 * p.scale, tipZ);
+      dummy.rotation.set(0, yaw + 0.45, 0);
+      dummy.scale.set(p.scale * 0.72, p.scale * 0.7, p.scale * 0.72);
+      dummy.updateMatrix();
+      frondInst.setMatrixAt(idx * 2 + 1, dummy.matrix);
+
+      tintColor.set(idx % 2 === 0 ? '#16a34a' : '#22c55e');
+      frondInst.setColorAt(idx * 2, tintColor);
+      frondInst.setColorAt(idx * 2 + 1, tintColor.clone().offsetHSL(0.02, 0, 0.06));
     });
+    if (frondInst.instanceColor) frondInst.instanceColor.needsUpdate = true;
     trunkInst.castShadow = true;
     frondInst.castShadow = true;
     trunkInst.computeBoundingSphere();
@@ -1074,28 +1786,41 @@ export function buildGeminIslandWorld(cityState: LifeCityState): BuiltIslandWorl
 
   if (parkTrees.length > 0) {
     const trunkInst = new THREE.InstancedMesh(
-      tracker.trackGeo(new THREE.CylinderGeometry(0.2, 0.28, 1.9, 7)),
+      tracker.trackGeo(new THREE.CylinderGeometry(0.18, 0.28, 2.0, 8)),
       warmWood,
       parkTrees.length
     );
     const canopyInst = new THREE.InstancedMesh(
-      tracker.trackGeo(new THREE.IcosahedronGeometry(1.35, 1)),
-      tracker.mat({ color: '#15803d', roughness: 0.76 }),
-      parkTrees.length
+      tracker.trackGeo(new THREE.IcosahedronGeometry(1.1, 1)),
+      tracker.mat({ color: '#ffffff', roughness: 0.74 }),
+      parkTrees.length * 3
     );
+
     parkTrees.forEach((p, idx) => {
       const py = groundHeightAt(p.x, p.z);
-      dummy.position.set(p.x, py + 0.95 * p.scale, p.z);
+      dummy.position.set(p.x, py + 1.0 * p.scale, p.z);
       dummy.rotation.set(0, idx, 0);
       dummy.scale.setScalar(p.scale);
       dummy.updateMatrix();
       trunkInst.setMatrixAt(idx, dummy.matrix);
 
-      dummy.position.set(p.x, py + 2.35 * p.scale, p.z);
-      dummy.scale.setScalar(p.scale);
-      dummy.updateMatrix();
-      canopyInst.setMatrixAt(idx, dummy.matrix);
+      const baseShade = idx % 3 === 0 ? '#15803d' : idx % 3 === 1 ? '#16a34a' : '#059669';
+      const offsets: [number, number, number, number][] = [
+        [0, 2.3, 0, 1.05],
+        [-0.55, 2.05, 0.35, 0.78],
+        [0.52, 2.15, -0.32, 0.82],
+      ];
+      offsets.forEach(([ox, oy, oz, s], k) => {
+        dummy.position.set(p.x + ox * p.scale, py + oy * p.scale, p.z + oz * p.scale);
+        dummy.rotation.set(0, idx + k, 0);
+        dummy.scale.setScalar(p.scale * s);
+        dummy.updateMatrix();
+        canopyInst.setMatrixAt(idx * 3 + k, dummy.matrix);
+        tintColor.set(baseShade).offsetHSL(0, 0, k * 0.03);
+        canopyInst.setColorAt(idx * 3 + k, tintColor);
+      });
     });
+    if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
     trunkInst.castShadow = true;
     canopyInst.castShadow = true;
     trunkInst.computeBoundingSphere();
@@ -1113,12 +1838,12 @@ export function buildGeminIslandWorld(cityState: LifeCityState): BuiltIslandWorl
   lampMaterials.push(lampBulbMat);
   const lampCount = 12;
   const lampPoles = new THREE.InstancedMesh(
-    tracker.trackGeo(new THREE.CylinderGeometry(0.08, 0.11, 2.9, 6)),
+    tracker.trackGeo(new THREE.CylinderGeometry(0.08, 0.12, 2.95, 8)),
     darkRoof,
     lampCount
   );
   const lampBulbs = new THREE.InstancedMesh(
-    tracker.trackGeo(new THREE.SphereGeometry(0.24, 10, 10)),
+    tracker.trackGeo(new THREE.SphereGeometry(0.24, 12, 10)),
     lampBulbMat,
     lampCount
   );
@@ -1140,47 +1865,63 @@ export function buildGeminIslandWorld(cityState: LifeCityState): BuiltIslandWorl
   lampBulbs.computeBoundingSphere();
   worldGroup.add(lampPoles, lampBulbs);
 
-  // Soft stylized clouds high above island
+  // Soft Multi-Puff Clouds
   const cloudsGroup = new THREE.InstancedMesh(
-    tracker.trackGeo(new THREE.SphereGeometry(2.6, 12, 10)),
+    tracker.trackGeo(new THREE.SphereGeometry(2.3, 12, 10)),
     tracker.mat({ color: '#ffffff', roughness: 0.95, transparent: true, opacity: 0.85 }),
-    10
+    20
   );
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * Math.PI * 2;
-    dummy.position.set(Math.cos(a) * 34, 24 + (i % 3) * 3.5, Math.sin(a) * 34);
-    dummy.scale.set(1.8 + (i % 2) * 0.6, 0.55, 1.1);
+    const cx = Math.cos(a) * 34;
+    const cy = 24 + (i % 3) * 3.5;
+    const cz = Math.sin(a) * 34;
+
+    dummy.position.set(cx, cy, cz);
+    dummy.scale.set(1.75 + (i % 2) * 0.45, 0.58, 1.05);
     dummy.rotation.set(0, a, 0);
     dummy.updateMatrix();
-    cloudsGroup.setMatrixAt(i, dummy.matrix);
+    cloudsGroup.setMatrixAt(i * 2, dummy.matrix);
+
+    dummy.position.set(cx + 1.8, cy + 0.45, cz + 0.6);
+    dummy.scale.set(1.15, 0.48, 0.85);
+    dummy.updateMatrix();
+    cloudsGroup.setMatrixAt(i * 2 + 1, dummy.matrix);
   }
   cloudsGroup.computeBoundingSphere();
   worldGroup.add(cloudsGroup);
 
-  // 5. EV CITY SHUTTLE BUS (cruises ring road)
+  // 6. STREAMLINED EV CITY SHUTTLE BUS
   const evBus = new THREE.Group();
-  const busBody = addBox(
+  const busBodyMat = tracker.mat({ color: '#10b981', roughness: 0.28, metalness: 0.25 });
+  addExtrudedVehicleHull(
     tracker,
     evBus,
-    1.55,
-    1.15,
-    3.1,
+    [
+      [-1.55, 0.16],
+      [1.55, 0.16],
+      [1.58, 0.85],
+      [1.22, 1.25],
+      [-1.42, 1.25],
+      [-1.55, 0.9],
+    ],
+    1.52,
     0,
-    0.78,
+    0.16,
     0,
-    tracker.mat({ color: '#10b981', roughness: 0.35, metalness: 0.2 })
+    busBodyMat,
+    0.07
   );
-  busBody.castShadow = true;
-  addBox(tracker, evBus, 1.6, 0.42, 2.75, 0, 1.0, 0, glassMat);
-  for (const wz of [-0.95, 0.95]) {
-    for (const wx of [-0.78, 0.78]) {
-      const wheel = addCyl(tracker, evBus, 0.28, 0.28, 0.2, 12, wx, 0.28, wz, darkRoof);
+  addRoundedBox(tracker, evBus, 1.56, 0.36, 2.5, 0.14, 0, 1.02, 0.05, glassMat, 0.02);
+  for (const wz of [-0.92, 0.92]) {
+    for (const wx of [-0.76, 0.76]) {
+      const wheel = addCyl(tracker, evBus, 0.27, 0.27, 0.18, 14, wx, 0.27, wz, darkRoof);
       wheel.rotation.z = Math.PI / 2;
     }
   }
   worldGroup.add(evBus);
 
-  // 6. OPTIONAL RAIN PARTICLES
+  // 7. RAIN PARTICLES
   const rainCount = 450;
   const rainPos = new Float32Array(rainCount * 3);
   for (let i = 0; i < rainCount; i++) {
@@ -1212,6 +1953,8 @@ export function buildGeminIslandWorld(cityState: LifeCityState): BuiltIslandWorl
     arcadeHoloRing,
     arcadeBeaconCone,
     fountainHandles,
+    sailboats,
+    steamPuffs,
     evBus,
     lampMaterials,
     windowMaterials,
@@ -1236,12 +1979,12 @@ export function buildPlayerAvatarRig(
   const pantsMat = tracker.mat({ color: '#1e293b', roughness: 0.75 });
   const hairMat = tracker.mat({ color: '#1f2937', roughness: 0.8 });
 
-  const leftLeg = addBox(tracker, bodyGroup, 0.24, 0.62, 0.24, -0.15, 0.31, 0, pantsMat);
-  const rightLeg = addBox(tracker, bodyGroup, 0.24, 0.62, 0.24, 0.15, 0.31, 0, pantsMat);
-  addBox(tracker, bodyGroup, 0.62, 0.76, 0.34, 0, 0.98, 0, shirtMat);
-  const leftArm = addBox(tracker, bodyGroup, 0.2, 0.58, 0.2, -0.44, 0.98, 0, skinMat);
-  const rightArm = addBox(tracker, bodyGroup, 0.2, 0.58, 0.2, 0.44, 0.98, 0, skinMat);
-  // Head & hair
+  const leftLeg = addRoundedBox(tracker, bodyGroup, 0.22, 0.6, 0.22, 0.08, -0.15, 0.31, 0, pantsMat, 0.03);
+  const rightLeg = addRoundedBox(tracker, bodyGroup, 0.22, 0.6, 0.22, 0.08, 0.15, 0.31, 0, pantsMat, 0.03);
+  addRoundedBox(tracker, bodyGroup, 0.6, 0.74, 0.34, 0.12, 0, 0.98, 0, shirtMat, 0.04);
+  const leftArm = addRoundedBox(tracker, bodyGroup, 0.18, 0.56, 0.18, 0.06, -0.42, 0.98, 0, skinMat, 0.03);
+  const rightArm = addRoundedBox(tracker, bodyGroup, 0.18, 0.56, 0.18, 0.06, 0.42, 0.98, 0, skinMat, 0.03);
+
   const head = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.32, 16, 14)), skinMat);
   head.position.set(0, 1.65, 0);
   head.castShadow = true;
@@ -1253,36 +1996,50 @@ export function buildPlayerAvatarRig(
   hair.position.set(0, 1.7, -0.02);
   bodyGroup.add(hair);
 
-  // Vehicle group attached beneath avatar when ebike/scooter/sports EV is owned
   const vehicleGroup = new THREE.Group();
   root.add(vehicleGroup);
   const darkTire = tracker.mat({ color: '#0f172a', roughness: 0.85 });
 
   if (vehicleId === 'ebike' || vehicleId === 'ev_scooter') {
     const frameHex = vehicleId === 'ev_scooter' ? '#06b6d4' : '#10b981';
-    const frameMat = tracker.mat({ color: frameHex, roughness: 0.35, metalness: 0.4 });
-    const wFront = addCyl(tracker, vehicleGroup, 0.28, 0.28, 0.14, 12, 0, 0.28, 0.62, darkTire);
+    const frameMat = tracker.mat({ color: frameHex, roughness: 0.32, metalness: 0.42 });
+    const wFront = addCyl(tracker, vehicleGroup, 0.28, 0.28, 0.14, 14, 0, 0.28, 0.62, darkTire);
     wFront.rotation.z = Math.PI / 2;
-    const wBack = addCyl(tracker, vehicleGroup, 0.28, 0.28, 0.14, 12, 0, 0.28, -0.62, darkTire);
+    const wBack = addCyl(tracker, vehicleGroup, 0.28, 0.28, 0.14, 14, 0, 0.28, -0.62, darkTire);
     wBack.rotation.z = Math.PI / 2;
-    addBox(tracker, vehicleGroup, 0.22, 0.18, 1.25, 0, 0.42, 0, frameMat);
-    addBox(tracker, vehicleGroup, 0.52, 0.08, 0.12, 0, 1.05, 0.52, darkTire);
+    addRoundedBox(tracker, vehicleGroup, 0.22, 0.18, 1.25, 0.08, 0, 0.42, 0, frameMat, 0.02);
+    addRoundedBox(tracker, vehicleGroup, 0.52, 0.08, 0.12, 0.04, 0, 1.05, 0.52, darkTire, 0.01);
     bodyGroup.position.y = 0.35;
   } else if (vehicleId === 'ev_sports') {
-    const carBodyMat = tracker.mat({ color: '#8b5cf6', roughness: 0.22, metalness: 0.65 });
-    const windshieldMat = tracker.mat({ color: '#38bdf8', roughness: 0.12, metalness: 0.35, transparent: true, opacity: 0.78 });
-    addBox(tracker, vehicleGroup, 1.45, 0.48, 2.65, 0, 0.46, 0, carBodyMat);
-    addBox(tracker, vehicleGroup, 1.15, 0.35, 1.25, 0, 0.84, -0.1, windshieldMat);
+    const carBodyMat = tracker.mat({ color: '#8b5cf6', roughness: 0.2, metalness: 0.65 });
+    addExtrudedVehicleHull(
+      tracker,
+      vehicleGroup,
+      [
+        [-1.3, 0.16],
+        [1.3, 0.16],
+        [1.32, 0.42],
+        [0.8, 0.58],
+        [0.2, 0.92],
+        [-0.7, 0.88],
+        [-1.18, 0.54],
+      ],
+      1.38,
+      0,
+      0.16,
+      0,
+      carBodyMat,
+      0.05
+    );
     for (const wz of [-0.82, 0.82]) {
-      for (const wx of [-0.74, 0.74]) {
-        const w = addCyl(tracker, vehicleGroup, 0.26, 0.26, 0.18, 12, wx, 0.26, wz, darkTire);
+      for (const wx of [-0.72, 0.72]) {
+        const w = addCyl(tracker, vehicleGroup, 0.24, 0.24, 0.16, 12, wx, 0.24, wz, darkTire);
         w.rotation.z = Math.PI / 2;
       }
     }
-    bodyGroup.position.y = 0.22;
+    bodyGroup.position.y = 0.24;
   }
 
-  // Companion Pet floating/following at right rear
   const petGroup = new THREE.Group();
   petGroup.position.set(1.05, 0, -0.75);
   if (petId !== 'none') {
@@ -1294,8 +2051,8 @@ export function buildPlayerAvatarRig(
           : petId === 'koi_spirit'
             ? '#f97316'
             : '#38bdf8';
-    const petMat = tracker.mat({ color: petColor, roughness: 0.5 });
-    addBox(tracker, petGroup, 0.4, 0.35, 0.52, 0, 0.28, 0, petMat);
+    const petMat = tracker.mat({ color: petColor, roughness: 0.48 });
+    addRoundedBox(tracker, petGroup, 0.38, 0.32, 0.5, 0.12, 0, 0.26, 0, petMat, 0.04);
     const petHead = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.22, 12, 10)), petMat);
     petHead.position.set(0, 0.52, 0.22);
     petGroup.add(petHead);
@@ -1334,9 +2091,9 @@ export function buildCitizenNpcMeshes(
     const legMat = tracker.mat({ color: '#334155', roughness: 0.75 });
     const hairMat = tracker.mat({ color: citizen.hairColor || '#1e293b', roughness: 0.8 });
 
-    addBox(tracker, root, 0.2, 0.52, 0.2, -0.12, 0.26, 0, legMat);
-    addBox(tracker, root, 0.2, 0.52, 0.2, 0.12, 0.26, 0, legMat);
-    addBox(tracker, root, 0.5, 0.66, 0.3, 0, 0.84, 0, outfitMat);
+    addRoundedBox(tracker, root, 0.18, 0.5, 0.18, 0.06, -0.12, 0.25, 0, legMat, 0.02);
+    addRoundedBox(tracker, root, 0.18, 0.5, 0.18, 0.06, 0.12, 0.25, 0, legMat, 0.02);
+    addRoundedBox(tracker, root, 0.48, 0.64, 0.3, 0.1, 0, 0.82, 0, outfitMat, 0.04);
     const head = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.27, 12, 10)), skinMat);
     head.position.set(0, 1.42, 0);
     head.castShadow = true;

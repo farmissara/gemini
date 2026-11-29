@@ -62,6 +62,7 @@ import { ViewErrorBoundary } from '../common/ViewErrorBoundary';
 import { MobileAdminQuickHub, MobileSuperAdminHub } from './MobileRoleWorkspace';
 import { AdminDailyDashboardView } from '../../views/AdminDailyDashboardView';
 import type { NavTab } from './Sidebar';
+import type { QuickWarpTarget } from './QuickWarpHud';
 import {
   MOBILE_TONE_TARGET,
   MobileAnnouncementsTab,
@@ -196,6 +197,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
   });
   const [activeGameView, setActiveGameView] = useState<ActiveGameView>('hub');
   const [arcadeInitialSubTab, setArcadeInitialSubTab] = useState<EduGameSubTab>('hub');
+  const [isMobileSubGamePlaying, setIsMobileSubGamePlaying] = useState(false);
   const [farmLaunchTarget, setFarmLaunchTarget] = useState<{
     mode: 'farm' | 'city';
     district?: CityDistrictId;
@@ -209,6 +211,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
   } | null>(null);
 
   const openArcadeSubTab = (tab: EduGameSubTab) => {
+    setIsMobileSubGamePlaying(tab !== 'hub');
     setArcadeInitialSubTab(tab);
     setActiveGameView('arcade_studio');
   };
@@ -219,6 +222,9 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
   };
 
   useEffect(() => {
+    if (activeGameView !== 'arcade_studio') {
+      setIsMobileSubGamePlaying(false);
+    }
     if (activeGameView === 'hub') {
       void exitLandscapeGameMode();
     }
@@ -970,45 +976,90 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
     scopedLessons.length,
   ]);
 
+  const canWarpMobileClassroom =
+    currentRole !== 'parent' && (canOpenLms || canViewTimetable);
+  const canWarpMobileIsland =
+    currentRole !== 'parent' && canPlayGames && isModuleEnabled('games');
+
+  const mobileQuickWarpTarget: QuickWarpTarget | null =
+    activeGameView === 'arcade_studio'
+      ? 'island'
+      : activeTab === 'lms' || (activeTab === 'timetable' && !canOpenLms)
+        ? 'classroom'
+        : activeTab === 'home'
+          ? 'dashboard'
+          : null;
+
+  const handleMobileQuickWarp = (target: QuickWarpTarget) => {
+    if (target === 'dashboard') {
+      setFarmLaunchTarget(null);
+      setActiveGameView('hub');
+      setActiveTab('home');
+      return;
+    }
+    if (target === 'classroom') {
+      setFarmLaunchTarget(null);
+      setActiveGameView('hub');
+      setActiveTab(canOpenLms ? 'lms' : 'timetable');
+      return;
+    }
+    if (canWarpMobileIsland) {
+      openArcadeSubTab('hub');
+    }
+  };
+
+  const renderSharedMobileHeader = (isIslandMode: boolean) => (
+    <MobileHeader
+      activeSchool={activeSchool}
+      currentUser={currentUser}
+      currentRole={currentRole}
+      students={students}
+      playerScores={playerScores}
+      lang={lang}
+      setLang={setLang}
+      isLight={isLight}
+      setThemePalette={setThemePalette}
+      unreadCount={unreadCount}
+      coordinationUnreadCount={coordinationUnreadCount}
+      onOpenNotifications={onOpenNotifications}
+      onOpenProfile={() => {
+        setActiveGameView('hub');
+        setProfilePage(canViewDigitalId ? 0 : 1);
+        setActiveTab('profile');
+      }}
+      onOpenProfileModal={onOpenProfileModal}
+      onOpenSchoolSwitcher={onOpenSchoolSwitcher}
+      onSwitchToDesktopMode={onSwitchToDesktopMode}
+      onOpenOnboardingTutor={onOpenOnboardingTutor}
+      onLogout={onLogout}
+      canSwitchAdminTeacherMode={canSwitchAdminTeacherMode}
+      onSwitchOperationalRole={
+        onSwitchOperationalRole
+          ? (nextRole) => {
+              onSwitchOperationalRole(nextRole);
+              if (nextRole !== currentRole) {
+                setActiveGameView('hub');
+                setActiveTab('home');
+              }
+            }
+          : undefined
+      }
+      onToggleGameView={onToggleGameView}
+      otherMenuItems={mobileOtherMenuItems}
+      isIslandActive={isIslandMode}
+      quickWarpTarget={mobileQuickWarpTarget}
+      canWarpClassroom={canWarpMobileClassroom}
+      canWarpIsland={canWarpMobileIsland}
+      onQuickWarp={handleMobileQuickWarp}
+    />
+  );
+
   return (
     <div
       className={`${getModuleTone(MOBILE_TONE_TARGET[activeTab])} mobile-app-workspace h-full min-h-0 flex flex-col overflow-hidden app-workspace text-[var(--color-text-body)] pb-14 sm:pb-16 select-none`}
     >
-      {/* 1. CLEAN SINGLE-ROW APPLE/LINEAR MOBILE HEADER */}
-      <MobileHeader
-        activeSchool={activeSchool}
-        currentUser={currentUser}
-        currentRole={currentRole}
-        lang={lang}
-        setLang={setLang}
-        isLight={isLight}
-        setThemePalette={setThemePalette}
-        unreadCount={unreadCount}
-        coordinationUnreadCount={coordinationUnreadCount}
-        onOpenNotifications={onOpenNotifications}
-        onOpenProfile={() => {
-          setProfilePage(canViewDigitalId ? 0 : 1);
-          setActiveTab('profile');
-        }}
-        onOpenProfileModal={onOpenProfileModal}
-        onOpenSchoolSwitcher={onOpenSchoolSwitcher}
-        onSwitchToDesktopMode={onSwitchToDesktopMode}
-        onOpenOnboardingTutor={onOpenOnboardingTutor}
-        onLogout={onLogout}
-        canSwitchAdminTeacherMode={canSwitchAdminTeacherMode}
-        onSwitchOperationalRole={
-          onSwitchOperationalRole
-            ? (nextRole) => {
-                onSwitchOperationalRole(nextRole);
-                if (nextRole !== currentRole) {
-                  setActiveTab('home');
-                }
-              }
-            : undefined
-        }
-        onToggleGameView={onToggleGameView}
-        otherMenuItems={mobileOtherMenuItems}
-      />
+      {/* 1. CLEAN PERSISTENT CENTRALIZED MOBILE HEADER + QUICK-WARP */}
+      {renderSharedMobileHeader(false)}
 
       {/* 2. MAIN ACTIVE VIEW CONTAINER (Compact mobile padding) */}
       <main
@@ -1685,6 +1736,9 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
             setActiveGameView('hub');
             setActiveTab('portfolio');
           }}
+          isSubGamePlaying={isMobileSubGamePlaying}
+          onSubGamePlayingChange={setIsMobileSubGamePlaying}
+          islandHudHeader={renderSharedMobileHeader(true)}
         />
       )}
 
