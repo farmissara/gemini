@@ -8,8 +8,9 @@ import type {
   LifeCityState,
   TownBuildingBlueprintId,
   TownLayoutState,
+  TownPlacedItem,
 } from '../../../lib/lifeCityEngine';
-import { CAREER_DEF_MAP } from '../../../lib/lifeCityEngine';
+import { CAREER_DEF_MAP, TOWN_BUILDING_BLUEPRINTS } from '../../../lib/lifeCityEngine';
 import {
   buildCitizenNpcMeshes,
   buildLifeTownWorld,
@@ -55,6 +56,7 @@ interface GeminIsland3DCanvasProps {
   onNearbyLandmarkChange: (id: IslandLandmarkId | null) => void;
   onPaintRoadStroke?: (points: Array<{ x: number; z: number }>) => void;
   onPlaceTownProp?: (x: number, z: number, rotationY: number) => void;
+  onInvalidPlacement?: (reasonTh: string) => void;
   onSelectPlacedItem?: (placedId: string) => void;
 }
 
@@ -163,6 +165,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   onNearbyLandmarkChange,
   onPaintRoadStroke,
   onPlaceTownProp,
+  onInvalidPlacement,
   onSelectPlacedItem,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -179,6 +182,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     onNearbyLandmarkChange,
     onPaintRoadStroke,
     onPlaceTownProp,
+    onInvalidPlacement,
     onSelectPlacedItem,
   });
   callbacksRef.current = {
@@ -186,18 +190,27 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     onNearbyLandmarkChange,
     onPaintRoadStroke,
     onPlaceTownProp,
+    onInvalidPlacement,
     onSelectPlacedItem,
   };
 
-  const builderConfigRef = useRef({
+  const effectiveTownLayout = townLayout || cityState.townLayout;
+  const builderConfigRef = useRef<{
+    interactionMode: TownInteractionMode;
+    activeBlueprintId: TownBuildingBlueprintId;
+    placementRotationY: number;
+    placedItems: TownPlacedItem[];
+  }>({
     interactionMode,
     activeBlueprintId,
     placementRotationY,
+    placedItems: effectiveTownLayout?.placedItems || [],
   });
   builderConfigRef.current = {
     interactionMode,
     activeBlueprintId,
     placementRotationY,
+    placedItems: effectiveTownLayout?.placedItems || [],
   };
 
   const simEnvRef = useRef<{
@@ -299,7 +312,6 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     );
   }, [careerHex, cityState.vehicleId, cityState.petId]);
 
-  const effectiveTownLayout = townLayout || cityState.townLayout;
   useEffect(() => {
     dynamicRigRef.current?.rebuildTownCustomLayer(effectiveTownLayout);
   }, [effectiveTownLayout]);
@@ -415,6 +427,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     scene.add(townCustomGroup);
     let customTownTracker = new IslandAssetTracker();
     let customHitboxes: THREE.Object3D[] = [];
+    let customLampMaterials: THREE.MeshStandardMaterial[] = [];
 
     // Live Builder Ghost Preview Group (Road stroke or Building placement preview)
     const builderPreviewGroup = new THREE.Group();
@@ -432,6 +445,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       customTownTracker.dispose();
       customTownTracker = new IslandAssetTracker();
       customHitboxes = [];
+      customLampMaterials = [];
       if (!layout) return;
 
       (layout.roadStrokes || []).forEach((stroke) => {
@@ -440,7 +454,9 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       });
 
       (layout.placedItems || []).forEach((item) => {
-        const itemMesh = buildPlacedTownItemMesh(customTownTracker, item);
+        const itemMesh = buildPlacedTownItemMesh(customTownTracker, item, {
+          lampCollector: customLampMaterials,
+        });
         townCustomGroup.add(itemMesh);
         itemMesh.traverse((child) => {
           if (child.userData?.placedItemId) {
@@ -558,16 +574,32 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       return null;
     };
 
-    const isValidPropSpot = (x: number, z: number): boolean => {
+    const getPropPlacementIssue = (x: number, z: number): string | null => {
       const h = groundHeightAt(x, z);
-      if (h < 0.08) return false;
-      if (Math.abs(z - canalCenterZAtX(x)) < 4.1) return false;
+      if (h < 0.08) return 'ไม่สามารถวางบนพื้นน้ำได้ กรุณาเลือกบนพื้นหญ้าหรือลานดิน';
+      if (Math.abs(z - canalCenterZAtX(x)) < 4.1) {
+        return 'พื้นที่ชิดคลองกลางเมืองเกินไป กรุณาขยับออกห่างจากคลองอีกนิด';
+      }
       for (let i = 0; i < ISLAND_LANDMARKS.length; i++) {
         const lm = ISLAND_LANDMARKS[i];
-        if (Math.hypot(x - lm.x, z - lm.z) < 5.0) return false;
+        if (Math.hypot(x - lm.x, z - lm.z) < 5.0) {
+          return `ชิดอาคารหลัก "${lm.shortNameTh}" เกินไป ขยับออกอีกนิดนะ`;
+        }
       }
-      return true;
+      const activeBp = TOWN_BUILDING_BLUEPRINTS.find(
+        (b) => b.id === builderConfigRef.current.activeBlueprintId
+      );
+      const minClearance = Math.max(1.2, (activeBp?.footprintRadius ?? 2.0) * 0.72);
+      const existing = builderConfigRef.current.placedItems;
+      for (let i = 0; i < existing.length; i++) {
+        if (Math.hypot(existing[i].x - x, existing[i].z - z) < minClearance) {
+          return 'พื้นที่ตรงนี้ชิดกับสิ่งปลูกสร้างอื่นเกินไป ขยับออกอีกนิดนะ';
+        }
+      }
+      return null;
     };
+
+    const isValidPropSpot = (x: number, z: number): boolean => getPropPlacementIssue(x, z) === null;
 
     const onPointerDown = (e: PointerEvent) => {
       pointerDownPos = { x: e.clientX, y: e.clientY };
@@ -675,12 +707,15 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         const pt = raycastTerrainPoint(e.clientX, e.clientY);
         if (pt) {
           const clamped = clampToIsland(pt.x, pt.z);
-          if (isValidPropSpot(clamped.x, clamped.z)) {
+          const issue = getPropPlacementIssue(clamped.x, clamped.z);
+          if (!issue) {
             callbacksRef.current.onPlaceTownProp?.(
               Number(clamped.x.toFixed(2)),
               Number(clamped.z.toFixed(2)),
               builderConfigRef.current.placementRotationY
             );
+          } else {
+            callbacksRef.current.onInvalidPlacement?.(issue);
           }
         }
         return;
@@ -844,6 +879,13 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       for (let i = 0; i < built.lampMaterials.length; i++) {
         built.lampMaterials[i].emissiveIntensity = THREE.MathUtils.lerp(
           built.lampMaterials[i].emissiveIntensity,
+          palette.emissive,
+          dt * 3
+        );
+      }
+      for (let i = 0; i < customLampMaterials.length; i++) {
+        customLampMaterials[i].emissiveIntensity = THREE.MathUtils.lerp(
+          customLampMaterials[i].emissiveIntensity,
           palette.emissive,
           dt * 3
         );

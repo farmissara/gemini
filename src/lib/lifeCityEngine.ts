@@ -5055,6 +5055,30 @@ export const removeTownBuilding = (state: LifeCityState, placedId: string): City
   };
 };
 
+export const rotateTownBuilding = (state: LifeCityState, placedId: string): CityActionResult => {
+  const prevLayout = state.townLayout || { roadStrokes: [], placedItems: [] };
+  const target = (prevLayout.placedItems || []).find((i) => i.id === placedId);
+  if (!target) {
+    return { ok: false, messageTh: '', errorTh: 'ไม่พบสิ่งปลูกสร้างที่ต้องการหมุน', state, coinDelta: 0 };
+  }
+  const bp = TOWN_BUILDING_BLUEPRINTS.find((b) => b.id === target.blueprintId);
+  const nextRotY = Number((((target.rotY || 0) + Math.PI / 2) % (Math.PI * 2)).toFixed(2));
+  const nextItems = prevLayout.placedItems.map((item) =>
+    item.id === placedId ? { ...item, rotY: nextRotY } : item
+  );
+  const nextState: LifeCityState = {
+    ...state,
+    townLayout: { ...prevLayout, placedItems: nextItems },
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ok: true,
+    messageTh: `หมุนทิศทาง "${bp?.nameTh || 'สิ่งปลูกสร้าง'}" 90° เรียบร้อย`,
+    state: nextState,
+    coinDelta: 0,
+  };
+};
+
 export const restructureBankLoans = (state: LifeCityState, currentCoins: number): CityActionResult => {
   if (!state.loans.length) {
     return { ok: false, messageTh: '', errorTh: 'คุณไม่มีสัญญาสินเชื่อที่ต้องปรับโครงสร้างหนี้', state, coinDelta: 0 };

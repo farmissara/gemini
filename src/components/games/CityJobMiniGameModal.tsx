@@ -226,6 +226,22 @@ interface CityJobMiniGameModalProps {
   onComplete: (correctCount: number, totalRounds: number) => void;
 }
 
+const shuffleScenarioOptions = (list: CareerMiniGameScenario[]): CareerMiniGameScenario[] =>
+  list.map((sc) => {
+    const entries = sc.options.map((opt, idx) => ({ opt, isCorrect: idx === sc.correctIndex }));
+    for (let i = entries.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = entries[i];
+      entries[i] = entries[j];
+      entries[j] = tmp;
+    }
+    return {
+      ...sc,
+      options: entries.map((e) => e.opt),
+      correctIndex: Math.max(0, entries.findIndex((e) => e.isCorrect)),
+    };
+  });
+
 export const CityJobMiniGameModal: React.FC<CityJobMiniGameModalProps> = ({
   isOpen,
   careerId,
@@ -234,13 +250,16 @@ export const CityJobMiniGameModal: React.FC<CityJobMiniGameModalProps> = ({
 }) => {
   const career = CAREER_DEF_MAP[careerId] || CAREER_DEF_MAP.smart_farmer;
 
-  const scenarios = useMemo(() => {
+  const baseScenarios = useMemo(() => {
     if (careerId === 'police_officer') return POLICE_SCENARIOS;
     if (careerId === 'doctor_medic') return DOCTOR_SCENARIOS;
     if (careerId === 'banker_finance') return BANKER_SCENARIOS;
     return GENERAL_CAREER_SCENARIOS;
   }, [careerId]);
 
+  const [scenarios, setScenarios] = useState<CareerMiniGameScenario[]>(() =>
+    shuffleScenarioOptions(baseScenarios)
+  );
   const [phase, setPhase] = useState<GamePhase>('READY');
   const [roundIndex, setRoundIndex] = useState(0);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
@@ -249,12 +268,13 @@ export const CityJobMiniGameModal: React.FC<CityJobMiniGameModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
+    setScenarios(shuffleScenarioOptions(baseScenarios));
     setPhase('READY');
     setRoundIndex(0);
     setSelectedOption(null);
     setCorrectCount(0);
     setSecondsLeft(ROUND_SECONDS);
-  }, [isOpen, careerId]);
+  }, [isOpen, careerId, baseScenarios]);
 
   useEffect(() => {
     if (!isOpen || phase !== 'PLAYING' || selectedOption !== null) return;
@@ -285,6 +305,7 @@ export const CityJobMiniGameModal: React.FC<CityJobMiniGameModalProps> = ({
 
   const startGame = () => {
     farmAudio.playSfx('open');
+    setScenarios(shuffleScenarioOptions(baseScenarios));
     setPhase('PLAYING');
     setRoundIndex(0);
     setSelectedOption(null);

@@ -110,6 +110,7 @@ import {
   removeTownBuilding,
   resolveCityEventChoice,
   restructureBankLoans,
+  rotateTownBuilding,
   TOWN_BUILDING_BLUEPRINTS,
   upgradeTownBuilding,
   VEHICLE_TIERS,
@@ -243,7 +244,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   onOpenCareerQuest,
   onOpenBossRaid,
   onOpenHallOfFame,
-  onSwitchToFarmPlots: _onSwitchToFarmPlots,
+  onSwitchToFarmPlots,
   onExit,
   paused = false,
   hasExternalHud = false,
@@ -306,6 +307,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         return;
       }
       if (!res.ok) {
+        triggerHaptic('light');
+        farmAudio.playSfx('weed');
         emitAppToast({
           tone: 'warning',
           title: 'ไม่สามารถดำเนินการได้',
@@ -326,6 +329,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         cityState: next.cityState,
         farmState: next.farmState,
       }));
+      triggerHaptic('success');
+      farmAudio.playSfx(res.coinDelta !== 0 ? 'coin' : 'open');
       emitAppToast({
         tone: 'success',
         title: res.messageTh,
@@ -383,7 +388,12 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         });
         return;
       }
-      saveSchoolFarmState(effectiveSchoolId, effectiveUserId, res.state, res.state.studentId);
+      saveSchoolFarmState(
+        effectiveSchoolId,
+        farmState.userId || effectiveUserId,
+        res.state,
+        res.state.studentId
+      );
       setInternalBundle((prev) => ({
         ...prev,
         farmState: res.state,
@@ -419,6 +429,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
 
   // Town-to-City 3D Builder & Real-Life Survival HUD State
   const [builderMode, setBuilderMode] = useState<TownInteractionMode>('explore');
+  const [blueprintCategory, setBlueprintCategory] = useState<'all' | 'building' | 'prop'>('all');
   const [selectedBlueprintId, setSelectedBlueprintId] = useState<TownBuildingBlueprintId>('cozy_cottage');
   const [placementRotationY, setPlacementRotationY] = useState<number>(0);
   const [selectedPlacedItemId, setSelectedPlacedItemId] = useState<string | null>(null);
@@ -623,7 +634,6 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   };
 
   const handleNewDay = () => {
-    triggerHaptic('success');
     handleApplyCityResult(advanceCityDay(cityState, farmState.coins));
   };
 
@@ -695,16 +705,21 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           }}
           onNearbyLandmarkChange={setNearbyLandmarkId}
           onPaintRoadStroke={(pts) => {
-            triggerHaptic('light');
-            farmAudio.playSfx('coin');
             handleApplyCityResult(addTownRoadStroke(cityState, pts, farmState.coins));
           }}
           onPlaceTownProp={(x, z, rotY) => {
-            triggerHaptic('success');
-            farmAudio.playSfx('coin');
             handleApplyCityResult(
               placeTownBuilding(cityState, selectedBlueprintId, x, z, rotY, farmState.coins)
             );
+          }}
+          onInvalidPlacement={(reasonTh) => {
+            triggerHaptic('light');
+            farmAudio.playSfx('weed');
+            emitAppToast({
+              tone: 'warning',
+              title: 'ไม่สามารถวางบนตำแหน่งนี้ได้',
+              message: reasonTh,
+            });
           }}
           onSelectPlacedItem={(placedId) => {
             triggerHaptic('light');
@@ -1060,7 +1075,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             {selectedPlacedItem.level < 3 ? (
               <button
                 type="button"
@@ -1068,7 +1083,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   const res = upgradeTownBuilding(cityState, selectedPlacedItem.id, farmState.coins);
                   handleApplyCityResult(res);
                 }}
-                className="flex-1 h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                className="flex-1 h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <ArrowUpCircle className="w-4 h-4 shrink-0" />
                 <span>
@@ -1080,10 +1095,19 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 </span>
               </button>
             ) : (
-              <div className="flex-1 h-9 px-3 rounded-xl bg-slate-800 border border-emerald-500/30 text-emerald-300 text-xs font-bold flex items-center justify-center">
+              <div className="flex-1 h-9 px-3 rounded-xl bg-slate-800 border border-emerald-500/30 text-emerald-300 text-xs font-bold flex items-center justify-center whitespace-nowrap">
                 อัปเกรดสูงสุด (Lv.3)
               </div>
             )}
+            <button
+              type="button"
+              onClick={() => handleApplyCityResult(rotateTownBuilding(cityState, selectedPlacedItem.id))}
+              title="หมุนทิศทาง 90 องศา"
+              className="h-9 px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/15 text-cyan-300 text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
+            >
+              <RotateCw className="w-3.5 h-3.5" />
+              <span>90°</span>
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -1092,7 +1116,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 if (res.ok) setSelectedPlacedItemId(null);
               }}
               title="รื้อถอนและรับคืนทุน 50%"
-              className="h-9 px-3 rounded-xl bg-rose-950/90 hover:bg-rose-900 border border-rose-500/40 text-rose-200 text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
+              className="h-9 px-2.5 rounded-xl bg-rose-950/90 hover:bg-rose-900 border border-rose-500/40 text-rose-200 text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>รื้อ</span>
@@ -1159,12 +1183,20 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="p-3.5 rounded-xl bg-slate-900 border border-white/10 space-y-2">
                 <div className="flex items-center justify-between text-xs font-bold text-emerald-300">
-                  <span>ระดับเมืองของคุณ</span>
-                  <span className="font-mono">{townMetrics.population} / {townMetrics.nextPopulationTarget} คน</span>
+                  <span>ระดับเมือง Town-to-City</span>
+                  <span className="font-mono tabular-nums">{townMetrics.population} / {townMetrics.nextPopulationTarget} คน</span>
                 </div>
                 <p className="text-sm font-bold text-white">{townMetrics.tierTitleTh}</p>
+                <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all"
+                    style={{
+                      width: `${Math.min(100, Math.max(8, Math.round((townMetrics.population / Math.max(1, townMetrics.nextPopulationTarget)) * 100)))}%`,
+                    }}
+                  />
+                </div>
                 <div className="text-[11px] text-slate-300 flex items-center justify-between font-mono tabular-nums">
-                  <span>ถนน {townMetrics.roadCount} เส้น · สิ่งปลูกสร้าง {townMetrics.placedCount}</span>
+                  <span>ถนน {townMetrics.roadCount} · อาคาร {townMetrics.placedCount} · งาม {townMetrics.beautyScore}</span>
                   <span className="text-amber-300">ภาษี +{townMetrics.dailyCivicIncome}/วัน</span>
                 </div>
               </div>
@@ -1247,9 +1279,18 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleApplyCityResult(visitHospitalAction(cityState, 'rest_ward', farmState.coins))}
-                  className="h-8 px-3 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-rose-200 text-xs font-bold cursor-pointer"
+                  className="h-8 px-3 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-rose-200 text-xs font-bold cursor-pointer tabular-nums"
                 >
-                  พักฟื้นคลินิก (-90 เหรียญ)
+                  พักฟื้นคลินิก (-
+                  {Math.round(
+                    80 *
+                      (cityState.careerId === 'doctor_medic'
+                        ? 0.4
+                        : cityState.hasHealthInsurance
+                          ? 0.5
+                          : 1)
+                  )}{' '}
+                  เหรียญ)
                 </button>
               </div>
             </div>
@@ -1317,38 +1358,77 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           )}
 
           {builderMode === 'place_prop' && (
-            <div className="pointer-events-auto max-w-4xl w-full sm:w-auto px-2 py-1.5 rounded-xl bg-[#0B1222]/96 border border-emerald-400/40 shadow-2xl flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              <button
-                type="button"
-                onClick={() => setPlacementRotationY((r) => (r + Math.PI / 2) % (Math.PI * 2))}
-                title="หมุนทิศทางอาคาร 90 องศา"
-                className="h-8 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-bold flex items-center gap-1 shrink-0 cursor-pointer"
-              >
-                <RotateCw className="w-3.5 h-3.5" />
-                <span>หมุน</span>
-              </button>
-              <span className="w-px h-4 bg-white/15 shrink-0" />
-              {TOWN_BUILDING_BLUEPRINTS.map((bp) => {
-                const active = selectedBlueprintId === bp.id;
-                const canAfford = farmState.coins >= bp.costCoins;
-                return (
-                  <button
-                    key={bp.id}
-                    type="button"
-                    onClick={() => setSelectedBlueprintId(bp.id)}
-                    className={`px-2.5 py-1 rounded-lg text-left shrink-0 transition cursor-pointer border ${
-                      active
-                        ? 'bg-emerald-600 border-emerald-300 text-white'
-                        : 'bg-slate-900 border-white/10 hover:bg-slate-800 text-slate-200'
-                    }`}
-                  >
-                    <p className="text-[11px] font-bold whitespace-nowrap">{bp.nameTh}</p>
-                    <p className={`text-[10px] font-mono tabular-nums ${canAfford ? 'text-amber-300' : 'text-rose-300'}`}>
-                      {bp.costCoins} เหรียญ · +{bp.populationGain} คน
-                    </p>
-                  </button>
-                );
-              })}
+            <div className="pointer-events-auto max-w-4xl w-full sm:w-auto px-2.5 py-2 rounded-xl bg-[#0B1222]/96 border border-emerald-400/40 shadow-2xl space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div className="flex items-center gap-1">
+                  {(
+                    [
+                      { id: 'all', label: 'ทั้งหมด' },
+                      { id: 'building', label: 'อาคาร (+ประชากร/ภาษี)' },
+                      { id: 'prop', label: 'ตกแต่งเมือง (+ความงาม)' },
+                    ] as const
+                  ).map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => {
+                        setBlueprintCategory(cat.id);
+                        if (cat.id !== 'all') {
+                          const firstMatch = TOWN_BUILDING_BLUEPRINTS.find((b) => b.category === cat.id);
+                          if (firstMatch) setSelectedBlueprintId(firstMatch.id);
+                        }
+                      }}
+                      className={`h-6 px-2 rounded-md font-bold cursor-pointer transition whitespace-nowrap ${
+                        blueprintCategory === cat.id
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+                <span className="font-mono text-emerald-300 tabular-nums">
+                  {townMetrics.tierTitleTh} · {townMetrics.population}/{townMetrics.nextPopulationTarget} คน
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                <button
+                  type="button"
+                  onClick={() => setPlacementRotationY((r) => (r + Math.PI / 2) % (Math.PI * 2))}
+                  title="หมุนทิศทางอาคาร 90 องศา"
+                  className="h-8 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-bold flex items-center gap-1 shrink-0 cursor-pointer tabular-nums"
+                >
+                  <RotateCw className="w-3.5 h-3.5" />
+                  <span>หมุน {Math.round((placementRotationY * 180) / Math.PI) % 360}°</span>
+                </button>
+                <span className="w-px h-4 bg-white/15 shrink-0" />
+                {TOWN_BUILDING_BLUEPRINTS.filter(
+                  (bp) => blueprintCategory === 'all' || bp.category === blueprintCategory
+                ).map((bp) => {
+                  const active = selectedBlueprintId === bp.id;
+                  const canAfford = farmState.coins >= bp.costCoins;
+                  return (
+                    <button
+                      key={bp.id}
+                      type="button"
+                      onClick={() => setSelectedBlueprintId(bp.id)}
+                      className={`px-2.5 py-1 rounded-lg text-left shrink-0 transition cursor-pointer border ${
+                        active
+                          ? 'bg-emerald-600 border-emerald-300 text-white'
+                          : 'bg-slate-900 border-white/10 hover:bg-slate-800 text-slate-200'
+                      }`}
+                    >
+                      <p className="text-[11px] font-bold whitespace-nowrap">{bp.nameTh}</p>
+                      <p className={`text-[10px] font-mono tabular-nums ${canAfford ? 'text-amber-300' : 'text-rose-300'}`}>
+                        {bp.costCoins} เหรียญ · +{bp.populationGain} คน
+                        {bp.dailyTaxIncome > 0 ? ` · +${bp.dailyTaxIncome}/วัน` : ''}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
 
@@ -1537,29 +1617,41 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
 
               <div className="flex items-center gap-2 shrink-0">
                 {activeDistrict === 'gardens' && (
-                  <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-900 border border-white/10">
-                    <button
-                      type="button"
-                      onClick={() => setGardenSubTab('plots')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap transition ${
-                        gardenSubTab === 'plots'
-                          ? 'bg-emerald-600 text-white'
-                          : 'text-slate-300 hover:text-white'
-                      }`}
-                    >
-                      แปลงปลูกผัก & กิจการสวน
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setGardenSubTab('neighbors')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap transition ${
-                        gardenSubTab === 'neighbors'
-                          ? 'bg-emerald-600 text-white'
-                          : 'text-slate-300 hover:text-white'
-                      }`}
-                    >
-                      สวนเพื่อนบ้านในเมือง
-                    </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-900 border border-white/10">
+                      <button
+                        type="button"
+                        onClick={() => setGardenSubTab('plots')}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap transition ${
+                          gardenSubTab === 'plots'
+                            ? 'bg-emerald-600 text-white'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        แปลงปลูกผัก & กิจการสวน
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setGardenSubTab('neighbors')}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap transition ${
+                          gardenSubTab === 'neighbors'
+                            ? 'bg-emerald-600 text-white'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        สวนเพื่อนบ้านในเมือง
+                      </button>
+                    </div>
+                    {onSwitchToFarmPlots && (
+                      <button
+                        type="button"
+                        onClick={onSwitchToFarmPlots}
+                        className="h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      >
+                        <ArrowRight className="w-3.5 h-3.5" />
+                        <span>เปิดโหมดฟาร์มเต็มจอ</span>
+                      </button>
+                    )}
                   </div>
                 )}
                 <button

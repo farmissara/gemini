@@ -2816,10 +2816,15 @@ export function buildTownRoadStrokeMesh(
 export function buildPlacedTownItemMesh(
   tracker: IslandAssetTracker,
   item: TownPlacedItem,
-  options?: { preview?: boolean; valid?: boolean }
+  options?: {
+    preview?: boolean;
+    valid?: boolean;
+    lampCollector?: THREE.MeshStandardMaterial[];
+  }
 ): THREE.Group {
   const preview = Boolean(options?.preview);
   const valid = options?.valid !== false;
+  const lampCollector = options?.lampCollector;
   const g = new THREE.Group();
   g.position.set(item.x, groundHeightAt(item.x, item.z), item.z);
   g.rotation.y = item.rotY || 0;
@@ -2842,17 +2847,23 @@ export function buildPlacedTownItemMesh(
   const darkTimber = makeMat('#5c3419', { roughness: 0.82 });
   const creamWall = makeMat('#fef3c7', { roughness: 0.68 });
   const whiteWall = makeMat('#f8fafc', { roughness: 0.65 });
-  const glassPane = makeMat('#7dd3fc', { roughness: 0.2, emissive: '#38bdf8', emissiveIntensity: 0.15 });
+  const glassPane = makeMat('#fde68a', { roughness: 0.24, emissive: '#f59e0b', emissiveIntensity: 0.24 });
+  const coolGlassPane = makeMat('#7dd3fc', { roughness: 0.2, emissive: '#38bdf8', emissiveIntensity: 0.18 });
   const roofTerra = makeMat('#ea580c', { roughness: 0.62 });
   const roofSlate = makeMat('#334155', { roughness: 0.56 });
   const leafGreen = makeMat('#22c55e', { roughness: 0.7 });
   const leafDeep = makeMat('#15803d', { roughness: 0.74 });
   const lanternGlow = makeMat('#fef08a', { roughness: 0.3, emissive: '#f59e0b', emissiveIntensity: 0.55 });
+  if (!preview && lampCollector) {
+    lampCollector.push(glassPane, coolGlassPane, lanternGlow);
+  }
 
   const bp: TownBuildingBlueprintId = item.blueprintId;
 
   if (bp === 'cozy_cottage') {
-    addBox(tracker, g, 3.3, 0.22, 3.1, 0, 0.11, 0, baseStone, !preview);
+    addBox(tracker, g, 3.35, 0.22, 3.15, 0, 0.11, 0, baseStone, !preview);
+    // Cozy front stoop step
+    addBox(tracker, g, 1.1, 0.14, 0.55, 0, 0.07, 1.65, baseStone, !preview);
     const storyH = lv === 1 ? 1.55 : lv === 2 ? 2.4 : 3.2;
     addBox(tracker, g, 2.75, storyH, 2.45, 0, 0.22 + storyH * 0.5, 0, creamWall, !preview);
     // Corner voxel beams
@@ -2866,11 +2877,22 @@ export function buildPlacedTownItemMesh(
     addBox(tracker, g, 3.25, 0.36, 2.95, 0, roofY + 0.18, 0, roofTerra, !preview);
     addBox(tracker, g, 2.45, 0.38, 2.35, 0, roofY + 0.55, 0, roofTerra, !preview);
     addBox(tracker, g, 1.55, 0.38, 1.75, 0, roofY + 0.92, 0, roofTerra, !preview);
-    // Brick chimney + warm door & window boxes
+    // Brick chimney + cozy voxel smoke puffs
     addBox(tracker, g, 0.45, 1.15, 0.45, 0.85, roofY + 0.78, -0.55, roofSlate, !preview);
+    if (!preview) {
+      const smokeMat = makeMat('#f1f5f9', { roughness: 0.95 });
+      addBox(tracker, g, 0.28, 0.24, 0.28, 0.85, roofY + 1.52, -0.55, smokeMat, false);
+      if (lv >= 2) {
+        addBox(tracker, g, 0.22, 0.2, 0.22, 0.95, roofY + 1.84, -0.62, smokeMat, false);
+      }
+    }
+    // Front door, porch lantern & glowing windows + flower boxes
     addBox(tracker, g, 0.65, 1.05, 0.16, 0, 0.76, 1.24, darkTimber, !preview);
+    addBox(tracker, g, 0.2, 0.24, 0.16, 0.44, 1.12, 1.28, lanternGlow, false);
     addBox(tracker, g, 0.55, 0.55, 0.14, -0.78, 1.1, 1.24, glassPane, false);
     addBox(tracker, g, 0.55, 0.55, 0.14, 0.78, 1.1, 1.24, glassPane, false);
+    addBox(tracker, g, 0.64, 0.22, 0.24, -0.78, 0.7, 1.32, leafGreen, !preview);
+    addBox(tracker, g, 0.64, 0.22, 0.24, 0.78, 0.7, 1.32, leafGreen, !preview);
     if (lv >= 2) {
       addBox(tracker, g, 0.55, 0.5, 0.14, -0.65, 2.15, 1.24, glassPane, false);
       addBox(tracker, g, 0.55, 0.5, 0.14, 0.65, 2.15, 1.24, glassPane, false);
@@ -2888,6 +2910,7 @@ export function buildPlacedTownItemMesh(
     addBox(tracker, g, 3.6, 0.22, 3.4, 0, 0.11, 0, baseStone, !preview);
     const bodyH = 1.6 + (lv - 1) * 0.85;
     addBox(tracker, g, 3.05, bodyH, 2.65, 0, 0.22 + bodyH * 0.5, -0.1, makeMat('#fed7aa'), !preview);
+    addBox(tracker, g, 2.1, 0.78, 0.14, 0, 0.9, 1.24, glassPane, false);
     // Striped cafe awning
     for (let s = -2; s <= 2; s++) {
       addBox(
@@ -2907,6 +2930,7 @@ export function buildPlacedTownItemMesh(
     // Giant croissant/coffee rooftop sign voxel
     addBox(tracker, g, 0.72, 0.65, 0.72, 0, 0.22 + bodyH + 0.66, 0.2, whiteWall, !preview);
     addBox(tracker, g, 0.5, 0.18, 0.5, 0, 0.22 + bodyH + 1.02, 0.2, darkTimber, !preview);
+    addBox(tracker, g, 0.26, 0.26, 0.26, -1.15, 0.22 + bodyH + 0.35, 1.15, lanternGlow, false);
     // Outdoor cafe tables
     if (lv >= 2) {
       addBox(tracker, g, 0.65, 0.48, 0.65, -1.05, 0.46, 1.55, whiteWall, !preview);
@@ -2928,6 +2952,7 @@ export function buildPlacedTownItemMesh(
     const roofH = 1.95 + (lv - 1) * 0.45;
     addBox(tracker, g, 2.55, 0.24, 1.75, 0, roofH, -0.05, canopyMint, !preview);
     addBox(tracker, g, 1.95, 0.22, 1.45, 0, roofH + 0.22, -0.05, canopyGold, !preview);
+    addBox(tracker, g, 0.3, 0.24, 0.3, 0, roofH - 0.24, 0.42, lanternGlow, false);
     // Crate & fruit voxels on counter
     addBox(tracker, g, 0.42, 0.3, 0.42, -0.55, 1.1, 0, makeMat('#f97316'), !preview);
     addBox(tracker, g, 0.42, 0.3, 0.42, 0.05, 1.1, 0, makeMat('#eab308'), !preview);
@@ -2955,10 +2980,13 @@ export function buildPlacedTownItemMesh(
     }
   } else if (bp === 'tech_studio') {
     const cyanNeon = makeMat('#06b6d4', { roughness: 0.3, emissive: '#06b6d4', emissiveIntensity: 0.45 });
+    if (!preview && lampCollector) {
+      lampCollector.push(cyanNeon);
+    }
     const studioH = 1.9 + (lv - 1) * 1.05;
     addBox(tracker, g, 3.8, 0.24, 3.6, 0, 0.12, 0, baseStone, !preview);
     addBox(tracker, g, 3.2, studioH, 2.9, 0, 0.24 + studioH * 0.5, 0, whiteWall, !preview);
-    addBox(tracker, g, 2.6, studioH * 0.72, 0.16, 0, 0.24 + studioH * 0.52, 1.46, glassPane, false);
+    addBox(tracker, g, 2.6, studioH * 0.72, 0.16, 0, 0.24 + studioH * 0.52, 1.46, coolGlassPane, false);
     addBox(tracker, g, 3.35, 0.18, 3.05, 0, 0.24 + studioH + 0.08, 0, cyanNeon, false);
     // Rooftop antenna & solar panel voxels
     addBox(tracker, g, 0.18, 1.2 + lv * 0.35, 0.18, 0.9, 0.24 + studioH + 0.7, -0.5, roofSlate, !preview);
@@ -2971,6 +2999,9 @@ export function buildPlacedTownItemMesh(
     addBox(tracker, g, 1.65, 0.48, 1.65, 0, 0.46, 0, whiteWall, !preview);
     addBox(tracker, g, 1.3, 0.16, 1.3, 0, 0.72, 0, fountainWater, false);
     addBox(tracker, g, 0.44, 0.7 + lv * 0.32, 0.44, 0, 0.9 + lv * 0.15, 0, whiteWall, !preview);
+    if (lv >= 2) {
+      addBox(tracker, g, 0.26, 0.26, 0.26, 0, 1.35 + lv * 0.32, 0, lanternGlow, false);
+    }
     // Corner voxel flowerbeds
     for (const fx of [-1.2, 1.2]) {
       for (const fz of [-1.2, 1.2]) {

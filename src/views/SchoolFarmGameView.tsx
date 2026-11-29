@@ -574,11 +574,22 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
   }, [schoolId, userId, matchedStudent?.id, currentUser?.studentRecordId, ownerName, ownerRoom, students, worldMode, embeddedInIsland]);
 
   const handleApplyCityResult = (result: CityActionResult) => {
-    const nextCoins = Math.max(0, farmState.coins + result.coinDelta);
+    if (!result.ok) {
+      farmAudio.playSfx('weed');
+      emitAppToast({
+        tone: 'warning',
+        title: 'ไม่สามารถดำเนินการได้',
+        message: result.errorTh || result.messageTh,
+      });
+      return;
+    }
+
+    const latestFarm = latestFarmStateRef.current;
+    const nextCoins = Math.max(0, latestFarm.coins + result.coinDelta);
     const enrichedCityState: LifeCityState = {
       ...result.state,
-      studentId: result.state.studentId || farmState.studentId || matchedStudent?.id || currentUser?.studentRecordId,
-      ownerNameTh: result.state.ownerNameTh || farmState.ownerName || ownerName,
+      studentId: result.state.studentId || latestFarm.studentId || matchedStudent?.id || currentUser?.studentRecordId,
+      ownerNameTh: result.state.ownerNameTh || latestFarm.ownerName || ownerName,
       lastKnownCoins: nextCoins,
     };
     setCityState(enrichedCityState);
@@ -591,22 +602,22 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
       Boolean(result.goodsDelta);
 
     if (hasFarmSync) {
-      const nextBarn = { ...farmState.barn };
+      const nextBarn = { ...latestFarm.barn };
       if (result.barnDelta) {
         (Object.entries(result.barnDelta) as Array<[CropId, number]>).forEach(([k, delta]) => {
           nextBarn[k] = Math.max(0, (nextBarn[k] || 0) + delta);
         });
       }
-      const nextGoods = { ...farmState.goods };
+      const nextGoods = { ...latestFarm.goods };
       if (result.goodsDelta) {
         (Object.entries(result.goodsDelta) as Array<[ProductId, number]>).forEach(([k, delta]) => {
           nextGoods[k] = Math.max(0, (nextGoods[k] || 0) + delta);
         });
       }
       persistFarm({
-        ...farmState,
+        ...latestFarm,
         coins: nextCoins,
-        farmXp: farmState.farmXp + (result.xpGain || 0),
+        farmXp: latestFarm.farmXp + (result.xpGain || 0),
         barn: nextBarn,
         goods: nextGoods,
         updatedAt: new Date().toISOString(),
@@ -620,6 +631,13 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
     if (onEarnRewards && currentUser?.id && ((result.xpGain || 0) > 0 || (result.gemGain || 0) > 0)) {
       onEarnRewards(currentUser.id, result.xpGain || 0, result.gemGain || 0, true);
     }
+
+    farmAudio.playSfx(result.coinDelta !== 0 ? 'coin' : 'open');
+    emitAppToast({
+      tone: 'success',
+      title: result.messageTh || 'อัปเดตข้อมูลเมืองสำเร็จ',
+      message: 'อัปเดตข้อมูลเมืองและฟาร์มเรียบร้อย',
+    });
   };
 
   const persistFarm = (nextState: SchoolFarmState) => {

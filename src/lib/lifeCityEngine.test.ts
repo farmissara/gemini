@@ -54,6 +54,7 @@ import {
   repayBankLoan,
   resolveCityEventChoice,
   restructureBankLoans,
+  rotateTownBuilding,
   selectCityCareer,
   sellFarmItemToCityMarket,
   sendCoinGiftToClassmate,
@@ -609,6 +610,13 @@ describe('lifeCityEngine — complete city simulation', () => {
     state = upgRes.state;
     const upgraded = state.townLayout!.placedItems.find((i) => i.id === placed.id)!;
     assert.equal(upgraded.level, 2);
+
+    const rotRes = rotateTownBuilding(state, placed.id);
+    assert.equal(rotRes.ok, true);
+    assert.equal(rotRes.coinDelta, 0);
+    state = rotRes.state;
+    const rotated = state.townLayout!.placedItems.find((i) => i.id === placed.id)!;
+    assert.ok(Math.abs(rotated.rotY - ((0.2 + Math.PI / 2) % (Math.PI * 2))) < 0.02);
 
     const remRes = removeTownBuilding(state, placed.id);
     assert.equal(remRes.ok, true);
