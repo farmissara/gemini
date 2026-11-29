@@ -80,6 +80,13 @@ import {
 import { resolveOwnStudent } from '../lib/attendanceScope';
 import { calculateGrade } from '../lib/schoolSettings';
 import { triggerHaptic } from '../lib/arcadeStore';
+import {
+  CITY_CAREER_ALIGN_SALARY_BONUS_PCT,
+  FARM_CAREER_ALIGN_ORDER_BONUS_PCT,
+  mapCareerProfileToGameCareers,
+} from '../lib/careerGameBridge';
+import { CAREER_DEF_MAP, type CityDistrictId } from '../lib/lifeCityEngine';
+import { CAREER_MAP as FARM_CAREER_MAP } from '../lib/schoolFarmEngine';
 
 interface CareerQuestViewProps {
   currentUser: AuthUser | null;
@@ -93,6 +100,7 @@ interface CareerQuestViewProps {
   gradingSystem?: GradingSystem;
   lang: AppLanguage;
   onNavigate?: (tab: NavTab) => void;
+  onLaunchGameWorld?: (target: { mode: 'farm' | 'city'; district?: CityDistrictId }) => void;
   onEarnRewards?: (userId: string, exp: number, gems: number, isWin: boolean) => void;
   onEquipCosmetic?: (payload: { frameId?: string; title?: string }) => void;
   onAddPortfolioItem?: (item: PortfolioItem) => void;
@@ -123,6 +131,7 @@ export const CareerQuestView: React.FC<CareerQuestViewProps> = ({
   gradingSystem = 'thai',
   lang,
   onNavigate,
+  onLaunchGameWorld,
   onEarnRewards,
   onEquipCosmetic,
   onAddPortfolioItem,
@@ -1547,6 +1556,72 @@ export const CareerQuestView: React.FC<CareerQuestViewProps> = ({
                   </div>
                 </div>
               </section>
+
+              {/* 1.5 GAME WORLD SYNERGY: LIFE CITY 3D & SCHOOL FARM */}
+              {(() => {
+                const { cityCareerIds, farmCareerIds } = mapCareerProfileToGameCareers(activeCareer);
+                const cityNames = cityCareerIds
+                  .map((id) => CAREER_DEF_MAP[id]?.nameTh)
+                  .filter(Boolean)
+                  .join(' / ');
+                const farmNames = farmCareerIds
+                  .map((id) => FARM_CAREER_MAP[id]?.nameTh)
+                  .filter(Boolean)
+                  .join(' / ');
+                return (
+                  <section className="rounded-2xl bg-[var(--color-card)] border border-[var(--color-border)] p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <Gamepad2 className="w-4 h-4 text-[var(--color-primary)] shrink-0" />
+                        <h3 className="text-sm font-bold text-[var(--color-text-title)]">
+                          เชื่อมต่อเกมเมืองอาชีพ 3D &amp; ฟาร์มโรงเรียน (Career World Synergy)
+                        </h3>
+                      </div>
+                      <p className="text-xs text-[var(--color-text-muted)]">
+                        ใช้เป้าหมาย <span className="font-semibold text-[var(--color-text-title)]">{activeCareer.titleTh}</span> เพื่อรับโบนัสในเกมจริง และสะสม EXP กลับมาอัปเลเวล Career Quest:
+                      </p>
+                      <div className="flex flex-wrap gap-2 pt-0.5 text-xs">
+                        <span className="px-2.5 py-1 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] font-semibold">
+                          เมืองอาชีพ 3D: {cityNames} (+{CITY_CAREER_ALIGN_SALARY_BONUS_PCT}% ค่าแรง/XP &amp; โบนัสรายวัน)
+                        </span>
+                        <span className="px-2.5 py-1 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] font-semibold">
+                          ฟาร์มอาชีพ: {farmNames} (+{FARM_CAREER_ALIGN_ORDER_BONUS_PCT}% ออเดอร์/ขายผลผลิต)
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (onLaunchGameWorld) {
+                            onLaunchGameWorld({ mode: 'city', district: 'job_board' });
+                          } else {
+                            onNavigate?.('school_farm');
+                          }
+                        }}
+                        className="px-3.5 py-2 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
+                      >
+                        <Briefcase className="w-3.5 h-3.5" />
+                        <span>ไปสมัครงานในเมือง 3D (Job Board)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (onLaunchGameWorld) {
+                            onLaunchGameWorld({ mode: 'farm' });
+                          } else {
+                            onNavigate?.('school_farm');
+                          }
+                        }}
+                        className="px-3.5 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:border-[var(--color-primary)] text-[var(--color-text-title)] text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
+                      >
+                        <Rocket className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        <span>ไปเปิดกิจการในฟาร์ม</span>
+                      </button>
+                    </div>
+                  </section>
+                );
+              })()}
 
               {/* 2. MIDDLE SECTION: 2 SUB-TABS (QUEST MAP & ROLE-PLAY LAB) */}
               <section className="rounded-2xl bg-[var(--color-card)] border border-[var(--color-border)] p-6 space-y-5">

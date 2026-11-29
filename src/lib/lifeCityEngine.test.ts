@@ -14,6 +14,7 @@ import {
   buyRealEstateProperty,
   buyShopItem,
   calculateCityNetWorth,
+  claimAiCareerDailyBonus,
   claimCityAchievement,
   claimCityCoopReward,
   claimCityQuestReward,
@@ -516,5 +517,44 @@ describe('lifeCityEngine — complete city simulation', () => {
     });
     assert.ok(showcaseNpc !== null);
     assert.equal(showcaseNpc!.nameTh, firstCitizen.nameTh);
+  });
+
+  it('applies Career Quest AI alignment +20% bonus and enforces daily bonus eligibility', () => {
+    let state = createInitialLifeCityState('school-1', 'user-ai');
+    state = selectCityCareer(state, 'software_dev').state;
+    const coins = 500;
+    const alignment = { alignedCityCareerIds: ['software_dev' as const], careerTitleTh: 'โปรแกรมเมอร์' };
+    const unaligned = { alignedCityCareerIds: ['doctor_medic' as const], careerTitleTh: 'แพทย์' };
+
+    const normalWork = workCareerShift(state, coins, unaligned);
+    const alignedWork = workCareerShift(state, coins, alignment);
+    assert.equal(normalWork.ok, true);
+    assert.equal(alignedWork.ok, true);
+    assert.ok(alignedWork.coinDelta > normalWork.coinDelta);
+    assert.ok((alignedWork.xpGain || 0) > (normalWork.xpGain || 0));
+
+    // Before completing an aligned shift, daily bonus should be rejected
+    const blockedBeforeShift = claimAiCareerDailyBonus(state, 'โปรแกรมเมอร์', ['software_dev'], '2026-11-29');
+    assert.equal(blockedBeforeShift.ok, false);
+
+    // Non-matching career should also be rejected
+    const blockedWrongCareer = claimAiCareerDailyBonus(alignedWork.state, 'แพทย์', ['doctor_medic'], '2026-11-29');
+    assert.equal(blockedWrongCareer.ok, false);
+
+    // After aligned shift, claiming once succeeds and duplicate claim same day fails
+    state = alignedWork.state;
+    const bonusRes = claimAiCareerDailyBonus(state, 'โปรแกรมเมอร์', ['software_dev'], '2026-11-29');
+    assert.equal(bonusRes.ok, true);
+    assert.ok(bonusRes.coinDelta >= 80);
+    assert.ok((bonusRes.gemGain || 0) >= 1);
+
+    const dupBonus = claimAiCareerDailyBonus(bonusRes.state, 'โปรแกรมเมอร์', ['software_dev'], '2026-11-29');
+    assert.equal(dupBonus.ok, false);
+
+    // Mini-game also boosts coins & XP when aligned
+    const miniNormal = completeJobMiniGame(state, 4, 4, unaligned);
+    const miniAligned = completeJobMiniGame(state, 4, 4, alignment);
+    assert.ok(miniAligned.coinDelta > miniNormal.coinDelta);
+    assert.ok((miniAligned.xpGain || 0) > (miniNormal.xpGain || 0));
   });
 });

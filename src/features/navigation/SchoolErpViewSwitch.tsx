@@ -938,6 +938,10 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                   gradingSystem={systemConfig.gradingSystem}
                   lang={lang}
                   onNavigate={navigateToAppTab}
+                  onLaunchGameWorld={({ mode, district }) => {
+                    setSchoolFarmLaunchTarget({ mode, district, nonce: Date.now() });
+                    navigateToAppTab('school_farm');
+                  }}
                   onEarnRewards={props.onEarnRewards}
                   onEquipCosmetic={props.onEquipCosmetic}
                   onAddPortfolioItem={props.onAddPortfolioItem}

@@ -19,6 +19,7 @@ import {
   type CityActionResult,
   type LifeCityState,
 } from './lifeCityEngine';
+import { syncCareerExpFromGameActivity } from './careerGameBridge';
 
 export interface CityAccountBundle {
   schoolId: string;
@@ -37,6 +38,7 @@ export function readCityAccountBundle(
   const safeSchoolId = schoolId || 'default-school';
   const safeUserId = userId || currentUser?.id || 'guest-farmer';
   const matchedStudent = resolveStudentForUser(currentUser, students);
+  const resolvedStudentId = matchedStudent?.id || currentUser?.studentRecordId;
   const ownerName =
     (matchedStudent ? `${matchedStudent.firstNameTh} ${matchedStudent.lastNameTh}` : '') ||
     currentUser?.fullNameTh ||
@@ -49,17 +51,23 @@ export function readCityAccountBundle(
   const normalizedFarm = normalizeFarmState(savedFarm, {
     schoolId: safeSchoolId,
     userId: safeUserId,
-    studentId: matchedStudent?.id || currentUser?.studentRecordId,
+    studentId: resolvedStudentId,
     ownerName,
     ownerRoom,
   });
   const farmState = resetDailyWaterFlagsIfNeeded(normalizedFarm, todayDate);
-  const cityState = loadLifeCityState(safeSchoolId, safeUserId, students);
+  const loadedCity = loadLifeCityState(safeSchoolId, safeUserId, students);
+  const cityState: LifeCityState = {
+    ...loadedCity,
+    studentId: loadedCity.studentId || resolvedStudentId,
+    ownerNameTh: loadedCity.ownerNameTh || ownerName,
+    lastKnownCoins: farmState.coins,
+  };
 
   return {
     schoolId: safeSchoolId,
     userId: safeUserId,
-    studentId: matchedStudent?.id || currentUser?.studentRecordId,
+    studentId: resolvedStudentId,
     cityState,
     farmState,
   };
@@ -92,8 +100,6 @@ export function applyCityAccountAction(params: {
     };
   }
 
-  saveLifeCityState(bundle.schoolId, bundle.userId, result.state);
-
   let nextFarm = bundle.farmState;
   const hasFarmSync =
     result.coinDelta !== 0 ||
@@ -125,12 +131,28 @@ export function applyCityAccountAction(params: {
     saveSchoolFarmState(bundle.schoolId, bundle.userId, nextFarm, nextFarm.studentId);
   }
 
+  const enrichedCityState: LifeCityState = {
+    ...result.state,
+    studentId: result.state.studentId || bundle.studentId,
+    ownerNameTh: result.state.ownerNameTh || bundle.farmState.ownerName,
+    lastKnownCoins: nextFarm.coins,
+  };
+  saveLifeCityState(bundle.schoolId, bundle.userId, enrichedCityState);
+
   if (
     params.onEarnRewards &&
     bundle.userId &&
     ((result.xpGain || 0) > 0 || (result.gemGain || 0) > 0)
   ) {
     params.onEarnRewards(bundle.userId, result.xpGain || 0, result.gemGain || 0, true);
+  }
+
+  if ((result.xpGain || 0) > 0) {
+    syncCareerExpFromGameActivity(
+      bundle.schoolId,
+      bundle.userId,
+      Math.max(4, Math.round((result.xpGain || 0) * 0.5))
+    );
   }
 
   if (typeof window !== 'undefined') {
@@ -140,8 +162,8 @@ export function applyCityAccountAction(params: {
   }
 
   return {
-    result,
-    cityState: result.state,
+    result: { ...result, state: enrichedCityState },
+    cityState: enrichedCityState,
     farmState: nextFarm,
   };
 }

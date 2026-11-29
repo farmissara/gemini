@@ -22,6 +22,7 @@ export type LandmarkAction =
 
 export interface AnimatedWorldHandles {
   wheelDisc?: THREE.Object3D;
+  windmillBlades?: THREE.Object3D;
   truckGroup?: THREE.Object3D;
   truckBasePos?: THREE.Vector3;
   ducks: Array<{ mesh: THREE.Object3D; baseAngle: number; radiusX: number; radiusZ: number }>;
@@ -33,6 +34,11 @@ export interface AnimatedWorldHandles {
 export class Farm3DAssetFactory {
   private geos: THREE.BufferGeometry[] = [];
   private mats = new Map<string, THREE.Material>();
+  private textures: Farm3DTextureBundle | null = null;
+
+  attachTextures(textures: Farm3DTextureBundle) {
+    this.textures = textures;
+  }
 
   trackGeo<T extends THREE.BufferGeometry>(g: T): T {
     this.geos.push(g);
@@ -41,7 +47,7 @@ export class Farm3DAssetFactory {
 
   getMat(
     key: string,
-    opts: THREE.MeshStandardMaterialParameters & { physical?: boolean }
+    opts: THREE.MeshStandardMaterialParameters & { physical?: boolean; clearcoat?: number; clearcoatRoughness?: number }
   ): THREE.MeshStandardMaterial {
     const existing = this.mats.get(key);
     if (existing) return existing as THREE.MeshStandardMaterial;
@@ -53,6 +59,127 @@ export class Farm3DAssetFactory {
     return mat;
   }
 
+  addContactShadow(parent: THREE.Object3D, radius = 0.24, opacity = 0.42, y = 0.008) {
+    if (!this.textures?.contactShadow) return;
+    const mat = this.getMat(`contact-shadow-${opacity.toFixed(2)}`, {
+      map: this.textures.contactShadow,
+      transparent: true,
+      opacity,
+      depthWrite: false,
+      roughness: 1,
+    });
+    const plane = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(radius * 2, radius * 2)), mat);
+    plane.rotation.x = -Math.PI / 2;
+    plane.position.y = y;
+    plane.castShadow = false;
+    plane.receiveShadow = false;
+    parent.add(plane);
+  }
+
+  /**
+   * Builds expressive cartoon-realistic eyes (sclera + dark iris + specular catchlight), eyebrows, nose, and smile.
+   */
+  addFaceFeatures(
+    parent: THREE.Object3D,
+    headY: number,
+    faceZ: number,
+    eyeSpread = 0.046,
+    scale = 1,
+    hasMustache = false,
+    hasGlasses = false
+  ) {
+    for (const dir of [-1, 1]) {
+      const ex = dir * eyeSpread;
+      // Sclera
+      const sclera = this.sphere(0.02 * scale, 8, 6, 'face-sclera', { color: 0xffffff, roughness: 0.25 });
+      sclera.scale.set(0.95, 1.1, 0.55);
+      sclera.position.set(ex, headY + 0.006 * scale, faceZ);
+      sclera.castShadow = false;
+      parent.add(sclera);
+
+      // Iris
+      const iris = this.sphere(0.013 * scale, 8, 6, 'face-iris', { color: 0x1e293b, roughness: 0.18 });
+      iris.scale.set(0.9, 1.05, 0.55);
+      iris.position.set(ex, headY + 0.005 * scale, faceZ + 0.008 * scale);
+      iris.castShadow = false;
+      parent.add(iris);
+
+      // Catchlight highlight
+      const glint = this.sphere(0.0045 * scale, 6, 4, 'face-glint', {
+        color: 0xffffff,
+        emissive: 0xffffff,
+        emissiveIntensity: 0.45,
+      });
+      glint.position.set(ex - 0.004 * scale, headY + 0.012 * scale, faceZ + 0.013 * scale);
+      glint.castShadow = false;
+      parent.add(glint);
+
+      // Eyebrow
+      const brow = this.box(0.032 * scale, 0.008 * scale, 0.01 * scale, 'face-brow', {
+        color: 0x3f2718,
+        roughness: 0.85,
+      });
+      brow.position.set(ex, headY + 0.035 * scale, faceZ + 0.004 * scale);
+      brow.rotation.z = dir * -0.1;
+      brow.castShadow = false;
+      parent.add(brow);
+
+      // Rosy cheek
+      const blush = this.sphere(0.017 * scale, 6, 6, 'face-blush', {
+        color: 0xfda4af,
+        roughness: 0.7,
+        transparent: true,
+        opacity: 0.6,
+      });
+      blush.scale.set(1.25, 0.7, 0.35);
+      blush.position.set(ex * 1.28, headY - 0.022 * scale, faceZ - 0.006 * scale);
+      blush.castShadow = false;
+      parent.add(blush);
+    }
+
+    // Subtle sculpted nose
+    const nose = this.sphere(0.014 * scale, 7, 6, 'face-nose', { color: 0xfdba74, roughness: 0.6 });
+    nose.position.set(0, headY - 0.01 * scale, faceZ + 0.01 * scale);
+    nose.castShadow = false;
+    parent.add(nose);
+
+    // Gentle smile
+    const smile = this.box(0.036 * scale, 0.008 * scale, 0.01 * scale, 'face-smile', {
+      color: 0x9a3412,
+      roughness: 0.55,
+    });
+    smile.position.set(0, headY - 0.038 * scale, faceZ + 0.002 * scale);
+    smile.castShadow = false;
+    parent.add(smile);
+
+    if (hasMustache) {
+      const stache = this.box(0.075 * scale, 0.016 * scale, 0.018 * scale, 'face-stache', {
+        color: 0x475569,
+        roughness: 0.8,
+      });
+      stache.position.set(0, headY - 0.025 * scale, faceZ + 0.008 * scale);
+      parent.add(stache);
+    }
+
+    if (hasGlasses) {
+      for (const dir of [-1, 1]) {
+        const rim = new THREE.Mesh(
+          this.trackGeo(new THREE.TorusGeometry(0.026 * scale, 0.004 * scale, 6, 14)),
+          this.getMat('face-glasses', { color: 0x334155, roughness: 0.3, metalness: 0.65 })
+        );
+        rim.position.set(dir * eyeSpread, headY + 0.006 * scale, faceZ + 0.016 * scale);
+        parent.add(rim);
+      }
+      const bridge = this.box(0.026 * scale, 0.005 * scale, 0.005 * scale, 'face-glasses', {
+        color: 0x334155,
+        roughness: 0.3,
+        metalness: 0.65,
+      });
+      bridge.position.set(0, headY + 0.008 * scale, faceZ + 0.016 * scale);
+      parent.add(bridge);
+    }
+  }
+
   enableShadows(obj: THREE.Object3D, cast = true, receive = true) {
     obj.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
@@ -62,7 +189,13 @@ export class Farm3DAssetFactory {
     });
   }
 
-  box(w: number, h: number, d: number, key: string, matOpts: THREE.MeshStandardMaterialParameters) {
+  box(
+    w: number,
+    h: number,
+    d: number,
+    key: string,
+    matOpts: THREE.MeshStandardMaterialParameters & { physical?: boolean; clearcoat?: number; clearcoatRoughness?: number }
+  ) {
     const mesh = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(w, h, d)), this.getMat(key, matOpts));
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -75,7 +208,7 @@ export class Farm3DAssetFactory {
     h: number,
     seg: number,
     key: string,
-    matOpts: THREE.MeshStandardMaterialParameters
+    matOpts: THREE.MeshStandardMaterialParameters & { physical?: boolean; clearcoat?: number; clearcoatRoughness?: number }
   ) {
     const mesh = new THREE.Mesh(
       this.trackGeo(new THREE.CylinderGeometry(rt, rb, h, seg)),
@@ -86,7 +219,13 @@ export class Farm3DAssetFactory {
     return mesh;
   }
 
-  cone(r: number, h: number, seg: number, key: string, matOpts: THREE.MeshStandardMaterialParameters) {
+  cone(
+    r: number,
+    h: number,
+    seg: number,
+    key: string,
+    matOpts: THREE.MeshStandardMaterialParameters & { physical?: boolean; clearcoat?: number; clearcoatRoughness?: number }
+  ) {
     const mesh = new THREE.Mesh(
       this.trackGeo(new THREE.ConeGeometry(r, h, seg)),
       this.getMat(key, matOpts)
@@ -96,7 +235,13 @@ export class Farm3DAssetFactory {
     return mesh;
   }
 
-  sphere(r: number, segW: number, segH: number, key: string, matOpts: THREE.MeshStandardMaterialParameters) {
+  sphere(
+    r: number,
+    segW: number,
+    segH: number,
+    key: string,
+    matOpts: THREE.MeshStandardMaterialParameters & { physical?: boolean; clearcoat?: number; clearcoatRoughness?: number }
+  ) {
     const mesh = new THREE.Mesh(
       this.trackGeo(new THREE.SphereGeometry(r, segW, segH)),
       this.getMat(key, matOpts)
@@ -318,44 +463,68 @@ export class Farm3DAssetFactory {
         break;
       }
       case 'coconut': {
-        const trunk = this.cyl(0.06, 0.09, 0.62, 8, 'palm-trunk', { color: 0x92400e, roughness: 0.85 });
-        trunk.position.y = 0.31;
+        const trunk = this.cyl(0.055, 0.095, 0.64, 9, 'palm-trunk', {
+          color: 0xa16207,
+          map: this.textures?.barkWood,
+          roughness: 0.85,
+        });
+        trunk.position.y = 0.32;
         trunk.rotation.z = 0.08;
         harvestRoot.add(trunk);
-        for (let i = 0; i < 6; i += 1) {
-          const ang = (i / 6) * Math.PI * 2;
-          const frond = this.box(0.46, 0.035, 0.12, 'palm-frond', { color: 0x16a34a, roughness: 0.6 });
-          frond.position.set(Math.cos(ang) * 0.22 - 0.03, 0.62, Math.sin(ang) * 0.22);
-          frond.rotation.y = -ang;
-          frond.rotation.z = -0.28;
-          harvestRoot.add(frond);
+        for (let i = 0; i < 7; i += 1) {
+          const ang = (i / 7) * Math.PI * 2;
+          const frondGroup = new THREE.Group();
+          frondGroup.position.set(-0.02, 0.63, 0);
+          frondGroup.rotation.y = -ang;
+          const innerBlade = this.box(0.26, 0.028, 0.13, 'palm-frond', { color: 0x16a34a, roughness: 0.56 });
+          innerBlade.position.set(0.14, 0.03, 0);
+          innerBlade.rotation.z = 0.15;
+          frondGroup.add(innerBlade);
+          const outerBlade = this.box(0.24, 0.022, 0.09, 'palm-frond-tip', { color: 0x22c55e, roughness: 0.54 });
+          outerBlade.position.set(0.35, -0.02, 0);
+          outerBlade.rotation.z = -0.42;
+          frondGroup.add(outerBlade);
+          harvestRoot.add(frondGroup);
         }
         for (const [cx, cz] of [
           [-0.08, 0.06],
           [0.06, -0.04],
           [0.02, 0.09],
         ]) {
-          const nut = this.sphere(0.075, 8, 6, 'coconut-nut', { color: 0x65a30d, roughness: 0.45 });
-          nut.position.set(cx, 0.53, cz);
+          const nut = this.sphere(0.075, 8, 6, 'coconut-nut', { color: 0x65a30d, roughness: 0.42 });
+          nut.position.set(cx, 0.54, cz);
           harvestRoot.add(nut);
         }
         break;
       }
       case 'mango': {
-        const trunk = this.cyl(0.06, 0.085, 0.44, 7, 'mango-trunk', { color: 0x78350f, roughness: 0.85 });
-        trunk.position.y = 0.22;
+        const trunk = this.cyl(0.055, 0.088, 0.46, 8, 'mango-trunk', {
+          color: 0x78350f,
+          map: this.textures?.barkWood,
+          roughness: 0.85,
+        });
+        trunk.position.y = 0.23;
         harvestRoot.add(trunk);
-        const crown = this.sphere(0.32, 10, 8, 'mango-crown', { color: 0x16a34a, roughness: 0.68 });
-        crown.scale.set(1.1, 0.85, 1.1);
-        crown.position.y = 0.54;
-        harvestRoot.add(crown);
-        for (const [mx, my, mz] of [
-          [-0.22, 0.42, 0.14],
-          [0.2, 0.46, 0.12],
-          [0, 0.44, -0.22],
+        for (const [cx, cy, cz, r] of [
+          [0, 0.56, 0, 0.28],
+          [-0.14, 0.49, 0.1, 0.2],
+          [0.14, 0.5, -0.08, 0.21],
         ]) {
-          const mango = this.sphere(0.072, 8, 6, 'mango-fruit', { color: 0xfbbf24, roughness: 0.3 });
-          mango.scale.set(0.85, 1.3, 0.85);
+          const crown = this.sphere(r, 10, 8, 'mango-crown', {
+            color: 0x16a34a,
+            map: this.textures?.foliageCanopy,
+            roughness: 0.68,
+          });
+          crown.position.set(cx, cy, cz);
+          harvestRoot.add(crown);
+        }
+        for (const [mx, my, mz] of [
+          [-0.22, 0.4, 0.14],
+          [0.2, 0.44, 0.12],
+          [0, 0.42, -0.22],
+        ]) {
+          const mango = this.sphere(0.072, 8, 6, 'mango-fruit', { color: 0xfbbf24, roughness: 0.28 });
+          mango.scale.set(0.85, 1.32, 0.85);
           mango.position.set(mx, my, mz);
           harvestRoot.add(mango);
         }
@@ -366,12 +535,17 @@ export class Farm3DAssetFactory {
           [-0.14, 0.08, 0.17],
           [0.14, -0.08, 0.15],
         ]) {
-          const gourd = this.sphere(rad, 10, 8, 'pumpkin-body', { color: 0xf97316, roughness: 0.45 });
-          gourd.scale.set(1.18, 0.82, 1.18);
-          gourd.position.set(px, rad * 0.78, pz);
-          harvestRoot.add(gourd);
-          const stem = this.cyl(0.025, 0.035, 0.1, 6, 'pumpkin-stem', { color: 0x15803d, roughness: 0.7 });
-          stem.position.set(px, rad * 1.65, pz);
+          // Ribbed realistic pumpkin via rotated lobes
+          for (let lobe = 0; lobe < 4; lobe += 1) {
+            const rib = this.sphere(rad * 0.92, 9, 8, 'pumpkin-body', { color: 0xf97316, roughness: 0.42 });
+            rib.scale.set(1.22, 0.82, 0.82);
+            rib.rotation.y = (lobe / 4) * Math.PI;
+            rib.position.set(px, rad * 0.78, pz);
+            harvestRoot.add(rib);
+          }
+          const stem = this.cyl(0.022, 0.036, 0.11, 6, 'pumpkin-stem', { color: 0x15803d, roughness: 0.72 });
+          stem.position.set(px, rad * 1.66, pz);
+          stem.rotation.z = 0.18;
           harvestRoot.add(stem);
         }
         break;
@@ -519,52 +693,133 @@ export class Farm3DAssetFactory {
     const g = new THREE.Group();
     const isUpgraded = level >= 2;
     const roofTrimColor = level >= 3 ? 0xfacc15 : isUpgraded ? 0xfb923c : null;
+    this.addContactShadow(g, 0.48, 0.34, 0.006);
 
     switch (buildingId) {
       case 'farm_cottage': {
-        // Raised teak deck
-        const deck = this.box(0.86, 0.1, 0.86, 'teak-deck', { color: 0x92400e, roughness: 0.78 });
+        // Raised timber deck with porch step
+        const deck = this.box(0.88, 0.1, 0.88, 'teak-deck', {
+          color: 0xb45309,
+          map: this.textures?.woodPlank,
+          bumpMap: this.textures?.woodBump,
+          bumpScale: 0.025,
+          roughness: 0.78,
+        });
         deck.position.y = 0.05;
         g.add(deck);
 
-        // Cream walls
-        const walls = this.box(0.68, 0.46, 0.64, 'cottage-wall', { color: 0xfef3c7, roughness: 0.75 });
+        const step = this.box(0.36, 0.05, 0.12, 'teak-step', {
+          color: 0x92400e,
+          map: this.textures?.woodPlank,
+          roughness: 0.8,
+        });
+        step.position.set(-0.1, 0.025, 0.47);
+        g.add(step);
+
+        // Stucco cottage walls with corner timber beams
+        const walls = this.box(0.68, 0.46, 0.64, 'cottage-wall-tex', {
+          color: 0xfff8e7,
+          map: this.textures?.stuccoWall,
+          bumpMap: this.textures?.stuccoBump,
+          bumpScale: 0.02,
+          roughness: 0.78,
+        });
         walls.position.y = 0.33;
         g.add(walls);
 
-        // Arched wooden door + porch lantern
-        const door = this.box(0.18, 0.3, 0.04, 'teak-door', { color: 0x78350f, roughness: 0.75 });
+        for (const [cx, cz] of [
+          [-0.33, -0.31],
+          [0.33, -0.31],
+          [-0.33, 0.31],
+          [0.33, 0.31],
+        ]) {
+          const beam = this.box(0.05, 0.46, 0.05, 'cottage-beam', { color: 0x78350f, roughness: 0.82 });
+          beam.position.set(cx, 0.33, cz);
+          g.add(beam);
+        }
+
+        // Framed wooden door + handle + stone chimney
+        const door = this.box(0.18, 0.3, 0.04, 'teak-door', {
+          color: 0x78350f,
+          map: this.textures?.woodPlank,
+          roughness: 0.75,
+        });
         door.position.set(-0.1, 0.25, 0.33);
         g.add(door);
 
-        const win = this.box(0.18, 0.16, 0.04, 'sky-glass', { color: 0x7dd3fc, roughness: 0.18, metalness: 0.2 });
-        win.position.set(0.16, 0.34, 0.33);
+        const winFrame = this.box(0.22, 0.2, 0.04, 'win-frame', { color: 0x78350f, roughness: 0.75 });
+        winFrame.position.set(0.16, 0.34, 0.325);
+        g.add(winFrame);
+
+        const win = this.box(0.17, 0.15, 0.05, 'sky-glass-glow', {
+          color: 0xbae6fd,
+          emissive: 0xfef08a,
+          emissiveIntensity: 0.22,
+          roughness: 0.14,
+          metalness: 0.22,
+        });
+        win.position.set(0.16, 0.34, 0.335);
         g.add(win);
 
-        const lantern = this.sphere(0.055, 8, 6, 'warm-lantern', {
+        // Window flower box
+        const flowerBox = this.box(0.22, 0.055, 0.07, 'win-flowerbox', { color: 0x92400e, roughness: 0.8 });
+        flowerBox.position.set(0.16, 0.22, 0.36);
+        g.add(flowerBox);
+        for (const [bx, fcol] of [
+          [0.1, 0xf43f5e],
+          [0.16, 0xfacc15],
+          [0.22, 0xec4899],
+        ] as const) {
+          const bl = this.sphere(0.028, 6, 6, `cottage-bloom-${fcol}`, { color: fcol, roughness: 0.5 });
+          bl.position.set(bx, 0.26, 0.365);
+          g.add(bl);
+        }
+
+        const lantern = this.sphere(0.05, 8, 6, 'warm-lantern', {
           color: 0xfef08a,
           emissive: 0xf59e0b,
-          emissiveIntensity: 0.8,
-          roughness: 0.25,
+          emissiveIntensity: 0.85,
+          roughness: 0.22,
         });
         lantern.position.set(-0.26, 0.44, 0.36);
         g.add(lantern);
 
-        // Tiered Thai terracotta roof
-        const lowerRoof = this.cone(0.6, 0.34, 4, 'terracotta-roof', { color: 0x9a3412, roughness: 0.62 });
+        // Chimney
+        const chimney = this.box(0.12, 0.32, 0.12, 'cottage-chimney', {
+          color: 0x9a3412,
+          map: this.textures?.terraceStone,
+          roughness: 0.82,
+        });
+        chimney.position.set(0.2, 0.88, -0.14);
+        g.add(chimney);
+
+        // Tiered Thai terracotta tiled roofs
+        const lowerRoof = this.cone(0.62, 0.34, 4, 'terracotta-roof-tex', {
+          color: 0xffffff,
+          map: this.textures?.roofTiles,
+          bumpMap: this.textures?.roofTileBump,
+          bumpScale: 0.03,
+          roughness: 0.64,
+        });
         lowerRoof.rotation.y = Math.PI / 4;
         lowerRoof.position.y = 0.71;
         g.add(lowerRoof);
 
-        const upperRoof = this.cone(0.35, 0.28, 4, 'upper-roof', { color: 0xb45309, roughness: 0.6 });
+        const upperRoof = this.cone(0.36, 0.28, 4, 'upper-roof-tex', {
+          color: 0xfed7aa,
+          map: this.textures?.roofTiles,
+          bumpMap: this.textures?.roofTileBump,
+          bumpScale: 0.025,
+          roughness: 0.6,
+        });
         upperRoof.rotation.y = Math.PI / 4;
         upperRoof.position.y = 0.94;
         g.add(upperRoof);
 
-        const spire = this.cone(0.045, 0.15, 6, 'gold-finial', {
+        const spire = this.cone(0.045, 0.16, 8, 'gold-finial', {
           color: roofTrimColor || 0xfacc15,
-          roughness: 0.32,
-          metalness: 0.55,
+          roughness: 0.26,
+          metalness: 0.65,
         });
         spire.position.y = 1.14;
         g.add(spire);
@@ -572,48 +827,60 @@ export class Farm3DAssetFactory {
       }
 
       case 'garden_cafe': {
-        const deck = this.box(0.88, 0.09, 0.88, 'cafe-deck', { color: 0xa16207, roughness: 0.76 });
+        const deck = this.box(0.9, 0.09, 0.9, 'cafe-deck', {
+          color: 0xb45309,
+          map: this.textures?.woodPlank,
+          bumpMap: this.textures?.woodBump,
+          bumpScale: 0.02,
+          roughness: 0.76,
+        });
         deck.position.y = 0.045;
         g.add(deck);
 
         const glassBox = this.box(0.68, 0.44, 0.64, 'cafe-glass', {
           color: 0xd1fae5,
-          roughness: 0.18,
-          metalness: 0.1,
+          roughness: 0.14,
+          metalness: 0.14,
           transparent: true,
-          opacity: 0.85,
+          opacity: 0.82,
         });
         glassBox.position.y = 0.31;
         g.add(glassBox);
 
-        // Bamboo corner posts
         for (const [px, pz] of [
           [-0.33, -0.31],
           [0.33, -0.31],
           [-0.33, 0.31],
           [0.33, 0.31],
         ]) {
-          const post = this.cyl(0.03, 0.035, 0.48, 6, 'bamboo-post', { color: 0x78350f, roughness: 0.78 });
+          const post = this.cyl(0.032, 0.038, 0.48, 8, 'bamboo-post', {
+            color: 0x78350f,
+            map: this.textures?.barkWood,
+            roughness: 0.78,
+          });
           post.position.set(px, 0.33, pz);
           g.add(post);
         }
 
-        // Forest-green striped awning roof
-        const roof = this.cone(0.62, 0.32, 4, 'cafe-roof', {
+        const roof = this.cone(0.64, 0.32, 4, 'cafe-roof', {
           color: roofTrimColor || 0x15803d,
-          roughness: 0.58,
+          bumpMap: this.textures?.roofTileBump,
+          bumpScale: 0.022,
+          roughness: 0.56,
         });
         roof.rotation.y = Math.PI / 4;
         roof.position.y = 0.71;
         g.add(roof);
 
-        // Rooftop coffee cup emblem
-        const cup = this.cyl(0.11, 0.08, 0.14, 10, 'cafe-cup-sign', { color: 0xfffbeb, roughness: 0.35 });
+        // Sculpted rooftop coffee mug + handle
+        const cup = this.cyl(0.11, 0.08, 0.14, 12, 'cafe-cup-sign', { color: 0xfffbeb, roughness: 0.32 });
         cup.position.y = 0.94;
         g.add(cup);
+        const coffeeTop = this.cyl(0.095, 0.095, 0.02, 12, 'cafe-espresso', { color: 0x451a03, roughness: 0.25 });
+        coffeeTop.position.y = 1.005;
+        g.add(coffeeTop);
 
-        // Outdoor table
-        const table = this.cyl(0.14, 0.14, 0.03, 10, 'cafe-table', { color: 0xfef3c7, roughness: 0.55 });
+        const table = this.cyl(0.14, 0.14, 0.03, 12, 'cafe-table', { color: 0xfef3c7, roughness: 0.55 });
         table.position.set(-0.34, 0.24, 0.34);
         g.add(table);
         const leg = this.cyl(0.025, 0.03, 0.18, 6, 'cafe-table-leg', { color: 0x78350f, roughness: 0.8 });
@@ -623,77 +890,189 @@ export class Farm3DAssetFactory {
       }
 
       case 'chicken_coop': {
-        const body = this.box(0.56, 0.34, 0.52, 'coop-wall', { color: 0xfef3c7, roughness: 0.76 });
-        body.position.set(-0.06, 0.2, -0.04);
+        const deck = this.box(0.66, 0.06, 0.6, 'coop-deck', {
+          color: 0x92400e,
+          map: this.textures?.woodPlank,
+          roughness: 0.8,
+        });
+        deck.position.set(-0.06, 0.03, -0.04);
+        g.add(deck);
+
+        const body = this.box(0.56, 0.34, 0.52, 'coop-wall', {
+          color: 0xfff8dc,
+          map: this.textures?.stuccoWall,
+          bumpMap: this.textures?.stuccoBump,
+          bumpScale: 0.015,
+          roughness: 0.76,
+        });
+        body.position.set(-0.06, 0.22, -0.04);
         g.add(body);
 
-        const roof = this.cone(0.46, 0.28, 4, 'coop-roof', {
+        const coopDoor = this.box(0.18, 0.2, 0.04, 'coop-door', { color: 0x451a03, roughness: 0.82 });
+        coopDoor.position.set(-0.06, 0.15, 0.22);
+        g.add(coopDoor);
+
+        const roof = this.cone(0.47, 0.28, 4, 'coop-roof', {
           color: roofTrimColor || 0xdc2626,
-          roughness: 0.6,
+          bumpMap: this.textures?.roofTileBump,
+          bumpScale: 0.025,
+          roughness: 0.58,
         });
         roof.rotation.y = Math.PI / 4;
-        roof.position.set(-0.06, 0.51, -0.04);
+        roof.position.set(-0.06, 0.53, -0.04);
         g.add(roof);
 
-        // Animated bobbing 3D hens outside coop
-        const hen1 = new THREE.Group();
-        hen1.userData.animateKind = 'animalBob';
-        const hBody = this.sphere(0.11, 8, 6, 'hen-white', { color: 0xffffff, roughness: 0.6 });
-        hBody.scale.set(1.2, 0.9, 0.95);
-        hBody.position.y = 0.1;
-        hen1.add(hBody);
-        const hHead = this.sphere(0.065, 8, 6, 'hen-white', { color: 0xffffff, roughness: 0.6 });
-        hHead.position.set(0.1, 0.19, 0);
-        hen1.add(hHead);
-        const comb = this.sphere(0.028, 6, 6, 'hen-comb', { color: 0xef4444, roughness: 0.5 });
-        comb.position.set(0.1, 0.26, 0);
-        hen1.add(comb);
-        const beak = this.cone(0.022, 0.055, 4, 'hen-beak', { color: 0xf97316, roughness: 0.5 });
-        beak.rotation.z = -Math.PI / 2;
-        beak.position.set(0.18, 0.19, 0);
-        hen1.add(beak);
-        hen1.position.set(0.24, 0, 0.24);
-        g.add(hen1);
+        // Detailed articulated Hen + Chick
+        const buildHen = (featherColor: number, sc: number, xPos: number, zPos: number, yaw: number) => {
+          const hen = new THREE.Group();
+          hen.userData.animateKind = 'animalBob';
+          const hBody = this.sphere(0.11 * sc, 10, 8, `hen-${featherColor}`, { color: featherColor, roughness: 0.58 });
+          hBody.scale.set(1.22, 0.92, 0.95);
+          hBody.position.y = 0.12 * sc;
+          hen.add(hBody);
+          // Folded wings
+          for (const wz of [-0.085, 0.085]) {
+            const wing = this.sphere(0.06 * sc, 8, 6, `hen-${featherColor}`, { color: featherColor, roughness: 0.62 });
+            wing.scale.set(1.15, 0.7, 0.45);
+            wing.position.set(-0.01 * sc, 0.13 * sc, wz * sc);
+            hen.add(wing);
+          }
+          // Tail fan
+          const tail = this.cone(0.055 * sc, 0.12 * sc, 5, `hen-${featherColor}`, { color: featherColor, roughness: 0.62 });
+          tail.rotation.z = 0.72;
+          tail.position.set(-0.13 * sc, 0.18 * sc, 0);
+          hen.add(tail);
+          // Head, eyes, comb, wattle & beak
+          const hHead = this.sphere(0.065 * sc, 9, 7, `hen-${featherColor}`, { color: featherColor, roughness: 0.56 });
+          hHead.position.set(0.1 * sc, 0.21 * sc, 0);
+          hen.add(hHead);
+          for (const ez of [-0.042, 0.042]) {
+            const eye = this.sphere(0.013 * sc, 6, 5, 'animal-eye', { color: 0x0f172a, roughness: 0.2 });
+            eye.position.set(0.135 * sc, 0.22 * sc, ez * sc);
+            hen.add(eye);
+          }
+          const comb = this.sphere(0.028 * sc, 6, 6, 'hen-comb', { color: 0xef4444, roughness: 0.45 });
+          comb.scale.set(1.3, 1.0, 0.6);
+          comb.position.set(0.1 * sc, 0.275 * sc, 0);
+          hen.add(comb);
+          const beak = this.cone(0.022 * sc, 0.055 * sc, 4, 'hen-beak', { color: 0xf97316, roughness: 0.45 });
+          beak.rotation.z = -Math.PI / 2;
+          beak.position.set(0.175 * sc, 0.205 * sc, 0);
+          hen.add(beak);
+          // Orange legs
+          for (const lz of [-0.035, 0.035]) {
+            const leg = this.cyl(0.01 * sc, 0.01 * sc, 0.06 * sc, 5, 'hen-leg', { color: 0xf97316, roughness: 0.6 });
+            leg.position.set(0, 0.03 * sc, lz * sc);
+            hen.add(leg);
+          }
+          hen.position.set(xPos, 0, zPos);
+          hen.rotation.y = yaw;
+          g.add(hen);
+        };
+        buildHen(0xffffff, 1.0, 0.24, 0.22, -0.4);
+        buildHen(0xfde047, 0.62, 0.05, 0.34, 0.65);
         break;
       }
 
       case 'dairy_barn': {
-        const body = this.box(0.68, 0.44, 0.6, 'barn-red', { color: 0xdc2626, roughness: 0.66 });
+        const body = this.box(0.68, 0.44, 0.6, 'barn-red-tex', {
+          color: 0xdc2626,
+          map: this.textures?.woodPlank,
+          bumpMap: this.textures?.woodBump,
+          bumpScale: 0.02,
+          roughness: 0.66,
+        });
         body.position.set(-0.05, 0.22, -0.05);
         g.add(body);
 
-        const roof = this.cone(0.54, 0.34, 4, 'barn-roof', {
+        const roof = this.cone(0.55, 0.35, 4, 'barn-roof-tex', {
           color: roofTrimColor || 0x78350f,
+          bumpMap: this.textures?.roofTileBump,
+          bumpScale: 0.025,
           roughness: 0.68,
         });
         roof.rotation.y = Math.PI / 4;
         roof.position.set(-0.05, 0.61, -0.05);
         g.add(roof);
 
-        const door = this.box(0.22, 0.28, 0.04, 'barn-door', { color: 0xfef2f2, roughness: 0.72 });
-        door.position.set(-0.05, 0.15, 0.26);
+        const door = this.box(0.24, 0.3, 0.04, 'barn-door', { color: 0xfef2f2, roughness: 0.72 });
+        door.position.set(-0.05, 0.16, 0.26);
         g.add(door);
+        const cross1 = this.box(0.22, 0.03, 0.05, 'barn-x', { color: 0x991b1b, roughness: 0.7 });
+        cross1.position.set(-0.05, 0.16, 0.265);
+        cross1.rotation.z = 0.65;
+        g.add(cross1);
 
-        // Mini spotted cow
+        // Lifelike Multi-part Dairy Cow (4 legs with hooves, curved horns, snout, spots, tail, ears)
         const cow = new THREE.Group();
         cow.userData.animateKind = 'animalBob';
-        const cBody = this.box(0.26, 0.17, 0.16, 'cow-white', { color: 0xffffff, roughness: 0.68 });
-        cBody.position.y = 0.15;
+        const cBody = this.sphere(0.115, 10, 8, 'cow-white', { color: 0xffffff, roughness: 0.66 });
+        cBody.scale.set(1.45, 0.92, 0.88);
+        cBody.position.y = 0.18;
         cow.add(cBody);
-        const cSpot = this.sphere(0.06, 6, 6, 'cow-spot', { color: 0x1e293b, roughness: 0.7 });
-        cSpot.position.set(0.02, 0.17, 0.07);
-        cow.add(cSpot);
-        const cHead = this.box(0.11, 0.11, 0.11, 'cow-white', { color: 0xffffff, roughness: 0.68 });
-        cHead.position.set(0.16, 0.2, 0);
+
+        // 4 legs + dark hooves
+        for (const [lx, lz] of [
+          [-0.09, -0.06],
+          [-0.09, 0.06],
+          [0.09, -0.06],
+          [0.09, 0.06],
+        ]) {
+          const leg = this.cyl(0.022, 0.018, 0.13, 6, 'cow-white', { color: 0xffffff, roughness: 0.7 });
+          leg.position.set(lx, 0.065, lz);
+          cow.add(leg);
+          const hoof = this.cyl(0.02, 0.022, 0.025, 6, 'cow-hoof', { color: 0x1e293b, roughness: 0.65 });
+          hoof.position.set(lx, 0.012, lz);
+          cow.add(hoof);
+        }
+
+        // Organic dark patches
+        for (const [sx, sy, sz, sr] of [
+          [-0.04, 0.21, 0.08, 0.052],
+          [0.04, 0.2, -0.075, 0.048],
+          [-0.09, 0.23, -0.04, 0.04],
+        ]) {
+          const cSpot = this.sphere(sr, 7, 6, 'cow-spot', { color: 0x1e293b, roughness: 0.7 });
+          cSpot.scale.set(1.2, 0.9, 0.6);
+          cSpot.position.set(sx, sy, sz);
+          cow.add(cSpot);
+        }
+
+        // Head + pink snout + ears + horns + eyes
+        const cHead = this.sphere(0.075, 10, 8, 'cow-white', { color: 0xffffff, roughness: 0.64 });
+        cHead.scale.set(1.15, 0.98, 0.95);
+        cHead.position.set(0.18, 0.24, 0);
         cow.add(cHead);
-        cow.position.set(0.22, 0, 0.26);
+        const snout = this.sphere(0.05, 8, 6, 'cow-snout', { color: 0xfbcfe8, roughness: 0.55 });
+        snout.scale.set(0.9, 0.78, 1.1);
+        snout.position.set(0.245, 0.22, 0);
+        cow.add(snout);
+        for (const side of [-1, 1]) {
+          const ear = this.sphere(0.026, 6, 5, 'cow-spot', { color: 0x1e293b, roughness: 0.7 });
+          ear.scale.set(0.55, 0.5, 1.35);
+          ear.position.set(0.16, 0.275, side * 0.075);
+          cow.add(ear);
+          const horn = this.cone(0.013, 0.05, 5, 'cow-horn', { color: 0xfef3c7, roughness: 0.45 });
+          horn.position.set(0.17, 0.32, side * 0.045);
+          horn.rotation.x = side * -0.45;
+          cow.add(horn);
+          const eye = this.sphere(0.013, 6, 5, 'animal-eye', { color: 0x0f172a, roughness: 0.2 });
+          eye.position.set(0.215, 0.26, side * 0.055);
+          cow.add(eye);
+        }
+        // Tail
+        const tail = this.cyl(0.01, 0.008, 0.14, 5, 'cow-spot', { color: 0x1e293b, roughness: 0.7 });
+        tail.position.set(-0.18, 0.16, 0);
+        tail.rotation.z = -0.5;
+        cow.add(tail);
+
+        cow.position.set(0.22, 0, 0.24);
         cow.rotation.y = -0.5;
         g.add(cow);
         break;
       }
 
       case 'sheep_pen': {
-        // White picket fence perimeter
         for (const [fx, fz, rw, rd] of [
           [0, -0.38, 0.8, 0.04],
           [0, 0.38, 0.8, 0.04],
@@ -710,8 +1089,8 @@ export class Farm3DAssetFactory {
           [-0.38, 0.38],
           [0.38, 0.38],
         ]) {
-          const post = this.box(0.06, 0.24, 0.06, 'white-fence', { color: 0xf8fafc, roughness: 0.55 });
-          post.position.set(px, 0.12, pz);
+          const post = this.box(0.06, 0.25, 0.06, 'white-fence', { color: 0xf8fafc, roughness: 0.55 });
+          post.position.set(px, 0.125, pz);
           g.add(post);
         }
         for (const [sx, sz, rot] of [
@@ -720,13 +1099,46 @@ export class Farm3DAssetFactory {
         ]) {
           const sheep = new THREE.Group();
           sheep.userData.animateKind = 'animalBob';
-          const wool = this.sphere(0.13, 10, 8, 'sheep-wool', { color: 0xffffff, roughness: 0.85 });
-          wool.scale.set(1.2, 0.95, 1.0);
-          wool.position.y = 0.14;
-          sheep.add(wool);
-          const head = this.sphere(0.07, 8, 6, 'sheep-face', { color: 0x334155, roughness: 0.72 });
-          head.position.set(0.14, 0.16, 0);
+          // Clustered fluffy fleece spheres
+          for (const [wx, wy, wz, wr] of [
+            [0, 0.15, 0, 0.1],
+            [-0.07, 0.15, 0.03, 0.08],
+            [0.06, 0.16, -0.03, 0.085],
+            [-0.05, 0.18, -0.03, 0.075],
+            [0.04, 0.18, 0.04, 0.075],
+          ]) {
+            const puff = this.sphere(wr, 8, 7, 'sheep-wool', { color: 0xfffbeb, roughness: 0.88 });
+            puff.position.set(wx, wy, wz);
+            sheep.add(puff);
+          }
+          // 4 dark legs
+          for (const [lx, lz] of [
+            [-0.06, -0.045],
+            [-0.06, 0.045],
+            [0.06, -0.045],
+            [0.06, 0.045],
+          ]) {
+            const leg = this.cyl(0.016, 0.014, 0.09, 6, 'sheep-face', { color: 0x334155, roughness: 0.72 });
+            leg.position.set(lx, 0.045, lz);
+            sheep.add(leg);
+          }
+          // Expressive head + floppy ears + eyes
+          const head = this.sphere(0.065, 9, 7, 'sheep-face', { color: 0x334155, roughness: 0.7 });
+          head.scale.set(1.1, 0.95, 0.95);
+          head.position.set(0.13, 0.18, 0);
           sheep.add(head);
+          const woolCap = this.sphere(0.048, 7, 6, 'sheep-wool', { color: 0xfffbeb, roughness: 0.88 });
+          woolCap.position.set(0.11, 0.23, 0);
+          sheep.add(woolCap);
+          for (const side of [-1, 1]) {
+            const ear = this.sphere(0.022, 6, 5, 'sheep-face', { color: 0x334155, roughness: 0.72 });
+            ear.scale.set(0.6, 0.5, 1.3);
+            ear.position.set(0.11, 0.19, side * 0.065);
+            sheep.add(ear);
+            const eye = this.sphere(0.011, 6, 5, 'face-sclera', { color: 0xffffff, roughness: 0.25 });
+            eye.position.set(0.17, 0.195, side * 0.036);
+            sheep.add(eye);
+          }
           sheep.position.set(sx, 0, sz);
           sheep.rotation.y = rot;
           g.add(sheep);
@@ -735,35 +1147,68 @@ export class Farm3DAssetFactory {
       }
 
       case 'windmill_bakery': {
-        const plinth = this.cyl(0.4, 0.43, 0.12, 12, 'brick-base', { color: 0xea580c, roughness: 0.76 });
+        const plinth = this.cyl(0.4, 0.43, 0.12, 14, 'brick-base-tex', {
+          color: 0xea580c,
+          map: this.textures?.terraceStone,
+          bumpMap: this.textures?.stoneBump,
+          bumpScale: 0.025,
+          roughness: 0.76,
+        });
         plinth.position.y = 0.06;
         g.add(plinth);
-        const dome = this.sphere(0.36, 12, 10, 'oven-cream', { color: 0xfef3c7, roughness: 0.72 });
+        const dome = this.sphere(0.36, 14, 10, 'oven-cream-tex', {
+          color: 0xfff8e7,
+          map: this.textures?.stuccoWall,
+          bumpMap: this.textures?.stuccoBump,
+          bumpScale: 0.018,
+          roughness: 0.72,
+        });
         dome.scale.set(1, 1.08, 1);
         dome.position.y = 0.18;
         g.add(dome);
-        const chimney = this.cyl(0.075, 0.09, 0.42, 8, 'brick-chimney', { color: 0xb45309, roughness: 0.78 });
+        const chimney = this.cyl(0.075, 0.09, 0.42, 8, 'brick-chimney', {
+          color: 0xb45309,
+          map: this.textures?.terraceStone,
+          roughness: 0.78,
+        });
         chimney.position.set(0, 0.64, -0.06);
         g.add(chimney);
         const arch = this.box(0.18, 0.16, 0.08, 'oven-fire', {
           color: 0xf97316,
           emissive: 0xea580c,
-          emissiveIntensity: 0.9,
-          roughness: 0.4,
+          emissiveIntensity: 0.95,
+          roughness: 0.35,
         });
         arch.position.set(0, 0.14, 0.34);
         g.add(arch);
+        // Decorative bakery windmill sails on side
+        const sailHub = new THREE.Group();
+        sailHub.position.set(0.28, 0.42, 0.22);
+        sailHub.rotation.y = 0.4;
+        for (let b = 0; b < 4; b += 1) {
+          const blade = this.box(0.055, 0.24, 0.016, 'sail-wood', { color: 0xfef3c7, roughness: 0.65 });
+          const ang = (b * Math.PI) / 2;
+          blade.position.set(Math.cos(ang) * 0.12, Math.sin(ang) * 0.12, 0);
+          blade.rotation.z = ang - Math.PI / 2;
+          sailHub.add(blade);
+        }
+        g.add(sailHub);
         break;
       }
 
       case 'lotus_fish_pond': {
-        const rim = this.cyl(0.44, 0.46, 0.08, 16, 'pond-stone', { color: 0x84cc16, roughness: 0.8 });
+        const rim = this.cyl(0.44, 0.46, 0.08, 18, 'pond-stone', {
+          color: 0x84cc16,
+          map: this.textures?.grassSunlit,
+          roughness: 0.8,
+        });
         rim.position.y = 0.04;
         g.add(rim);
-        const water = this.cyl(0.39, 0.39, 0.09, 16, 'pond-aqua', {
+        const water = this.cyl(0.39, 0.39, 0.09, 18, 'pond-aqua', {
           color: 0x0ea5e9,
-          roughness: 0.15,
-          metalness: 0.1,
+          normalMap: this.textures?.waterNormal,
+          roughness: 0.12,
+          metalness: 0.14,
         });
         water.position.y = 0.045;
         g.add(water);
@@ -782,51 +1227,87 @@ export class Farm3DAssetFactory {
       }
 
       case 'town_fountain': {
-        const base = this.cyl(0.42, 0.45, 0.12, 16, 'fountain-stone', { color: 0xcbd5e1, roughness: 0.55 });
+        const base = this.cyl(0.42, 0.45, 0.12, 18, 'fountain-stone', {
+          color: 0xcbd5e1,
+          bumpMap: this.textures?.stoneBump,
+          bumpScale: 0.015,
+          roughness: 0.52,
+        });
         base.position.y = 0.06;
         g.add(base);
-        const pool = this.cyl(0.36, 0.36, 0.13, 16, 'fountain-water', { color: 0x38bdf8, roughness: 0.12 });
+        const pool = this.cyl(0.36, 0.36, 0.13, 18, 'fountain-water', {
+          color: 0x38bdf8,
+          normalMap: this.textures?.waterNormal,
+          roughness: 0.1,
+        });
         pool.position.y = 0.065;
         g.add(pool);
-        const spire = this.cyl(0.08, 0.12, 0.46, 10, 'fountain-spire', { color: 0xe2e8f0, roughness: 0.5 });
+        const spire = this.cyl(0.08, 0.12, 0.46, 12, 'fountain-spire', { color: 0xe2e8f0, roughness: 0.48 });
         spire.position.y = 0.28;
         g.add(spire);
-        const topBowl = this.cyl(0.18, 0.06, 0.08, 12, 'fountain-stone', { color: 0xcbd5e1, roughness: 0.55 });
+        const topBowl = this.cyl(0.18, 0.06, 0.08, 14, 'fountain-stone', { color: 0xcbd5e1, roughness: 0.52 });
         topBowl.position.y = 0.48;
         g.add(topBowl);
         break;
       }
 
       case 'school_greenhouse': {
-        const base = this.box(0.76, 0.12, 0.72, 'gh-stone', { color: 0x94a3b8, roughness: 0.72 });
+        const base = this.box(0.76, 0.12, 0.72, 'gh-stone', {
+          color: 0x94a3b8,
+          map: this.textures?.terraceStone,
+          bumpMap: this.textures?.stoneBump,
+          bumpScale: 0.02,
+          roughness: 0.72,
+        });
         base.position.y = 0.06;
         g.add(base);
         const glass = this.box(0.7, 0.38, 0.66, 'gh-glass', {
           color: 0xbae6fd,
-          roughness: 0.1,
-          metalness: 0.15,
+          roughness: 0.08,
+          metalness: 0.16,
           transparent: true,
-          opacity: 0.62,
+          opacity: 0.58,
         });
         glass.position.y = 0.31;
         g.add(glass);
+        // Timber structural mullions
+        for (const [mx, mz] of [
+          [-0.35, -0.33],
+          [0.35, -0.33],
+          [-0.35, 0.33],
+          [0.35, 0.33],
+        ]) {
+          const mPost = this.box(0.035, 0.4, 0.035, 'gh-mullion', { color: 0xf8fafc, roughness: 0.5 });
+          mPost.position.set(mx, 0.31, mz);
+          g.add(mPost);
+        }
         const roof = this.cone(0.56, 0.28, 4, 'gh-roof', {
           color: roofTrimColor || 0xe0f2fe,
-          roughness: 0.15,
+          roughness: 0.12,
           transparent: true,
-          opacity: 0.78,
+          opacity: 0.76,
         });
         roof.rotation.y = Math.PI / 4;
         roof.position.y = 0.64;
         g.add(roof);
-        const innerPlant = this.sphere(0.18, 8, 6, 'gh-flora', { color: 0x22c55e, roughness: 0.65 });
+        const innerPlant = this.sphere(0.18, 8, 6, 'gh-flora', {
+          color: 0x22c55e,
+          map: this.textures?.foliageCanopy,
+          roughness: 0.65,
+        });
         innerPlant.position.y = 0.24;
         g.add(innerPlant);
         break;
       }
 
       case 'juice_stand': {
-        const counter = this.box(0.68, 0.28, 0.52, 'juice-wood', { color: 0xf59e0b, roughness: 0.72 });
+        const counter = this.box(0.68, 0.28, 0.52, 'juice-wood', {
+          color: 0xf59e0b,
+          map: this.textures?.woodPlank,
+          bumpMap: this.textures?.woodBump,
+          bumpScale: 0.02,
+          roughness: 0.72,
+        });
         counter.position.y = 0.14;
         g.add(counter);
         for (const px of [-0.28, 0.28]) {
@@ -841,14 +1322,18 @@ export class Farm3DAssetFactory {
         canopy.position.y = 0.64;
         canopy.rotation.x = 0.12;
         g.add(canopy);
-        const jar = this.cyl(0.08, 0.08, 0.18, 10, 'juice-jar', { color: 0xf43f5e, roughness: 0.2 });
+        const jar = this.cyl(0.08, 0.08, 0.18, 10, 'juice-jar', { color: 0xf43f5e, roughness: 0.18 });
         jar.position.set(0, 0.37, 0.12);
         g.add(jar);
         break;
       }
 
       case 'herbal_pavilion': {
-        const deck = this.box(0.76, 0.09, 0.76, 'herb-deck', { color: 0xd97706, roughness: 0.76 });
+        const deck = this.box(0.76, 0.09, 0.76, 'herb-deck', {
+          color: 0xd97706,
+          map: this.textures?.woodPlank,
+          roughness: 0.76,
+        });
         deck.position.y = 0.045;
         g.add(deck);
         for (const [px, pz] of [
@@ -863,6 +1348,8 @@ export class Farm3DAssetFactory {
         }
         const roof = this.cone(0.58, 0.34, 4, 'thatch-roof', {
           color: roofTrimColor || 0xca8a04,
+          bumpMap: this.textures?.roofTileBump,
+          bumpScale: 0.022,
           roughness: 0.82,
         });
         roof.rotation.y = Math.PI / 4;
@@ -878,12 +1365,21 @@ export class Farm3DAssetFactory {
       }
 
       case 'thai_kitchen': {
-        const body = this.box(0.68, 0.4, 0.62, 'kitchen-wall', { color: 0xfef3c7, roughness: 0.74 });
+        const body = this.box(0.68, 0.4, 0.62, 'kitchen-wall', {
+          color: 0xfff8e7,
+          map: this.textures?.stuccoWall,
+          bumpMap: this.textures?.stuccoBump,
+          bumpScale: 0.018,
+          roughness: 0.74,
+        });
         body.position.y = 0.2;
         g.add(body);
         const roof = this.cone(0.56, 0.32, 4, 'kitchen-roof', {
           color: roofTrimColor || 0xb45309,
-          roughness: 0.68,
+          map: this.textures?.roofTiles,
+          bumpMap: this.textures?.roofTileBump,
+          bumpScale: 0.026,
+          roughness: 0.66,
         });
         roof.rotation.y = Math.PI / 4;
         roof.position.y = 0.56;
@@ -896,9 +1392,17 @@ export class Farm3DAssetFactory {
 
       case 'wooden_fence': {
         for (const px of [-0.3, 0, 0.3]) {
-          const post = this.box(0.08, 0.32, 0.08, 'fence-oak', { color: 0x65a30d, roughness: 0.78 });
+          const post = this.box(0.08, 0.32, 0.08, 'fence-oak', {
+            color: 0x84cc16,
+            map: this.textures?.woodPlank,
+            roughness: 0.78,
+          });
           post.position.set(px, 0.16, 0);
           g.add(post);
+          const cap = this.cone(0.055, 0.07, 4, 'fence-cap', { color: 0x65a30d, roughness: 0.75 });
+          cap.rotation.y = Math.PI / 4;
+          cap.position.set(px, 0.35, 0);
+          g.add(cap);
         }
         const rail1 = this.box(0.84, 0.06, 0.05, 'fence-rail', { color: 0xa3e635, roughness: 0.72 });
         rail1.position.y = 0.22;
@@ -916,7 +1420,12 @@ export class Farm3DAssetFactory {
           [-0.08, 0.16, 0.12],
           [0.2, 0.15, 0.1],
         ]) {
-          const stone = this.cyl(rad, rad * 1.08, 0.05, 8, 'path-stone', { color: 0xd97706, roughness: 0.78 });
+          const stone = this.cyl(rad, rad * 1.08, 0.05, 8, 'path-stone', {
+            color: 0xd97706,
+            bumpMap: this.textures?.cobbleBump,
+            bumpScale: 0.02,
+            roughness: 0.78,
+          });
           stone.position.set(sx, 0.025, sz);
           g.add(stone);
         }
@@ -924,14 +1433,24 @@ export class Farm3DAssetFactory {
       }
 
       case 'fishery_pier': {
-        const water = this.box(0.88, 0.05, 0.88, 'pier-water', { color: 0x0284c7, roughness: 0.15 });
+        const water = this.box(0.88, 0.05, 0.88, 'pier-water', {
+          color: 0x0284c7,
+          normalMap: this.textures?.waterNormal,
+          roughness: 0.12,
+        });
         water.position.y = 0.025;
         g.add(water);
-        const dock = this.box(0.7, 0.08, 0.44, 'pier-wood', { color: 0xb45309, roughness: 0.78 });
+        const dock = this.box(0.7, 0.08, 0.44, 'pier-wood', {
+          color: 0xb45309,
+          map: this.textures?.woodPlank,
+          roughness: 0.78,
+        });
         dock.position.set(0, 0.09, -0.1);
         g.add(dock);
         const roof = this.cone(0.38, 0.26, 4, 'pier-roof', {
           color: roofTrimColor || 0x0ea5e9,
+          bumpMap: this.textures?.roofTileBump,
+          bumpScale: 0.02,
           roughness: 0.55,
         });
         roof.rotation.y = Math.PI / 4;
@@ -941,11 +1460,19 @@ export class Farm3DAssetFactory {
       }
 
       case 'craft_studio': {
-        const walls = this.box(0.68, 0.42, 0.62, 'studio-wall', { color: 0xe0e7ff, roughness: 0.72 });
+        const walls = this.box(0.68, 0.42, 0.62, 'studio-wall', {
+          color: 0xe0e7ff,
+          map: this.textures?.stuccoWall,
+          bumpMap: this.textures?.stuccoBump,
+          bumpScale: 0.018,
+          roughness: 0.72,
+        });
         walls.position.y = 0.21;
         g.add(walls);
         const roof = this.cone(0.55, 0.32, 4, 'studio-roof', {
           color: roofTrimColor || 0x4f46e5,
+          bumpMap: this.textures?.roofTileBump,
+          bumpScale: 0.025,
           roughness: 0.52,
         });
         roof.rotation.y = Math.PI / 4;
@@ -956,11 +1483,19 @@ export class Farm3DAssetFactory {
 
       case 'digital_hub':
       default: {
-        const walls = this.box(0.7, 0.44, 0.64, 'hub-wall', { color: 0xfaf5ff, roughness: 0.65 });
+        const walls = this.box(0.7, 0.44, 0.64, 'hub-wall', {
+          color: 0xfaf5ff,
+          map: this.textures?.stuccoWall,
+          bumpMap: this.textures?.stuccoBump,
+          bumpScale: 0.018,
+          roughness: 0.65,
+        });
         walls.position.y = 0.22;
         g.add(walls);
         const roof = this.cone(0.56, 0.34, 4, 'hub-roof', {
           color: roofTrimColor || 0x7c3aed,
+          bumpMap: this.textures?.roofTileBump,
+          bumpScale: 0.025,
           roughness: 0.45,
         });
         roof.rotation.y = Math.PI / 4;
@@ -969,7 +1504,7 @@ export class Farm3DAssetFactory {
         const screen = this.box(0.28, 0.16, 0.04, 'hub-screen', {
           color: 0x38bdf8,
           emissive: 0x0284c7,
-          emissiveIntensity: 0.5,
+          emissiveIntensity: 0.55,
           roughness: 0.18,
         });
         screen.position.set(0, 0.28, 0.33);
@@ -988,85 +1523,163 @@ export class Farm3DAssetFactory {
   ): THREE.Group {
     const c = character || DEFAULT_FARM_OWNER_CHARACTER;
     const g = new THREE.Group();
+    this.addContactShadow(g, 0.22, 0.44, 0.005);
 
-    // Boots
-    for (const bx of [-0.075, 0.075]) {
-      const boot = this.box(0.08, 0.09, 0.11, 'owner-boot', { color: 0x78350f, roughness: 0.8 });
-      boot.position.set(bx, 0.045, 0);
+    // Sculpted boots with dark soles
+    for (const bx of [-0.068, 0.068]) {
+      const sole = this.box(0.084, 0.025, 0.12, 'boot-sole', { color: 0x1e293b, roughness: 0.85 });
+      sole.position.set(bx, 0.012, 0.01);
+      g.add(sole);
+      const boot = this.box(0.074, 0.075, 0.105, 'owner-boot', { color: 0x78350f, roughness: 0.78 });
+      boot.position.set(bx, 0.06, 0);
       g.add(boot);
+      const leg = this.cyl(0.044, 0.042, 0.11, 8, `owner-outfit-${c.outfitColor}`, {
+        color: c.outfitColor,
+        roughness: 0.7,
+      });
+      leg.position.set(bx, 0.125, 0);
+      g.add(leg);
     }
 
-    // Torso / shirt + overalls
-    const shirt = this.cyl(0.11, 0.13, 0.26, 10, 'owner-shirt', { color: 0xfffbeb, roughness: 0.72 });
-    shirt.position.y = 0.23;
+    // Fitted shirt + tailored overalls + front pocket + brass buttons
+    const shirt = this.cyl(0.1, 0.125, 0.24, 12, 'owner-shirt', { color: 0xfffbeb, roughness: 0.7 });
+    shirt.position.y = 0.28;
     g.add(shirt);
 
-    const outfit = this.cyl(0.115, 0.145, 0.17, 10, `owner-outfit-${c.outfitColor}`, {
+    const collar = this.cyl(0.07, 0.095, 0.04, 10, 'owner-shirt', { color: 0xfffbeb, roughness: 0.68 });
+    collar.position.y = 0.395;
+    g.add(collar);
+
+    const outfit = this.cyl(0.112, 0.138, 0.16, 12, `owner-outfit-${c.outfitColor}`, {
       color: c.outfitColor,
       roughness: 0.68,
     });
-    outfit.position.y = 0.17;
+    outfit.position.y = 0.21;
     g.add(outfit);
 
-    // Arms
-    const leftArm = this.cyl(0.036, 0.036, 0.19, 6, 'owner-skin', { color: 0xfed7aa, roughness: 0.6 });
-    leftArm.position.set(-0.15, 0.25, 0);
-    leftArm.rotation.z = 0.35;
-    g.add(leftArm);
+    const bib = this.box(0.12, 0.11, 0.04, `owner-outfit-${c.outfitColor}`, {
+      color: c.outfitColor,
+      roughness: 0.68,
+    });
+    bib.position.set(0, 0.31, 0.105);
+    g.add(bib);
 
-    const rightArm = this.cyl(0.036, 0.036, 0.19, 6, 'owner-skin', { color: 0xfed7aa, roughness: 0.6 });
-    rightArm.position.set(0.15, 0.24, 0.04);
-    rightArm.rotation.z = -0.4;
-    rightArm.rotation.x = -0.35;
-    g.add(rightArm);
-
-    // Active tool prop in right hand
-    if (!readOnly && activeTool === 'water') {
-      const can = this.box(0.11, 0.1, 0.08, 'tool-can', { color: 0x0284c7, roughness: 0.38, metalness: 0.25 });
-      can.position.set(0.22, 0.19, 0.1);
-      g.add(can);
-    } else if (!readOnly && (activeTool === 'till' || activeTool === 'clear_weed')) {
-      const handle = this.cyl(0.014, 0.014, 0.28, 6, 'tool-wood', { color: 0x78350f, roughness: 0.78 });
-      handle.position.set(0.22, 0.24, 0.1);
-      handle.rotation.x = 0.5;
-      g.add(handle);
-    } else {
-      const basket = this.cyl(0.08, 0.06, 0.09, 8, 'tool-basket', { color: 0xd97706, roughness: 0.72 });
-      basket.position.set(0.21, 0.18, 0.09);
-      g.add(basket);
+    for (const bx of [-0.04, 0.04]) {
+      const btn = this.sphere(0.013, 6, 6, 'brass-btn', { color: 0xfacc15, roughness: 0.28, metalness: 0.65 });
+      btn.position.set(bx, 0.34, 0.126);
+      g.add(btn);
     }
 
-    // Head + hair + eyes
-    const head = this.sphere(0.14, 12, 10, 'owner-skin', { color: 0xfed7aa, roughness: 0.58 });
-    head.position.y = 0.47;
+    // Articulated sleeves & arms with rounded hands
+    for (const dir of [-1, 1]) {
+      const armPivot = new THREE.Group();
+      armPivot.position.set(dir * 0.135, 0.35, 0);
+      armPivot.rotation.z = dir * -0.28;
+      if (dir === 1) armPivot.rotation.x = -0.36;
+      const sleeve = this.cyl(0.04, 0.036, 0.08, 8, 'owner-shirt', { color: 0xfffbeb, roughness: 0.7 });
+      sleeve.position.y = -0.03;
+      armPivot.add(sleeve);
+      const forearm = this.cyl(0.032, 0.028, 0.13, 8, 'owner-skin', { color: 0xfed7aa, roughness: 0.58 });
+      forearm.position.y = -0.11;
+      armPivot.add(forearm);
+      const hand = this.sphere(0.03, 7, 6, 'owner-skin', { color: 0xfed7aa, roughness: 0.58 });
+      hand.position.y = -0.18;
+      armPivot.add(hand);
+      g.add(armPivot);
+    }
+
+    // Detailed Tool Prop in Right Hand
+    if (!readOnly && activeTool === 'water') {
+      const can = this.cyl(0.055, 0.062, 0.11, 10, 'tool-can', {
+        color: 0x0284c7,
+        roughness: 0.32,
+        metalness: 0.35,
+      });
+      can.position.set(0.21, 0.19, 0.12);
+      g.add(can);
+      const spout = this.cyl(0.012, 0.02, 0.12, 6, 'tool-can', {
+        color: 0x0284c7,
+        roughness: 0.32,
+        metalness: 0.35,
+      });
+      spout.position.set(0.23, 0.22, 0.2);
+      spout.rotation.x = 0.85;
+      g.add(spout);
+    } else if (!readOnly && (activeTool === 'till' || activeTool === 'clear_weed')) {
+      const handle = this.cyl(0.014, 0.015, 0.32, 6, 'tool-wood', { color: 0x78350f, roughness: 0.78 });
+      handle.position.set(0.21, 0.24, 0.11);
+      handle.rotation.x = 0.45;
+      g.add(handle);
+      const blade = this.box(0.09, 0.05, 0.015, 'tool-steel', { color: 0xcbd5e1, roughness: 0.3, metalness: 0.7 });
+      blade.position.set(0.21, 0.12, 0.18);
+      g.add(blade);
+    } else {
+      const basket = this.cyl(0.085, 0.062, 0.095, 10, 'tool-basket', {
+        color: 0xd97706,
+        map: this.textures?.woodPlank,
+        roughness: 0.72,
+      });
+      basket.position.set(0.21, 0.18, 0.1);
+      g.add(basket);
+      const apple = this.sphere(0.032, 6, 6, 'basket-apple', { color: 0xef4444, roughness: 0.32 });
+      apple.position.set(0.21, 0.23, 0.1);
+      g.add(apple);
+    }
+
+    // Neck + sculpted head + ears + layered hair + expressive facial features
+    const neck = this.cyl(0.042, 0.048, 0.05, 8, 'owner-skin', { color: 0xfed7aa, roughness: 0.58 });
+    neck.position.y = 0.415;
+    g.add(neck);
+
+    const head = this.sphere(0.142, 14, 12, 'owner-skin', { color: 0xfed7aa, roughness: 0.56 });
+    head.scale.set(1, 1.03, 0.96);
+    head.position.y = 0.52;
     g.add(head);
 
-    const hair = this.sphere(0.143, 10, 8, `owner-hair-${c.hairColor}`, {
+    for (const dir of [-1, 1]) {
+      const ear = this.sphere(0.028, 7, 6, 'owner-skin', { color: 0xfed7aa, roughness: 0.58 });
+      ear.scale.set(0.65, 1, 0.8);
+      ear.position.set(dir * 0.136, 0.515, -0.005);
+      g.add(ear);
+    }
+
+    const hair = this.sphere(0.146, 12, 10, `owner-hair-${c.hairColor}`, {
       color: c.hairColor,
       roughness: 0.75,
     });
-    hair.scale.set(1.02, 0.78, 1.02);
-    hair.position.set(0, 0.52, -0.02);
+    hair.scale.set(1.03, 0.84, 1.03);
+    hair.position.set(0, 0.565, -0.025);
     g.add(hair);
 
-    for (const ex of [-0.046, 0.046]) {
-      const eye = this.sphere(0.018, 6, 6, 'owner-eye', { color: 0x0f172a, roughness: 0.3 });
-      eye.position.set(ex, 0.47, 0.125);
-      g.add(eye);
-    }
+    // Front hair fringe
+    const bangs = this.box(0.16, 0.04, 0.06, `owner-hair-${c.hairColor}`, {
+      color: c.hairColor,
+      roughness: 0.75,
+    });
+    bangs.position.set(0, 0.605, 0.105);
+    bangs.rotation.x = 0.25;
+    g.add(bangs);
 
-    // Hat
-    const brim = this.cyl(0.23, 0.24, 0.028, 14, `owner-hat-${c.hatColor}`, {
+    this.addFaceFeatures(g, 0.515, 0.132, 0.048, 1.0, false, false);
+
+    // Woven Straw / Felt Hat with ribbon band
+    const brim = this.cyl(0.24, 0.25, 0.026, 16, `owner-hat-${c.hatColor}`, {
       color: c.hatColor,
-      roughness: 0.65,
+      roughness: 0.68,
     });
-    brim.position.y = 0.575;
+    brim.position.y = 0.625;
     g.add(brim);
-    const crown = this.cyl(0.11, 0.14, 0.11, 12, `owner-hat-${c.hatColor}`, {
-      color: c.hatColor,
-      roughness: 0.65,
+    const band = this.cyl(0.144, 0.146, 0.032, 14, `owner-hat-band-${c.outfitColor}`, {
+      color: c.outfitColor,
+      roughness: 0.5,
     });
-    crown.position.y = 0.635;
+    band.position.y = 0.648;
+    g.add(band);
+    const crown = this.cyl(0.115, 0.142, 0.105, 14, `owner-hat-${c.hatColor}`, {
+      color: c.hatColor,
+      roughness: 0.68,
+    });
+    crown.position.y = 0.69;
     g.add(crown);
 
     return g;
@@ -1074,6 +1687,8 @@ export class Farm3DAssetFactory {
 
   buildVisitorNpc(visitor: VisitorRequest, index: number): THREE.Group {
     const g = new THREE.Group();
+    this.addContactShadow(g, 0.2, 0.4, 0.005);
+
     const shirtColor =
       visitor.npcId === 'aunt_malee'
         ? 0xec4899
@@ -1082,23 +1697,89 @@ export class Farm3DAssetFactory {
           : visitor.npcId === 'teacher_dao'
             ? 0x7c3aed
             : 0x10b981;
+    const hairColor =
+      visitor.npcId === 'aunt_malee'
+        ? 0x334155
+        : visitor.npcId === 'uncle_somchai'
+          ? 0x475569
+          : 0x1e293b;
 
-    const body = this.cyl(0.11, 0.13, 0.28, 10, `npc-shirt-${shirtColor}`, { color: shirtColor, roughness: 0.68 });
-    body.position.y = 0.15;
+    // Shoes & legs
+    for (const lx of [-0.055, 0.055]) {
+      const shoe = this.box(0.07, 0.05, 0.095, 'npc-shoe', { color: 0x1e293b, roughness: 0.78 });
+      shoe.position.set(lx, 0.025, 0.01);
+      g.add(shoe);
+      const pant = this.cyl(0.038, 0.036, 0.1, 7, 'npc-pants', { color: 0x334155, roughness: 0.75 });
+      pant.position.set(lx, 0.09, 0);
+      g.add(pant);
+    }
+
+    // Torso + collar/apron + arms
+    const body = this.cyl(0.1, 0.125, 0.24, 10, `npc-shirt-${shirtColor}`, { color: shirtColor, roughness: 0.66 });
+    body.position.y = 0.24;
     g.add(body);
 
-    const head = this.sphere(0.13, 10, 8, 'owner-skin', { color: 0xfed7aa, roughness: 0.58 });
-    head.position.y = 0.39;
+    if (visitor.npcId === 'aunt_malee') {
+      const apron = this.box(0.15, 0.19, 0.04, 'npc-apron', { color: 0xfffbeb, roughness: 0.72 });
+      apron.position.set(0, 0.22, 0.098);
+      g.add(apron);
+    }
+
+    for (const dir of [-1, 1]) {
+      const arm = this.cyl(0.032, 0.028, 0.17, 7, `npc-shirt-${shirtColor}`, { color: shirtColor, roughness: 0.66 });
+      arm.position.set(dir * 0.125, 0.23, 0);
+      arm.rotation.z = dir * 0.25;
+      g.add(arm);
+      const hand = this.sphere(0.026, 6, 5, 'owner-skin', { color: 0xfed7aa, roughness: 0.58 });
+      hand.position.set(dir * 0.148, 0.15, 0);
+      g.add(hand);
+    }
+
+    // Neck + sculpted head + hair + expressive face
+    const neck = this.cyl(0.038, 0.044, 0.04, 7, 'owner-skin', { color: 0xfed7aa, roughness: 0.58 });
+    neck.position.y = 0.37;
+    g.add(neck);
+
+    const head = this.sphere(0.128, 12, 10, 'owner-skin', { color: 0xfed7aa, roughness: 0.56 });
+    head.position.y = 0.46;
     g.add(head);
 
+    const hair = this.sphere(0.132, 10, 8, `npc-hair-${hairColor}`, { color: hairColor, roughness: 0.76 });
+    hair.scale.set(1.02, 0.82, 1.02);
+    hair.position.set(0, 0.5, -0.02);
+    g.add(hair);
+
+    this.addFaceFeatures(
+      g,
+      0.455,
+      0.118,
+      0.042,
+      0.9,
+      visitor.npcId === 'uncle_somchai',
+      visitor.npcId === 'teacher_dao'
+    );
+
     if (visitor.npcId === 'uncle_somchai') {
-      const hat = this.cyl(0.19, 0.2, 0.03, 12, 'npc-hat-amber', { color: 0xf59e0b, roughness: 0.68 });
-      hat.position.y = 0.49;
+      const hat = this.cyl(0.2, 0.21, 0.025, 14, 'npc-hat-amber', { color: 0xf59e0b, roughness: 0.68 });
+      hat.position.y = 0.555;
       g.add(hat);
+      const hatTop = this.cyl(0.1, 0.12, 0.08, 12, 'npc-hat-amber', { color: 0xf59e0b, roughness: 0.68 });
+      hatTop.position.y = 0.6;
+      g.add(hatTop);
     } else if (visitor.npcId === 'aunt_malee') {
-      const bun = this.sphere(0.075, 8, 6, 'npc-bun', { color: 0x334155, roughness: 0.8 });
-      bun.position.set(0, 0.52, -0.04);
+      const bun = this.sphere(0.068, 8, 6, 'npc-bun', { color: 0x334155, roughness: 0.78 });
+      bun.position.set(0, 0.57, -0.06);
       g.add(bun);
+    } else if (visitor.npcId === 'teacher_dao') {
+      const ponytail = this.sphere(0.058, 8, 6, 'npc-hair-dark', { color: 0x1e293b, roughness: 0.76 });
+      ponytail.scale.set(0.85, 1.3, 0.9);
+      ponytail.position.set(0, 0.48, -0.14);
+      g.add(ponytail);
+    } else {
+      // Student backpack
+      const pack = this.box(0.14, 0.17, 0.08, 'npc-pack', { color: 0x2563eb, roughness: 0.65 });
+      pack.position.set(0, 0.25, -0.12);
+      g.add(pack);
     }
 
     g.userData.animateKind = 'animalBob';
@@ -1116,6 +1797,7 @@ export class Farm3DAssetFactory {
     landmarkTargets: Map<LandmarkAction, THREE.Object3D>;
     clickableMeshes: THREE.Object3D[];
   } {
+    this.attachTextures(textures);
     const handles: AnimatedWorldHandles = {
       ducks: [],
       clouds: [],
@@ -1127,8 +1809,33 @@ export class Farm3DAssetFactory {
     const gridSpan = gridSize * 1.15;
     const halfSpan = gridSpan / 2;
 
+    // 0. Atmospheric Gradient Sky Dome + Warm Morning Sun Glow
+    const skyGeo = this.trackGeo(new THREE.SphereGeometry(95, 24, 16));
+    const skyPos = skyGeo.attributes.position as THREE.BufferAttribute;
+    const skyCols = new Float32Array(skyPos.count * 3);
+    const zenith = new THREE.Color('#2563eb');
+    const midSky = new THREE.Color('#7dd3fc');
+    const horizon = new THREE.Color('#e0f7fa');
+    const cTmp = new THREE.Color();
+    for (let i = 0; i < skyPos.count; i += 1) {
+      const h = THREE.MathUtils.clamp((skyPos.getY(i) + 6) / 72, 0, 1);
+      if (h < 0.35) {
+        cTmp.copy(horizon).lerp(midSky, h / 0.35);
+      } else {
+        cTmp.copy(midSky).lerp(zenith, (h - 0.35) / 0.65);
+      }
+      skyCols[i * 3] = cTmp.r;
+      skyCols[i * 3 + 1] = cTmp.g;
+      skyCols[i * 3 + 2] = cTmp.b;
+    }
+    skyGeo.setAttribute('color', new THREE.BufferAttribute(skyCols, 3));
+    const skyMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false });
+    this.mats.set('valley-sky-dome', skyMat);
+    const skyDome = new THREE.Mesh(skyGeo, skyMat);
+    scene.add(skyDome);
+
     // 1. Continuous Undulating Green Meadow & Distant Rolling Valley Hills
-    const terrainGeo = this.trackGeo(new THREE.PlaneGeometry(140, 140, 52, 52));
+    const terrainGeo = this.trackGeo(new THREE.PlaneGeometry(140, 140, 56, 56));
     terrainGeo.rotateX(-Math.PI / 2);
     const posAttr = terrainGeo.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < posAttr.count; i += 1) {
@@ -1170,7 +1877,6 @@ export class Farm3DAssetFactory {
     road.receiveShadow = true;
     scene.add(road);
 
-    // Secondary spur road to upper-right truck bay
     const spurRoad = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.75, 0.06, 22)), roadMat);
     spurRoad.position.set(halfSpan + 2.5, -0.13, -1.5);
     spurRoad.receiveShadow = true;
@@ -1180,6 +1886,8 @@ export class Farm3DAssetFactory {
     const plinthW = gridSpan + 0.72;
     const stoneMat = new THREE.MeshStandardMaterial({
       map: textures.terraceStone,
+      bumpMap: textures.stoneBump,
+      bumpScale: 0.03,
       roughness: 0.85,
     });
     this.mats.set('terrace-stone', stoneMat);
@@ -1210,7 +1918,12 @@ export class Farm3DAssetFactory {
       [-cornerOffset, cornerOffset],
       [cornerOffset, cornerOffset],
     ]) {
-      const post = this.cyl(0.11, 0.14, 0.28, 6, 'lantern-stone', { color: 0x78716c, roughness: 0.8 });
+      const post = this.cyl(0.11, 0.14, 0.28, 6, 'lantern-stone', {
+        color: 0x78716c,
+        bumpMap: this.textures?.stoneBump,
+        bumpScale: 0.015,
+        roughness: 0.8,
+      });
       post.position.set(lx, 0.16, lz);
       scene.add(post);
       const glow = this.sphere(0.085, 8, 6, 'lantern-glow', {
@@ -1227,7 +1940,7 @@ export class Farm3DAssetFactory {
       scene.add(cap);
     }
 
-    // 4. Instanced Lush Valley Trees & Orchard Groves (fast batched rendering!)
+    // 4. Instanced Lush Valley Trees (Bark-textured trunks + multi-cluster foliage)
     const treePositions: Array<[number, number, number]> = [];
     const safeMin = halfSpan + 3.6;
     const rng = (seed: number) => {
@@ -1239,7 +1952,6 @@ export class Farm3DAssetFactory {
       const dist = safeMin + 2.4 + rng(i + 101) * 18;
       const tx = Math.cos(angle) * dist;
       const tz = Math.sin(angle) * dist;
-      // Keep front camera sightline clear of tall trees blocking the farm
       if (tz > halfSpan + 1.5 && tx > -4 && tx < 6) continue;
       if (Math.abs(tz - roadZ) < 2.2) continue;
       const distFromFarm = Math.max(Math.abs(tx) - (halfSpan + 2.2), Math.abs(tz) - (halfSpan + 2.2), 0);
@@ -1254,15 +1966,23 @@ export class Farm3DAssetFactory {
     }
 
     if (treePositions.length > 0) {
-      const trunkGeo = this.trackGeo(new THREE.CylinderGeometry(0.14, 0.22, 1.1, 7));
-      const trunkMat = this.getMat('valley-trunk', { color: 0x7c4a24, roughness: 0.88 });
+      const trunkGeo = this.trackGeo(new THREE.CylinderGeometry(0.13, 0.23, 1.15, 8));
+      const trunkMat = this.getMat('valley-trunk', {
+        color: 0x854d27,
+        map: textures.barkWood,
+        roughness: 0.88,
+      });
       const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treePositions.length);
       trunks.castShadow = true;
       trunks.receiveShadow = true;
 
-      const foliageGeo = this.trackGeo(new THREE.SphereGeometry(0.85, 10, 8));
-      const foliageMat = this.getMat('valley-foliage', { color: 0x2f8525, roughness: 0.72 });
-      const crowns = new THREE.InstancedMesh(foliageGeo, foliageMat, treePositions.length);
+      const foliageGeo = this.trackGeo(new THREE.DodecahedronGeometry(0.8, 1));
+      const foliageMat = this.getMat('valley-foliage', {
+        color: 0xffffff,
+        map: textures.foliageCanopy,
+        roughness: 0.74,
+      });
+      const crowns = new THREE.InstancedMesh(foliageGeo, foliageMat, treePositions.length * 2);
       crowns.castShadow = true;
       crowns.receiveShadow = true;
 
@@ -1270,20 +1990,27 @@ export class Farm3DAssetFactory {
       const tint = new THREE.Color();
       treePositions.forEach(([tx, ty, tz], idx) => {
         const sc = 0.8 + rng(idx + 300) * 0.7;
-        dummy.position.set(tx, ty + 0.5 * sc, tz);
+        dummy.position.set(tx, ty + 0.52 * sc, tz);
         dummy.scale.set(sc, sc, sc);
         dummy.rotation.y = rng(idx + 500) * Math.PI * 2;
         dummy.updateMatrix();
         trunks.setMatrixAt(idx, dummy.matrix);
 
-        dummy.position.set(tx, ty + 1.35 * sc, tz);
-        dummy.scale.set(sc * 1.05, sc * 0.92, sc * 1.05);
+        dummy.position.set(tx, ty + 1.32 * sc, tz);
+        dummy.scale.set(sc * 1.12, sc * 0.9, sc * 1.12);
         dummy.updateMatrix();
-        crowns.setMatrixAt(idx, dummy.matrix);
+        crowns.setMatrixAt(idx * 2, dummy.matrix);
 
-        tint.setHSL(0.27 + (rng(idx + 700) - 0.5) * 0.05, 0.62, 0.34 + rng(idx + 800) * 0.1);
-        crowns.setColorAt(idx, tint);
+        dummy.position.set(tx + (rng(idx + 555) - 0.5) * 0.45 * sc, ty + 1.82 * sc, tz + (rng(idx + 666) - 0.5) * 0.45 * sc);
+        dummy.scale.set(sc * 0.78, sc * 0.74, sc * 0.78);
+        dummy.updateMatrix();
+        crowns.setMatrixAt(idx * 2 + 1, dummy.matrix);
+
+        tint.setHSL(0.27 + (rng(idx + 700) - 0.5) * 0.05, 0.52, 0.78 + rng(idx + 800) * 0.14);
+        crowns.setColorAt(idx * 2, tint);
+        crowns.setColorAt(idx * 2 + 1, tint.clone().offsetHSL(0.01, 0, 0.06));
       });
+      if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true;
       trunks.computeBoundingSphere();
       crowns.computeBoundingSphere();
       scene.add(trunks);
@@ -1301,6 +2028,7 @@ export class Farm3DAssetFactory {
         [0, 0, 0, 1.35],
         [-1.1, -0.2, 0.2, 0.95],
         [1.1, -0.15, -0.1, 1.0],
+        [0.15, 0.35, -0.15, 0.85],
       ]) {
         const puff = this.sphere(rad, 10, 8, 'sky-cloud', { color: 0xffffff, roughness: 0.95 });
         puff.castShadow = false;
@@ -1331,17 +2059,32 @@ export class Farm3DAssetFactory {
 
     // 6A. Shaded Garden Barn / Root Cellar (Left of Farm Terrace)
     const barnGroup = new THREE.Group();
-    const turfMound = this.sphere(1.05, 14, 10, 'barn-turf-mound', { color: 0x5b9622, roughness: 0.85 });
+    this.addContactShadow(barnGroup, 1.35, 0.32, 0.02);
+    const turfMound = this.sphere(1.05, 14, 10, 'barn-turf-mound', {
+      color: 0x5b9622,
+      map: textures.grassSunlit,
+      roughness: 0.85,
+    });
     turfMound.scale.set(1.15, 0.72, 1.0);
     turfMound.position.y = 0.22;
     barnGroup.add(turfMound);
-    const barnFace = this.box(1.35, 0.72, 0.9, 'barn-wood-arch', { color: 0x92521e, roughness: 0.8 });
+    const barnFace = this.box(1.35, 0.72, 0.9, 'barn-wood-arch', {
+      color: 0x92521e,
+      map: textures.woodPlank,
+      bumpMap: textures.woodBump,
+      bumpScale: 0.025,
+      roughness: 0.8,
+    });
     barnFace.position.set(0, 0.35, 0.36);
     barnGroup.add(barnFace);
-    const barnDoor = this.box(0.55, 0.58, 0.14, 'barn-crimson-door', { color: 0xb91c1c, roughness: 0.65 });
+    const barnDoor = this.box(0.55, 0.58, 0.14, 'barn-crimson-door', { color: 0xb91c1c, roughness: 0.62 });
     barnDoor.position.set(0.24, 0.29, 0.8);
     barnGroup.add(barnDoor);
-    const crate = this.box(0.45, 0.32, 0.36, 'harvest-crate', { color: 0xb45309, roughness: 0.75 });
+    const crate = this.box(0.45, 0.32, 0.36, 'harvest-crate', {
+      color: 0xb45309,
+      map: textures.woodPlank,
+      roughness: 0.75,
+    });
     crate.position.set(-0.42, 0.16, 0.86);
     barnGroup.add(crate);
     const lantern = this.sphere(0.09, 8, 6, 'lantern-glow', {
@@ -1358,51 +2101,70 @@ export class Farm3DAssetFactory {
 
     // 6B. Duck Pond + Arched Wooden Bridge (Bottom-Center Foreground beside Road)
     const pondGroup = new THREE.Group();
-    const pondRim = this.cyl(1.45, 1.55, 0.14, 20, 'pond-earth-rim', { color: 0x84cc16, roughness: 0.88 });
+    const pondRim = this.cyl(1.45, 1.55, 0.14, 24, 'pond-earth-rim', {
+      color: 0x84cc16,
+      map: textures.grassSunlit,
+      roughness: 0.88,
+    });
     pondRim.scale.set(1.35, 1, 0.82);
     pondRim.position.y = 0.04;
     pondGroup.add(pondRim);
     const pondWaterMat = new THREE.MeshStandardMaterial({
       map: textures.waterRipple,
-      roughness: 0.14,
-      metalness: 0.12,
+      normalMap: textures.waterNormal,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughness: 0.1,
+      metalness: 0.18,
     });
     this.mats.set('pond-water-surf', pondWaterMat);
-    const pondWater = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(1.32, 1.32, 0.15, 20)), pondWaterMat);
+    const pondWater = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(1.32, 1.32, 0.15, 24)), pondWaterMat);
     pondWater.scale.set(1.32, 1, 0.78);
     pondWater.position.y = 0.05;
     pondWater.receiveShadow = true;
     pondGroup.add(pondWater);
 
-    // Arched bridge planks
     for (let i = -3; i <= 3; i += 1) {
-      const plank = this.box(0.22, 0.08, 0.65, 'bridge-wood', { color: 0x92400e, roughness: 0.78 });
-      const arcY = 0.28 - (i * i) * 0.015;
+      const plank = this.box(0.22, 0.08, 0.65, 'bridge-wood', {
+        color: 0x92400e,
+        map: textures.woodPlank,
+        roughness: 0.78,
+      });
+      const arcY = 0.28 - i * i * 0.015;
       plank.position.set(i * 0.25, arcY, 0);
       plank.rotation.z = -i * 0.08;
       pondGroup.add(plank);
     }
-    // 2 Swimming 3D ducks
+    // 2 Detailed Swimming Ducks (folded wings, eyes, curved tail, orange bill)
     for (const [baseAng, rx, rz] of [
       [0, 0.95, 0.52],
       [Math.PI, 0.78, 0.44],
     ] as Array<[number, number, number]>) {
       const duck = new THREE.Group();
-      const dBody = this.sphere(0.12, 8, 6, 'duck-green', { color: 0x15803d, roughness: 0.55 });
+      const dBody = this.sphere(0.12, 10, 8, 'duck-green', { color: 0x15803d, roughness: 0.55 });
       dBody.scale.set(1.35, 0.85, 0.95);
       dBody.position.y = 0.14;
       duck.add(dBody);
-      const dHead = this.sphere(0.075, 8, 6, 'duck-head', { color: 0x14532d, roughness: 0.45 });
+      for (const wz of [-0.085, 0.085]) {
+        const wing = this.sphere(0.065, 7, 6, 'duck-wing', { color: 0x166534, roughness: 0.6 });
+        wing.scale.set(1.2, 0.65, 0.45);
+        wing.position.set(-0.02, 0.16, wz);
+        duck.add(wing);
+      }
+      const dHead = this.sphere(0.075, 9, 7, 'duck-head', { color: 0x14532d, roughness: 0.45 });
       dHead.position.set(0.11, 0.23, 0);
       duck.add(dHead);
-      const dBill = this.cone(0.025, 0.07, 4, 'duck-bill', { color: 0xfacc15, roughness: 0.45 });
+      for (const ez of [-0.045, 0.045]) {
+        const eye = this.sphere(0.014, 6, 5, 'animal-eye', { color: 0x0f172a, roughness: 0.2 });
+        eye.position.set(0.145, 0.245, ez);
+        duck.add(eye);
+      }
+      const dBill = this.cone(0.028, 0.075, 5, 'duck-bill', { color: 0xfacc15, roughness: 0.45 });
       dBill.rotation.z = -Math.PI / 2;
-      dBill.position.set(0.2, 0.22, 0);
+      dBill.position.set(0.205, 0.22, 0);
       duck.add(dBill);
       pondGroup.add(duck);
       handles.ducks.push({ mesh: duck, baseAngle: baseAng, radiusX: rx, radiusZ: rz });
     }
-    // Pond ripple ring (shown on tap)
     const rippleRing = new THREE.Mesh(
       this.trackGeo(new THREE.RingGeometry(0.25, 0.34, 24)),
       this.getMat('pond-ripple-ring', {
@@ -1422,7 +2184,12 @@ export class Farm3DAssetFactory {
     if (!readOnly) {
       // 6C. Lucky Spin Wheel Wagon (Upper-Right Meadow)
       const wheelGroup = new THREE.Group();
-      const cart = this.box(0.92, 0.38, 0.64, 'cart-wood', { color: 0x7c3e12, roughness: 0.78 });
+      this.addContactShadow(wheelGroup, 0.8, 0.3, 0.02);
+      const cart = this.box(0.92, 0.38, 0.64, 'cart-wood', {
+        color: 0x7c3e12,
+        map: textures.woodPlank,
+        roughness: 0.78,
+      });
       cart.position.y = 0.32;
       wheelGroup.add(cart);
       for (const [wx, wz] of [
@@ -1431,17 +2198,21 @@ export class Farm3DAssetFactory {
         [-0.32, -0.34],
         [0.32, -0.34],
       ]) {
-        const w = this.cyl(0.18, 0.18, 0.07, 12, 'cart-wheel', { color: 0x1e293b, roughness: 0.7 });
+        const w = this.cyl(0.18, 0.18, 0.07, 14, 'cart-wheel', { color: 0x1e293b, roughness: 0.7 });
         w.rotation.x = Math.PI / 2;
         w.position.set(wx, 0.18, wz);
         wheelGroup.add(w);
+        const hub = this.cyl(0.08, 0.08, 0.08, 10, 'cart-hub', { color: 0xfbbf24, roughness: 0.4, metalness: 0.5 });
+        hub.rotation.x = Math.PI / 2;
+        hub.position.set(wx, 0.18, wz);
+        wheelGroup.add(hub);
       }
       const wheelDisc = new THREE.Group();
-      const rim = this.cyl(0.56, 0.56, 0.1, 16, 'spin-gold', { color: 0xfacc15, roughness: 0.38 });
+      const rim = this.cyl(0.56, 0.56, 0.1, 20, 'spin-gold', { color: 0xfacc15, roughness: 0.32, metalness: 0.45 });
       rim.rotation.x = Math.PI / 2;
       wheelDisc.add(rim);
       for (const [idx, colorHex] of [0xef4444, 0x38bdf8, 0x22c55e, 0xf59e0b].entries()) {
-        const slice = this.box(0.45, 0.45, 0.12, `spin-slice-${colorHex}`, { color: colorHex, roughness: 0.45 });
+        const slice = this.box(0.45, 0.45, 0.12, `spin-slice-${colorHex}`, { color: colorHex, roughness: 0.42 });
         slice.rotation.z = (idx * Math.PI) / 4;
         wheelDisc.add(slice);
       }
@@ -1452,9 +2223,9 @@ export class Farm3DAssetFactory {
       wheelGroup.rotation.y = -0.5;
       registerLandmark('wheel', wheelGroup, [1.6, 1.8, 1.4]);
 
-      // 6D. Delivery Truck + Order Post (Right Roadside)
+      // 6D. Delivery Truck (Clearcoat Cab + Headlights + Wheel Rims + Produce Crates) + Order Post
       const marketGroup = new THREE.Group();
-      // Order Post
+      this.addContactShadow(marketGroup, 1.3, 0.32, 0.02);
       const post = this.cyl(0.06, 0.07, 1.05, 6, 'order-post', { color: 0x5c2d0c, roughness: 0.82 });
       post.position.set(-1.15, 0.52, -0.15);
       marketGroup.add(post);
@@ -1462,27 +2233,57 @@ export class Farm3DAssetFactory {
       board.position.set(-1.15, 0.92, -0.1);
       marketGroup.add(board);
 
-      // Delivery Truck
       const truck = new THREE.Group();
-      const bed = this.box(1.15, 0.66, 0.78, 'truck-bed', { color: 0x15803d, roughness: 0.55 });
+      const bed = this.box(1.15, 0.66, 0.78, 'truck-bed', {
+        color: 0x15803d,
+        map: textures.woodPlank,
+        roughness: 0.55,
+      });
       bed.position.set(-0.26, 0.52, 0);
       truck.add(bed);
-      const cab = this.box(0.62, 0.56, 0.74, 'truck-cab', { color: 0xdc2626, roughness: 0.4 });
+      const cab = this.box(0.62, 0.56, 0.74, 'truck-cab-gloss', {
+        color: 0xdc2626,
+        roughness: 0.24,
+        metalness: 0.35,
+        physical: true,
+        clearcoat: 0.9,
+        clearcoatRoughness: 0.12,
+      });
       cab.position.set(0.6, 0.46, 0);
       truck.add(cab);
-      const windshield = this.box(0.06, 0.28, 0.6, 'truck-glass', { color: 0xbae6fd, roughness: 0.12 });
+      const windshield = this.box(0.06, 0.28, 0.6, 'truck-glass', { color: 0xbae6fd, roughness: 0.08, metalness: 0.25 });
       windshield.position.set(0.9, 0.54, 0);
       truck.add(windshield);
+      const bumper = this.box(0.1, 0.1, 0.78, 'truck-chrome', { color: 0xe2e8f0, roughness: 0.22, metalness: 0.8 });
+      bumper.position.set(0.93, 0.22, 0);
+      truck.add(bumper);
+      for (const hz of [-0.24, 0.24]) {
+        const hl = this.sphere(0.05, 7, 6, 'truck-headlight', {
+          color: 0xfef08a,
+          emissive: 0xfef08a,
+          emissiveIntensity: 0.85,
+        });
+        hl.position.set(0.92, 0.32, hz);
+        truck.add(hl);
+      }
       for (const [wx, wz] of [
         [-0.45, 0.39],
         [-0.45, -0.39],
         [0.58, 0.39],
         [0.58, -0.39],
       ]) {
-        const tire = this.cyl(0.2, 0.2, 0.12, 12, 'truck-tire', { color: 0x0f172a, roughness: 0.82 });
+        const tire = this.cyl(0.2, 0.2, 0.12, 14, 'truck-tire', { color: 0x0f172a, roughness: 0.84 });
         tire.rotation.x = Math.PI / 2;
         tire.position.set(wx, 0.2, wz);
         truck.add(tire);
+        const rimDisk = this.cyl(0.11, 0.11, 0.13, 12, 'truck-chrome', {
+          color: 0xe2e8f0,
+          roughness: 0.24,
+          metalness: 0.78,
+        });
+        rimDisk.rotation.x = Math.PI / 2;
+        rimDisk.position.set(wx, 0.2, wz);
+        truck.add(rimDisk);
       }
       truck.position.set(0.35, 0, 0.12);
       marketGroup.add(truck);
@@ -1495,7 +2296,14 @@ export class Farm3DAssetFactory {
 
       // 6E. Bamboo Roadside Produce Stall (Front-Left along Country Road)
       const shopGroup = new THREE.Group();
-      const counter = this.box(1.55, 0.58, 0.76, 'stall-counter', { color: 0x92400e, roughness: 0.78 });
+      this.addContactShadow(shopGroup, 1.0, 0.3, 0.02);
+      const counter = this.box(1.55, 0.58, 0.76, 'stall-counter', {
+        color: 0x92400e,
+        map: textures.woodPlank,
+        bumpMap: textures.woodBump,
+        bumpScale: 0.02,
+        roughness: 0.78,
+      });
       counter.position.y = 0.29;
       shopGroup.add(counter);
       for (const px of [-0.68, 0.68]) {

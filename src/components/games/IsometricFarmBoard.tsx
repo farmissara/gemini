@@ -383,15 +383,40 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
         readOnly
       );
 
-      // Shared Tile Materials
+      // Shared Tile Materials with Paired PBR Bump Maps
       const tileMaterials = {
         grassSunlit: new THREE.MeshStandardMaterial({ map: textures.grassSunlit, roughness: 0.85 }),
         grassLocked: new THREE.MeshStandardMaterial({ map: textures.grassLocked, roughness: 0.9 }),
-        soilDry: new THREE.MeshStandardMaterial({ map: textures.soilDry, roughness: 0.94 }),
-        soilMoist: new THREE.MeshStandardMaterial({ map: textures.soilMoist, roughness: 0.62 }),
-        cobble: new THREE.MeshStandardMaterial({ map: textures.cobble, roughness: 0.82 }),
-        weedSoil: new THREE.MeshStandardMaterial({ color: 0x6b4214, roughness: 0.94 }),
-        woodRim: new THREE.MeshStandardMaterial({ map: textures.woodPlank, roughness: 0.78 }),
+        soilDry: new THREE.MeshStandardMaterial({
+          map: textures.soilDry,
+          bumpMap: textures.soilBump,
+          bumpScale: 0.035,
+          roughness: 0.94,
+        }),
+        soilMoist: new THREE.MeshStandardMaterial({
+          map: textures.soilMoist,
+          bumpMap: textures.soilBump,
+          bumpScale: 0.032,
+          roughness: 0.56,
+        }),
+        cobble: new THREE.MeshStandardMaterial({
+          map: textures.cobble,
+          bumpMap: textures.cobbleBump,
+          bumpScale: 0.035,
+          roughness: 0.8,
+        }),
+        weedSoil: new THREE.MeshStandardMaterial({
+          color: 0x6b4214,
+          bumpMap: textures.soilBump,
+          bumpScale: 0.03,
+          roughness: 0.94,
+        }),
+        woodRim: new THREE.MeshStandardMaterial({
+          map: textures.woodPlank,
+          bumpMap: textures.woodBump,
+          bumpScale: 0.025,
+          roughness: 0.78,
+        }),
       };
 
       // Build Grid Tile Meshes (one per cell, contents swapped dynamically on prop diff)
@@ -690,7 +715,8 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
             d.mesh.rotation.y = Math.atan2(dx, -dz);
           }
 
-          // Animate pond tap ripple
+          // Animate shimmering water normal ripple & pond tap ring
+          ctx.textures.waterNormal.offset.set(elapsed * 0.06, elapsed * 0.045);
           if (ctx.handles.pondRippleRing) {
             if (nowPerf < ctx.pondRippleUntil) {
               const prog = 1 - (ctx.pondRippleUntil - nowPerf) / 850;

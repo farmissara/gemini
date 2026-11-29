@@ -39,10 +39,16 @@ import { emitAppToast } from '../components/common/ToastProvider';
 import { getModuleTone } from '../lib/moduleTheme';
 import {
   CAMPUS_DATA_UPDATED_EVENT,
+  hydrateCampusDataFromSupabase,
   listSchoolFarmSnapshots,
   loadSchoolFarmState,
   saveSchoolFarmState,
 } from '../lib/campusDataStore';
+import {
+  CAREER_QUEST_UPDATED_EVENT,
+  getCareerGameAlignmentForUser,
+  syncCareerExpFromGameActivity,
+} from '../lib/careerGameBridge';
 import {
   applyDailyFertilizerTile,
   applyQuizBoostReward,
@@ -56,6 +62,7 @@ import {
   CAPITAL_TOKEN_BUY_COST,
   CAREER_MAP,
   claimBeginnerPracticePack,
+  claimAiCareerFarmSynergyBonus,
   claimCareerStartupGrant,
   claimDisciplineSupplies,
   claimFarmAchievement,
@@ -111,6 +118,7 @@ import {
   type CareerPathId,
   type CropId,
   type DailyDirtAd,
+  type FarmCareerAlignmentOptions,
   type FarmOwnerCharacter,
   type FarmTool,
   type LuckyWheelSlot,
@@ -373,7 +381,15 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
 
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [worldMode, setWorldMode] = useState<'farm' | 'city'>(() => initialWorldMode || 'farm');
-  const [cityState, setCityState] = useState<LifeCityState>(() => loadLifeCityState(schoolId, userId, students));
+  const [cityState, setCityState] = useState<LifeCityState>(() => {
+    const loaded = loadLifeCityState(schoolId, userId, students);
+    return {
+      ...loaded,
+      studentId: loaded.studentId || matchedStudent?.id || currentUser?.studentRecordId,
+      ownerNameTh: loaded.ownerNameTh || ownerName,
+    };
+  });
+  const [careerQuestTick, setCareerQuestTick] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(true);
   const [isPortraitMobile, setIsPortraitMobile] = useState(false);
   const [dismissedPortraitHint, setDismissedPortraitHint] = useState(false);
@@ -495,6 +511,36 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
   };
 
   useEffect(() => {
+    void hydrateCampusDataFromSupabase(schoolId);
+  }, [schoolId]);
+
+  useEffect(() => {
+    const bumpCareer = () => setCareerQuestTick((t) => t + 1);
+    window.addEventListener(CAREER_QUEST_UPDATED_EVENT, bumpCareer);
+    window.addEventListener(CAMPUS_DATA_UPDATED_EVENT, bumpCareer);
+    return () => {
+      window.removeEventListener(CAREER_QUEST_UPDATED_EVENT, bumpCareer);
+      window.removeEventListener(CAMPUS_DATA_UPDATED_EVENT, bumpCareer);
+    };
+  }, []);
+
+  const careerAlignment = useMemo(() => {
+    void careerQuestTick;
+    return getCareerGameAlignmentForUser(schoolId, userId);
+  }, [schoolId, userId, careerQuestTick]);
+
+  const farmAlignmentOpts = useMemo<FarmCareerAlignmentOptions | undefined>(
+    () =>
+      careerAlignment
+        ? {
+            alignedFarmCareerIds: careerAlignment.farmCareerIds,
+            careerTitleTh: careerAlignment.career.titleTh,
+          }
+        : undefined,
+    [careerAlignment]
+  );
+
+  useEffect(() => {
     const hydrateFromStore = (ev?: Event) => {
       const detail = (ev as CustomEvent | undefined)?.detail as
         | { source?: string }
@@ -514,7 +560,12 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
         ownerRoom,
       });
       setFarmState(resetDailyWaterFlagsIfNeeded(normalized, getTodayBangkokDate()));
-      setCityState(loadLifeCityState(schoolId, userId, students));
+      const nextCity = loadLifeCityState(schoolId, userId, students);
+      setCityState({
+        ...nextCity,
+        studentId: nextCity.studentId || matchedStudent?.id || currentUser?.studentRecordId,
+        ownerNameTh: nextCity.ownerNameTh || ownerName,
+      });
       setNeighborSyncTick((t) => t + 1);
     };
     hydrateFromStore();
@@ -523,8 +574,15 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
   }, [schoolId, userId, matchedStudent?.id, currentUser?.studentRecordId, ownerName, ownerRoom, students, worldMode, embeddedInIsland]);
 
   const handleApplyCityResult = (result: CityActionResult) => {
-    setCityState(result.state);
-    saveLifeCityState(schoolId, userId, result.state);
+    const nextCoins = Math.max(0, farmState.coins + result.coinDelta);
+    const enrichedCityState: LifeCityState = {
+      ...result.state,
+      studentId: result.state.studentId || farmState.studentId || matchedStudent?.id || currentUser?.studentRecordId,
+      ownerNameTh: result.state.ownerNameTh || farmState.ownerName || ownerName,
+      lastKnownCoins: nextCoins,
+    };
+    setCityState(enrichedCityState);
+    saveLifeCityState(schoolId, userId, enrichedCityState);
 
     const hasFarmSync =
       result.coinDelta !== 0 ||
@@ -547,12 +605,16 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
       }
       persistFarm({
         ...farmState,
-        coins: Math.max(0, farmState.coins + result.coinDelta),
+        coins: nextCoins,
         farmXp: farmState.farmXp + (result.xpGain || 0),
         barn: nextBarn,
         goods: nextGoods,
         updatedAt: new Date().toISOString(),
       });
+    }
+
+    if ((result.xpGain || 0) > 0) {
+      syncCareerExpFromGameActivity(schoolId, userId, Math.max(4, Math.round((result.xpGain || 0) * 0.5)));
     }
 
     if (onEarnRewards && currentUser?.id && ((result.xpGain || 0) > 0 || (result.gemGain || 0) > 0)) {
@@ -608,7 +670,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
   }, [disciplineSummary.unresolvedDemerits]);
 
   const townLevelInfo = useMemo(() => getTownLevelFromXp(farmState.farmXp), [farmState.farmXp]);
-  const sellMultiplier = useMemo(() => getCropSellMultiplier(farmState), [farmState]);
+  const sellMultiplier = useMemo(() => getCropSellMultiplier(farmState, farmAlignmentOpts), [farmState, farmAlignmentOpts]);
   const gridSize = useMemo(() => getFarmGridSize(farmState), [farmState]);
 
   const currentPlayerScore = useMemo(
@@ -1062,7 +1124,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
   };
 
   const handleFulfillOrder = (orderId: string) => {
-    const res = fulfillMarketOrder(farmState, orderId);
+    const res = fulfillMarketOrder(farmState, orderId, farmAlignmentOpts);
     if (!res.ok || !res.order) {
       emitAppToast({ title: lang === 'th' ? 'ส่งออเดอร์ไม่สำเร็จ' : 'Order incomplete', message: res.errorTh || '', tone: 'warning' });
       return;
@@ -1071,12 +1133,16 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
     setTruckAnimating(true);
     setTimeout(() => setTruckAnimating(false), 1150);
     playFarmChime('truck', farmState.soundMuted);
+    const totalOrderXp = res.order.rewardXp + (res.bonusXp || 0);
     if (onEarnRewards && currentUser?.id) {
-      onEarnRewards(currentUser.id, res.order.rewardXp, res.order.rewardGems, true);
+      onEarnRewards(currentUser.id, totalOrderXp, res.order.rewardGems, true);
+    }
+    if ((res.bonusXp || 0) > 0) {
+      syncCareerExpFromGameActivity(schoolId, userId, Math.max(4, res.bonusXp || 4));
     }
     emitAppToast({
       title: lang === 'th' ? 'รถส่งของจัดส่งสำเร็จ!' : 'Delivery Complete!',
-      message: `+${res.order.rewardCoins} 🪙 · +1 ★ · +${res.order.rewardGems} 💎`,
+      message: `+${res.order.rewardCoins + (res.bonusCoins || 0)} 🪙${res.bonusCoins ? ` (รวมโบนัสตรงสาย AI +${res.bonusCoins})` : ''} · +1 ★ · +${res.order.rewardGems} 💎`,
       tone: 'success',
     });
     if (lifeAutoPromptEnabled && !activeChallenge) {
@@ -1098,7 +1164,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
   };
 
   const handleFulfillVisitor = (visitorId: string) => {
-    const res = fulfillVisitorRequest(farmState, visitorId, todayDate);
+    const res = fulfillVisitorRequest(farmState, visitorId, todayDate, farmAlignmentOpts);
     if (!res.ok || !res.visitor) {
       emitAppToast({ title: lang === 'th' ? 'ยังเสิร์ฟลูกค้าไม่ได้' : 'Cannot serve guest', message: res.errorTh || '', tone: 'warning' });
       return;
@@ -1106,12 +1172,16 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
     persistFarm(res.state);
     playFarmChime('coin', farmState.soundMuted);
     const gemReward = res.visitor.rewardGems ?? 2;
+    const totalVisitorXp = res.visitor.rewardXp + (res.bonusXp || 0);
     if (onEarnRewards && currentUser?.id) {
-      onEarnRewards(currentUser.id, res.visitor.rewardXp, gemReward, true);
+      onEarnRewards(currentUser.id, totalVisitorXp, gemReward, true);
+    }
+    if ((res.bonusXp || 0) > 0) {
+      syncCareerExpFromGameActivity(schoolId, userId, Math.max(3, res.bonusXp || 3));
     }
     emitAppToast({
       title: lang === 'th' ? `เสิร์ฟคุณ ${res.visitor.nameTh.split(' ')[0]} แล้ว!` : 'Guest Served!',
-      message: `+${res.visitor.rewardCoins} 🪙 · +${res.visitor.rewardXp} XP · +${gemReward} 💎`,
+      message: `+${res.visitor.rewardCoins + (res.bonusCoins || 0)} 🪙${res.bonusCoins ? ` (+${res.bonusCoins} ตรงสาย AI)` : ''} · +${totalVisitorXp} XP · +${gemReward} 💎`,
       tone: 'success',
     });
     if (lifeAutoPromptEnabled && !activeChallenge) {
@@ -1244,7 +1314,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
   };
 
   const handleSellBarn = (cropId: CropId) => {
-    const res = sellCropFromBarn(farmState, cropId, 1);
+    const res = sellCropFromBarn(farmState, cropId, 1, farmAlignmentOpts);
     if (!res.ok) {
       emitAppToast({ title: lang === 'th' ? 'ขายไม่สำเร็จ' : 'Cannot sell', message: res.errorTh || '', tone: 'warning' });
       return;
@@ -1545,6 +1615,35 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
     emitAppToast({
       title: lang === 'th' ? `เปิดกิจการ "${res.career.nameTh}" สำเร็จ!` : `Launched ${res.career.nameEn}!`,
       message: `+${res.career.grantCoins}🪙 · +${res.career.grantStars}★ · พิมพ์เขียวและวัตถุดิบตั้งต้นพร้อมลุย!`,
+      tone: 'success',
+    });
+  };
+
+  const handleClaimAiCareerFarmBonus = () => {
+    if (!careerAlignment) return;
+    const res = claimAiCareerFarmSynergyBonus(
+      farmState,
+      careerAlignment.career.titleTh,
+      careerAlignment.farmCareerIds,
+      todayDate
+    );
+    if (!res.ok) {
+      emitAppToast({
+        title: lang === 'th' ? 'รับโบนัสตรงสายไม่สำเร็จ' : 'Cannot claim Career Quest bonus',
+        message: res.errorTh || '',
+        tone: 'warning',
+      });
+      return;
+    }
+    persistFarm(res.state);
+    farmAudio.playSfx('gift');
+    if (onEarnRewards && currentUser?.id) {
+      onEarnRewards(currentUser.id, res.xpEarned || 25, 1, true);
+    }
+    syncCareerExpFromGameActivity(schoolId, userId, 15);
+    emitAppToast({
+      title: lang === 'th' ? `โบนัสตรงสาย "${careerAlignment.career.titleTh}"!` : 'Career Quest Synergy Claimed!',
+      message: `+${res.coinsEarned || 80}🪙 · +${res.xpEarned || 25} XP · +1✨ · +1 บัตรทุน · +15 Career EXP`,
       tone: 'success',
     });
   };
@@ -2858,6 +2957,8 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
         onSwitchCareer={handleSwitchCareer}
         onClaimCareerGrant={handleClaimCareerGrant}
         onBuyCapitalToken={handleBuyCapitalToken}
+        careerAlignment={careerAlignment}
+        onClaimAiCareerFarmBonus={handleClaimAiCareerFarmBonus}
       />
 
       {/* REAL-LIFE 8-SUBJECT CONTEXTUAL CHALLENGE POP-UP */}

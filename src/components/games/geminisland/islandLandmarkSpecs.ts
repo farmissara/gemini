@@ -27,6 +27,7 @@ import {
   visitHospitalAction,
   visitLibraryAction,
   workCareerShift,
+  type CareerAlignmentOptions,
   type CityActionResult,
   type LifeCityState,
 } from '../../../lib/lifeCityEngine';
@@ -78,6 +79,7 @@ export interface BuildLandmarkSpecParams {
   onOpenBossRaid?: () => void;
   isLiveRoomEnabled?: boolean;
   isBossRaidEnabled?: boolean;
+  careerAlignment?: CareerAlignmentOptions;
 }
 
 export function buildLandmarkInspectorSpec(params: BuildLandmarkSpecParams): LandmarkInspectorSpec {
@@ -94,6 +96,7 @@ export function buildLandmarkInspectorSpec(params: BuildLandmarkSpecParams): Lan
     onOpenBossRaid,
     isLiveRoomEnabled,
     isBossRaidEnabled,
+    careerAlignment,
   } = params;
 
   const lm = LANDMARK_MAP[landmarkId];
@@ -101,6 +104,7 @@ export function buildLandmarkInspectorSpec(params: BuildLandmarkSpecParams): Lan
   const maxEnergy = getMaxEnergyForState(cityState);
   const career = CAREER_DEF_MAP[cityState.careerId];
   const inJail = cityState.jailDaysRemaining > 0;
+  const isCareerAligned = Boolean(careerAlignment?.alignedCityCareerIds?.includes(cityState.careerId));
 
   switch (landmarkId) {
     case 'bank': {
@@ -248,7 +252,7 @@ export function buildLandmarkInspectorSpec(params: BuildLandmarkSpecParams): Lan
           {
             id: 'work-shift',
             titleTh: `เข้ากะทำงาน (${career.nameTh})`,
-            effectTh: `รับค่าตอบแทน ~${career.baseSalary}+ เหรียญ · +25 Career XP · โบนัสระดับ & สภาพอากาศ`,
+            effectTh: `รับค่าตอบแทน ~${career.baseSalary}+ เหรียญ${isCareerAligned ? ' (+20% ตรงสาย AI)' : ''} · +${isCareerAligned ? 32 : 25} Career XP`,
             conditionTh: inJail
               ? `เงื่อนไข: ติดคุกอยู่ (เหลือ ${cityState.jailDaysRemaining} วัน) ต้องประกันตัวก่อน`
               : `เงื่อนไข: ใช้พลังงาน ${shiftEnergy} หน่วย (ปัจจุบันมี ${cityState.energy}/${maxEnergy})`,
@@ -259,7 +263,7 @@ export function buildLandmarkInspectorSpec(params: BuildLandmarkSpecParams): Lan
                 labelTh: `เข้ากะงาน (-${shiftEnergy} ⚡)`,
                 tone: 'primary',
                 disabled: !canWork,
-                onTrigger: () => onRunCityAction(workCareerShift(cityState, coins)),
+                onTrigger: () => onRunCityAction(workCareerShift(cityState, coins, careerAlignment)),
               },
             ],
           },
@@ -375,7 +379,7 @@ export function buildLandmarkInspectorSpec(params: BuildLandmarkSpecParams): Lan
                 labelTh: `ทำงาน (-${shiftEnergy} ⚡)`,
                 tone: 'secondary',
                 disabled: inJail || cityState.energy < shiftEnergy,
-                onTrigger: () => onRunCityAction(workCareerShift(cityState, coins)),
+                onTrigger: () => onRunCityAction(workCareerShift(cityState, coins, careerAlignment)),
               },
             ],
           },

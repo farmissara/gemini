@@ -23,12 +23,17 @@ import {
 } from 'lucide-react';
 import type { AppLanguage, AuthUser, Student } from '../../types';
 import { emitAppToast } from '../common/ToastProvider';
-import { CAMPUS_DATA_UPDATED_EVENT } from '../../lib/campusDataStore';
+import { CAMPUS_DATA_UPDATED_EVENT, hydrateCampusDataFromSupabase } from '../../lib/campusDataStore';
 import { applyCityAccountAction, readCityAccountBundle } from '../../lib/cityAccountSync';
+import {
+  CAREER_QUEST_UPDATED_EVENT,
+  getCareerGameAlignmentForUser,
+} from '../../lib/careerGameBridge';
 import {
   applyForCityJob,
   CAREER_DEF_MAP,
   CITY_DAILY_QUESTS,
+  claimAiCareerDailyBonus,
   claimCityQuestReward,
   getCityDailyQuestProgress,
   getMaxEnergyForState,
@@ -143,19 +148,47 @@ export const CityJobBoardAndQuestsWidget: React.FC<CityJobBoardAndQuestsWidgetPr
   );
   const [activeTab, setActiveTab] = useState<'quests' | 'jobs'>('quests');
   const [sectorFilter, setSectorFilter] = useState<'all' | LifeCityCareerDef['jobSector']>('all');
+  const [careerQuestTick, setCareerQuestTick] = useState(0);
 
   useEffect(() => {
     const refresh = () => {
       setBundle(readCityAccountBundle(schoolId, userId, currentUser, students));
+      setCareerQuestTick((t) => t + 1);
     };
+    const onCareerQuestUpdated = () => setCareerQuestTick((t) => t + 1);
     refresh();
+    void hydrateCampusDataFromSupabase(schoolId);
     window.addEventListener(CAMPUS_DATA_UPDATED_EVENT, refresh);
-    return () => window.removeEventListener(CAMPUS_DATA_UPDATED_EVENT, refresh);
+    window.addEventListener(CAREER_QUEST_UPDATED_EVENT, onCareerQuestUpdated);
+    return () => {
+      window.removeEventListener(CAMPUS_DATA_UPDATED_EVENT, refresh);
+      window.removeEventListener(CAREER_QUEST_UPDATED_EVENT, onCareerQuestUpdated);
+    };
   }, [schoolId, userId, currentUser, students]);
 
   const { cityState, farmState } = bundle;
   const activeCareer = CAREER_DEF_MAP[cityState.careerId];
   const maxEnergy = getMaxEnergyForState(cityState);
+
+  const careerAlignment = useMemo(() => {
+    void careerQuestTick;
+    return getCareerGameAlignmentForUser(schoolId, userId);
+  }, [schoolId, userId, careerQuestTick]);
+
+  const cityCareerAlignmentOpts = useMemo(
+    () =>
+      careerAlignment
+        ? {
+            alignedCityCareerIds: careerAlignment.cityCareerIds,
+            careerTitleTh: careerAlignment.career.titleTh,
+          }
+        : undefined,
+    [careerAlignment]
+  );
+
+  const isCurrentJobAligned = Boolean(
+    careerAlignment?.cityCareerIds.includes(cityState.careerId)
+  );
 
   const runSyncedAction = (
     runner: (state: typeof cityState, coins: number) => CityActionResult,
@@ -401,6 +434,52 @@ export const CityJobBoardAndQuestsWidget: React.FC<CityJobBoardAndQuestsWidgetPr
       {/* TAB 2: INTERACTIVE CITY JOB BOARD */}
       {activeTab === 'jobs' && (
         <div className="space-y-3">
+          {careerAlignment && (
+            <div className="p-3 rounded-xl bg-gradient-to-r from-violet-950/80 to-emerald-950/60 border border-violet-400/40 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="min-w-0 space-y-0.5">
+                <p className="text-[11px] font-bold text-violet-200 flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                  <span>Career Quest AI · "{careerAlignment.career.titleTh}" (+20% รายได้)</span>
+                </p>
+                <p className="text-[11px] text-slate-300 truncate">
+                  สายแนะนำ: {careerAlignment.cityCareerIds.map((id) => CAREER_DEF_MAP[id]?.nameTh).join(' / ')}
+                </p>
+              </div>
+              {!isCurrentJobAligned ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    runSyncedAction(
+                      (state) => applyForCityJob(state, careerAlignment.cityCareerIds[0]),
+                      lang === 'th' ? 'สมัครอาชีพตรงสาย Career Quest' : 'Career Synergy Applied'
+                    )
+                  }
+                  className="min-h-[32px] px-3 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  สมัครสายตรง (+20%)
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() =>
+                    runSyncedAction(
+                      (state) =>
+                        claimAiCareerDailyBonus(
+                          state,
+                          careerAlignment.career.titleTh,
+                          careerAlignment.cityCareerIds
+                        ),
+                      lang === 'th' ? 'โบนัสตรงสาย Career Quest AI' : 'Career Synergy Bonus'
+                    )
+                  }
+                  className="min-h-[32px] px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  รับโบนัสรายวัน (+120🪙 · +1💎)
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Active Role & Quick Shift Action */}
           <div className="p-3.5 rounded-xl bg-slate-950/80 border border-indigo-500/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
@@ -420,7 +499,7 @@ export const CityJobBoardAndQuestsWidget: React.FC<CityJobBoardAndQuestsWidgetPr
                 </p>
                 <p className="text-[11px] text-slate-400 tabular-nums">
                   +{activeCareer.baseSalary} {lang === 'th' ? 'เหรียญ/กะ' : 'coins/shift'} · -
-                  {shiftEnergyCost} ⚡
+                  {shiftEnergyCost} ⚡{isCurrentJobAligned ? ' · ✨ตรงสาย +20%' : ''}
                 </p>
               </div>
             </div>
@@ -430,13 +509,15 @@ export const CityJobBoardAndQuestsWidget: React.FC<CityJobBoardAndQuestsWidgetPr
                 type="button"
                 onClick={() =>
                   runSyncedAction(
-                    (state, coins) => workCareerShift(state, coins),
+                    (state, coins) => workCareerShift(state, coins, cityCareerAlignmentOpts),
                     lang === 'th' ? 'ลงเวลาทำงานเมือง' : 'City Shift Completed'
                   )
                 }
                 className="min-h-[36px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition"
               >
-                {lang === 'th' ? 'ทำงานรับเหรียญ' : 'Work Shift'}
+                {lang === 'th'
+                  ? `ทำงานรับเหรียญ${isCurrentJobAligned ? ' (+20%)' : ''}`
+                  : 'Work Shift'}
               </button>
               <button
                 type="button"
@@ -477,6 +558,7 @@ export const CityJobBoardAndQuestsWidget: React.FC<CityJobBoardAndQuestsWidgetPr
           <div className={`grid gap-2.5 ${compact ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'}`}>
             {filteredCareers.map((career) => {
               const isCurrent = cityState.careerId === career.id;
+              const isAiMatch = Boolean(careerAlignment?.cityCareerIds.includes(career.id));
               const alreadyApplied = cityState.appliedCareers.includes(career.id);
               const blockReason = getCareerEligibilityIssue(
                 career,
@@ -492,7 +574,9 @@ export const CityJobBoardAndQuestsWidget: React.FC<CityJobBoardAndQuestsWidgetPr
                   className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2.5 ${
                     isCurrent
                       ? 'bg-indigo-950/40 border-indigo-400/60'
-                      : 'bg-slate-950/70 border-white/[0.07]'
+                      : isAiMatch
+                        ? 'bg-violet-950/25 border-violet-400/55'
+                        : 'bg-slate-950/70 border-white/[0.07]'
                   }`}
                 >
                   <div className="space-y-1.5">
@@ -505,8 +589,13 @@ export const CityJobBoardAndQuestsWidget: React.FC<CityJobBoardAndQuestsWidgetPr
                           <CareerIcon careerId={career.id} className="w-4 h-4" />
                         </div>
                         <div className="min-w-0">
-                          <h4 className="text-xs font-bold text-white truncate">
-                            {lang === 'th' ? career.nameTh : career.nameEn}
+                          <h4 className="text-xs font-bold text-white truncate flex items-center gap-1.5">
+                            <span className="truncate">{lang === 'th' ? career.nameTh : career.nameEn}</span>
+                            {isAiMatch && (
+                              <span className="px-1.5 py-0.5 rounded bg-violet-500/25 border border-violet-400/40 text-[9px] font-bold text-violet-200 shrink-0">
+                                ตรงสาย +20%
+                              </span>
+                            )}
                           </h4>
                           <p className="text-[11px] text-slate-400 truncate">
                             {career.workplaceNameTh} · {career.categoryTh}
@@ -544,13 +633,15 @@ export const CityJobBoardAndQuestsWidget: React.FC<CityJobBoardAndQuestsWidgetPr
                           type="button"
                           onClick={() =>
                             runSyncedAction(
-                              (state, coins) => workCareerShift(state, coins),
+                              (state, coins) => workCareerShift(state, coins, cityCareerAlignmentOpts),
                               lang === 'th' ? 'ลงเวลาทำงานเมือง' : 'Shift Complete'
                             )
                           }
                           className="flex-1 min-h-[34px] px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap transition"
                         >
-                          {lang === 'th' ? 'เข้ากะรับเหรียญ' : 'Work Shift'}
+                          {lang === 'th'
+                            ? `เข้ากะรับเหรียญ${isAiMatch ? ' +20%' : ''}`
+                            : 'Work Shift'}
                         </button>
                         <button
                           type="button"

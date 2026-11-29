@@ -317,10 +317,10 @@ export function clampToIsland(x: number, z: number): { x: number; z: number } {
 export interface PlayerRigHandles {
   root: THREE.Group;
   bodyGroup: THREE.Group;
-  leftLeg: THREE.Mesh;
-  rightLeg: THREE.Mesh;
-  leftArm: THREE.Mesh;
-  rightArm: THREE.Mesh;
+  leftLeg: THREE.Object3D;
+  rightLeg: THREE.Object3D;
+  leftArm: THREE.Object3D;
+  rightArm: THREE.Object3D;
   vehicleGroup: THREE.Group;
   petGroup: THREE.Group;
 }
@@ -328,6 +328,10 @@ export interface PlayerRigHandles {
 export interface CitizenRigHandle {
   citizenId: string;
   root: THREE.Group;
+  leftLeg?: THREE.Object3D;
+  rightLeg?: THREE.Object3D;
+  leftArm?: THREE.Object3D;
+  rightArm?: THREE.Object3D;
   anchorX: number;
   anchorZ: number;
   phase: number;
@@ -352,6 +356,9 @@ export interface BuiltIslandWorld {
   landmarkGroups: Record<IslandLandmarkId, THREE.Group>;
   landmarkHitboxes: THREE.Mesh[];
   oceanMesh: THREE.Mesh;
+  shoreFoamMesh: THREE.Mesh;
+  skyDomeMat: THREE.ShaderMaterial;
+  waterNormalTex: THREE.CanvasTexture;
   arcadeHoloRing: THREE.Mesh;
   arcadeBeaconCone: THREE.Mesh;
   fountainHandles: FountainHandles;
@@ -413,6 +420,14 @@ export class IslandAssetTracker {
   }
 }
 
+function makeIslandRng(seed: number) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 0xffffffff;
+  };
+}
+
 function createWindowFacadeTexture(tracker: IslandAssetTracker, cols = 4, rows = 6): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -421,15 +436,31 @@ function createWindowFacadeTexture(tracker: IslandAssetTracker, cols = 4, rows =
   if (ctx) {
     ctx.fillStyle = '#1e293b';
     ctx.fillRect(0, 0, 256, 256);
-    const padX = 16;
-    const padY = 14;
+    const padX = 14;
+    const padY = 12;
     const cellW = (256 - padX * 2) / cols;
     const cellH = (256 - padY * 2) / rows;
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
+        const x = padX + c * cellW + 4;
+        const y = padY + r * cellH + 4;
+        const w = cellW - 8;
+        const h = cellH - 8;
         const lit = (r * 3 + c * 5) % 4 !== 0;
-        ctx.fillStyle = lit ? '#7dd3fc' : '#0f172a';
-        ctx.fillRect(padX + c * cellW + 5, padY + r * cellH + 5, cellW - 10, cellH - 10);
+        const warm = (r + c * 2) % 3 === 0;
+        const g = ctx.createLinearGradient(x, y, x, y + h);
+        if (lit) {
+          g.addColorStop(0, warm ? '#fde68a' : '#bae6fd');
+          g.addColorStop(1, warm ? '#f59e0b' : '#38bdf8');
+        } else {
+          g.addColorStop(0, '#1e293b');
+          g.addColorStop(1, '#0f172a');
+        }
+        ctx.fillStyle = g;
+        ctx.fillRect(x, y, w, h);
+        // Glass sheen diagonal highlight
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        ctx.fillRect(x + 2, y + 2, w * 0.35, h - 4);
       }
     }
   }
@@ -446,11 +477,24 @@ function createRoadAsphaltTexture(tracker: IslandAssetTracker): THREE.CanvasText
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#334155';
+    const rng = makeIslandRng(411);
+    ctx.fillStyle = '#2e3a4b';
     ctx.fillRect(0, 0, 128, 256);
+    for (let i = 0; i < 650; i++) {
+      const v = 38 + Math.floor(rng() * 34);
+      ctx.fillStyle = `rgb(${v},${v + 6},${v + 16})`;
+      ctx.fillRect(rng() * 128, rng() * 256, 2, 2);
+    }
+    // Stone sidewalk curbs
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(0, 0, 10, 256);
+    ctx.fillRect(118, 0, 10, 256);
     ctx.fillStyle = '#64748b';
-    ctx.fillRect(0, 0, 9, 256);
-    ctx.fillRect(119, 0, 9, 256);
+    for (let y = 0; y < 256; y += 32) {
+      ctx.fillRect(0, y, 10, 2);
+      ctx.fillRect(118, y, 10, 2);
+    }
+    // Crisp lane dashes
     ctx.fillStyle = '#fde047';
     for (let y = 12; y < 256; y += 44) {
       ctx.fillRect(61, y, 6, 24);
@@ -470,15 +514,22 @@ function createWoodPlankTexture(tracker: IslandAssetTracker): THREE.CanvasTextur
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (ctx) {
+    const rng = makeIslandRng(512);
     ctx.fillStyle = '#92542b';
     ctx.fillRect(0, 0, 128, 256);
-    ctx.fillStyle = '#783f1c';
     for (let y = 0; y < 256; y += 24) {
-      ctx.fillRect(0, y, 128, 3);
+      ctx.fillStyle = (y / 24) % 2 === 0 ? '#a86538' : '#8a4c25';
+      ctx.fillRect(0, y, 128, 21);
+      ctx.fillStyle = '#5c2d11';
+      ctx.fillRect(0, y + 21, 128, 3);
     }
-    ctx.fillStyle = '#a86538';
-    for (let y = 6; y < 256; y += 24) {
-      ctx.fillRect(4, y, 120, 10);
+    for (let i = 0; i < 120; i++) {
+      ctx.strokeStyle = rng() > 0.5 ? 'rgba(255,235,205,0.12)' : 'rgba(40,18,6,0.18)';
+      ctx.beginPath();
+      const yy = rng() * 256;
+      ctx.moveTo(0, yy);
+      ctx.lineTo(128, yy + (rng() - 0.5) * 4);
+      ctx.stroke();
     }
   }
   const tex = new THREE.CanvasTexture(canvas);
@@ -487,6 +538,191 @@ function createWoodPlankTexture(tracker: IslandAssetTracker): THREE.CanvasTextur
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(1, 4);
   return tracker.trackTex(tex);
+}
+
+function createIslandStuccoTextures(tracker: IslandAssetTracker) {
+  const albedoCanvas = document.createElement('canvas');
+  albedoCanvas.width = 128;
+  albedoCanvas.height = 128;
+  const actx = albedoCanvas.getContext('2d');
+  if (actx) {
+    const rng = makeIslandRng(613);
+    actx.fillStyle = '#f8fafc';
+    actx.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 420; i++) {
+      actx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.35)' : 'rgba(148,163,184,0.14)';
+      actx.beginPath();
+      actx.arc(rng() * 128, rng() * 128, 1.5 + rng() * 3.5, 0, Math.PI * 2);
+      actx.fill();
+    }
+  }
+  const albedo = new THREE.CanvasTexture(albedoCanvas);
+  albedo.colorSpace = THREE.SRGBColorSpace;
+  albedo.wrapS = THREE.RepeatWrapping;
+  albedo.wrapT = THREE.RepeatWrapping;
+  albedo.repeat.set(2, 2);
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = 128;
+  bumpCanvas.height = 128;
+  const bctx = bumpCanvas.getContext('2d');
+  if (bctx) {
+    const rng = makeIslandRng(614);
+    bctx.fillStyle = '#808080';
+    bctx.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 500; i++) {
+      const v = Math.floor(100 + rng() * 60);
+      bctx.fillStyle = `rgba(${v},${v},${v},0.45)`;
+      bctx.beginPath();
+      bctx.arc(rng() * 128, rng() * 128, 1 + rng() * 3, 0, Math.PI * 2);
+      bctx.fill();
+    }
+  }
+  const bump = new THREE.CanvasTexture(bumpCanvas);
+  bump.colorSpace = THREE.NoColorSpace;
+  bump.wrapS = THREE.RepeatWrapping;
+  bump.wrapT = THREE.RepeatWrapping;
+  bump.repeat.set(2, 2);
+
+  return { albedo: tracker.trackTex(albedo), bump: tracker.trackTex(bump) };
+}
+
+function createIslandWaterNormal(tracker: IslandAssetTracker, size = 128): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const img = ctx.createImageData(size, size);
+    const data = img.data;
+    const h = (u: number, v: number) => {
+      const a = Math.PI * 2;
+      return (
+        Math.sin(u * a * 3 + v * a * 2) * 0.35 +
+        Math.cos(u * a * 5 - v * a * 4) * 0.25 +
+        Math.sin(u * a * 7 + v * a * 6) * 0.16
+      );
+    };
+    const eps = 1 / size;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const v = y / size;
+        const nx = -(h(u + eps, v) - h(u - eps, v)) * 2.2;
+        const ny = -(h(u, v + eps) - h(u, v - eps)) * 2.2;
+        const nz = 1;
+        const inv = 1 / Math.hypot(nx, ny, nz);
+        const idx = (y * size + x) * 4;
+        data[idx] = Math.round(((nx * inv) * 0.5 + 0.5) * 255);
+        data[idx + 1] = Math.round(((ny * inv) * 0.5 + 0.5) * 255);
+        data[idx + 2] = Math.round(((nz * inv) * 0.5 + 0.5) * 255);
+        data[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(16, 16);
+  return tracker.trackTex(tex);
+}
+
+function createIslandFoliageTexture(tracker: IslandAssetTracker): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const rng = makeIslandRng(715);
+    ctx.fillStyle = '#dcefd8';
+    ctx.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 240; i++) {
+      ctx.fillStyle = rng() > 0.45 ? 'rgba(255,255,255,0.45)' : 'rgba(20,83,45,0.28)';
+      ctx.beginPath();
+      ctx.arc(rng() * 128, rng() * 128, 3 + rng() * 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  return tracker.trackTex(tex);
+}
+
+function createIslandContactShadowTexture(tracker: IslandAssetTracker): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 32);
+    g.addColorStop(0, 'rgba(15, 23, 42, 0.52)');
+    g.addColorStop(0.55, 'rgba(15, 23, 42, 0.22)');
+    g.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tracker.trackTex(tex);
+}
+
+/**
+ * Builds a single merged BufferGeometry of 7 organically arched palm frond blades
+ * so all island palm crowns render in ONE fast InstancedMesh!
+ */
+function createMergedPalmCrownGeometry(): THREE.BufferGeometry {
+  const bladeCount = 7;
+  const segsPerBlade = 5;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let b = 0; b < bladeCount; b++) {
+    const angle = (b / bladeCount) * Math.PI * 2;
+    const cosA = Math.cos(angle);
+    const sinA = Math.sin(angle);
+    const perpX = -sinA;
+    const perpZ = cosA;
+    const baseVert = positions.length / 3;
+
+    for (let s = 0; s <= segsPerBlade; s++) {
+      const t = s / segsPerBlade;
+      const len = t * 2.15;
+      const archY = Math.sin(t * Math.PI * 0.78) * 0.55 - t * t * 0.92;
+      const halfWidth = Math.sin(t * Math.PI * 0.92) * 0.34 + (1 - t) * 0.08;
+      const centerDroop = -0.06 * t;
+
+      const cx = cosA * len;
+      const cz = sinA * len;
+
+      // Left edge, center spine, right edge
+      positions.push(cx + perpX * halfWidth, archY + centerDroop, cz + perpZ * halfWidth);
+      uvs.push(0, t);
+      positions.push(cx, archY + 0.04, cz);
+      uvs.push(0.5, t);
+      positions.push(cx - perpX * halfWidth, archY + centerDroop, cz - perpZ * halfWidth);
+      uvs.push(1, t);
+
+      if (s < segsPerBlade) {
+        const row0 = baseVert + s * 3;
+        const row1 = row0 + 3;
+        indices.push(row0, row1, row0 + 1, row0 + 1, row1, row1 + 1);
+        indices.push(row0 + 1, row1 + 1, row0 + 2, row0 + 2, row1 + 1, row1 + 2);
+      }
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
 }
 
 function addBox(
@@ -792,15 +1028,51 @@ export function buildGeminIslandWorld(
   terrainMesh.receiveShadow = true;
   worldGroup.add(terrainMesh);
 
-  // 2. TURQUOISE OCEAN WATER & COASTAL REEF
+  // 1B. RESPONSIVE ATMOSPHERIC SKY DOME SHADER
+  const skyDomeMat = tracker.trackMat(
+    new THREE.ShaderMaterial({
+      uniforms: {
+        uTopColor: { value: new THREE.Color('#2563eb') },
+        uHorizonColor: { value: new THREE.Color('#dbeafe') },
+      },
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uTopColor;
+        uniform vec3 uHorizonColor;
+        varying vec3 vWorldPos;
+        void main() {
+          float h = clamp((vWorldPos.y + 8.0) / 88.0, 0.0, 1.0);
+          vec3 col = mix(uHorizonColor, uTopColor, pow(h, 0.65));
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+    })
+  );
+  const skyDome = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(175, 24, 16)), skyDomeMat);
+  worldGroup.add(skyDome);
+
+  // 2. TURQUOISE OCEAN WATER WITH NORMAL-MAPPED WAVE RIPPLES & COASTAL FOAM
+  const waterNormalTex = createIslandWaterNormal(tracker);
   const oceanGeo = tracker.trackGeo(new THREE.PlaneGeometry(340, 340, 48, 48));
   oceanGeo.rotateX(-Math.PI / 2);
   const oceanMat = tracker.mat({
-    color: '#0ea5e9',
-    roughness: 0.14,
-    metalness: 0.2,
+    color: '#0284c7',
+    normalMap: waterNormalTex,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughness: 0.12,
+    metalness: 0.28,
     transparent: true,
-    opacity: 0.88,
+    opacity: 0.9,
   });
   const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
   oceanMesh.position.y = -0.58;
@@ -821,6 +1093,20 @@ export function buildGeminIslandWorld(
   reefMesh.position.y = -0.45;
   worldGroup.add(reefMesh);
 
+  const shoreFoamMesh = new THREE.Mesh(
+    tracker.trackGeo(new THREE.RingGeometry(37.4, 38.6, 64)),
+    tracker.mat({
+      color: '#f0f9ff',
+      roughness: 0.6,
+      transparent: true,
+      opacity: 0.42,
+      side: THREE.DoubleSide,
+    })
+  );
+  shoreFoamMesh.rotation.x = -Math.PI / 2;
+  shoreFoamMesh.position.y = -0.38;
+  worldGroup.add(shoreFoamMesh);
+
   // Coastal sculpted granite boulders around shoreline
   const rockMat = tracker.mat({ color: '#64748b', roughness: 0.88, metalness: 0.04 });
   const rockCount = 26;
@@ -832,7 +1118,7 @@ export function buildGeminIslandWorld(
   const rockDummy = new THREE.Object3D();
   for (let i = 0; i < rockCount; i++) {
     const a = (i / rockCount) * Math.PI * 2 + 0.18;
-    if (Math.abs(Math.sin(a) - 1) < 0.12 && Math.cos(a) < 0.25) continue; // keep pier clear
+    if (Math.abs(Math.sin(a) - 1) < 0.12 && Math.cos(a) < 0.25) continue;
     const r = islandRadiusAtAngle(a) - 1.1;
     const rx = Math.cos(a) * r;
     const rz = Math.sin(a) * r;
@@ -857,16 +1143,17 @@ export function buildGeminIslandWorld(
   worldGroup.add(nsRoad);
 
   const ewRoad = new THREE.Mesh(
-    tracker.trackGeo(new THREE.BoxGeometry(58, 0.06, 4.4)),
-    tracker.mat({ color: '#334155', roughness: 0.86 })
+    tracker.trackGeo(new THREE.BoxGeometry(4.4, 0.06, 58)),
+    roadMat
   );
   ewRoad.position.set(0, 0.095, 0);
+  ewRoad.rotation.y = Math.PI / 2;
   ewRoad.receiveShadow = true;
   worldGroup.add(ewRoad);
 
   const loopRoad = new THREE.Mesh(
     tracker.trackGeo(new THREE.RingGeometry(15.3, 19.7, 64)),
-    tracker.mat({ color: '#334155', roughness: 0.86, side: THREE.DoubleSide })
+    tracker.mat({ color: '#2e3a4b', roughness: 0.86, side: THREE.DoubleSide })
   );
   loopRoad.rotation.x = -Math.PI / 2;
   loopRoad.position.y = 0.11;
@@ -894,14 +1181,29 @@ export function buildGeminIslandWorld(
     }
   }
 
-  // Shared Architectural PBR Materials
-  const whiteStucco = tracker.mat({ color: '#f8fafc', roughness: 0.62 });
-  const creamWall = tracker.mat({ color: '#fef3c7', roughness: 0.68 });
-  const warmWood = tracker.mat({ color: '#9a5b2d', roughness: 0.72 });
+  // Shared Architectural PBR Materials with Procedural Stucco & Bump Maps
+  const stucco = createIslandStuccoTextures(tracker);
+  const foliageTex = createIslandFoliageTexture(tracker);
+  const contactShadowTex = createIslandContactShadowTexture(tracker);
+  const whiteStucco = tracker.mat({
+    color: '#f8fafc',
+    map: stucco.albedo,
+    bumpMap: stucco.bump,
+    bumpScale: 0.025,
+    roughness: 0.68,
+  });
+  const creamWall = tracker.mat({
+    color: '#fef3c7',
+    map: stucco.albedo,
+    bumpMap: stucco.bump,
+    bumpScale: 0.022,
+    roughness: 0.72,
+  });
+  const warmWood = tracker.mat({ color: '#9a5b2d', map: woodTex, roughness: 0.72 });
   const darkRoof = tracker.mat({ color: '#1e293b', roughness: 0.52, metalness: 0.18 });
-  const goldMat = tracker.mat({ color: '#f59e0b', roughness: 0.24, metalness: 0.72 });
-  const marbleMat = tracker.mat({ color: '#e2e8f0', roughness: 0.42, metalness: 0.05 });
-  const copperMat = tracker.mat({ color: '#0d9488', roughness: 0.35, metalness: 0.42 });
+  const goldMat = tracker.mat({ color: '#f59e0b', roughness: 0.22, metalness: 0.76 });
+  const marbleMat = tracker.mat({ color: '#e2e8f0', bumpMap: stucco.bump, bumpScale: 0.015, roughness: 0.38, metalness: 0.06 });
+  const copperMat = tracker.mat({ color: '#0d9488', roughness: 0.32, metalness: 0.48 });
 
   const glassMat: THREE.Material = isSoftwareGl
     ? tracker.mat({ color: '#38bdf8', roughness: 0.12, metalness: 0.38, transparent: true, opacity: 0.78 })
@@ -915,14 +1217,14 @@ export function buildGeminIslandWorld(
         opacity: 0.72,
       });
 
-  const stonePadMat = tracker.mat({ color: '#94a3b8', roughness: 0.82 });
+  const stonePadMat = tracker.mat({ color: '#94a3b8', bumpMap: stucco.bump, bumpScale: 0.025, roughness: 0.82 });
   const facadeTex = createWindowFacadeTexture(tracker);
   const skyScraperGlass = tracker.mat({
     map: facadeTex,
     emissive: new THREE.Color('#0284c7'),
-    emissiveIntensity: 0.22,
-    roughness: 0.22,
-    metalness: 0.48,
+    emissiveIntensity: 0.28,
+    roughness: 0.18,
+    metalness: 0.52,
   });
   windowMaterials.push(skyScraperGlass);
 
@@ -1724,25 +2026,32 @@ export function buildGeminIslandWorld(
   const tintColor = new THREE.Color();
 
   if (palmTrees.length > 0) {
-    // Curved palm trunk via TubeGeometry
+    // Curved palm trunk via TubeGeometry with warm bark texture
     const palmCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, 0, 0),
       new THREE.Vector3(0.22, 1.15, 0.08),
       new THREE.Vector3(0.45, 2.35, 0.15),
       new THREE.Vector3(0.55, 3.25, 0.18),
     ]);
-    const curvedTrunkGeo = tracker.trackGeo(new THREE.TubeGeometry(palmCurve, 10, 0.16, 7, false));
+    const curvedTrunkGeo = tracker.trackGeo(new THREE.TubeGeometry(palmCurve, 12, 0.16, 8, false));
     const trunkInst = new THREE.InstancedMesh(
       curvedTrunkGeo,
-      tracker.mat({ color: '#92542b', roughness: 0.88 }),
+      tracker.mat({ color: '#92542b', map: woodTex, roughness: 0.86 }),
       palmTrees.length
     );
 
-    // Multi-blade frond canopy (flattened drooping cone + 2 crossed ellipses)
-    const frondGeo = tracker.trackGeo(new THREE.ConeGeometry(1.75, 0.85, 7));
+    // 7-frond curved arched blade crown geometry (1 fast InstancedMesh for all fronds!)
+    const frondGeo = tracker.trackGeo(createMergedPalmCrownGeometry());
     const frondInst = new THREE.InstancedMesh(
       frondGeo,
-      tracker.mat({ color: '#ffffff', roughness: 0.7 }),
+      tracker.mat({ color: '#ffffff', map: foliageTex, roughness: 0.62, side: THREE.DoubleSide }),
+      palmTrees.length * 2
+    );
+
+    // Coconut clusters beneath palm crown
+    const nutInst = new THREE.InstancedMesh(
+      tracker.trackGeo(new THREE.SphereGeometry(0.14, 8, 6)),
+      tracker.mat({ color: '#65a30d', roughness: 0.55 }),
       palmTrees.length * 2
     );
 
@@ -1755,33 +2064,42 @@ export function buildGeminIslandWorld(
       dummy.updateMatrix();
       trunkInst.setMatrixAt(idx, dummy.matrix);
 
-      // Crown top follows curve end (rotated by yaw)
       const tipX = p.x + Math.cos(-yaw) * 0.55 * p.scale - Math.sin(-yaw) * 0.18 * p.scale;
       const tipZ = p.z + Math.sin(-yaw) * 0.55 * p.scale + Math.cos(-yaw) * 0.18 * p.scale;
       const tipY = py + 3.25 * p.scale;
 
       dummy.position.set(tipX, tipY, tipZ);
       dummy.rotation.set(0, yaw, 0);
-      dummy.scale.set(p.scale, p.scale * 0.85, p.scale);
+      dummy.scale.set(p.scale, p.scale, p.scale);
       dummy.updateMatrix();
       frondInst.setMatrixAt(idx * 2, dummy.matrix);
 
-      dummy.position.set(tipX, tipY + 0.32 * p.scale, tipZ);
+      dummy.position.set(tipX, tipY + 0.2 * p.scale, tipZ);
       dummy.rotation.set(0, yaw + 0.45, 0);
-      dummy.scale.set(p.scale * 0.72, p.scale * 0.7, p.scale * 0.72);
+      dummy.scale.set(p.scale * 0.7, p.scale * 0.72, p.scale * 0.7);
       dummy.updateMatrix();
       frondInst.setMatrixAt(idx * 2 + 1, dummy.matrix);
 
+      dummy.position.set(tipX + 0.12 * p.scale, tipY - 0.12 * p.scale, tipZ);
+      dummy.scale.setScalar(p.scale);
+      dummy.updateMatrix();
+      nutInst.setMatrixAt(idx * 2, dummy.matrix);
+
+      dummy.position.set(tipX - 0.1 * p.scale, tipY - 0.14 * p.scale, tipZ + 0.1 * p.scale);
+      dummy.updateMatrix();
+      nutInst.setMatrixAt(idx * 2 + 1, dummy.matrix);
+
       tintColor.set(idx % 2 === 0 ? '#16a34a' : '#22c55e');
       frondInst.setColorAt(idx * 2, tintColor);
-      frondInst.setColorAt(idx * 2 + 1, tintColor.clone().offsetHSL(0.02, 0, 0.06));
+      frondInst.setColorAt(idx * 2 + 1, tintColor.clone().offsetHSL(0.02, 0, 0.08));
     });
     if (frondInst.instanceColor) frondInst.instanceColor.needsUpdate = true;
     trunkInst.castShadow = true;
     frondInst.castShadow = true;
     trunkInst.computeBoundingSphere();
     frondInst.computeBoundingSphere();
-    worldGroup.add(trunkInst, frondInst);
+    nutInst.computeBoundingSphere();
+    worldGroup.add(trunkInst, frondInst, nutInst);
   }
 
   if (parkTrees.length > 0) {
@@ -1791,8 +2109,8 @@ export function buildGeminIslandWorld(
       parkTrees.length
     );
     const canopyInst = new THREE.InstancedMesh(
-      tracker.trackGeo(new THREE.IcosahedronGeometry(1.1, 1)),
-      tracker.mat({ color: '#ffffff', roughness: 0.74 }),
+      tracker.trackGeo(new THREE.DodecahedronGeometry(1.08, 1)),
+      tracker.mat({ color: '#ffffff', map: foliageTex, roughness: 0.74 }),
       parkTrees.length * 3
     );
 
@@ -1891,9 +2209,23 @@ export function buildGeminIslandWorld(
   cloudsGroup.computeBoundingSphere();
   worldGroup.add(cloudsGroup);
 
-  // 6. STREAMLINED EV CITY SHUTTLE BUS
+  // 6. STREAMLINED EV CITY SHUTTLE BUS (Metallic clearcoat + rims + glowing headlights)
   const evBus = new THREE.Group();
-  const busBodyMat = tracker.mat({ color: '#10b981', roughness: 0.28, metalness: 0.25 });
+  const busShadow = new THREE.Mesh(
+    tracker.trackGeo(new THREE.PlaneGeometry(3.2, 4.2)),
+    tracker.mat({ map: contactShadowTex, transparent: true, opacity: 0.45, depthWrite: false })
+  );
+  busShadow.rotation.x = -Math.PI / 2;
+  busShadow.position.y = 0.04;
+  evBus.add(busShadow);
+
+  const busBodyMat = isSoftwareGl
+    ? tracker.mat({ color: '#10b981', roughness: 0.26, metalness: 0.3 })
+    : tracker.phys({ color: '#10b981', roughness: 0.18, metalness: 0.28, clearcoat: 0.9, clearcoatRoughness: 0.1 });
+  const chromeRimMat = tracker.mat({ color: '#e2e8f0', roughness: 0.22, metalness: 0.78 });
+  const headlightMat = tracker.mat({ color: '#fef08a', emissive: '#fef08a', emissiveIntensity: 0.9 });
+  lampMaterials.push(headlightMat);
+
   addExtrudedVehicleHull(
     tracker,
     evBus,
@@ -1913,10 +2245,15 @@ export function buildGeminIslandWorld(
     0.07
   );
   addRoundedBox(tracker, evBus, 1.56, 0.36, 2.5, 0.14, 0, 1.02, 0.05, glassMat, 0.02);
+  for (const hx of [-0.48, 0.48]) {
+    addRoundedBox(tracker, evBus, 0.22, 0.14, 0.1, 0.04, hx, 0.52, 1.58, headlightMat, 0.01);
+  }
   for (const wz of [-0.92, 0.92]) {
     for (const wx of [-0.76, 0.76]) {
       const wheel = addCyl(tracker, evBus, 0.27, 0.27, 0.18, 14, wx, 0.27, wz, darkRoof);
       wheel.rotation.z = Math.PI / 2;
+      const hub = addCyl(tracker, evBus, 0.15, 0.15, 0.2, 12, wx, 0.27, wz, chromeRimMat);
+      hub.rotation.z = Math.PI / 2;
     }
   }
   worldGroup.add(evBus);
@@ -1950,6 +2287,9 @@ export function buildGeminIslandWorld(
     landmarkGroups,
     landmarkHitboxes,
     oceanMesh,
+    shoreFoamMesh,
+    skyDomeMat,
+    waterNormalTex,
     arcadeHoloRing,
     arcadeBeaconCone,
     fountainHandles,
@@ -1964,6 +2304,154 @@ export function buildGeminIslandWorld(
   };
 }
 
+/**
+ * Helper to sculpt an expressive, friendly character head (ears, neck, hair layers, eyes with iris+catchlight, nose, smile).
+ */
+function buildSculptedCharacterHead(
+  tracker: IslandAssetTracker,
+  parent: THREE.Object3D,
+  headY: number,
+  radius: number,
+  skinMat: THREE.Material,
+  hairMat: THREE.Material,
+  style: 'short' | 'bob' | 'ponytail' | 'cap' = 'short'
+) {
+  const scleraMat = tracker.mat({ color: '#ffffff', roughness: 0.2 });
+  const irisMat = tracker.mat({ color: '#0f172a', roughness: 0.15 });
+  const glintMat = tracker.mat({ color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 0.55 });
+  const smileMat = tracker.mat({ color: '#9a3412', roughness: 0.55 });
+  const blushMat = tracker.mat({ color: '#fda4af', roughness: 0.7, transparent: true, opacity: 0.55 });
+  const noseMat = tracker.mat({ color: '#f4b592', roughness: 0.65 });
+
+  // Neck
+  addCyl(tracker, parent, radius * 0.34, radius * 0.4, radius * 0.42, 10, 0, headY - radius * 0.95, 0, skinMat);
+
+  // Main head
+  const head = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius, 18, 16)), skinMat);
+  head.scale.set(1, 1.04, 0.96);
+  head.position.set(0, headY, 0);
+  head.castShadow = true;
+  parent.add(head);
+
+  // Ears
+  for (const dir of [-1, 1]) {
+    const ear = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius * 0.21, 8, 8)), skinMat);
+    ear.scale.set(0.6, 0.95, 0.75);
+    ear.position.set(dir * radius * 0.96, headY - radius * 0.03, -radius * 0.05);
+    parent.add(ear);
+  }
+
+  // Facial features facing +Z
+  const faceZ = radius * 0.92;
+  for (const dir of [-1, 1]) {
+    const ex = dir * radius * 0.35;
+    const sclera = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius * 0.15, 8, 6)), scleraMat);
+    sclera.scale.set(0.95, 1.1, 0.5);
+    sclera.position.set(ex, headY + radius * 0.05, faceZ);
+    parent.add(sclera);
+
+    const iris = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius * 0.095, 8, 6)), irisMat);
+    iris.scale.set(0.9, 1.05, 0.55);
+    iris.position.set(ex, headY + radius * 0.04, faceZ + radius * 0.05);
+    parent.add(iris);
+
+    const glint = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius * 0.035, 6, 4)), glintMat);
+    glint.position.set(ex - radius * 0.03, headY + radius * 0.08, faceZ + radius * 0.08);
+    parent.add(glint);
+
+    const brow = new THREE.Mesh(tracker.trackGeo(new THREE.BoxGeometry(radius * 0.22, radius * 0.05, radius * 0.05)), hairMat);
+    brow.position.set(ex, headY + radius * 0.24, faceZ + radius * 0.02);
+    brow.rotation.z = dir * -0.1;
+    parent.add(brow);
+
+    const blush = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius * 0.12, 8, 6)), blushMat);
+    blush.scale.set(1.25, 0.7, 0.35);
+    blush.position.set(ex * 1.32, headY - radius * 0.16, faceZ - radius * 0.04);
+    parent.add(blush);
+  }
+
+  const nose = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius * 0.1, 8, 6)), noseMat);
+  nose.position.set(0, headY - radius * 0.08, faceZ + radius * 0.06);
+  parent.add(nose);
+
+  const smile = new THREE.Mesh(tracker.trackGeo(new THREE.BoxGeometry(radius * 0.26, radius * 0.05, radius * 0.05)), smileMat);
+  smile.position.set(0, headY - radius * 0.28, faceZ + radius * 0.02);
+  parent.add(smile);
+
+  // Layered hair crown & bangs
+  const hairCrown = new THREE.Mesh(
+    tracker.trackGeo(new THREE.SphereGeometry(radius * 1.06, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62)),
+    hairMat
+  );
+  hairCrown.position.set(0, headY + radius * 0.12, -radius * 0.06);
+  hairCrown.rotation.x = -0.18;
+  parent.add(hairCrown);
+
+  const bangs = addRoundedBox(
+    tracker,
+    parent,
+    radius * 1.25,
+    radius * 0.28,
+    radius * 0.42,
+    0.06,
+    0,
+    headY + radius * 0.62,
+    radius * 0.65,
+    hairMat,
+    0.02,
+    false
+  );
+  bangs.rotation.x = 0.28;
+
+  if (style === 'ponytail') {
+    const tail = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius * 0.42, 10, 8)), hairMat);
+    tail.scale.set(0.8, 1.5, 0.85);
+    tail.position.set(0, headY + radius * 0.08, -radius * 1.15);
+    parent.add(tail);
+  } else if (style === 'bob') {
+    for (const dir of [-1, 1]) {
+      const side = addRoundedBox(
+        tracker,
+        parent,
+        radius * 0.34,
+        radius * 0.95,
+        radius * 0.65,
+        0.08,
+        dir * radius * 0.9,
+        headY - radius * 0.08,
+        -radius * 0.15,
+        hairMat,
+        0.02,
+        false
+      );
+      side.rotation.z = dir * -0.1;
+    }
+  } else if (style === 'cap') {
+    const capMat = tracker.mat({ color: '#0284c7', roughness: 0.55 });
+    const capDome = new THREE.Mesh(
+      tracker.trackGeo(new THREE.SphereGeometry(radius * 1.08, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.48)),
+      capMat
+    );
+    capDome.position.set(0, headY + radius * 0.2, 0);
+    parent.add(capDome);
+    const visor = addRoundedBox(
+      tracker,
+      parent,
+      radius * 1.2,
+      radius * 0.12,
+      radius * 0.85,
+      0.12,
+      0,
+      headY + radius * 0.46,
+      radius * 0.85,
+      capMat,
+      0.01,
+      false
+    );
+    visor.rotation.x = 0.18;
+  }
+}
+
 export function buildPlayerAvatarRig(
   tracker: IslandAssetTracker,
   shirtHex: string,
@@ -1974,44 +2462,90 @@ export function buildPlayerAvatarRig(
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
 
-  const skinMat = tracker.mat({ color: '#fbd3b6', roughness: 0.7 });
-  const shirtMat = tracker.mat({ color: shirtHex || '#4f46e5', roughness: 0.55 });
-  const pantsMat = tracker.mat({ color: '#1e293b', roughness: 0.75 });
-  const hairMat = tracker.mat({ color: '#1f2937', roughness: 0.8 });
-
-  const leftLeg = addRoundedBox(tracker, bodyGroup, 0.22, 0.6, 0.22, 0.08, -0.15, 0.31, 0, pantsMat, 0.03);
-  const rightLeg = addRoundedBox(tracker, bodyGroup, 0.22, 0.6, 0.22, 0.08, 0.15, 0.31, 0, pantsMat, 0.03);
-  addRoundedBox(tracker, bodyGroup, 0.6, 0.74, 0.34, 0.12, 0, 0.98, 0, shirtMat, 0.04);
-  const leftArm = addRoundedBox(tracker, bodyGroup, 0.18, 0.56, 0.18, 0.06, -0.42, 0.98, 0, skinMat, 0.03);
-  const rightArm = addRoundedBox(tracker, bodyGroup, 0.18, 0.56, 0.18, 0.06, 0.42, 0.98, 0, skinMat, 0.03);
-
-  const head = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.32, 16, 14)), skinMat);
-  head.position.set(0, 1.65, 0);
-  head.castShadow = true;
-  bodyGroup.add(head);
-  const hair = new THREE.Mesh(
-    tracker.trackGeo(new THREE.SphereGeometry(0.34, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58)),
-    hairMat
+  const shadowTex = createIslandContactShadowTexture(tracker);
+  const shadowPlane = new THREE.Mesh(
+    tracker.trackGeo(new THREE.PlaneGeometry(1.5, 1.5)),
+    tracker.mat({ map: shadowTex, transparent: true, opacity: 0.46, depthWrite: false })
   );
-  hair.position.set(0, 1.7, -0.02);
-  bodyGroup.add(hair);
+  shadowPlane.rotation.x = -Math.PI / 2;
+  shadowPlane.position.y = 0.03;
+  root.add(shadowPlane);
 
+  const skinMat = tracker.mat({ color: '#fbd3b6', roughness: 0.64 });
+  const shirtMat = tracker.mat({ color: shirtHex || '#4f46e5', roughness: 0.54 });
+  const jacketTrimMat = tracker.mat({ color: '#ffffff', roughness: 0.58 });
+  const pantsMat = tracker.mat({ color: '#1e293b', roughness: 0.72 });
+  const shoeMat = tracker.mat({ color: '#0f172a', roughness: 0.68 });
+  const soleMat = tracker.mat({ color: '#f8fafc', roughness: 0.75 });
+  const hairMat = tracker.mat({ color: '#1e293b', roughness: 0.78 });
+  const packMat = tracker.mat({ color: '#f59e0b', roughness: 0.58 });
+
+  // Hip-pivoted articulated legs + two-tone sneakers
+  const buildLegPivot = (sideX: number) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(sideX, 0.66, 0);
+    addCyl(tracker, pivot, 0.115, 0.095, 0.52, 10, 0, -0.26, 0, pantsMat);
+    addRoundedBox(tracker, pivot, 0.21, 0.11, 0.3, 0.06, 0, -0.55, 0.04, shoeMat, 0.02);
+    addRoundedBox(tracker, pivot, 0.22, 0.05, 0.32, 0.06, 0, -0.62, 0.04, soleMat, 0.01);
+    bodyGroup.add(pivot);
+    return pivot;
+  };
+  const leftLeg = buildLegPivot(-0.14);
+  const rightLeg = buildLegPivot(0.14);
+
+  // Tailored tapered torso + collar + belt + backpack
+  addCyl(tracker, bodyGroup, 0.27, 0.23, 0.72, 14, 0, 1.02, 0, shirtMat);
+  addCyl(tracker, bodyGroup, 0.24, 0.24, 0.07, 14, 0, 0.69, 0, shoeMat);
+  addRoundedBox(tracker, bodyGroup, 0.12, 0.09, 0.06, 0.02, 0, 0.69, 0.23, tracker.mat({ color: '#facc15', metalness: 0.6, roughness: 0.3 }), 0.01);
+  addCyl(tracker, bodyGroup, 0.14, 0.18, 0.09, 12, 0, 1.38, 0, jacketTrimMat);
+  // Adventure backpack
+  addRoundedBox(tracker, bodyGroup, 0.38, 0.46, 0.2, 0.08, 0, 1.04, -0.27, packMat, 0.03);
+
+  // Shoulder-pivoted articulated arms with sleeves + rounded hands
+  const buildArmPivot = (sideX: number) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(sideX, 1.31, 0);
+    const shoulderCap = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.1, 10, 8)), shirtMat);
+    pivot.add(shoulderCap);
+    addCyl(tracker, pivot, 0.092, 0.08, 0.22, 10, 0, -0.11, 0, shirtMat);
+    addCyl(tracker, pivot, 0.072, 0.062, 0.3, 10, 0, -0.35, 0, skinMat);
+    const hand = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.074, 8, 8)), skinMat);
+    hand.position.y = -0.52;
+    pivot.add(hand);
+    bodyGroup.add(pivot);
+    return pivot;
+  };
+  const leftArm = buildArmPivot(-0.34);
+  const rightArm = buildArmPivot(0.34);
+
+  buildSculptedCharacterHead(tracker, bodyGroup, 1.73, 0.31, skinMat, hairMat, 'short');
+
+  // Detailed Vehicles with metallic clearcoat paint, chrome wheel rims, headlights & taillights
   const vehicleGroup = new THREE.Group();
   root.add(vehicleGroup);
   const darkTire = tracker.mat({ color: '#0f172a', roughness: 0.85 });
+  const rimSilver = tracker.mat({ color: '#e2e8f0', roughness: 0.22, metalness: 0.78 });
+  const headLamp = tracker.mat({ color: '#fef08a', emissive: '#fef08a', emissiveIntensity: 0.9 });
 
   if (vehicleId === 'ebike' || vehicleId === 'ev_scooter') {
     const frameHex = vehicleId === 'ev_scooter' ? '#06b6d4' : '#10b981';
-    const frameMat = tracker.mat({ color: frameHex, roughness: 0.32, metalness: 0.42 });
-    const wFront = addCyl(tracker, vehicleGroup, 0.28, 0.28, 0.14, 14, 0, 0.28, 0.62, darkTire);
-    wFront.rotation.z = Math.PI / 2;
-    const wBack = addCyl(tracker, vehicleGroup, 0.28, 0.28, 0.14, 14, 0, 0.28, -0.62, darkTire);
-    wBack.rotation.z = Math.PI / 2;
-    addRoundedBox(tracker, vehicleGroup, 0.22, 0.18, 1.25, 0.08, 0, 0.42, 0, frameMat, 0.02);
-    addRoundedBox(tracker, vehicleGroup, 0.52, 0.08, 0.12, 0.04, 0, 1.05, 0.52, darkTire, 0.01);
+    const frameMat = tracker.mat({ color: frameHex, roughness: 0.26, metalness: 0.48 });
+    for (const wz of [0.62, -0.62]) {
+      const w = addCyl(tracker, vehicleGroup, 0.28, 0.28, 0.14, 16, 0, 0.28, wz, darkTire);
+      w.rotation.z = Math.PI / 2;
+      const rim = addCyl(tracker, vehicleGroup, 0.16, 0.16, 0.16, 12, 0, 0.28, wz, rimSilver);
+      rim.rotation.z = Math.PI / 2;
+    }
+    addRoundedBox(tracker, vehicleGroup, 0.24, 0.18, 1.25, 0.08, 0, 0.42, 0, frameMat, 0.02);
+    addCyl(tracker, vehicleGroup, 0.045, 0.055, 0.72, 8, 0, 0.75, 0.5, frameMat);
+    addRoundedBox(tracker, vehicleGroup, 0.56, 0.08, 0.12, 0.04, 0, 1.08, 0.52, darkTire, 0.01);
+    const hl = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.08, 8, 6)), headLamp);
+    hl.position.set(0, 0.88, 0.59);
+    vehicleGroup.add(hl);
     bodyGroup.position.y = 0.35;
   } else if (vehicleId === 'ev_sports') {
-    const carBodyMat = tracker.mat({ color: '#8b5cf6', roughness: 0.2, metalness: 0.65 });
+    const carBodyMat = tracker.mat({ color: '#8b5cf6', roughness: 0.18, metalness: 0.65 });
+    const cabinGlass = tracker.mat({ color: '#7dd3fc', roughness: 0.08, metalness: 0.35, transparent: true, opacity: 0.8 });
     addExtrudedVehicleHull(
       tracker,
       vehicleGroup,
@@ -2031,31 +2565,184 @@ export function buildPlayerAvatarRig(
       carBodyMat,
       0.05
     );
+    addRoundedBox(tracker, vehicleGroup, 1.18, 0.3, 1.05, 0.14, 0, 0.84, -0.08, cabinGlass, 0.02);
+    for (const hx of [-0.46, 0.46]) {
+      addRoundedBox(tracker, vehicleGroup, 0.2, 0.09, 0.08, 0.03, hx, 0.42, 1.32, headLamp, 0.01);
+    }
     for (const wz of [-0.82, 0.82]) {
       for (const wx of [-0.72, 0.72]) {
-        const w = addCyl(tracker, vehicleGroup, 0.24, 0.24, 0.16, 12, wx, 0.24, wz, darkTire);
+        const w = addCyl(tracker, vehicleGroup, 0.24, 0.24, 0.16, 14, wx, 0.24, wz, darkTire);
         w.rotation.z = Math.PI / 2;
+        const r = addCyl(tracker, vehicleGroup, 0.14, 0.14, 0.18, 12, wx, 0.24, wz, rimSilver);
+        r.rotation.z = Math.PI / 2;
       }
     }
     bodyGroup.position.y = 0.24;
   }
 
+  // Lifelike Multi-Part Companion Pets
   const petGroup = new THREE.Group();
-  petGroup.position.set(1.05, 0, -0.75);
+  petGroup.position.set(1.08, 0, -0.78);
   if (petId !== 'none') {
-    const petColor =
-      petId === 'thai_cat'
-        ? '#94a3b8'
-        : petId === 'shiba_pup'
-          ? '#f59e0b'
-          : petId === 'koi_spirit'
-            ? '#f97316'
-            : '#38bdf8';
-    const petMat = tracker.mat({ color: petColor, roughness: 0.48 });
-    addRoundedBox(tracker, petGroup, 0.38, 0.32, 0.5, 0.12, 0, 0.26, 0, petMat, 0.04);
-    const petHead = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.22, 12, 10)), petMat);
-    petHead.position.set(0, 0.52, 0.22);
-    petGroup.add(petHead);
+    const petShadow = new THREE.Mesh(
+      tracker.trackGeo(new THREE.PlaneGeometry(0.85, 0.85)),
+      tracker.mat({ map: shadowTex, transparent: true, opacity: 0.4, depthWrite: false })
+    );
+    petShadow.rotation.x = -Math.PI / 2;
+    petShadow.position.y = 0.025;
+    petGroup.add(petShadow);
+
+    const eyeDark = tracker.mat({ color: '#0f172a', roughness: 0.18 });
+    const collarGold = tracker.mat({ color: '#facc15', roughness: 0.28, metalness: 0.65 });
+
+    if (petId === 'thai_cat') {
+      // Siamese / วิเชียรมาศ cat: cream coat + dark chocolate points + blue eyes + gold bell
+      const creamMat = tracker.mat({ color: '#f5efe6', roughness: 0.62 });
+      const chocoMat = tracker.mat({ color: '#4a3228', roughness: 0.68 });
+      const blueEyeMat = tracker.mat({ color: '#38bdf8', emissive: '#0284c7', emissiveIntensity: 0.3 });
+
+      const torso = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.22, 12, 10)), creamMat);
+      torso.scale.set(0.88, 0.85, 1.35);
+      torso.position.set(0, 0.3, 0);
+      torso.castShadow = true;
+      petGroup.add(torso);
+
+      for (const [lx, lz] of [
+        [-0.1, 0.15],
+        [0.1, 0.15],
+        [-0.1, -0.15],
+        [0.1, -0.15],
+      ]) {
+        addCyl(tracker, petGroup, 0.042, 0.036, 0.2, 8, lx, 0.12, lz, chocoMat);
+      }
+
+      const cHead = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.18, 12, 10)), creamMat);
+      cHead.position.set(0, 0.52, 0.24);
+      cHead.castShadow = true;
+      petGroup.add(cHead);
+      const mask = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.11, 10, 8)), chocoMat);
+      mask.scale.set(1.05, 0.88, 0.6);
+      mask.position.set(0, 0.5, 0.36);
+      petGroup.add(mask);
+      for (const ex of [-0.08, 0.08]) {
+        const ear = addCone(tracker, petGroup, 0.06, 0.14, 4, ex, 0.68, 0.22, chocoMat);
+        ear.rotation.z = ex > 0 ? -0.25 : 0.25;
+        const eye = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.025, 6, 6)), blueEyeMat);
+        eye.position.set(ex * 0.72, 0.53, 0.39);
+        petGroup.add(eye);
+      }
+      addCurvedTube(
+        tracker,
+        petGroup,
+        [
+          [0, 0.3, -0.25],
+          [0, 0.45, -0.38],
+          [0.06, 0.62, -0.34],
+        ],
+        0.035,
+        8,
+        6,
+        0,
+        0,
+        0,
+        chocoMat
+      );
+      const bell = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.04, 8, 6)), collarGold);
+      bell.position.set(0, 0.39, 0.22);
+      petGroup.add(bell);
+    } else if (petId === 'shiba_pup') {
+      const tanMat = tracker.mat({ color: '#f59e0b', roughness: 0.62 });
+      const bellyMat = tracker.mat({ color: '#fef3c7', roughness: 0.68 });
+      const redCollar = tracker.mat({ color: '#ef4444', roughness: 0.48 });
+
+      const torso = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.24, 12, 10)), tanMat);
+      torso.scale.set(0.9, 0.88, 1.38);
+      torso.position.set(0, 0.31, 0);
+      torso.castShadow = true;
+      petGroup.add(torso);
+      const chest = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.18, 10, 8)), bellyMat);
+      chest.position.set(0, 0.3, 0.16);
+      petGroup.add(chest);
+      for (const [lx, lz] of [
+        [-0.11, 0.16],
+        [0.11, 0.16],
+        [-0.11, -0.16],
+        [0.11, -0.16],
+      ]) {
+        addCyl(tracker, petGroup, 0.048, 0.042, 0.2, 8, lx, 0.12, lz, bellyMat);
+      }
+      const pHead = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.2, 12, 10)), tanMat);
+      pHead.position.set(0, 0.54, 0.24);
+      pHead.castShadow = true;
+      petGroup.add(pHead);
+      const muzzle = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.09, 8, 6)), bellyMat);
+      muzzle.scale.set(1, 0.8, 1.15);
+      muzzle.position.set(0, 0.49, 0.39);
+      petGroup.add(muzzle);
+      const nose = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.03, 6, 6)), eyeDark);
+      nose.position.set(0, 0.51, 0.48);
+      petGroup.add(nose);
+      for (const ex of [-0.09, 0.09]) {
+        addCone(tracker, petGroup, 0.065, 0.13, 4, ex, 0.72, 0.22, tanMat);
+        const eye = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.025, 6, 6)), eyeDark);
+        eye.position.set(ex * 0.72, 0.56, 0.41);
+        petGroup.add(eye);
+      }
+      const tail = new THREE.Mesh(tracker.trackGeo(new THREE.TorusGeometry(0.11, 0.045, 8, 12, Math.PI * 1.4)), tanMat);
+      tail.position.set(0, 0.44, -0.28);
+      tail.rotation.y = Math.PI / 2;
+      petGroup.add(tail);
+      const col = new THREE.Mesh(tracker.trackGeo(new THREE.TorusGeometry(0.14, 0.03, 6, 14)), redCollar);
+      col.position.set(0, 0.42, 0.18);
+      col.rotation.x = Math.PI / 2;
+      petGroup.add(col);
+    } else if (petId === 'koi_spirit') {
+      const koiOrange = tracker.mat({ color: '#f97316', roughness: 0.3 });
+      const koiWhite = tracker.mat({ color: '#fffbeb', roughness: 0.28, transparent: true, opacity: 0.9 });
+      const body = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.22, 12, 10)), koiOrange);
+      body.scale.set(0.85, 0.85, 1.65);
+      body.position.set(0, 0.46, 0);
+      petGroup.add(body);
+      const stripe = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.19, 10, 8)), koiWhite);
+      stripe.position.set(0, 0.46, -0.04);
+      petGroup.add(stripe);
+      const tailFin = addCone(tracker, petGroup, 0.18, 0.28, 4, 0, 0.46, -0.38, koiWhite);
+      tailFin.rotation.x = -Math.PI / 2;
+      for (const fx of [-0.18, 0.18]) {
+        const fin = addRoundedBox(tracker, petGroup, 0.18, 0.03, 0.14, 0.02, fx, 0.42, 0.08, koiWhite, 0.005);
+        fin.rotation.z = fx > 0 ? -0.45 : 0.45;
+      }
+      for (const ex of [-0.09, 0.09]) {
+        const eye = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.026, 6, 6)), eyeDark);
+        eye.position.set(ex, 0.5, 0.28);
+        petGroup.add(eye);
+      }
+    } else {
+      // Cyber/Sky Dragonet with glowing wings & crest
+      const dragonMat = tracker.mat({ color: '#0284c7', roughness: 0.34, metalness: 0.25 });
+      const wingMat = tracker.mat({
+        color: '#38bdf8',
+        emissive: '#0ea5e9',
+        emissiveIntensity: 0.35,
+        transparent: true,
+        opacity: 0.82,
+      });
+      const body = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.22, 12, 10)), dragonMat);
+      body.scale.set(0.9, 0.88, 1.45);
+      body.position.set(0, 0.44, 0);
+      petGroup.add(body);
+      const head = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.17, 10, 8)), dragonMat);
+      head.position.set(0, 0.64, 0.24);
+      petGroup.add(head);
+      for (const wx of [-1, 1]) {
+        const wing = addRoundedBox(tracker, petGroup, 0.36, 0.03, 0.24, 0.04, wx * 0.28, 0.54, -0.04, wingMat, 0.005);
+        wing.rotation.z = wx * 0.35;
+        addCone(tracker, petGroup, 0.04, 0.14, 5, wx * 0.08, 0.82, 0.2, collarGold);
+        const eye = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.024, 6, 6)), collarGold);
+        eye.position.set(wx * 0.08, 0.66, 0.38);
+        petGroup.add(eye);
+      }
+    }
   }
   root.add(petGroup);
 
@@ -2076,7 +2763,11 @@ export function buildCitizenNpcMeshes(
   citizens: CityCitizen[]
 ): CitizenRigHandle[] {
   const handles: CitizenRigHandle[] = [];
-  const skinMat = tracker.mat({ color: '#fbd3b6', roughness: 0.72 });
+  const skinMat = tracker.mat({ color: '#fbd3b6', roughness: 0.66 });
+  const shoeMat = tracker.mat({ color: '#0f172a', roughness: 0.72 });
+  const shadowTex = createIslandContactShadowTexture(tracker);
+  const shadowMat = tracker.mat({ map: shadowTex, transparent: true, opacity: 0.42, depthWrite: false });
+  const styles: Array<'short' | 'bob' | 'ponytail' | 'cap'> = ['bob', 'short', 'ponytail', 'cap'];
 
   citizens.forEach((citizen, idx) => {
     const lmId = districtToLandmarkId(citizen.location);
@@ -2087,27 +2778,53 @@ export function buildCitizenNpcMeshes(
     const anchorZ = lm.enterZ + Math.sin(offsetAngle) * 1.6;
     root.position.set(anchorX, groundHeightAt(anchorX, anchorZ), anchorZ);
 
-    const outfitMat = tracker.mat({ color: citizen.avatarColor || '#0ea5e9', roughness: 0.6 });
-    const legMat = tracker.mat({ color: '#334155', roughness: 0.75 });
-    const hairMat = tracker.mat({ color: citizen.hairColor || '#1e293b', roughness: 0.8 });
+    const shadowPlane = new THREE.Mesh(tracker.trackGeo(new THREE.PlaneGeometry(1.2, 1.2)), shadowMat);
+    shadowPlane.rotation.x = -Math.PI / 2;
+    shadowPlane.position.y = 0.03;
+    root.add(shadowPlane);
 
-    addRoundedBox(tracker, root, 0.18, 0.5, 0.18, 0.06, -0.12, 0.25, 0, legMat, 0.02);
-    addRoundedBox(tracker, root, 0.18, 0.5, 0.18, 0.06, 0.12, 0.25, 0, legMat, 0.02);
-    addRoundedBox(tracker, root, 0.48, 0.64, 0.3, 0.1, 0, 0.82, 0, outfitMat, 0.04);
-    const head = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.27, 12, 10)), skinMat);
-    head.position.set(0, 1.42, 0);
-    head.castShadow = true;
-    root.add(head);
-    const hair = new THREE.Mesh(
-      tracker.trackGeo(new THREE.SphereGeometry(0.285, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55)),
-      hairMat
-    );
-    hair.position.set(0, 1.46, -0.02);
-    root.add(hair);
+    const outfitMat = tracker.mat({ color: citizen.avatarColor || '#0ea5e9', roughness: 0.58 });
+    const collarMat = tracker.mat({ color: '#ffffff', roughness: 0.62 });
+    const legMat = tracker.mat({ color: '#334155', roughness: 0.74 });
+    const hairMat = tracker.mat({ color: citizen.hairColor || '#1e293b', roughness: 0.78 });
+
+    const makeLeg = (lx: number) => {
+      const p = new THREE.Group();
+      p.position.set(lx, 0.54, 0);
+      addCyl(tracker, p, 0.09, 0.078, 0.42, 8, 0, -0.21, 0, legMat);
+      addRoundedBox(tracker, p, 0.16, 0.09, 0.24, 0.04, 0, -0.46, 0.03, shoeMat, 0.01);
+      root.add(p);
+      return p;
+    };
+    const leftLeg = makeLeg(-0.11);
+    const rightLeg = makeLeg(0.11);
+
+    addCyl(tracker, root, 0.22, 0.19, 0.6, 12, 0, 0.85, 0, outfitMat);
+    addCyl(tracker, root, 0.12, 0.15, 0.07, 10, 0, 1.15, 0, collarMat);
+
+    const makeArm = (ax: number) => {
+      const p = new THREE.Group();
+      p.position.set(ax, 1.1, 0);
+      addCyl(tracker, p, 0.075, 0.065, 0.18, 8, 0, -0.09, 0, outfitMat);
+      addCyl(tracker, p, 0.058, 0.05, 0.24, 8, 0, -0.28, 0, skinMat);
+      const hand = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.06, 7, 6)), skinMat);
+      hand.position.y = -0.41;
+      p.add(hand);
+      root.add(p);
+      return p;
+    };
+    const leftArm = makeArm(-0.28);
+    const rightArm = makeArm(0.28);
+
+    buildSculptedCharacterHead(tracker, root, 1.44, 0.26, skinMat, hairMat, styles[idx % styles.length]);
 
     handles.push({
       citizenId: citizen.id,
       root,
+      leftLeg,
+      rightLeg,
+      leftArm,
+      rightArm,
       anchorX,
       anchorZ,
       phase: idx * 1.37,

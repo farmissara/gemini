@@ -175,6 +175,13 @@ export async function saveStudentCareerQuest(
     updatedAt: new Date().toISOString(),
   };
   writeLocalCareerQuestState(nextState);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent('baanpakkru:career-quest-updated', {
+        detail: { schoolId: nextState.schoolId, userId: nextState.userId },
+      })
+    );
+  }
 
   const client = getSupabaseClient();
   if (!client || !nextState.schoolId || !nextState.userId) return;

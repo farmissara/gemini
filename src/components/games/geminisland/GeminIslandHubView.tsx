@@ -54,7 +54,15 @@ import {
   applyCityAccountAction,
   readCityAccountBundle,
 } from '../../../lib/cityAccountSync';
-import { CAMPUS_DATA_UPDATED_EVENT, saveSchoolFarmState } from '../../../lib/campusDataStore';
+import {
+  CAMPUS_DATA_UPDATED_EVENT,
+  hydrateCampusDataFromSupabase,
+  saveSchoolFarmState,
+} from '../../../lib/campusDataStore';
+import {
+  CAREER_QUEST_UPDATED_EVENT,
+  getCareerGameAlignmentForUser,
+} from '../../../lib/careerGameBridge';
 import { farmAudio } from '../../../lib/farmAudioEngine';
 import { emitAppToast } from '../../common/ToastProvider';
 import { getProfileFrame, triggerHaptic } from '../../../lib/arcadeStore';
@@ -232,6 +240,18 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const [internalBundle, setInternalBundle] = useState(() =>
     readCityAccountBundle(effectiveSchoolId, effectiveUserId, currentUser, students)
   );
+
+  const [careerQuestTick, setCareerQuestTick] = useState(0);
+
+  useEffect(() => {
+    void hydrateCampusDataFromSupabase(effectiveSchoolId);
+  }, [effectiveSchoolId]);
+
+  useEffect(() => {
+    const onQuestUpdated = () => setCareerQuestTick((t) => t + 1);
+    window.addEventListener(CAREER_QUEST_UPDATED_EVENT, onQuestUpdated);
+    return () => window.removeEventListener(CAREER_QUEST_UPDATED_EVENT, onQuestUpdated);
+  }, []);
 
   useEffect(() => {
     if (externalFarmState && externalCityState) return;
@@ -914,6 +934,16 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             onOpenBossRaid,
             isLiveRoomEnabled,
             isBossRaidEnabled,
+            careerAlignment: (() => {
+              void careerQuestTick;
+              const align = getCareerGameAlignmentForUser(effectiveSchoolId, effectiveUserId);
+              return align
+                ? {
+                    alignedCityCareerIds: align.cityCareerIds,
+                    careerTitleTh: align.career.titleTh,
+                  }
+                : undefined;
+            })(),
           })}
           onClose={() => setInspectedLandmarkId(null)}
           onOpenDeepView={() => handleOpenDeepLandmarkView(inspectedLandmarkId)}

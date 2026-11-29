@@ -11,6 +11,7 @@ import {
   calculateTownProsperity,
   CAPITAL_TOKEN_BUY_COST,
   CAREER_CATALOG,
+  claimAiCareerFarmSynergyBonus,
   claimBeginnerPracticePack,
   claimCareerStartupGrant,
   claimDisciplineSupplies,
@@ -34,6 +35,7 @@ import {
   fulfillVisitorRequest,
   generateDailyDirtListings,
   getBuildingMaxQueueSlots,
+  getCropSellMultiplier,
   getFarmAchievementProgress,
   getFarmGridSize,
   getNpcDailyQuotaStatus,
@@ -996,6 +998,80 @@ describe('schoolFarmEngine', () => {
     assert.equal(boughtToken.ok, true);
     assert.equal(boughtToken.state.coins, coinsBeforeBuy - CAPITAL_TOKEN_BUY_COST);
     assert.equal(boughtToken.state.capitalTokens, tokensBeforeBuy + 1);
+  });
+
+  it('applies Career Quest AI alignment bonuses on orders, visitors, barn sales, and daily farm bonus', () => {
+    let state = createInitialFarmState({
+      schoolId: 'sch-1',
+      userId: 'usr-ai-1',
+      ownerName: 'นักพัฒนาฟาร์ม',
+    });
+    state = switchCareerPath(state, 'digital_merchant');
+    state = {
+      ...state,
+      barn: {
+        ...state.barn,
+        corn: 20,
+        carrot: 20,
+        tomato: 20,
+        butterfly_pea: 20,
+        pandan: 20,
+        morning_glory: 20,
+        chili: 20,
+        holy_basil: 20,
+        jasmine_rice: 20,
+      },
+      goods: {
+        ...state.goods,
+        egg: 10,
+        milk: 10,
+        tilapia_fish: 10,
+        giant_prawn: 10,
+        herbal_tea_base: 10,
+        mango_sticky_rice: 10,
+        tom_yum_kung: 10,
+      },
+    };
+
+    const alignedOpts = { alignedFarmCareerIds: ['digital_merchant' as const], careerTitleTh: 'โปรแกรมเมอร์' };
+    const unalignedOpts = { alignedFarmCareerIds: ['fishery_master' as const], careerTitleTh: 'นักประมง' };
+
+    assert.ok(getCropSellMultiplier(state, alignedOpts) > getCropSellMultiplier(state, unalignedOpts));
+
+    const sellPlain = sellCropFromBarn(state, 'carrot', 1, unalignedOpts);
+    const sellAligned = sellCropFromBarn(state, 'carrot', 1, alignedOpts);
+    assert.ok(sellAligned.coinsEarned > sellPlain.coinsEarned);
+
+    const firstOrderId = state.marketOrders[0].id;
+    const orderPlain = fulfillMarketOrder(state, firstOrderId, unalignedOpts);
+    const orderAligned = fulfillMarketOrder(state, firstOrderId, alignedOpts);
+    assert.equal(orderPlain.ok, true);
+    assert.equal(orderAligned.ok, true);
+    assert.equal(orderPlain.bonusCoins, 0);
+    assert.ok((orderAligned.bonusCoins || 0) > 0);
+    assert.ok((orderAligned.bonusXp || 0) > 0);
+
+    const firstVisitorId = state.visitorQueue[0].id;
+    const visitPlain = fulfillVisitorRequest(state, firstVisitorId, '2026-11-29', unalignedOpts);
+    const visitAligned = fulfillVisitorRequest(state, firstVisitorId, '2026-11-29', alignedOpts);
+    assert.equal(visitPlain.ok, true);
+    assert.equal(visitAligned.ok, true);
+    assert.equal(visitPlain.bonusCoins, 0);
+    assert.ok((visitAligned.bonusCoins || 0) > 0);
+
+    // Wrong career rejected
+    const wrongBonus = claimAiCareerFarmSynergyBonus(state, 'นักประมง', ['fishery_master'], '2026-11-29');
+    assert.equal(wrongBonus.ok, false);
+
+    // Aligned daily bonus succeeds once per day
+    const tokensBefore = state.capitalTokens ?? 0;
+    const dailyBonus = claimAiCareerFarmSynergyBonus(state, 'โปรแกรมเมอร์', ['digital_merchant'], '2026-11-29');
+    assert.equal(dailyBonus.ok, true);
+    assert.equal(dailyBonus.coinsEarned, 80);
+    assert.equal(dailyBonus.state.capitalTokens, tokensBefore + 1);
+
+    const dupDaily = claimAiCareerFarmSynergyBonus(dailyBonus.state, 'โปรแกรมเมอร์', ['digital_merchant'], '2026-11-29');
+    assert.equal(dupDaily.ok, false);
   });
 });
 

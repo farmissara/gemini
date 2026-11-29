@@ -44,6 +44,14 @@ import {
   type SchoolFarmState,
 } from '../../lib/schoolFarmEngine';
 import {
+  CAMPUS_DATA_UPDATED_EVENT,
+  hydrateCampusDataFromSupabase,
+} from '../../lib/campusDataStore';
+import {
+  CAREER_QUEST_UPDATED_EVENT,
+  getCareerGameAlignmentForUser,
+} from '../../lib/careerGameBridge';
+import {
   adoptCityPet,
   applyForCityJob,
   bankDeposit,
@@ -68,6 +76,7 @@ import {
   CITY_REAL_ESTATE,
   CITY_SHOP_ITEMS,
   CITY_TIME_OF_DAY_META,
+  claimAiCareerDailyBonus,
   claimCityAchievement,
   claimCityCoopReward,
   completeJobMiniGame,
@@ -250,10 +259,25 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
   );
   const [p2pTitleDraft, setP2pTitleDraft] = useState('');
   const [p2pPriceDraft, setP2pPriceDraft] = useState('120');
+  const [careerQuestTick, setCareerQuestTick] = useState(0);
 
   useEffect(() => {
-    setP2pListings(listCityP2PListings(cityState.schoolId));
-    setCoopGoal(getCityCoopGoal(cityState.schoolId));
+    const syncLocalCommunity = () => {
+      setP2pListings(listCityP2PListings(cityState.schoolId));
+      setCoopGoal(getCityCoopGoal(cityState.schoolId));
+      setCareerQuestTick((t) => t + 1);
+    };
+    const onCareerQuestUpdated = () => setCareerQuestTick((t) => t + 1);
+    syncLocalCommunity();
+    if (district === 'community' || district === 'job_board') {
+      void hydrateCampusDataFromSupabase(cityState.schoolId);
+    }
+    window.addEventListener(CAMPUS_DATA_UPDATED_EVENT, syncLocalCommunity);
+    window.addEventListener(CAREER_QUEST_UPDATED_EVENT, onCareerQuestUpdated);
+    return () => {
+      window.removeEventListener(CAMPUS_DATA_UPDATED_EVENT, syncLocalCommunity);
+      window.removeEventListener(CAREER_QUEST_UPDATED_EVENT, onCareerQuestUpdated);
+    };
   }, [cityState.schoolId, district]);
 
   useEffect(() => {
@@ -261,6 +285,26 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
       setCommunitySubTab(initialCommunitySubTab);
     }
   }, [initialCommunitySubTab]);
+
+  const careerAlignment = useMemo(() => {
+    void careerQuestTick;
+    return getCareerGameAlignmentForUser(cityState.schoolId, cityState.userId);
+  }, [cityState.schoolId, cityState.userId, careerQuestTick]);
+
+  const cityCareerAlignmentOpts = useMemo(
+    () =>
+      careerAlignment
+        ? {
+            alignedCityCareerIds: careerAlignment.cityCareerIds,
+            careerTitleTh: careerAlignment.career.titleTh,
+          }
+        : undefined,
+    [careerAlignment]
+  );
+
+  const isCurrentJobAlignedWithQuest = Boolean(
+    careerAlignment?.cityCareerIds.includes(cityState.careerId)
+  );
 
   const activeCareer = CAREER_DEF_MAP[cityState.careerId];
   const currentSeason = getCitySeasonForDay(cityState.day);
@@ -739,10 +783,10 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => onRunAction(workCareerShift(cityState, farmState.coins), 'coin')}
+                onClick={() => onRunAction(workCareerShift(cityState, farmState.coins, cityCareerAlignmentOpts), 'coin')}
                 className="min-h-[40px] px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
               >
-                ลงเวลาด่วน (+เงินเดือน)
+                ลงเวลาด่วน (+เงินเดือน{isCurrentJobAlignedWithQuest ? ' +20%' : ''})
               </button>
               <button
                 type="button"
@@ -2128,6 +2172,59 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
       {/* 11. JOB BOARD & CITY HALL */}
       {(district === 'job_board' || district === 'city_hall') && (
         <section className="rounded-2xl bg-slate-900/95 border border-white/[0.08] p-4 space-y-4">
+          {careerAlignment && (
+            <div className="p-3.5 rounded-xl bg-gradient-to-r from-violet-950/75 via-indigo-950/70 to-emerald-950/60 border border-violet-400/40 flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-violet-200">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                  <span>Career Quest AI Synergy · เป้าหมาย "{careerAlignment.career.titleTh}"</span>
+                  {isCurrentJobAlignedWithQuest && (
+                    <span className="px-2 py-0.5 rounded bg-emerald-500/25 border border-emerald-400/40 text-emerald-200">
+                      กำลังทำงานตรงสาย (+20% รายได้)
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-slate-200">
+                  อาชีพในเมืองที่แนะนำ:{' '}
+                  <span className="font-bold text-amber-300">
+                    {careerAlignment.cityCareerIds.map((id) => CAREER_DEF_MAP[id]?.nameTh).join(' / ')}
+                  </span>{' '}
+                  · รับโบนัสเงินเดือน +{careerAlignment.citySalaryBonusPct}% และส่ง XP กลับ Career Quest
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {!isCurrentJobAlignedWithQuest ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onRunAction(applyForCityJob(cityState, careerAlignment.cityCareerIds[0]), 'build')
+                    }
+                    className="min-h-[34px] px-3 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                  >
+                    สมัครอาชีพตรงสายทันที
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onRunAction(
+                        claimAiCareerDailyBonus(
+                          cityState,
+                          careerAlignment.career.titleTh,
+                          careerAlignment.cityCareerIds
+                        ),
+                        'gift'
+                      )
+                    }
+                    className="min-h-[34px] px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold cursor-pointer whitespace-nowrap"
+                  >
+                    รับโบนัสตรงสายรายวัน (+120🪙 · +1💎)
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           <div className="p-3.5 rounded-xl bg-slate-950/90 border border-indigo-500/35 flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-[11px] font-semibold text-indigo-300">
@@ -2151,10 +2248,10 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => onRunAction(workCareerShift(cityState, farmState.coins), 'coin')}
+                onClick={() => onRunAction(workCareerShift(cityState, farmState.coins, cityCareerAlignmentOpts), 'coin')}
                 className="min-h-[38px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
               >
-                ทำงานเข้ากะ (+เหรียญ)
+                ทำงานเข้ากะ (+เหรียญ{isCurrentJobAlignedWithQuest ? ' +20%' : ''})
               </button>
               <button
                 type="button"
@@ -2203,6 +2300,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
               (c) => jobSectorFilter === 'all' || c.jobSector === jobSectorFilter
             ).map((career) => {
               const selected = cityState.careerId === career.id;
+              const isAiMatch = Boolean(careerAlignment?.cityCareerIds.includes(career.id));
               const alreadyApplied = cityState.appliedCareers.includes(career.id);
               const blockedByJail = cityState.jailDaysRemaining > 0;
               const blockedByWanted = Boolean(career.requiresCleanRecord && cityState.wantedLevel > 0);
@@ -2222,12 +2320,23 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                 <div
                   key={career.id}
                   className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2.5 ${
-                    selected ? 'border-indigo-400/70 bg-indigo-950/55' : 'border-white/[0.07] bg-slate-950/85'
+                    selected
+                      ? 'border-indigo-400/70 bg-indigo-950/55'
+                      : isAiMatch
+                        ? 'border-violet-400/55 bg-violet-950/25'
+                        : 'border-white/[0.07] bg-slate-950/85'
                   }`}
                 >
                   <div className="space-y-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-white">{career.nameTh}</span>
+                      <span className="text-xs font-bold text-white flex items-center gap-1.5 min-w-0">
+                        <span className="truncate">{career.nameTh}</span>
+                        {isAiMatch && (
+                          <span className="px-1.5 py-0.5 rounded bg-violet-500/25 border border-violet-400/40 text-[10px] font-bold text-violet-200 shrink-0">
+                            ตรงสาย AI +20%
+                          </span>
+                        )}
+                      </span>
                       <span className="text-[11px] font-semibold text-emerald-400 tabular-nums shrink-0">
                         +{career.baseSalary}/กะ
                       </span>
@@ -2244,10 +2353,10 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                   {selected ? (
                     <button
                       type="button"
-                      onClick={() => onRunAction(workCareerShift(cityState, farmState.coins), 'coin')}
+                      onClick={() => onRunAction(workCareerShift(cityState, farmState.coins, cityCareerAlignmentOpts), 'coin')}
                       className="w-full min-h-[34px] rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
                     >
-                      กำลังทำตำแหน่งนี้ · กดทำงาน (+{career.baseSalary})
+                      กำลังทำตำแหน่งนี้ · กดทำงาน (+{career.baseSalary}{isAiMatch ? ' +20%' : ''})
                     </button>
                   ) : (
                     <button
@@ -2277,7 +2386,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
         careerId={cityState.careerId}
         onClose={() => setShowJobMiniGame(false)}
         onComplete={(correctCount, totalRounds) => {
-          onRunAction(completeJobMiniGame(cityState, correctCount, totalRounds), 'coin');
+          onRunAction(completeJobMiniGame(cityState, correctCount, totalRounds, cityCareerAlignmentOpts), 'coin');
         }}
       />
 

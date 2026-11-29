@@ -52,11 +52,14 @@ const _skyTarget = new THREE.Color();
 const _hemiSkyTarget = new THREE.Color();
 const _hemiGroundTarget = new THREE.Color();
 const _sunColorTarget = new THREE.Color();
+const _zenithTarget = new THREE.Color();
+const _rainTint = new THREE.Color('#334155');
 
 const TIME_PALETTES: Record<
   CityTimeOfDay,
   {
     sky: string;
+    zenith: string;
     hemiSky: string;
     hemiGround: string;
     sunColor: string;
@@ -68,6 +71,7 @@ const TIME_PALETTES: Record<
 > = {
   morning: {
     sky: '#93c5fd',
+    zenith: '#1d4ed8',
     hemiSky: '#e0f2fe',
     hemiGround: '#166534',
     sunColor: '#fff7ed',
@@ -78,6 +82,7 @@ const TIME_PALETTES: Record<
   },
   afternoon: {
     sky: '#7dd3fc',
+    zenith: '#0284c7',
     hemiSky: '#bae6fd',
     hemiGround: '#15803d',
     sunColor: '#ffffff',
@@ -88,6 +93,7 @@ const TIME_PALETTES: Record<
   },
   evening: {
     sky: '#fb923c',
+    zenith: '#312e81',
     hemiSky: '#fed7aa',
     hemiGround: '#312e81',
     sunColor: '#fdba74',
@@ -98,6 +104,7 @@ const TIME_PALETTES: Record<
   },
   night: {
     sky: '#0f172a',
+    zenith: '#020617',
     hemiSky: '#312e81',
     hemiGround: '#090d16',
     sunColor: '#93c5fd',
@@ -534,10 +541,17 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       // 1. Dynamic Time of Day & Weather Lighting
       const palette = TIME_PALETTES[simEnvRef.current.timeOfDay] || TIME_PALETTES.morning;
       _skyTarget.set(palette.sky);
+      _zenithTarget.set(palette.zenith);
       if (simEnvRef.current.weather === 'rain') {
         _skyTarget.lerp(_hemiGroundTarget.set('#475569'), 0.42);
+        _zenithTarget.lerp(_rainTint, 0.52);
       }
       (scene.background as THREE.Color).lerp(_skyTarget, Math.min(1, dt * 3));
+      const skyUniforms = built.skyDomeMat.uniforms;
+      if (skyUniforms?.uHorizonColor?.value && skyUniforms?.uTopColor?.value) {
+        (skyUniforms.uHorizonColor.value as THREE.Color).copy(scene.background as THREE.Color);
+        (skyUniforms.uTopColor.value as THREE.Color).lerp(_zenithTarget, Math.min(1, dt * 3));
+      }
       if (scene.fog instanceof THREE.FogExp2) {
         scene.fog.color.copy(scene.background as THREE.Color);
         const targetDensity = simEnvRef.current.weather === 'rain' ? 0.0075 : 0.0046;
@@ -576,8 +590,12 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         attr.needsUpdate = true;
       }
 
-      // 2. Living World Animations (Ocean, Fountain, Sailboats, Cafe Steam, EV Bus, Arcade Beacon, Clouds)
+      // 2. Living World Animations (Ocean, Shore Foam, Fountain, Sailboats, Cafe Steam, EV Bus, Arcade Beacon, Clouds)
       built.oceanMesh.position.y = -0.58 + Math.sin(tSec * 1.4) * 0.06;
+      built.waterNormalTex.offset.set(tSec * 0.045, tSec * 0.032);
+      built.shoreFoamMesh.scale.setScalar(1 + Math.sin(tSec * 1.6) * 0.012);
+      (built.shoreFoamMesh.material as THREE.MeshStandardMaterial).opacity =
+        0.36 + Math.sin(tSec * 1.6 + 0.8) * 0.09;
       built.arcadeHoloRing.rotation.z = tSec * 0.85;
       built.arcadeHoloRing.position.y = 5.4 + Math.sin(tSec * 2.1) * 0.25;
       built.arcadeBeaconCone.rotation.y = tSec * 0.6;
@@ -609,7 +627,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       built.evBus.position.set(bx, groundHeightAt(bx, bz) + 0.12, bz);
       built.evBus.rotation.y = -busAngle;
 
-      // Citizens wandering gently near their home landmark
+      // Citizens wandering gently near their home landmark with realistic limb swing
       for (let i = 0; i < npcHandles.length; i++) {
         const npc = npcHandles[i];
         const nx = npc.anchorX + Math.sin(tSec * 0.55 + npc.phase) * 1.15;
@@ -619,6 +637,11 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
           Math.cos(tSec * 0.55 + npc.phase),
           -Math.sin(tSec * 0.45 + npc.phase)
         );
+        const npcSwing = Math.sin(tSec * 5.2 + npc.phase) * 0.36;
+        if (npc.leftLeg) npc.leftLeg.rotation.x = npcSwing;
+        if (npc.rightLeg) npc.rightLeg.rotation.x = -npcSwing;
+        if (npc.leftArm) npc.leftArm.rotation.x = -npcSwing * 0.72;
+        if (npc.rightArm) npc.rightArm.rotation.x = npcSwing * 0.72;
       }
 
       // 3. Player Avatar Locomotion (WASD/Arrows + Touch Input + Tap-Ground Target)

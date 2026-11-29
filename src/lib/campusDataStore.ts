@@ -14,8 +14,13 @@ const CONSENT_RESPONSES_PREFIX = 'eduverse_consent_responses_v1_';
 const LAB_COMPLETION_PREFIX = 'eduverse_completed_lab_quests_v1_';
 const STUDY_STREAK_PREFIX = 'baanpakkru_study_streak_pass_v1_';
 const SCHOOL_FARM_PREFIX = 'baanpakkru_school_farm_v1_';
+const LIFE_CITY_PREFIX = 'baanpakkru_life_city_v1_';
+const CITY_P2P_PREFIX = 'baanpakkru_city_p2p_v1_';
+const CITY_COOP_PREFIX = 'baanpakkru_city_coop_v1_';
+const CAREER_QUEST_PREFIX = 'baanpakkru_career_quest_v1_';
 
 export const CAMPUS_DATA_UPDATED_EVENT = 'baanpakkru:campus-data-updated';
+const lastHydratedAtBySchool = new Map<string, number>();
 
 const emitCampusDataUpdated = (schoolId: string) => {
   if (typeof window === 'undefined') return;
@@ -41,19 +46,38 @@ const safeWrite = <T>(key: string, value: T): void => {
   }
 };
 
+export type CampusRecordKind =
+  | 'consent_form'
+  | 'consent_response'
+  | 'risk_intervention'
+  | 'lab_completion'
+  | 'study_streak_pass'
+  | 'school_farm'
+  | 'life_city'
+  | 'city_p2p'
+  | 'city_coop';
+
 async function upsertCampusRecordToSupabase(params: {
   schoolId: string;
-  recordKind: 'consent_form' | 'consent_response' | 'risk_intervention' | 'lab_completion' | 'study_streak_pass' | 'school_farm';
+  recordKind: CampusRecordKind;
   recordId: string;
   studentId?: string | null;
   payload: unknown;
 }): Promise<void> {
-  if (!params.schoolId || params.schoolId === 'default-school') return;
+  if (typeof window === 'undefined' || !params.schoolId || params.schoolId === 'default-school') return;
   const client = getSupabaseClient();
   if (!client) return;
   const { data: sessionData } = await client.auth.getSession();
   const userId = sessionData.session?.user?.id;
   if (!userId) return;
+
+  // Prevent overwriting another classmate's personal farm/city row during local neighbor actions
+  if (
+    (params.recordKind === 'school_farm' || params.recordKind === 'life_city') &&
+    params.recordId !== userId
+  ) {
+    return;
+  }
 
   const { error } = await client.from('school_campus_records').upsert(
     {
@@ -73,7 +97,7 @@ async function upsertCampusRecordToSupabase(params: {
 }
 
 async function deleteStudentCampusRecordsFromSupabase(schoolId: string, studentId: string): Promise<void> {
-  if (!schoolId || schoolId === 'default-school' || !studentId) return;
+  if (typeof window === 'undefined' || !schoolId || schoolId === 'default-school' || !studentId) return;
   const client = getSupabaseClient();
   if (!client) return;
   const { error } = await client
@@ -86,8 +110,16 @@ async function deleteStudentCampusRecordsFromSupabase(schoolId: string, studentI
   }
 }
 
-export async function hydrateCampusDataFromSupabase(schoolId: string): Promise<void> {
-  if (!schoolId || schoolId === 'default-school') return;
+export async function hydrateCampusDataFromSupabase(
+  schoolId: string,
+  options?: { force?: boolean }
+): Promise<void> {
+  if (typeof window === 'undefined' || !schoolId || schoolId === 'default-school') return;
+  const now = Date.now();
+  const lastAt = lastHydratedAtBySchool.get(schoolId) || 0;
+  if (!options?.force && now - lastAt < 4000) return;
+  lastHydratedAtBySchool.set(schoolId, now);
+
   const client = getSupabaseClient();
   if (!client) return;
 
@@ -102,14 +134,15 @@ export async function hydrateCampusDataFromSupabase(schoolId: string): Promise<v
     }
     return;
   }
-  if (!data || data.length === 0) return;
 
   const interventions: RiskInterventionRecord[] = [];
   const consentForms: ConsentForm[] = [];
   const consentResponses: ConsentResponse[] = [];
   const labCompletedIds: string[] = [];
+  const activeP2PListings: Array<Record<string, unknown>> = [];
+  let sawAnyP2PRow = false;
 
-  for (const row of data) {
+  for (const row of data || []) {
     const payload = row.payload as Record<string, unknown> | null;
     if (!payload) continue;
     if (row.record_kind === 'risk_intervention') {
@@ -126,6 +159,15 @@ export async function hydrateCampusDataFromSupabase(schoolId: string): Promise<v
       safeWrite(`${STUDY_STREAK_PREFIX}${schoolId}_${row.record_id}`, payload);
     } else if (row.record_kind === 'school_farm' && typeof row.record_id === 'string') {
       safeWrite(`${SCHOOL_FARM_PREFIX}${schoolId}_${row.record_id}`, payload);
+    } else if (row.record_kind === 'life_city' && typeof row.record_id === 'string') {
+      safeWrite(`${LIFE_CITY_PREFIX}${schoolId}_${row.record_id}`, payload);
+    } else if (row.record_kind === 'city_p2p') {
+      sawAnyP2PRow = true;
+      if (!payload.sold) {
+        activeP2PListings.push(payload);
+      }
+    } else if (row.record_kind === 'city_coop') {
+      safeWrite(`${CITY_COOP_PREFIX}${schoolId}`, payload);
     }
   }
 
@@ -142,6 +184,53 @@ export async function hydrateCampusDataFromSupabase(schoolId: string): Promise<v
     const existing = safeRead<string[]>(`${LAB_COMPLETION_PREFIX}${schoolId}`, []);
     safeWrite(`${LAB_COMPLETION_PREFIX}${schoolId}`, Array.from(new Set([...existing, ...labCompletedIds])));
   }
+  if (sawAnyP2PRow) {
+    activeP2PListings.sort((a, b) =>
+      String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
+    );
+    safeWrite(`${CITY_P2P_PREFIX}${schoolId}`, activeP2PListings.slice(0, 30));
+  }
+
+  // Also ensure current user's Career Quest state is cached locally for Farm & LifeCity bonuses
+  try {
+    const { data: sessionData } = await client.auth.getSession();
+    const authUserId = sessionData.session?.user?.id;
+    if (authUserId) {
+      const { data: cqData } = await client
+        .from('student_career_quests')
+        .select('*')
+        .eq('school_id', schoolId)
+        .eq('user_id', authUserId)
+        .maybeSingle();
+      if (cqData && cqData.active_career_id) {
+        safeWrite(`${CAREER_QUEST_PREFIX}${schoolId}_${authUserId}`, {
+          schoolId: cqData.school_id,
+          userId: cqData.user_id,
+          studentId: cqData.student_id || undefined,
+          studentName: cqData.student_name || 'นักเรียน',
+          gradeLevel: cqData.grade_level || undefined,
+          activeCareerId: cqData.active_career_id || null,
+          pinnedCareers: Array.isArray(cqData.pinned_careers) ? cqData.pinned_careers : [],
+          vibeQuizAnswers: Array.isArray(cqData.vibe_quiz_answers) ? cqData.vibe_quiz_answers : [],
+          vibeMatches: Array.isArray(cqData.vibe_matches) ? cqData.vibe_matches : [],
+          completedQuestIds: Array.isArray(cqData.completed_quest_ids) ? cqData.completed_quest_ids : [],
+          roleplayRunsCount: Number(cqData.roleplay_runs_count) || 0,
+          latestRoleplaySkills: cqData.latest_roleplay_skills || undefined,
+          coachMessages: Array.isArray(cqData.coach_messages) ? cqData.coach_messages : [],
+          careerExp: Number(cqData.career_exp) || 0,
+          unlockedTitles: Array.isArray(cqData.unlocked_titles) ? cqData.unlocked_titles : [],
+          equippedCareerTitle: cqData.equipped_career_title || undefined,
+          shareWithTeachersAndParents: cqData.share_with_teachers_parents !== false,
+          lastReadinessPercent: Number(cqData.last_readiness_percent) || 0,
+          lastReadinessLevel: cqData.last_readiness_level || 'Lv.1 นักสำรวจ',
+          updatedAt: cqData.updated_at || new Date().toISOString(),
+        });
+      }
+    }
+  } catch {
+    // ignore optional career quest cache warmup errors
+  }
+
   emitCampusDataUpdated(schoolId);
 }
 
@@ -367,6 +456,93 @@ export const listSchoolFarmSnapshots = <T>(schoolId: string): T[] => {
     // ignore storage iteration errors
   }
   return results;
+};
+
+// Life City State (synced per user & school, plus school leaderboard & social feed)
+export const loadLifeCityStateFromStore = <T>(schoolId: string, userId: string): T | null => {
+  if (!schoolId || !userId) return null;
+  return safeRead<T | null>(`${LIFE_CITY_PREFIX}${schoolId}_${userId}`, null);
+};
+
+export const saveLifeCityStateToStore = <T>(
+  schoolId: string,
+  userId: string,
+  state: T,
+  studentId?: string
+): void => {
+  if (!schoolId || !userId) return;
+  safeWrite(`${LIFE_CITY_PREFIX}${schoolId}_${userId}`, state);
+  void upsertCampusRecordToSupabase({
+    schoolId,
+    recordKind: 'life_city',
+    recordId: userId,
+    studentId: studentId || null,
+    payload: state,
+  });
+};
+
+export const listLifeCitySnapshotsFromStore = <T>(schoolId: string): T[] => {
+  if (typeof window === 'undefined' || !schoolId) return [];
+  const prefix = `${LIFE_CITY_PREFIX}${schoolId}_`;
+  const results: T[] = [];
+  try {
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i);
+      if (!key || !key.startsWith(prefix)) continue;
+      const parsed = safeRead<T | null>(key, null);
+      if (parsed) results.push(parsed);
+    }
+  } catch {
+    // ignore storage iteration errors
+  }
+  return results;
+};
+
+// Life City P2P Market (school-wide listings synced via school_campus_records)
+export const loadCityP2PListingsFromStore = <T>(schoolId: string): T[] => {
+  if (!schoolId) return [];
+  const parsed = safeRead<T[]>(`${CITY_P2P_PREFIX}${schoolId}`, []);
+  return Array.isArray(parsed) ? parsed : [];
+};
+
+export const saveCityP2PListingsToStore = <T>(schoolId: string, listings: T[]): void => {
+  if (!schoolId) return;
+  safeWrite(`${CITY_P2P_PREFIX}${schoolId}`, listings);
+};
+
+export const syncCityP2PListingToSupabase = (
+  schoolId: string,
+  listing: { id: string } & Record<string, unknown>,
+  sold = false
+): void => {
+  if (!schoolId || !listing.id) return;
+  void upsertCampusRecordToSupabase({
+    schoolId,
+    recordKind: 'city_p2p',
+    recordId: listing.id,
+    payload: {
+      ...listing,
+      sold,
+      ...(sold ? { soldAt: new Date().toISOString() } : {}),
+    },
+  });
+};
+
+// Life City Co-op School Goal (school-wide shared goal synced via school_campus_records)
+export const loadCityCoopGoalFromStore = <T>(schoolId: string): T | null => {
+  if (!schoolId) return null;
+  return safeRead<T | null>(`${CITY_COOP_PREFIX}${schoolId}`, null);
+};
+
+export const saveCityCoopGoalToStore = <T>(schoolId: string, goal: T): void => {
+  if (!schoolId) return;
+  safeWrite(`${CITY_COOP_PREFIX}${schoolId}`, goal);
+  void upsertCampusRecordToSupabase({
+    schoolId,
+    recordKind: 'city_coop',
+    recordId: 'active_goal',
+    payload: goal,
+  });
 };
 
 export const cleanupStudentCampusData = (schoolId: string, studentId: string): void => {

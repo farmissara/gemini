@@ -58,6 +58,7 @@ import {
   GardenStallIcon,
 } from './GardenFarmIcons';
 import { FarmOwnerPortraitSvg } from './HayDayHudIcons';
+import type { CareerGameAlignment } from '../../lib/careerGameBridge';
 import { IsometricFarmBoard } from './IsometricFarmBoard';
 import { LifeSubjectsMatrixPanel } from './GardenLifeSubjectOverlay';
 import type { LifeSubjectId } from '../../lib/farmLifeSubjects';
@@ -277,6 +278,8 @@ interface GardenBoardSetProps {
   onSwitchCareer?: (careerId: CareerPathId) => void;
   onClaimCareerGrant?: (careerId: CareerPathId) => void;
   onBuyCapitalToken?: () => void;
+  careerAlignment?: CareerGameAlignment | null;
+  onClaimAiCareerFarmBonus?: () => void;
 }
 
 const PRODUCTION_FILTER_BUILDINGS: BuildingId[] = [
@@ -530,6 +533,8 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
   onSwitchCareer,
   onClaimCareerGrant,
   onBuyCapitalToken,
+  careerAlignment,
+  onClaimAiCareerFarmBonus,
 }) => {
   const queue = farmState.productionQueue || [];
   const activeRoadsideCount = (farmState.roadsideShop || []).filter((l) => !l.sold).length;
@@ -1817,9 +1822,48 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
           )}
         </div>
 
+        {careerAlignment && (
+          <div className="rounded-2xl border-2 border-violet-400/75 bg-gradient-to-r from-violet-50 via-indigo-50 to-emerald-50 dark:from-violet-950/50 dark:via-stone-900 dark:to-emerald-950/40 p-3 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="min-w-0 space-y-0.5">
+              <p className="text-[11px] font-black text-violet-800 dark:text-violet-200 flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-violet-600 shrink-0" />
+                <span>
+                  เชื่อมโยง Career Quest AI: เป้าหมาย &ldquo;{careerAlignment.career.titleTh}&rdquo;
+                </span>
+              </p>
+              <p className="text-[11px] text-[#5c4026] dark:text-stone-300">
+                สายตรงในฟาร์ม: <span className="font-black text-emerald-700 dark:text-emerald-300">{careerAlignment.farmCareerIds.map((id) => CAREER_MAP[id]?.nameTh).filter(Boolean).join(' / ')}</span> · รับรายได้ส่งออเดอร์และขายผลผลิต +{careerAlignment.farmOrderBonusPct}% และโบนัส XP!
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {!careerAlignment.farmCareerIds.includes(activeCareer.id) && onSwitchCareer ? (
+                <button
+                  type="button"
+                  onClick={() => onSwitchCareer(careerAlignment.farmCareerIds[0])}
+                  className="min-h-[34px] px-3 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-black cursor-pointer shadow-sm"
+                >
+                  สลับเป็นสายตรงทันที
+                </button>
+              ) : onClaimAiCareerFarmBonus ? (
+                <button
+                  type="button"
+                  disabled={farmState.claimedAiCareerFarmBonusDate === todayDate}
+                  onClick={onClaimAiCareerFarmBonus}
+                  className="min-h-[34px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 disabled:cursor-not-allowed text-white text-[11px] font-black cursor-pointer shadow-sm tabular-nums"
+                >
+                  {farmState.claimedAiCareerFarmBonusDate === todayDate
+                    ? 'รับโบนัสตรงสายวันนี้แล้ว ✓'
+                    : 'รับโบนัสรายวันตรงสาย (+80🪙 · +1✨ · +1บัตรทุน)'}
+                </button>
+              ) : null}
+            </div>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           {CAREER_CATALOG.map((career) => {
             const isCurrent = activeCareer.id === career.id;
+            const isAiAligned = Boolean(careerAlignment?.farmCareerIds.includes(career.id));
             const isGranted = claimedGrants.has(career.id);
             const seedCount = Object.values(career.grantSeeds).reduce((s, v) => s + (v || 0), 0);
             const goodsCount = Object.values(career.grantGoods).reduce((s, v) => s + (v || 0), 0);
@@ -1830,7 +1874,9 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                 className={`rounded-2xl border-2 p-3 flex flex-col justify-between gap-2.5 transition ${
                   isCurrent
                     ? 'border-emerald-600 bg-emerald-50/80 dark:bg-emerald-950/35'
-                    : 'border-[#d6b37c]/80 bg-white/90 dark:bg-stone-900/85'
+                    : isAiAligned
+                      ? 'border-violet-500 bg-violet-50/60 dark:bg-violet-950/25'
+                      : 'border-[#d6b37c]/80 bg-white/90 dark:bg-stone-900/85'
                 }`}
               >
                 <div className="space-y-1">
@@ -1843,11 +1889,18 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                         {career.roleTagTh}
                       </p>
                     </div>
-                    {isCurrent && (
-                      <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-black shrink-0">
-                        กำลังทำอยู่ ✓
-                      </span>
-                    )}
+                    <div className="flex items-center gap-1 shrink-0">
+                      {isAiAligned && (
+                        <span className="px-2 py-0.5 rounded-full bg-violet-600 text-white text-[10px] font-black">
+                          ตรงสาย AI +{careerAlignment?.farmOrderBonusPct || 15}%
+                        </span>
+                      )}
+                      {isCurrent && (
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-black">
+                          กำลังทำอยู่ ✓
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <p className="text-[11px] text-[#7c5c3e] dark:text-stone-300">{career.descTh}</p>
                   <div className="rounded-xl bg-amber-50/90 dark:bg-stone-800 border border-[#d6b37c]/50 px-2.5 py-1.5 text-[10px] font-bold text-[#5c4026] dark:text-amber-200 tabular-nums space-y-0.5">

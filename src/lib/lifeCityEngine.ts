@@ -1,7 +1,17 @@
 import type { Student } from '../types';
 import type { CropId, ProductId } from './schoolFarmEngine';
-
 import { getTodayBangkokDate } from './schoolFarmEngine';
+import {
+  listLifeCitySnapshotsFromStore,
+  loadCityCoopGoalFromStore,
+  loadCityP2PListingsFromStore,
+  loadLifeCityStateFromStore,
+  loadSchoolFarmState,
+  saveCityCoopGoalToStore,
+  saveCityP2PListingsToStore,
+  saveLifeCityStateToStore,
+  syncCityP2PListingToSupabase,
+} from './campusDataStore';
 
 export type CityDistrictId =
   | 'overview'
@@ -421,6 +431,11 @@ export interface LifeCityState {
   avatarPos: { x: number; y: number };
   activeEvent: CityLifeEvent | null;
   cityLog: CityLogEntry[];
+  studentId?: string;
+  ownerNameTh?: string;
+  lastKnownCoins?: number;
+  alignedShiftCountToday?: number;
+  claimedAiCareerDailyBonusDate?: string;
   updatedAt: string;
 }
 
@@ -1757,6 +1772,11 @@ export const normalizeLifeCityState = (
         : base.avatarPos,
     activeEvent: raw.activeEvent ?? null,
     cityLog: Array.isArray(raw.cityLog) && raw.cityLog.length > 0 ? raw.cityLog.slice(0, 40) : base.cityLog,
+    studentId: raw.studentId,
+    ownerNameTh: raw.ownerNameTh,
+    lastKnownCoins: typeof raw.lastKnownCoins === 'number' ? raw.lastKnownCoins : undefined,
+    alignedShiftCountToday: isNewRealDay ? 0 : Number(raw.alignedShiftCountToday || 0),
+    claimedAiCareerDailyBonusDate: raw.claimedAiCareerDailyBonusDate,
   };
   return {
     ...merged,
@@ -1769,46 +1789,20 @@ export const loadLifeCityState = (
   userId: string,
   students: Student[] = []
 ): LifeCityState => {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return createInitialLifeCityState(schoolId, userId, students);
-  }
-  try {
-    const raw = window.localStorage.getItem(getStorageKey(schoolId, userId));
-    if (!raw) return createInitialLifeCityState(schoolId, userId, students);
-    return normalizeLifeCityState(JSON.parse(raw) as Partial<LifeCityState>, schoolId, userId, students);
-  } catch {
-    return createInitialLifeCityState(schoolId, userId, students);
-  }
+  const saved = loadLifeCityStateFromStore<Partial<LifeCityState>>(schoolId, userId);
+  if (!saved) return createInitialLifeCityState(schoolId, userId, students);
+  return normalizeLifeCityState(saved, schoolId, userId, students);
 };
 
 export const saveLifeCityState = (schoolId: string, userId: string, state: LifeCityState): void => {
-  if (typeof window === 'undefined' || !window.localStorage) return;
-  try {
-    window.localStorage.setItem(getStorageKey(schoolId, userId), JSON.stringify(state));
-  } catch {
-    // ignore storage quota failures
-  }
+  saveLifeCityStateToStore(schoolId, userId, state, state.studentId);
 };
 
 export const listLifeCitySnapshots = (schoolId: string): LifeCityState[] => {
-  if (typeof window === 'undefined' || !window.localStorage || !schoolId) return [];
-  const prefix = `baanpakkru_life_city_v1_${schoolId}_`;
-  const list: LifeCityState[] = [];
-  try {
-    for (let i = 0; i < window.localStorage.length; i += 1) {
-      const key = window.localStorage.key(i);
-      if (!key || !key.startsWith(prefix)) continue;
-      const raw = window.localStorage.getItem(key);
-      if (!raw) continue;
-      const parsed = JSON.parse(raw) as Partial<LifeCityState>;
-      if (parsed && parsed.userId) {
-        list.push(normalizeLifeCityState(parsed, schoolId, parsed.userId, []));
-      }
-    }
-  } catch {
-    // ignore storage iteration failures
-  }
-  return list;
+  const rawList = listLifeCitySnapshotsFromStore<Partial<LifeCityState>>(schoolId);
+  return rawList
+    .filter((parsed): parsed is Partial<LifeCityState> & { userId: string } => Boolean(parsed && parsed.userId))
+    .map((parsed) => normalizeLifeCityState(parsed, schoolId, parsed.userId, []));
 };
 
 const appendLog = (
@@ -1950,7 +1944,16 @@ export const applyForCityJob = (state: LifeCityState, careerId: LifeCityCareerId
 export const selectCityCareer = (state: LifeCityState, careerId: LifeCityCareerId): CityActionResult =>
   applyForCityJob(state, careerId);
 
-export const workCareerShift = (state: LifeCityState, _currentCoins: number): CityActionResult => {
+export interface CareerAlignmentOptions {
+  alignedCityCareerIds?: LifeCityCareerId[];
+  careerTitleTh?: string;
+}
+
+export const workCareerShift = (
+  state: LifeCityState,
+  _currentCoins: number,
+  alignment?: CareerAlignmentOptions
+): CityActionResult => {
   if (state.jailDaysRemaining > 0) {
     return {
       ok: false,
@@ -1971,13 +1974,19 @@ export const workCareerShift = (state: LifeCityState, _currentCoins: number): Ci
       coinDelta: 0,
     };
   }
+  const isCareerAligned = Boolean(alignment?.alignedCityCareerIds?.includes(state.careerId));
+  const alignSalaryMult = isCareerAligned ? 1.2 : 1;
   const levelBonus = 1 + (state.careerLevel - 1) * 0.12;
   const illnessPenalty = 1 - ILLNESS_META[state.illness].workPenaltyPct / 100;
   const weatherBonus = 1 + (CITY_WEATHER_META[state.weather]?.workBonusPct || 0) / 100;
   const companyBonus = state.company.founded ? state.company.level * 18 : 0;
-  const earned = Math.max(40, Math.round(career.baseSalary * levelBonus * illnessPenalty * weatherBonus + companyBonus));
+  const earned = Math.max(
+    40,
+    Math.round(career.baseSalary * levelBonus * illnessPenalty * weatherBonus * alignSalaryMult + companyBonus)
+  );
 
-  const nextXp = state.careerXp + 25;
+  const xpEarned = isCareerAligned ? 32 : 25;
+  const nextXp = state.careerXp + xpEarned;
   const nextLevel = 1 + Math.floor(nextXp / 100);
   const nextStress = clamp(state.stress + career.stressGain, 0, 100);
   const nextEnergy = clamp(state.energy - energyNeeded, 0, getMaxEnergyForState(state));
@@ -1988,9 +1997,12 @@ export const workCareerShift = (state: LifeCityState, _currentCoins: number): Ci
   }
 
   const leveledUp = nextLevel > state.careerLevel;
+  const alignSuffix = isCareerAligned
+    ? ` (✨ ตรงสาย Career Quest AI +20%)`
+    : '';
   const msg = leveledUp
-    ? `ทำงาน ${career.nameTh} รับเงิน +${earned} เหรียญ และเลื่อนขั้นอาชีพเป็น Lv.${nextLevel}!`
-    : `ทำงานกะ ${career.nameTh} สำเร็จ! รับค่าตอบแทน +${earned} เหรียญ`;
+    ? `ทำงาน ${career.nameTh} รับเงิน +${earned} เหรียญ${alignSuffix} และเลื่อนขั้นอาชีพเป็น Lv.${nextLevel}!`
+    : `ทำงานกะ ${career.nameTh} สำเร็จ! รับค่าตอบแทน +${earned} เหรียญ${alignSuffix}`;
 
   const nextState: LifeCityState = {
     ...state,
@@ -1999,9 +2011,10 @@ export const workCareerShift = (state: LifeCityState, _currentCoins: number): Ci
     energy: nextEnergy,
     stress: nextStress,
     illness: nextIllness,
+    alignedShiftCountToday: (state.alignedShiftCountToday || 0) + (isCareerAligned ? 1 : 0),
     dailyStats: { ...state.dailyStats, workedToday: state.dailyStats.workedToday + 1 },
     visitedLocationsToday: markVisited(state, 'job_board', { company: true }),
-    cityLog: appendLog(state, 'company', leveledUp ? 'success' : 'info', msg),
+    cityLog: appendLog(state, 'company', leveledUp || isCareerAligned ? 'success' : 'info', msg),
     updatedAt: new Date().toISOString(),
   };
 
@@ -2010,7 +2023,69 @@ export const workCareerShift = (state: LifeCityState, _currentCoins: number): Ci
     messageTh: msg,
     state: nextState,
     coinDelta: earned,
-    xpGain: 15,
+    xpGain: isCareerAligned ? 20 : 15,
+  };
+};
+
+export const claimAiCareerDailyBonus = (
+  state: LifeCityState,
+  careerTitleTh: string,
+  alignedCareerIds: LifeCityCareerId[],
+  todayDate: string = getTodayBangkokDate()
+): CityActionResult => {
+  if (!alignedCareerIds.includes(state.careerId)) {
+    return {
+      ok: false,
+      messageTh: '',
+      errorTh: `กรุณาสมัครหรือเลือกอาชีพที่ตรงสาย "${careerTitleTh}" ก่อนรับโบนัสรายวัน`,
+      state,
+      coinDelta: 0,
+    };
+  }
+  if ((state.alignedShiftCountToday || 0) < 1) {
+    return {
+      ok: false,
+      messageTh: '',
+      errorTh: `เข้ากะทำงานสายที่ตรงกับ "${careerTitleTh}" อย่างน้อย 1 รอบในวันนี้เพื่อปลดล็อกโบนัส`,
+      state,
+      coinDelta: 0,
+    };
+  }
+  if (state.claimedAiCareerDailyBonusDate === todayDate) {
+    return {
+      ok: false,
+      messageTh: '',
+      errorTh: 'วันนี้คุณรับโบนัสตรงสาย Career Quest AI ไปแล้ว กลับมาใหม่พรุ่งนี้นะ!',
+      state,
+      coinDelta: 0,
+    };
+  }
+
+  const nextXp = state.careerXp + 35;
+  const nextLevel = 1 + Math.floor(nextXp / 100);
+  const nextState: LifeCityState = {
+    ...state,
+    careerXp: nextXp,
+    careerLevel: nextLevel,
+    karmaPoints: state.karmaPoints + 10,
+    happiness: clamp(state.happiness + 10, 0, 100),
+    claimedAiCareerDailyBonusDate: todayDate,
+    cityLog: appendLog(
+      state,
+      'job_board',
+      'success',
+      `พิชิตเควสตรงสาย AI "${careerTitleTh}"! รับโบนัส +120 เหรียญ · +1 เพชร · +35 Career XP`
+    ),
+    updatedAt: new Date().toISOString(),
+  };
+
+  return {
+    ok: true,
+    messageTh: `สำเร็จเควสตรงสาย "${careerTitleTh}"! รับ +120 เหรียญ · +1 💎 · +35 Career XP`,
+    state: nextState,
+    coinDelta: 120,
+    xpGain: 28,
+    gemGain: 1,
   };
 };
 
@@ -3586,7 +3661,8 @@ export const claimCityAchievement = (
 export const completeJobMiniGame = (
   state: LifeCityState,
   correctCount: number,
-  totalRounds: number
+  totalRounds: number,
+  alignment?: CareerAlignmentOptions
 ): CityActionResult => {
   if (state.jailDaysRemaining > 0) {
     return {
@@ -3608,6 +3684,8 @@ export const completeJobMiniGame = (
       coinDelta: 0,
     };
   }
+  const isCareerAligned = Boolean(alignment?.alignedCityCareerIds?.includes(state.careerId));
+  const alignMult = isCareerAligned ? 1.2 : 1;
   const safeTotal = Math.max(1, totalRounds);
   const accuracy = clamp(correctCount / safeTotal, 0, 1);
   const season = getCitySeasonForDay(state.day);
@@ -3615,8 +3693,8 @@ export const completeJobMiniGame = (
     state.petId !== 'none' ? CITY_PETS.find((p) => p.id === state.petId)?.dailyWorkBonusCoins || 0 : 0;
   const miniGameMultiplier = Number((1.0 + accuracy * 0.8 + season.workBonusPct / 100).toFixed(2));
   const levelBonus = 1 + (state.careerLevel - 1) * 0.08;
-  const rewardCoins = Math.round(career.baseSalary * miniGameMultiplier * levelBonus + petBonus);
-  const careerXpGain = 24 + Math.round(accuracy * 30);
+  const rewardCoins = Math.round((career.baseSalary * miniGameMultiplier * levelBonus + petBonus) * alignMult);
+  const careerXpGain = Math.round((24 + Math.round(accuracy * 30)) * (isCareerAligned ? 1.25 : 1));
   const nextXp = state.careerXp + careerXpGain;
   const nextLevel = 1 + Math.floor(nextXp / 100);
   const nextDistrict = career.specialtyDistrict === 'overview' ? 'job_board' : career.specialtyDistrict;
@@ -3627,6 +3705,7 @@ export const completeJobMiniGame = (
     stress: clamp(state.stress + Math.max(4, career.stressGain - 4), 0, 100),
     careerXp: nextXp,
     careerLevel: nextLevel,
+    alignedShiftCountToday: (state.alignedShiftCountToday || 0) + (isCareerAligned ? 1 : 0),
     miniGamesWonToday: (state.miniGamesWonToday || 0) + (accuracy >= 0.5 ? 1 : 0),
     dailyStats: { ...state.dailyStats, workedToday: state.dailyStats.workedToday + 1 },
     visitedLocationsToday: markVisited(state, nextDistrict, { job_board: true }),
@@ -3634,32 +3713,22 @@ export const completeJobMiniGame = (
       state,
       nextDistrict,
       'success',
-      `เข้ากะมินิเกม (${correctCount}/${safeTotal}) อาชีพ ${career.nameTh} รับโบนัส +${rewardCoins} เหรียญ`
+      `เข้ากะมินิเกม (${correctCount}/${safeTotal}) อาชีพ ${career.nameTh} รับโบนัส +${rewardCoins} เหรียญ${isCareerAligned ? ' ✨ตรงสาย AI +20%' : ''}`
     ),
     updatedAt: new Date().toISOString(),
   };
 
   return {
     ok: true,
-    messageTh: `ภารกิจเข้ากะ (${correctCount}/${safeTotal}) สำเร็จ! รับ +${rewardCoins} เหรียญ · +${careerXpGain} Career XP`,
+    messageTh: `ภารกิจเข้ากะ (${correctCount}/${safeTotal}) สำเร็จ! รับ +${rewardCoins} เหรียญ · +${careerXpGain} Career XP${isCareerAligned ? ' (โบนัสตรงสาย AI +20%)' : ''}`,
     state: nextState,
     coinDelta: rewardCoins,
-    xpGain: 22 + Math.round(accuracy * 18),
+    xpGain: 22 + Math.round(accuracy * 18) + (isCareerAligned ? 6 : 0),
   };
 };
 
-const P2P_STORAGE_KEY_PREFIX = 'baanpakkru_city_p2p_v1_';
-
 export const listCityP2PListings = (schoolId: string): CityP2PListing[] => {
-  if (typeof window === 'undefined' || !window.localStorage) return [];
-  try {
-    const raw = window.localStorage.getItem(`${P2P_STORAGE_KEY_PREFIX}${schoolId}`);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as CityP2PListing[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  return loadCityP2PListingsFromStore<CityP2PListing>(schoolId);
 };
 
 export const postCityP2PListing = (params: {
@@ -3688,13 +3757,8 @@ export const postCityP2PListing = (params: {
     createdAt: new Date().toISOString(),
   };
   const next = [newItem, ...current].slice(0, 30);
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      window.localStorage.setItem(`${P2P_STORAGE_KEY_PREFIX}${params.schoolId}`, JSON.stringify(next));
-    } catch {
-      // ignore storage errors
-    }
-  }
+  saveCityP2PListingsToStore(params.schoolId, next);
+  syncCityP2PListingToSupabase(params.schoolId, newItem as unknown as { id: string } & Record<string, unknown>, false);
   return { ok: true, listings: next };
 };
 
@@ -3725,13 +3789,16 @@ export const buyCityP2PListing = (
   }
 
   const nextListings = current.filter((item) => item.id !== listingId);
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      window.localStorage.setItem(`${P2P_STORAGE_KEY_PREFIX}${state.schoolId}`, JSON.stringify(nextListings));
-    } catch {
-      // ignore storage errors
-    }
-  }
+  saveCityP2PListingsToStore(state.schoolId, nextListings);
+  syncCityP2PListingToSupabase(
+    state.schoolId,
+    {
+      ...(target as unknown as Record<string, unknown>),
+      id: target.id,
+      buyerUserId: state.userId,
+    },
+    true
+  );
 
   const nextState: LifeCityState = {
     ...state,
@@ -3822,12 +3889,29 @@ export const buildCityLeaderboard = (params: {
 
   snapshots.forEach((snap) => {
     if (snap.userId === params.currentState.userId) return;
-    const matched = params.students.find((s) => s.id === snap.userId);
+    const farmSnap = loadSchoolFarmState<{ ownerName?: string; coins?: number }>(
+      params.schoolId,
+      snap.userId
+    );
+    const matched = params.students.find(
+      (s) => s.id === snap.userId || (snap.studentId && s.id === snap.studentId)
+    );
     const snapCareer = CAREER_DEF_MAP[snap.careerId] || CAREER_DEF_MAP.smart_farmer;
-    const worth = calculateCityNetWorth(snap, 450);
+    const classmateCoins =
+      typeof farmSnap?.coins === 'number'
+        ? farmSnap.coins
+        : typeof snap.lastKnownCoins === 'number'
+          ? snap.lastKnownCoins
+          : 450;
+    const worth = calculateCityNetWorth(snap, classmateCoins);
     byUserId.set(snap.userId, {
       id: snap.userId,
-      nameTh: matched ? `${matched.firstNameTh} ${matched.lastNameTh}` : `เพื่อนร่วมโรงเรียน (${snap.userId.slice(-4)})`,
+      nameTh:
+        snap.ownerNameTh ||
+        farmSnap?.ownerName ||
+        (matched
+          ? `${matched.firstNameTh} ${matched.lastNameTh}`
+          : `เพื่อนร่วมโรงเรียน (${snap.userId.slice(-4)})`),
       careerNameTh: snapCareer.nameTh,
       rankTitleTh: getCityPrestigeRank(worth).titleTh,
       netWorth: worth,
@@ -4041,7 +4125,6 @@ export const partnerWithCitizen = (
   };
 };
 
-const COOP_STORAGE_KEY_PREFIX = 'baanpakkru_city_coop_v1_';
 const COOP_TITLES = [
   'โครงการเมืองสีเขียวและห้องสมุดดิจิทัล',
   'กองทุนคลินิกชุมชนและรถพยาบาล EV',
@@ -4060,20 +4143,14 @@ export const getCityCoopGoal = (schoolId: string): CityCoopGoalState => {
     billDiscountPct: 20,
     contributors: ['ลุงสมชาย ใจดี', 'พี่ต้นกล้า ดิจิทัล'],
   };
-  if (typeof window === 'undefined' || !window.localStorage || !schoolId) return fallback;
-  try {
-    const raw = window.localStorage.getItem(`${COOP_STORAGE_KEY_PREFIX}${schoolId}`);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw) as Partial<CityCoopGoalState>;
-    return {
-      ...fallback,
-      ...parsed,
-      schoolId,
-      contributors: Array.isArray(parsed.contributors) ? parsed.contributors : fallback.contributors,
-    };
-  } catch {
-    return fallback;
-  }
+  const saved = loadCityCoopGoalFromStore<Partial<CityCoopGoalState>>(schoolId);
+  if (!saved) return fallback;
+  return {
+    ...fallback,
+    ...saved,
+    schoolId,
+    contributors: Array.isArray(saved.contributors) ? saved.contributors : fallback.contributors,
+  };
 };
 
 export const contributeCityCoopGoal = (
@@ -4102,13 +4179,7 @@ export const contributeCityCoopGoal = (
     currentActions: nextCount,
     contributors: nextContributors,
   };
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      window.localStorage.setItem(`${COOP_STORAGE_KEY_PREFIX}${state.schoolId}`, JSON.stringify(nextGoal));
-    } catch {
-      // ignore storage failure
-    }
-  }
+  saveCityCoopGoalToStore(state.schoolId, nextGoal);
   const nextState: LifeCityState = {
     ...state,
     karmaPoints: state.karmaPoints + 8,
@@ -4189,13 +4260,7 @@ export const claimCityCoopReward = (
     billDiscountPct: 20,
     contributors: [],
   };
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      window.localStorage.setItem(`${COOP_STORAGE_KEY_PREFIX}${state.schoolId}`, JSON.stringify(rotatedGoal));
-    } catch {
-      // ignore storage errors
-    }
-  }
+  saveCityCoopGoalToStore(state.schoolId, rotatedGoal);
 
   return {
     result: {
@@ -4234,8 +4299,14 @@ export const buildTownSocialFeed = (params: {
   const snapshots = listLifeCitySnapshots(params.schoolId);
   snapshots.forEach((snap) => {
     if (snap.userId === params.currentState.userId) return;
-    const matched = params.students.find((s) => s.id === snap.userId);
-    const nameTh = matched ? `${matched.firstNameTh} ${matched.lastNameTh}` : `เพื่อนร่วมโรงเรียน (${snap.userId.slice(-4)})`;
+    const farmSnap = loadSchoolFarmState<{ ownerName?: string }>(params.schoolId, snap.userId);
+    const matched = params.students.find(
+      (s) => s.id === snap.userId || (snap.studentId && s.id === snap.studentId)
+    );
+    const nameTh =
+      snap.ownerNameTh ||
+      farmSnap?.ownerName ||
+      (matched ? `${matched.firstNameTh} ${matched.lastNameTh}` : `เพื่อนร่วมโรงเรียน (${snap.userId.slice(-4)})`);
     const careerName = CAREER_DEF_MAP[snap.careerId]?.nameTh || 'พลเมือง';
     snap.cityLog.slice(0, 2).forEach((entry) => {
       items.push({
@@ -4300,11 +4371,28 @@ export const inspectClassmateCityHome = (params: {
 
   const snap = listLifeCitySnapshots(params.schoolId).find((s) => s.userId === params.targetId);
   if (snap) {
-    const matched = params.students.find((s) => s.id === snap.userId);
-    const worth = calculateCityNetWorth(snap, 450);
+    const farmSnap = loadSchoolFarmState<{ ownerName?: string; coins?: number }>(
+      params.schoolId,
+      snap.userId
+    );
+    const matched = params.students.find(
+      (s) => s.id === snap.userId || (snap.studentId && s.id === snap.studentId)
+    );
+    const classmateCoins =
+      typeof farmSnap?.coins === 'number'
+        ? farmSnap.coins
+        : typeof snap.lastKnownCoins === 'number'
+          ? snap.lastKnownCoins
+          : 450;
+    const worth = calculateCityNetWorth(snap, classmateCoins);
     return {
       id: snap.userId,
-      nameTh: matched ? `${matched.firstNameTh} ${matched.lastNameTh}` : `เพื่อนร่วมโรงเรียน (${snap.userId.slice(-4)})`,
+      nameTh:
+        snap.ownerNameTh ||
+        farmSnap?.ownerName ||
+        (matched
+          ? `${matched.firstNameTh} ${matched.lastNameTh}`
+          : `เพื่อนร่วมโรงเรียน (${snap.userId.slice(-4)})`),
       careerNameTh: CAREER_DEF_MAP[snap.careerId]?.nameTh || 'พลเมือง',
       rankTitleTh: getCityPrestigeRank(worth).titleTh,
       homeNameTh: HOME_TIERS.find((h) => h.id === snap.homeId)?.nameTh || HOME_TIERS[0].nameTh,

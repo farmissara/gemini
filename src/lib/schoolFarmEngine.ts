@@ -341,6 +341,7 @@ export interface SchoolFarmState {
   activeCareerId?: CareerPathId;
   capitalTokens?: number;
   claimedCareerGrants?: CareerPathId[];
+  claimedAiCareerFarmBonusDate?: string;
   lifeSubjectMastery?: Partial<Record<string, { solved: number; streak: number; lastDate: string }>>;
   updatedAt: string;
 }
@@ -3141,11 +3142,24 @@ export const getNpcDailyQuotaStatus = (
   };
 };
 
+export interface FarmCareerAlignmentOptions {
+  alignedFarmCareerIds?: CareerPathId[];
+  careerTitleTh?: string;
+}
+
 export const fulfillVisitorRequest = (
   state: SchoolFarmState,
   visitorId: string,
-  todayDate: string = getTodayBangkokDate()
-): { state: SchoolFarmState; ok: boolean; visitor?: VisitorRequest; errorTh?: string } => {
+  todayDate: string = getTodayBangkokDate(),
+  alignment?: FarmCareerAlignmentOptions
+): {
+  state: SchoolFarmState;
+  ok: boolean;
+  visitor?: VisitorRequest;
+  bonusCoins?: number;
+  bonusXp?: number;
+  errorTh?: string;
+} => {
   const visitor = (state.visitorQueue || []).find((v) => v.id === visitorId);
   if (!visitor) return { state, ok: false, errorTh: 'ไม่พบผู้มาเยือนนี้' };
 
@@ -3184,21 +3198,31 @@ export const fulfillVisitorRequest = (
     nextGoods[pid] -= visitor.quantity;
   }
 
+  const isCareerAligned = Boolean(
+    state.activeCareerId && alignment?.alignedFarmCareerIds?.includes(state.activeCareerId)
+  );
+  const bonusCoins = isCareerAligned ? Math.max(5, Math.round(visitor.rewardCoins * 0.15)) : 0;
+  const bonusXp = isCareerAligned ? Math.max(2, Math.round(visitor.rewardXp * 0.2)) : 0;
+  const totalCoins = visitor.rewardCoins + bonusCoins;
+  const totalXp = visitor.rewardXp + bonusXp;
+
   const nextServedMap = {
     ...(state.visitorDailyQuotas?.date === todayDate ? state.visitorDailyQuotas.servedByNpc : {}),
     [visitor.npcId]: quotaStatus.servedToday + 1,
   };
 
-  const { level } = getTownLevelFromXp(state.farmXp + visitor.rewardXp);
+  const { level } = getTownLevelFromXp(state.farmXp + totalXp);
   const replacement = createVisitorRequests(level, state.totalOrdersCompleted + state.visitorQueue.length + 1)[0];
 
   return {
     ok: true,
     visitor,
+    bonusCoins,
+    bonusXp,
     state: {
       ...state,
-      coins: state.coins + visitor.rewardCoins,
-      farmXp: state.farmXp + visitor.rewardXp,
+      coins: state.coins + totalCoins,
+      farmXp: state.farmXp + totalXp,
       barn: nextBarn,
       goods: nextGoods,
       totalOrdersCompleted: state.totalOrdersCompleted + 1,
@@ -3350,7 +3374,10 @@ export const buyFromNeighborRoadsideShop = (
   };
 };
 
-export const getCropSellMultiplier = (state: SchoolFarmState): number => {
+export const getCropSellMultiplier = (
+  state: SchoolFarmState,
+  alignment?: FarmCareerAlignmentOptions
+): number => {
   const buildingBonus = state.tiles.reduce((sum, t) => {
     if (t.kind === 'building' && t.buildingId === 'windmill_bakery') {
       return sum + 0.2 * (t.buildingLevel || 1);
@@ -3362,7 +3389,11 @@ export const getCropSellMultiplier = (state: SchoolFarmState): number => {
   }, 0);
   const careerBonus =
     state.activeCareerId === 'agri_farmer' || state.activeCareerId === 'digital_merchant' ? 0.1 : 0;
-  return 1 + buildingBonus + careerBonus;
+  const aiAlignBonus =
+    state.activeCareerId && alignment?.alignedFarmCareerIds?.includes(state.activeCareerId)
+      ? 0.15
+      : 0;
+  return 1 + buildingBonus + careerBonus + aiAlignBonus;
 };
 
 export const buySeedPack = (
@@ -3392,14 +3423,15 @@ export const buySeedPack = (
 export const sellCropFromBarn = (
   state: SchoolFarmState,
   cropId: CropId,
-  quantity = 1
+  quantity = 1,
+  alignment?: FarmCareerAlignmentOptions
 ): { state: SchoolFarmState; ok: boolean; coinsEarned: number; errorTh?: string } => {
   const owned = state.barn[cropId] || 0;
   if (owned < quantity) {
     return { state, ok: false, coinsEarned: 0, errorTh: 'ผลผลิตในยุ้งฉางไม่พอ' };
   }
   const def = CROP_MAP[cropId];
-  const mult = getCropSellMultiplier(state);
+  const mult = getCropSellMultiplier(state, alignment);
   const coinsEarned = Math.round(def.sellPrice * quantity * mult);
   return {
     ok: true,
@@ -3419,8 +3451,16 @@ export const sellCropFromBarn = (
 
 export const fulfillMarketOrder = (
   state: SchoolFarmState,
-  orderId: string
-): { state: SchoolFarmState; ok: boolean; order?: MarketOrder; errorTh?: string } => {
+  orderId: string,
+  alignment?: FarmCareerAlignmentOptions
+): {
+  state: SchoolFarmState;
+  ok: boolean;
+  order?: MarketOrder;
+  bonusCoins?: number;
+  bonusXp?: number;
+  errorTh?: string;
+} => {
   const order = state.marketOrders.find((o) => o.id === orderId);
   if (!order) return { state, ok: false, errorTh: 'ไม่พบออเดอร์นี้' };
   const ownedCrop = state.barn[order.cropId] || 0;
@@ -3445,17 +3485,27 @@ export const fulfillMarketOrder = (
     nextGoods[order.productId] = ownedProd - order.productQty;
   }
 
-  const { level } = getTownLevelFromXp(state.farmXp + order.rewardXp);
+  const isCareerAligned = Boolean(
+    state.activeCareerId && alignment?.alignedFarmCareerIds?.includes(state.activeCareerId)
+  );
+  const bonusCoins = isCareerAligned ? Math.max(8, Math.round(order.rewardCoins * 0.15)) : 0;
+  const bonusXp = isCareerAligned ? Math.max(3, Math.round(order.rewardXp * 0.2)) : 0;
+  const totalCoins = order.rewardCoins + bonusCoins;
+  const totalXp = order.rewardXp + bonusXp;
+
+  const { level } = getTownLevelFromXp(state.farmXp + totalXp);
   const freshReplacements = createMarketOrders(level, state.totalOrdersCompleted + 1);
   const nextOrders = state.marketOrders.map((o) => (o.id === orderId ? freshReplacements[0] : o));
 
   return {
     ok: true,
     order,
+    bonusCoins,
+    bonusXp,
     state: {
       ...state,
-      coins: state.coins + order.rewardCoins,
-      farmXp: state.farmXp + order.rewardXp,
+      coins: state.coins + totalCoins,
+      farmXp: state.farmXp + totalXp,
       townStars: state.townStars + 1,
       totalOrdersCompleted: state.totalOrdersCompleted + 1,
       barn: {
@@ -4210,6 +4260,50 @@ export const claimCareerStartupGrant = (
     },
   };
 };
+
+export const claimAiCareerFarmSynergyBonus = (
+  state: SchoolFarmState,
+  careerTitleTh: string,
+  alignedFarmCareerIds: CareerPathId[],
+  todayDate: string = getTodayBangkokDate()
+): {
+  state: SchoolFarmState;
+  ok: boolean;
+  coinsEarned?: number;
+  xpEarned?: number;
+  errorTh?: string;
+} => {
+  if (!state.activeCareerId || !alignedFarmCareerIds.includes(state.activeCareerId)) {
+    return {
+      state,
+      ok: false,
+      errorTh: `กรุณาเลือกหรือสลับเป็นอาชีพฟาร์มที่ตรงสาย "${careerTitleTh}" ก่อนรับโบนัส`,
+    };
+  }
+  if (state.claimedAiCareerFarmBonusDate === todayDate) {
+    return {
+      state,
+      ok: false,
+      errorTh: 'วันนี้คุณรับโบนัสตรงสาย Career Quest AI ในฟาร์มไปแล้ว กลับมาใหม่พรุ่งนี้นะ!',
+    };
+  }
+
+  return {
+    ok: true,
+    coinsEarned: 80,
+    xpEarned: 25,
+    state: {
+      ...state,
+      coins: state.coins + 80,
+      farmXp: state.farmXp + 25,
+      fertilizer: state.fertilizer + 1,
+      capitalTokens: (state.capitalTokens ?? 0) + 1,
+      claimedAiCareerFarmBonusDate: todayDate,
+      updatedAt: new Date().toISOString(),
+    },
+  };
+};
+
 
 
 
