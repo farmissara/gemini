@@ -751,6 +751,16 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                       ? () => navigateToAppTab('career_quest')
                       : undefined
                   }
+                  onOpenLifeCity={
+                    isTabEnabledByFeatureFlags('school_farm', activeFeatureFlags, currentRole)
+                      ? () => navigateToAppTab('school_farm')
+                      : undefined
+                  }
+                  onOpenBossRaid={
+                    isTabEnabledByFeatureFlags('boss_raid', activeFeatureFlags, currentRole)
+                      ? () => navigateToAppTab('boss_raid')
+                      : undefined
+                  }
                   onExit={() => {
                     setEduBattleInitialSubTab(undefined);
                     setCurrentTab('dashboard');

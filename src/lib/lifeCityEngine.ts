@@ -11,7 +11,8 @@ export type CityDistrictId =
   | 'hospital'
   | 'police'
   | 'temple'
-  | 'city_hall';
+  | 'city_hall'
+  | 'lifestyle';
 
 export type LifeCityCareerId =
   | 'smart_farmer'
@@ -26,6 +27,9 @@ export type LifeCityCareerId =
   | 'civic_creator';
 
 export type IllnessId = 'none' | 'common_cold' | 'food_poisoning' | 'exhaustion' | 'sprain';
+
+export type CityHomeId = 'dorm' | 'condo' | 'garden_villa' | 'penthouse';
+export type CityVehicleId = 'walk' | 'ebike' | 'ev_scooter' | 'ev_sports';
 
 export type CityInventoryItemId =
   | 'herbal_coffee'
@@ -56,8 +60,27 @@ export interface CityDistrictMeta {
   subtitleTh: string;
   subtitleEn: string;
   accentHex: string;
-  mapX: number; // percentage on interactive town map
+  mapX: number; // percentage on illustrated town map
   mapY: number;
+}
+
+export interface CityHomeDef {
+  id: CityHomeId;
+  nameTh: string;
+  priceCoins: number;
+  maxEnergyBonus: number;
+  dailyHappinessBonus: number;
+  dailyStressReduce: number;
+  descTh: string;
+}
+
+export interface CityVehicleDef {
+  id: CityVehicleId;
+  nameTh: string;
+  priceCoins: number;
+  workEnergySavePct: number;
+  prestigeBonus: number;
+  descTh: string;
 }
 
 export interface CityShopItemDef {
@@ -128,6 +151,7 @@ export interface CityCitizen {
   specialtyCrop: string;
   helpedToday: boolean;
   avatarColor: string;
+  hairColor?: string;
 }
 
 export interface CityLogEntry {
@@ -136,6 +160,35 @@ export interface CityLogEntry {
   district: CityDistrictId;
   tone: 'info' | 'success' | 'warning' | 'danger';
   textTh: string;
+}
+
+export interface CityEventOption {
+  id: string;
+  labelTh: string;
+  hintTh: string;
+  coinDelta: number;
+  energyDelta?: number;
+  happinessDelta?: number;
+  stressDelta?: number;
+  healthDelta?: number;
+  karmaDelta?: number;
+  creditDelta?: number;
+}
+
+export interface CityLifeEvent {
+  id: string;
+  titleTh: string;
+  descTh: string;
+  categoryTh: string;
+  options: CityEventOption[];
+}
+
+export interface CityDailyQuestDef {
+  id: 'work_shift' | 'market_trade' | 'social_visit' | 'good_deed';
+  titleTh: string;
+  target: number;
+  rewardCoins: number;
+  rewardXp: number;
 }
 
 export interface LifeCityState {
@@ -147,11 +200,13 @@ export interface LifeCityState {
   careerXp: number;
   careerLevel: number;
   health: number; // 0..100
-  energy: number; // 0..100
+  energy: number; // 0..maxEnergy
   happiness: number; // 0..100
   stress: number; // 0..100
   illness: IllnessId;
   hasHealthInsurance: boolean;
+  homeId: CityHomeId;
+  vehicleId: CityVehicleId;
   bankSavings: number;
   creditScore: number; // 300..850
   loans: CityLoan[];
@@ -162,9 +217,18 @@ export interface LifeCityState {
   company: CityCompany;
   marketMultipliers: Record<string, number>;
   marketPrevMultipliers: Record<string, number>;
+  priceHistory: Record<string, number[]>;
   commodityHoldings: Record<string, number>;
   bag: Record<CityInventoryItemId, number>;
   citizens: CityCitizen[];
+  dailyStats: {
+    workedToday: number;
+    tradedToday: number;
+    socializedToday: number;
+    goodDeedsToday: number;
+  };
+  claimedDailyQuests: string[];
+  activeEvent: CityLifeEvent | null;
   cityLog: CityLogEntry[];
   updatedAt: string;
 }
@@ -318,6 +382,7 @@ export const CAREER_DEF_MAP: Record<LifeCityCareerId, LifeCityCareerDef> = Objec
   LIFE_CITY_CAREERS.map((c) => [c.id, c])
 ) as Record<LifeCityCareerId, LifeCityCareerDef>;
 
+// Coordinates tuned to the 16:9 isometric city map illustration
 export const CITY_DISTRICTS_META: CityDistrictMeta[] = [
   {
     id: 'gardens',
@@ -330,14 +395,14 @@ export const CITY_DISTRICTS_META: CityDistrictMeta[] = [
     mapY: 22,
   },
   {
-    id: 'shops',
-    nameTh: 'ร้านค้า & คาเฟ่',
-    nameEn: 'Shops & Cafe',
-    subtitleTh: 'ซื้ออาหาร เครื่องดื่ม ยาสามัญ ของขวัญ',
-    subtitleEn: 'Buy meals, coffee, medicine & gifts',
-    accentHex: '#ea580c',
-    mapX: 48,
-    mapY: 20,
+    id: 'temple',
+    nameTh: 'วัดประจำชุมชน',
+    nameEn: 'Community Temple',
+    subtitleTh: 'ทำบุญ สมาธิบำบัดเครียด จิตอาสากลับตัว',
+    subtitleEn: 'Make merit, meditate free & community service',
+    accentHex: '#d97706',
+    mapX: 60,
+    mapY: 18,
   },
   {
     id: 'company',
@@ -346,28 +411,8 @@ export const CITY_DISTRICTS_META: CityDistrictMeta[] = [
     subtitleTh: 'ทำงานประจำ ก่อตั้งบริษัท จ้างพนักงาน',
     subtitleEn: 'Work shifts, found a company & hire staff',
     accentHex: '#2563eb',
-    mapX: 82,
-    mapY: 22,
-  },
-  {
-    id: 'market',
-    nameTh: 'ตลาดกลางเมือง',
-    nameEn: 'Central Market',
-    subtitleTh: 'ซื้อขายสินค้าเกษตรและหุ้นโภคภัณฑ์รายวัน',
-    subtitleEn: 'Trade crops, goods & fluctuating market items',
-    accentHex: '#ca8a04',
-    mapX: 20,
-    mapY: 54,
-  },
-  {
-    id: 'city_hall',
-    nameTh: 'ศาลากลาง (เลือกอาชีพ)',
-    nameEn: 'City Hall & Careers',
-    subtitleTh: 'เลือกเปลี่ยนอาชีพที่ชอบและดูข้อมูลพลเมือง',
-    subtitleEn: 'Choose any dream career & civic profile',
-    accentHex: '#4f46e5',
-    mapX: 50,
-    mapY: 50,
+    mapX: 83,
+    mapY: 23,
   },
   {
     id: 'bank',
@@ -376,18 +421,18 @@ export const CITY_DISTRICTS_META: CityDistrictMeta[] = [
     subtitleTh: 'ฝากออมทรัพย์ กู้ยืมเงิน ผ่อนชำระ แลกเพชร',
     subtitleEn: 'Savings interest, loans, credit score & gems',
     accentHex: '#0d9488',
-    mapX: 82,
-    mapY: 54,
+    mapX: 91,
+    mapY: 38,
   },
   {
-    id: 'hospital',
-    nameTh: 'โรงพยาบาลชุมชน',
-    nameEn: 'Community Hospital',
-    subtitleTh: 'ตรวจรักษาอาการเจ็บป่วย ซื้อประกันสุขภาพ',
-    subtitleEn: 'Treat illnesses, rest ward & health insurance',
-    accentHex: '#e11d48',
-    mapX: 18,
-    mapY: 82,
+    id: 'market',
+    nameTh: 'ตลาดกลางเมือง',
+    nameEn: 'Central Market',
+    subtitleTh: 'ซื้อขายสินค้าเกษตร หุ้นโภคภัณฑ์ & สลากชุมชน',
+    subtitleEn: 'Trade crops, fluctuating commodities & lottery',
+    accentHex: '#ca8a04',
+    mapX: 36,
+    mapY: 53,
   },
   {
     id: 'police',
@@ -396,18 +441,173 @@ export const CITY_DISTRICTS_META: CityDistrictMeta[] = [
     subtitleTh: 'สายตรวจกฎหมาย ประกันตัว งานเสี่ยงผิดกฎหมาย',
     subtitleEn: 'Law patrol, bail, wanted level & black market risk',
     accentHex: '#1e40af',
-    mapX: 50,
-    mapY: 84,
+    mapX: 81,
+    mapY: 54,
   },
   {
-    id: 'temple',
-    nameTh: 'วัดประจำชุมชน',
-    nameEn: 'Community Temple',
-    subtitleTh: 'ทำบุญ สมาธิบำบัดเครียด จิตอาสากลับตัว',
-    subtitleEn: 'Make merit, meditate free & community service',
-    accentHex: '#d97706',
-    mapX: 82,
-    mapY: 82,
+    id: 'shops',
+    nameTh: 'ร้านค้า & คาเฟ่',
+    nameEn: 'Shops & Cafe',
+    subtitleTh: 'ซื้ออาหาร เครื่องดื่ม ยาสามัญ ของขวัญ',
+    subtitleEn: 'Buy meals, coffee, medicine & gifts',
+    accentHex: '#ea580c',
+    mapX: 16,
+    mapY: 74,
+  },
+  {
+    id: 'lifestyle',
+    nameTh: 'บ้านพัก & ยานพาหนะ',
+    nameEn: 'Homes & Vehicles',
+    subtitleTh: 'อัปเกรดบ้านพัก รถไฟฟ้า EV เพิ่มพลังงานสูงสุด',
+    subtitleEn: 'Upgrade homes & EV vehicles for permanent perks',
+    accentHex: '#7c3aed',
+    mapX: 61,
+    mapY: 85,
+  },
+  {
+    id: 'hospital',
+    nameTh: 'โรงพยาบาลชุมชน',
+    nameEn: 'Community Hospital',
+    subtitleTh: 'ตรวจรักษาอาการเจ็บป่วย ซื้อประกันสุขภาพ',
+    subtitleEn: 'Treat illnesses, rest ward & health insurance',
+    accentHex: '#e11d48',
+    mapX: 91,
+    mapY: 75,
+  },
+  {
+    id: 'city_hall',
+    nameTh: 'ศาลากลาง (เลือกอาชีพ)',
+    nameEn: 'City Hall & Careers',
+    subtitleTh: 'เลือกเปลี่ยนอาชีพที่ชอบและดูอันดับความมั่งคั่ง',
+    subtitleEn: 'Choose any career & view city net worth ranks',
+    accentHex: '#4f46e5',
+    mapX: 46,
+    mapY: 72,
+  },
+];
+
+export const HOME_TIERS: CityHomeDef[] = [
+  {
+    id: 'dorm',
+    nameTh: 'หอพักนักเรียนแสนอบอุ่น',
+    priceCoins: 0,
+    maxEnergyBonus: 0,
+    dailyHappinessBonus: 2,
+    dailyStressReduce: 0,
+    descTh: 'ที่พักเริ่มต้นสะอาดปลอดภัย พลังงานเต็ม 100 ต่อวัน',
+  },
+  {
+    id: 'condo',
+    nameTh: 'สมาร์ทคอนโดใจกลางเมือง',
+    priceCoins: 650,
+    maxEnergyBonus: 15,
+    dailyHappinessBonus: 6,
+    dailyStressReduce: 5,
+    descTh: 'พลังงานสูงสุด 115 · ฟื้นความสุข +6 และลดความเครียด -5 ทุกวัน',
+  },
+  {
+    id: 'garden_villa',
+    nameTh: 'บ้านสวนสมาร์ทโฮมพลังงานแสงอาทิตย์',
+    priceCoins: 1800,
+    maxEnergyBonus: 30,
+    dailyHappinessBonus: 10,
+    dailyStressReduce: 10,
+    descTh: 'พลังงานสูงสุด 130 · บรรยากาศธรรมชาติลดความเครียด -10/วัน',
+  },
+  {
+    id: 'penthouse',
+    nameTh: 'เพนท์เฮาส์หรูริมแม่น้ำเมืองจำลอง',
+    priceCoins: 4200,
+    maxEnergyBonus: 50,
+    dailyHappinessBonus: 15,
+    dailyStressReduce: 15,
+    descTh: 'ที่พักระดับท็อป พลังงานสูงสุด 150 และความสุขเต็มเปี่ยม',
+  },
+];
+
+export const VEHICLE_TIERS: CityVehicleDef[] = [
+  {
+    id: 'walk',
+    nameTh: 'เดินเท้า & รถสองแถวชุมชน',
+    priceCoins: 0,
+    workEnergySavePct: 0,
+    prestigeBonus: 0,
+    descTh: 'เดินชมวิวรับลมธรรมชาติ ประหยัดงบเริ่มต้น',
+  },
+  {
+    id: 'ebike',
+    nameTh: 'จักรยานไฟฟ้า Eco Bike',
+    priceCoins: 320,
+    workEnergySavePct: 15,
+    prestigeBonus: 80,
+    descTh: 'ประหยัดพลังงานเวลาทำงานลง 15% เดินทางคล่องตัว',
+  },
+  {
+    id: 'ev_scooter',
+    nameTh: 'สกู๊ตเตอร์ EV สมาร์ทซิตี้',
+    priceCoins: 880,
+    workEnergySavePct: 25,
+    prestigeBonus: 220,
+    descTh: 'ประหยัดพลังงานเวลาทำงานลง 25% ทันสมัยประหยัดไฟ',
+  },
+  {
+    id: 'ev_sports',
+    nameTh: 'รถยนต์ไฟฟ้าพลังงานสะอาด',
+    priceCoins: 2400,
+    workEnergySavePct: 35,
+    prestigeBonus: 600,
+    descTh: 'ลดการใช้พลังงานทำงานลง 35% พร้อมเสริมบารมีนักธุรกิจ',
+  },
+];
+
+export const CITY_DAILY_QUESTS: CityDailyQuestDef[] = [
+  { id: 'work_shift', titleTh: 'ลงเวลาทำงานหรือเข้าเวรประจำวัน', target: 1, rewardCoins: 85, rewardXp: 20 },
+  { id: 'market_trade', titleTh: 'ซื้อขายสินค้าในตลาดกลางเมือง', target: 1, rewardCoins: 75, rewardXp: 15 },
+  { id: 'social_visit', titleTh: 'เยี่ยมสวนเพื่อนหรือพูดคุยกับพลเมือง', target: 1, rewardCoins: 65, rewardXp: 15 },
+  { id: 'good_deed', titleTh: 'ทำบุญวัด / จิตอาสา / ช่วยสายตรวจ', target: 1, rewardCoins: 90, rewardXp: 25 },
+];
+
+export const CITY_LIFE_EVENTS: CityLifeEvent[] = [
+  {
+    id: 'temple_fair',
+    titleTh: 'เทศกาลงานวัดและตลาดนัดแสงสีประจำปี',
+    descTh: 'ชาวเมืองทุกคนออกมาเดินเที่ยวงานวัดริมแม่น้ำ บรรยากาศคึกคักสุดๆ คุณจะทำอะไรดี?',
+    categoryTh: 'กิจกรรมชุมชน',
+    options: [
+      { id: 'booth', labelTh: 'เปิดบูธขายของในงาน (+180 เหรียญ)', hintTh: 'เหนื่อยนิดหน่อยแต่รายได้ดี', coinDelta: 180, energyDelta: -15, happinessDelta: 8 },
+      { id: 'merit', labelTh: 'ร่วมทำบุญปิดทอง (-80 เหรียญ · +20 บุญ)', hintTh: 'ใจสงบ ความสุขพุ่ง', coinDelta: -80, happinessDelta: 18, stressDelta: -16, karmaDelta: 20 },
+      { id: 'stroll', labelTh: 'เดินเล่นชมงานฟรี', hintTh: 'คลายเครียดฟรีๆ', coinDelta: 0, happinessDelta: 12, stressDelta: -12 },
+    ],
+  },
+  {
+    id: 'tech_boom',
+    titleTh: 'ข่าวด่วน: กองทุนสตาร์ทอัพเมืองเปิดรับหุ้นส่วน',
+    descTh: 'กลุ่มนักพัฒนาซอฟต์แวร์ชวนคุณร่วมลงขันโปรเจกต์ Smart City App ระยะสั้น',
+    categoryTh: 'โอกาสการเงิน',
+    options: [
+      { id: 'invest', labelTh: 'ร่วมลงทุน 200 เหรียญ (+กำไรสุทธิ +140)', hintTh: 'ได้ทั้งเงินและเครดิตสกอร์', coinDelta: 140, creditDelta: 15, happinessDelta: 6 },
+      { id: 'advise', labelTh: 'ช่วยเป็นที่ปรึกษาฟรี (+เครดิต & มิตรภาพ)', hintTh: 'ไม่เสียเงิน ได้ชื่อเสียง', coinDelta: 45, creditDelta: 10, karmaDelta: 8 },
+    ],
+  },
+  {
+    id: 'monsoon_rain',
+    titleTh: 'พายุฝนฤดูร้อนพัดผ่านเมืองจำลอง',
+    descTh: 'ฝนตกหนักตั้งแต่เช้า อากาศเย็นลงและถนนลื่น ระวังป่วยไข้หวัด!',
+    categoryTh: 'สภาพอากาศ',
+    options: [
+      { id: 'care', labelTh: 'ซื้อชาสมุนไพรอุ่นๆ (-45 เหรียญ)', hintTh: 'ป้องกันอาการป่วยและฟื้นพลัง', coinDelta: -45, healthDelta: 12, energyDelta: 15, stressDelta: -8 },
+      { id: 'work_hard', labelTh: 'ลุยฝนออกไปรับจ๊อบเสริม (+120 เหรียญ)', hintTh: 'ได้เงินแต่อาจเสียพลังชีวิต', coinDelta: 120, healthDelta: -12, energyDelta: -15, stressDelta: 10 },
+    ],
+  },
+  {
+    id: 'health_campaign',
+    titleTh: 'โรงพยาบาลจัดบูธตรวจสุขภาพ & วิ่งมาราธอนชุมชน',
+    descTh: 'หมอณัฐเชิญชวนพลเมืองร่วมตรวจสุขภาพประจำเดือนฟรีที่ลานกลางเมือง',
+    categoryTh: 'สุขภาพ',
+    options: [
+      { id: 'marathon', labelTh: 'ร่วมวิ่งเพื่อสุขภาพ (+HP +ความสุข)', hintTh: 'ฟรี! สุขภาพแข็งแรงขึ้น', coinDelta: 0, healthDelta: 15, happinessDelta: 14, stressDelta: -14, energyDelta: -10 },
+      { id: 'donate_med', labelTh: 'บริจาคสมทบทุนเครื่องมือแพทย์ (-100 เหรียญ)', hintTh: 'ได้แต้มบุญสูงและชื่อเสียง', coinDelta: -100, karmaDelta: 22, creditDelta: 12, happinessDelta: 15 },
+    ],
   },
 ];
 
@@ -517,7 +717,7 @@ export const CITY_SHOP_ITEMS: CityShopItemDef[] = [
     healthRestore: 0,
     happinessRestore: 18,
     stressReduce: 12,
-    descTh: 'นำไปมอบให้เพื่อนบ้านที่สวนชุมชนเพื่อเพิ่มมิตรภาพ +15',
+    descTh: 'นำไปมอบให้เพื่อนบ้านที่สวนชุมชนเพื่อเพิ่มมิตรภาพ +18',
   },
   {
     id: 'luxury_watch',
@@ -573,6 +773,16 @@ export const CITY_LOAN_TIERS: CityLoanTier[] = [
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
+export const getMaxEnergyForState = (state: LifeCityState): number => {
+  const home = HOME_TIERS.find((h) => h.id === state.homeId) || HOME_TIERS[0];
+  return 100 + home.maxEnergyBonus;
+};
+
+export const getWorkEnergyCost = (state: LifeCityState, baseCost: number): number => {
+  const vehicle = VEHICLE_TIERS.find((v) => v.id === state.vehicleId) || VEHICLE_TIERS[0];
+  return Math.max(8, Math.round(baseCost * (1 - vehicle.workEnergySavePct / 100)));
+};
+
 const getStorageKey = (schoolId: string, userId: string) =>
   `baanpakkru_life_city_v1_${schoolId}_${userId}`;
 
@@ -586,6 +796,7 @@ const CITIZEN_LOCATIONS: Array<Exclude<CityDistrictId, 'overview'>> = [
   'police',
   'temple',
   'city_hall',
+  'lifestyle',
 ];
 
 const CITIZEN_DIALOGUES: Record<Exclude<CityDistrictId, 'overview'>, string[]> = {
@@ -598,6 +809,7 @@ const CITIZEN_DIALOGUES: Record<Exclude<CityDistrictId, 'overview'>, string[]> =
   police: ['ช่วงนี้ตำรวจเข้มงวดเรื่องตลาดมืด ระวังอย่าทำผิดกฎหมายล่ะ', 'สายตรวจลงพื้นที่ประจำวัน เมืองสงบปลอดภัย'],
   temple: ['มาทำสมาธิที่วัด 5 นาที ความเครียดหายเป็นปลิดทิ้งเลย', 'ทำบุญสร้างจิตอาสาช่วยเสริมดวงและแก้ประวัติได้ด้วยนะ'],
   city_hall: ['อยากลองเปลี่ยนสายอาชีพเมื่อไหร่ก็มาแจ้งที่ศาลากลางได้', 'ทุกอาชีพมีโบนัสพิเศษเฉพาะย่านของตัวเองเลยนะ'],
+  lifestyle: ['เพิ่งอัปเกรดเป็นสกู๊ตเตอร์ EV ประหยัดแรงทำงานขึ้นเยอะเลย!', 'บ้านสวนสมาร์ทโฮมน่าอยู่มาก ความสุขเต็มร้อย'],
 };
 
 const buildInitialCitizens = (students: Student[] = []): CityCitizen[] => {
@@ -610,6 +822,7 @@ const buildInitialCitizens = (students: Student[] = []): CityCitizen[] => {
     gardenLevel: number;
     specialtyCrop: string;
     avatarColor: string;
+    hairColor: string;
   }> = [
     {
       id: 'npc-somchai',
@@ -620,6 +833,7 @@ const buildInitialCitizens = (students: Student[] = []): CityCitizen[] => {
       gardenLevel: 6,
       specialtyCrop: 'ข้าวหอมมะลิ',
       avatarColor: '#16a34a',
+      hairColor: '#94a3b8',
     },
     {
       id: 'npc-malee',
@@ -630,6 +844,7 @@ const buildInitialCitizens = (students: Student[] = []): CityCitizen[] => {
       gardenLevel: 5,
       specialtyCrop: 'ดอกอัญชัน & ใบเตย',
       avatarColor: '#ea580c',
+      hairColor: '#78350f',
     },
     {
       id: 'npc-drnat',
@@ -640,6 +855,7 @@ const buildInitialCitizens = (students: Student[] = []): CityCitizen[] => {
       gardenLevel: 4,
       specialtyCrop: 'สมุนไพรฟ้าทะลายโจร',
       avatarColor: '#e11d48',
+      hairColor: '#1e293b',
     },
     {
       id: 'npc-ton',
@@ -650,6 +866,7 @@ const buildInitialCitizens = (students: Student[] = []): CityCitizen[] => {
       gardenLevel: 4,
       specialtyCrop: 'มะม่วงน้ำดอกไม้',
       avatarColor: '#1d4ed8',
+      hairColor: '#0f172a',
     },
   ];
 
@@ -669,6 +886,7 @@ const buildInitialCitizens = (students: Student[] = []): CityCitizen[] => {
       specialtyCrop: idx % 2 === 0 ? 'สตรอว์เบอร์รี' : 'มะพร้าวน้ำหอม',
       helpedToday: false,
       avatarColor: career.accentColor,
+      hairColor: '#1e293b',
     };
   });
 
@@ -691,63 +909,86 @@ const createInitialMultipliers = (): Record<string, number> => {
   return result;
 };
 
+const createInitialPriceHistory = (mults: Record<string, number>): Record<string, number[]> => {
+  const hist: Record<string, number[]> = {};
+  CITY_MARKET_COMMODITIES.forEach((c) => {
+    const cur = Math.round(c.basePrice * (mults[c.id] ?? 1));
+    hist[c.id] = [Math.round(cur * 0.94), Math.round(cur * 1.03), Math.round(cur * 0.97), cur];
+  });
+  return hist;
+};
+
 export const createInitialLifeCityState = (
   schoolId: string,
   userId: string,
   students: Student[] = []
-): LifeCityState => ({
-  version: 1,
-  schoolId,
-  userId,
-  day: 1,
-  careerId: 'smart_farmer',
-  careerXp: 0,
-  careerLevel: 1,
-  health: 100,
-  energy: 100,
-  happiness: 85,
-  stress: 12,
-  illness: 'none',
-  hasHealthInsurance: false,
-  bankSavings: 200,
-  creditScore: 620,
-  loans: [],
-  wantedLevel: 0,
-  criminalRecord: 0,
-  jailDaysRemaining: 0,
-  karmaPoints: 25,
-  company: {
-    founded: false,
-    name: 'สตาร์ทอัพชุมชน',
-    industryTh: 'เกษตรและบริการดิจิทัล',
-    level: 1,
-    staffCount: 0,
-    dailyBaseProfit: 120,
-    reputation: 40,
-  },
-  marketMultipliers: createInitialMultipliers(),
-  marketPrevMultipliers: createInitialMultipliers(),
-  commodityHoldings: {},
-  bag: {
-    herbal_coffee: 1,
-    bento_meal: 1,
-    pain_relief_pack: 0,
-    vitamins: 0,
-    luxury_watch: 0,
-    flower_bouquet: 1,
-  },
-  citizens: buildInitialCitizens(students),
-  cityLog: [
-    {
-      id: 'log-init-1',
-      day: 1,
-      district: 'overview',
-      tone: 'info',
-      textTh: 'ยินดีต้อนรับสู่เมืองจำลองชุมชน! เลือกอาชีพที่ชอบ เยี่ยมสวนเพื่อน และสร้างชีวิตในเมืองได้เลย',
+): LifeCityState => {
+  const mults = createInitialMultipliers();
+  return {
+    version: 1,
+    schoolId,
+    userId,
+    day: 1,
+    careerId: 'smart_farmer',
+    careerXp: 0,
+    careerLevel: 1,
+    health: 100,
+    energy: 100,
+    happiness: 85,
+    stress: 12,
+    illness: 'none',
+    hasHealthInsurance: false,
+    homeId: 'dorm',
+    vehicleId: 'walk',
+    bankSavings: 200,
+    creditScore: 620,
+    loans: [],
+    wantedLevel: 0,
+    criminalRecord: 0,
+    jailDaysRemaining: 0,
+    karmaPoints: 25,
+    company: {
+      founded: false,
+      name: 'สตาร์ทอัพชุมชน',
+      industryTh: 'เกษตรและบริการดิจิทัล',
+      level: 1,
+      staffCount: 0,
+      dailyBaseProfit: 120,
+      reputation: 40,
     },
-  ],
-  updatedAt: new Date().toISOString(),
-});
+    marketMultipliers: mults,
+    marketPrevMultipliers: { ...mults },
+    priceHistory: createInitialPriceHistory(mults),
+    commodityHoldings: {},
+    bag: {
+      herbal_coffee: 1,
+      bento_meal: 1,
+      pain_relief_pack: 0,
+      vitamins: 0,
+      luxury_watch: 0,
+      flower_bouquet: 1,
+    },
+    citizens: buildInitialCitizens(students),
+    dailyStats: {
+      workedToday: 0,
+      tradedToday: 0,
+      socializedToday: 0,
+      goodDeedsToday: 0,
+    },
+    claimedDailyQuests: [],
+    activeEvent: null,
+    cityLog: [
+      {
+        id: 'log-init-1',
+        day: 1,
+        district: 'overview',
+        tone: 'info',
+        textTh: 'ยินดีต้อนรับสู่เมืองจำลองชุมชน! เลือกอาชีพที่ชอบ เยี่ยมสวนเพื่อน และสร้างชีวิตในเมืองได้เลย',
+      },
+    ],
+    updatedAt: new Date().toISOString(),
+  };
+};
 
 export const normalizeLifeCityState = (
   raw: Partial<LifeCityState> | null | undefined,
@@ -757,13 +998,14 @@ export const normalizeLifeCityState = (
 ): LifeCityState => {
   const base = createInitialLifeCityState(schoolId, userId, students);
   if (!raw || typeof raw !== 'object') return base;
-  return {
+  const merged = {
     ...base,
     ...raw,
     schoolId,
     userId,
+    homeId: raw.homeId || base.homeId,
+    vehicleId: raw.vehicleId || base.vehicleId,
     health: clamp(Number(raw.health ?? base.health), 0, 100),
-    energy: clamp(Number(raw.energy ?? base.energy), 0, 100),
     happiness: clamp(Number(raw.happiness ?? base.happiness), 0, 100),
     stress: clamp(Number(raw.stress ?? base.stress), 0, 100),
     creditScore: clamp(Number(raw.creditScore ?? base.creditScore), 300, 850),
@@ -772,10 +1014,18 @@ export const normalizeLifeCityState = (
     company: raw.company ? { ...base.company, ...raw.company } : base.company,
     marketMultipliers: { ...base.marketMultipliers, ...(raw.marketMultipliers || {}) },
     marketPrevMultipliers: { ...base.marketPrevMultipliers, ...(raw.marketPrevMultipliers || {}) },
+    priceHistory: { ...base.priceHistory, ...(raw.priceHistory || {}) },
     commodityHoldings: { ...(raw.commodityHoldings || {}) },
     bag: { ...base.bag, ...(raw.bag || {}) },
     citizens: Array.isArray(raw.citizens) && raw.citizens.length > 0 ? raw.citizens : base.citizens,
+    dailyStats: raw.dailyStats ? { ...base.dailyStats, ...raw.dailyStats } : base.dailyStats,
+    claimedDailyQuests: Array.isArray(raw.claimedDailyQuests) ? raw.claimedDailyQuests : [],
+    activeEvent: raw.activeEvent ?? null,
     cityLog: Array.isArray(raw.cityLog) && raw.cityLog.length > 0 ? raw.cityLog.slice(0, 40) : base.cityLog,
+  };
+  return {
+    ...merged,
+    energy: clamp(Number(raw.energy ?? base.energy), 0, getMaxEnergyForState(merged)),
   };
 };
 
@@ -829,12 +1079,31 @@ export const getCommodityCurrentPrice = (state: LifeCityState, commodityId: stri
 };
 
 export const getCityMarketDemandMultiplier = (state: LifeCityState, itemId: string): number => {
-  // Deterministic daily oscillation between 0.85x and 1.35x keyed by itemId + day
   let hash = state.day * 31;
   for (let i = 0; i < itemId.length; i += 1) {
     hash = (hash * 17 + itemId.charCodeAt(i)) % 1000;
   }
   return Number((0.85 + (hash % 51) / 100).toFixed(2));
+};
+
+export const calculateCityNetWorth = (state: LifeCityState, cashCoins: number): number => {
+  const portfolioVal = CITY_MARKET_COMMODITIES.reduce(
+    (sum, c) => sum + (state.commodityHoldings[c.id] || 0) * getCommodityCurrentPrice(state, c.id),
+    0
+  );
+  const companyVal = state.company.founded ? 500 + (state.company.level - 1) * 450 + state.company.staffCount * 150 : 0;
+  const homeVal = HOME_TIERS.find((h) => h.id === state.homeId)?.priceCoins || 0;
+  const vehicleVal = VEHICLE_TIERS.find((v) => v.id === state.vehicleId)?.priceCoins || 0;
+  const debt = state.loans.reduce((sum, l) => sum + l.remainingDue, 0);
+  return Math.max(0, cashCoins + state.bankSavings + portfolioVal + companyVal + homeVal + vehicleVal - debt);
+};
+
+export const getCityPrestigeRank = (netWorth: number): { titleTh: string; nextTarget: number } => {
+  if (netWorth >= 12000) return { titleTh: 'ตำนานเมืองจำลอง', nextTarget: 20000 };
+  if (netWorth >= 6000) return { titleTh: 'เจ้าสัวชุมชน', nextTarget: 12000 };
+  if (netWorth >= 2800) return { titleTh: 'นักธุรกิจชั้นนำ', nextTarget: 6000 };
+  if (netWorth >= 1200) return { titleTh: 'ผู้ประกอบการรุ่นใหม่', nextTarget: 2800 };
+  return { titleTh: 'พลเมืองมือใหม่', nextTarget: 1200 };
 };
 
 export const selectCityCareer = (state: LifeCityState, careerId: LifeCityCareerId): CityActionResult => {
@@ -871,11 +1140,12 @@ export const workCareerShift = (state: LifeCityState, _currentCoins: number): Ci
     };
   }
   const career = CAREER_DEF_MAP[state.careerId];
-  if (state.energy < career.energyCost) {
+  const energyNeeded = getWorkEnergyCost(state, career.energyCost);
+  if (state.energy < energyNeeded) {
     return {
       ok: false,
       messageTh: '',
-      errorTh: `พลังงานไม่พอทำงาน (ต้องการ ${career.energyCost} พลังงาน — ไปร้านค้าซื้ออาหารหรือขึ้นวันใหม่)`,
+      errorTh: `พลังงานไม่พอทำงาน (ต้องการ ${energyNeeded} พลังงาน — ไปร้านค้าซื้ออาหารหรือขึ้นวันใหม่)`,
       state,
       coinDelta: 0,
     };
@@ -888,7 +1158,7 @@ export const workCareerShift = (state: LifeCityState, _currentCoins: number): Ci
   const nextXp = state.careerXp + 25;
   const nextLevel = 1 + Math.floor(nextXp / 100);
   const nextStress = clamp(state.stress + career.stressGain, 0, 100);
-  const nextEnergy = clamp(state.energy - career.energyCost, 0, 100);
+  const nextEnergy = clamp(state.energy - energyNeeded, 0, getMaxEnergyForState(state));
 
   let nextIllness = state.illness;
   if (nextIllness === 'none' && nextStress >= 88) {
@@ -907,6 +1177,7 @@ export const workCareerShift = (state: LifeCityState, _currentCoins: number): Ci
     energy: nextEnergy,
     stress: nextStress,
     illness: nextIllness,
+    dailyStats: { ...state.dailyStats, workedToday: state.dailyStats.workedToday + 1 },
     cityLog: appendLog(state, 'company', leveledUp ? 'success' : 'info', msg),
     updatedAt: new Date().toISOString(),
   };
@@ -1040,6 +1311,64 @@ export const hireCompanyStaff = (state: LifeCityState, currentCoins: number): Ci
   };
 };
 
+export const buyCityHome = (state: LifeCityState, homeId: CityHomeId, currentCoins: number): CityActionResult => {
+  const def = HOME_TIERS.find((h) => h.id === homeId);
+  if (!def) return { ok: false, messageTh: '', errorTh: 'ไม่พบที่พักที่เลือก', state, coinDelta: 0 };
+  if (state.homeId === homeId) {
+    return { ok: false, messageTh: '', errorTh: 'คุณพักอาศัยอยู่ที่นี่แล้ว', state, coinDelta: 0 };
+  }
+  if (currentCoins < def.priceCoins) {
+    return { ok: false, messageTh: '', errorTh: `เงินสดไม่พอซื้อบ้าน (ต้องการ ${def.priceCoins} เหรียญ)`, state, coinDelta: 0 };
+  }
+  const nextStateBase: LifeCityState = {
+    ...state,
+    homeId,
+    happiness: clamp(state.happiness + 15, 0, 100),
+  };
+  const nextState: LifeCityState = {
+    ...nextStateBase,
+    energy: getMaxEnergyForState(nextStateBase),
+    cityLog: appendLog(state, 'lifestyle', 'success', `ย้ายเข้าสู่ "${def.nameTh}" เรียบร้อย! พลังงานสูงสุด ${getMaxEnergyForState(nextStateBase)}`),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ok: true,
+    messageTh: `ย้ายเข้า ${def.nameTh} สำเร็จ!`,
+    state: nextState,
+    coinDelta: -def.priceCoins,
+    xpGain: 30,
+  };
+};
+
+export const buyCityVehicle = (
+  state: LifeCityState,
+  vehicleId: CityVehicleId,
+  currentCoins: number
+): CityActionResult => {
+  const def = VEHICLE_TIERS.find((v) => v.id === vehicleId);
+  if (!def) return { ok: false, messageTh: '', errorTh: 'ไม่พบยานพาหนะที่เลือก', state, coinDelta: 0 };
+  if (state.vehicleId === vehicleId) {
+    return { ok: false, messageTh: '', errorTh: 'คุณใช้ยานพาหนะนี้อยู่แล้ว', state, coinDelta: 0 };
+  }
+  if (currentCoins < def.priceCoins) {
+    return { ok: false, messageTh: '', errorTh: `เงินสดไม่พอซื้อพาหนะ (ต้องการ ${def.priceCoins} เหรียญ)`, state, coinDelta: 0 };
+  }
+  const nextState: LifeCityState = {
+    ...state,
+    vehicleId,
+    happiness: clamp(state.happiness + 10, 0, 100),
+    cityLog: appendLog(state, 'lifestyle', 'success', `ซื้อ "${def.nameTh}" ลดแรงทำงานลง ${def.workEnergySavePct}%`),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ok: true,
+    messageTh: `เป็นเจ้าของ ${def.nameTh} แล้ว!`,
+    state: nextState,
+    coinDelta: -def.priceCoins,
+    xpGain: 25,
+  };
+};
+
 export const buyShopItem = (
   state: LifeCityState,
   itemId: CityInventoryItemId,
@@ -1089,7 +1418,7 @@ export const useInventoryItem = (state: LifeCityState, itemId: CityInventoryItem
       ...state.bag,
       [itemId]: owned - 1,
     },
-    energy: clamp(state.energy + item.energyRestore, 0, 100),
+    energy: clamp(state.energy + item.energyRestore, 0, getMaxEnergyForState(state)),
     health: clamp(state.health + item.healthRestore, 0, 100),
     happiness: clamp(state.happiness + item.happinessRestore, 0, 100),
     stress: clamp(state.stress - item.stressReduce, 0, 100),
@@ -1130,6 +1459,7 @@ export const tradeMarketCommodity = (
         ...state.commodityHoldings,
         [commodityId]: owned + qty,
       },
+      dailyStats: { ...state.dailyStats, tradedToday: state.dailyStats.tradedToday + 1 },
       cityLog: appendLog(state, 'market', 'info', `ซื้อ ${def.nameTh} ×${qty} ที่ราคา ${unitPrice} เหรียญ/${def.unitTh}`),
       updatedAt: new Date().toISOString(),
     };
@@ -1152,6 +1482,7 @@ export const tradeMarketCommodity = (
       ...state.commodityHoldings,
       [commodityId]: owned - qty,
     },
+    dailyStats: { ...state.dailyStats, tradedToday: state.dailyStats.tradedToday + 1 },
     cityLog: appendLog(state, 'market', 'success', `ขาย ${def.nameTh} ×${qty} ได้เงิน +${proceeds} เหรียญ`),
     updatedAt: new Date().toISOString(),
   };
@@ -1189,6 +1520,7 @@ export const sellFarmItemToCityMarket = (
   const totalProceeds = unitPrice * sellQty;
   const nextState: LifeCityState = {
     ...state,
+    dailyStats: { ...state.dailyStats, tradedToday: state.dailyStats.tradedToday + 1 },
     cityLog: appendLog(state, 'market', 'success', `ขาย ${itemNameTh} ×${sellQty} ให้ตลาดกลางเมือง รับ +${totalProceeds} เหรียญ`),
     updatedAt: new Date().toISOString(),
   };
@@ -1201,6 +1533,39 @@ export const sellFarmItemToCityMarket = (
     xpGain: 8 * sellQty,
     barnDelta: kind === 'crop' ? { [itemId as CropId]: -sellQty } : undefined,
     goodsDelta: kind === 'product' ? { [itemId as ProductId]: -sellQty } : undefined,
+  };
+};
+
+export const playCommunityLottery = (
+  state: LifeCityState,
+  currentCoins: number,
+  rng: () => number = Math.random
+): CityActionResult => {
+  const ticketCost = 50;
+  if (currentCoins < ticketCost) {
+    return { ok: false, messageTh: '', errorTh: `ต้องการ ${ticketCost} เหรียญ เพื่อซื้อสลากชุมชน`, state, coinDelta: 0 };
+  }
+  const roll = rng();
+  const prize = roll < 0.06 ? 500 : roll < 0.25 ? 140 : roll < 0.5 ? 60 : 0;
+  const netDelta = prize - ticketCost;
+  const msg =
+    prize >= 500
+      ? `แจ็กพอตสลากชุมชน! ถูกรางวัลใหญ่ +${prize} เหรียญ!`
+      : prize > 0
+        ? `ถูกรางวัลสลากชุมชน +${prize} เหรียญ!`
+        : 'ยังไม่ถูกรางวัลงวดนี้ รายได้ส่วนหนึ่งสมทบทุนพัฒนาเมือง';
+
+  const nextState: LifeCityState = {
+    ...state,
+    karmaPoints: state.karmaPoints + (prize === 0 ? 2 : 0),
+    cityLog: appendLog(state, 'market', prize >= 140 ? 'success' : 'info', msg),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ok: true,
+    messageTh: msg,
+    state: nextState,
+    coinDelta: netDelta,
   };
 };
 
@@ -1406,7 +1771,7 @@ export const visitHospitalAction = (
     const nextState: LifeCityState = {
       ...state,
       health: clamp(state.health + 35, 0, 100),
-      energy: clamp(state.energy + 45, 0, 100),
+      energy: clamp(state.energy + 45, 0, getMaxEnergyForState(state)),
       stress: clamp(state.stress - 25, 0, 100),
       cityLog: appendLog(state, 'hospital', 'info', 'นอนพักฟื้นที่ห้องพยาบาล ฟื้นพลังชีวิตและพลังงาน'),
       updatedAt: new Date().toISOString(),
@@ -1441,19 +1806,20 @@ export const visitHospitalAction = (
     };
   }
 
-  // doctor_shift
   if (state.jailDaysRemaining > 0) {
     return { ok: false, messageTh: '', errorTh: 'ไม่สามารถเข้าเวรพยาบาลระหว่างถูกคุมขัง', state, coinDelta: 0 };
   }
-  if (state.energy < 24) {
-    return { ok: false, messageTh: '', errorTh: 'พลังงานไม่พอเข้าเวรอาสาโรงพยาบาล (ต้องการ 24 พลังงาน)', state, coinDelta: 0 };
+  const shiftEnergy = getWorkEnergyCost(state, 24);
+  if (state.energy < shiftEnergy) {
+    return { ok: false, messageTh: '', errorTh: `พลังงานไม่พอเข้าเวรอาสาโรงพยาบาล (ต้องการ ${shiftEnergy} พลังงาน)`, state, coinDelta: 0 };
   }
   const reward = state.careerId === 'doctor_medic' ? 270 : 120;
   const nextState: LifeCityState = {
     ...state,
-    energy: clamp(state.energy - 24, 0, 100),
+    energy: clamp(state.energy - shiftEnergy, 0, getMaxEnergyForState(state)),
     stress: clamp(state.stress + 12, 0, 100),
     karmaPoints: state.karmaPoints + 5,
+    dailyStats: { ...state.dailyStats, workedToday: state.dailyStats.workedToday + 1 },
     cityLog: appendLog(state, 'hospital', 'success', `ช่วยงานโรงพยาบาลชุมชน รับค่าตอบแทน +${reward} เหรียญ และแต้มดี +5`),
     updatedAt: new Date().toISOString(),
   };
@@ -1506,16 +1872,22 @@ export const performPoliceAction = (
     if (state.jailDaysRemaining > 0) {
       return { ok: false, messageTh: '', errorTh: 'ไม่สามารถช่วยสายตรวจระหว่างถูกคุมขัง', state, coinDelta: 0 };
     }
-    if (state.energy < 22) {
-      return { ok: false, messageTh: '', errorTh: 'พลังงานไม่พอออกตรวจความสงบ (ต้องการ 22 พลังงาน)', state, coinDelta: 0 };
+    const patrolEnergy = getWorkEnergyCost(state, 22);
+    if (state.energy < patrolEnergy) {
+      return { ok: false, messageTh: '', errorTh: `พลังงานไม่พอออกตรวจความสงบ (ต้องการ ${patrolEnergy} พลังงาน)`, state, coinDelta: 0 };
     }
     const pay = state.careerId === 'police_officer' ? 280 : 135;
     const nextState: LifeCityState = {
       ...state,
-      energy: clamp(state.energy - 22, 0, 100),
+      energy: clamp(state.energy - patrolEnergy, 0, getMaxEnergyForState(state)),
       stress: clamp(state.stress + 10, 0, 100),
       wantedLevel: Math.max(0, state.wantedLevel - 1),
       karmaPoints: state.karmaPoints + 6,
+      dailyStats: {
+        ...state.dailyStats,
+        workedToday: state.dailyStats.workedToday + 1,
+        goodDeedsToday: state.dailyStats.goodDeedsToday + 1,
+      },
       cityLog: appendLog(state, 'police', 'success', `ออกสายตรวจดูแลเมือง รับค่าตอบแทน +${pay} เหรียญ`),
       updatedAt: new Date().toISOString(),
     };
@@ -1528,7 +1900,6 @@ export const performPoliceAction = (
     };
   }
 
-  // Illegal operations (high reward vs arrest risk)
   if (state.jailDaysRemaining > 0) {
     return { ok: false, messageTh: '', errorTh: 'คุณอยู่ในห้องขัง ไม่สามารถทำกิจกรรมภายนอกได้', state, coinDelta: 0 };
   }
@@ -1547,7 +1918,7 @@ export const performPoliceAction = (
     const nextWanted = clamp(state.wantedLevel + 1, 0, 5);
     const nextState: LifeCityState = {
       ...state,
-      energy: clamp(state.energy - 20, 0, 100),
+      energy: clamp(state.energy - 20, 0, getMaxEnergyForState(state)),
       stress: clamp(state.stress + 18, 0, 100),
       wantedLevel: nextWanted,
       karmaPoints: Math.max(0, state.karmaPoints - 10),
@@ -1571,7 +1942,7 @@ export const performPoliceAction = (
   const nextWanted = clamp(state.wantedLevel + 2, 1, 5);
   const nextState: LifeCityState = {
     ...state,
-    energy: clamp(state.energy - 20, 0, 100),
+    energy: clamp(state.energy - 20, 0, getMaxEnergyForState(state)),
     happiness: clamp(state.happiness - 18, 0, 100),
     stress: clamp(state.stress + 24, 0, 100),
     wantedLevel: nextWanted,
@@ -1614,6 +1985,7 @@ export const performTempleAction = (
       happiness: clamp(state.happiness + 18, 0, 100),
       stress: clamp(state.stress - 16, 0, 100),
       creditScore: clamp(state.creditScore + 5, 300, 850),
+      dailyStats: { ...state.dailyStats, goodDeedsToday: state.dailyStats.goodDeedsToday + 1 },
       cityLog: appendLog(state, 'temple', 'success', `ทำบุญถวายสังฆทานที่วัด (+${karmaGain} บุญบารมี, ความสุข +18)`),
       updatedAt: new Date().toISOString(),
     };
@@ -1629,10 +2001,11 @@ export const performTempleAction = (
   if (action === 'meditate_free') {
     const nextState: LifeCityState = {
       ...state,
-      energy: clamp(state.energy + 18, 0, 100),
+      energy: clamp(state.energy + 18, 0, getMaxEnergyForState(state)),
       happiness: clamp(state.happiness + 14, 0, 100),
       stress: clamp(state.stress - 28, 0, 100),
       karmaPoints: state.karmaPoints + 4,
+      dailyStats: { ...state.dailyStats, goodDeedsToday: state.dailyStats.goodDeedsToday + 1 },
       cityLog: appendLog(state, 'temple', 'info', 'นั่งสมาธิฟังธรรมที่วัด ลดความเครียดและฟื้นพลังงานฟรี'),
       updatedAt: new Date().toISOString(),
     };
@@ -1644,7 +2017,6 @@ export const performTempleAction = (
     };
   }
 
-  // volunteer_service
   if (state.energy < 15) {
     return { ok: false, messageTh: '', errorTh: 'พลังงานไม่พอช่วยงานจิตอาสา (ต้องการ 15 พลังงาน)', state, coinDelta: 0 };
   }
@@ -1653,12 +2025,13 @@ export const performTempleAction = (
   const nextRecord = state.criminalRecord > 0 ? state.criminalRecord - 1 : 0;
   const nextState: LifeCityState = {
     ...state,
-    energy: clamp(state.energy - 15, 0, 100),
+    energy: clamp(state.energy - 15, 0, getMaxEnergyForState(state)),
     karmaPoints: state.karmaPoints + karmaGain,
     happiness: clamp(state.happiness + 12, 0, 100),
     stress: clamp(state.stress - 12, 0, 100),
     wantedLevel: nextWanted,
     criminalRecord: nextRecord,
+    dailyStats: { ...state.dailyStats, goodDeedsToday: state.dailyStats.goodDeedsToday + 1 },
     cityLog: appendLog(
       state,
       'temple',
@@ -1673,6 +2046,54 @@ export const performTempleAction = (
     state: nextState,
     coinDelta: 0,
     xpGain: 15,
+  };
+};
+
+export const interactWithCitizen = (
+  state: LifeCityState,
+  citizenId: string,
+  action: 'chat' | 'hangout'
+): CityActionResult => {
+  const citizen = state.citizens.find((c) => c.id === citizenId);
+  if (!citizen) return { ok: false, messageTh: '', errorTh: 'ไม่พบพลเมืองที่เลือก', state, coinDelta: 0 };
+
+  if (action === 'hangout' && state.energy < 10) {
+    return { ok: false, messageTh: '', errorTh: 'พลังงานไม่พอออกไปสังสรรค์กับเพื่อน', state, coinDelta: 0 };
+  }
+
+  const friendGain = action === 'hangout' ? 12 : 4;
+  const happyGain = action === 'hangout' ? 12 : 5;
+  const stressCut = action === 'hangout' ? 14 : 5;
+  const energyDelta = action === 'hangout' ? -10 : 0;
+
+  const nextState: LifeCityState = {
+    ...state,
+    energy: clamp(state.energy + energyDelta, 0, getMaxEnergyForState(state)),
+    happiness: clamp(state.happiness + happyGain, 0, 100),
+    stress: clamp(state.stress - stressCut, 0, 100),
+    dailyStats: { ...state.dailyStats, socializedToday: state.dailyStats.socializedToday + 1 },
+    citizens: state.citizens.map((c) =>
+      c.id === citizenId
+        ? {
+            ...c,
+            friendship: clamp(c.friendship + friendGain, 0, 100),
+            dialogueTh:
+              action === 'hangout'
+                ? 'ดีใจมากเลยที่ได้นั่งคุยแลกเปลี่ยนไอเดียกับเธอวันนี้!'
+                : 'วันนี้สู้ๆ นะ ถ้ามีอะไรแวะมาคุยกันได้ตลอดเลย',
+          }
+        : c
+    ),
+    cityLog: appendLog(state, citizen.location, 'info', `พูดคุยสังสรรค์กับ ${citizen.nameTh} (มิตรภาพ +${friendGain})`),
+    updatedAt: new Date().toISOString(),
+  };
+
+  return {
+    ok: true,
+    messageTh: `คุยกับ ${citizen.nameTh} อย่างเป็นกันเอง (มิตรภาพ +${friendGain})`,
+    state: nextState,
+    coinDelta: 0,
+    xpGain: action === 'hangout' ? 10 : 4,
   };
 };
 
@@ -1696,6 +2117,7 @@ export const visitCityGardenAction = (
       ...state,
       karmaPoints: state.karmaPoints + 6,
       happiness: clamp(state.happiness + 6, 0, 100),
+      dailyStats: { ...state.dailyStats, socializedToday: state.dailyStats.socializedToday + 1 },
       citizens: state.citizens.map((c) =>
         c.id === citizenId
           ? {
@@ -1723,7 +2145,6 @@ export const visitCityGardenAction = (
     };
   }
 
-  // gift_snack using flower_bouquet or herbal_coffee from bag
   const giftId: CityInventoryItemId | null =
     (state.bag.flower_bouquet || 0) > 0
       ? 'flower_bouquet'
@@ -1749,6 +2170,7 @@ export const visitCityGardenAction = (
     },
     karmaPoints: state.karmaPoints + 8,
     happiness: clamp(state.happiness + 10, 0, 100),
+    dailyStats: { ...state.dailyStats, socializedToday: state.dailyStats.socializedToday + 1 },
     citizens: state.citizens.map((c) =>
       c.id === citizenId
         ? {
@@ -1770,6 +2192,84 @@ export const visitCityGardenAction = (
   };
 };
 
+export const claimCityQuestReward = (
+  state: LifeCityState,
+  questId: CityDailyQuestDef['id']
+): CityActionResult => {
+  const def = CITY_DAILY_QUESTS.find((q) => q.id === questId);
+  if (!def) return { ok: false, messageTh: '', errorTh: 'ไม่พบภารกิจที่เลือก', state, coinDelta: 0 };
+  if (state.claimedDailyQuests.includes(questId)) {
+    return { ok: false, messageTh: '', errorTh: 'รับรางวัลภารกิจนี้วันนี้แล้ว', state, coinDelta: 0 };
+  }
+  const progress =
+    questId === 'work_shift'
+      ? state.dailyStats.workedToday
+      : questId === 'market_trade'
+        ? state.dailyStats.tradedToday
+        : questId === 'social_visit'
+          ? state.dailyStats.socializedToday
+          : state.dailyStats.goodDeedsToday;
+
+  if (progress < def.target) {
+    return { ok: false, messageTh: '', errorTh: 'ยังทำภารกิจนี้ไม่ครบเงื่อนไข', state, coinDelta: 0 };
+  }
+  const nextState: LifeCityState = {
+    ...state,
+    claimedDailyQuests: [...state.claimedDailyQuests, questId],
+    cityLog: appendLog(state, 'overview', 'success', `รับรางวัลภารกิจ "${def.titleTh}" +${def.rewardCoins} เหรียญ`),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ok: true,
+    messageTh: `รับรางวัลภารกิจ +${def.rewardCoins} เหรียญ · +${def.rewardXp} XP!`,
+    state: nextState,
+    coinDelta: def.rewardCoins,
+    xpGain: def.rewardXp,
+  };
+};
+
+export const resolveCityEventChoice = (
+  state: LifeCityState,
+  optionId: string,
+  currentCoins: number
+): CityActionResult => {
+  const evt = state.activeEvent;
+  if (!evt) return { ok: false, messageTh: '', errorTh: 'ไม่มีเหตุการณ์ที่ต้องตัดสินใจในขณะนี้', state, coinDelta: 0 };
+  const opt = evt.options.find((o) => o.id === optionId);
+  if (!opt) return { ok: false, messageTh: '', errorTh: 'ไม่พบตัวเลือกนี้', state, coinDelta: 0 };
+
+  if (opt.coinDelta < 0 && currentCoins < Math.abs(opt.coinDelta)) {
+    return {
+      ok: false,
+      messageTh: '',
+      errorTh: `เงินสดไม่พอสำหรับตัวเลือกนี้ (ต้องการ ${Math.abs(opt.coinDelta)} เหรียญ)`,
+      state,
+      coinDelta: 0,
+    };
+  }
+
+  const nextState: LifeCityState = {
+    ...state,
+    energy: clamp(state.energy + (opt.energyDelta || 0), 0, getMaxEnergyForState(state)),
+    happiness: clamp(state.happiness + (opt.happinessDelta || 0), 0, 100),
+    stress: clamp(state.stress + (opt.stressDelta || 0), 0, 100),
+    health: clamp(state.health + (opt.healthDelta || 0), 10, 100),
+    karmaPoints: Math.max(0, state.karmaPoints + (opt.karmaDelta || 0)),
+    creditScore: clamp(state.creditScore + (opt.creditDelta || 0), 300, 850),
+    activeEvent: null,
+    cityLog: appendLog(state, 'overview', 'info', `ตัดสินใจ "${evt.titleTh}": ${opt.labelTh}`),
+    updatedAt: new Date().toISOString(),
+  };
+
+  return {
+    ok: true,
+    messageTh: `เลือก "${opt.labelTh}" เรียบร้อย!`,
+    state: nextState,
+    coinDelta: opt.coinDelta,
+    xpGain: 12,
+  };
+};
+
 export const advanceCityDay = (
   state: LifeCityState,
   _currentCoins: number,
@@ -1778,25 +2278,28 @@ export const advanceCityDay = (
   const nextDay = state.day + 1;
   const prevMultipliers = { ...state.marketMultipliers };
   const nextMultipliers: Record<string, number> = {};
+  const nextHistory: Record<string, number[]> = { ...state.priceHistory };
+
   CITY_MARKET_COMMODITIES.forEach((c) => {
     const oldVal = prevMultipliers[c.id] ?? 1;
-    const step = (rng() - 0.48) * 0.36; // dynamic fluctuation
-    nextMultipliers[c.id] = Number(clamp(oldVal + step, 0.72, 1.48).toFixed(2));
+    const step = (rng() - 0.48) * 0.36;
+    const nextMult = Number(clamp(oldVal + step, 0.72, 1.48).toFixed(2));
+    nextMultipliers[c.id] = nextMult;
+    const nextPrice = Math.max(20, Math.round(c.basePrice * nextMult));
+    const prevSeries = nextHistory[c.id] || [c.basePrice];
+    nextHistory[c.id] = [...prevSeries, nextPrice].slice(-6);
   });
 
-  // Daily Bank Interest
   const interestRate = state.careerId === 'banker_finance' ? 0.035 : 0.02;
   const bankInterest = Math.floor(state.bankSavings * interestRate);
-  let nextSavings = state.bankSavings + bankInterest;
+  const nextSavings = state.bankSavings + bankInterest;
 
-  // Daily Company Profit
   let companyProfit = 0;
   if (state.company.founded && state.jailDaysRemaining === 0) {
     const ceoMult = state.careerId === 'business_ceo' ? 1.25 : state.careerId === 'software_dev' ? 1.15 : 1;
     companyProfit = Math.round(state.company.dailyBaseProfit * ceoMult);
   }
 
-  // Loans countdown & overdue checks
   let nextCredit = state.creditScore;
   let nextWanted = state.wantedLevel;
   const loanMessages: string[] = [];
@@ -1821,7 +2324,6 @@ export const advanceCityDay = (
     };
   });
 
-  // Health & random illness roll
   let nextHealth = state.health;
   let nextIllness = state.illness;
   const illnessInfo = ILLNESS_META[nextIllness];
@@ -1833,8 +2335,8 @@ export const advanceCityDay = (
   }
 
   const nextJail = Math.max(0, state.jailDaysRemaining - 1);
+  const home = HOME_TIERS.find((h) => h.id === state.homeId) || HOME_TIERS[0];
 
-  // Move citizens around districts
   const nextCitizens: CityCitizen[] = state.citizens.map((c, idx) => {
     const locIdx = Math.floor((rng() * CITIZEN_LOCATIONS.length + idx + nextDay) % CITIZEN_LOCATIONS.length);
     const nextLoc = CITIZEN_LOCATIONS[locIdx];
@@ -1846,6 +2348,12 @@ export const advanceCityDay = (
       dialogueTh: quotes[nextDay % quotes.length],
     };
   });
+
+  // Trigger a random interactive Life Event on ~65% of days when not in jail
+  const spawnedEvent =
+    nextJail === 0 && rng() < 0.65
+      ? CITY_LIFE_EVENTS[Math.floor(rng() * CITY_LIFE_EVENTS.length) % CITY_LIFE_EVENTS.length]
+      : null;
 
   const summaryParts: string[] = [`ขึ้นวันที่ ${nextDay} ในเมืองจำลอง`];
   if (bankInterest > 0) summaryParts.push(`ดอกเบี้ยธนาคาร +${bankInterest}`);
@@ -1869,9 +2377,10 @@ export const advanceCityDay = (
   const nextState: LifeCityState = {
     ...state,
     day: nextDay,
-    energy: 100,
+    energy: getMaxEnergyForState(state),
     health: nextHealth,
-    stress: clamp(state.stress - 18, 0, 100),
+    happiness: clamp(state.happiness + home.dailyHappinessBonus, 0, 100),
+    stress: clamp(state.stress - (18 + home.dailyStressReduce), 0, 100),
     illness: nextIllness,
     bankSavings: nextSavings,
     creditScore: nextCredit,
@@ -1880,7 +2389,11 @@ export const advanceCityDay = (
     jailDaysRemaining: nextJail,
     marketPrevMultipliers: prevMultipliers,
     marketMultipliers: nextMultipliers,
+    priceHistory: nextHistory,
     citizens: nextCitizens,
+    dailyStats: { workedToday: 0, tradedToday: 0, socializedToday: 0, goodDeedsToday: 0 },
+    claimedDailyQuests: [],
+    activeEvent: spawnedEvent,
     cityLog: nextLog,
     updatedAt: new Date().toISOString(),
   };

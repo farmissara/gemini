@@ -45,8 +45,11 @@ import {
   Palette,
   ClipboardCheck,
   Compass,
+  Building2,
   X,
 } from 'lucide-react';
+import eduArcadeHeroImg from '../assets/images/edu_arcade_hero_1795925992529.jpg';
+import townMapImg from '../assets/images/life_city_town_map_1795925991544.jpg';
 import { QuizQuestion, PlayerScore, RewardItem, RewardRedemptionRequest, AuthUser, AppLanguage, SchoolFeatureFlags, GameControlId } from '../types';
 import { isGameEnabledByFeatureFlags } from '../lib/schoolFeatureFlags';
 import { BaseModal } from '../components/common/BaseModal';
@@ -109,6 +112,8 @@ interface EduBattleGameViewProps {
   onCreateCustomReward?: (item: RewardItem) => void;
   onOpenCentralExamHub?: () => void;
   onOpenCareerQuest?: () => void;
+  onOpenLifeCity?: () => void;
+  onOpenBossRaid?: () => void;
   onExit?: () => void;
 }
 
@@ -143,6 +148,8 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
   onGamePlayingChange,
   onOpenCentralExamHub,
   onOpenCareerQuest,
+  onOpenLifeCity,
+  onOpenBossRaid,
   onExit
 }) => {
   const effectiveUserId = currentUser?.id || 'temp';
@@ -837,82 +844,137 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
       {activeSubTab === 'hub' && (
         <div className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-6 py-5 sm:py-7">
           <div className="max-w-5xl mx-auto space-y-5">
-            {/* Compact Spatial Player Strip with Equipped Frame, Title & Daily Streak */}
-            <div className="rounded-2xl bg-slate-900/75 backdrop-blur-md border border-white/[0.08] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-3.5 min-w-0">
-                {currentPlayerStats.avatarUrl ? (
-                  <img
-                    src={currentPlayerStats.avatarUrl}
-                    alt={currentPlayerStats.name}
-                    className={`w-12 h-12 rounded-2xl object-cover shrink-0 ${currentFrame.ringClass}`}
-                  />
-                ) : (
-                  <div
-                    className={`w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-cyan-500 text-white font-bold text-sm flex items-center justify-center shrink-0 ${currentFrame.ringClass}`}
-                  >
-                    Lv.{playerLevel}
-                  </div>
-                )}
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <div className="flex items-center flex-wrap gap-x-2.5 gap-y-0.5">
-                    <h1 className="text-sm sm:text-base font-bold tracking-tight text-white truncate">
-                      {currentPlayerStats.name}
-                    </h1>
-                    <span className="text-xs font-mono font-semibold text-indigo-300 shrink-0 tabular-nums">
-                      Lv.{playerLevel} · {currentPlayerStats.exp.toLocaleString()} XP
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-xs font-mono font-semibold text-orange-400 shrink-0 tabular-nums">
-                      <Flame className="w-3.5 h-3.5 shrink-0" />
-                      <span>{currentPlayerStats.dailyStreak || 0} วันติด</span>
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2.5 max-w-xs">
-                    <div className="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-gradient-to-r from-indigo-500 to-cyan-400 rounded-full transition-all duration-500"
-                        style={{ width: `${Math.max(4, levelProgressPct)}%` }}
-                      />
+            {/* Modern Illustrated Hero Showcase & Player Profile */}
+            <section className="relative rounded-2xl overflow-hidden bg-slate-900 border border-white/[0.1] min-h-[180px] flex flex-col justify-end shadow-xl">
+              <img
+                src={eduArcadeHeroImg}
+                alt={lang === 'th' ? 'ศูนย์รวมเกมการเรียนรู้สมัยใหม่' : 'EduVerse Game Studio'}
+                referrerPolicy="no-referrer"
+                className="absolute inset-0 w-full h-full object-cover opacity-55"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-t from-[#070B14] via-[#070B14]/75 to-transparent"
+              />
+              <div className="relative z-10 p-4 sm:p-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  {currentPlayerStats.avatarUrl ? (
+                    <img
+                      src={currentPlayerStats.avatarUrl}
+                      alt={currentPlayerStats.name}
+                      className={`w-14 h-14 rounded-2xl object-cover shrink-0 ${currentFrame.ringClass}`}
+                    />
+                  ) : (
+                    <div
+                      className={`w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-500 to-cyan-500 text-white font-bold text-base flex items-center justify-center shrink-0 ${currentFrame.ringClass}`}
+                    >
+                      Lv.{playerLevel}
                     </div>
-                    <span className="text-[11px] font-mono text-slate-400 shrink-0 tabular-nums">
-                      {currentPlayerStats.equippedTitle || currentPlayerStats.rankTitle}
-                    </span>
+                  )}
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex items-center flex-wrap gap-x-2.5 gap-y-0.5">
+                      <h1 className="text-base sm:text-xl font-bold tracking-tight text-white truncate">
+                        {currentPlayerStats.name}
+                      </h1>
+                      <span className="text-xs font-mono font-semibold text-cyan-300 shrink-0 tabular-nums">
+                        Lv.{playerLevel} · {currentPlayerStats.exp.toLocaleString()} XP
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-xs font-mono font-semibold text-orange-400 shrink-0 tabular-nums">
+                        <Flame className="w-3.5 h-3.5 shrink-0" />
+                        <span>{currentPlayerStats.dailyStreak || 0} วันติด</span>
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2.5 max-w-xs">
+                      <div className="flex-1 h-2 bg-slate-800/90 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-gradient-to-r from-indigo-400 via-cyan-400 to-emerald-400 rounded-full transition-all duration-500"
+                          style={{ width: `${Math.max(4, levelProgressPct)}%` }}
+                        />
+                      </div>
+                      <span className="text-[11px] font-mono text-slate-300 shrink-0 tabular-nums">
+                        {currentPlayerStats.equippedTitle || currentPlayerStats.rankTitle}
+                      </span>
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setShowMissionsDrawer((v) => !v)}
-                  className={`min-h-[38px] px-3.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition ${
-                    readyMissionCount > 0
-                      ? 'bg-indigo-600 hover:bg-indigo-500 text-white border-indigo-400/50'
-                      : 'bg-slate-950/70 hover:bg-slate-800 text-slate-200 border-white/[0.08]'
-                  }`}
-                >
-                  <Award className="w-4 h-4" />
-                  <span className="tabular-nums">
-                    ภารกิจ ({completedMissionCount}/{DAILY_ARCADE_MISSIONS.length})
-                  </span>
-                  {showMissionsDrawer ? (
-                    <ChevronUp className="w-3.5 h-3.5" />
-                  ) : (
-                    <ChevronDown className="w-3.5 h-3.5" />
-                  )}
-                </button>
-
-                {onOpenCentralExamHub && canManageBank && (
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button
                     type="button"
-                    onClick={onOpenCentralExamHub}
-                    className="min-h-[38px] px-3.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-white/[0.08] text-indigo-300 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
+                    onClick={() => setShowMissionsDrawer((v) => !v)}
+                    className={`min-h-[38px] px-3.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap ${
+                      readyMissionCount > 0
+                        ? 'bg-indigo-600 hover:bg-indigo-500 text-white border-indigo-400/60'
+                        : 'bg-slate-950/80 hover:bg-slate-800 text-slate-200 border-white/[0.12]'
+                    }`}
                   >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">ข้อสอบกลาง</span>
+                    <Award className="w-4 h-4" />
+                    <span className="tabular-nums">
+                      ภารกิจ ({completedMissionCount}/{DAILY_ARCADE_MISSIONS.length})
+                    </span>
+                    {showMissionsDrawer ? (
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    )}
                   </button>
-                )}
+
+                  {onOpenCentralExamHub && canManageBank && (
+                    <button
+                      type="button"
+                      onClick={onOpenCentralExamHub}
+                      className="min-h-[38px] px-3.5 rounded-xl bg-slate-950/80 hover:bg-slate-800 border border-white/[0.12] text-indigo-300 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>ข้อสอบกลาง</span>
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
+            </section>
+
+            {/* Featured Life City & Community Sim Portal Card */}
+            {onOpenLifeCity && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('light');
+                  onOpenLifeCity();
+                }}
+                className="relative w-full rounded-2xl overflow-hidden bg-slate-900 border border-emerald-500/35 hover:border-emerald-400 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 sm:p-5 transition-all active:scale-[0.99] cursor-pointer"
+              >
+                <img
+                  src={townMapImg}
+                  alt="เมืองจำลองชุมชน"
+                  referrerPolicy="no-referrer"
+                  className="absolute inset-0 w-full h-full object-cover opacity-20"
+                />
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-r from-[#071118]/95 via-[#071118]/85 to-transparent"
+                />
+                <div className="relative z-10 flex items-center gap-3.5 min-w-0">
+                  <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 flex items-center justify-center shrink-0">
+                    <Building2 className="w-6 h-6" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-mono font-semibold text-emerald-300 uppercase tracking-wider">
+                      Life City Simulation · Open World
+                    </p>
+                    <h2 className="text-base sm:text-lg font-bold text-white tracking-tight mt-0.5">
+                      เมืองจำลองชุมชน & ฟาร์มอาชีพ (ครบทุกสถานที่)
+                    </h2>
+                    <p className="text-xs text-slate-300 mt-0.5 line-clamp-1">
+                      เลือกอาชีพที่ชอบ เยี่ยมสวน ร้านค้า บริษัท ตลาด ธนาคาร(กู้ยืม) โรงพยาบาล ตำรวจ วัด บ้าน & รถ EV
+                    </p>
+                  </div>
+                </div>
+                <span className="relative z-10 min-h-[40px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap">
+                  <span>เข้าเมืองจำลอง</span>
+                  <ChevronRight className="w-4 h-4" />
+                </span>
+              </button>
+            )}
 
             {/* Collapsible Daily Missions Drawer */}
             {showMissionsDrawer && (
@@ -985,6 +1047,38 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
                   );
                 })}
               </section>
+            )}
+
+            {onOpenBossRaid && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('light');
+                  onOpenBossRaid();
+                }}
+                className="w-full p-4 rounded-2xl bg-gradient-to-r from-orange-950/60 via-slate-900/85 to-rose-950/40 border border-orange-500/30 hover:border-orange-400 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all active:scale-[0.99] cursor-pointer"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-11 h-11 rounded-2xl bg-orange-500/15 border border-orange-400/30 text-orange-300 flex items-center justify-center shrink-0">
+                    <Flame className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-mono font-semibold text-orange-300 uppercase tracking-wider">
+                      Co-op Classroom Raid
+                    </p>
+                    <h3 className="text-sm sm:text-base font-bold text-white tracking-tight">
+                      ศึกปราบบอสทั้งห้องเรียน (Co-op Boss Raid)
+                    </h3>
+                    <p className="text-xs text-slate-400 mt-0.5 truncate">
+                      รวมพลังเพื่อนทั้งห้องตอบคำถามทำคอมโบโจมตีบอสรับรางวัลเกียรติบัตร
+                    </p>
+                  </div>
+                </div>
+                <span className="min-h-[38px] px-3.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap">
+                  <span>ลุยศึกบอส</span>
+                  <ChevronRight className="w-4 h-4" />
+                </span>
+              </button>
             )}
 
             {/* Featured Real-Time 6-Digit PIN Classroom Arena Banner */}

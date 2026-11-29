@@ -4,14 +4,24 @@ import {
   advanceCityDay,
   bankDeposit,
   bankWithdraw,
+  buyCityHome,
+  buyCityVehicle,
   buyShopItem,
+  calculateCityNetWorth,
+  claimCityQuestReward,
   createInitialLifeCityState,
   exchangeBankCoinsToGems,
   foundOrUpgradeCompany,
+  getCityPrestigeRank,
+  getMaxEnergyForState,
+  getWorkEnergyCost,
   hireCompanyStaff,
+  interactWithCitizen,
   performPoliceAction,
   performTempleAction,
+  playCommunityLottery,
   repayBankLoan,
+  resolveCityEventChoice,
   selectCityCareer,
   sellFarmItemToCityMarket,
   takeBankLoan,
@@ -184,5 +194,90 @@ describe('lifeCityEngine — complete city simulation', () => {
     assert.equal(visitRes.ok, true);
     assert.ok(visitRes.coinDelta > 0);
     assert.equal(visitRes.state.citizens[0].helpedToday, true);
+  });
+
+  it('supports homes, EV vehicles, daily quests, life events, citizen socializing, lottery, and prestige', () => {
+    let state = createInitialLifeCityState('school-1', 'user-1');
+    let coins = 5000;
+
+    // 1. Lifestyle Home & EV Vehicle upgrades
+    const baseMaxEnergy = getMaxEnergyForState(state);
+    const baseWorkCost = getWorkEnergyCost(state, 24);
+
+    const homeRes = buyCityHome(state, 'garden_villa', coins);
+    assert.equal(homeRes.ok, true);
+    assert.ok(homeRes.coinDelta < 0);
+    coins += homeRes.coinDelta;
+    state = homeRes.state;
+    assert.equal(state.homeId, 'garden_villa');
+    assert.ok(getMaxEnergyForState(state) > baseMaxEnergy);
+
+    const vehicleRes = buyCityVehicle(state, 'ev_scooter', coins);
+    assert.equal(vehicleRes.ok, true);
+    assert.ok(vehicleRes.coinDelta < 0);
+    coins += vehicleRes.coinDelta;
+    state = vehicleRes.state;
+    assert.equal(state.vehicleId, 'ev_scooter');
+    assert.ok(getWorkEnergyCost(state, 24) < baseWorkCost);
+
+    // 2. Citizen chat & hangout
+    const citizenId = state.citizens[0].id;
+    const prevFriendship = state.citizens[0].friendship;
+    const chatRes = interactWithCitizen(state, citizenId, 'chat');
+    assert.equal(chatRes.ok, true);
+    state = chatRes.state;
+    assert.ok(state.citizens[0].friendship > prevFriendship);
+
+    const hangoutRes = interactWithCitizen(state, citizenId, 'hangout');
+    assert.equal(hangoutRes.ok, true);
+    state = hangoutRes.state;
+    assert.equal(state.dailyStats.socializedToday, 2);
+
+    // 3. Daily Quest Claiming (work_shift target is 1, social_visit target is 1)
+    const unreadyClaim = claimCityQuestReward(state, 'work_shift');
+    assert.equal(unreadyClaim.ok, false);
+
+    const workRes = workCareerShift(state, coins);
+    assert.equal(workRes.ok, true);
+    coins += workRes.coinDelta;
+    state = workRes.state;
+
+    const claimWork = claimCityQuestReward(state, 'work_shift');
+    assert.equal(claimWork.ok, true);
+    assert.ok(claimWork.coinDelta > 0);
+    coins += claimWork.coinDelta;
+    state = claimWork.state;
+    assert.ok(state.claimedDailyQuests.includes('work_shift'));
+
+    const doubleClaim = claimCityQuestReward(state, 'work_shift');
+    assert.equal(doubleClaim.ok, false);
+
+    // 4. Community Lottery jackpot & loss paths
+    const jackpotRes = playCommunityLottery(state, coins, () => 0.01);
+    assert.equal(jackpotRes.ok, true);
+    assert.equal(jackpotRes.coinDelta, 450); // 500 - 50 ticket
+    coins += jackpotRes.coinDelta;
+    state = jackpotRes.state;
+
+    // 5. Random Life Event trigger & resolution on day advance
+    const dayRes = advanceCityDay(state, coins, () => 0.2);
+    assert.equal(dayRes.ok, true);
+    state = dayRes.state;
+    assert.ok(state.activeEvent !== null);
+    assert.equal(state.claimedDailyQuests.length, 0);
+
+    const chosenOption = state.activeEvent!.options[0];
+    const eventRes = resolveCityEventChoice(state, chosenOption.id, coins);
+    assert.equal(eventRes.ok, true);
+    assert.equal(eventRes.state.activeEvent, null);
+    coins += eventRes.coinDelta;
+    state = eventRes.state;
+
+    // 6. Net worth & prestige calculation
+    const netWorth = calculateCityNetWorth(state, coins);
+    assert.ok(netWorth > coins);
+    const rank = getCityPrestigeRank(netWorth);
+    assert.ok(rank.titleTh.length > 0);
+    assert.ok(rank.nextTarget > 0);
   });
 });

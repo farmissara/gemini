@@ -36,7 +36,8 @@ import type {
   UserRole,
 } from '../../types';
 import { isGameEnabledByFeatureFlags } from '../../lib/schoolFeatureFlags';
-import arcadeBannerImg from '../../assets/images/student_arcade_banner_1794996857506.jpg';
+import arcadeBannerImg from '../../assets/images/edu_arcade_hero_1795925992529.jpg';
+import townMapImg from '../../assets/images/life_city_town_map_1795925991544.jpg';
 import type { NavTab } from '../../components/layout/Sidebar';
 import { ViewErrorBoundary } from '../../components/common/ViewErrorBoundary';
 import { EduBattleGameView, type EduGameSubTab } from '../../views/EduBattleGameView';
@@ -232,32 +233,38 @@ export const MobileGamesHubTab: React.FC<MobileGamesHubTabProps> = ({
         </div>
       </section>
 
-      {/* Featured School Farm & Town Card */}
-      {isModuleEnabled('school_farm') && (
+      {/* Featured Life City & School Farm Card */}
+      {isModuleEnabled('school_farm') && isGameEnabledByFeatureFlags('school_farm', featureFlags, currentRole) && (
         <button
           type="button"
           onClick={() => setActiveGameView('school_farm')}
-          className="w-full p-3.5 rounded-2xl bg-[#09090B] border border-emerald-500/45 hover:border-emerald-400 text-left flex items-center justify-between gap-3 transition active:scale-[0.98] cursor-pointer"
+          className="relative w-full p-3.5 rounded-2xl overflow-hidden bg-[#09090B] border border-emerald-500/45 hover:border-emerald-400 text-left flex items-center justify-between gap-3 transition active:scale-[0.98] cursor-pointer"
         >
-          <div className="flex items-center gap-3 min-w-0">
+          <img
+            src={townMapImg}
+            alt="เมืองจำลองชุมชน"
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 w-full h-full object-cover opacity-20"
+          />
+          <div className="relative z-10 flex items-center gap-3 min-w-0">
             <div className="w-11 h-11 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
               <Sprout className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <p className="text-[10px] font-mono font-bold text-emerald-300 uppercase tracking-wider">
-                Career Valley & Farm
+                Life City Sim & Career Farm
               </p>
               <h3 className="text-sm font-black text-white truncate">
-                {lang === 'th' ? 'เมืองอาชีพแสนสนุก (เกษตร ประมง & กิจการ)' : 'Career Valley & Farm'}
+                {lang === 'th' ? 'เมืองจำลองชุมชน & ฟาร์มอาชีพ' : 'Life City & Career Farm'}
               </h3>
-              <p className="text-[11px] text-zinc-400 truncate">
+              <p className="text-[11px] text-zinc-300 truncate">
                 {lang === 'th'
-                  ? 'ปลูกผัก ประมง เลือกสายอาชีพ & รับทุนสร้างกิจการ'
-                  : 'Crops, fishery, careers & startup capital grants'}
+                  ? 'เลือกอาชีพ ร้านค้า บริษัท ตลาด ธนาคาร โรงพยาบาล ตำรวจ วัด & บ้าน EV'
+                  : 'Choose careers, shops, companies, market, bank, hospital, police & temple'}
               </p>
             </div>
           </div>
-          <ChevronRight className="w-5 h-5 text-emerald-400 shrink-0" />
+          <ChevronRight className="relative z-10 w-5 h-5 text-emerald-400 shrink-0" />
         </button>
       )}
 
