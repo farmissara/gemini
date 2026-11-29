@@ -26,6 +26,7 @@ import {
   playLaserShotSound,
   playPowerupChimeSound,
 } from '../../lib/labSoundEffects';
+import spaceDioramaImg from '../../assets/images/world_meteor_space_diorama_1795935055382.jpg';
 
 interface MeteorEntity {
   id: number;
@@ -137,6 +138,8 @@ export const MeteorMathBlasterGame: React.FC<MeteorMathBlasterGameProps> = ({
   const meteorsRef = useRef<MeteorEntity[]>([]);
   const particlesRef = useRef<Particle[]>([]);
   const beamsRef = useRef<LaserBeam[]>([]);
+  const shockwavesRef = useRef<{ x: number; y: number; r: number; maxR: number; color: string; life: number; maxLife: number }[]>([]);
+  const turretAngleRef = useRef<number>(0);
   const floatsRef = useRef<FloatingText[]>([]);
   const starsRef = useRef<{ x: number; y: number; r: number; speed: number }[]>([]);
   const stateRef = useRef({
@@ -270,6 +273,15 @@ export const MeteorMathBlasterGame: React.FC<MeteorMathBlasterGameProps> = ({
           toY: targetY,
           life: 0.24,
           color: '#22d3ee',
+        });
+        shockwavesRef.current.push({
+          x: targetX,
+          y: targetY,
+          r: 12,
+          maxR: 68,
+          color: `hsl(${hitMeteor.hue}, 95%, 65%)`,
+          life: 0.34,
+          maxLife: 0.34,
         });
         spawnBurst(targetX, targetY, `hsl(${hitMeteor.hue}, 90%, 62%)`, 22);
 
@@ -532,90 +544,202 @@ export const MeteorMathBlasterGame: React.FC<MeteorMathBlasterGameProps> = ({
         b.life -= dt;
         return b.life > 0;
       });
+      shockwavesRef.current = shockwavesRef.current.filter((sw) => {
+        sw.life -= dt;
+        sw.r = sw.maxR * (1 - sw.life / sw.maxLife);
+        return sw.life > 0;
+      });
       floatsRef.current = floatsRef.current.filter((f) => {
         f.y -= 28 * dt;
         f.life -= dt;
         return f.life > 0;
       });
 
-      // 2. Render Space Background
-      const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
-      bgGrad.addColorStop(0, '#09090b');
-      bgGrad.addColorStop(1, '#0f172a');
+      // 2. Render 3D Perspective Deep-Space Diorama Background
+      const bgGrad = ctx.createRadialGradient(w * 0.5, h * 0.12, 20, w * 0.5, h * 0.5, Math.max(w, h) * 0.85);
+      bgGrad.addColorStop(0, '#131d38');
+      bgGrad.addColorStop(0.5, '#091021');
+      bgGrad.addColorStop(1, '#04070e');
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, w, h);
 
-      // Subtle horizon grid lines for arcade depth
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.06)';
+      // Distant ringed planet silhouette in top-right sky
+      const px = w * 0.82;
+      const py = h * 0.2;
+      const pr = Math.min(w, h) * 0.11;
+      const planetGrad = ctx.createRadialGradient(px - pr * 0.35, py - pr * 0.35, pr * 0.1, px, py, pr);
+      planetGrad.addColorStop(0, 'rgba(56, 189, 248, 0.35)');
+      planetGrad.addColorStop(0.7, 'rgba(30, 58, 138, 0.26)');
+      planetGrad.addColorStop(1, 'rgba(15, 23, 42, 0.05)');
+      ctx.fillStyle = planetGrad;
+      ctx.beginPath();
+      ctx.arc(px, py, pr, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(-0.26);
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.24)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, pr * 1.75, pr * 0.38, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // 3D Vanishing-Point Perspective Floor Grid
+      const vpX = w * 0.5;
+      const vpY = h * 0.14;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.09)';
       ctx.lineWidth = 1;
-      for (let gx = 40; gx < w; gx += 60) {
+      for (let i = -6; i <= 6; i++) {
         ctx.beginPath();
-        ctx.moveTo(gx, 0);
-        ctx.lineTo(gx, shieldY);
+        ctx.moveTo(vpX + i * (w * 0.03), vpY);
+        ctx.lineTo(vpX + i * (w * 0.16), shieldY);
+        ctx.stroke();
+      }
+      for (let row = 1; row <= 5; row++) {
+        const t = Math.pow(row / 5, 1.55);
+        const gy = vpY + (shieldY - vpY) * t;
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.lineTo(w, gy);
         ctx.stroke();
       }
 
-      // Stars
+      // 3D Parallax Stars with faint warp streaks
       starsRef.current.forEach((star) => {
-        ctx.fillStyle = st.freezeSec > 0 ? 'rgba(125, 211, 252, 0.78)' : 'rgba(226, 232, 240, 0.65)';
+        const sx = star.x * w;
+        const sy = star.y * h;
+        ctx.fillStyle = st.freezeSec > 0 ? 'rgba(125, 211, 252, 0.85)' : 'rgba(226, 232, 240, 0.72)';
         ctx.beginPath();
-        ctx.arc(star.x * w, star.y * h, star.r, 0, Math.PI * 2);
+        ctx.arc(sx, sy, star.r, 0, Math.PI * 2);
         ctx.fill();
+        if (star.r > 1.5) {
+          ctx.strokeStyle = 'rgba(186, 230, 253, 0.28)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx, sy - 6);
+          ctx.stroke();
+        }
       });
 
-      // Energy Shield Line
-      ctx.strokeStyle = st.shieldHp > 40 ? '#22d3ee' : '#f43f5e';
-      ctx.lineWidth = 3;
+      // Curved 3D Planetary Energy Shield Dome
+      const shieldColor = st.shieldHp > 40 ? 'rgba(34, 211, 238, 0.9)' : 'rgba(244, 63, 94, 0.95)';
+      const domeGrad = ctx.createLinearGradient(0, shieldY - 18, 0, h);
+      domeGrad.addColorStop(0, st.shieldHp > 40 ? 'rgba(34, 211, 238, 0.18)' : 'rgba(244, 63, 94, 0.22)');
+      domeGrad.addColorStop(1, 'rgba(15, 23, 42, 0.85)');
+      ctx.fillStyle = domeGrad;
       ctx.beginPath();
-      ctx.moveTo(0, shieldY);
-      ctx.lineTo(w, shieldY);
-      ctx.stroke();
-
-      // Turret Base
-      ctx.fillStyle = '#38bdf8';
-      ctx.beginPath();
-      ctx.moveTo(w / 2, shieldY - 15);
-      ctx.lineTo(w / 2 - 18, shieldY + 12);
-      ctx.lineTo(w / 2 + 18, shieldY + 12);
+      ctx.moveTo(0, h);
+      ctx.lineTo(0, shieldY + 6);
+      ctx.quadraticCurveTo(w / 2, shieldY - 18, w, shieldY + 6);
+      ctx.lineTo(w, h);
       ctx.closePath();
       ctx.fill();
 
-      // Identify lowest target
-      const lowestId = [...meteorsRef.current].sort((a, b) => b.y - a.y)[0]?.id;
+      ctx.strokeStyle = shieldColor;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, shieldY + 6);
+      ctx.quadraticCurveTo(w / 2, shieldY - 18, w, shieldY + 6);
+      ctx.stroke();
 
-      // Meteors
+      // Identify lowest target & orient rotating 3D turret barrel
+      const lowestMeteor = [...meteorsRef.current].sort((a, b) => b.y - a.y)[0];
+      const lowestId = lowestMeteor?.id;
+      if (lowestMeteor) {
+        const targetAngle = Math.atan2(lowestMeteor.y - (shieldY - 4), lowestMeteor.xRatio * w - w / 2);
+        turretAngleRef.current += (targetAngle - turretAngleRef.current) * 0.22;
+      } else {
+        turretAngleRef.current += (-Math.PI / 2 - turretAngleRef.current) * 0.12;
+      }
+
+      // 3D Turret Base & Twin Rotating Laser Cannon
+      ctx.save();
+      ctx.translate(w / 2, shieldY - 4);
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 4, 20, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.rotate(turretAngleRef.current + Math.PI / 2);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(-5, -26, 3.5, 20);
+      ctx.fillRect(1.5, -26, 3.5, 20);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(-2, -28, 4, 6);
+      ctx.restore();
+
+      // Shockwave Expansion Rings
+      for (const sw of shockwavesRef.current) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, sw.life / sw.maxLife);
+        ctx.strokeStyle = sw.color;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 3D Shaded Crystal Meteors (scale grows smoothly with depth y!)
       for (const m of meteorsRef.current) {
         const cx = m.xRatio * w;
         const cy = m.y;
+        const depthScale = 0.85 + Math.min(0.4, (cy / Math.max(200, shieldY)) * 0.35);
+        const r = m.radius * depthScale;
         const isLocked = m.id === lowestId;
+
+        // Atmospheric glow trail above meteor
+        const trailGrad = ctx.createLinearGradient(cx, cy - r * 2.1, cx, cy);
+        trailGrad.addColorStop(0, 'rgba(0,0,0,0)');
+        trailGrad.addColorStop(1, `hsla(${m.hue}, 95%, 60%, 0.38)`);
+        ctx.fillStyle = trailGrad;
+        ctx.beginPath();
+        ctx.moveTo(cx - r * 0.65, cy);
+        ctx.lineTo(cx, cy - r * 2.2);
+        ctx.lineTo(cx + r * 0.65, cy);
+        ctx.closePath();
+        ctx.fill();
 
         if (isLocked) {
           ctx.strokeStyle = '#fde047';
-          ctx.lineWidth = 2;
-          ctx.setLineDash([5, 4]);
+          ctx.lineWidth = 2.2;
+          ctx.setLineDash([6, 4]);
           ctx.beginPath();
-          ctx.arc(cx, cy, m.radius + 9, 0, Math.PI * 2);
+          ctx.arc(cx, cy, r + 10, 0, Math.PI * 2);
           ctx.stroke();
           ctx.setLineDash([]);
         }
 
-        const orbGrad = ctx.createRadialGradient(cx - 8, cy - 8, 4, cx, cy, m.radius);
-        orbGrad.addColorStop(0, `hsl(${m.hue}, 95%, 70%)`);
-        orbGrad.addColorStop(1, `hsl(${m.hue}, 80%, 30%)`);
+        // 3D Lit Sphere + Faceted Rim
+        const orbGrad = ctx.createRadialGradient(cx - r * 0.32, cy - r * 0.32, r * 0.12, cx, cy, r);
+        orbGrad.addColorStop(0, `hsl(${m.hue}, 100%, 82%)`);
+        orbGrad.addColorStop(0.45, `hsl(${m.hue}, 90%, 54%)`);
+        orbGrad.addColorStop(1, `hsl(${m.hue}, 75%, 22%)`);
         ctx.fillStyle = orbGrad;
         ctx.beginPath();
-        ctx.arc(cx, cy, m.radius, 0, Math.PI * 2);
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
         ctx.fill();
 
-        // Equation Label Box (safe across all browsers)
+        ctx.strokeStyle = `hsla(${m.hue}, 100%, 85%, 0.45)`;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Equation Tablet with 3D bottom lip
         const txt = m.challenge.prompt;
         ctx.font = 'bold 14px "Plus Jakarta Sans", system-ui, sans-serif';
-        const pillW = Math.max(96, ctx.measureText(txt).width + 22);
+        const pillW = Math.max(98, ctx.measureText(txt).width + 24);
         const boxX = Math.max(6, Math.min(w - pillW - 6, cx - pillW / 2));
-        ctx.fillStyle = 'rgba(9, 9, 11, 0.92)';
-        ctx.strokeStyle = isLocked ? '#fde047' : 'rgba(148, 163, 184, 0.55)';
-        ctx.lineWidth = isLocked ? 2 : 1.5;
-        drawRoundedBox(ctx, boxX, cy - 14, pillW, 28, 8);
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.94)';
+        ctx.strokeStyle = isLocked ? '#fde047' : 'rgba(148, 163, 184, 0.65)';
+        ctx.lineWidth = isLocked ? 2.2 : 1.5;
+        drawRoundedBox(ctx, boxX, cy - 14, pillW, 28, 9);
         ctx.fill();
         ctx.stroke();
 
@@ -625,10 +749,17 @@ export const MeteorMathBlasterGame: React.FC<MeteorMathBlasterGameProps> = ({
         ctx.fillText(txt, boxX + pillW / 2, cy);
       }
 
-      // Laser Beams
+      // Laser Beams with bright core
       for (const b of beamsRef.current) {
         ctx.strokeStyle = b.color;
-        ctx.lineWidth = Math.max(1.5, 4.5 * (b.life / 0.25));
+        ctx.lineWidth = Math.max(2, 6 * (b.life / 0.25));
+        ctx.beginPath();
+        ctx.moveTo(b.fromX, b.fromY);
+        ctx.lineTo(b.toX, b.toY);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = Math.max(1, 2.2 * (b.life / 0.25));
         ctx.beginPath();
         ctx.moveTo(b.fromX, b.fromY);
         ctx.lineTo(b.toX, b.toY);
@@ -731,77 +862,105 @@ export const MeteorMathBlasterGame: React.FC<MeteorMathBlasterGameProps> = ({
         </div>
       </header>
 
-      {/* Main Play Stage */}
-      <div className="flex-1 min-h-0 flex flex-col p-3 sm:p-4 gap-3 overflow-y-auto">
+      {/* Main Play Stage with Deep-Space Diorama Atmosphere */}
+      <div className="relative flex-1 min-h-0 flex flex-col p-3 sm:p-4 gap-3 overflow-y-auto">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(34,211,238,0.12),transparent_60%)]"
+        />
         {phase === 'TITLE_MENU' && (
-          <div className="max-w-xl mx-auto w-full my-auto rounded-3xl bg-zinc-900/90 border border-white/10 p-5 sm:p-7 space-y-6">
-            <div className="text-center space-y-2">
-              <div className="w-14 h-14 rounded-2xl bg-cyan-500/15 text-cyan-300 flex items-center justify-center mx-auto">
-                <Rocket className="w-7 h-7" />
+          <div className="relative max-w-2xl mx-auto w-full my-auto rounded-3xl bg-slate-950/90 border border-cyan-500/25 overflow-hidden shadow-2xl">
+            {/* 3D Isometric Space Diorama Stage Preview */}
+            <div className="relative h-44 sm:h-52 overflow-hidden bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-950">
+              <img
+                src={spaceDioramaImg}
+                alt="ฐานบัญชาการป้องกันดาวเคราะห์อวกาศ"
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover object-center"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/40 to-transparent"
+              />
+              <div className="absolute bottom-3 left-5 right-5 flex items-end justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-mono font-bold text-cyan-300 uppercase tracking-wider">
+                    Orbital Defense Sector
+                  </p>
+                  <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
+                    ยิงอุกกาบาตสมการ
+                  </h2>
+                </div>
+                <div className="w-11 h-11 rounded-2xl bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 flex items-center justify-center shrink-0 game-diorama-float">
+                  <Rocket className="w-5 h-5" />
+                </div>
               </div>
-              <h2 className="text-2xl font-black tracking-tight text-white">
-                ยิงอุกกาบาตสมการ
-              </h2>
-              <p className="text-xs sm:text-sm text-zinc-400">
-                เลือกคำตอบให้ตรงกับอุกกาบาตที่ล็อกเป้าก่อนพุ่งชนเกราะป้องกัน
+            </div>
+
+            <div className="p-5 sm:p-6 space-y-5">
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                บังคับป้อมปืนเลเซอร์ 3 มิติประจำสถานีอวกาศ เลือกคำตอบให้ตรงกับอุกกาบาตที่ล็อกเป้าก่อนพุ่งชนเกราะป้องกัน
               </p>
-            </div>
 
-            <div className="space-y-2.5">
-              <div className="text-xs font-bold text-zinc-300">เลือกระดับความยาก</div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {TIERS.map((t) => {
-                  const active = tier === t.id;
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setTier(t.id)}
-                      className={`min-h-[58px] p-3 rounded-2xl border text-left transition cursor-pointer active:scale-[0.98] ${
-                        active
-                          ? 'bg-cyan-500/15 border-cyan-400 text-white'
-                          : 'bg-zinc-950/70 border-white/10 text-zinc-300 hover:border-white/25'
-                      }`}
-                    >
-                      <div className="text-xs font-extrabold">{t.label}</div>
-                      <div className="text-[11px] text-zinc-400 mt-0.5 line-clamp-1">{t.sub}</div>
-                    </button>
-                  );
-                })}
+              <div className="space-y-2.5">
+                <div className="text-xs font-bold text-slate-200">เลือกระดับภารกิจ</div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  {TIERS.map((t) => {
+                    const active = tier === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setTier(t.id)}
+                        className={`min-h-[62px] p-3 rounded-2xl border border-b-4 text-left transition cursor-pointer active:border-b active:translate-y-[2px] ${
+                          active
+                            ? 'bg-cyan-500/20 border-cyan-400 border-b-cyan-500 text-white shadow-[0_8px_24px_-10px_rgba(34,211,238,0.5)]'
+                            : 'bg-slate-900/90 border-white/10 border-b-slate-950 text-slate-300 hover:border-cyan-400/40'
+                        }`}
+                      >
+                        <div className="text-xs font-extrabold">{t.label}</div>
+                        <div className="text-[11px] text-slate-400 mt-0.5 line-clamp-1">{t.sub}</div>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
 
-            <button
-              type="button"
-              onClick={startGame}
-              className="w-full min-h-[52px] rounded-2xl bg-cyan-400 hover:bg-cyan-300 text-zinc-950 font-black text-base flex items-center justify-center gap-2 transition active:scale-[0.98] cursor-pointer"
-            >
-              <Play className="w-5 h-5 fill-current" />
-              <span>เริ่มยิงเลย</span>
-            </button>
+              <button
+                type="button"
+                onClick={startGame}
+                className="w-full min-h-[54px] rounded-2xl bg-cyan-400 hover:bg-cyan-300 border-b-4 border-cyan-600 active:border-b-0 active:translate-y-[3px] text-slate-950 font-black text-base flex items-center justify-center gap-2 transition cursor-pointer whitespace-nowrap"
+              >
+                <Play className="w-5 h-5 fill-current" />
+                <span>เปิดระบบป้องกันฐาน</span>
+              </button>
+            </div>
           </div>
         )}
 
         {(phase === 'PLAYING' || phase === 'PAUSED') && (
-          <div className="flex-1 min-h-0 flex flex-col gap-3 max-w-4xl w-full mx-auto">
-            {/* Live Canvas Viewport */}
-            <div className="relative flex-1 min-h-[240px] rounded-2xl overflow-hidden border border-white/10 bg-zinc-950">
+          <div className="relative flex-1 min-h-0 flex flex-col gap-3 max-w-4xl w-full mx-auto">
+            {/* Live 3D Perspective Canvas Viewport */}
+            <div className="relative flex-1 min-h-[250px] rounded-2xl overflow-hidden border border-cyan-400/30 bg-slate-950 shadow-[0_20px_50px_-24px_rgba(34,211,238,0.45)]">
               <canvas ref={canvasRef} className="w-full h-full block" />
-              <div className="absolute top-3 left-3 flex items-center gap-2 text-[11px] font-bold text-zinc-300 pointer-events-none tabular-nums">
+              <div className="absolute top-3 left-3 flex items-center gap-2.5 text-[11px] font-bold text-slate-200 pointer-events-none tabular-nums bg-slate-950/70 backdrop-blur-xs px-2.5 py-1 rounded-lg border border-white/10">
                 <span>Wave {wave}</span>
                 {freezeTimer > 0 && (
-                  <span className="text-sky-300 flex items-center gap-1">
-                    <Snowflake className="w-3.5 h-3.5" /> {freezeTimer}s
-                  </span>
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-sky-300 inline-flex items-center gap-1">
+                      <Snowflake className="w-3.5 h-3.5" /> {freezeTimer}s
+                    </span>
+                  </>
                 )}
               </div>
               {phase === 'PAUSED' && (
-                <div className="absolute inset-0 bg-zinc-950/85 backdrop-blur-xs flex flex-col items-center justify-center gap-4">
-                  <div className="text-lg font-black text-white">พักเกมชั่วคราว</div>
+                <div className="absolute inset-0 bg-slate-950/85 backdrop-blur-xs flex flex-col items-center justify-center gap-4">
+                  <div className="text-lg font-black text-white">พักภารกิจชั่วคราว</div>
                   <button
                     type="button"
                     onClick={togglePause}
-                    className="min-h-[48px] px-7 rounded-2xl bg-cyan-400 hover:bg-cyan-300 text-zinc-950 text-sm font-black flex items-center gap-2 cursor-pointer"
+                    className="min-h-[48px] px-7 rounded-2xl bg-cyan-400 hover:bg-cyan-300 border-b-4 border-cyan-600 text-slate-950 text-sm font-black flex items-center gap-2 cursor-pointer active:translate-y-[2px]"
                   >
                     <Play className="w-4 h-4 fill-current" />
                     <span>เล่นต่อ</span>
@@ -810,13 +969,13 @@ export const MeteorMathBlasterGame: React.FC<MeteorMathBlasterGameProps> = ({
               )}
             </div>
 
-            {/* Bottom Weapon Control Deck */}
-            <div className="shrink-0 p-3 sm:p-4 rounded-2xl bg-zinc-900/95 border border-white/10 space-y-3">
+            {/* 3D Cockpit Command Deck */}
+            <div className="shrink-0 p-3 sm:p-4 rounded-2xl bg-slate-900/95 border border-cyan-500/25 shadow-xl space-y-3">
               <div className="flex items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-zinc-400 shrink-0">เป้าล็อก:</span>
+                  <span className="text-slate-400 shrink-0">เป้าล็อก:</span>
                   <span className="text-sm sm:text-base font-black text-amber-300 truncate tabular-nums">
-                    {activeTarget ? activeTarget.challenge.prompt : 'กำลังมา...'}
+                    {activeTarget ? activeTarget.challenge.prompt : 'กำลังคำนวณวงโคจร...'}
                   </span>
                   {typedInput && (
                     <span className="text-cyan-300 font-mono font-bold shrink-0">
@@ -825,36 +984,36 @@ export const MeteorMathBlasterGame: React.FC<MeteorMathBlasterGameProps> = ({
                   )}
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     disabled={freezeCharge <= 0}
                     onClick={handleUseFreeze}
-                    className="min-h-[38px] px-3 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/30 disabled:opacity-35 text-sky-200 font-bold text-xs flex items-center gap-1 cursor-pointer"
+                    className="min-h-[38px] px-3 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/35 border-b-2 disabled:opacity-35 text-sky-200 font-bold text-xs flex items-center gap-1 cursor-pointer whitespace-nowrap"
                   >
                     <Snowflake className="w-3.5 h-3.5" />
-                    <span>{freezeCharge}</span>
+                    <span>Freeze ({freezeCharge})</span>
                   </button>
                   <button
                     type="button"
                     disabled={novaCharge <= 0}
                     onClick={handleUseNova}
-                    className="min-h-[38px] px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 disabled:opacity-35 text-amber-200 font-bold text-xs flex items-center gap-1 cursor-pointer"
+                    className="min-h-[38px] px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/35 border-b-2 disabled:opacity-35 text-amber-200 font-bold text-xs flex items-center gap-1 cursor-pointer whitespace-nowrap"
                   >
                     <Zap className="w-3.5 h-3.5" />
-                    <span>{novaCharge}</span>
+                    <span>Nova ({novaCharge})</span>
                   </button>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 {(activeTarget ? activeTarget.challenge.choices : [0, 0, 0, 0]).map((choice, idx) => (
                   <button
                     key={idx}
                     type="button"
                     disabled={!activeTarget || phase !== 'PLAYING'}
                     onClick={() => fireAnswer(choice)}
-                    className="min-h-[54px] rounded-2xl bg-zinc-800 hover:bg-cyan-400 hover:text-zinc-950 border border-white/10 hover:border-cyan-300 disabled:opacity-35 text-white font-black text-lg tabular-nums transition active:scale-95 cursor-pointer"
+                    className="min-h-[56px] rounded-2xl bg-slate-800 hover:bg-cyan-400 hover:text-slate-950 border border-cyan-400/25 border-b-4 border-b-slate-950 hover:border-b-cyan-600 disabled:opacity-35 text-white font-black text-lg tabular-nums transition active:border-b active:translate-y-[3px] cursor-pointer shadow-md"
                   >
                     {activeTarget ? choice : '—'}
                   </button>

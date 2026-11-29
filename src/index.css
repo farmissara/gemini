@@ -2567,5 +2567,72 @@ textarea::placeholder {
   opacity: 0.08;
 }
 
+/* ========================================================
+   3D DIMENSIONAL GAME DIORAMA & TACTILE CARD UTILITIES
+   ======================================================== */
+.game-perspective {
+  perspective: 1000px;
+}
+
+.game-preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.game-backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.game-rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+@keyframes gameDioramaFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes gameConveyorScroll {
+  0% {
+    transform: translateY(0px);
+  }
+  100% {
+    transform: translateY(28px);
+  }
+}
+
+@keyframes gameOrbitSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.game-diorama-float {
+  animation: gameDioramaFloat 3.6s ease-in-out infinite;
+}
+
+.game-conveyor-slats {
+  animation: gameConveyorScroll 0.85s linear infinite;
+}
+
+.game-orbit-spin {
+  animation: gameOrbitSpin 22s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-diorama-float,
+  .game-conveyor-slats,
+  .game-orbit-spin {
+    animation: none !important;
+  }
+}
+
 
 

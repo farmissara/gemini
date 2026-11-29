@@ -1,4 +1,6 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import farmValleyLandscapeImg from '../../assets/images/farm_valley_landscape_diorama_1795935575661.jpg';
+import farmValleyPortraitImg from '../../assets/images/farm_valley_portrait_diorama_1795935576493.jpg';
 import {
   BUILDING_MAP,
   CROP_MAP,
@@ -661,10 +663,23 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
 
   const orderedTiles = [...tiles].sort((a, b) => a.row + a.col - (b.row + b.col) || a.row - b.row);
 
-  // Camera Pan & Zoom state (for lush Hay Day valley exploration)
+  // Camera Pan & Zoom state (for lush 3D valley exploration)
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [pondRipple, setPondRipple] = useState(false);
+  const [isPortraitViewport, setIsPortraitViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.innerHeight > window.innerWidth : false
+  );
+
+  useEffect(() => {
+    const syncViewport = () => {
+      if (typeof window === 'undefined') return;
+      setIsPortraitViewport(window.innerHeight > window.innerWidth);
+    };
+    syncViewport();
+    window.addEventListener('resize', syncViewport);
+    return () => window.removeEventListener('resize', syncViewport);
+  }, []);
   const dragStateRef = useRef<{
     active: boolean;
     mode: 'pan' | 'swipe';
@@ -763,6 +778,10 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
   const farmerY = farmerIso.y + halfH + (targetTile ? 4 * spriteScale : 8 * spriteScale);
   const shortOwnerLabel = (ownerName || (lang === 'th' ? 'เจ้าของฟาร์ม' : 'Farmer')).split(' ')[0].slice(0, 12);
 
+  const effectiveScale = fullscreenLandscape
+    ? zoom * (isPortraitViewport ? 1.14 : 1)
+    : 1;
+
   return (
     <div
       onPointerDown={handleContainerPointerDown}
@@ -772,10 +791,39 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
       onWheel={handleWheelZoom}
       className={
         fullscreenLandscape
-          ? 'relative w-full h-full flex items-center justify-center select-none overflow-hidden bg-gradient-to-br from-[#8be028] via-[#6dc519] to-[#52a610] touch-none'
-          : 'relative w-full select-none overflow-hidden rounded-2xl border-2 border-[#65a30d] bg-gradient-to-br from-[#8be028] via-[#6dc519] to-[#52a610] shadow-inner'
+          ? 'relative w-full h-full flex items-center justify-center select-none overflow-hidden bg-[#1a2e0f] touch-none'
+          : 'relative w-full select-none overflow-hidden rounded-2xl border-2 border-[#7ca63d]/70 bg-[#1a2e0f] shadow-xl'
       }
     >
+      {/* Full-bleed 3D Stylized Diorama Valley World (Portrait 9:16 & Landscape 16:9) */}
+      <img
+        src={isPortraitViewport && fullscreenLandscape ? farmValleyPortraitImg : farmValleyLandscapeImg}
+        alt=""
+        aria-hidden="true"
+        referrerPolicy="no-referrer"
+        className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none transition-transform duration-300"
+        style={
+          fullscreenLandscape
+            ? {
+                transform: `translate3d(${pan.x * 0.25}px, ${pan.y * 0.25}px, 0) scale(${1 + (zoom - 1) * 0.35})`,
+              }
+            : undefined
+        }
+      />
+      {/* Warm golden-hour sunlit vignette & atmospheric depth */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 pointer-events-none bg-gradient-to-b from-amber-950/25 via-transparent to-emerald-950/40"
+      />
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          background:
+            'radial-gradient(ellipse 72% 58% at 50% 50%, rgba(254, 249, 195, 0.14) 0%, rgba(15, 23, 42, 0.18) 100%)',
+        }}
+      />
+
       <style>{`
         @media (prefers-reduced-motion: no-preference) {
           .farm-harvest-bounce {
@@ -841,7 +889,7 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
       {fullscreenLandscape && !readOnly && (
         <div
           onPointerDown={(e) => e.stopPropagation()}
-          className="absolute right-3 top-22 z-20 hidden sm:flex flex-col gap-1 rounded-2xl border border-[#d6b37c]/55 bg-[#2a2015]/75 backdrop-blur-md p-1 shadow-lg"
+          className="absolute right-3 top-22 z-20 hidden sm:flex flex-col gap-1 rounded-2xl border border-[#d6b37c]/55 bg-[#2a2015]/80 backdrop-blur-md p-1 shadow-lg"
         >
           <button
             type="button"
@@ -874,84 +922,144 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
       )}
 
       <div
-        className="w-full h-full flex items-center justify-center"
+        className="relative z-10 w-full h-full flex items-center justify-center"
         style={{
-          transform: fullscreenLandscape ? `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})` : undefined,
+          transform: fullscreenLandscape ? `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${effectiveScale})` : undefined,
           transition: dragStateRef.current.active ? 'none' : 'transform 160ms ease-out',
         }}
       >
       <svg
         viewBox={`0 0 ${VIEWBOX_W} ${VIEWBOX_H}`}
         preserveAspectRatio="xMidYMid meet"
-        className={fullscreenLandscape ? 'w-full h-full block touch-manipulation' : 'w-full h-auto max-h-[560px] block touch-manipulation'}
+        className={fullscreenLandscape ? 'w-full h-full block touch-manipulation overflow-visible' : 'w-full h-auto max-h-[560px] block touch-manipulation'}
         role="img"
-        aria-label={lang === 'th' ? 'แผนที่ฟาร์มและเมืองโรงเรียนแบบ Hay Day' : 'Hay Day style school farm map'}
+        aria-label={lang === 'th' ? 'แผนที่ฟาร์มและเมืองโรงเรียนแบบไอโซเมตริก 3 มิติ' : '3D isometric school farm diorama'}
       >
         <defs>
-          <radialGradient id="haydayMeadow" cx="50%" cy="48%" r="65%">
-            <stop offset="0%" stopColor="#9bec3b" />
-            <stop offset="65%" stopColor="#72cb1a" />
-            <stop offset="100%" stopColor="#52a50f" />
+          {/* 3D Soft Ground Drop-Shadow Filters */}
+          <filter id="farmSoftShadow" x="-25%" y="-25%" width="150%" height="150%">
+            <feDropShadow dx="0" dy="8" stdDeviation="8" floodColor="#0b1f05" floodOpacity="0.48" />
+          </filter>
+          <filter id="spriteDropShadow" x="-30%" y="-30%" width="160%" height="160%">
+            <feDropShadow dx="2" dy="4" stdDeviation="2.5" floodColor="#102107" floodOpacity="0.42" />
+          </filter>
+
+          {/* 3D Lit Botanical Meadow & Soil Gradients */}
+          <linearGradient id="grassSunlit3d" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#92cb47" />
+            <stop offset="55%" stopColor="#72b230" />
+            <stop offset="100%" stopColor="#589320" />
+          </linearGradient>
+          <linearGradient id="grassLocked3d" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#6b9b37" />
+            <stop offset="100%" stopColor="#4c7322" />
+          </linearGradient>
+          <linearGradient id="soilDry3d" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#b57038" />
+            <stop offset="50%" stopColor="#965624" />
+            <stop offset="100%" stopColor="#784117" />
+          </linearGradient>
+          <linearGradient id="soilMoist3d" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#7a421c" />
+            <stop offset="55%" stopColor="#5c2f11" />
+            <stop offset="100%" stopColor="#42200a" />
+          </linearGradient>
+          <linearGradient id="cobbleTop3d" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#e2e8f0" />
+            <stop offset="100%" stopColor="#94a3b8" />
+          </linearGradient>
+          <linearGradient id="terraceStoneLeft" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#7c5634" />
+            <stop offset="100%" stopColor="#4a311a" />
+          </linearGradient>
+          <linearGradient id="terraceStoneRight" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#593c22" />
+            <stop offset="100%" stopColor="#332010" />
+          </linearGradient>
+          <radialGradient id="terraceAura" cx="50%" cy="50%" r="54%">
+            <stop offset="0%" stopColor="#1e3a0f" stopOpacity="0.45" />
+            <stop offset="70%" stopColor="#142909" stopOpacity="0.22" />
+            <stop offset="100%" stopColor="#0f2006" stopOpacity="0" />
           </radialGradient>
-          <linearGradient id="haydayDirtRoad" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#b86624" />
-            <stop offset="50%" stopColor="#cf7c34" />
-            <stop offset="100%" stopColor="#a65a1c" />
+          <radialGradient id="skinGlow3d" cx="35%" cy="30%" r="70%">
+            <stop offset="0%" stopColor="#ffedd5" />
+            <stop offset="65%" stopColor="#fed7aa" />
+            <stop offset="100%" stopColor="#f5a97f" />
+          </radialGradient>
+          <linearGradient id="pondWater3d" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#7dd3fc" />
+            <stop offset="55%" stopColor="#0ea5e9" />
+            <stop offset="100%" stopColor="#0369a1" />
           </linearGradient>
         </defs>
 
-        {/* Full Sunlit Hay Day Spring Meadow Backdrop */}
-        <rect x="-140" y="-80" width="1080" height="660" fill="url(#haydayMeadow)" />
+        {/* Grounding Radial Shadow beneath the 3D Terrace Island */}
+        <ellipse
+          cx={originX}
+          cy={originY + gridSize * halfH + 22}
+          rx={gridSize * halfW + 75}
+          ry={gridSize * halfH + 45}
+          fill="url(#terraceAura)"
+          pointerEvents="none"
+        />
 
-        {/* Soft Sunlit Grass Patches & Golden Meadow Highlights */}
-        <ellipse cx="145" cy="145" rx="105" ry="48" fill="#bef264" opacity="0.32" />
-        <ellipse cx="660" cy="180" rx="110" ry="56" fill="#bef264" opacity="0.28" />
-        <ellipse cx="320" cy="430" rx="145" ry="52" fill="#a3e635" opacity="0.35" />
+        {/* Carved 3D Timber & Stone Garden Terrace Plinth framing the Interactive Farm Grid */}
+        {(() => {
+          const pad = 16;
+          const topX = originX;
+          const topY = originY - 10;
+          const rightX = originX + gridSize * halfW + pad;
+          const rightY = originY + gridSize * halfH;
+          const botX = originX;
+          const botY = originY + gridSize * tileH + 10;
+          const leftX = originX - gridSize * halfW - pad;
+          const leftY = originY + gridSize * halfH;
+          const plinthDepth = 22;
+          return (
+            <g filter="url(#farmSoftShadow)" pointerEvents="none">
+              {/* Left retaining stone/timber terrace face */}
+              <polygon
+                points={`${leftX},${leftY} ${botX},${botY} ${botX},${botY + plinthDepth} ${leftX},${leftY + plinthDepth}`}
+                fill="url(#terraceStoneLeft)"
+                stroke="#3d2713"
+                strokeWidth="1.2"
+              />
+              {/* Right retaining stone/timber terrace face */}
+              <polygon
+                points={`${botX},${botY} ${rightX},${rightY} ${rightX},${rightY + plinthDepth} ${botX},${botY + plinthDepth}`}
+                fill="url(#terraceStoneRight)"
+                stroke="#29190b"
+                strokeWidth="1.2"
+              />
+              {/* Lush sunlit moss turf apron around the grid */}
+              <polygon
+                points={`${topX},${topY} ${rightX},${rightY} ${botX},${botY} ${leftX},${leftY}`}
+                fill="url(#grassSunlit3d)"
+                stroke="#d9b372"
+                strokeWidth="2.5"
+              />
+              {/* Warm corner garden stone lanterns */}
+              {[
+                { lx: topX, ly: topY + 2 },
+                { lx: rightX - 4, ly: rightY },
+                { lx: leftX + 4, ly: leftY },
+                { lx: botX, ly: botY - 2 },
+              ].map((pt, idx) => (
+                <g key={idx} transform={`translate(${pt.lx}, ${pt.ly})`}>
+                  <ellipse cx="0" cy="2" rx="6" ry="2.6" fill="#2c1d0e" opacity="0.45" />
+                  <rect x="-3" y="-7" width="6" height="8" rx="1.5" fill="#78716c" stroke="#292524" strokeWidth="0.9" />
+                  <circle cx="0" cy="-9" r="3" fill="#fde68a" opacity="0.95" />
+                  <polygon points="-5,-10 0,-15 5,-10" fill="#57534e" stroke="#292524" strokeWidth="0.8" />
+                </g>
+              ))}
+            </g>
+          );
+        })()}
 
-        {/* Soft Drifting Cloud Shadows over the Valley */}
-        <g className="farm-cloud-drift" opacity="0.14" pointerEvents="none">
-          <ellipse cx="180" cy="48" rx="70" ry="18" fill="#ffffff" />
-          <ellipse cx="620" cy="64" rx="85" ry="20" fill="#ffffff" />
-        </g>
-
-        {/* Upper-Left Tropical Coconut, Banana & Mango Garden Grove */}
-        <g transform="translate(68, 108)">
-          <ellipse cx="0" cy="20" rx="22" ry="8" fill="#3f6212" opacity="0.26" />
-          <rect x="-3.5" y="-6" width="7" height="28" rx="3" fill="#92400e" />
-          <path d="M0 -8 C-18 -18 -26 -6 -20 4" stroke="#16a34a" strokeWidth="5" fill="none" strokeLinecap="round" />
-          <path d="M0 -8 C18 -18 26 -6 20 4" stroke="#22c55e" strokeWidth="5" fill="none" strokeLinecap="round" />
-          <path d="M0 -10 C-8 -26 8 -26 14 -14" stroke="#4ade80" strokeWidth="4.5" fill="none" strokeLinecap="round" />
-          <circle cx="-5" cy="-3" r="4" fill="#84cc16" stroke="#365314" strokeWidth="1" />
-          <circle cx="5" cy="-2" r="4" fill="#65a30d" stroke="#365314" strokeWidth="1" />
-        </g>
-        <g transform="translate(132, 82)">
-          <ellipse cx="0" cy="16" rx="18" ry="6" fill="#3f6212" opacity="0.24" />
-          <rect x="-3" y="4" width="6" height="14" rx="2" fill="#78350f" />
-          <circle cx="0" cy="-6" r="15" fill="#16a34a" stroke="#14532d" strokeWidth="1.4" />
-          <circle cx="-6" cy="-9" r="7" fill="#4ade80" opacity="0.7" />
-          <ellipse cx="5" cy="-7" rx="2.5" ry="3.5" fill="#fbbf24" />
-          <ellipse cx="-5" cy="-3" rx="2.5" ry="3.5" fill="#f59e0b" />
-          <ellipse cx="2" cy="1" rx="2.3" ry="3.2" fill="#fde047" />
-        </g>
-        <g transform="translate(54, 178)">
-          <ellipse cx="0" cy="16" rx="18" ry="6" fill="#3f6212" opacity="0.24" />
-          <rect x="-3" y="6" width="6" height="12" rx="2" fill="#78350f" />
-          <circle cx="0" cy="-4" r="15" fill="#22c55e" stroke="#14532d" strokeWidth="1.4" />
-          <circle cx="5" cy="-6" r="2.6" fill="#fbbf24" />
-          <circle cx="-5" cy="-2" r="2.6" fill="#fde047" />
-        </g>
-
-        {/* Butterfly Pea Pergola Vine Rows (Left Slope) */}
-        <g transform="translate(160, 154)" opacity="0.94">
-          <path d="M-28 0 L34 -28" stroke="#312e81" strokeWidth="7" strokeLinecap="round" />
-          <path d="M-28 0 L34 -28" stroke="#818cf8" strokeWidth="3.5" strokeDasharray="3 5" strokeLinecap="round" />
-          <path d="M-18 11 L44 -17" stroke="#15803d" strokeWidth="7" strokeLinecap="round" />
-          <path d="M-18 11 L44 -17" stroke="#a5b4fc" strokeWidth="3.5" strokeDasharray="3 5" strokeLinecap="round" />
-        </g>
-
-        {/* Clickable Hobbit-Style Farm Pantry / Barn Root Cellar (Left Meadow) */}
+        {/* Clickable 3D Shaded Garden Barn / Pantry Root Cellar (Left Terrace Corner) */}
         <g
-          transform="translate(86, 260)"
+          transform="translate(96, 232)"
+          filter="url(#spriteDropShadow)"
           role={!readOnly && onOpenBarn ? 'button' : undefined}
           tabIndex={!readOnly && onOpenBarn ? 0 : -1}
           aria-label={lang === 'th' ? 'เปิดโรงนาและคลังเก็บพืชผล' : 'Open Barn & Pantry Storage'}
@@ -960,103 +1068,47 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
           }}
           className={!readOnly && onOpenBarn ? 'cursor-pointer group' : ''}
         >
-          <ellipse cx="0" cy="18" rx="38" ry="13" fill="#3f6212" opacity="0.3" />
-          {/* Stone pavers leading out */}
-          <ellipse cx="-26" cy="24" rx="7" ry="3.5" fill="#cbd5e1" stroke="#64748b" strokeWidth="0.9" />
-          <ellipse cx="-10" cy="28" rx="7" ry="3.5" fill="#e2e8f0" stroke="#64748b" strokeWidth="0.9" />
-          {/* Sod roof mound */}
-          <path d="M-30 10 C-30 -20 30 -20 30 10 Z" fill="#65a30d" stroke="#365314" strokeWidth="1.5" />
-          <path d="M-24 10 C-24 -13 24 -13 24 10 Z" fill="#a16207" stroke="#78350f" strokeWidth="1.2" />
-          {/* Pink heart door */}
-          <path d="M5 10 V-4 C5 -12 20 -12 20 -4 V10 Z" fill="#ec4899" stroke="#831843" strokeWidth="1.3" />
-          <circle cx="12.5" cy="-1" r="2.2" fill="#fbcfe8" />
-          {/* Crates & blue watering can */}
-          <rect x="-26" y="3" width="18" height="11" rx="2" fill="#d97706" stroke="#78350f" strokeWidth="1.2" />
-          <circle cx="-21" cy="2" r="3.2" fill="#ef4444" />
-          <circle cx="-14" cy="2" r="3.2" fill="#f97316" />
-          <rect x="23" y="4" width="7" height="7" rx="2" fill="#0284c7" stroke="#0c4a6e" strokeWidth="1" />
-          {/* Tiny roof daisies */}
-          <circle cx="-11" cy="-13" r="2.6" fill="#ffffff" />
-          <circle cx="4" cy="-16" r="2.6" fill="#fef08a" />
-          <circle cx="15" cy="-11" r="2.4" fill="#ffffff" />
+          <ellipse cx="0" cy="18" rx="36" ry="12" fill="#183009" opacity="0.38" />
+          {/* Beveled Stone Courtyard Base */}
+          <ellipse cx="-20" cy="22" rx="7.5" ry="3.6" fill="#cbd5e1" stroke="#475569" strokeWidth="0.9" />
+          <ellipse cx="-5" cy="25" rx="7.5" ry="3.6" fill="#e2e8f0" stroke="#475569" strokeWidth="0.9" />
+          {/* 3D Turf Mound Roof + Warm Wood Arch */}
+          <path d="M-30 10 C-30 -21 30 -21 30 10 Z" fill="#5b9622" stroke="#2f5210" strokeWidth="1.4" />
+          <path d="M-24 10 C-24 -13 24 -13 24 10 Z" fill="#92521e" stroke="#542c0c" strokeWidth="1.2" />
+          {/* Warm lantern & wooden barn door */}
+          <path d="M4 10 V-5 C4 -12 20 -12 20 -5 V10 Z" fill="#b91c1c" stroke="#450a0a" strokeWidth="1.3" />
+          <line x1="6" y1="-4" x2="18" y2="9" stroke="#fef2f2" strokeWidth="1.4" opacity="0.85" />
+          <line x1="18" y1="-4" x2="6" y2="9" stroke="#fef2f2" strokeWidth="1.4" opacity="0.85" />
+          <circle cx="-2" cy="-2" r="2.6" fill="#fef08a" />
+          {/* Harvest crates */}
+          <rect x="-25" y="2" width="18" height="11" rx="2" fill="#b45309" stroke="#451a03" strokeWidth="1.1" />
+          <circle cx="-20" cy="1" r="3" fill="#ef4444" />
+          <circle cx="-13" cy="1" r="3" fill="#f59e0b" />
+          <rect x="22" y="4" width="7" height="7" rx="2" fill="#0284c7" stroke="#082f49" strokeWidth="1" />
           {!readOnly && (
             <g transform="translate(0, -25)">
-              <rect x="-24" y="-8" width="48" height="14" rx="7" fill="#78350f" fillOpacity="0.88" stroke="#fde68a" strokeWidth="1" />
-              <text x="0" y="1.5" textAnchor="middle" fontSize="8" fontWeight="900" fill="#fef3c7">
+              <rect x="-28" y="-8" width="56" height="15" rx="7.5" fill="#1e150c" fillOpacity="0.88" stroke="#fcd34d" strokeWidth="1.1" />
+              <text x="0" y="2" textAnchor="middle" fontSize="8" fontWeight="900" fill="#fef3c7">
                 โรงนา/คลัง
               </text>
             </g>
           )}
         </g>
 
-        {/* Diagonal Hay Day Amber Dirt Road Across Foreground + Wheel Ruts */}
-        <path
-          d="M -50 474 Q 220 444 465 360 T 860 182"
-          fill="none"
-          stroke="#e7c68e"
-          strokeWidth="46"
-          strokeLinecap="round"
-          opacity="0.72"
-        />
-        <path
-          d="M -50 474 Q 220 444 465 360 T 860 182"
-          fill="none"
-          stroke="url(#haydayDirtRoad)"
-          strokeWidth="36"
-          strokeLinecap="round"
-        />
-        <path
-          d="M -30 472 Q 220 442 465 358 T 840 182"
-          fill="none"
-          stroke="#92400e"
-          strokeWidth="2"
-          strokeDasharray="10 12"
-          opacity="0.35"
-        />
-        {/* Side branch road toward Upper Order Board & Farmhouse */}
-        <path
-          d="M 550 92 Q 665 130 795 215"
-          fill="none"
-          stroke="#d99a5b"
-          strokeWidth="22"
-          strokeLinecap="round"
-          opacity="0.82"
-        />
-
-        {/* Golden Wheat Sheaves & Brick Dome Bakery Area (Right Meadow) */}
-        <g transform="translate(716, 265)" opacity="0.95">
-          <ellipse cx="0" cy="8" rx="34" ry="12" fill="#a16207" opacity="0.25" />
-          <path d="M-24 6 Q-22 -14 -18 -18 M-16 6 Q-14 -16 -10 -20 M-8 6 Q-6 -14 -2 -18" stroke="#facc15" strokeWidth="3.2" strokeLinecap="round" fill="none" />
-          <path d="M4 8 Q6 -12 10 -16 M12 8 Q14 -14 18 -18 M20 8 Q22 -12 26 -16" stroke="#eab308" strokeWidth="3.2" strokeLinecap="round" fill="none" />
+        {/* Animated Butterflies Fluttering Above Terrace Flowers */}
+        <g transform="translate(565, 388)" className="farm-butterfly-flutter pointer-events-none">
+          <ellipse cx="-2.2" cy="0" rx="3" ry="2" fill="#fef08a" stroke="#ca8a04" strokeWidth="0.6" />
+          <ellipse cx="2.2" cy="0" rx="3" ry="2" fill="#fde047" stroke="#ca8a04" strokeWidth="0.6" />
+        </g>
+        <g transform="translate(184, 128)" className="farm-butterfly-flutter pointer-events-none" style={{ animationDelay: '1.6s' }}>
+          <ellipse cx="-2" cy="0" rx="2.6" ry="1.7" fill="#fbcfe8" stroke="#be185d" strokeWidth="0.6" />
+          <ellipse cx="2" cy="0" rx="2.6" ry="1.7" fill="#f472b6" stroke="#be185d" strokeWidth="0.6" />
         </g>
 
-        {/* Blooming Rose & Cobble Paver Garden (Bottom-Right Foreground like Hay Day Screenshot) */}
-        <g transform="translate(560, 424)">
-          <ellipse cx="-24" cy="6" rx="8" ry="4" fill="#e2e8f0" stroke="#64748b" strokeWidth="1" />
-          <ellipse cx="0" cy="14" rx="8" ry="4" fill="#cbd5e1" stroke="#64748b" strokeWidth="1" />
-          <ellipse cx="26" cy="4" rx="8" ry="4" fill="#e2e8f0" stroke="#64748b" strokeWidth="1" />
-          <ellipse cx="-6" cy="-4" rx="14" ry="8" fill="#16a34a" stroke="#14532d" strokeWidth="1.2" />
-          <circle cx="-11" cy="-6" r="3.4" fill="#fb7185" />
-          <circle cx="-2" cy="-8" r="3.4" fill="#f43f5e" />
-          <circle cx="4" cy="-3" r="3.2" fill="#fda4af" />
-          <ellipse cx="32" cy="-10" rx="13" ry="7.5" fill="#15803d" stroke="#14532d" strokeWidth="1.2" />
-          <circle cx="28" cy="-12" r="3.2" fill="#f43f5e" />
-          <circle cx="37" cy="-9" r="3.2" fill="#fb7185" />
-        </g>
-
-        {/* Animated Butterflies Fluttering Above Flowers */}
-        <g transform="translate(555, 395)" className="farm-butterfly-flutter pointer-events-none">
-          <ellipse cx="-2" cy="0" rx="2.8" ry="1.8" fill="#fef08a" stroke="#ca8a04" strokeWidth="0.6" />
-          <ellipse cx="2" cy="0" rx="2.8" ry="1.8" fill="#fde047" stroke="#ca8a04" strokeWidth="0.6" />
-        </g>
-        <g transform="translate(172, 130)" className="farm-butterfly-flutter pointer-events-none" style={{ animationDelay: '1.6s' }}>
-          <ellipse cx="-2" cy="0" rx="2.6" ry="1.6" fill="#fbcfe8" stroke="#be185d" strokeWidth="0.6" />
-          <ellipse cx="2" cy="0" rx="2.6" ry="1.6" fill="#f472b6" stroke="#be185d" strokeWidth="0.6" />
-        </g>
-
-        {/* Interactive Duck Pond with Wooden Arched Footbridge (Bottom Center Foreground) */}
+        {/* Interactive Duck Pond Ripple Plaque (Bottom Center Foreground) */}
         <g
-          transform="translate(362, 442)"
+          transform="translate(396, 444)"
+          filter="url(#spriteDropShadow)"
           role={onAnimalTap ? 'button' : undefined}
           tabIndex={onAnimalTap ? 0 : -1}
           aria-label={lang === 'th' ? 'บ่อเป็ดและสะพานไม้' : 'Duck Pond'}
@@ -1067,40 +1119,29 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
           }}
           className={onAnimalTap ? 'cursor-pointer' : ''}
         >
-          <ellipse cx="0" cy="0" rx="56" ry="23" fill="#38bdf8" stroke="#65a30d" strokeWidth="3.5" />
-          <ellipse cx="-6" cy="-2" rx="42" ry="15" fill="#0ea5e9" opacity="0.58" />
+          <ellipse cx="0" cy="0" rx="46" ry="18" fill="url(#pondWater3d)" stroke="#d6b37c" strokeWidth="2.6" />
+          <ellipse cx="-4" cy="-2" rx="34" ry="11" fill="#38bdf8" opacity="0.45" />
           {pondRipple && (
-            <ellipse cx="-12" cy="4" rx="18" ry="7" fill="none" stroke="#ffffff" strokeWidth="1.8" opacity="0.85" />
+            <ellipse cx="-8" cy="3" rx="18" ry="7" fill="none" stroke="#ffffff" strokeWidth="1.8" opacity="0.9" />
           )}
-          {/* Wooden bridge */}
-          <path d="M-25 -6 Q0 -19 25 4" fill="none" stroke="#78350f" strokeWidth="11" strokeLinecap="round" />
-          <path d="M-25 -6 Q0 -19 25 4" fill="none" stroke="#d97706" strokeWidth="7.5" strokeLinecap="round" />
-          {/* Cute swimming ducks */}
+          <path d="M-22 -4 Q0 -16 22 4" fill="none" stroke="#5c2d0c" strokeWidth="9.5" strokeLinecap="round" />
+          <path d="M-22 -4 Q0 -16 22 4" fill="none" stroke="#b45309" strokeWidth="6.5" strokeLinecap="round" />
           <g className="farm-animal-bob">
-            <ellipse cx="-25" cy="4" rx="5.5" ry="3.4" fill="#15803d" />
-            <circle cx="-20.5" cy="0.5" r="2.6" fill="#166534" />
-            <polygon points="-18,0.5 -15,1.2 -18,2" fill="#facc15" />
-            <ellipse cx="26" cy="-5" rx="4.8" ry="3" fill="#15803d" />
-            <circle cx="29.5" cy="-7.5" r="2.2" fill="#166534" />
+            <ellipse cx="-22" cy="3" rx="5" ry="3" fill="#15803d" />
+            <circle cx="-18" cy="0" r="2.4" fill="#14532d" />
+            <polygon points="-15.5,0 -13,0.8 -15.5,1.6" fill="#facc15" />
+            <ellipse cx="22" cy="-4" rx="4.5" ry="2.8" fill="#15803d" />
+            <circle cx="25.5" cy="-6.5" r="2.1" fill="#14532d" />
           </g>
-          {/* Cattails & pink lotus blossoms */}
-          <circle cx="-48" cy="-4" r="3.4" fill="#f472b6" />
-          <circle cx="46" cy="6" r="3.4" fill="#f472b6" />
-          <circle cx="14" cy="11" r="2.8" fill="#fbcfe8" />
-        </g>
-
-        {/* Ornamental Berry Hedge Row */}
-        <g transform="translate(650, 294)">
-          <ellipse cx="0" cy="0" rx="30" ry="13" fill="#15803d" stroke="#14532d" strokeWidth="1.3" />
-          <circle cx="-12" cy="-2" r="2.5" fill="#be123c" />
-          <circle cx="0" cy="-4" r="2.5" fill="#be123c" />
-          <circle cx="12" cy="1" r="2.5" fill="#be123c" />
+          <circle cx="-38" cy="-3" r="3" fill="#f472b6" />
+          <circle cx="38" cy="5" r="3" fill="#f472b6" />
         </g>
 
         {/* Hay Day Clickable Lucky Spin Wheel Wagon (Beside the Upper Road) */}
         {!readOnly && onOpenWheel && (
           <g
-            transform="translate(558, 102)"
+            transform="translate(568, 96)"
+            filter="url(#spriteDropShadow)"
             role="button"
             tabIndex={0}
             aria-label={lang === 'th' ? 'วงล้อนำโชคประจำวัน' : 'Daily Lucky Spin Wheel'}
@@ -1114,8 +1155,8 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
             }}
             className="cursor-pointer group"
           >
-            <ellipse cx="0" cy="16" rx="22" ry="7" fill="#3f6212" opacity="0.28" />
-            <rect x="-14" y="2" width="28" height="12" rx="3" fill="#92400e" stroke="#451a03" strokeWidth="1.2" />
+            <ellipse cx="0" cy="16" rx="22" ry="7" fill="#183009" opacity="0.35" />
+            <rect x="-14" y="2" width="28" height="12" rx="3" fill="#7c3e12" stroke="#451a03" strokeWidth="1.2" />
             <circle cx="-10" cy="14" r="4.5" fill="#1e293b" stroke="#cbd5e1" strokeWidth="1.2" />
             <circle cx="10" cy="14" r="4.5" fill="#1e293b" stroke="#cbd5e1" strokeWidth="1.2" />
             <circle cx="0" cy="-11" r="14" fill="#facc15" stroke="#78350f" strokeWidth="1.6" />
@@ -1124,17 +1165,18 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
             <path d="M0 -11 L0 3 A14 14 0 0 1 -14 -11 Z" fill="#22c55e" />
             <circle cx="0" cy="-11" r="4" fill="#ffffff" stroke="#78350f" strokeWidth="1.2" />
             <polygon points="0,-28 -3,-22 3,-22" fill="#f97316" stroke="#7c2d12" strokeWidth="1" />
-            <rect x="-24" y="-42" width="48" height="14" rx="7" fill={spinAvailable ? '#e11d48' : '#78350f'} stroke="#ffffff" strokeWidth="1.1" />
-            <text x="0" y="-32.5" textAnchor="middle" fontSize="8" fontWeight="900" fill="#ffffff">
+            <rect x="-26" y="-43" width="52" height="15" rx="7.5" fill={spinAvailable ? '#be123c' : '#1e150c'} stroke="#fde68a" strokeWidth="1.1" />
+            <text x="0" y="-33" textAnchor="middle" fontSize="8" fontWeight="900" fill="#ffffff">
               {spinAvailable ? 'หมุนฟรี!' : 'วงล้อ'}
             </text>
           </g>
         )}
 
-        {/* Hay Day Clickable Delivery Truck + Order Board (Upper-Right Road) */}
+        {/* Clickable 3D Delivery Truck + Order Board (Upper-Right Terrace) */}
         {!readOnly && (
           <g
-            transform="translate(685, 162)"
+            transform="translate(672, 168)"
+            filter="url(#spriteDropShadow)"
             role={onOpenMarket ? 'button' : undefined}
             tabIndex={onOpenMarket ? 0 : -1}
             aria-label={lang === 'th' ? 'เปิดรถบรรทุกส่งออเดอร์ตลาด' : 'Open delivery truck orders'}
@@ -1148,9 +1190,9 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
             className={onOpenMarket ? 'cursor-pointer group' : ''}
           >
             {/* Order Board Signpost */}
-            <g transform="translate(-48, 0)">
-              <rect x="-2" y="-4" width="4" height="22" fill="#78350f" />
-              <rect x="-18" y="-26" width="36" height="24" rx="3" fill="#fef3c7" stroke="#92400e" strokeWidth="1.6" />
+            <g transform="translate(-44, 0)">
+              <rect x="-2" y="-4" width="4" height="22" fill="#5c2d0c" />
+              <rect x="-18" y="-26" width="36" height="24" rx="3" fill="#fef3c7" stroke="#78350f" strokeWidth="1.6" />
               <rect x="-13" y="-22" width="7" height="7" fill="#ffffff" stroke="#d97706" strokeWidth="0.8" />
               <rect x="-3" y="-22" width="7" height="7" fill="#ffffff" stroke="#16a34a" strokeWidth="0.8" />
               <rect x="7" y="-22" width="7" height="7" fill="#ffffff" stroke="#d97706" strokeWidth="0.8" />
@@ -1159,29 +1201,22 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
               </text>
             </g>
 
-            {/* Red & Green Hay Day Truck */}
+            {/* Red & Green Delivery Truck */}
             <g className={truckAnimating ? 'farm-truck-drive' : 'group-hover:opacity-90 transition-opacity'}>
-              <ellipse cx="14" cy="12" rx="28" ry="8" fill="#4d7c0f" opacity="0.3" />
-              <rect x="-10" y="-16" width="30" height="20" rx="3" fill="#16a34a" stroke="#14532d" strokeWidth="1.5" />
-              <rect x="-6" y="-12" width="22" height="12" rx="1.5" fill="#d97706" opacity="0.75" />
-              <path d="M20 -12 L33 -12 L39 -2 L39 4 L20 4 Z" fill="#dc2626" stroke="#7f1d1d" strokeWidth="1.5" />
+              <ellipse cx="14" cy="12" rx="28" ry="8" fill="#183009" opacity="0.35" />
+              <rect x="-10" y="-16" width="30" height="20" rx="3" fill="#15803d" stroke="#052e16" strokeWidth="1.4" />
+              <rect x="-6" y="-12" width="22" height="12" rx="1.5" fill="#b45309" opacity="0.85" />
+              <path d="M20 -12 L33 -12 L39 -2 L39 4 L20 4 Z" fill="#dc2626" stroke="#7f1d1d" strokeWidth="1.4" />
               <polygon points="22,-9 31,-9 35,-2 22,-2" fill="#bae6fd" stroke="#0369a1" strokeWidth="1" />
-              <circle cx="2" cy="6" r="5.5" fill="#1e293b" stroke="#cbd5e1" strokeWidth="1.6" />
-              <circle cx="30" cy="6" r="5.5" fill="#1e293b" stroke="#cbd5e1" strokeWidth="1.6" />
-              <rect x="-10" y="-33" width="48" height="15" rx="7.5" fill="#ea580c" stroke="#ffffff" strokeWidth="1.2" />
-              <text x="14" y="-22.5" textAnchor="middle" fontSize="8.5" fontWeight="900" fill="#ffffff">
+              <circle cx="2" cy="6" r="5.5" fill="#0f172a" stroke="#cbd5e1" strokeWidth="1.5" />
+              <circle cx="30" cy="6" r="5.5" fill="#0f172a" stroke="#cbd5e1" strokeWidth="1.5" />
+              <rect x="-11" y="-34" width="50" height="15" rx="7.5" fill="#c2410c" stroke="#fef3c7" strokeWidth="1.1" />
+              <text x="14" y="-23.5" textAnchor="middle" fontSize="8.5" fontWeight="900" fill="#ffffff">
                 รถส่งของ
               </text>
             </g>
           </g>
         )}
-
-        {/* Isometric Meadow Farm Perimeter Shadow */}
-        <polygon
-          points={`${originX},${originY - 12} ${originX + gridSize * halfW + 18},${originY + gridSize * halfH} ${originX},${originY + gridSize * tileH + 16} ${originX - gridSize * halfW - 18},${originY + gridSize * halfH}`}
-          fill="#4d7c0f"
-          fillOpacity="0.22"
-        />
 
         {orderedTiles.map((tile) => {
           const { x, y } = tileToIso(tile.row, tile.col, gridSize);
@@ -1205,49 +1240,49 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
           );
           const canInteract = !readOnly || isNeighborWaterable;
 
-          let topFill = '#6dc519';
-          let leftEdge = '#55a610';
-          let rightEdge = '#43850c';
-          let strokeColor = '#3f7c0c';
+          let topFill = 'url(#grassLocked3d)';
+          let leftEdge = '#43691d';
+          let rightEdge = '#314f13';
+          let strokeColor = '#2f5011';
 
           if (tile.unlocked) {
             if (isBuilding && tile.buildingId === 'cobble_path') {
-              topFill = '#cbd5e1';
-              leftEdge = '#94a3b8';
-              rightEdge = '#64748b';
-              strokeColor = '#475569';
+              topFill = 'url(#cobbleTop3d)';
+              leftEdge = '#64748b';
+              rightEdge = '#475569';
+              strokeColor = '#334155';
             } else if (isBuilding && (tile.buildingId === 'wooden_fence' || tile.buildingId === 'sheep_pen')) {
-              topFill = '#9ce635';
-              leftEdge = '#65a30d';
-              rightEdge = '#4d7c0f';
-              strokeColor = '#3f6212';
+              topFill = 'url(#grassSunlit3d)';
+              leftEdge = '#52871e';
+              rightEdge = '#3e6814';
+              strokeColor = '#3b6416';
             } else if (isBuilding) {
-              topFill = '#9ae236';
-              leftEdge = '#65a30d';
-              rightEdge = '#4d7c0f';
-              strokeColor = '#4d7c0f';
+              topFill = 'url(#grassSunlit3d)';
+              leftEdge = '#52871e';
+              rightEdge = '#3e6814';
+              strokeColor = '#3b6416';
             } else if (isWeed) {
-              topFill = '#854d0e';
-              leftEdge = '#713f12';
-              rightEdge = '#451a03';
+              topFill = '#6b4214';
+              leftEdge = '#52300b';
+              rightEdge = '#381e04';
               strokeColor = '#7f1d1d';
             } else if (!isTilled && tile.kind === 'empty') {
-              topFill = '#8ce228';
-              leftEdge = '#65a30d';
-              rightEdge = '#4d7c0f';
-              strokeColor = '#4d7c0f';
+              topFill = 'url(#grassSunlit3d)';
+              leftEdge = '#558c1f';
+              rightEdge = '#3f6b14';
+              strokeColor = '#467419';
             } else if (tile.wateredToday) {
-              // Rich dark moist Hay Day soil
-              topFill = '#6d3915';
-              leftEdge = '#542a0d';
-              rightEdge = '#3f1e08';
-              strokeColor = tile.fertilized ? '#facc15' : '#451a03';
+              // Rich dark moist 3D garden humus
+              topFill = 'url(#soilMoist3d)';
+              leftEdge = '#47220b';
+              rightEdge = '#2d1405';
+              strokeColor = tile.fertilized ? '#facc15' : '#854d1e';
             } else {
-              // Warm furrowed Hay Day soil
-              topFill = '#a1622a';
-              leftEdge = '#854d1e';
-              rightEdge = '#6b3b14';
-              strokeColor = '#5c3310';
+              // Warm furrowed 3D garden soil
+              topFill = 'url(#soilDry3d)';
+              leftEdge = '#7c451a';
+              rightEdge = '#59300f';
+              strokeColor = '#9a5b25';
             }
           }
 
@@ -1300,17 +1335,30 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
               />
 
               {tile.unlocked && isTilled && !isBuilding && !isWeed && (
-                <g opacity="0.45" stroke="#3f1e08" strokeWidth="1.4">
-                  <line x1={x - 16 * spriteScale} y1={centerY - 3} x2={x + 7 * spriteScale} y2={centerY + 8 * spriteScale} />
-                  <line x1={x - 7 * spriteScale} y1={centerY - 8 * spriteScale} x2={x + 16 * spriteScale} y2={centerY + 3} />
+                <g pointerEvents="none">
+                  {/* Raised 3D Wooden Garden Bed Rim */}
+                  <polygon
+                    points={topPts}
+                    fill="none"
+                    stroke="#854d1e"
+                    strokeWidth="2.6"
+                    opacity="0.72"
+                  />
+                  {/* Realistic Light+Shadow Soil Furrows */}
+                  <g opacity="0.65" strokeLinecap="round">
+                    <line x1={x - 19 * spriteScale} y1={centerY - 3} x2={x + 5 * spriteScale} y2={centerY + 9 * spriteScale} stroke="#2b1203" strokeWidth="2.2" />
+                    <line x1={x - 18 * spriteScale} y1={centerY - 4} x2={x + 6 * spriteScale} y2={centerY + 8 * spriteScale} stroke="#c88248" strokeWidth="0.9" opacity="0.55" />
+                    <line x1={x - 6 * spriteScale} y1={centerY - 9 * spriteScale} x2={x + 18 * spriteScale} y2={centerY + 3} stroke="#2b1203" strokeWidth="2.2" />
+                    <line x1={x - 5 * spriteScale} y1={centerY - 10 * spriteScale} x2={x + 19 * spriteScale} y2={centerY + 2} stroke="#c88248" strokeWidth="0.9" opacity="0.55" />
+                  </g>
                 </g>
               )}
 
               {tile.unlocked && !isTilled && tile.kind === 'empty' && (
-                <g transform={`translate(${centerX}, ${centerY}) scale(${spriteScale})`} opacity="0.55" fill="#3f6212">
-                  <circle cx="-8" cy="1" r="2" />
-                  <circle cx="-5" cy="-1" r="1.8" />
-                  <circle cx="9" cy="-2" r="2" />
+                <g transform={`translate(${centerX}, ${centerY}) scale(${spriteScale})`} opacity="0.6" fill="#2d5010">
+                  <ellipse cx="-8" cy="1" rx="2.4" ry="1.4" />
+                  <circle cx="-5" cy="-1" r="1.4" fill="#bef264" />
+                  <ellipse cx="9" cy="-2" rx="2.4" ry="1.4" />
                 </g>
               )}
 
@@ -1357,14 +1405,16 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
 
               {isCrop && cropDef && tile.cropId && (
                 <>
-                  {renderCropArt(
-                    tile.cropId,
-                    growth / Math.max(1, cropDef.watersNeeded),
-                    isReadyCrop,
-                    centerX,
-                    centerY,
-                    spriteScale
-                  )}
+                  <g filter="url(#spriteDropShadow)">
+                    {renderCropArt(
+                      tile.cropId,
+                      growth / Math.max(1, cropDef.watersNeeded),
+                      isReadyCrop,
+                      centerX,
+                      centerY,
+                      spriteScale
+                    )}
+                  </g>
                   {!isReadyCrop && (tile.fertilized || (tile.growthSpeedMultiplier || 1) >= 2 || hasGoldenStreakBuff) && (
                     <g transform={`translate(${centerX - 15 * spriteScale}, ${centerY - 17 * spriteScale})`}>
                       <rect x="-9" y="-6" width="18" height="12" rx="6" fill="#facc15" stroke="#78350f" strokeWidth="1" />
@@ -1400,7 +1450,9 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
 
                 return (
                   <>
-                    {renderBuildingArt(tile.buildingId, tile.buildingLevel || 1, centerX, centerY, spriteScale)}
+                    <g filter="url(#spriteDropShadow)">
+                      {renderBuildingArt(tile.buildingId, tile.buildingLevel || 1, centerX, centerY, spriteScale)}
+                    </g>
                     {(tile.buildingLevel || 1) > 1 && (
                       <g transform={`translate(${centerX - 18 * spriteScale}, ${centerY - 22 * spriteScale})`}>
                         <rect x="-11" y="-7" width="22" height="13" rx="6" fill="#1e293b" stroke="#facc15" strokeWidth="1" />
@@ -1460,10 +1512,11 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
           );
         })}
 
-        {/* Thai Bamboo Roadside Garden Produce Stall + Silver Mailbox (Bottom-Left Road) */}
+        {/* Thai Bamboo Roadside Garden Produce Stall + Silver Mailbox (Bottom-Left Terrace) */}
         {!readOnly && (
           <g
-            transform="translate(115, 412)"
+            transform="translate(132, 412)"
+            filter="url(#spriteDropShadow)"
             role={onOpenShop ? 'button' : undefined}
             tabIndex={onOpenShop ? 0 : -1}
             aria-label={lang === 'th' ? 'เปิดซุ้มขายของหน้าสวน' : 'Open garden roadside stall'}
@@ -1478,7 +1531,7 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
           >
             {/* Silver farm mailbox (click opens Study Mail Quiz!) */}
             <g
-              transform="translate(58, 12)"
+              transform="translate(56, 12)"
               onClick={(e) => {
                 if (onOpenMail) {
                   e.stopPropagation();
@@ -1487,32 +1540,33 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
               }}
               className={onOpenMail ? 'cursor-pointer' : ''}
             >
-              <rect x="-1.5" y="0" width="3" height="12" fill="#78350f" />
-              <rect x="-6" y="-8" width="12" height="8" rx="3" fill="#94a3b8" stroke="#334155" strokeWidth="1" />
+              <rect x="-1.5" y="0" width="3" height="12" fill="#5c2d0c" />
+              <rect x="-6" y="-8" width="12" height="8" rx="3" fill="#cbd5e1" stroke="#334155" strokeWidth="1" />
               <rect x="3" y="-12" width="2" height="6" fill="#16a34a" />
             </g>
-            <ellipse cx="0" cy="14" rx="36" ry="8" fill="#4d7c0f" opacity="0.28" />
-            <rect x="-28" y="-4" width="56" height="17" rx="2" fill="#b45309" stroke="#78350f" strokeWidth="1.4" />
-            <line x1="-24" y1="-4" x2="-24" y2="-23" stroke="#78350f" strokeWidth="2.6" />
-            <line x1="24" y1="-4" x2="24" y2="-23" stroke="#78350f" strokeWidth="2.6" />
+            <ellipse cx="0" cy="14" rx="36" ry="8" fill="#183009" opacity="0.34" />
+            <rect x="-28" y="-4" width="56" height="17" rx="2" fill="#92400e" stroke="#451a03" strokeWidth="1.4" />
+            <line x1="-24" y1="-4" x2="-24" y2="-23" stroke="#5c2d0c" strokeWidth="2.6" />
+            <line x1="24" y1="-4" x2="24" y2="-23" stroke="#5c2d0c" strokeWidth="2.6" />
             {/* Forest-Green & Cream Bamboo Canopy */}
-            <polygon points="-34,-21 34,-21 28,-36 -28,-36" fill="#15803d" stroke="#14532d" strokeWidth="1.4" />
+            <polygon points="-34,-21 34,-21 28,-36 -28,-36" fill="#15803d" stroke="#052e16" strokeWidth="1.4" />
             <polygon points="-17,-21 -5,-21 -3,-36 -14,-36" fill="#fefce8" />
             <polygon points="7,-21 19,-21 15,-36 5,-36" fill="#fefce8" />
             <circle cx="-11" cy="-7" r="4.2" fill="#6366f1" stroke="#312e81" strokeWidth="1" />
             <circle cx="0" cy="-7" r="4.2" fill="#fbbf24" stroke="#b45309" strokeWidth="1" />
             <circle cx="11" cy="-7" r="4.2" fill="#22c55e" stroke="#14532d" strokeWidth="1" />
-            <rect x="-35" y="15" width="70" height="16" rx="8" fill="#15803d" stroke="#ffffff" strokeWidth="1.2" />
+            <rect x="-36" y="15" width="72" height="16" rx="8" fill="#14532d" stroke="#fde68a" strokeWidth="1.1" />
             <text x="0" y="26" textAnchor="middle" fontSize="8.5" fontWeight="900" fill="#ffffff">
               ซุ้มหน้าสวน ({roadsideCount})
             </text>
           </g>
         )}
 
-        {/* Garden Cafe Guest Patio Hotspot (Right Foreground) */}
+        {/* Garden Cafe Guest Patio Hotspot (Right Foreground Terrace) */}
         {!readOnly && visitors.length > 0 && (
           <g
-            transform="translate(650, 365)"
+            transform="translate(646, 368)"
+            filter="url(#spriteDropShadow)"
             role={onOpenVisitors ? 'button' : undefined}
             tabIndex={onOpenVisitors ? 0 : -1}
             aria-label={lang === 'th' ? 'เปิดเคาน์เตอร์คาเฟ่รับออเดอร์แขกในสวน' : 'Serve garden cafe guests'}
@@ -1526,8 +1580,8 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
             className={onOpenVisitors ? 'cursor-pointer group' : ''}
           >
             {/* Garden Patio Parasol & Wooden Table */}
-            <ellipse cx="0" cy="14" rx="34" ry="10" fill="#3f6212" opacity="0.22" />
-            <ellipse cx="0" cy="4" rx="13" ry="5" fill="#d97706" stroke="#78350f" strokeWidth="1.2" />
+            <ellipse cx="0" cy="14" rx="34" ry="10" fill="#183009" opacity="0.34" />
+            <ellipse cx="0" cy="4" rx="13" ry="5" fill="#b45309" stroke="#451a03" strokeWidth="1.2" />
             {visitors.slice(0, 2).map((vis, idx) => {
               const ox = idx === 0 ? -24 : 22;
               const shirt =
@@ -1544,9 +1598,9 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
                   : PRODUCT_MAP[vis.itemId as ProductId]?.nameTh;
               return (
                 <g key={vis.id} transform={`translate(${ox}, 0)`} className="farm-animal-bob" style={{ animationDelay: `${idx * 0.45}s` }}>
-                  <ellipse cx="0" cy="14" rx="10" ry="3.5" fill="#4d7c0f" opacity="0.25" />
+                  <ellipse cx="0" cy="14" rx="10" ry="3.5" fill="#183009" opacity="0.3" />
                   <rect x="-6.5" y="0" width="13" height="13" rx="4" fill={shirt} stroke="#1e293b" strokeWidth="1.1" />
-                  <circle cx="0" cy="-9" r="7" fill="#fed7aa" stroke="#9a3412" strokeWidth="1.1" />
+                  <circle cx="0" cy="-9" r="7" fill="url(#skinGlow3d)" stroke="#9a3412" strokeWidth="1.1" />
                   <circle cx="-2.3" cy="-9.5" r="1" fill="#1e293b" />
                   <circle cx="2.3" cy="-9.5" r="1" fill="#1e293b" />
                   <path d="M-2 -6.5 Q0 -5 2 -6.5" stroke="#9a3412" strokeWidth="1" fill="none" />
@@ -1556,8 +1610,8 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
                   )}
                   {idx === 0 && (
                     <g transform="translate(0, -34)">
-                      <rect x="-42" y="-11" width="84" height="18" rx="9" fill="#fffbeb" stroke="#78350f" strokeWidth="1.3" />
-                      <text x="0" y="1" textAnchor="middle" fontSize="8" fontWeight="900" fill="#451a03">
+                      <rect x="-42" y="-11" width="84" height="18" rx="9" fill="#1e150c" fillOpacity="0.92" stroke="#fde68a" strokeWidth="1.1" />
+                      <text x="0" y="1" textAnchor="middle" fontSize="8" fontWeight="900" fill="#fef3c7">
                         ☕ สั่ง {itemLabel?.slice(0, 8)}
                       </text>
                     </g>
@@ -1565,7 +1619,7 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
                 </g>
               );
             })}
-            <rect x="-38" y="18" width="76" height="15" rx="7.5" fill="#b45309" stroke="#fef3c7" strokeWidth="1.2" />
+            <rect x="-38" y="18" width="76" height="15" rx="7.5" fill="#92400e" stroke="#fef3c7" strokeWidth="1.1" />
             <text x="0" y="28.5" textAnchor="middle" fontSize="8" fontWeight="900" fill="#ffffff">
               คาเฟ่ในสวน ({visitors.length})
             </text>
@@ -1695,7 +1749,7 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
             )}
 
             {/* Head */}
-            <circle cx="0" cy="-21" r="8.2" fill="#fed7aa" stroke="#7c2d12" strokeWidth="1.2" />
+            <circle cx="0" cy="-21" r="8.2" fill="url(#skinGlow3d)" stroke="#7c2d12" strokeWidth="1.2" />
             <path
               d="M-7.5 -23 C-6 -29 6 -29 7.5 -23 C4 -25.5 -4 -25.5 -7.5 -23 Z"
               fill={activeOwnerChar.hairColor}

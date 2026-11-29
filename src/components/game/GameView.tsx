@@ -37,6 +37,8 @@ import {
   type IsoCropId,
   type IsometricFarmTile,
 } from '../../features/game/useFarmGameState';
+import farmValleyLandscapeImg from '../../assets/images/farm_valley_landscape_diorama_1795935575661.jpg';
+import farmValleyPortraitImg from '../../assets/images/farm_valley_portrait_diorama_1795935576493.jpg';
 import {
   HayDayCoinIcon,
   HayDayGemIcon,
@@ -632,6 +634,21 @@ export const GameView: React.FC<GameViewProps> = ({
   const latestEventsRef = useRef<FarmGameEvent[]>(events);
   latestEventsRef.current = events;
 
+  const landscapeImgRef = useRef<HTMLImageElement | null>(null);
+  const portraitImgRef = useRef<HTMLImageElement | null>(null);
+
+  useEffect(() => {
+    const lImg = new Image();
+    lImg.referrerPolicy = 'no-referrer';
+    lImg.src = farmValleyLandscapeImg;
+    landscapeImgRef.current = lImg;
+
+    const pImg = new Image();
+    pImg.referrerPolicy = 'no-referrer';
+    pImg.src = farmValleyPortraitImg;
+    portraitImgRef.current = pImg;
+  }, []);
+
   // Check viewport orientation (landscape optimization hint)
   useEffect(() => {
     const check = () => {
@@ -812,50 +829,106 @@ export const GameView: React.FC<GameViewProps> = ({
       ctx.save();
       ctx.scale(dpr, dpr);
 
-      // 1. Sunlit country sky & rolling Hay Day meadow backdrop
-      const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
-      skyGrad.addColorStop(0, '#bae6fd');
-      skyGrad.addColorStop(0.22, '#a7f3d0');
-      skyGrad.addColorStop(0.55, '#84cc16');
-      skyGrad.addColorStop(1, '#4d7c0f');
-      ctx.fillStyle = skyGrad;
-      ctx.fillRect(0, 0, width, height);
+      // 1. Render 3D Stylized Valley Diorama Backdrop (Full-bleed cover, zero flat neon green void)
+      const bgImg = width < height ? portraitImgRef.current : landscapeImgRef.current;
+      if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
+        const imgRatio = bgImg.naturalWidth / bgImg.naturalHeight;
+        const viewRatio = width / Math.max(1, height);
+        let drawW = width;
+        let drawH = height;
+        let drawX = 0;
+        let drawY = 0;
+        if (viewRatio > imgRatio) {
+          drawW = width;
+          drawH = width / imgRatio;
+          drawY = (height - drawH) * 0.5;
+        } else {
+          drawH = height;
+          drawW = height * imgRatio;
+          drawX = (width - drawW) * 0.5;
+        }
+        ctx.drawImage(bgImg, drawX, drawY, drawW, drawH);
+        const vig = ctx.createRadialGradient(
+          width * 0.5,
+          height * 0.5,
+          Math.min(width, height) * 0.25,
+          width * 0.5,
+          height * 0.5,
+          Math.max(width, height) * 0.72
+        );
+        vig.addColorStop(0, 'rgba(254, 249, 195, 0.08)');
+        vig.addColorStop(1, 'rgba(15, 23, 42, 0.34)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, width, height);
+      } else {
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+        skyGrad.addColorStop(0, '#bae6fd');
+        skyGrad.addColorStop(0.26, '#86efac');
+        skyGrad.addColorStop(0.65, '#4d7c0f');
+        skyGrad.addColorStop(1, '#1a2e05');
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, width, height);
+      }
 
       const tileW = BASE_TILE_W * cam.zoom;
       const tileH = BASE_TILE_H * cam.zoom;
       const originX = width / 2 + cam.panX;
-      const originY = height * 0.23 + cam.panY;
+      const originY = height * (width < height ? 0.31 : 0.23) + cam.panY;
 
-      // Soft hill highlights
-      ctx.fillStyle = 'rgba(190, 242, 100, 0.28)';
+      // Carved 3D Timber & Stone Garden Terrace Plinth beneath the isometric island
+      const topPt = gridToIso(-0.65, -0.65, tileW, tileH, originX, originY);
+      const rightPt = gridToIso(-0.65, st.gridSize - 0.35, tileW, tileH, originX, originY);
+      const botPt = gridToIso(st.gridSize - 0.35, st.gridSize - 0.35, tileW, tileH, originX, originY);
+      const leftPt = gridToIso(st.gridSize - 0.35, -0.65, tileW, tileH, originX, originY);
+      const plinthH = 18 * cam.zoom;
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(10, 22, 4, 0.42)';
       ctx.beginPath();
-      ctx.ellipse(originX - 240 * cam.zoom, originY + 120 * cam.zoom, 360 * cam.zoom, 150 * cam.zoom, -0.2, 0, Math.PI * 2);
+      ctx.moveTo(topPt.x, topPt.y + plinthH + 10);
+      ctx.lineTo(rightPt.x + 12, rightPt.y + plinthH + 10);
+      ctx.lineTo(botPt.x, botPt.y + plinthH + 16);
+      ctx.lineTo(leftPt.x - 12, leftPt.y + plinthH + 10);
+      ctx.closePath();
       ctx.fill();
 
-      // Diagonal country dirt road in front of farmstead (like Hay Day screenshot)
-      const roadStart = gridToIso(st.gridSize + 0.35, -1.6, tileW, tileH, originX, originY);
-      const roadEnd = gridToIso(st.gridSize + 0.35, st.gridSize + 1.8, tileW, tileH, originX, originY);
-      ctx.strokeStyle = '#b45309';
-      ctx.lineWidth = 42 * cam.zoom;
-      ctx.lineCap = 'round';
+      ctx.fillStyle = '#6b4729';
       ctx.beginPath();
-      ctx.moveTo(roadStart.x, roadStart.y);
-      ctx.lineTo(roadEnd.x, roadEnd.y);
-      ctx.stroke();
+      ctx.moveTo(leftPt.x, leftPt.y);
+      ctx.lineTo(botPt.x, botPt.y);
+      ctx.lineTo(botPt.x, botPt.y + plinthH);
+      ctx.lineTo(leftPt.x, leftPt.y + plinthH);
+      ctx.closePath();
+      ctx.fill();
 
-      ctx.strokeStyle = '#d97706';
-      ctx.lineWidth = 30 * cam.zoom;
+      ctx.fillStyle = '#472d18';
       ctx.beginPath();
-      ctx.moveTo(roadStart.x, roadStart.y);
-      ctx.lineTo(roadEnd.x, roadEnd.y);
-      ctx.stroke();
+      ctx.moveTo(botPt.x, botPt.y);
+      ctx.lineTo(rightPt.x, rightPt.y);
+      ctx.lineTo(rightPt.x, rightPt.y + plinthH);
+      ctx.lineTo(botPt.x, botPt.y + plinthH);
+      ctx.closePath();
+      ctx.fill();
 
-      // Red Hay Day delivery truck parked on the country road
-      const truckPos = gridToIso(st.gridSize + 0.25, 2.3, tileW, tileH, originX, originY);
+      ctx.fillStyle = '#69a82c';
+      ctx.strokeStyle = '#d9b372';
+      ctx.lineWidth = 2.2 * cam.zoom;
+      ctx.beginPath();
+      ctx.moveTo(topPt.x, topPt.y);
+      ctx.lineTo(rightPt.x, rightPt.y);
+      ctx.lineTo(botPt.x, botPt.y);
+      ctx.lineTo(leftPt.x, leftPt.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      // Red Delivery Truck parked cleanly at the bottom edge of the terrace
+      const truckPos = gridToIso(st.gridSize + 0.15, 2.3, tileW, tileH, originX, originY);
       ctx.save();
       ctx.translate(truckPos.x, truckPos.y);
       ctx.scale(cam.zoom, cam.zoom);
-      ctx.fillStyle = 'rgba(15,23,42,0.22)';
+      ctx.fillStyle = 'rgba(15,23,42,0.32)';
       ctx.beginPath();
       ctx.ellipse(0, 10, 32, 11, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -873,15 +946,15 @@ export const GameView: React.FC<GameViewProps> = ({
       ctx.fill();
       ctx.restore();
 
-      // Orchard trees flanking the perimeter
+      // Orchard trees flanking the terrace perimeter
       const treeCoords: Array<[number, number, boolean]> = [
-        [-0.7, 0.5, true],
-        [-0.7, 3.4, false],
-        [-0.7, 6.2, true],
-        [2.2, -0.8, true],
-        [5.2, -0.8, false],
-        [2.2, st.gridSize + 0.7, true],
-        [5.6, st.gridSize + 0.7, true],
+        [-0.55, 0.5, true],
+        [-0.55, 3.4, false],
+        [-0.55, 6.1, true],
+        [2.2, -0.55, true],
+        [5.1, -0.55, false],
+        [2.2, st.gridSize + 0.45, true],
+        [5.5, st.gridSize + 0.45, true],
       ];
       for (const [tr, tc, fruit] of treeCoords) {
         const tp = gridToIso(tr, tc, tileW, tileH, originX, originY);
@@ -908,16 +981,16 @@ export const GameView: React.FC<GameViewProps> = ({
             tileW - 2,
             tileH - 1,
             8 * cam.zoom,
-            '#65a30d',
-            '#4d7c0f',
-            '#3f6212',
+            '#5b8c29',
+            '#41691b',
+            '#2e4d11',
             isHovered ? '#fde047' : 'rgba(255,255,255,0.16)'
           );
           // Wild bush tuft on locked border plots
           ctx.save();
           ctx.translate(x, y);
           ctx.scale(cam.zoom, cam.zoom);
-          ctx.fillStyle = '#365314';
+          ctx.fillStyle = '#2d4f10';
           ctx.beginPath();
           ctx.arc(-8, -2, 7, 0, Math.PI * 2);
           ctx.arc(6, -1, 6, 0, Math.PI * 2);
@@ -961,22 +1034,27 @@ export const GameView: React.FC<GameViewProps> = ({
             tileW - 3,
             tileH - 1.5,
             9 * cam.zoom,
-            '#92400e',
-            '#78350f',
-            '#451a03',
-            isHovered ? '#fde047' : '#b45309'
+            '#80481d',
+            '#5e3211',
+            '#3d1e07',
+            isHovered ? '#fde047' : '#a8652c'
           );
-          // Soil furrow lines
-          ctx.strokeStyle = 'rgba(69, 26, 3, 0.48)';
-          ctx.lineWidth = Math.max(1, 1.5 * cam.zoom);
+          // Soil furrow ridges (light + shadow)
+          ctx.lineWidth = Math.max(1, 1.8 * cam.zoom);
           for (let f = -1; f <= 1; f += 1) {
+            ctx.strokeStyle = 'rgba(42, 16, 3, 0.65)';
             ctx.beginPath();
             ctx.moveTo(x - tileW * 0.2 + f * tileW * 0.08, y - tileH * 0.12 + f * tileH * 0.08);
             ctx.lineTo(x + tileW * 0.14 + f * tileW * 0.08, y + tileH * 0.06 + f * tileH * 0.08);
             ctx.stroke();
+            ctx.strokeStyle = 'rgba(206, 134, 72, 0.35)';
+            ctx.beginPath();
+            ctx.moveTo(x - tileW * 0.2 + f * tileW * 0.08, y - tileH * 0.12 + f * tileH * 0.08 - 1.5);
+            ctx.lineTo(x + tileW * 0.14 + f * tileW * 0.08, y + tileH * 0.06 + f * tileH * 0.08 - 1.5);
+            ctx.stroke();
           }
         } else {
-          // Unlocked lush grass or building base
+          // Unlocked sunlit lush botanical grass
           drawIsoTileExtrusion(
             ctx,
             x,
@@ -984,10 +1062,10 @@ export const GameView: React.FC<GameViewProps> = ({
             tileW - 2,
             tileH - 1,
             8 * cam.zoom,
-            tile.kind === 'building' ? '#a3e635' : '#84cc16',
-            '#65a30d',
-            '#4d7c0f',
-            isHovered ? '#fef08a' : 'rgba(255,255,255,0.28)'
+            tile.kind === 'building' ? '#85c441' : '#74b634',
+            '#548c20',
+            '#3c6814',
+            isHovered ? '#fef08a' : 'rgba(255,255,255,0.22)'
           );
         }
 

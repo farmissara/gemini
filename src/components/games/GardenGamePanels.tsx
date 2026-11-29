@@ -61,6 +61,8 @@ import { FarmOwnerPortraitSvg } from './HayDayHudIcons';
 import { IsometricFarmBoard } from './IsometricFarmBoard';
 import { LifeSubjectsMatrixPanel } from './GardenLifeSubjectOverlay';
 import type { LifeSubjectId } from '../../lib/farmLifeSubjects';
+import farmCottageBarnImg from '../../assets/images/farm_cottage_barn_hero_1795935576764.jpg';
+import farmMarketOrdersImg from '../../assets/images/farm_market_orders_banner_1795935576774.jpg';
 
 export type GardenBoardKind =
   | 'craft'
@@ -781,6 +783,24 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
         subtitle={`เสิร์ฟแขกในสวนหรือจัดส่งตลาดเพื่อรับเหรียญ ดาว และเพชร (${playerGems}💎)`}
         icon={<GardenCafeCupIcon className="w-6 h-6" />}
       >
+        <div className="relative h-28 sm:h-36 rounded-2xl overflow-hidden border border-[#c8a165]/70 bg-gradient-to-br from-emerald-950 to-amber-950 shadow-md">
+          <img
+            src={farmCottageBarnImg}
+            alt="คาเฟ่ในสวนและโรงนาไม้ 3 มิติ"
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+          <div className="absolute inset-x-3 bottom-2.5 flex items-end justify-between gap-2">
+            <div>
+              <p className="text-xs sm:text-sm font-black text-amber-100">ลานคาเฟ่สวนพฤกษา & ครัวแปรรูป</p>
+              <p className="text-[10px] text-amber-200/90 tabular-nums">
+                แขกรอเสิร์ฟ {farmState.visitorQueue.length} ท่าน · ออเดอร์ตลาด {farmState.marketOrders.length} รายการ
+              </p>
+            </div>
+          </div>
+        </div>
+
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -944,6 +964,24 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
         subtitle={`เหรียญ ${farmState.coins.toLocaleString()}🪙 · เพชร ${playerGems}💎${sellMultiplier > 1 ? ` · โบนัสเตาอบ +${Math.round((sellMultiplier - 1) * 100)}%` : ''}`}
         icon={<GardenStallIcon className="w-6 h-6" />}
       >
+        <div className="relative h-28 sm:h-36 rounded-2xl overflow-hidden border border-[#c8a165]/70 bg-gradient-to-br from-amber-950 to-emerald-950 shadow-md">
+          <img
+            src={farmMarketOrdersImg}
+            alt="ซุ้มขายผลผลิตหน้าสวนและรถส่งของ 3 มิติ"
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+          <div className="absolute inset-x-3 bottom-2.5 flex items-end justify-between gap-2">
+            <div>
+              <p className="text-xs sm:text-sm font-black text-amber-100">ซุ้มผลผลิตชุมชน & คลังสินค้า</p>
+              <p className="text-[10px] text-amber-200/90 tabular-nums">
+                ผลผลิตในคลัง {totalBarnItems} ชิ้น · สินค้าแปรรูป {totalGoodsItems} ชิ้น
+              </p>
+            </div>
+          </div>
+        </div>
+
         <div className="flex items-center gap-1.5">
           {[
             { id: 'seeds_barn' as const, label: `เมล็ด & คลัง (${totalBarnItems + totalGoodsItems})` },

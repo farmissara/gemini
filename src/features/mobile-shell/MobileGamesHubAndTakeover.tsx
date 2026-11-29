@@ -38,6 +38,14 @@ import type {
 import { isGameEnabledByFeatureFlags } from '../../lib/schoolFeatureFlags';
 import arcadeBannerImg from '../../assets/images/edu_arcade_hero_1795925992529.jpg';
 import townMapImg from '../../assets/images/life_city_town_map_1795925991544.jpg';
+import spaceDioramaImg from '../../assets/images/world_meteor_space_diorama_1795935055382.jpg';
+import academyBoardImg from '../../assets/images/world_memory_academy_table_1795935056208.jpg';
+import skyLibraryImg from '../../assets/images/world_word_library_sanctuary_1795935056175.jpg';
+import clockworkTowerImg from '../../assets/images/world_chronosort_clockwork_1795935056383.jpg';
+import bossCitadelImg from '../../assets/images/world_boss_citadel_arena_1795935056410.jpg';
+import duelColosseumImg from '../../assets/images/world_duel_colosseum_stage_1795935057569.jpg';
+import featureEduArenaImg from '../../assets/images/feature_eduarena_game_learning_1793951856246.jpg';
+import featureSmartLmsImg from '../../assets/images/feature_smart_lms_classroom_1793951856137.jpg';
 import type { NavTab } from '../../components/layout/Sidebar';
 import { ViewErrorBoundary } from '../../components/common/ViewErrorBoundary';
 import { EduBattleGameView, type EduGameSubTab } from '../../views/EduBattleGameView';
@@ -93,6 +101,7 @@ export const MobileGamesHubTab: React.FC<MobileGamesHubTabProps> = ({
     title: string;
     subtitle: string;
     tag: string;
+    imageUrl: string;
     iconBg: string;
     iconText: string;
     icon: React.ComponentType<{ className?: string }>;
@@ -106,8 +115,9 @@ export const MobileGamesHubTab: React.FC<MobileGamesHubTabProps> = ({
         title: 'Meteor Blaster',
         subtitle: 'ยิงอุกกาบาตสมการ',
         tag: 'คณิต · ฟิสิกส์',
-        iconBg: 'bg-cyan-500/15',
-        iconText: 'text-cyan-400',
+        imageUrl: spaceDioramaImg,
+        iconBg: 'bg-cyan-500/20 border border-cyan-400/35',
+        iconText: 'text-cyan-300',
         icon: Rocket,
         enabled: isModuleEnabled('games') && isGameEnabledByFeatureFlags('meteor_blaster', featureFlags, currentRole),
         onLaunch: () => openArcadeSubTab('meteor_blaster'),
@@ -116,10 +126,11 @@ export const MobileGamesHubTab: React.FC<MobileGamesHubTabProps> = ({
         id: 'concept_match',
         category: 'arcade' as const,
         title: 'Match & Memory',
-        subtitle: 'จับคู่ & พลิกการ์ดไว',
+        subtitle: 'จับคู่ & พลิกการ์ด 3 มิติ',
         tag: '8 กลุ่มสาระ',
-        iconBg: 'bg-violet-500/15',
-        iconText: 'text-violet-400',
+        imageUrl: academyBoardImg,
+        iconBg: 'bg-violet-500/20 border border-violet-400/35',
+        iconText: 'text-violet-300',
         icon: Grid2x2,
         enabled: isModuleEnabled('games') && isGameEnabledByFeatureFlags('concept_match', featureFlags, currentRole),
         onLaunch: () => openArcadeSubTab('concept_match'),
@@ -128,10 +139,11 @@ export const MobileGamesHubTab: React.FC<MobileGamesHubTabProps> = ({
         id: 'word_builder',
         category: 'arcade' as const,
         title: 'Word Builder',
-        subtitle: 'ต่อคำศัพท์สองภาษา',
+        subtitle: 'แท่นสลักคำวิหารลอยฟ้า',
         tag: 'อังกฤษ · วิทย์',
-        iconBg: 'bg-amber-500/15',
-        iconText: 'text-amber-400',
+        imageUrl: skyLibraryImg,
+        iconBg: 'bg-amber-500/20 border border-amber-400/35',
+        iconText: 'text-amber-300',
         icon: SpellCheck2,
         enabled: isModuleEnabled('games') && isGameEnabledByFeatureFlags('word_builder', featureFlags, currentRole),
         onLaunch: () => openArcadeSubTab('word_builder'),
@@ -140,10 +152,11 @@ export const MobileGamesHubTab: React.FC<MobileGamesHubTabProps> = ({
         id: 'chrono_sort',
         category: 'arcade' as const,
         title: 'ChronoSort',
-        subtitle: 'สายพานด่วน & เรียงลำดับ',
+        subtitle: 'สายพาน 3 มิติ & หอคอย',
         tag: 'ตรรกะ · สังคม',
-        iconBg: 'bg-emerald-500/15',
-        iconText: 'text-emerald-400',
+        imageUrl: clockworkTowerImg,
+        iconBg: 'bg-emerald-500/20 border border-emerald-400/35',
+        iconText: 'text-emerald-300',
         icon: GitBranch,
         enabled: isModuleEnabled('games') && isGameEnabledByFeatureFlags('chrono_sort', featureFlags, currentRole),
         onLaunch: () => openArcadeSubTab('chrono_sort'),
@@ -152,10 +165,11 @@ export const MobileGamesHubTab: React.FC<MobileGamesHubTabProps> = ({
         id: '1v1_arena',
         category: 'battle' as const,
         title: '1v1 Speed Duel',
-        subtitle: 'ดวลตอบสด 15 วิ',
+        subtitle: 'ดวลโคลอสเซียมลอยฟ้า',
         tag: '50/50 · โล่',
-        iconBg: 'bg-rose-500/15',
-        iconText: 'text-rose-400',
+        imageUrl: duelColosseumImg,
+        iconBg: 'bg-rose-500/20 border border-rose-400/35',
+        iconText: 'text-rose-300',
         icon: Swords,
         enabled: isModuleEnabled('games') && isGameEnabledByFeatureFlags('arena_1v1', featureFlags, currentRole),
         onLaunch: () => openArcadeSubTab('arena'),
@@ -166,8 +180,9 @@ export const MobileGamesHubTab: React.FC<MobileGamesHubTabProps> = ({
         title: '3D Battle Royale',
         subtitle: 'ล่าหีบสมบัติเกาะ 3 มิติ',
         tag: '3D EXPLORE',
-        iconBg: 'bg-indigo-500/15',
-        iconText: 'text-indigo-400',
+        imageUrl: featureEduArenaImg,
+        iconBg: 'bg-indigo-500/20 border border-indigo-400/35',
+        iconText: 'text-indigo-300',
         icon: Gamepad2,
         enabled: isModuleEnabled('games') && isGameEnabledByFeatureFlags('battle_royale_3d', featureFlags, currentRole),
         onLaunch: () => setActiveGameView('battle_royale_3d'),
@@ -176,10 +191,11 @@ export const MobileGamesHubTab: React.FC<MobileGamesHubTabProps> = ({
         id: 'boss_raid',
         category: 'battle' as const,
         title: 'Co-op Boss Raid',
-        subtitle: 'ตีบอสประจำบทเรียน',
+        subtitle: 'ศึกป้อมปราการบอส',
         tag: 'COMBO DMG',
-        iconBg: 'bg-orange-500/15',
-        iconText: 'text-orange-400',
+        imageUrl: bossCitadelImg,
+        iconBg: 'bg-orange-500/20 border border-orange-400/35',
+        iconText: 'text-orange-300',
         icon: Flame,
         enabled: isModuleEnabled('boss_raid') && isGameEnabledByFeatureFlags('boss_raid', featureFlags, currentRole),
         onLaunch: () => setActiveGameView('boss_raid'),
@@ -190,8 +206,9 @@ export const MobileGamesHubTab: React.FC<MobileGamesHubTabProps> = ({
         title: 'Subject Labs',
         subtitle: 'ทดลองเคมี ฟิสิกส์ โค้ด',
         tag: '6D LAB',
-        iconBg: 'bg-sky-500/15',
-        iconText: 'text-sky-400',
+        imageUrl: featureSmartLmsImg,
+        iconBg: 'bg-sky-500/20 border border-sky-400/35',
+        iconText: 'text-sky-300',
         icon: FlaskConical,
         enabled: isModuleEnabled('subject_labs') && isGameEnabledByFeatureFlags('subject_labs', featureFlags, currentRole),
         onLaunch: () => setActiveGameView('subject_labs'),
@@ -380,7 +397,7 @@ export const MobileGamesHubTab: React.FC<MobileGamesHubTabProps> = ({
         ))}
       </div>
 
-      {/* Direct 1-Tap Gen Z 2-Column Game Grid */}
+      {/* Direct 1-Tap 3D World Portal 2-Column Game Grid */}
       <div className="grid grid-cols-2 gap-3">
         {filteredMobileGames.map((game) => {
           const Icon = game.icon;
@@ -389,21 +406,35 @@ export const MobileGamesHubTab: React.FC<MobileGamesHubTabProps> = ({
               key={game.id}
               type="button"
               onClick={game.onLaunch}
-              className="p-3.5 rounded-2xl bg-[#09090B] border border-zinc-800 hover:border-zinc-600 text-left flex flex-col justify-between gap-3.5 transition active:scale-[0.97] cursor-pointer min-h-[132px]"
+              className="group rounded-2xl overflow-hidden bg-slate-950 border border-white/10 border-b-4 border-b-black hover:border-cyan-400/50 text-left flex flex-col justify-between transition active:translate-y-[2px] cursor-pointer shadow-lg"
             >
-              <div className="flex items-start justify-between gap-2">
+              <div className="relative aspect-video w-full overflow-hidden bg-gradient-to-br from-slate-800 via-slate-900 to-indigo-950">
+                <img
+                  src={game.imageUrl}
+                  alt={game.title}
+                  loading="lazy"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-105"
+                />
                 <div
-                  className={`w-10 h-10 rounded-xl ${game.iconBg} ${game.iconText} flex items-center justify-center shrink-0`}
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/35 to-transparent"
+                />
+                <div
+                  className={`absolute top-2 left-2 w-8 h-8 rounded-xl backdrop-blur-md ${game.iconBg} ${game.iconText} flex items-center justify-center shrink-0`}
                 >
-                  <Icon className="w-5 h-5" />
+                  <Icon className="w-4 h-4" />
                 </div>
-                <span className="text-[10px] font-mono font-bold text-zinc-400 text-right leading-tight">
+                <span className="absolute bottom-1.5 right-2.5 text-[9px] font-mono font-bold text-slate-200 leading-tight">
                   {game.tag}
                 </span>
               </div>
-              <div>
-                <h3 className="font-black text-sm text-white leading-snug tracking-tight">{game.title}</h3>
-                <p className="text-[11px] text-zinc-400 mt-0.5 line-clamp-1">{game.subtitle}</p>
+              <div className="p-3">
+                <h3 className="font-black text-xs sm:text-sm text-white leading-snug tracking-tight truncate">
+                  {game.title}
+                </h3>
+                <p className="text-[11px] text-slate-400 mt-0.5 line-clamp-1">{game.subtitle}</p>
               </div>
             </button>
           );

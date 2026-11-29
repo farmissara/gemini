@@ -28,6 +28,7 @@ import {
   playErrorBuzzSound,
   playGrandVictoryFanfare,
 } from '../../lib/labSoundEffects';
+import clockworkTowerImg from '../../assets/images/world_chronosort_clockwork_1795935056383.jpg';
 
 interface ChronoSortTowerGameProps {
   userId: string;
@@ -239,123 +240,174 @@ export const ChronoSortTowerGame: React.FC<ChronoSortTowerGameProps> = ({
         )}
       </header>
 
-      <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5">
+      <div className="relative flex-1 min-h-0 overflow-y-auto p-3 sm:p-5">
+        {/* Ambient Clockwork Logic Tower Backdrop */}
+        <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 opacity-20">
+          <img
+            src={clockworkTowerImg}
+            alt=""
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#09090B]/65 via-[#09090B]/85 to-[#09090B]" />
+        </div>
+
         {phase === 'TITLE_MENU' && (
-          <div className="max-w-xl mx-auto rounded-3xl bg-zinc-900/90 border border-white/10 p-5 sm:p-6 space-y-5">
-            <div className="text-center space-y-1.5">
-              <div className="w-14 h-14 rounded-2xl bg-emerald-500/15 text-emerald-300 flex items-center justify-center mx-auto">
-                <GitBranch className="w-7 h-7" />
+          <div className="relative z-10 max-w-2xl mx-auto rounded-3xl bg-slate-950/92 border border-emerald-400/25 overflow-hidden shadow-2xl">
+            <div className="relative h-44 sm:h-48 overflow-hidden bg-gradient-to-br from-emerald-950 via-slate-900 to-indigo-950">
+              <img
+                src={clockworkTowerImg}
+                alt="หอคอยสายพานกลไกเวลา 3 มิติ"
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover object-center"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/35 to-transparent"
+              />
+              <div className="absolute bottom-3 left-5 right-5 flex items-end justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-mono font-bold text-emerald-300 uppercase tracking-wider">
+                    Clockwork Logic Tower
+                  </p>
+                  <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white">
+                    สายพานแยกหมวด & หอคอยลำดับเวลา
+                  </h2>
+                </div>
+                <div className="w-11 h-11 rounded-2xl bg-emerald-500/20 border border-emerald-300/45 text-emerald-300 flex items-center justify-center shrink-0 game-diorama-float">
+                  <GitBranch className="w-5 h-5" />
+                </div>
               </div>
-              <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white">
-                แยกหมวดด่วน & เรียงลำดับขั้น
-              </h2>
-              <p className="text-xs sm:text-sm text-zinc-400">
-                ฝึกคิดไวแยกหมวดหมู่ซ้าย-ขวา หรือเรียงลำดับไทม์ไลน์และอัลกอริทึม
+            </div>
+
+            <div className="p-5 sm:p-6 space-y-5">
+              <p className="text-xs sm:text-sm text-slate-300">
+                แยกวัตถุบนสายพาน 3 มิติเข้าประตูมิติซ้าย-ขวาให้ทัน หรือจัดเรียงแท่นลำดับเหตุการณ์และอัลกอริทึม
               </p>
-            </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => setMode('conveyor')}
-                className={`p-3.5 rounded-2xl border text-left transition cursor-pointer active:scale-[0.98] ${
-                  mode === 'conveyor'
-                    ? 'bg-emerald-500/15 border-emerald-400 text-white'
-                    : 'bg-zinc-950/70 border-white/10 text-zinc-300 hover:border-white/25'
-                }`}
-              >
-                <div className="font-extrabold text-sm flex items-center gap-1.5">
-                  <Layers className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>สายพานแยกหมวด</span>
-                </div>
-                <div className="text-[11px] text-zinc-400 mt-1">ปัดซ้าย-ขวาให้ถูกฝั่ง</div>
-              </button>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setMode('conveyor')}
+                  className={`p-3.5 rounded-2xl border border-b-4 text-left transition cursor-pointer active:border-b active:translate-y-[2px] ${
+                    mode === 'conveyor'
+                      ? 'bg-emerald-500/20 border-emerald-400 border-b-emerald-600 text-white'
+                      : 'bg-slate-900/90 border-white/10 border-b-slate-950 text-slate-300 hover:border-white/25'
+                  }`}
+                >
+                  <div className="font-extrabold text-sm flex items-center gap-1.5">
+                    <Layers className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span>สายพานแยกหมวด 3D</span>
+                  </div>
+                  <div className="text-[11px] text-slate-400 mt-1">ปัดซ้าย-ขวาเข้าประตูมิติ</div>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => setMode('sequence')}
-                className={`p-3.5 rounded-2xl border text-left transition cursor-pointer active:scale-[0.98] ${
-                  mode === 'sequence'
-                    ? 'bg-emerald-500/15 border-emerald-400 text-white'
-                    : 'bg-zinc-950/70 border-white/10 text-zinc-300 hover:border-white/25'
-                }`}
-              >
-                <div className="font-extrabold text-sm flex items-center gap-1.5">
-                  <GitBranch className="w-4 h-4 text-cyan-400 shrink-0" />
-                  <span>เรียงลำดับ 4 ด่าน</span>
-                </div>
-                <div className="text-[11px] text-zinc-400 mt-1">จัดลำดับเหตุการณ์/ขั้นตอน</div>
-              </button>
-            </div>
-
-            {mode === 'conveyor' && (
-              <div className="space-y-2">
-                <div className="text-xs font-bold text-zinc-300">เลือกชุดโจทย์</div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {CONVEYOR_SORT_DECKS.map((deck) => (
-                    <button
-                      key={deck.id}
-                      type="button"
-                      onClick={() => setSelectedConveyorDeckId(deck.id)}
-                      className={`p-3 rounded-2xl border text-left transition cursor-pointer ${
-                        selectedConveyorDeckId === deck.id
-                          ? 'bg-emerald-500/15 border-emerald-400 text-white'
-                          : 'bg-zinc-950/70 border-white/10 text-zinc-300 hover:border-white/25'
-                      }`}
-                    >
-                      <div className="text-[10px] font-bold text-emerald-400">
-                        {getStrandMeta(deck.strand).nameTh}
-                      </div>
-                      <div className="text-xs font-extrabold mt-0.5">{deck.titleTh}</div>
-                    </button>
-                  ))}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setMode('sequence')}
+                  className={`p-3.5 rounded-2xl border border-b-4 text-left transition cursor-pointer active:border-b active:translate-y-[2px] ${
+                    mode === 'sequence'
+                      ? 'bg-emerald-500/20 border-emerald-400 border-b-emerald-600 text-white'
+                      : 'bg-slate-900/90 border-white/10 border-b-slate-950 text-slate-300 hover:border-white/25'
+                  }`}
+                >
+                  <div className="font-extrabold text-sm flex items-center gap-1.5">
+                    <GitBranch className="w-4 h-4 text-cyan-400 shrink-0" />
+                    <span>หอคอยเรียงลำดับ</span>
+                  </div>
+                  <div className="text-[11px] text-slate-400 mt-1">จัดลำดับแท่นหิน 4 ด่าน</div>
+                </button>
               </div>
-            )}
 
-            <button
-              type="button"
-              onClick={startGame}
-              className="w-full min-h-[52px] rounded-2xl bg-emerald-400 hover:bg-emerald-300 text-zinc-950 font-black text-base flex items-center justify-center gap-2 transition active:scale-[0.98] cursor-pointer"
-            >
-              <Play className="w-5 h-5 fill-current" />
-              <span>เริ่มเล่นเลย</span>
-            </button>
+              {mode === 'conveyor' && (
+                <div className="space-y-2">
+                  <div className="text-xs font-bold text-slate-200">เลือกสายพานชุดโจทย์</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {CONVEYOR_SORT_DECKS.map((deck) => (
+                      <button
+                        key={deck.id}
+                        type="button"
+                        onClick={() => setSelectedConveyorDeckId(deck.id)}
+                        className={`p-3 rounded-2xl border border-b-2 text-left transition cursor-pointer ${
+                          selectedConveyorDeckId === deck.id
+                            ? 'bg-emerald-500/20 border-emerald-400 text-white'
+                            : 'bg-slate-900/80 border-white/10 text-slate-300 hover:border-white/25'
+                        }`}
+                      >
+                        <div className="text-[10px] font-bold text-emerald-400">
+                          {getStrandMeta(deck.strand).nameTh}
+                        </div>
+                        <div className="text-xs font-extrabold mt-0.5">{deck.titleTh}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={startGame}
+                className="w-full min-h-[52px] rounded-2xl bg-emerald-400 hover:bg-emerald-300 border-b-4 border-emerald-600 active:border-b-0 active:translate-y-[3px] text-slate-950 font-black text-base flex items-center justify-center gap-2 transition cursor-pointer whitespace-nowrap"
+              >
+                <Play className="w-5 h-5 fill-current" />
+                <span>เดินเครื่องสายพาน</span>
+              </button>
+            </div>
           </div>
         )}
 
         {phase === 'PLAYING' && mode === 'conveyor' && conveyorCards[cardIndex] && (
-          <div className="max-w-xl mx-auto space-y-5">
-            <div className="space-y-1.5">
+          <div className="relative z-10 max-w-xl mx-auto space-y-5">
+            <div className="p-3.5 rounded-2xl bg-slate-900/90 border border-emerald-400/20 space-y-1.5 backdrop-blur-md">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-zinc-200">{activeConveyorDeck.titleTh}</span>
-                <span className="text-zinc-400 tabular-nums">
+                <span className="font-bold text-slate-100">{activeConveyorDeck.titleTh}</span>
+                <span className="text-slate-300 tabular-nums">
                   {cardIndex + 1}/{conveyorCards.length}
                 </span>
               </div>
-              <div className="h-1.5 w-full rounded-full bg-zinc-800 overflow-hidden">
+              <div className="h-2 w-full rounded-full bg-slate-950 overflow-hidden border border-white/10">
                 <div
-                  className="h-full bg-emerald-400 rounded-full transition-all duration-200"
+                  className="h-full bg-gradient-to-r from-emerald-400 to-cyan-400 rounded-full transition-all duration-200"
                   style={{ width: `${conveyorProgress}%` }}
                 />
               </div>
             </div>
 
-            {/* Active Item Card */}
-            <div className="p-8 sm:p-10 rounded-3xl bg-zinc-900 border border-white/10 text-center space-y-2">
-              <div className="text-[11px] font-bold text-emerald-400">รายการบนสายพาน</div>
-              <div className="text-2xl sm:text-3xl font-black text-white">
-                {conveyorCards[cardIndex].label}
+            {/* 3D Perspective Conveyor Runway Stage */}
+            <div className="relative rounded-3xl bg-slate-950/90 border border-emerald-400/30 overflow-hidden p-5 sm:p-7 shadow-2xl game-perspective">
+              {/* Tilted 3D Conveyor Runway Track */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-8 top-4 bottom-0 opacity-35 overflow-hidden border-x-2 border-emerald-400/40 bg-slate-900"
+                style={{ transform: 'rotateX(28deg)', transformOrigin: 'bottom center' }}
+              >
+                <div className="w-full h-[200%] -mt-7 flex flex-col gap-5 game-conveyor-slats">
+                  {Array.from({ length: 10 }).map((_, idx) => (
+                    <div key={idx} className="h-2 w-full bg-emerald-400/30" />
+                  ))}
+                </div>
               </div>
-              <div className="text-[11px] text-zinc-500">แตะเลือกฝั่ง หรือกดลูกศร ← / →</div>
+
+              {/* Active 3D Crate Card */}
+              <div className="relative z-10 mx-auto max-w-md p-6 sm:p-8 rounded-3xl bg-gradient-to-b from-slate-800 to-slate-900 border-2 border-emerald-300/45 border-b-4 border-b-emerald-700 text-center space-y-2 shadow-[0_20px_40px_-15px_rgba(16,185,129,0.45)] game-diorama-float">
+                <div className="text-[11px] font-bold text-emerald-300 uppercase tracking-wider">
+                  กำลังลำเลียงเข้าประตูคัดแยก
+                </div>
+                <div className="text-2xl sm:text-3xl font-black text-white">
+                  {conveyorCards[cardIndex].label}
+                </div>
+                <div className="text-[11px] text-slate-400">
+                  แตะประตูซ้าย-ขวา หรือกดลูกศร ← / →
+                </div>
+              </div>
             </div>
 
-            {/* Large Tactile Gate Buttons */}
-            <div className="grid grid-cols-2 gap-3">
+            {/* Twin 3D Portal Gate Buttons */}
+            <div className="grid grid-cols-2 gap-3.5">
               <button
                 type="button"
                 onClick={() => handleConveyorGate('left')}
-                className="min-h-[64px] p-4 rounded-2xl bg-cyan-500/20 hover:bg-cyan-400 hover:text-zinc-950 border border-cyan-400/40 text-cyan-100 font-black text-sm flex items-center justify-center gap-2 active:scale-95 transition cursor-pointer"
+                className="min-h-[70px] p-4 rounded-2xl bg-cyan-500/20 hover:bg-cyan-400 hover:text-slate-950 border-2 border-cyan-400/50 border-b-4 border-b-cyan-700 text-cyan-100 font-black text-sm flex items-center justify-center gap-2 active:border-b active:translate-y-[3px] transition cursor-pointer shadow-lg"
               >
                 <ArrowLeft className="w-5 h-5 shrink-0" />
                 <span>{activeConveyorDeck.leftGateLabel}</span>
@@ -363,7 +415,7 @@ export const ChronoSortTowerGame: React.FC<ChronoSortTowerGameProps> = ({
               <button
                 type="button"
                 onClick={() => handleConveyorGate('right')}
-                className="min-h-[64px] p-4 rounded-2xl bg-amber-500/20 hover:bg-amber-400 hover:text-zinc-950 border border-amber-400/40 text-amber-100 font-black text-sm flex items-center justify-center gap-2 active:scale-95 transition cursor-pointer"
+                className="min-h-[70px] p-4 rounded-2xl bg-amber-500/20 hover:bg-amber-400 hover:text-slate-950 border-2 border-amber-400/50 border-b-4 border-b-amber-700 text-amber-100 font-black text-sm flex items-center justify-center gap-2 active:border-b active:translate-y-[3px] transition cursor-pointer shadow-lg"
               >
                 <span>{activeConveyorDeck.rightGateLabel}</span>
                 <ArrowRight className="w-5 h-5 shrink-0" />
@@ -372,10 +424,10 @@ export const ChronoSortTowerGame: React.FC<ChronoSortTowerGameProps> = ({
 
             {conveyorFeedback && (
               <div
-                className={`p-3 rounded-2xl border text-xs font-semibold flex items-center gap-2 ${
+                className={`p-3 rounded-2xl border text-xs font-semibold flex items-center gap-2 backdrop-blur-md ${
                   conveyorFeedback.ok
-                    ? 'bg-emerald-950/45 border-emerald-500/40 text-emerald-200'
-                    : 'bg-rose-950/45 border-rose-500/40 text-rose-200'
+                    ? 'bg-emerald-950/70 border-emerald-400/45 text-emerald-100'
+                    : 'bg-rose-950/70 border-rose-500/45 text-rose-100'
                 }`}
               >
                 <Sparkles className="w-4 h-4 shrink-0" />
@@ -386,43 +438,44 @@ export const ChronoSortTowerGame: React.FC<ChronoSortTowerGameProps> = ({
         )}
 
         {phase === 'PLAYING' && mode === 'sequence' && activeSequenceChallenge && (
-          <div className="max-w-xl mx-auto space-y-4">
-            <div className="h-1.5 w-full rounded-full bg-zinc-800 overflow-hidden">
+          <div className="relative z-10 max-w-xl mx-auto space-y-4">
+            <div className="h-2 w-full rounded-full bg-slate-900 border border-white/10 overflow-hidden">
               <div
-                className="h-full bg-cyan-400 rounded-full transition-all duration-200"
+                className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 rounded-full transition-all duration-200"
                 style={{ width: `${sequenceProgress}%` }}
               />
             </div>
 
-            <div className="p-4 rounded-3xl bg-zinc-900 border border-white/10 space-y-1">
+            <div className="p-5 rounded-3xl bg-slate-900/90 backdrop-blur-md border border-cyan-400/25 space-y-1 shadow-xl">
               <div className="flex items-center justify-between text-xs">
-                <span className="text-cyan-400 font-bold">
+                <span className="text-cyan-300 font-bold">
                   {getStrandMeta(activeSequenceChallenge.strand).nameTh}
                 </span>
-                <span className="text-zinc-400 tabular-nums">
+                <span className="text-slate-300 tabular-nums">
                   ด่าน {seqIndex + 1}/{sequenceDeck.length}
                 </span>
               </div>
-              <h3 className="text-base font-extrabold text-white">{activeSequenceChallenge.titleTh}</h3>
-              <p className="text-xs text-zinc-400">{activeSequenceChallenge.instructionTh}</p>
+              <h3 className="text-base sm:text-lg font-extrabold text-white">{activeSequenceChallenge.titleTh}</h3>
+              <p className="text-xs text-slate-400">{activeSequenceChallenge.instructionTh}</p>
             </div>
 
-            <div className="space-y-2">
+            {/* 3D Stacked Chronological Tower Pedestals */}
+            <div className="space-y-2.5">
               {orderedItems.map((item, idx) => {
                 const isExactSpot = seqResult && activeSequenceChallenge.items[idx] === item;
                 return (
                   <div
                     key={item}
-                    className={`p-3 rounded-2xl border flex items-center justify-between gap-3 ${
+                    className={`p-3.5 rounded-2xl border border-b-4 flex items-center justify-between gap-3 transition shadow-lg ${
                       seqResult
                         ? isExactSpot
-                          ? 'bg-emerald-950/45 border-emerald-500/50 text-emerald-100'
-                          : 'bg-rose-950/45 border-rose-500/50 text-rose-100'
-                        : 'bg-zinc-900 border-white/10 text-white'
+                          ? 'bg-emerald-950/80 border-emerald-400 border-b-emerald-700 text-emerald-100'
+                          : 'bg-rose-950/80 border-rose-500 border-b-rose-800 text-rose-100'
+                        : 'bg-slate-900/95 border-white/15 border-b-slate-950 text-white'
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className="w-8 h-8 rounded-xl bg-zinc-800 flex items-center justify-center font-black text-xs shrink-0 tabular-nums">
+                      <span className="w-9 h-9 rounded-xl bg-gradient-to-b from-slate-700 to-slate-800 border border-white/15 border-b-2 border-b-slate-950 flex items-center justify-center font-black text-xs text-cyan-300 shrink-0 tabular-nums">
                         {idx + 1}
                       </span>
                       <span className="font-bold text-sm leading-snug">{item}</span>
@@ -434,7 +487,7 @@ export const ChronoSortTowerGame: React.FC<ChronoSortTowerGameProps> = ({
                           type="button"
                           disabled={idx === 0}
                           onClick={() => moveSequenceItem(idx, -1)}
-                          className="min-w-[40px] min-h-[40px] rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-25 flex items-center justify-center cursor-pointer"
+                          className="min-w-[40px] min-h-[40px] rounded-xl bg-slate-800 hover:bg-cyan-500 hover:text-slate-950 border border-white/10 border-b-2 border-b-slate-950 disabled:opacity-25 flex items-center justify-center cursor-pointer transition"
                           aria-label="เลื่อนขึ้น"
                         >
                           <ArrowUp className="w-4 h-4" />
@@ -443,7 +496,7 @@ export const ChronoSortTowerGame: React.FC<ChronoSortTowerGameProps> = ({
                           type="button"
                           disabled={idx === orderedItems.length - 1}
                           onClick={() => moveSequenceItem(idx, 1)}
-                          className="min-w-[40px] min-h-[40px] rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-25 flex items-center justify-center cursor-pointer"
+                          className="min-w-[40px] min-h-[40px] rounded-xl bg-slate-800 hover:bg-cyan-500 hover:text-slate-950 border border-white/10 border-b-2 border-b-slate-950 disabled:opacity-25 flex items-center justify-center cursor-pointer transition"
                           aria-label="เลื่อนลง"
                         >
                           <ArrowDown className="w-4 h-4" />
@@ -456,16 +509,16 @@ export const ChronoSortTowerGame: React.FC<ChronoSortTowerGameProps> = ({
             </div>
 
             {seqResult ? (
-              <div className="p-4 rounded-3xl bg-zinc-900 border border-white/10 space-y-3">
+              <div className="p-4 rounded-3xl bg-slate-900/95 border border-white/15 space-y-3 shadow-xl">
                 <div className={`text-sm font-black flex items-center gap-1.5 ${seqResult.ok ? 'text-emerald-400' : 'text-amber-300'}`}>
                   <CheckCircle2 className="w-4 h-4" />
                   <span>{seqResult.ok ? 'เรียงลำดับถูกต้องสมบูรณ์!' : 'เฉลยลำดับที่ถูกต้อง'}</span>
                 </div>
-                <div className="text-xs text-zinc-300 leading-relaxed">{seqResult.explanationTh}</div>
+                <div className="text-xs text-slate-300 leading-relaxed">{seqResult.explanationTh}</div>
                 <button
                   type="button"
                   onClick={handleNextSequence}
-                  className="w-full min-h-[48px] rounded-2xl bg-cyan-400 hover:bg-cyan-300 text-zinc-950 text-sm font-black cursor-pointer"
+                  className="w-full min-h-[48px] rounded-2xl bg-cyan-400 hover:bg-cyan-300 border-b-4 border-cyan-600 active:border-b-0 active:translate-y-[2px] text-slate-950 text-sm font-black cursor-pointer whitespace-nowrap"
                 >
                   {seqIndex + 1 >= sequenceDeck.length ? 'ดูสรุปผลคะแนน' : 'ด่านถัดไป'}
                 </button>
@@ -474,9 +527,9 @@ export const ChronoSortTowerGame: React.FC<ChronoSortTowerGameProps> = ({
               <button
                 type="button"
                 onClick={handleCheckSequence}
-                className="w-full min-h-[50px] rounded-2xl bg-emerald-400 hover:bg-emerald-300 text-zinc-950 text-sm font-black cursor-pointer active:scale-[0.98] transition"
+                className="w-full min-h-[50px] rounded-2xl bg-emerald-400 hover:bg-emerald-300 border-b-4 border-emerald-600 active:border-b-0 active:translate-y-[3px] text-slate-950 text-sm font-black cursor-pointer transition whitespace-nowrap"
               >
-                ตรวจลำดับคำตอบ
+                ตรวจลำดับบนแท่นหอคอย
               </button>
             )}
           </div>

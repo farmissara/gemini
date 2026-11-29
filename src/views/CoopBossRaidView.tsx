@@ -19,6 +19,7 @@ import {
   Heart,
 } from 'lucide-react';
 import { BaseModal } from '../components/common/BaseModal';
+import bossCitadelImg from '../assets/images/world_boss_citadel_arena_1795935056410.jpg';
 import {
   AppLanguage,
   AuthUser,
@@ -765,23 +766,43 @@ export const CoopBossRaidView: React.FC<CoopBossRaidViewProps> = ({
         </div>
       )}
 
-      {/* Main Content */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-5 py-3 sm:py-5">
-        <div className="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-4">
-          {/* Mobile Compact Live Boss HP Bar */}
-          <div className="lg:hidden rounded-2xl bg-zinc-900 border border-zinc-800 p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between gap-3">
+      {/* Main Content with Magma Citadel Diorama Atmosphere */}
+      <div className="relative flex-1 min-h-0 overflow-y-auto px-3 sm:px-5 py-3 sm:py-5">
+        <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 opacity-20">
+          <img
+            src={bossCitadelImg}
+            alt=""
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#09090B]/60 via-[#09090B]/85 to-[#09090B]" />
+        </div>
+
+        <div className="relative z-10 max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-4">
+          {/* Mobile Compact Live Boss Diorama HP Card */}
+          <div className="lg:hidden relative rounded-3xl bg-zinc-900 border border-orange-500/35 overflow-hidden p-3.5 space-y-2.5 shadow-xl">
+            <img
+              src={bossCitadelImg}
+              alt="ป้อมปราการบอส"
+              referrerPolicy="no-referrer"
+              className="absolute inset-0 w-full h-full object-cover opacity-35"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-gradient-to-r from-zinc-950/95 via-zinc-950/75 to-zinc-950/85"
+            />
+            <div className="relative z-10 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <div
-                  className={`w-11 h-11 rounded-xl bg-gradient-to-br from-rose-600 to-purple-800 border border-rose-500/60 flex items-center justify-center shrink-0 transition-transform duration-200 ${
-                    attackAnimation ? 'scale-90' : ''
+                  className={`w-12 h-12 rounded-2xl bg-gradient-to-br from-rose-600 via-orange-600 to-amber-500 border-2 border-amber-300/60 flex items-center justify-center shrink-0 shadow-lg transition-transform duration-200 ${
+                    attackAnimation ? 'scale-90 brightness-125' : ''
                   }`}
                 >
-                  <Swords className="w-5 h-5 text-amber-300" />
+                  <Swords className="w-5 h-5 text-white" />
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm font-black text-white truncate">{bossConfig.bossNameTh}</p>
-                  <p className="text-[11px] text-zinc-400 truncate">{bossConfig.subject}</p>
+                  <p className="text-[11px] text-amber-300 truncate">{bossConfig.subject}</p>
                 </div>
               </div>
 
@@ -795,13 +816,13 @@ export const CoopBossRaidView: React.FC<CoopBossRaidViewProps> = ({
                     {hpPercent}%
                   </span>
                 )}
-                <p className="text-[10px] font-mono text-zinc-400 tabular-nums">
+                <p className="text-[10px] font-mono text-zinc-300 tabular-nums">
                   {bossConfig.bossCurrentHp}/{bossConfig.bossMaxHp}
                 </p>
               </div>
             </div>
 
-            <div className="w-full h-2.5 bg-zinc-950 rounded-full overflow-hidden border border-zinc-800">
+            <div className="relative z-10 w-full h-2.5 bg-zinc-950/90 rounded-full overflow-hidden border border-white/10">
               <div
                 className="h-full bg-gradient-to-r from-rose-600 via-orange-500 to-amber-400 rounded-full transition-all duration-300"
                 style={{ width: `${hpPercent}%` }}
@@ -809,20 +830,31 @@ export const CoopBossRaidView: React.FC<CoopBossRaidViewProps> = ({
             </div>
           </div>
 
-          {/* Desktop Boss Visual Stage */}
-          <div className="hidden lg:flex lg:col-span-5 rounded-3xl bg-zinc-900 border border-zinc-800 p-4 flex-col justify-between relative overflow-hidden min-h-[320px]">
-            <div>
+          {/* Desktop 3D Citadel Boss Diorama Stage */}
+          <div className="hidden lg:flex lg:col-span-5 rounded-3xl bg-zinc-950 border border-orange-500/35 p-5 flex-col justify-between relative overflow-hidden min-h-[380px] shadow-2xl">
+            <img
+              src={bossCitadelImg}
+              alt="สังเวียนป้อมปราการบอส 3 มิติ"
+              referrerPolicy="no-referrer"
+              className="absolute inset-0 w-full h-full object-cover opacity-65"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/55 to-zinc-950/80"
+            />
+
+            <div className="relative z-10">
               <div className="flex items-center justify-between text-xs font-bold mb-2 tabular-nums">
-                <span className="flex items-center gap-1.5 text-rose-400">
+                <span className="flex items-center gap-1.5 text-rose-300">
                   <Heart className="w-4 h-4 fill-current" />
                   <span>BOSS HP</span>
                 </span>
-                <span className="font-mono text-zinc-300">
+                <span className="font-mono text-zinc-100">
                   {bossConfig.bossCurrentHp} / {bossConfig.bossMaxHp} ({hpPercent}%)
                 </span>
               </div>
 
-              <div className="w-full h-3 bg-zinc-950 rounded-full overflow-hidden border border-zinc-800">
+              <div className="w-full h-3.5 bg-zinc-950/90 rounded-full overflow-hidden border border-white/15 shadow-inner">
                 <div
                   className="h-full bg-gradient-to-r from-rose-600 via-orange-500 to-amber-400 rounded-full transition-all duration-300"
                   style={{ width: `${hpPercent}%` }}
@@ -830,32 +862,42 @@ export const CoopBossRaidView: React.FC<CoopBossRaidViewProps> = ({
               </div>
             </div>
 
+            {/* 3D Floating Boss Altar & Energy Ring */}
             <div
-              className={`my-4 flex flex-col items-center justify-center transition-transform duration-200 ${
-                attackAnimation ? 'scale-90' : ''
+              className={`relative z-10 my-5 flex flex-col items-center justify-center transition-transform duration-200 ${
+                attackAnimation ? 'scale-90 translate-y-1' : ''
               }`}
             >
-              <div className="relative">
-                <div className="w-28 h-28 rounded-3xl bg-gradient-to-br from-rose-600 via-purple-800 to-zinc-950 border-2 border-rose-500/70 shadow-xl shadow-rose-600/20 flex items-center justify-center">
-                  <Swords className="w-10 h-10 text-amber-300" />
+              <div className="relative flex items-center justify-center">
+                {/* Rotating Magma Rune Halo */}
+                <div
+                  aria-hidden="true"
+                  className="absolute w-36 h-36 rounded-full border-2 border-dashed border-amber-400/45 game-orbit-spin"
+                />
+                <div
+                  className={`relative w-28 h-28 rounded-3xl bg-gradient-to-br from-rose-600 via-orange-700 to-zinc-950 border-2 border-amber-300/75 border-b-4 border-b-rose-950 shadow-[0_20px_50px_-10px_rgba(249,115,22,0.65)] flex items-center justify-center game-diorama-float ${
+                    attackAnimation ? 'ring-4 ring-amber-300/80' : ''
+                  }`}
+                >
+                  <Swords className="w-11 h-11 text-amber-200" />
                 </div>
 
                 {lastDamage !== null && lastDamage > 0 && (
-                  <div className="absolute -top-3 -right-4 px-3 py-1 rounded-xl bg-rose-600 text-white font-black text-sm font-mono shadow-lg tabular-nums">
+                  <div className="absolute -top-4 -right-6 px-3 py-1 rounded-xl bg-rose-600 border-2 border-amber-300 text-white font-black text-sm font-mono shadow-xl tabular-nums">
                     -{lastDamage}
                   </div>
                 )}
               </div>
 
-              <h2 className="text-lg font-black text-white mt-4 text-center">
+              <h2 className="text-xl font-black text-white mt-5 text-center drop-shadow">
                 {bossConfig.bossNameTh}
               </h2>
-              <p className="text-xs text-zinc-400 mt-1 text-center">{bossConfig.bossTitleTh}</p>
+              <p className="text-xs text-amber-200/90 mt-1 text-center">{bossConfig.bossTitleTh}</p>
             </div>
 
-            <div className="pt-3 border-t border-zinc-800 flex items-center justify-between text-xs text-zinc-400">
-              <span className="truncate">{bossConfig.subject}</span>
-              <span className="text-amber-400 font-bold font-mono shrink-0">
+            <div className="relative z-10 pt-3 border-t border-white/15 flex items-center justify-between text-xs text-zinc-200">
+              <span className="truncate font-semibold">{bossConfig.subject}</span>
+              <span className="text-amber-300 font-bold font-mono shrink-0 tabular-nums">
                 คลัง {raidPool.length} ข้อ
               </span>
             </div>
@@ -863,8 +905,8 @@ export const CoopBossRaidView: React.FC<CoopBossRaidViewProps> = ({
 
           {/* Question & Attack Arena */}
           <div className="lg:col-span-7 flex flex-col gap-3">
-            <div className="rounded-3xl bg-zinc-900 border border-zinc-800 p-4 sm:p-6 space-y-4">
-              <div className="flex items-center justify-between gap-2 pb-3 border-b border-zinc-800">
+            <div className="rounded-3xl bg-zinc-900/92 backdrop-blur-md border border-orange-500/25 p-4 sm:p-6 space-y-4 shadow-2xl">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/10">
                 <span className="text-xs font-bold text-rose-400 truncate">
                   {bossConfig.subject}
                 </span>
@@ -877,20 +919,20 @@ export const CoopBossRaidView: React.FC<CoopBossRaidViewProps> = ({
                 {bossConfig.activeQuestion.questionTh}
               </p>
 
-              {/* Tactile Answer Options */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {/* 3D Extruded Tactile Battle Pads */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {bossConfig.activeQuestion.options.map((opt, optIdx) => {
                   const isSelected = selectedAnswer === optIdx;
                   const isCorrectOpt = optIdx === bossConfig.activeQuestion.correctIndex;
                   const choiceLabel = ['A', 'B', 'C', 'D'][optIdx] || String(optIdx + 1);
 
                   let btnClass =
-                    'bg-zinc-950 border-zinc-800 hover:border-rose-500/70 hover:bg-zinc-800/80 text-zinc-100';
+                    'bg-zinc-950/90 border-white/15 border-b-4 border-b-black hover:border-amber-400/70 hover:bg-zinc-800 text-zinc-100 active:border-b active:translate-y-[3px]';
                   if (selectedAnswer !== null) {
                     if (isCorrectOpt) {
-                      btnClass = 'bg-emerald-600/20 border-emerald-400 text-emerald-200';
+                      btnClass = 'bg-emerald-600/25 border-emerald-400 border-b-4 border-b-emerald-700 text-emerald-100';
                     } else if (isSelected) {
-                      btnClass = 'bg-rose-600/25 border-rose-500 text-rose-200';
+                      btnClass = 'bg-rose-600/25 border-rose-500 border-b-4 border-b-rose-800 text-rose-100';
                     } else {
                       btnClass = 'bg-zinc-950/60 border-zinc-800/60 text-zinc-500';
                     }
@@ -902,9 +944,9 @@ export const CoopBossRaidView: React.FC<CoopBossRaidViewProps> = ({
                       type="button"
                       disabled={selectedAnswer !== null || bossConfig.status !== 'in_battle'}
                       onClick={() => handleAttackBoss(optIdx)}
-                      className={`min-h-[54px] px-3.5 py-3 rounded-2xl border text-left text-sm font-bold transition active:scale-[0.98] cursor-pointer flex items-center gap-3 ${btnClass}`}
+                      className={`min-h-[58px] px-3.5 py-3 rounded-2xl border text-left text-sm font-bold transition cursor-pointer flex items-center gap-3 shadow-md ${btnClass}`}
                     >
-                      <span className="w-7 h-7 rounded-lg bg-zinc-900 border border-zinc-700/80 text-xs font-mono font-black flex items-center justify-center shrink-0">
+                      <span className="w-8 h-8 rounded-xl bg-zinc-900 border border-white/15 border-b-2 text-xs font-mono font-black flex items-center justify-center shrink-0 text-amber-300">
                         {choiceLabel}
                       </span>
                       <span className="flex-1 leading-snug">{opt}</span>

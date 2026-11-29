@@ -24,6 +24,7 @@ import {
   playPowerupChimeSound,
 } from '../../lib/labSoundEffects';
 import { LearningStrandId } from '../../types';
+import skyLibraryImg from '../../assets/images/world_word_library_sanctuary_1795935056175.jpg';
 
 interface WordBuilderPuzzleGameProps {
   userId: string;
@@ -279,76 +280,107 @@ export const WordBuilderPuzzleGame: React.FC<WordBuilderPuzzleGameProps> = ({
         )}
       </header>
 
-      <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5">
+      <div className="relative flex-1 min-h-0 overflow-y-auto p-3 sm:p-5">
+        {/* Ambient Sky-Temple Library Diorama Backdrop */}
+        <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 opacity-20">
+          <img
+            src={skyLibraryImg}
+            alt=""
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#09090B]/65 via-[#09090B]/85 to-[#09090B]" />
+        </div>
+
         {phase === 'TITLE_MENU' && (
-          <div className="max-w-xl mx-auto rounded-3xl bg-zinc-900/90 border border-white/10 p-5 sm:p-6 space-y-5">
-            <div className="text-center space-y-1.5">
-              <div className="w-14 h-14 rounded-2xl bg-amber-500/15 text-amber-300 flex items-center justify-center mx-auto">
-                <SpellCheck2 className="w-7 h-7" />
+          <div className="relative z-10 max-w-2xl mx-auto rounded-3xl bg-slate-950/92 border border-amber-400/25 overflow-hidden shadow-2xl">
+            <div className="relative h-44 sm:h-48 overflow-hidden bg-gradient-to-br from-amber-900 via-stone-900 to-slate-950">
+              <img
+                src={skyLibraryImg}
+                alt="วิหารห้องสมุดลอยฟ้า"
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover object-center"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/35 to-transparent"
+              />
+              <div className="absolute bottom-3 left-5 right-5 flex items-end justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-mono font-bold text-amber-300 uppercase tracking-wider">
+                    Sky Library Sanctuary
+                  </p>
+                  <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white">
+                    แท่นสลักคำศัพท์สองภาษา
+                  </h2>
+                </div>
+                <div className="w-11 h-11 rounded-2xl bg-amber-400/20 border border-amber-300/45 text-amber-300 flex items-center justify-center shrink-0 game-diorama-float">
+                  <SpellCheck2 className="w-5 h-5" />
+                </div>
               </div>
-              <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white">
-                ต่อคำศัพท์สองภาษา
-              </h2>
-              <p className="text-xs sm:text-sm text-zinc-400">
-                อ่านความหมายแล้วแตะเรียงตัวอักษรภาษาอังกฤษให้ถูกต้อง (รองรับคีย์บอร์ด A-Z)
-              </p>
             </div>
 
-            <div className="space-y-2">
-              <div className="text-xs font-bold text-zinc-300">เลือกหมวดหมู่</div>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => setStrandFilter('all')}
-                  className={`min-h-[40px] px-3.5 rounded-xl border text-xs font-bold cursor-pointer transition ${
-                    strandFilter === 'all'
-                      ? 'bg-amber-400 text-zinc-950 border-amber-300'
-                      : 'bg-zinc-950/70 border-white/10 text-zinc-300 hover:border-white/25'
-                  }`}
-                >
-                  รวมทั้ง 8 สาระ ({WORD_BUILDER_PUZZLES.length} คำ)
-                </button>
-                {LEARNING_STRANDS.map((s) => (
+            <div className="p-5 sm:p-6 space-y-5">
+              <p className="text-xs sm:text-sm text-slate-300">
+                อ่านเบาะแสแล้ววางบล็อกตัวอักษรลงบนแท่นหินเรืองแสงให้ครบคำ (รองรับแป้นพิมพ์ A-Z)
+              </p>
+
+              <div className="space-y-2">
+                <div className="text-xs font-bold text-slate-200">เลือกหมวดคลังความรู้</div>
+                <div className="flex flex-wrap gap-2">
                   <button
-                    key={s.id}
                     type="button"
-                    onClick={() => setStrandFilter(s.id)}
-                    className={`min-h-[40px] px-3.5 rounded-xl border text-xs font-bold cursor-pointer transition ${
-                      strandFilter === s.id
-                        ? 'bg-amber-400 text-zinc-950 border-amber-300'
-                        : 'bg-zinc-950/70 border-white/10 text-zinc-300 hover:border-white/25'
+                    onClick={() => setStrandFilter('all')}
+                    className={`min-h-[40px] px-3.5 rounded-xl border border-b-2 text-xs font-bold cursor-pointer transition whitespace-nowrap ${
+                      strandFilter === 'all'
+                        ? 'bg-amber-400 text-slate-950 border-amber-200 border-b-amber-600'
+                        : 'bg-slate-900/90 border-white/10 text-slate-300 hover:border-white/25'
                     }`}
                   >
-                    {s.nameTh}
+                    รวมทั้ง 8 สาระ ({WORD_BUILDER_PUZZLES.length} คำ)
                   </button>
-                ))}
+                  {LEARNING_STRANDS.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => setStrandFilter(s.id)}
+                      className={`min-h-[40px] px-3.5 rounded-xl border border-b-2 text-xs font-bold cursor-pointer transition whitespace-nowrap ${
+                        strandFilter === s.id
+                          ? 'bg-amber-400 text-slate-950 border-amber-200 border-b-amber-600'
+                          : 'bg-slate-900/90 border-white/10 text-slate-300 hover:border-white/25'
+                      }`}
+                    >
+                      {s.nameTh}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
 
-            <button
-              type="button"
-              onClick={startSession}
-              className="w-full min-h-[52px] rounded-2xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-black text-base flex items-center justify-center gap-2 transition active:scale-[0.98] cursor-pointer"
-            >
-              <Play className="w-5 h-5 fill-current" />
-              <span>เริ่มเล่น (5 คำ)</span>
-            </button>
+              <button
+                type="button"
+                onClick={startSession}
+                className="w-full min-h-[52px] rounded-2xl bg-amber-400 hover:bg-amber-300 border-b-4 border-amber-600 active:border-b-0 active:translate-y-[3px] text-slate-950 font-black text-base flex items-center justify-center gap-2 transition cursor-pointer whitespace-nowrap"
+              >
+                <Play className="w-5 h-5 fill-current" />
+                <span>เปิดแท่นสลักคำศัพท์ (5 คำ)</span>
+              </button>
+            </div>
           </div>
         )}
 
         {(phase === 'PLAYING' || phase === 'ROUND_SOLVED') && currentPuzzle && (
-          <div className="max-w-xl mx-auto space-y-5">
+          <div className="relative z-10 max-w-2xl mx-auto space-y-5">
             {/* Progress Bar */}
-            <div className="h-1.5 w-full rounded-full bg-zinc-800 overflow-hidden">
+            <div className="h-2 w-full rounded-full bg-slate-900 border border-white/10 overflow-hidden">
               <div
-                className="h-full bg-amber-400 rounded-full transition-all duration-200"
+                className="h-full bg-gradient-to-r from-amber-400 to-emerald-400 rounded-full transition-all duration-200"
                 style={{ width: `${progressPct}%` }}
               />
             </div>
 
-            {/* Clue Card */}
-            <div className="p-5 rounded-3xl bg-zinc-900 border border-white/10 space-y-2.5">
-              <div className="flex items-center justify-between text-xs text-zinc-400">
+            {/* Marble & Gold Lectern Clue Card */}
+            <div className="p-5 sm:p-6 rounded-3xl bg-slate-900/90 backdrop-blur-md border border-amber-400/25 shadow-2xl space-y-3">
+              <div className="flex items-center justify-between text-xs text-slate-300">
                 <span className="font-bold text-amber-300">
                   {getStrandMeta(currentPuzzle.strand).nameTh}
                 </span>
@@ -356,18 +388,18 @@ export const WordBuilderPuzzleGame: React.FC<WordBuilderPuzzleGameProps> = ({
                   {currentPuzzle.answer.length} ตัวอักษร
                 </span>
               </div>
-              <h3 className="text-base sm:text-lg font-extrabold text-white leading-relaxed">
+              <h3 className="text-base sm:text-xl font-extrabold text-white leading-relaxed">
                 {currentPuzzle.clueTh}
               </h3>
               {showHint && (
-                <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-400/25 text-xs text-amber-200">
-                  คำใบ้: {currentPuzzle.hintTh}
+                <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-400/35 text-xs text-amber-200">
+                  คำใบ้จากบรรณารักษ์: {currentPuzzle.hintTh}
                 </div>
               )}
             </div>
 
-            {/* Answer Sockets */}
-            <div className="flex flex-wrap items-center justify-center gap-2">
+            {/* 3D Recessed Pedestal Answer Sockets */}
+            <div className="p-4 rounded-3xl bg-slate-950/75 border border-white/10 flex flex-wrap items-center justify-center gap-2.5 shadow-inner">
               {slots.map((tileId, idx) => {
                 const tile = tiles.find((t) => t.tileId === tileId);
                 return (
@@ -376,12 +408,12 @@ export const WordBuilderPuzzleGame: React.FC<WordBuilderPuzzleGameProps> = ({
                     type="button"
                     disabled={!tile || phase !== 'PLAYING'}
                     onClick={() => handleClearSlot(idx)}
-                    className={`w-11 h-12 sm:w-12 sm:h-14 rounded-2xl border-2 text-lg font-black font-mono flex items-center justify-center transition ${
+                    className={`w-12 h-14 sm:w-13 sm:h-15 rounded-2xl border-2 text-xl font-black font-mono flex items-center justify-center transition ${
                       phase === 'ROUND_SOLVED'
-                        ? 'bg-emerald-500 border-emerald-300 text-zinc-950'
+                        ? 'bg-emerald-400 border-emerald-200 border-b-4 border-b-emerald-600 text-slate-950 shadow-[0_8px_20px_-6px_rgba(16,185,129,0.6)] -translate-y-0.5'
                         : tile
-                          ? 'bg-indigo-500 border-indigo-300 text-white cursor-pointer hover:bg-indigo-400'
-                          : 'bg-zinc-900 border-white/15 border-dashed text-zinc-600'
+                          ? 'bg-indigo-500 border-indigo-300 border-b-4 border-b-indigo-800 text-white cursor-pointer hover:bg-indigo-400 active:translate-y-[2px] shadow-lg'
+                          : 'bg-slate-900/90 border-amber-400/25 border-dashed text-slate-600 shadow-inner'
                     }`}
                   >
                     {tile ? tile.char : ''}
@@ -391,15 +423,16 @@ export const WordBuilderPuzzleGame: React.FC<WordBuilderPuzzleGameProps> = ({
             </div>
 
             {feedback && (
-              <div className="p-3 rounded-2xl bg-rose-950/50 border border-rose-500/35 text-xs text-rose-200 text-center font-semibold">
+              <div className="p-3 rounded-2xl bg-rose-950/65 border border-rose-500/40 text-xs text-rose-200 text-center font-semibold">
                 {feedback}
               </div>
             )}
 
             {phase === 'PLAYING' ? (
               <>
-                <div className="p-4 rounded-3xl bg-zinc-900 border border-white/10 space-y-3">
-                  <div className="flex flex-wrap items-center justify-center gap-2">
+                {/* 3D Tactile Carved Letter Block Rack */}
+                <div className="p-4 sm:p-5 rounded-3xl bg-slate-900/85 backdrop-blur-md border border-amber-400/20 shadow-xl">
+                  <div className="flex flex-wrap items-center justify-center gap-2.5">
                     {tiles.map((t) => {
                       const isUsed = t.usedInSlotIndex !== null;
                       return (
@@ -408,10 +441,10 @@ export const WordBuilderPuzzleGame: React.FC<WordBuilderPuzzleGameProps> = ({
                           type="button"
                           disabled={isUsed}
                           onClick={() => handleTapTile(t.tileId)}
-                          className={`min-w-[46px] min-h-[48px] px-2 rounded-2xl border font-mono font-black text-base transition ${
+                          className={`min-w-[48px] min-h-[54px] px-3 rounded-2xl border font-mono font-black text-lg transition ${
                             isUsed
-                              ? 'bg-zinc-950 border-white/5 text-zinc-700 opacity-25'
-                              : 'bg-zinc-800 hover:bg-amber-400 hover:text-zinc-950 border-white/15 text-white cursor-pointer active:scale-95'
+                              ? 'bg-slate-950 border-white/5 text-slate-700 opacity-25'
+                              : 'bg-gradient-to-b from-amber-50 to-amber-100 hover:from-amber-300 hover:to-amber-400 border-amber-200 border-b-4 border-b-amber-700 text-slate-950 cursor-pointer active:border-b active:translate-y-[3px] shadow-lg'
                           }`}
                         >
                           {t.char}
@@ -427,7 +460,7 @@ export const WordBuilderPuzzleGame: React.FC<WordBuilderPuzzleGameProps> = ({
                     type="button"
                     onClick={() => setShowHint(true)}
                     disabled={showHint}
-                    className="min-h-[44px] px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 disabled:opacity-35 border border-white/10 font-bold text-amber-300 flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="min-h-[44px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 disabled:opacity-35 border border-white/10 border-b-2 font-bold text-amber-300 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
                     <Lightbulb className="w-3.5 h-3.5" />
                     <span>คำใบ้</span>
@@ -436,7 +469,7 @@ export const WordBuilderPuzzleGame: React.FC<WordBuilderPuzzleGameProps> = ({
                     type="button"
                     onClick={handleRevealOneLetter}
                     disabled={revealCount <= 0}
-                    className="min-h-[44px] px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 disabled:opacity-35 border border-white/10 font-bold text-cyan-300 flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="min-h-[44px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 disabled:opacity-35 border border-white/10 border-b-2 font-bold text-cyan-300 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>เปิด ({revealCount})</span>
@@ -444,7 +477,7 @@ export const WordBuilderPuzzleGame: React.FC<WordBuilderPuzzleGameProps> = ({
                   <button
                     type="button"
                     onClick={handleShuffleRack}
-                    className="min-h-[44px] px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/10 font-bold text-zinc-200 flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="min-h-[44px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-white/10 border-b-2 font-bold text-slate-200 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
                     <Shuffle className="w-3.5 h-3.5" />
                     <span>สลับ</span>
@@ -452,7 +485,7 @@ export const WordBuilderPuzzleGame: React.FC<WordBuilderPuzzleGameProps> = ({
                   <button
                     type="button"
                     onClick={handleClearAllSlots}
-                    className="min-h-[44px] px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/10 font-bold text-rose-300 flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="min-h-[44px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-white/10 border-b-2 font-bold text-rose-300 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
                     <Eraser className="w-3.5 h-3.5" />
                     <span>ล้างคำ</span>
@@ -460,19 +493,19 @@ export const WordBuilderPuzzleGame: React.FC<WordBuilderPuzzleGameProps> = ({
                 </div>
               </>
             ) : (
-              <div className="p-5 rounded-3xl bg-emerald-950/40 border border-emerald-500/35 space-y-3">
+              <div className="p-5 rounded-3xl bg-emerald-950/75 backdrop-blur-md border border-emerald-400/45 space-y-3 shadow-xl">
                 <div className="flex items-center gap-2 text-emerald-300 font-black text-base">
                   <CheckCircle2 className="w-5 h-5" />
                   <span>{currentPuzzle.answer}</span>
                 </div>
                 <div className="text-sm font-bold text-white">{currentPuzzle.meaningTh}</div>
-                <div className="text-xs text-zinc-300 italic">
+                <div className="text-xs text-slate-200 italic">
                   &ldquo;{currentPuzzle.exampleSentence}&rdquo;
                 </div>
                 <button
                   type="button"
                   onClick={handleNextWord}
-                  className="w-full min-h-[48px] rounded-2xl bg-emerald-400 hover:bg-emerald-300 text-zinc-950 text-sm font-black cursor-pointer transition active:scale-[0.98]"
+                  className="w-full min-h-[48px] rounded-2xl bg-emerald-400 hover:bg-emerald-300 border-b-4 border-emerald-600 active:border-b-0 active:translate-y-[2px] text-slate-950 text-sm font-black cursor-pointer transition whitespace-nowrap"
                 >
                   {wordIndex + 1 >= deck.length ? 'ดูสรุปคะแนน' : 'คำถัดไป'}
                 </button>

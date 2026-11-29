@@ -50,6 +50,14 @@ import {
 } from 'lucide-react';
 import eduArcadeHeroImg from '../assets/images/edu_arcade_hero_1795925992529.jpg';
 import townMapImg from '../assets/images/life_city_town_map_1795925991544.jpg';
+import spaceDioramaImg from '../assets/images/world_meteor_space_diorama_1795935055382.jpg';
+import academyBoardImg from '../assets/images/world_memory_academy_table_1795935056208.jpg';
+import skyLibraryImg from '../assets/images/world_word_library_sanctuary_1795935056175.jpg';
+import clockworkTowerImg from '../assets/images/world_chronosort_clockwork_1795935056383.jpg';
+import bossCitadelImg from '../assets/images/world_boss_citadel_arena_1795935056410.jpg';
+import duelColosseumImg from '../assets/images/world_duel_colosseum_stage_1795935057569.jpg';
+import featureEduArenaImg from '../assets/images/feature_eduarena_game_learning_1793951856246.jpg';
+import featureSmartLmsImg from '../assets/images/feature_smart_lms_classroom_1793951856137.jpg';
 import { QuizQuestion, PlayerScore, RewardItem, RewardRedemptionRequest, AuthUser, AppLanguage, SchoolFeatureFlags, GameControlId, Student } from '../types';
 import { isGameEnabledByFeatureFlags } from '../lib/schoolFeatureFlags';
 import { CityJobBoardAndQuestsWidget } from '../components/games/CityJobBoardAndQuestsWidget';
@@ -644,6 +652,7 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
     tagEn: string;
     descriptionTh: string;
     strandsTh: string;
+    imageUrl: string;
     accentBg: string;
     accentText: string;
     accentBorder: string;
@@ -656,9 +665,10 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
       tagEn: 'SPACE SHOOTER',
       descriptionTh: 'ยิงอุกกาบาตสมการคณิตและสูตรฟิสิกส์กลางอวกาศ พร้อมสกิล Freeze & Nova',
       strandsTh: 'คณิต · ฟิสิกส์',
-      accentBg: 'bg-cyan-500/12 border border-cyan-400/20',
-      accentText: 'text-cyan-400',
-      accentBorder: 'hover:border-cyan-400/50 hover:shadow-[0_12px_32px_-12px_rgba(34,211,238,0.3)]',
+      imageUrl: spaceDioramaImg,
+      accentBg: 'bg-cyan-500/20 border border-cyan-400/35',
+      accentText: 'text-cyan-300',
+      accentBorder: 'hover:border-cyan-400/65 hover:shadow-[0_16px_36px_-12px_rgba(34,211,238,0.38)]',
       icon: Rocket,
     },
     {
@@ -666,11 +676,12 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
       category: 'arcade',
       titleTh: 'Match & Memory Blitz',
       tagEn: 'SPEED & MEMORY',
-      descriptionTh: 'จับคู่ความรู้ความเร็วสูงและพลิกการ์ดความจำ 12 ใบ ครบทุกกลุ่มสาระ',
+      descriptionTh: 'จับคู่ความรู้ความเร็วสูงและพลิกการ์ด 3 มิติ 12 ใบ ครบทุกกลุ่มสาระ',
       strandsTh: '8 กลุ่มสาระ',
-      accentBg: 'bg-indigo-500/12 border border-indigo-400/20',
-      accentText: 'text-indigo-400',
-      accentBorder: 'hover:border-indigo-400/50 hover:shadow-[0_12px_32px_-12px_rgba(99,102,241,0.3)]',
+      imageUrl: academyBoardImg,
+      accentBg: 'bg-indigo-500/20 border border-indigo-400/35',
+      accentText: 'text-indigo-300',
+      accentBorder: 'hover:border-indigo-400/65 hover:shadow-[0_16px_36px_-12px_rgba(99,102,241,0.38)]',
       icon: Grid2x2,
     },
     {
@@ -678,11 +689,12 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
       category: 'arcade',
       titleTh: 'Word Builder Puzzle',
       tagEn: 'VOCAB TILES',
-      descriptionTh: 'ต่อคำศัพท์สองภาษาจากคำใบ้ สะสมสตรีคและใช้ตัวช่วยเปิดตัวอักษร',
+      descriptionTh: 'ต่อคำศัพท์สองภาษาบนแท่นหินวิหารลอยฟ้า พร้อมตัวช่วยเปิดตัวอักษร',
       strandsTh: 'อังกฤษ · วิทย์',
-      accentBg: 'bg-amber-500/12 border border-amber-400/20',
+      imageUrl: skyLibraryImg,
+      accentBg: 'bg-amber-500/20 border border-amber-400/35',
       accentText: 'text-amber-300',
-      accentBorder: 'hover:border-amber-400/50 hover:shadow-[0_12px_32px_-12px_rgba(251,191,36,0.25)]',
+      accentBorder: 'hover:border-amber-400/65 hover:shadow-[0_16px_36px_-12px_rgba(251,191,36,0.32)]',
       icon: SpellCheck2,
     },
     {
@@ -690,11 +702,12 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
       category: 'arcade',
       titleTh: 'ChronoSort Rush',
       tagEn: 'LOGIC & TIMELINE',
-      descriptionTh: 'แยกหมวดสายพานซ้าย-ขวาสุดไว และเรียงลำดับไทม์ไลน์-อัลกอริทึม',
+      descriptionTh: 'แยกหมวดสายพาน 3 มิติซ้าย-ขวา และเรียงลำดับบนหอคอยกลไกเวลา',
       strandsTh: 'ไทย · สังคม · โค้ด',
-      accentBg: 'bg-emerald-500/12 border border-emerald-400/20',
-      accentText: 'text-emerald-400',
-      accentBorder: 'hover:border-emerald-400/50 hover:shadow-[0_12px_32px_-12px_rgba(16,185,129,0.3)]',
+      imageUrl: clockworkTowerImg,
+      accentBg: 'bg-emerald-500/20 border border-emerald-400/35',
+      accentText: 'text-emerald-300',
+      accentBorder: 'hover:border-emerald-400/65 hover:shadow-[0_16px_36px_-12px_rgba(16,185,129,0.38)]',
       icon: GitBranch,
     },
     {
@@ -702,11 +715,12 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
       category: 'battle',
       titleTh: '1v1 Speed Duel',
       tagEn: 'LIVE HP DUEL',
-      descriptionTh: 'ดวลตอบคำถามจับเวลา 15 วิ พร้อมตัวช่วย 50/50, +7s และโล่กันพลาด',
+      descriptionTh: 'ดวลตอบคำถามบนโคลอสเซียมลอยฟ้า 15 วิ พร้อมตัวช่วย 50/50, +7s และโล่',
       strandsTh: `${combinedQuestionPool.length} ข้อสอบ`,
-      accentBg: 'bg-rose-500/12 border border-rose-400/20',
-      accentText: 'text-rose-400',
-      accentBorder: 'hover:border-rose-400/50 hover:shadow-[0_12px_32px_-12px_rgba(244,63,94,0.28)]',
+      imageUrl: duelColosseumImg,
+      accentBg: 'bg-rose-500/20 border border-rose-400/35',
+      accentText: 'text-rose-300',
+      accentBorder: 'hover:border-rose-400/65 hover:shadow-[0_16px_36px_-12px_rgba(244,63,94,0.35)]',
       icon: Swords,
     },
     {
@@ -716,9 +730,10 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
       tagEn: '3D EXPLORE',
       descriptionTh: 'วิ่งสำรวจเกาะ 3 มิติ ล่าหีบความรู้และแอร์ดรอปคูณคะแนน 2 เท่า',
       strandsTh: '8 กลุ่มสาระ',
-      accentBg: 'bg-violet-500/12 border border-violet-400/20',
-      accentText: 'text-violet-400',
-      accentBorder: 'hover:border-violet-400/50 hover:shadow-[0_12px_32px_-12px_rgba(139,92,246,0.3)]',
+      imageUrl: featureEduArenaImg,
+      accentBg: 'bg-violet-500/20 border border-violet-400/35',
+      accentText: 'text-violet-300',
+      accentBorder: 'hover:border-violet-400/65 hover:shadow-[0_16px_36px_-12px_rgba(139,92,246,0.38)]',
       icon: Gamepad2,
     },
     {
@@ -728,9 +743,10 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
       tagEn: '6D SIMULATION',
       descriptionTh: 'ทดลองผสมสารเคมี ยิงจรวดฟิสิกส์ ครัวไวยากรณ์ บล็อกโค้ด และแผนที่โลก',
       strandsTh: 'STEM · ภาษา · สังคม',
-      accentBg: 'bg-sky-500/12 border border-sky-400/20',
-      accentText: 'text-sky-400',
-      accentBorder: 'hover:border-sky-400/50 hover:shadow-[0_12px_32px_-12px_rgba(56,189,248,0.3)]',
+      imageUrl: featureSmartLmsImg,
+      accentBg: 'bg-sky-500/20 border border-sky-400/35',
+      accentText: 'text-sky-300',
+      accentBorder: 'hover:border-sky-400/65 hover:shadow-[0_16px_36px_-12px_rgba(56,189,248,0.38)]',
       icon: FlaskConical,
     },
   ];
@@ -1073,25 +1089,35 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
                   triggerHaptic('light');
                   onOpenBossRaid();
                 }}
-                className="w-full p-4 rounded-2xl bg-gradient-to-r from-orange-950/60 via-slate-900/85 to-rose-950/40 border border-orange-500/30 hover:border-orange-400 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all active:scale-[0.99] cursor-pointer"
+                className="relative w-full overflow-hidden p-4 sm:p-5 rounded-2xl bg-slate-900 border border-orange-500/35 hover:border-orange-400 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all hover:-translate-y-0.5 active:scale-[0.99] cursor-pointer shadow-lg"
               >
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="w-11 h-11 rounded-2xl bg-orange-500/15 border border-orange-400/30 text-orange-300 flex items-center justify-center shrink-0">
+                <img
+                  src={bossCitadelImg}
+                  alt="ศึกปราบบอสทั้งห้องเรียน"
+                  referrerPolicy="no-referrer"
+                  className="absolute inset-0 w-full h-full object-cover opacity-30"
+                />
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-r from-slate-950/95 via-slate-950/80 to-orange-950/40"
+                />
+                <div className="relative z-10 flex items-center gap-3.5 min-w-0">
+                  <div className="w-11 h-11 rounded-2xl bg-orange-500/20 border border-orange-400/40 text-orange-300 flex items-center justify-center shrink-0">
                     <Flame className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
                     <p className="text-[11px] font-mono font-semibold text-orange-300 uppercase tracking-wider">
-                      Co-op Classroom Raid
+                      Co-op Classroom Raid · Citadel Arena
                     </p>
                     <h3 className="text-sm sm:text-base font-bold text-white tracking-tight">
                       ศึกปราบบอสทั้งห้องเรียน (Co-op Boss Raid)
                     </h3>
-                    <p className="text-xs text-slate-400 mt-0.5 truncate">
+                    <p className="text-xs text-slate-300 mt-0.5 truncate">
                       รวมพลังเพื่อนทั้งห้องตอบคำถามทำคอมโบโจมตีบอสรับรางวัลเกียรติบัตร
                     </p>
                   </div>
                 </div>
-                <span className="min-h-[38px] px-3.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap">
+                <span className="relative z-10 min-h-[38px] px-4 rounded-xl bg-orange-600 hover:bg-orange-500 border-b-2 border-orange-800 text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap">
                   <span>ลุยศึกบอส</span>
                   <ChevronRight className="w-4 h-4" />
                 </span>
@@ -1190,8 +1216,8 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
               ))}
             </div>
 
-            {/* Clean Spatial Game Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 pb-4">
+            {/* 3D Dimensional World Portal Game Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pb-4">
               {visibleGameCards.map((card) => {
                 const Icon = card.icon;
                 return (
@@ -1199,36 +1225,51 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
                     key={card.id}
                     type="button"
                     onClick={() => setActiveSubTab(card.id)}
-                    className={`group text-left rounded-2xl p-5 bg-slate-900/75 backdrop-blur-md border border-white/[0.08] ${card.accentBorder} transition-all active:scale-[0.98] flex flex-col justify-between gap-4 cursor-pointer`}
+                    className={`group text-left rounded-2xl overflow-hidden bg-slate-900/90 border border-white/[0.1] border-b-4 border-b-slate-950 ${card.accentBorder} transition-all duration-200 hover:-translate-y-1 active:translate-y-0 flex flex-col justify-between cursor-pointer shadow-xl`}
                   >
-                    <div className="space-y-3.5">
-                      <div className="flex items-center justify-between gap-3">
+                    {/* 16:9 Isometric / 3D Diorama World Preview */}
+                    <div className="relative aspect-video w-full overflow-hidden bg-gradient-to-br from-slate-800 via-slate-900 to-indigo-950">
+                      <img
+                        src={card.imageUrl}
+                        alt={card.titleTh}
+                        loading="lazy"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-105"
+                      />
+                      <div
+                        aria-hidden="true"
+                        className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/35 to-transparent"
+                      />
+                      <div className="absolute top-3 left-3 flex items-center gap-2">
                         <div
-                          className={`w-11 h-11 rounded-2xl ${card.accentBg} ${card.accentText} flex items-center justify-center shrink-0`}
+                          className={`w-9 h-9 rounded-xl backdrop-blur-md ${card.accentBg} ${card.accentText} flex items-center justify-center shrink-0 shadow-md`}
                         >
-                          <Icon className="w-5 h-5" />
+                          <Icon className="w-4 h-4" />
                         </div>
-                        <span className="text-[10px] font-mono font-semibold tracking-wider text-slate-400 uppercase">
-                          {card.tagEn}
-                        </span>
                       </div>
+                      <span className="absolute bottom-2.5 left-4 text-[10px] font-mono font-bold tracking-wider text-slate-200 uppercase">
+                        {card.tagEn}
+                      </span>
+                    </div>
 
+                    <div className="p-4 flex-1 flex flex-col justify-between gap-3">
                       <div className="space-y-1">
-                        <h3 className="text-base font-bold text-white tracking-tight">
+                        <h3 className="text-base font-bold text-white tracking-tight group-hover:text-cyan-300 transition-colors">
                           {card.titleTh}
                         </h3>
                         <p className="text-xs text-slate-400 leading-relaxed line-clamp-2">
                           {card.descriptionTh}
                         </p>
                       </div>
-                    </div>
 
-                    <div className="pt-3 border-t border-white/[0.06] flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-medium text-slate-400">{card.strandsTh}</span>
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-200 group-hover:text-cyan-400 transition-colors">
-                        <span>เล่นเลย</span>
-                        <ChevronRight className="w-4 h-4" />
-                      </span>
+                      <div className="pt-2.5 border-t border-white/[0.06] flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-medium text-slate-400">{card.strandsTh}</span>
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-100 group-hover:text-cyan-300 transition-colors whitespace-nowrap shrink-0">
+                          <span>เข้าเล่น</span>
+                          <ChevronRight className="w-4 h-4" />
+                        </span>
+                      </div>
                     </div>
                   </button>
                 );
@@ -1346,166 +1387,192 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
         </div>
       )}
 
-      {/* TAB 1: 1v1 Speed Duel Arena */}
+      {/* TAB 1: 1v1 Speed Duel Sky-Colosseum Arena */}
       {activeSubTab === 'arena' && (
-        <div className="w-full flex-1 min-h-0 flex flex-col overflow-y-auto bg-transparent">
+        <div className="relative w-full flex-1 min-h-0 flex flex-col overflow-y-auto bg-transparent">
+          {/* Sky-Colosseum Diorama Backdrop */}
+          <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 opacity-22">
+            <img
+              src={duelColosseumImg}
+              alt=""
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover"
+            />
+            <div className="absolute inset-0 bg-gradient-to-b from-[#070B14]/70 via-[#070B14]/85 to-[#070B14]" />
+          </div>
+
           {/* PRE-BATTLE LOBBY */}
           {battleState === 'idle' && (
-            <div className="w-full flex-1 min-h-0 flex flex-col p-3 sm:p-6 max-w-2xl mx-auto justify-start space-y-4">
-              <div className="rounded-2xl bg-slate-900/75 backdrop-blur-md border border-white/[0.08] p-5 sm:p-6 space-y-5">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <p className="text-[11px] font-mono font-semibold uppercase tracking-wider text-cyan-400">
-                      1v1 SPEED DUEL
-                    </p>
-                    <h2 className="text-xl font-bold text-white tracking-tight mt-0.5">
-                      {lang === 'th' ? 'ดวลตอบสด 1v1 ความเร็ว' : '1v1 Live Knowledge Duel'}
-                    </h2>
-                  </div>
-                  <span className="text-xs font-mono font-semibold text-slate-400 tabular-nums">
-                    {battleQuestions.length} ข้อพร้อมดวล
-                  </span>
-                </div>
-
-                {/* Clean VS Matchup Card */}
-                <div className="p-4 rounded-2xl bg-slate-950/75 border border-white/[0.07] flex items-center justify-between gap-2">
-                  <div className="flex flex-col items-center gap-1.5 flex-1 min-w-0 text-center">
-                    <div className="w-12 h-12 rounded-2xl bg-emerald-500/12 border border-emerald-400/30 text-emerald-400 font-bold text-sm flex items-center justify-center">
-                      YOU
+            <div className="relative z-10 w-full flex-1 min-h-0 flex flex-col p-3 sm:p-6 max-w-2xl mx-auto justify-start space-y-4">
+              <div className="rounded-3xl bg-slate-950/92 backdrop-blur-md border border-amber-400/25 overflow-hidden shadow-2xl">
+                {/* 3D Sky-Colosseum Diorama Stage Preview */}
+                <div className="relative h-44 sm:h-48 overflow-hidden bg-gradient-to-br from-amber-900 via-slate-900 to-rose-950">
+                  <img
+                    src={duelColosseumImg}
+                    alt="สังเวียนโคลอสเซียมลอยฟ้า 1v1"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover object-center"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/35 to-transparent"
+                  />
+                  <div className="absolute bottom-3 left-5 right-5 flex items-end justify-between gap-2">
+                    <div>
+                      <p className="text-[11px] font-mono font-semibold uppercase tracking-wider text-amber-300">
+                        Sky Colosseum · 1v1 Speed Duel
+                      </p>
+                      <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight mt-0.5">
+                        {lang === 'th' ? 'ดวลตอบสด 1v1 โคลอสเซียมลอยฟ้า' : '1v1 Live Sky-Colosseum Duel'}
+                      </h2>
                     </div>
-                    <p className="text-xs font-semibold text-white truncate w-full">
-                      {currentPlayerStats.name}
-                    </p>
-                    <span className="text-[11px] font-mono font-semibold text-emerald-400 tabular-nums">100 HP</span>
-                  </div>
-
-                  <div className="flex flex-col items-center shrink-0 px-2">
-                    <div className="w-10 h-10 rounded-full bg-indigo-600/25 border border-indigo-400/40 text-indigo-300 font-bold text-xs flex items-center justify-center">
-                      VS
-                    </div>
-                    <span className="text-[10px] font-mono text-slate-400 mt-1 tabular-nums">15s / ข้อ</span>
-                  </div>
-
-                  <div className="flex flex-col items-center gap-1.5 flex-1 min-w-0 text-center">
-                    <div className="w-12 h-12 rounded-2xl bg-rose-500/12 border border-rose-400/30 text-rose-400 flex items-center justify-center">
-                      <Bot className="w-6 h-6" />
-                    </div>
-                    <p className="text-xs font-semibold text-white truncate w-full">AI Speed Bot</p>
-                    <span className="text-[11px] font-mono font-semibold text-rose-400 tabular-nums">100 HP</span>
+                    <span className="text-xs font-mono font-semibold text-slate-200 tabular-nums shrink-0">
+                      {battleQuestions.length} ข้อ
+                    </span>
                   </div>
                 </div>
 
-                {/* Exam Source (Only show toggle if school has custom questions) */}
-                {questions.length > 0 && (
+                <div className="p-5 sm:p-6 space-y-5">
+                  {/* 3D Duel Pedestals VS Matchup */}
+                  <div className="p-4 rounded-2xl bg-slate-900/90 border border-white/[0.08] flex items-center justify-between gap-2">
+                    <div className="flex flex-col items-center gap-1.5 flex-1 min-w-0 text-center">
+                      <div className="w-14 h-14 rounded-2xl bg-gradient-to-b from-emerald-400/25 to-emerald-900/40 border-2 border-emerald-400/60 border-b-4 border-b-emerald-700 text-emerald-300 font-black text-sm flex items-center justify-center shadow-lg game-diorama-float">
+                        YOU
+                      </div>
+                      <p className="text-xs font-semibold text-white truncate w-full">
+                        {currentPlayerStats.name}
+                      </p>
+                      <span className="text-[11px] font-mono font-semibold text-emerald-400 tabular-nums">100 HP</span>
+                    </div>
+
+                    <div className="flex flex-col items-center shrink-0 px-2">
+                      <div className="w-11 h-11 rounded-2xl bg-gradient-to-b from-indigo-500/35 to-slate-900 border border-indigo-400/50 border-b-2 text-indigo-200 font-black text-xs flex items-center justify-center shadow">
+                        VS
+                      </div>
+                      <span className="text-[10px] font-mono text-slate-300 mt-1 tabular-nums">15s / ข้อ</span>
+                    </div>
+
+                    <div className="flex flex-col items-center gap-1.5 flex-1 min-w-0 text-center">
+                      <div className="w-14 h-14 rounded-2xl bg-gradient-to-b from-rose-500/25 to-rose-950/40 border-2 border-rose-400/60 border-b-4 border-b-rose-800 text-rose-300 flex items-center justify-center shadow-lg game-diorama-float">
+                        <Bot className="w-6 h-6" />
+                      </div>
+                      <p className="text-xs font-semibold text-white truncate w-full">AI Speed Bot</p>
+                      <span className="text-[11px] font-mono font-semibold text-rose-400 tabular-nums">100 HP</span>
+                    </div>
+                  </div>
+
+                  {/* Exam Source (Only show toggle if school has custom questions) */}
+                  {questions.length > 0 && (
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        ชุดข้อสอบ
+                      </p>
+                      <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-900/90 border border-white/[0.08]">
+                        {[
+                          { id: 'all' as const, label: `ทั้งหมด (${combinedQuestionPool.length})` },
+                          {
+                            id: 'teacher_created' as const,
+                            label: `ข้อสอบครู (${teacherCreatedQuestions.length || questions.length})`,
+                          },
+                          { id: 'standard' as const, label: 'ข้อสอบกลาง' },
+                        ].map((src) => (
+                          <button
+                            key={src.id}
+                            type="button"
+                            onClick={() => {
+                              setExamSource(src.id);
+                              setCurrentQuestionIndex(0);
+                            }}
+                            className={`min-h-[36px] px-2 rounded-lg text-xs font-semibold transition cursor-pointer truncate ${
+                              examSource === src.id
+                                ? 'bg-indigo-600 text-white'
+                                : 'text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            {src.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Subject Filter */}
                   <div className="space-y-1.5">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                      ชุดข้อสอบ
+                      หมวดวิชา
                     </p>
-                    <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-950/75 border border-white/[0.08]">
+                    <div className="flex flex-wrap gap-1.5">
                       {[
-                        { id: 'all' as const, label: `ทั้งหมด (${combinedQuestionPool.length})` },
-                        {
-                          id: 'teacher_created' as const,
-                          label: `ข้อสอบครู (${teacherCreatedQuestions.length || questions.length})`,
-                        },
-                        { id: 'standard' as const, label: 'ข้อสอบกลาง' },
-                      ].map((src) => (
+                        { id: 'all', label: 'ทั้ง 8 สาระ' },
+                        { id: 'ภาษาไทย', label: 'ไทย' },
+                        { id: 'คณิตศาสตร์', label: 'คณิต' },
+                        { id: 'วิทยาศาสตร์', label: 'วิทย์/AI' },
+                        { id: 'สังคมศึกษา', label: 'สังคม' },
+                        { id: 'สุขศึกษา', label: 'สุขศึกษา' },
+                        { id: 'ศิลปะ', label: 'ศิลปะ' },
+                        { id: 'การงานอาชีพ', label: 'การงาน' },
+                        { id: 'ภาษาอังกฤษ', label: 'อังกฤษ' },
+                      ].map((subj) => (
                         <button
-                          key={src.id}
+                          key={subj.id}
                           type="button"
                           onClick={() => {
-                            setExamSource(src.id);
+                            setSelectedSubject(subj.id);
                             setCurrentQuestionIndex(0);
                           }}
-                          className={`min-h-[36px] px-2 rounded-lg text-xs font-semibold transition cursor-pointer truncate ${
-                            examSource === src.id
+                          className={`min-h-[34px] px-3 rounded-xl text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                            selectedSubject === subj.id
                               ? 'bg-indigo-600 text-white'
-                              : 'text-slate-400 hover:text-white'
+                              : 'bg-slate-900/90 border border-white/[0.08] text-slate-300 hover:text-white hover:border-white/20'
                           }`}
                         >
-                          {src.label}
+                          {subj.label}
                         </button>
                       ))}
                     </div>
                   </div>
-                )}
 
-                {/* Subject Filter */}
-                <div className="space-y-1.5">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    หมวดวิชา
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {[
-                      { id: 'all', label: 'ทั้ง 8 สาระ' },
-                      { id: 'ภาษาไทย', label: 'ไทย' },
-                      { id: 'คณิตศาสตร์', label: 'คณิต' },
-                      { id: 'วิทยาศาสตร์', label: 'วิทย์/AI' },
-                      { id: 'สังคมศึกษา', label: 'สังคม' },
-                      { id: 'สุขศึกษา', label: 'สุขศึกษา' },
-                      { id: 'ศิลปะ', label: 'ศิลปะ' },
-                      { id: 'การงานอาชีพ', label: 'การงาน' },
-                      { id: 'ภาษาอังกฤษ', label: 'อังกฤษ' },
-                    ].map((subj) => (
-                      <button
-                        key={subj.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedSubject(subj.id);
-                          setCurrentQuestionIndex(0);
-                        }}
-                        className={`min-h-[34px] px-3 rounded-xl text-xs font-semibold transition cursor-pointer ${
-                          selectedSubject === subj.id
-                            ? 'bg-indigo-600 text-white'
-                            : 'bg-slate-950/75 border border-white/[0.08] text-slate-300 hover:text-white hover:border-white/20'
-                        }`}
-                      >
-                        {subj.label}
-                      </button>
-                    ))}
-                  </div>
+                  {/* Primary Start CTA */}
+                  <button
+                    type="button"
+                    onClick={handleStartBattle}
+                    disabled={battleQuestions.length === 0}
+                    className="w-full min-h-[50px] rounded-2xl bg-indigo-600 hover:bg-indigo-500 border-b-4 border-indigo-800 active:border-b-0 active:translate-y-[3px] disabled:opacity-50 text-white font-bold text-sm transition flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                  >
+                    <Play className="w-4 h-4 fill-current" />
+                    <span>เข้าสังเวียนดวล 1v1</span>
+                  </button>
                 </div>
-
-                {/* Primary Start CTA */}
-                <button
-                  type="button"
-                  onClick={handleStartBattle}
-                  disabled={battleQuestions.length === 0}
-                  className="w-full min-h-[48px] rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-semibold text-sm active:scale-[0.99] transition flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Play className="w-4 h-4 fill-current" />
-                  <span>เริ่มดวล 1v1 ทันที</span>
-                </button>
               </div>
             </div>
           )}
 
-          {/* ACTIVE BATTLE PLAYING SCREEN (Full viewport, zero stacked headers) */}
+          {/* ACTIVE BATTLE PLAYING SCREEN */}
           {battleState === 'playing' && currentQ && (
-            <div className="flex-1 min-h-0 flex flex-col max-w-3xl mx-auto w-full px-3 sm:px-5 py-4 space-y-3.5 overflow-y-auto">
+            <div className="relative z-10 flex-1 min-h-0 flex flex-col max-w-3xl mx-auto w-full px-3 sm:px-5 py-4 space-y-3.5 overflow-y-auto">
               {/* Single Compact Match HUD */}
               <div className="flex items-center justify-between gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => setBattleState('idle')}
-                  className="min-h-[38px] px-3 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-white/[0.08] text-slate-300 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                  className="min-h-[38px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-white/[0.1] border-b-2 text-slate-200 text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   <span>ออก</span>
                 </button>
 
                 <div
-                  className={`min-h-[38px] px-3.5 rounded-xl border font-mono font-bold text-sm flex items-center gap-1.5 tabular-nums ${
+                  className={`min-h-[38px] px-3.5 rounded-xl border border-b-2 font-mono font-bold text-sm flex items-center gap-1.5 tabular-nums ${
                     timer <= 5
-                      ? 'bg-rose-500/20 border-rose-500/60 text-rose-300'
-                      : 'bg-slate-900/80 border-white/[0.08] text-cyan-400'
+                      ? 'bg-rose-500/25 border-rose-500/70 text-rose-200'
+                      : 'bg-slate-900/90 border-white/[0.1] text-cyan-300'
                   }`}
                 >
                   <Clock className="w-4 h-4" />
                   <span>00:{timer < 10 ? `0${timer}` : timer}</span>
                 </div>
 
-                <div className="min-h-[38px] px-3.5 rounded-xl bg-slate-900/80 border border-white/[0.08] text-xs font-mono font-bold text-indigo-300 flex items-center gap-2 tabular-nums">
+                <div className="min-h-[38px] px-3.5 rounded-xl bg-slate-900/90 border border-white/[0.1] border-b-2 text-xs font-mono font-bold text-indigo-300 flex items-center gap-2 tabular-nums">
                   {streak > 1 && (
                     <span className="flex items-center gap-0.5 text-orange-400">
                       <Flame className="w-3.5 h-3.5" />
@@ -1516,37 +1583,67 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
                 </div>
               </div>
 
-              {/* Dual HP Gauges */}
-              <div className="grid grid-cols-2 gap-3 shrink-0">
-                <div className="p-3 rounded-2xl bg-slate-900/75 backdrop-blur-md border border-white/[0.08] space-y-2">
-                  <div className="flex items-center justify-between text-xs tabular-nums">
-                    <span className="font-semibold text-white truncate">{currentPlayerStats.name}</span>
-                    <span className="font-mono font-bold text-emerald-400 shrink-0">{playerHp} HP</span>
+              {/* Compact 3D Colosseum VS Diorama Stage Strip */}
+              <div className="relative rounded-3xl overflow-hidden border border-amber-400/25 bg-slate-950 p-3.5 sm:p-4 shadow-xl shrink-0">
+                <img
+                  src={duelColosseumImg}
+                  alt="สังเวียนโคลอสเซียม"
+                  referrerPolicy="no-referrer"
+                  className="absolute inset-0 w-full h-full object-cover opacity-40"
+                />
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-r from-emerald-950/75 via-slate-950/60 to-rose-950/75"
+                />
+                <div className="relative z-10 grid grid-cols-2 gap-3 items-center">
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2.5">
+                      <div
+                        className={`w-10 h-10 rounded-xl bg-emerald-500/25 border-2 ${
+                          shieldActive ? 'border-cyan-300 ring-2 ring-cyan-400/60' : 'border-emerald-400/70'
+                        } text-emerald-200 font-black text-xs flex items-center justify-center shrink-0`}
+                      >
+                        YOU
+                      </div>
+                      <div className="min-w-0 flex-1 tabular-nums">
+                        <div className="text-xs font-bold text-white truncate">{currentPlayerStats.name}</div>
+                        <div className="text-[11px] font-mono font-bold text-emerald-300">{playerHp} HP</div>
+                      </div>
+                    </div>
+                    <div className="h-2.5 w-full bg-slate-950/90 rounded-full overflow-hidden border border-white/15">
+                      <div
+                        className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full transition-all duration-300"
+                        style={{ width: `${Math.max(0, playerHp)}%` }}
+                      />
+                    </div>
                   </div>
-                  <div className="h-2 w-full bg-slate-950 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-emerald-500 rounded-full transition-all duration-300"
-                      style={{ width: `${Math.max(0, playerHp)}%` }}
-                    />
-                  </div>
-                </div>
 
-                <div className="p-3 rounded-2xl bg-slate-900/75 backdrop-blur-md border border-white/[0.08] space-y-2">
-                  <div className="flex items-center justify-between text-xs tabular-nums">
-                    <span className="font-mono font-bold text-rose-400 shrink-0">{opponentHp} HP</span>
-                    <span className="font-semibold text-white truncate">AI Speed Bot</span>
-                  </div>
-                  <div className="h-2 w-full bg-slate-950 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-rose-500 rounded-full transition-all duration-300"
-                      style={{ width: `${Math.max(0, opponentHp)}%` }}
-                    />
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-end gap-2.5 text-right">
+                      <div className="min-w-0 flex-1 tabular-nums">
+                        <div className="text-xs font-bold text-white truncate">AI Speed Bot</div>
+                        <div className="text-[11px] font-mono font-bold text-rose-300">{opponentHp} HP</div>
+                      </div>
+                      <div
+                        className={`w-10 h-10 rounded-xl bg-rose-500/25 border-2 border-rose-400/70 text-rose-200 flex items-center justify-center shrink-0 transition-transform ${
+                          selectedAnswer !== null && selectedAnswer === currentQ.correctIndex ? 'scale-90 brightness-125' : ''
+                        }`}
+                      >
+                        <Bot className="w-5 h-5" />
+                      </div>
+                    </div>
+                    <div className="h-2.5 w-full bg-slate-950/90 rounded-full overflow-hidden border border-white/15">
+                      <div
+                        className="h-full bg-gradient-to-r from-rose-500 to-orange-400 rounded-full transition-all duration-300"
+                        style={{ width: `${Math.max(0, opponentHp)}%` }}
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
 
               {/* Question Card */}
-              <div className="rounded-2xl bg-slate-900/75 backdrop-blur-md border border-white/[0.08] p-5 sm:p-6 space-y-2.5 text-center shrink-0">
+              <div className="rounded-3xl bg-slate-900/90 backdrop-blur-md border border-white/[0.12] p-5 sm:p-6 space-y-2.5 text-center shrink-0 shadow-xl">
                 <p className="text-[11px] font-mono font-medium text-indigo-300 tabular-nums">
                   ข้อ {currentQuestionIndex + 1}/{battleQuestions.length} · {currentQ.subject}
                 </p>
@@ -1557,7 +1654,7 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
                   <div className="pt-2.5 border-t border-white/[0.08] space-y-1">
                     <p className="font-semibold text-xs text-cyan-300">{battleFeedback}</p>
                     {currentQ.explanationTh && (
-                      <p className="text-[11px] text-slate-400 leading-snug">{currentQ.explanationTh}</p>
+                      <p className="text-[11px] text-slate-300 leading-snug">{currentQ.explanationTh}</p>
                     )}
                   </div>
                 )}
@@ -1569,9 +1666,9 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
                   type="button"
                   disabled={fiftyFiftyLeft <= 0 || selectedAnswer !== null}
                   onClick={handleUseFiftyFifty}
-                  className={`min-h-[40px] px-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  className={`min-h-[42px] px-2 rounded-xl border border-b-2 text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
                     fiftyFiftyLeft > 0 && selectedAnswer === null
-                      ? 'bg-slate-900/80 hover:bg-slate-800 border-cyan-500/30 text-cyan-300'
+                      ? 'bg-slate-900/90 hover:bg-slate-800 border-cyan-500/40 text-cyan-300'
                       : 'bg-slate-950/60 border-white/[0.04] text-slate-600 cursor-not-allowed'
                   }`}
                 >
@@ -1583,9 +1680,9 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
                   type="button"
                   disabled={timeBoostLeft <= 0 || selectedAnswer !== null}
                   onClick={handleUseTimeBoost}
-                  className={`min-h-[40px] px-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  className={`min-h-[42px] px-2 rounded-xl border border-b-2 text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
                     timeBoostLeft > 0 && selectedAnswer === null
-                      ? 'bg-slate-900/80 hover:bg-slate-800 border-indigo-500/30 text-indigo-300'
+                      ? 'bg-slate-900/90 hover:bg-slate-800 border-indigo-500/40 text-indigo-300'
                       : 'bg-slate-950/60 border-white/[0.04] text-slate-600 cursor-not-allowed'
                   }`}
                 >
@@ -1597,11 +1694,11 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
                   type="button"
                   disabled={shieldCharges <= 0 || shieldActive || selectedAnswer !== null}
                   onClick={handleUseShield}
-                  className={`min-h-[40px] px-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  className={`min-h-[42px] px-2 rounded-xl border border-b-2 text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
                     shieldActive
-                      ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
+                      ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200'
                       : shieldCharges > 0 && selectedAnswer === null
-                      ? 'bg-slate-900/80 hover:bg-slate-800 border-emerald-500/30 text-emerald-300'
+                      ? 'bg-slate-900/90 hover:bg-slate-800 border-emerald-500/40 text-emerald-300'
                       : 'bg-slate-950/60 border-white/[0.04] text-slate-600 cursor-not-allowed'
                   }`}
                 >
@@ -1610,22 +1707,22 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
                 </button>
               </div>
 
-              {/* 4 Tactile Answer Buttons */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pb-4 shrink-0">
+              {/* 4 Extruded 3D Tactile Answer Pads */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-4 shrink-0">
                 {currentQ.options.map((opt, idx) => {
                   const letters = ['A', 'B', 'C', 'D'];
                   const isEliminated = eliminatedIndices.includes(idx);
 
                   let btnStyle =
-                    'bg-slate-900/75 hover:bg-slate-800/90 border-white/[0.08] hover:border-indigo-400/50 text-slate-100';
+                    'bg-slate-900/95 hover:bg-slate-800 border-white/[0.12] border-b-4 border-b-slate-950 hover:border-indigo-400/60 text-slate-100 active:border-b active:translate-y-[3px]';
                   if (isEliminated && selectedAnswer === null) {
                     btnStyle =
                       'bg-slate-950/60 border-white/[0.04] text-slate-600 line-through opacity-40 cursor-not-allowed';
                   } else if (selectedAnswer !== null) {
                     if (idx === currentQ.correctIndex) {
-                      btnStyle = 'bg-emerald-600/20 border-emerald-400/70 text-emerald-200 font-bold';
+                      btnStyle = 'bg-emerald-600/25 border-emerald-400 border-b-4 border-b-emerald-700 text-emerald-100 font-bold';
                     } else if (idx === selectedAnswer) {
-                      btnStyle = 'bg-rose-600/20 border-rose-500/70 text-rose-200 font-semibold';
+                      btnStyle = 'bg-rose-600/25 border-rose-500 border-b-4 border-b-rose-800 text-rose-100 font-semibold';
                     } else {
                       btnStyle = 'bg-slate-950/60 border-white/[0.05] text-slate-500';
                     }
@@ -1637,9 +1734,9 @@ export const EduBattleGameView: React.FC<EduBattleGameViewProps> = ({
                       type="button"
                       disabled={selectedAnswer !== null || isEliminated}
                       onClick={() => handleAnswer(idx)}
-                      className={`min-h-[54px] px-3.5 py-3 rounded-xl border text-left text-sm font-semibold transition active:scale-[0.98] flex items-center gap-3 cursor-pointer ${btnStyle}`}
+                      className={`min-h-[58px] px-3.5 py-3 rounded-2xl border text-left text-sm font-semibold transition flex items-center gap-3 cursor-pointer shadow-md ${btnStyle}`}
                     >
-                      <span className="w-7 h-7 rounded-lg bg-slate-950/80 border border-white/[0.1] flex items-center justify-center shrink-0 text-xs font-bold font-mono text-indigo-300">
+                      <span className="w-8 h-8 rounded-xl bg-slate-950/90 border border-white/[0.12] border-b-2 flex items-center justify-center shrink-0 text-xs font-bold font-mono text-indigo-300">
                         {letters[idx] || idx + 1}
                       </span>
                       <span className="flex-1 leading-snug break-words">{opt}</span>

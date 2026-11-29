@@ -20,6 +20,7 @@ import {
   playGrandVictoryFanfare,
 } from '../../lib/labSoundEffects';
 import { LearningStrandId } from '../../types';
+import academyBoardImg from '../../assets/images/world_memory_academy_table_1795935056208.jpg';
 
 interface ConceptMatchBlitzGameProps {
   userId: string;
@@ -229,120 +230,154 @@ export const ConceptMatchBlitzGame: React.FC<ConceptMatchBlitzGameProps> = ({
         )}
       </header>
 
-      <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5">
+      <div className="relative flex-1 min-h-0 overflow-y-auto p-3 sm:p-5">
+        {/* Ambient Enchanted Academy Table Backdrop */}
+        <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 opacity-20">
+          <img
+            src={academyBoardImg}
+            alt=""
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#09090B]/70 via-[#09090B]/85 to-[#09090B]" />
+        </div>
+
         {phase === 'TITLE_MENU' && (
-          <div className="max-w-2xl mx-auto rounded-3xl bg-zinc-900/90 border border-white/10 p-5 sm:p-6 space-y-5">
-            <div className="text-center space-y-1.5">
-              <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white">
-                จับคู่คำศัพท์ & ความจำ 8 สาระ
-              </h2>
-              <p className="text-xs sm:text-sm text-zinc-400">
-                เลือกโหมดและกลุ่มสาระที่อยากฝึก แล้วทำคอมโบให้ไวที่สุด
+          <div className="relative z-10 max-w-2xl mx-auto rounded-3xl bg-slate-950/92 border border-amber-400/25 overflow-hidden shadow-2xl">
+            <div className="relative h-44 sm:h-48 overflow-hidden bg-gradient-to-br from-amber-950 via-slate-900 to-indigo-950">
+              <img
+                src={academyBoardImg}
+                alt="โต๊ะเกมกระดานเวทมนตร์ประจำสถาบัน"
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover object-center"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/35 to-transparent"
+              />
+              <div className="absolute bottom-3 left-5 right-5 flex items-end justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-mono font-bold text-amber-300 uppercase tracking-wider">
+                    Academy Arcane Table
+                  </p>
+                  <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white">
+                    จับคู่คำศัพท์ & การ์ดความจำ 3 มิติ
+                  </h2>
+                </div>
+                <div className="w-11 h-11 rounded-2xl bg-violet-500/25 border border-violet-300/40 text-violet-200 flex items-center justify-center shrink-0 game-diorama-float">
+                  <Grid2x2 className="w-5 h-5" />
+                </div>
+              </div>
+            </div>
+
+            <div className="p-5 sm:p-6 space-y-5">
+              <p className="text-xs sm:text-sm text-slate-300">
+                เลือกโหมดกระดาน 3 มิติและกลุ่มสาระที่อยากฝึก พลิกการ์ดและเชื่อมคู่ความรู้ทำคอมโบให้ไวที่สุด
               </p>
-            </div>
 
-            {/* Clean Mode Selector */}
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => setGameVariant('lightning_link')}
-                className={`p-3.5 rounded-2xl border text-left transition cursor-pointer active:scale-[0.98] ${
-                  gameVariant === 'lightning_link'
-                    ? 'bg-violet-500/15 border-violet-400 text-white'
-                    : 'bg-zinc-950/70 border-white/10 text-zinc-300 hover:border-white/25'
-                }`}
-              >
-                <div className="font-extrabold text-sm flex items-center gap-1.5">
-                  <Zap className="w-4 h-4 text-amber-400 shrink-0" />
-                  <span>จับคู่สายฟ้า</span>
-                </div>
-                <div className="text-[11px] text-zinc-400 mt-1">แตะซ้ายเชื่อมขวาให้ไว</div>
-              </button>
+              {/* 3D Tactile Mode Selector */}
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setGameVariant('lightning_link')}
+                  className={`p-3.5 rounded-2xl border border-b-4 text-left transition cursor-pointer active:border-b active:translate-y-[2px] ${
+                    gameVariant === 'lightning_link'
+                      ? 'bg-violet-500/20 border-violet-400 border-b-violet-600 text-white'
+                      : 'bg-slate-900/90 border-white/10 border-b-slate-950 text-slate-300 hover:border-white/25'
+                  }`}
+                >
+                  <div className="font-extrabold text-sm flex items-center gap-1.5">
+                    <Zap className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span>จับคู่สายฟ้า 3D</span>
+                  </div>
+                  <div className="text-[11px] text-slate-400 mt-1">แท่นศิลาเชื่อมคู่ความเร็วสูง</div>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => setGameVariant('memory_flip')}
-                className={`p-3.5 rounded-2xl border text-left transition cursor-pointer active:scale-[0.98] ${
-                  gameVariant === 'memory_flip'
-                    ? 'bg-violet-500/15 border-violet-400 text-white'
-                    : 'bg-zinc-950/70 border-white/10 text-zinc-300 hover:border-white/25'
-                }`}
-              >
-                <div className="font-extrabold text-sm flex items-center gap-1.5">
-                  <Grid2x2 className="w-4 h-4 text-cyan-400 shrink-0" />
-                  <span>เปิดการ์ดความจำ</span>
-                </div>
-                <div className="text-[11px] text-zinc-400 mt-1">พลิกการ์ด 12 ใบจับคู่</div>
-              </button>
-            </div>
-
-            {/* 8-Strand Selector */}
-            <div className="space-y-2">
-              <div className="text-xs font-bold text-zinc-300">เลือกวิชา</div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {LEARNING_STRANDS.map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => setSelectedStrand(s.id)}
-                    className={`min-h-[52px] p-2.5 rounded-xl border text-left transition cursor-pointer ${
-                      selectedStrand === s.id
-                        ? 'bg-emerald-500/15 border-emerald-400 text-white'
-                        : 'bg-zinc-950/70 border-white/10 text-zinc-300 hover:border-white/25'
-                    }`}
-                  >
-                    <div className="text-[10px] font-mono text-emerald-400 font-bold">{s.code}</div>
-                    <div className="text-xs font-bold mt-0.5 line-clamp-1">{s.nameTh}</div>
-                  </button>
-                ))}
+                <button
+                  type="button"
+                  onClick={() => setGameVariant('memory_flip')}
+                  className={`p-3.5 rounded-2xl border border-b-4 text-left transition cursor-pointer active:border-b active:translate-y-[2px] ${
+                    gameVariant === 'memory_flip'
+                      ? 'bg-violet-500/20 border-violet-400 border-b-violet-600 text-white'
+                      : 'bg-slate-900/90 border-white/10 border-b-slate-950 text-slate-300 hover:border-white/25'
+                  }`}
+                >
+                  <div className="font-extrabold text-sm flex items-center gap-1.5">
+                    <Grid2x2 className="w-4 h-4 text-cyan-400 shrink-0" />
+                    <span>พลิกการ์ด 3 มิติ</span>
+                  </div>
+                  <div className="text-[11px] text-slate-400 mt-1">การ์ดหมุน 180° บนกระดาน 12 ใบ</div>
+                </button>
               </div>
-            </div>
 
-            <div className="pt-1 space-y-3">
-              <div className="text-xs text-zinc-400 text-center">
-                ชุดที่เลือก: <strong className="text-white">{activeDeck.titleTh}</strong>
+              {/* 8-Strand Selector */}
+              <div className="space-y-2">
+                <div className="text-xs font-bold text-slate-200">เลือกสำรับวิชา</div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {LEARNING_STRANDS.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => setSelectedStrand(s.id)}
+                      className={`min-h-[54px] p-2.5 rounded-xl border border-b-2 text-left transition cursor-pointer ${
+                        selectedStrand === s.id
+                          ? 'bg-emerald-500/20 border-emerald-400 text-white'
+                          : 'bg-slate-900/80 border-white/10 text-slate-300 hover:border-white/25'
+                      }`}
+                    >
+                      <div className="text-[10px] font-mono text-emerald-400 font-bold">{s.code}</div>
+                      <div className="text-xs font-bold mt-0.5 line-clamp-1">{s.nameTh}</div>
+                    </button>
+                  ))}
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={startRound}
-                className="w-full min-h-[52px] rounded-2xl bg-violet-500 hover:bg-violet-400 text-white font-black text-base flex items-center justify-center gap-2 transition active:scale-[0.98] cursor-pointer"
-              >
-                <Play className="w-5 h-5 fill-current" />
-                <span>เริ่มเล่นเลย</span>
-              </button>
+
+              <div className="pt-1 space-y-3">
+                <div className="text-xs text-slate-400 text-center">
+                  สำรับที่เลือก: <strong className="text-white">{activeDeck.titleTh}</strong>
+                </div>
+                <button
+                  type="button"
+                  onClick={startRound}
+                  className="w-full min-h-[52px] rounded-2xl bg-violet-500 hover:bg-violet-400 border-b-4 border-violet-700 active:border-b-0 active:translate-y-[3px] text-white font-black text-base flex items-center justify-center gap-2 transition cursor-pointer whitespace-nowrap"
+                >
+                  <Play className="w-5 h-5 fill-current" />
+                  <span>วางกระดานเริ่มเล่น</span>
+                </button>
+              </div>
             </div>
           </div>
         )}
 
         {phase === 'PLAYING' && (
-          <div className="max-w-3xl mx-auto space-y-4">
-            {/* Progress Strip */}
-            <div className="space-y-1.5">
+          <div className="relative z-10 max-w-3xl mx-auto space-y-4">
+            {/* Progress Strip on Board Rim */}
+            <div className="p-3.5 rounded-2xl bg-slate-900/90 border border-amber-400/20 space-y-2 backdrop-blur-md shadow-lg">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-zinc-200 truncate">{activeDeck.titleTh}</span>
-                <span className="text-zinc-400 tabular-nums shrink-0">
+                <span className="font-bold text-slate-100 truncate">{activeDeck.titleTh}</span>
+                <span className="text-slate-300 tabular-nums shrink-0">
                   {matchedCount}/{activePairs.length} คู่ · พลาด {mistakes}
                 </span>
               </div>
-              <div className="h-1.5 w-full rounded-full bg-zinc-800 overflow-hidden">
+              <div className="h-2 w-full rounded-full bg-slate-950 overflow-hidden border border-white/10">
                 <div
-                  className="h-full bg-violet-400 rounded-full transition-all duration-200"
+                  className="h-full bg-gradient-to-r from-violet-500 via-cyan-400 to-emerald-400 rounded-full transition-all duration-200"
                   style={{ width: `${progressPct}%` }}
                 />
               </div>
             </div>
 
             {latestNote && (
-              <div className="p-3 rounded-2xl bg-emerald-950/40 border border-emerald-500/30 text-xs text-emerald-100 flex items-center gap-2">
+              <div className="p-3 rounded-2xl bg-emerald-950/75 backdrop-blur-md border border-emerald-400/40 text-xs text-emerald-100 flex items-center gap-2 shadow-md">
                 <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
                 <span className="leading-snug">{latestNote}</span>
               </div>
             )}
 
             {gameVariant === 'lightning_link' ? (
-              <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-                <div className="space-y-2">
-                  <div className="text-[11px] font-bold text-cyan-400">1. เลือกคำหลัก</div>
+              <div className="p-3 sm:p-5 rounded-3xl bg-slate-900/80 backdrop-blur-md border border-amber-400/20 shadow-2xl grid grid-cols-2 gap-3 sm:gap-4">
+                <div className="space-y-2.5">
+                  <div className="text-[11px] font-bold text-cyan-300">1. เลือกแท่นคำหลัก</div>
                   {activePairs.map((pair) => {
                     const isMatched = matchedIds.has(pair.id);
                     const isSelected = selectedLeftId === pair.id;
@@ -355,12 +390,12 @@ export const ConceptMatchBlitzGame: React.FC<ConceptMatchBlitzGameProps> = ({
                           playCardFlipSound();
                           setSelectedLeftId(pair.id);
                         }}
-                        className={`w-full min-h-[54px] p-3 rounded-2xl border text-left text-xs sm:text-sm font-bold transition cursor-pointer active:scale-[0.98] ${
+                        className={`w-full min-h-[58px] p-3 rounded-2xl border border-b-4 text-left text-xs sm:text-sm font-bold transition cursor-pointer active:border-b active:translate-y-[2px] ${
                           isMatched
-                            ? 'bg-emerald-950/35 border-emerald-500/30 text-emerald-400/70 opacity-50'
+                            ? 'bg-emerald-950/45 border-emerald-500/30 border-b-emerald-900 text-emerald-400/75 opacity-55'
                             : isSelected
-                              ? 'bg-cyan-500 border-cyan-300 text-zinc-950 shadow-md'
-                              : 'bg-zinc-900 border-white/10 hover:border-cyan-400/60 text-white'
+                              ? 'bg-cyan-400 border-cyan-200 border-b-cyan-600 text-slate-950 shadow-[0_10px_24px_-8px_rgba(34,211,238,0.65)] -translate-y-0.5'
+                              : 'bg-slate-800/95 border-white/15 border-b-slate-950 hover:border-cyan-400/60 text-white'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
@@ -372,8 +407,8 @@ export const ConceptMatchBlitzGame: React.FC<ConceptMatchBlitzGameProps> = ({
                   })}
                 </div>
 
-                <div className="space-y-2">
-                  <div className="text-[11px] font-bold text-amber-400">2. แตะคู่ที่ตรงกัน</div>
+                <div className="space-y-2.5">
+                  <div className="text-[11px] font-bold text-amber-300">2. เชื่อมคู่ความหมาย</div>
                   {rightShuffled.map((pair) => {
                     const isMatched = matchedIds.has(pair.id);
                     return (
@@ -382,12 +417,12 @@ export const ConceptMatchBlitzGame: React.FC<ConceptMatchBlitzGameProps> = ({
                         type="button"
                         disabled={isMatched || !selectedLeftId}
                         onClick={() => handleRightTap(pair)}
-                        className={`w-full min-h-[54px] p-3 rounded-2xl border text-left text-xs sm:text-sm font-semibold transition cursor-pointer active:scale-[0.98] ${
+                        className={`w-full min-h-[58px] p-3 rounded-2xl border border-b-4 text-left text-xs sm:text-sm font-semibold transition cursor-pointer active:border-b active:translate-y-[2px] ${
                           isMatched
-                            ? 'bg-emerald-950/35 border-emerald-500/30 text-emerald-400/70 opacity-50'
+                            ? 'bg-emerald-950/45 border-emerald-500/30 border-b-emerald-900 text-emerald-400/75 opacity-55'
                             : selectedLeftId
-                              ? 'bg-zinc-900 border-amber-400/45 hover:bg-amber-400 hover:text-zinc-950 text-white'
-                              : 'bg-zinc-900/60 border-white/10 text-zinc-400'
+                              ? 'bg-slate-800/95 border-amber-400/50 border-b-slate-950 hover:bg-amber-400 hover:border-b-amber-600 hover:text-slate-950 text-white shadow-md'
+                              : 'bg-slate-900/75 border-white/10 border-b-slate-950 text-slate-400'
                         }`}
                       >
                         <span className="leading-snug">{pair.right}</span>
@@ -397,7 +432,8 @@ export const ConceptMatchBlitzGame: React.FC<ConceptMatchBlitzGameProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+              /* True 3D CSS Preserve-3D Flip Cards on Mahogany Table */
+              <div className="p-3 sm:p-5 rounded-3xl bg-slate-900/75 backdrop-blur-md border border-amber-400/20 shadow-2xl grid grid-cols-3 sm:grid-cols-4 gap-3 game-perspective">
                 {memoryCards.map((card, index) => {
                   const isFlipped = card.matched || flippedUids.includes(card.uid);
                   return (
@@ -406,21 +442,37 @@ export const ConceptMatchBlitzGame: React.FC<ConceptMatchBlitzGameProps> = ({
                       type="button"
                       disabled={card.matched}
                       onClick={() => handleFlipCard(card)}
-                      className={`min-h-[96px] p-2.5 rounded-2xl border text-center transition-all flex flex-col items-center justify-center cursor-pointer active:scale-95 ${
-                        card.matched
-                          ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200'
-                          : isFlipped
-                            ? 'bg-violet-600 border-violet-300 text-white shadow-lg'
-                            : 'bg-zinc-900 border-white/10 hover:border-violet-400/60 text-zinc-300'
-                      }`}
+                      className="relative min-h-[104px] sm:min-h-[116px] w-full text-center cursor-pointer focus-visible:outline-none group"
                     >
-                      {isFlipped ? (
-                        <span className="text-xs font-bold leading-snug break-words">{card.text}</span>
-                      ) : (
-                        <span className="text-base font-black text-violet-300/80 tabular-nums">
-                          {index + 1}
-                        </span>
-                      )}
+                      <div
+                        className={`relative w-full h-full min-h-[104px] sm:min-h-[116px] transition-transform duration-300 game-preserve-3d ${
+                          isFlipped ? 'game-rotate-y-180' : 'group-hover:-translate-y-1'
+                        }`}
+                      >
+                        {/* Card Back (Ornate Academy Crest) */}
+                        <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-slate-800 via-indigo-950 to-slate-900 border-2 border-amber-400/35 border-b-4 border-b-slate-950 p-2 flex flex-col items-center justify-center gap-1 shadow-lg game-backface-hidden">
+                          <div className="w-8 h-8 rounded-xl border border-amber-400/35 bg-amber-400/10 flex items-center justify-center text-amber-300 font-mono font-black text-sm tabular-nums">
+                            {index + 1}
+                          </div>
+                          <span className="text-[10px] font-mono text-slate-400">FLIP</span>
+                        </div>
+
+                        {/* Card Front (Revealed Content) */}
+                        <div
+                          className={`absolute inset-0 rounded-2xl border-2 border-b-4 p-2.5 flex flex-col items-center justify-center shadow-xl game-backface-hidden game-rotate-y-180 ${
+                            card.matched
+                              ? 'bg-emerald-950/90 border-emerald-400 border-b-emerald-700 text-emerald-100'
+                              : 'bg-gradient-to-br from-violet-600 to-indigo-700 border-violet-300 border-b-indigo-900 text-white'
+                          }`}
+                        >
+                          <span className="text-xs sm:text-sm font-bold leading-snug break-words">
+                            {card.text}
+                          </span>
+                          {card.matched && (
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300 mt-1 shrink-0" />
+                          )}
+                        </div>
+                      </div>
                     </button>
                   );
                 })}
