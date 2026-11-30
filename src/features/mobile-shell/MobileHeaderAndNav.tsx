@@ -6,7 +6,9 @@ import {
   Globe,
   GraduationCap,
   Laptop,
+  LayoutDashboard,
   LogOut,
+  MonitorPlay,
   Moon,
   MoreVertical,
   ShieldCheck,
@@ -20,7 +22,6 @@ import { FutureNavIcon } from '../../components/common/FutureIcon';
 import { PWAInstallButton } from '../../components/PWAInstallButton';
 import {
   CentralHudTelemetry,
-  QuickWarpMenu,
   useLiveIslandTelemetry,
   type QuickWarpTarget,
 } from '../../components/layout/QuickWarpHud';
@@ -52,33 +53,32 @@ export const MobileSubPageHeader: React.FC<MobileSubPageHeaderProps> = ({
   backLabel,
   actions,
 }) => (
-  <div className="flex items-center justify-between gap-2 min-h-[42px]">
-    <div className="flex items-center gap-2 min-w-0">
+  <div className="flex items-center justify-between gap-2 min-h-[34px]">
+    <div className="flex items-center gap-1.5 min-w-0 flex-1">
       {onBack && (
         <button
           type="button"
           onClick={onBack}
           aria-label={backLabel || 'Back'}
           title={backLabel}
-          className="h-9 px-2 -ml-1.5 rounded-xl inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-primary-text)] hover:bg-[var(--color-card-subtle)] transition cursor-pointer shrink-0"
+          className="w-8 h-8 -ml-1 rounded-lg inline-flex items-center justify-center text-[var(--color-primary-text)] hover:bg-[var(--color-card-subtle)] transition cursor-pointer shrink-0"
         >
           <ArrowLeft className="w-4 h-4 shrink-0" />
-          {backLabel && <span className="hidden xs:inline">{backLabel}</span>}
         </button>
       )}
       {iconTab && (
-        <span className="tone-chip w-7 h-7 rounded-lg flex items-center justify-center shrink-0" aria-hidden="true">
-          <FutureNavIcon tab={iconTab} size={15} active />
+        <span className="tone-chip w-6 h-6 rounded-lg flex items-center justify-center shrink-0" aria-hidden="true">
+          <FutureNavIcon tab={iconTab} size={14} active />
         </span>
       )}
-      <div className="min-w-0">
-        <h2 className="text-sm font-bold text-[var(--color-text-title)] truncate leading-tight">
+      <div className="min-w-0 flex items-baseline gap-1.5">
+        <h2 className="text-sm font-bold text-[var(--color-text-title)] truncate whitespace-nowrap leading-tight">
           {title}
         </h2>
         {subtitle && (
-          <p className="text-[11px] text-[var(--color-text-muted)] truncate leading-tight tabular-nums">
+          <span className="text-[11px] text-[var(--color-text-muted)] truncate leading-tight tabular-nums">
             {subtitle}
-          </p>
+          </span>
         )}
       </div>
     </div>
@@ -198,8 +198,6 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
   const profileInitials = profileDisplayName.trim().slice(0, 2).toUpperCase();
   const hasUnread = unreadCount > 0 || coordinationUnreadCount > 0;
 
-  const showQuickWarpStrip = Boolean(onQuickWarp && currentRole !== 'parent' && (canWarpClassroom || canWarpIsland));
-
   return (
     <header
       className={`sticky top-0 z-40 border-b transition-colors ${
@@ -208,9 +206,9 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
           : 'app-topbar border-[var(--color-border)]'
       }`}
     >
-      <div className="px-3.5 sm:px-5 h-12 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <BaanPakKruLogo size={24} />
+      <div className="px-2.5 sm:px-5 h-12 flex items-center justify-between gap-1.5">
+        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+          <BaanPakKruLogo size={22} />
           {onOpenSchoolSwitcher && currentRole === 'super_admin' ? (
             <button
               type="button"
@@ -233,7 +231,59 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+        <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
+          {isIslandActive && onQuickWarp && (
+            <button
+              type="button"
+              onClick={() => onQuickWarp('dashboard')}
+              className="h-7 px-2 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-semibold inline-flex items-center gap-1 transition cursor-pointer shrink-0"
+              title={lang === 'th' ? 'กลับหน้าหลัก' : 'Home'}
+            >
+              <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden xs:inline">{lang === 'th' ? 'หน้าหลัก' : 'Home'}</span>
+            </button>
+          )}
+
+          {canWarpClassroom && onQuickWarp && currentRole !== 'parent' && (
+            <button
+              type="button"
+              onClick={() =>
+                onQuickWarp(
+                  !isIslandActive && quickWarpTarget === 'classroom' ? 'dashboard' : 'classroom'
+                )
+              }
+              aria-current={!isIslandActive && quickWarpTarget === 'classroom' ? 'page' : undefined}
+              title={
+                !isIslandActive && quickWarpTarget === 'classroom'
+                  ? lang === 'th'
+                    ? 'กลับหน้าหลัก'
+                    : 'Home'
+                  : lang === 'th'
+                    ? 'ไปห้องเรียน'
+                    : 'Classroom'
+              }
+              className={`h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 transition cursor-pointer whitespace-nowrap shrink-0 ${
+                isIslandActive
+                  ? 'bg-white/10 hover:bg-white/20 text-slate-100'
+                  : quickWarpTarget === 'classroom'
+                    ? 'bg-[var(--color-primary-light)] text-[var(--color-primary-text)] border border-[var(--color-primary)]/30'
+                    : 'bg-[var(--color-card-subtle)] hover:bg-[var(--color-primary-light)] text-[var(--color-text-title)] border border-[var(--color-border)]'
+              }`}
+            >
+              {!isIslandActive && quickWarpTarget === 'classroom' ? (
+                <>
+                  <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
+                  <span>{lang === 'th' ? 'หน้าหลัก' : 'Home'}</span>
+                </>
+              ) : (
+                <>
+                  <MonitorPlay className="w-3.5 h-3.5 shrink-0 text-[var(--color-primary-text)]" />
+                  <span>{lang === 'th' ? 'ห้องเรียน' : 'Class'}</span>
+                </>
+              )}
+            </button>
+          )}
+
           {canWarpIsland && currentRole !== 'parent' && (
             <CentralHudTelemetry
               telemetry={islandTelemetry}
@@ -251,7 +301,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
                 setIsAccountMenuOpen(false);
                 onOpenNotifications();
               }}
-              className={`relative w-9 h-9 rounded-xl flex items-center justify-center transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40 ${
+              className={`relative w-8 h-8 rounded-xl flex items-center justify-center transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40 ${
                 isIslandActive
                   ? 'text-slate-300 hover:text-white hover:bg-white/10'
                   : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)] hover:bg-[var(--color-card-subtle)]'
@@ -259,7 +309,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
               aria-label={lang === 'th' ? 'การแจ้งเตือน' : 'Notifications'}
               title={lang === 'th' ? 'การแจ้งเตือน' : 'Notifications'}
             >
-              <Bell className="w-[17px] h-[17px]" />
+              <Bell className="w-[16px] h-[16px]" />
               {hasUnread && (
                 <span
                   className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-600 ring-2 ${
@@ -282,7 +332,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
                 setIsToolsMenuOpen((prev) => !prev);
                 setIsAccountMenuOpen(false);
               }}
-              className={`relative w-9 h-9 rounded-xl flex items-center justify-center border transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40 ${
+              className={`relative w-8 h-8 rounded-xl flex items-center justify-center border transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40 ${
                 isToolsMenuOpen
                   ? 'border-[var(--color-primary)] bg-[var(--color-primary-light)] text-[var(--color-primary-text)]'
                   : isIslandActive
@@ -290,7 +340,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
                     : 'border-transparent hover:bg-[var(--color-card-subtle)] text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
               }`}
             >
-              <MoreVertical className="w-[17px] h-[17px]" />
+              <MoreVertical className="w-[16px] h-[16px]" />
             </button>
 
             {isToolsMenuOpen && (
@@ -442,7 +492,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
                 setIsAccountMenuOpen((prev) => !prev);
                 setIsToolsMenuOpen(false);
               }}
-              className={`w-10 h-10 flex items-center justify-center rounded-full transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40 ${
+              className={`w-8 h-8 flex items-center justify-center rounded-full transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40 ${
                 isAccountMenuOpen ? 'bg-[var(--color-primary-light)]' : 'hover:bg-[var(--color-card-subtle)]'
               }`}
               aria-label={lang === 'th' ? 'บัญชีและโปรไฟล์' : 'Account & Profile'}
@@ -453,11 +503,11 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
                   src={currentUser.avatarUrl}
                   alt={profileDisplayName || 'Profile'}
                   referrerPolicy="no-referrer"
-                  className="w-8 h-8 rounded-full object-cover ring-2 ring-[var(--color-card)] border border-[var(--color-border)] bg-[var(--color-card-subtle)]"
+                  className="w-7 h-7 rounded-full object-cover ring-2 ring-[var(--color-card)] border border-[var(--color-border)] bg-[var(--color-card-subtle)]"
                 />
               ) : (
-                <span className="w-8 h-8 rounded-full ring-2 ring-[var(--color-card)] border border-[var(--color-border)] bg-[var(--color-primary-light)] text-[var(--color-primary-text)] text-xs font-bold flex items-center justify-center">
-                  {profileInitials || <User className="w-4 h-4" />}
+                <span className="w-7 h-7 rounded-full ring-2 ring-[var(--color-card)] border border-[var(--color-border)] bg-[var(--color-primary-light)] text-[var(--color-primary-text)] text-[11px] font-bold flex items-center justify-center">
+                  {profileInitials || <User className="w-3.5 h-3.5" />}
                 </span>
               )}
             </button>
@@ -579,23 +629,6 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
           </div>
         </div>
       </div>
-
-      {showQuickWarpStrip && onQuickWarp && (
-        <div
-          className={`px-3 pb-2 flex items-center justify-center ${
-            isIslandActive ? 'border-t border-white/[0.06] pt-1.5' : ''
-          }`}
-        >
-          <QuickWarpMenu
-            activeTarget={quickWarpTarget}
-            lang={lang}
-            canWarpClassroom={canWarpClassroom}
-            canWarpIsland={canWarpIsland}
-            onWarp={onQuickWarp}
-            variant={isIslandActive ? 'island' : 'compact'}
-          />
-        </div>
-      )}
     </header>
   );
 };
@@ -608,7 +641,6 @@ interface MobileBottomNavProps {
   lang: AppLanguage;
   canSelfCheckin: boolean;
   canViewTimetable: boolean;
-  canOpenAnnouncements: boolean;
   canPlayGames: boolean;
   canAccessHomework: boolean;
   canViewGradesStudent: boolean;
@@ -625,7 +657,6 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   lang,
   canSelfCheckin,
   canViewTimetable,
-  canOpenAnnouncements,
   canPlayGames,
   canAccessHomework,
   canViewGradesStudent,
@@ -639,9 +670,11 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
       activeTab === 'student_attendance' ||
       activeTab === 'leave' ||
       activeTab === 'attendance_history'
-    : canViewTimetable
-      ? activeTab === 'timetable'
-      : activeTab === 'announcements';
+    : currentRole === 'super_admin'
+      ? activeTab === 'executive'
+      : canViewTimetable
+        ? activeTab === 'timetable'
+        : activeTab === 'home';
 
   const slot3Active =
     currentRole === 'admin'
@@ -662,27 +695,20 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
 
   const showSchoolMonitorSlot = currentRole === 'teacher' || currentRole === 'admin';
   const showGamesSlot = canPlayGames && currentRole !== 'super_admin';
-  const showTailSlot = currentRole !== 'admin';
-  const slot4IsAnnouncements = canOpenAnnouncements;
-  const slot4Active = slot4IsAnnouncements
-    ? activeTab === 'announcements'
-    : activeTab === 'profile';
+  const showTailSlot = currentRole !== 'admin' && currentRole !== 'teacher' && !(showSchoolMonitorSlot && showGamesSlot);
+  const tailActive = activeTab === 'profile';
   const gamesActive = activeTab === 'games';
   const monitorActive = activeTab === 'school_monitor';
-  const slotCount =
-    3 + (showSchoolMonitorSlot ? 1 : 0) + (showGamesSlot ? 1 : 0) + (showTailSlot ? 1 : 0);
-  const gridColsClass =
-    slotCount >= 6 ? 'grid-cols-6' : slotCount === 5 ? 'grid-cols-5' : 'grid-cols-4';
-  const labelSizeClass = slotCount >= 6 ? 'text-[10px]' : 'text-[11px]';
+  const labelSizeClass = 'text-[10.5px] leading-none whitespace-nowrap';
 
   return (
-    <nav className="fixed bottom-0 inset-x-0 z-40 border-t border-[var(--color-border)] bg-[var(--color-card)]/92 backdrop-blur-xl shadow-[0_-8px_28px_-14px_rgba(37,99,235,0.18)] px-1.5 sm:px-2 py-1 safe-area-bottom">
-      <div className={`max-w-lg mx-auto grid ${gridColsClass} gap-0.5 sm:gap-1`}>
+    <nav className="fixed bottom-0 inset-x-0 z-40 border-t border-[var(--color-border)] bg-[var(--color-card)]/94 backdrop-blur-xl shadow-[0_-8px_28px_-14px_rgba(37,99,235,0.18)] px-1 sm:px-2 py-0.5 safe-area-bottom">
+      <div className="max-w-lg mx-auto grid grid-flow-col auto-cols-fr gap-0.5 overflow-hidden">
         {/* SLOT 1: HOME */}
         <button
           type="button"
           onClick={() => setActiveTab('home')}
-          className={`tone-1 min-h-[46px] flex flex-col items-center justify-center py-1 rounded-xl transition cursor-pointer relative ${
+          className={`tone-1 min-h-[44px] flex flex-col items-center justify-center py-1 rounded-xl transition cursor-pointer relative ${
             slot1Active
               ? 'bg-[var(--tone-soft)] text-[var(--tone)] font-bold'
               : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
@@ -692,13 +718,13 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             <span className="absolute top-1.5 right-4 w-2 h-2 rounded-full bg-rose-600" />
           )}
           <span
-            className={`inline-flex items-center justify-center w-8 h-6 rounded-lg mb-0.5 transition ${
+            className={`inline-flex items-center justify-center w-7 h-5 rounded-lg mb-0.5 transition ${
               slot1Active ? 'tone-chip-solid shadow-xs' : ''
             }`}
           >
             <FutureNavIcon
               tab={currentRole === 'super_admin' ? 'super_admin_console' : 'dashboard'}
-              size={18}
+              size={17}
               active={slot1Active}
             />
           </span>
@@ -728,20 +754,18 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               setActiveTab('executive');
             } else if (canViewTimetable) {
               setActiveTab('timetable');
-            } else if (canOpenAnnouncements) {
-              setActiveTab('announcements');
             } else {
               setActiveTab('home');
             }
           }}
-          className={`tone-2 min-h-[46px] flex flex-col items-center justify-center py-1 rounded-xl transition cursor-pointer ${
+          className={`tone-2 min-h-[44px] flex flex-col items-center justify-center py-1 rounded-xl transition cursor-pointer ${
             slot2Active
               ? 'bg-[var(--tone-soft)] text-[var(--tone)] font-bold'
               : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
           }`}
         >
           <span
-            className={`inline-flex items-center justify-center w-8 h-6 rounded-lg mb-0.5 transition ${
+            className={`inline-flex items-center justify-center w-7 h-5 rounded-lg mb-0.5 transition ${
               slot2Active ? 'tone-chip-solid shadow-xs' : ''
             }`}
           >
@@ -753,7 +777,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                     ? 'executive_monitor'
                     : 'timetable'
               }
-              size={18}
+              size={17}
               active={slot2Active}
             />
           </span>
@@ -767,13 +791,9 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                   ? lang === 'th'
                     ? 'ตารางเรียน'
                     : 'Schedule'
-                  : canOpenAnnouncements
-                    ? lang === 'th'
-                      ? 'ประกาศ'
-                      : 'News'
-                    : lang === 'th'
-                      ? 'หน้าหลัก'
-                      : 'Home'
+                  : lang === 'th'
+                    ? 'หน้าหลัก'
+                    : 'Home'
               : currentRole === 'parent'
                 ? lang === 'th'
                   ? 'มาเรียน'
@@ -789,18 +809,18 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('school_monitor')}
-            className={`tone-4 min-h-[46px] flex flex-col items-center justify-center py-1 rounded-xl transition cursor-pointer ${
+            className={`tone-4 min-h-[44px] flex flex-col items-center justify-center py-1 rounded-xl transition cursor-pointer ${
               monitorActive
                 ? 'bg-[var(--tone-soft)] text-[var(--tone)] font-bold'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
             }`}
           >
             <span
-              className={`inline-flex items-center justify-center w-8 h-6 rounded-lg mb-0.5 transition ${
+              className={`inline-flex items-center justify-center w-7 h-5 rounded-lg mb-0.5 transition ${
                 monitorActive ? 'tone-chip-solid shadow-xs' : ''
               }`}
             >
-              <FutureNavIcon tab="realtime_daily" size={18} active={monitorActive} />
+              <FutureNavIcon tab="realtime_daily" size={17} active={monitorActive} />
             </span>
             <span className={`${labelSizeClass} truncate max-w-full`}>
               {lang === 'th' ? 'มอนิเตอร์' : 'Monitor'}
@@ -813,18 +833,18 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('admin_quick')}
-            className={`tone-8 min-h-[46px] flex flex-col items-center justify-center py-1 rounded-xl transition cursor-pointer relative ${
+            className={`tone-8 min-h-[44px] flex flex-col items-center justify-center py-1 rounded-xl transition cursor-pointer relative ${
               slot3Active
                 ? 'bg-[var(--tone-soft)] text-[var(--tone)] font-bold'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
             }`}
           >
             <span
-              className={`inline-flex items-center justify-center w-8 h-6 rounded-lg mb-0.5 transition ${
+              className={`inline-flex items-center justify-center w-7 h-5 rounded-lg mb-0.5 transition ${
                 slot3Active ? 'tone-chip-solid shadow-xs' : ''
               }`}
             >
-              <FutureNavIcon tab="system_settings" size={18} active={slot3Active} />
+              <FutureNavIcon tab="system_settings" size={17} active={slot3Active} />
             </span>
             <span className={`${labelSizeClass} truncate max-w-full`}>{lang === 'th' ? 'จัดการด่วน' : 'Manage'}</span>
           </button>
@@ -832,18 +852,18 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('super_schools')}
-            className={`tone-8 min-h-[46px] flex flex-col items-center justify-center py-1 rounded-xl transition cursor-pointer ${
+            className={`tone-8 min-h-[44px] flex flex-col items-center justify-center py-1 rounded-xl transition cursor-pointer ${
               slot3Active
                 ? 'bg-[var(--tone-soft)] text-[var(--tone)] font-bold'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
             }`}
           >
             <span
-              className={`inline-flex items-center justify-center w-8 h-6 rounded-lg mb-0.5 transition ${
+              className={`inline-flex items-center justify-center w-7 h-5 rounded-lg mb-0.5 transition ${
                 slot3Active ? 'tone-chip-solid shadow-xs' : ''
               }`}
             >
-              <FutureNavIcon tab="super_admin_schools" size={18} active={slot3Active} />
+              <FutureNavIcon tab="super_admin_schools" size={17} active={slot3Active} />
             </span>
             <span className={`${labelSizeClass} truncate max-w-full`}>{lang === 'th' ? 'โรงเรียน' : 'Schools'}</span>
           </button>
@@ -865,14 +885,14 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                 setActiveTab('executive');
               }
             }}
-            className={`tone-4 min-h-[46px] flex flex-col items-center justify-center py-1 rounded-xl transition cursor-pointer ${
+            className={`tone-4 min-h-[44px] flex flex-col items-center justify-center py-1 rounded-xl transition cursor-pointer ${
               slot3Active
                 ? 'bg-[var(--tone-soft)] text-[var(--tone)] font-bold'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
             }`}
           >
             <span
-              className={`inline-flex items-center justify-center w-8 h-6 rounded-lg mb-0.5 transition ${
+              className={`inline-flex items-center justify-center w-7 h-5 rounded-lg mb-0.5 transition ${
                 slot3Active ? 'tone-chip-solid shadow-xs' : ''
               }`}
             >
@@ -886,7 +906,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                         : 'gradebook'
                       : 'executive_monitor'
                 }
-                size={18}
+                size={17}
                 active={slot3Active}
               />
             </span>
@@ -926,53 +946,43 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               setActiveTab('games');
               setActiveGameView('hub');
             }}
-            className={`tone-5 min-h-[46px] flex flex-col items-center justify-center py-1 rounded-xl transition cursor-pointer ${
+            className={`tone-5 min-h-[44px] flex flex-col items-center justify-center py-1 rounded-xl transition cursor-pointer ${
               gamesActive
                 ? 'bg-[var(--tone-soft)] text-[var(--tone)] font-bold'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
             }`}
           >
             <span
-              className={`inline-flex items-center justify-center w-8 h-6 rounded-lg mb-0.5 transition ${
+              className={`inline-flex items-center justify-center w-7 h-5 rounded-lg mb-0.5 transition ${
                 gamesActive ? 'tone-chip-solid shadow-xs' : ''
               }`}
             >
-              <FutureNavIcon tab="games" size={18} active={gamesActive} />
+              <FutureNavIcon tab="games" size={17} active={gamesActive} />
             </span>
             <span className={`${labelSizeClass} truncate max-w-full`}>{lang === 'th' ? 'เมือง 3D' : 'LifeTown'}</span>
           </button>
         )}
 
-        {/* SLOT 5: ANNOUNCEMENTS / ACCOUNT */}
+        {/* SLOT 5: ACCOUNT (Student / Parent / Super Admin; max 5 buttons total) */}
         {showTailSlot && (
           <button
             type="button"
-            onClick={() => setActiveTab(slot4IsAnnouncements ? 'announcements' : 'profile')}
-            className={`tone-6 min-h-[46px] flex flex-col items-center justify-center py-1 rounded-xl transition cursor-pointer ${
-              slot4Active
+            onClick={() => setActiveTab('profile')}
+            className={`tone-6 min-h-[44px] flex flex-col items-center justify-center py-1 rounded-xl transition cursor-pointer ${
+              tailActive
                 ? 'bg-[var(--tone-soft)] text-[var(--tone)] font-bold'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
             }`}
           >
             <span
-              className={`inline-flex items-center justify-center w-8 h-6 rounded-lg mb-0.5 transition ${
-                slot4Active ? 'tone-chip-solid shadow-xs' : ''
+              className={`inline-flex items-center justify-center w-7 h-5 rounded-lg mb-0.5 transition ${
+                tailActive ? 'tone-chip-solid shadow-xs' : ''
               }`}
             >
-              {slot4IsAnnouncements ? (
-                <FutureNavIcon tab="announcements" size={18} active={slot4Active} />
-              ) : (
-                <FutureNavIcon tab="profile" size={18} active={slot4Active} />
-              )}
+              <FutureNavIcon tab="profile" size={17} active={tailActive} />
             </span>
             <span className={`${labelSizeClass} truncate max-w-full`}>
-              {slot4IsAnnouncements
-                ? lang === 'th'
-                  ? 'ประกาศ'
-                  : 'News'
-                : lang === 'th'
-                  ? 'บัญชี'
-                  : 'Account'}
+              {lang === 'th' ? 'บัญชี' : 'Account'}
             </span>
           </button>
         )}

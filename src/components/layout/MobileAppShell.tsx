@@ -10,6 +10,7 @@ import {
   HeartHandshake,
   HeartPulse,
   History,
+  Megaphone,
 } from 'lucide-react';
 import type { PlayerScore, TimetableSlot } from '../../types';
 import { getLocalDateString } from '../../lib/date';
@@ -953,10 +954,22 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       }
     }
 
+    if (canOpenAnnouncements) {
+      items.push({
+        id: 'announcements',
+        label: lang === 'th' ? 'ประกาศและข่าวสาร' : 'Announcements',
+        meta: scopedAnnouncements.length > 0 ? `${scopedAnnouncements.length}` : undefined,
+        icon: <Megaphone className="w-4 h-4 text-sky-600 dark:text-sky-400" />,
+        active: activeTab === 'announcements',
+        onClick: () => setActiveTab('announcements'),
+      });
+    }
+
     return items;
   }, [
     activeTab,
     canAccessHomework,
+    canOpenAnnouncements,
     canOpenBehaviorSdq,
     canOpenCareerQuest,
     canOpenInfirmary,
@@ -977,6 +990,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
     pendingHomeworkCount,
     pendingLeavesCount,
     profilePage,
+    scopedAnnouncements.length,
     scopedAssignments.length,
     scopedLessons.length,
   ]);
@@ -1061,9 +1075,9 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
 
   return (
     <div
-      className={`${getModuleTone(MOBILE_TONE_TARGET[activeTab])} mobile-app-workspace h-full min-h-0 flex flex-col overflow-hidden app-workspace text-[var(--color-text-body)] pb-14 sm:pb-16 select-none`}
+      className={`${getModuleTone(MOBILE_TONE_TARGET[activeTab])} mobile-app-workspace h-full min-h-0 flex flex-col overflow-hidden app-workspace text-[var(--color-text-body)] pb-[52px] sm:pb-14 select-none`}
     >
-      {/* 1. CLEAN PERSISTENT CENTRALIZED MOBILE HEADER + QUICK-WARP */}
+      {/* 1. CLEAN PERSISTENT CENTRALIZED MOBILE HEADER */}
       {renderSharedMobileHeader(false)}
 
       {/* 2. MAIN ACTIVE VIEW CONTAINER (Compact mobile padding) */}
@@ -1071,7 +1085,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
         className={`flex-1 min-h-0 w-full max-w-lg md:max-w-3xl lg:max-w-4xl mx-auto ${
           activeTab === 'checkin' || activeTab === 'leave' || activeTab === 'student_attendance'
             ? 'px-2.5 py-1.5 sm:p-4 overflow-hidden flex flex-col'
-            : 'px-3.5 py-2.5 sm:p-5 overflow-y-auto'
+            : 'px-3 py-1.5 sm:p-4 overflow-y-auto'
         }`}
       >
         <ViewErrorBoundary
@@ -1698,7 +1712,6 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
         lang={lang}
         canSelfCheckin={canSelfCheckin}
         canViewTimetable={canViewTimetable}
-        canOpenAnnouncements={canOpenAnnouncements}
         canPlayGames={canPlayGames}
         canAccessHomework={canAccessHomework}
         canViewGradesStudent={canViewGradesStudent}

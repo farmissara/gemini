@@ -93,7 +93,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   const isGamesActive = currentTab === 'school_farm' || currentTab === 'games';
 
   return (
-    <nav className={`md:hidden fixed bottom-0 inset-x-0 z-40 bg-[var(--color-card)]/92 backdrop-blur-xl border-t border-[var(--color-border)] px-2 py-1.5 grid ${showGamesSlot ? 'grid-cols-5' : 'grid-cols-4'} gap-1 shadow-[0_-8px_24px_-16px_rgba(15,23,42,0.18)]`}>
+    <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[var(--color-card)]/92 backdrop-blur-xl border-t border-[var(--color-border)] px-1.5 py-1 grid grid-flow-col auto-cols-fr gap-0.5 overflow-hidden shadow-[0_-8px_24px_-16px_rgba(15,23,42,0.18)]">
       <button
         type="button"
         onClick={() => {

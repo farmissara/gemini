@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   Camera,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   Clock,
   LogIn,
@@ -10,6 +11,7 @@ import {
   Phone,
   Search,
   ShieldCheck,
+  SlidersHorizontal,
   UserCheck,
   Users,
   UserX,
@@ -92,7 +94,6 @@ export const MobileSchoolMonitorTab: React.FC<MobileSchoolMonitorTabProps> = ({
   teachers,
   attendance,
   leaveRequests,
-  onBackHome,
   onJumpToDesktopTab,
 }) => {
   const todayStr = getLocalDateString();
@@ -102,11 +103,13 @@ export const MobileSchoolMonitorTab: React.FC<MobileSchoolMonitorTabProps> = ({
   );
 
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
+  const [showCustomDatePicker, setShowCustomDatePicker] = useState(false);
   const [audienceScope, setAudienceScope] = useState<MonitorAudienceScope>('all');
   const [viewTab, setViewTab] = useState<MonitorViewTab>('checkins');
   const [eventFilter, setEventFilter] = useState<CheckinEventFilter>('all');
   const [summaryCategory, setSummaryCategory] = useState<MonitorSummaryCategory>('absent');
   const [searchQuery, setSearchQuery] = useState('');
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(25);
   const [selectedProofRecord, setSelectedProofRecord] = useState<AttendanceRecord | null>(null);
 
@@ -191,62 +194,122 @@ export const MobileSchoolMonitorTab: React.FC<MobileSchoolMonitorTabProps> = ({
     );
   };
 
+  const dateSelectValue =
+    showCustomDatePicker || (selectedDate !== todayStr && selectedDate !== yesterdayStr)
+      ? 'custom'
+      : selectedDate === todayStr
+        ? 'today'
+        : 'yesterday';
+
+  const hasActiveFilter =
+    viewTab === 'checkins' ? eventFilter !== 'all' : summaryCategory !== 'absent';
+
+  const activeEventFilterShortLabel = useMemo(() => {
+    if (viewTab === 'summary') {
+      const map: Record<MonitorSummaryCategory, { th: string; en: string }> = {
+        absent: { th: 'ยังไม่เช็ก', en: 'Pending' },
+        leave: { th: 'ลา', en: 'Leave' },
+        late: { th: 'สาย', en: 'Late' },
+        present: { th: 'ตรงเวลา', en: 'On-time' },
+      };
+      return lang === 'th' ? map[summaryCategory].th : map[summaryCategory].en;
+    }
+    const map: Record<CheckinEventFilter, { th: string; en: string }> = {
+      all: { th: 'กรอง', en: 'Filter' },
+      check_in: { th: 'เข้า', en: 'In' },
+      check_out: { th: 'ออก', en: 'Out' },
+      present: { th: 'ตรงเวลา', en: 'On-time' },
+      late: { th: 'สาย', en: 'Late' },
+      with_photo: { th: 'มีรูป', en: 'Photo' },
+    };
+    return lang === 'th' ? map[eventFilter].th : map[eventFilter].en;
+  }, [viewTab, eventFilter, summaryCategory, lang]);
+
   return (
-    <div className="flex flex-col gap-3 py-1 pb-4 animate-in fade-in duration-150">
+    <div className="flex flex-col gap-2 py-0.5 pb-3 animate-in fade-in duration-150">
       <MobileSubPageHeader
-        title={lang === 'th' ? 'มอนิเตอร์เช็คชื่อทั้งโรงเรียน' : 'School Attendance Monitor'}
-        subtitle={`${activeSchool.nameTh} · ${lang === 'th' ? `ตัดสาย ${lateCutoff} น.` : `Cutoff ${lateCutoff}`}`}
+        title={lang === 'th' ? 'มอนิเตอร์เช็คชื่อ' : 'Attendance Monitor'}
         iconTab="realtime_daily"
-        onBack={onBackHome}
-        backLabel={lang === 'th' ? 'หน้าหลัก' : 'Home'}
         actions={
-          onJumpToDesktopTab ? (
-            <button
-              type="button"
-              onClick={() => onJumpToDesktopTab('realtime_daily')}
-              className="text-xs font-semibold text-[var(--color-primary-text)] hover:underline cursor-pointer whitespace-nowrap px-1.5 py-1"
-            >
-              {lang === 'th' ? 'เรดาร์เรียลไทม์ →' : 'Live Radar →'}
-            </button>
-          ) : undefined
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] font-medium text-[var(--color-text-muted)] tabular-nums hidden min-[360px]:inline">
+              {lang === 'th' ? `สาย ${lateCutoff}` : `Late ${lateCutoff}`}
+            </span>
+            {onJumpToDesktopTab && (
+              <button
+                type="button"
+                onClick={() => onJumpToDesktopTab('realtime_daily')}
+                className="text-xs font-semibold text-[var(--color-primary-text)] hover:underline cursor-pointer whitespace-nowrap"
+              >
+                {lang === 'th' ? 'เรดาร์ →' : 'Radar →'}
+              </button>
+            )}
+          </div>
         }
       />
 
-      {/* 1. DATE SWITCHER + SCHOOL SCOPE SUMMARY CARD */}
-      <section className="p-3.5 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] space-y-3 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {/* Today / Yesterday + Date Input */}
+      {/* LAYER 1: COMPACT DATE + AUDIENCE + 4 SUMMARY TILES */}
+      <section className="p-2.5 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] space-y-2 shadow-xs">
+        <div className="grid grid-cols-2 gap-1.5">
+          <select
+            aria-label={lang === 'th' ? 'เลือกวันที่มอนิเตอร์' : 'Select monitor date'}
+            value={dateSelectValue}
+            onChange={(e) => {
+              const val = e.target.value;
+              if (val === 'today') {
+                setShowCustomDatePicker(false);
+                setSelectedDate(todayStr);
+                setVisibleCount(25);
+              } else if (val === 'yesterday') {
+                setShowCustomDatePicker(false);
+                setSelectedDate(yesterdayStr);
+                setVisibleCount(25);
+              } else {
+                setShowCustomDatePicker(true);
+              }
+            }}
+            className="h-8 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-2 text-xs font-bold text-[var(--color-text-title)]"
+          >
+            <option value="today">{lang === 'th' ? 'วันนี้' : 'Today'}</option>
+            <option value="yesterday">{lang === 'th' ? 'เมื่อวาน' : 'Yesterday'}</option>
+            <option value="custom">
+              {selectedDate !== todayStr && selectedDate !== yesterdayStr
+                ? selectedDate
+                : lang === 'th'
+                  ? 'เลือกวันที่...'
+                  : 'Pick date...'}
+            </option>
+          </select>
+
+          <select
+            aria-label={lang === 'th' ? 'เลือกกลุ่มผู้ใช้งาน' : 'Select audience'}
+            value={audienceScope}
+            onChange={(e) => {
+              setAudienceScope(e.target.value as MonitorAudienceScope);
+              setVisibleCount(25);
+            }}
+            className="h-8 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-2 text-xs font-bold text-[var(--color-text-title)] tabular-nums"
+          >
+            <option value="all">
+              {lang === 'th'
+                ? `ทั้งโรงเรียน (${snapshot.counts.all.total})`
+                : `All (${snapshot.counts.all.total})`}
+            </option>
+            <option value="students">
+              {lang === 'th'
+                ? `นักเรียน (${snapshot.counts.students.total})`
+                : `Students (${snapshot.counts.students.total})`}
+            </option>
+            <option value="teachers">
+              {lang === 'th'
+                ? `ครู/บุคลากร (${snapshot.counts.teachers.total})`
+                : `Staff (${snapshot.counts.teachers.total})`}
+            </option>
+          </select>
+        </div>
+
+        {showCustomDatePicker && (
           <div className="flex items-center gap-1.5">
-            <div className="inline-flex p-0.5 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedDate(todayStr);
-                  setVisibleCount(25);
-                }}
-                className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                  selectedDate === todayStr
-                    ? 'bg-[var(--color-primary)] text-white shadow-xs'
-                    : 'text-[var(--color-text-body)] hover:text-[var(--color-text-title)]'
-                }`}
-              >
-                {lang === 'th' ? 'วันนี้' : 'Today'}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedDate(yesterdayStr);
-                  setVisibleCount(25);
-                }}
-                className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                  selectedDate === yesterdayStr
-                    ? 'bg-[var(--color-primary)] text-white shadow-xs'
-                    : 'text-[var(--color-text-body)] hover:text-[var(--color-text-title)]'
-                }`}
-              >
-                {lang === 'th' ? 'เมื่อวาน' : 'Yesterday'}
-              </button>
-            </div>
             <input
               type="date"
               value={selectedDate}
@@ -257,78 +320,42 @@ export const MobileSchoolMonitorTab: React.FC<MobileSchoolMonitorTabProps> = ({
                   setVisibleCount(25);
                 }
               }}
-              aria-label={lang === 'th' ? 'เลือกวันที่มอนิเตอร์' : 'Select monitor date'}
-              className="min-h-[34px] px-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs font-semibold text-[var(--color-text-title)] tabular-nums"
+              aria-label={lang === 'th' ? 'ระบุวันที่' : 'Custom date'}
+              className="h-8 flex-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-2.5 text-xs font-semibold text-[var(--color-text-title)] tabular-nums"
             />
+            <button
+              type="button"
+              onClick={() => {
+                setShowCustomDatePicker(false);
+                if (selectedDate === todayStr || selectedDate === yesterdayStr) return;
+              }}
+              className="h-8 px-2.5 rounded-xl border border-[var(--color-border)] text-xs font-semibold text-[var(--color-text-muted)] cursor-pointer"
+            >
+              {lang === 'th' ? 'ตกลง' : 'OK'}
+            </button>
           </div>
+        )}
 
-          {/* Audience Switch: All School / Students / Teachers */}
-          <div className="grid grid-cols-3 gap-1 p-0.5 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] w-full sm:w-auto">
-            {([
-              { id: 'all', th: 'ทั้งโรงเรียน', en: 'All' },
-              { id: 'students', th: `นักเรียน (${snapshot.counts.students.total})`, en: `Students (${snapshot.counts.students.total})` },
-              { id: 'teachers', th: `ครู (${snapshot.counts.teachers.total})`, en: `Staff (${snapshot.counts.teachers.total})` },
-            ] as const).map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setAudienceScope(item.id);
-                  setVisibleCount(25);
-                }}
-                className={`min-h-[34px] px-2 rounded-lg text-[11px] font-semibold transition cursor-pointer truncate ${
-                  audienceScope === item.id
-                    ? 'bg-[var(--color-card)] text-[var(--color-primary-text)] shadow-xs'
-                    : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
-                }`}
-              >
-                {lang === 'th' ? item.th : item.en}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* School-wide Attendance Rate Bar */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="font-bold text-[var(--color-text-title)] flex items-center gap-1.5">
-              <Users className="w-4 h-4 text-[var(--color-primary-text)] shrink-0" />
-              <span>
-                {lang === 'th'
-                  ? audienceScope === 'all'
-                    ? 'สรุปเข้าเรียน-เข้างานทั้งโรงเรียน'
-                    : audienceScope === 'students'
-                      ? 'สรุปนักเรียนทั้งโรงเรียน'
-                      : 'สรุปครู/บุคลากรทั้งโรงเรียน'
-                  : 'School-wide Attendance Summary'}
-              </span>
-            </span>
-            <span className="font-bold tabular-nums text-[var(--color-primary-text)]">
-              {activeCounts.attended}/{activeCounts.total}{' '}
-              <span className="text-[var(--color-text-muted)] font-semibold">
-                ({activeCounts.rate}%)
-              </span>
-            </span>
-          </div>
-          <div className="h-2 w-full rounded-full bg-[var(--color-card-subtle)] overflow-hidden border border-[var(--color-border)]">
+        {/* Slim Attendance Rate Progress */}
+        <div className="flex items-center gap-2">
+          <div className="h-1.5 flex-1 rounded-full bg-[var(--color-card-subtle)] overflow-hidden border border-[var(--color-border)]">
             <div
               className="h-full rounded-full bg-emerald-600 transition-all duration-300"
               style={{ width: `${activeCounts.rate}%` }}
             />
           </div>
-          <p className="text-[11px] text-[var(--color-text-muted)] tabular-nums">
-            {lang === 'th'
-              ? `นักเรียนเข้าแล้ว ${snapshot.counts.students.attended}/${snapshot.counts.students.total} คน · ครู/บุคลากรเข้าแล้ว ${snapshot.counts.teachers.attended}/${snapshot.counts.teachers.total} ท่าน`
-              : `Students ${snapshot.counts.students.attended}/${snapshot.counts.students.total} · Staff ${snapshot.counts.teachers.attended}/${snapshot.counts.teachers.total}`}
-          </p>
+          <span className="text-[11px] font-bold tabular-nums text-[var(--color-text-title)] shrink-0">
+            {activeCounts.attended}/{activeCounts.total}{' '}
+            <span className="text-[var(--color-primary-text)]">({activeCounts.rate}%)</span>
+          </span>
         </div>
 
-        {/* 4 Summary Tiles: ตรงเวลา / มาสาย / ลา / ขาด */}
+        {/* 4 Summary Tiles: ตรงเวลา / มาสาย / ลา / ยังไม่เช็ก */}
         <div className="grid grid-cols-4 gap-1.5">
           <button
             type="button"
             onClick={() => handleSelectSummaryCard('present')}
-            className={`p-2 rounded-xl border text-left transition cursor-pointer ${
+            className={`px-2 py-1.5 rounded-xl border text-left transition cursor-pointer ${
               viewTab === 'summary' && summaryCategory === 'present'
                 ? 'border-emerald-500 bg-emerald-50/90 dark:bg-emerald-950/50'
                 : 'border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:border-emerald-400'
@@ -337,7 +364,7 @@ export const MobileSchoolMonitorTab: React.FC<MobileSchoolMonitorTabProps> = ({
             <div className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 truncate">
               {lang === 'th' ? 'ตรงเวลา' : 'On-time'}
             </div>
-            <div className="text-lg font-black tabular-nums text-emerald-700 dark:text-emerald-300 leading-tight mt-0.5">
+            <div className="text-base font-black tabular-nums text-emerald-700 dark:text-emerald-300 leading-tight">
               {activeCounts.present}
             </div>
           </button>
@@ -345,7 +372,7 @@ export const MobileSchoolMonitorTab: React.FC<MobileSchoolMonitorTabProps> = ({
           <button
             type="button"
             onClick={() => handleSelectSummaryCard('late')}
-            className={`p-2 rounded-xl border text-left transition cursor-pointer ${
+            className={`px-2 py-1.5 rounded-xl border text-left transition cursor-pointer ${
               viewTab === 'summary' && summaryCategory === 'late'
                 ? 'border-amber-500 bg-amber-50/90 dark:bg-amber-950/50'
                 : 'border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:border-amber-400'
@@ -354,7 +381,7 @@ export const MobileSchoolMonitorTab: React.FC<MobileSchoolMonitorTabProps> = ({
             <div className="text-[10px] font-semibold text-amber-700 dark:text-amber-300 truncate">
               {lang === 'th' ? 'มาสาย' : 'Late'}
             </div>
-            <div className="text-lg font-black tabular-nums text-amber-700 dark:text-amber-300 leading-tight mt-0.5">
+            <div className="text-base font-black tabular-nums text-amber-700 dark:text-amber-300 leading-tight">
               {activeCounts.late}
             </div>
           </button>
@@ -362,7 +389,7 @@ export const MobileSchoolMonitorTab: React.FC<MobileSchoolMonitorTabProps> = ({
           <button
             type="button"
             onClick={() => handleSelectSummaryCard('leave')}
-            className={`p-2 rounded-xl border text-left transition cursor-pointer ${
+            className={`px-2 py-1.5 rounded-xl border text-left transition cursor-pointer ${
               viewTab === 'summary' && summaryCategory === 'leave'
                 ? 'border-sky-500 bg-sky-50/90 dark:bg-sky-950/50'
                 : 'border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:border-sky-400'
@@ -371,7 +398,7 @@ export const MobileSchoolMonitorTab: React.FC<MobileSchoolMonitorTabProps> = ({
             <div className="text-[10px] font-semibold text-sky-700 dark:text-sky-300 truncate">
               {lang === 'th' ? 'ลา' : 'Leave'}
             </div>
-            <div className="text-lg font-black tabular-nums text-sky-700 dark:text-sky-300 leading-tight mt-0.5">
+            <div className="text-base font-black tabular-nums text-sky-700 dark:text-sky-300 leading-tight">
               {activeCounts.leave}
             </div>
           </button>
@@ -379,118 +406,163 @@ export const MobileSchoolMonitorTab: React.FC<MobileSchoolMonitorTabProps> = ({
           <button
             type="button"
             onClick={() => handleSelectSummaryCard('absent')}
-            className={`p-2 rounded-xl border text-left transition cursor-pointer ${
+            className={`px-2 py-1.5 rounded-xl border text-left transition cursor-pointer ${
               viewTab === 'summary' && summaryCategory === 'absent'
                 ? 'border-rose-500 bg-rose-50/90 dark:bg-rose-950/50'
                 : 'border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:border-rose-400'
             }`}
           >
             <div className="text-[10px] font-semibold text-rose-700 dark:text-rose-300 truncate">
-              {lang === 'th' ? 'ขาด/ยังไม่เช็ก' : 'Absent'}
+              {lang === 'th' ? 'ยังไม่เช็ก' : 'Pending'}
             </div>
-            <div className="text-lg font-black tabular-nums text-rose-700 dark:text-rose-300 leading-tight mt-0.5">
+            <div className="text-base font-black tabular-nums text-rose-700 dark:text-rose-300 leading-tight">
               {activeCounts.absent}
             </div>
           </button>
         </div>
       </section>
 
-      {/* 2. MODE SWITCH: เช็คชื่อเข้า-ออกล่าสุด vs สรุป ขาด/ลา/มาสาย */}
-      <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)]">
-        <button
-          type="button"
-          onClick={() => {
-            setViewTab('checkins');
-            setVisibleCount(25);
-          }}
-          className={`min-h-[42px] px-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-            viewTab === 'checkins'
-              ? 'bg-[var(--color-primary)] text-white shadow-xs'
-              : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
-          }`}
-        >
-          <UserCheck className="w-4 h-4 shrink-0" />
-          <span className="truncate">
-            {lang === 'th' ? `เข้า-ออกล่าสุด (${filteredEvents.length})` : `Logs (${filteredEvents.length})`}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setViewTab('summary');
-            setVisibleCount(25);
-          }}
-          className={`min-h-[42px] px-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-            viewTab === 'summary'
-              ? 'bg-[var(--color-primary)] text-white shadow-xs'
-              : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
-          }`}
-        >
-          <UserX className="w-4 h-4 shrink-0" />
-          <span className="truncate">
-            {lang === 'th'
-              ? `ขาด·ลา·มาสาย (${activeCounts.absent + activeCounts.leave + activeCounts.late})`
-              : `Absent/Leave/Late`}
-          </span>
-        </button>
-      </div>
-
-      {/* 3. SEARCH BAR */}
-      <div className="relative">
-        <Search className="w-4 h-4 text-[var(--color-text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder={lang === 'th' ? 'ค้นหาชื่อ, ห้องเรียน, หรือแผนก...' : 'Search name, room, or department...'}
-          className="w-full min-h-[42px] pl-9 pr-9 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] text-xs text-[var(--color-text-title)] placeholder:text-[var(--color-text-muted)] focus:outline-hidden focus:ring-2 focus:ring-[var(--color-primary)]"
-        />
-        {searchQuery && (
+      {/* LAYER 2: MODE SWITCH + SINGLE-ROW SEARCH & FILTER */}
+      <div className="space-y-1.5">
+        <div className="grid grid-cols-2 gap-1 p-0.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)]">
           <button
             type="button"
-            onClick={() => setSearchQuery('')}
-            aria-label={lang === 'th' ? 'ล้างคำค้นหา' : 'Clear search'}
-            className="min-h-[42px] min-w-[42px] flex items-center justify-center absolute right-0 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] cursor-pointer"
+            onClick={() => {
+              setViewTab('checkins');
+              setVisibleCount(25);
+            }}
+            className={`min-h-[34px] px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+              viewTab === 'checkins'
+                ? 'bg-[var(--color-primary)] text-white shadow-xs'
+                : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+            }`}
           >
-            <X className="w-4 h-4" />
+            <UserCheck className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">
+              {lang === 'th' ? `เข้า-ออก (${filteredEvents.length})` : `Logs (${filteredEvents.length})`}
+            </span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setViewTab('summary');
+              setVisibleCount(25);
+            }}
+            className={`min-h-[34px] px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+              viewTab === 'summary'
+                ? 'bg-[var(--color-primary)] text-white shadow-xs'
+                : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+            }`}
+          >
+            <UserX className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">
+              {lang === 'th'
+                ? `ยังไม่เช็ก·ลา·สาย (${activeCounts.absent + activeCounts.leave + activeCounts.late})`
+                : `Pending/Leave/Late`}
+            </span>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <div className="relative flex-1 min-w-0">
+            <Search className="w-3.5 h-3.5 text-[var(--color-text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={lang === 'th' ? 'ค้นหาชื่อ, ห้องเรียน...' : 'Search name, room...'}
+              className="w-full h-9 pl-8 pr-8 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] text-xs text-[var(--color-text-title)] placeholder:text-[var(--color-text-muted)] focus:outline-hidden focus:ring-2 focus:ring-[var(--color-primary)]"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label={lang === 'th' ? 'ล้างคำค้นหา' : 'Clear search'}
+                className="h-9 w-8 flex items-center justify-center absolute right-0 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <button
+            type="button"
+            aria-expanded={isFilterOpen}
+            onClick={() => setIsFilterOpen((v) => !v)}
+            className={`h-9 px-2.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
+              isFilterOpen || hasActiveFilter
+                ? 'border-[var(--color-primary)] bg-[var(--color-primary-light)] text-[var(--color-primary-text)]'
+                : 'border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-title)]'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+            <span className="whitespace-nowrap">{activeEventFilterShortLabel}</span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 shrink-0 transition-transform ${isFilterOpen ? 'rotate-180' : ''}`}
+            />
+          </button>
+        </div>
+
+        {isFilterOpen && (
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+            {viewTab === 'checkins'
+              ? ([
+                  { id: 'all', th: 'ทั้งหมด', en: 'All' },
+                  { id: 'check_in', th: 'เข้าโรงเรียน', en: 'Check-in' },
+                  { id: 'check_out', th: 'ออกโรงเรียน', en: 'Check-out' },
+                  { id: 'present', th: 'ตรงเวลา', en: 'On-time' },
+                  { id: 'late', th: 'มาสาย', en: 'Late' },
+                  { id: 'with_photo', th: 'มีรูป', en: 'Photo' },
+                ] as const).map((chip) => (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    onClick={() => {
+                      setEventFilter(chip.id);
+                      setVisibleCount(25);
+                    }}
+                    className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                      eventFilter === chip.id
+                        ? 'bg-[var(--color-primary)] text-white border-[var(--color-primary)]'
+                        : 'bg-[var(--color-card)] text-[var(--color-text-body)] border-[var(--color-border)]'
+                    }`}
+                  >
+                    {lang === 'th' ? chip.th : chip.en}
+                  </button>
+                ))
+              : ([
+                  { id: 'absent', th: `ยังไม่เช็ก (${categoryPeople.absent.length})`, en: `Pending (${categoryPeople.absent.length})` },
+                  { id: 'leave', th: `ลา (${categoryPeople.leave.length})`, en: `Leave (${categoryPeople.leave.length})` },
+                  { id: 'late', th: `สาย (${categoryPeople.late.length})`, en: `Late (${categoryPeople.late.length})` },
+                  { id: 'present', th: `ตรงเวลา (${categoryPeople.present.length})`, en: `On-time (${categoryPeople.present.length})` },
+                ] as const).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setSummaryCategory(tab.id);
+                      setVisibleCount(25);
+                    }}
+                    className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+                      summaryCategory === tab.id
+                        ? 'bg-[var(--color-primary)] text-white border-[var(--color-primary)]'
+                        : 'bg-[var(--color-card)] text-[var(--color-text-body)] border-[var(--color-border)]'
+                    }`}
+                  >
+                    {lang === 'th' ? tab.th : tab.en}
+                  </button>
+                ))}
+          </div>
         )}
       </div>
 
-      {/* 4A. RECENT CHECK-IN / CHECK-OUT LIST */}
+      {/* LAYER 3A: RECENT CHECK-IN / CHECK-OUT LIST */}
       {viewTab === 'checkins' && (
-        <section className="p-3.5 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] space-y-3 shadow-xs">
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-            {([
-              { id: 'all', th: 'ทั้งหมด', en: 'All' },
-              { id: 'check_in', th: 'เข้าโรงเรียน', en: 'Check-in' },
-              { id: 'check_out', th: 'ออกโรงเรียน', en: 'Check-out' },
-              { id: 'present', th: 'ตรงเวลา', en: 'On-time' },
-              { id: 'late', th: 'มาสาย', en: 'Late' },
-              { id: 'with_photo', th: 'มีรูป', en: 'Photo' },
-            ] as const).map((chip) => (
-              <button
-                key={chip.id}
-                type="button"
-                onClick={() => {
-                  setEventFilter(chip.id);
-                  setVisibleCount(25);
-                }}
-                className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
-                  eventFilter === chip.id
-                    ? 'bg-[var(--color-primary)] text-white border-[var(--color-primary)]'
-                    : 'bg-[var(--color-card-subtle)] text-[var(--color-text-body)] border-[var(--color-border)]'
-                }`}
-              >
-                {lang === 'th' ? chip.th : chip.en}
-              </button>
-            ))}
-          </div>
-
+        <section className="px-3 py-1.5 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] space-y-2 shadow-xs">
           {filteredEvents.length === 0 ? (
-            <div className="py-8 text-center space-y-1.5">
-              <Users className="w-8 h-8 text-[var(--color-text-muted)] mx-auto" />
+            <div className="py-6 text-center space-y-1">
+              <Users className="w-7 h-7 text-[var(--color-text-muted)] mx-auto" />
               <p className="text-xs font-semibold text-[var(--color-text-title)]">
                 {lang === 'th'
                   ? `ยังไม่มีรายการเช็คชื่อเข้า-ออก (${selectedDate})`
@@ -512,20 +584,20 @@ export const MobileSchoolMonitorTab: React.FC<MobileSchoolMonitorTabProps> = ({
                     key={ev.id}
                     type="button"
                     onClick={() => setSelectedProofRecord(ev.record)}
-                    className="w-full py-2.5 px-1 flex items-center justify-between gap-2.5 text-left hover:bg-[var(--color-card-subtle)] rounded-xl transition cursor-pointer"
+                    className="w-full py-2 px-0.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--color-card-subtle)] rounded-xl transition cursor-pointer"
                   >
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
                       <AttendancePhoto
                         src={ev.photoSource || ev.avatarUrl || fallbackAvatarSvg(ev.personName)}
                         alt={ev.personName}
                         referrerPolicy="no-referrer"
-                        className="w-9 h-9 rounded-full object-cover border border-[var(--color-border)] bg-[var(--color-card-subtle)] shrink-0"
+                        className="w-8 h-8 rounded-full object-cover border border-[var(--color-border)] bg-[var(--color-card-subtle)] shrink-0"
                       />
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-bold text-[var(--color-text-title)] truncate">
                           {ev.personName}
                         </p>
-                        <p className="text-[11px] text-[var(--color-text-muted)] truncate tabular-nums mt-0.5 flex items-center gap-1">
+                        <p className="text-[11px] text-[var(--color-text-muted)] truncate tabular-nums flex items-center gap-1">
                           {isCheckout ? (
                             <LogOut className="w-3 h-3 text-indigo-600 dark:text-indigo-400 shrink-0" />
                           ) : (
@@ -542,7 +614,7 @@ export const MobileSchoolMonitorTab: React.FC<MobileSchoolMonitorTabProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center gap-1 shrink-0">
                       <span
                         className={`text-xs font-bold whitespace-nowrap ${
                           isCheckout
@@ -576,7 +648,7 @@ export const MobileSchoolMonitorTab: React.FC<MobileSchoolMonitorTabProps> = ({
             <button
               type="button"
               onClick={() => setVisibleCount((n) => n + 25)}
-              className="w-full min-h-[40px] rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs font-semibold text-[var(--color-primary-text)] hover:bg-[var(--color-primary-light)] transition cursor-pointer"
+              className="w-full min-h-[38px] rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs font-semibold text-[var(--color-primary-text)] hover:bg-[var(--color-primary-light)] transition cursor-pointer"
             >
               {lang === 'th'
                 ? `แสดงเพิ่มเติม (${filteredEvents.length - visibleCount} รายการ)`
@@ -586,40 +658,15 @@ export const MobileSchoolMonitorTab: React.FC<MobileSchoolMonitorTabProps> = ({
         </section>
       )}
 
-      {/* 4B. SCHOOL-WIDE ABSENT / LEAVE / LATE / PRESENT BREAKDOWN */}
+      {/* LAYER 3B: SCHOOL-WIDE ABSENT / LEAVE / LATE / PRESENT BREAKDOWN */}
       {viewTab === 'summary' && (
-        <section className="p-3.5 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] space-y-3 shadow-xs">
-          <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
-            {([
-              { id: 'absent', th: `ขาด (${categoryPeople.absent.length})`, en: `Absent (${categoryPeople.absent.length})` },
-              { id: 'leave', th: `ลา (${categoryPeople.leave.length})`, en: `Leave (${categoryPeople.leave.length})` },
-              { id: 'late', th: `สาย (${categoryPeople.late.length})`, en: `Late (${categoryPeople.late.length})` },
-              { id: 'present', th: `ตรงเวลา (${categoryPeople.present.length})`, en: `On-time (${categoryPeople.present.length})` },
-            ] as const).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  setSummaryCategory(tab.id);
-                  setVisibleCount(25);
-                }}
-                className={`min-h-[34px] px-1 rounded-lg text-[11px] font-semibold transition cursor-pointer truncate tabular-nums ${
-                  summaryCategory === tab.id
-                    ? 'bg-[var(--color-card)] text-[var(--color-primary-text)] shadow-xs'
-                    : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
-                }`}
-              >
-                {lang === 'th' ? tab.th : tab.en}
-              </button>
-            ))}
-          </div>
-
+        <section className="px-3 py-1.5 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] space-y-2 shadow-xs">
           {activeCategoryList.length === 0 ? (
-            <div className="py-8 text-center space-y-1.5">
-              <CheckCircle2 className="w-8 h-8 text-emerald-600 dark:text-emerald-400 mx-auto" />
+            <div className="py-6 text-center space-y-1">
+              <CheckCircle2 className="w-7 h-7 text-emerald-600 dark:text-emerald-400 mx-auto" />
               <p className="text-xs font-semibold text-[var(--color-text-title)]">
                 {summaryCategory === 'absent'
-                  ? (lang === 'th' ? 'ไม่มีผู้ขาดหรือยังไม่เช็กชื่อในเงื่อนไขที่เลือก' : 'Everyone accounted for.')
+                  ? (lang === 'th' ? 'ไม่มีผู้ยังไม่เช็กชื่อในเงื่อนไขที่เลือก' : 'Everyone accounted for.')
                   : (lang === 'th' ? 'ไม่มีรายการในหมวดหมู่นี้' : 'No entries in this category.')}
               </p>
             </div>
@@ -630,7 +677,7 @@ export const MobileSchoolMonitorTab: React.FC<MobileSchoolMonitorTabProps> = ({
                 return (
                   <div
                     key={person.id}
-                    className="py-2.5 flex items-center justify-between gap-2.5"
+                    className="py-2 flex items-center justify-between gap-2"
                   >
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
                       <AttendancePhoto
@@ -642,7 +689,7 @@ export const MobileSchoolMonitorTab: React.FC<MobileSchoolMonitorTabProps> = ({
                         }
                         alt={person.name}
                         referrerPolicy="no-referrer"
-                        className="w-9 h-9 rounded-full object-cover border border-[var(--color-border)] bg-[var(--color-card-subtle)] shrink-0"
+                        className="w-8 h-8 rounded-full object-cover border border-[var(--color-border)] bg-[var(--color-card-subtle)] shrink-0"
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 min-w-0">

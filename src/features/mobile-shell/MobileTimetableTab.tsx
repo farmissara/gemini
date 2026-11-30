@@ -7,10 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Coffee,
-  Columns3,
   Edit3,
-  Grid3X3,
-  List,
   LogIn,
   LogOut,
   MapPin,
@@ -282,7 +279,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
   getSlotTodayCheckStatus,
   openPeriodCheckinFromSlot,
   onOpenPeriodRoster,
-  onBackHome,
+  onBackHome: _onBackHome,
 }) => {
   const [selectedTimetableDay, setSelectedTimetableDay] = useState<AnyDayKey>(todayDayKey);
   const [selectedClassRoom, setSelectedClassRoom] = useState<string>(ALL_ROOMS_VALUE);
@@ -547,15 +544,15 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
         >
           <thead>
             <tr className="bg-[var(--color-card-subtle)] border-b border-[var(--color-border)]">
-              <th className="sticky left-0 z-20 w-20 bg-[var(--color-card-subtle)] p-2 text-center font-bold text-[var(--color-text-title)] border-r border-[var(--color-border)]">
+              <th className="sticky left-0 z-20 w-18 bg-[var(--color-card-subtle)] p-1.5 text-center font-bold text-[var(--color-text-title)] border-r border-[var(--color-border)]">
                 {lang === 'th' ? 'วัน / คาบ' : 'Day / Period'}
               </th>
               {orderedPeriods.map((p) => (
                 <th
                   key={p.periodNumber}
-                  className={`p-1.5 text-center border-r border-[var(--color-border)] ${
+                  className={`p-1 text-center border-r border-[var(--color-border)] ${
                     p.isBreak
-                      ? 'w-16 bg-amber-100/90 dark:bg-amber-950/70 text-amber-950 dark:text-amber-200'
+                      ? 'w-14 bg-amber-100/90 dark:bg-amber-950/70 text-amber-950 dark:text-amber-200'
                       : 'text-[var(--color-text-title)]'
                   }`}
                 >
@@ -587,9 +584,9 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                         : ''
                   }
                 >
-                  <td className="sticky left-0 z-10 bg-[var(--color-card)] p-1.5 text-center border-r border-[var(--color-border)] align-middle">
+                  <td className="sticky left-0 z-10 bg-[var(--color-card)] p-1 text-center border-r border-[var(--color-border)] align-middle">
                     <span
-                      className={`inline-block px-2 py-0.5 rounded-lg text-[11px] font-bold border ${day.badgeClass}`}
+                      className={`inline-block px-1.5 py-0.5 rounded-md text-[11px] font-bold border ${day.badgeClass}`}
                     >
                       {lang === 'th' ? day.fullTh : day.shortEn}
                     </span>
@@ -610,7 +607,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                       return (
                         <td
                           key={p.periodNumber}
-                          className="p-1.5 text-center bg-amber-50/80 dark:bg-amber-950/40 border-r border-[var(--color-border)] text-[9px] font-bold text-amber-800 dark:text-amber-200 align-middle"
+                          className="p-1 text-center bg-amber-50/80 dark:bg-amber-950/40 border-r border-[var(--color-border)] text-[9px] font-bold text-amber-800 dark:text-amber-200 align-middle"
                         >
                           {p.labelTh || 'พัก'}
                         </td>
@@ -630,7 +627,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                     return (
                       <td
                         key={p.periodNumber}
-                        className="p-1 border-r border-[var(--color-border)] align-top space-y-1"
+                        className="p-0.5 border-r border-[var(--color-border)] align-top space-y-0.5"
                       >
                         {cellSlots.map((slot) => {
                           const slotColor = getSlotColor(slot);
@@ -641,7 +638,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                               type="button"
                               onClick={() => setInspectSlotTarget({ slot, dateStr: day.dateStr })}
                               style={slotColor.style}
-                              className={`w-full text-left rounded-lg border p-1.5 space-y-0.5 cursor-pointer transition ${slotColor.className} ${
+                              className={`w-full text-left rounded-lg border p-1 space-y-0.5 cursor-pointer transition ${slotColor.className} ${
                                 slotActivity.isActive
                                   ? 'ring-2 ring-rose-500 border-rose-500 shadow-sm'
                                   : ''
@@ -663,12 +660,12 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                                   ? slot.courseTitleTh || slot.courseCode
                                   : slot.courseTitleEn || slot.courseTitleTh || slot.courseCode}
                               </div>
-                              <div className="text-[9px] opacity-85 truncate">
+                              <div className="text-[9px] opacity-85 truncate leading-tight">
                                 {slot.classRoom}
                                 {slot.room ? ` · ${slot.room}` : ''}
                               </div>
                               {slotActivity.isActive && (
-                                <div className="text-[8px] font-bold text-rose-700 dark:text-rose-300 tabular-nums">
+                                <div className="text-[8px] font-bold text-rose-700 dark:text-rose-300 tabular-nums leading-tight">
                                   ถึงคาบ · {slotActivity.remainingMinutes ?? ''} น.
                                 </div>
                               )}
@@ -688,27 +685,33 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
   };
 
   return (
-    <div className="space-y-3 animate-in fade-in duration-150">
+    <div className="space-y-2 animate-in fade-in duration-150">
       <MobileSubPageHeader
-        title={lang === 'th' ? 'ตารางเรียน & ตารางสอน' : 'Timetable'}
+        title={
+          lang === 'th'
+            ? currentRole === 'teacher'
+              ? 'ตารางสอน'
+              : currentRole === 'student' || currentRole === 'parent'
+                ? 'ตารางเรียน'
+                : 'ตารางเรียน/สอน'
+            : 'Timetable'
+        }
         iconTab="timetable"
-        backLabel={lang === 'th' ? 'กลับ' : 'Back'}
-        onBack={onBackHome}
         actions={
-          <div className="flex items-center gap-1.5 justify-end">
+          <div className="flex items-center gap-1 justify-end">
             {canSelfCheckin && (currentRole === 'student' || currentRole === 'teacher') && (
               <button
                 type="button"
                 onClick={onOpenPeriodCheckinTab}
-                className="min-h-[38px] px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                className="h-8 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <LogIn className="w-3.5 h-3.5" />
-                <span>{lang === 'th' ? 'เช็คชื่อคาบเรียน' : 'Period Check-in'}</span>
+                <span>{lang === 'th' ? 'เช็คชื่อคาบ' : 'Check-in'}</span>
               </button>
             )}
             <TableActionMenu
               ariaLabel={lang === 'th' ? 'เครื่องมือตารางเรียน/สอน' : 'Timetable tools'}
-              size="md"
+              size="sm"
               menuWidth={236}
               items={[
                 {
@@ -755,21 +758,20 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
         }
       />
 
-      {/* 4-Mode Segmented Navigation: Daily / Weekly / Grid Table / Calendar */}
+      {/* 4-Mode Segmented Navigation: Compact single-line text buttons */}
       <div
         role="tablist"
         aria-label={lang === 'th' ? 'รูปแบบการแสดงตารางสอน' : 'Timetable view modes'}
-        className="grid grid-cols-4 gap-1 p-1 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)]"
+        className="grid grid-cols-4 gap-1 p-0.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)]"
       >
         {(
           [
-            { id: 'day', labelTh: 'รายวัน', labelEn: 'Daily', icon: List },
-            { id: 'week', labelTh: 'รายสัปดาห์', labelEn: 'Weekly', icon: Columns3 },
-            { id: 'grid', labelTh: 'แบบตาราง', labelEn: 'Table', icon: Grid3X3 },
-            { id: 'calendar', labelTh: 'ปฏิทิน', labelEn: 'Calendar', icon: CalendarDays },
+            { id: 'day', labelTh: 'รายวัน', labelEn: 'Daily' },
+            { id: 'week', labelTh: 'รายสัปดาห์', labelEn: 'Weekly' },
+            { id: 'grid', labelTh: 'แบบตาราง', labelEn: 'Table' },
+            { id: 'calendar', labelTh: 'ปฏิทิน', labelEn: 'Calendar' },
           ] as const
         ).map((tab) => {
-          const Icon = tab.icon;
           const isActive = mobileTimetableMode === tab.id;
           return (
             <button
@@ -778,63 +780,60 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
               role="tab"
               aria-selected={isActive}
               onClick={() => setMobileTimetableMode(tab.id)}
-              className={`min-h-[42px] px-1.5 py-1.5 rounded-xl text-[11px] font-bold inline-flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 cursor-pointer transition whitespace-nowrap ${
+              className={`h-8 px-1 rounded-lg text-[11px] font-bold flex items-center justify-center cursor-pointer transition whitespace-nowrap ${
                 isActive
                   ? 'bg-[var(--color-primary)] text-white shadow-xs'
                   : 'text-[var(--color-text-body)] hover:bg-[var(--color-card-subtle)]'
               }`}
             >
-              <Icon className="w-3.5 h-3.5 shrink-0" />
               <span>{lang === 'th' ? tab.labelTh : tab.labelEn}</span>
             </button>
           );
         })}
       </div>
 
-      {/* Scope & Classroom Filter Bar */}
-      {(hasTeacherTimetableMatch || availableRooms.length > 1) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] p-2">
+      {/* Single-Row Scope, Classroom Filter & Fullscreen [⛶] */}
+      {(hasTeacherTimetableMatch || availableRooms.length > 1 || mobileTimetableMode === 'grid') && (
+        <div className="flex items-center gap-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-1">
           {hasTeacherTimetableMatch && (
             <div
               role="group"
               aria-label={lang === 'th' ? 'ขอบเขตตารางสอน' : 'Timetable scope'}
-              className="flex items-center gap-1 p-0.5 rounded-xl bg-[var(--color-card-subtle)]"
+              className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--color-card-subtle)] shrink-0"
             >
               <button
                 type="button"
                 aria-pressed={timetableOnlyMine}
                 onClick={() => setTimetableOnlyMine(true)}
-                className={`min-h-[36px] px-2.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition whitespace-nowrap ${
+                className={`h-7 px-2 rounded-md text-[11px] font-bold inline-flex items-center justify-center cursor-pointer transition whitespace-nowrap ${
                   timetableOnlyMine
                     ? 'bg-[var(--color-primary)] text-white'
                     : 'text-[var(--color-text-body)]'
                 }`}
               >
-                <UserCheck className="w-3.5 h-3.5 shrink-0" />
                 <span>{lang === 'th' ? 'คาบฉัน' : 'Mine'}</span>
               </button>
               <button
                 type="button"
                 aria-pressed={!timetableOnlyMine}
                 onClick={() => setTimetableOnlyMine(false)}
-                className={`min-h-[36px] px-2.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition whitespace-nowrap ${
+                className={`h-7 px-2 rounded-md text-[11px] font-bold inline-flex items-center justify-center cursor-pointer transition whitespace-nowrap ${
                   !timetableOnlyMine
                     ? 'bg-[var(--color-primary)] text-white'
                     : 'text-[var(--color-text-body)]'
                 }`}
               >
-                <Users className="w-3.5 h-3.5 shrink-0" />
-                <span>{lang === 'th' ? 'ทั้งโรงเรียน' : 'School'}</span>
+                <span>{lang === 'th' ? 'ทั้ง รร.' : 'School'}</span>
               </button>
             </div>
           )}
 
-          {availableRooms.length > 1 && (
+          {availableRooms.length > 1 ? (
             <select
               aria-label={lang === 'th' ? 'เลือกห้องเรียน' : 'Select classroom'}
               value={selectedClassRoom}
               onChange={(e) => setSelectedClassRoom(e.target.value)}
-              className="min-h-[36px] flex-1 min-w-[130px] rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-2.5 text-xs font-bold text-[var(--color-text-title)]"
+              className="h-7 flex-1 min-w-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-2 text-[11px] font-bold text-[var(--color-text-title)] truncate"
             >
               <option value={ALL_ROOMS_VALUE}>
                 {lang === 'th' ? `ทุกห้อง (${availableRooms.length} ห้อง)` : `All rooms (${availableRooms.length})`}
@@ -845,7 +844,30 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                 </option>
               ))}
             </select>
+          ) : (
+            <span className="flex-1 min-w-0 px-2 text-[11px] font-bold text-[var(--color-text-muted)] truncate">
+              {mobileTimetableMode === 'grid'
+                ? lang === 'th'
+                  ? 'ตารางสัปดาห์ (จันทร์–ศุกร์)'
+                  : 'Weekly Grid (Mon–Fri)'
+                : lang === 'th'
+                  ? 'ตัวกรองตาราง'
+                  : 'Timetable filter'}
+            </span>
           )}
+
+          <button
+            type="button"
+            onClick={() => {
+              setShowLandscapeWeekly(true);
+              void enterLandscapeGameMode(landscapeContainerRef.current);
+            }}
+            title={lang === 'th' ? 'เต็มจอแนวนอน' : 'Fullscreen Landscape'}
+            aria-label={lang === 'th' ? 'เต็มจอแนวนอน' : 'Fullscreen Landscape'}
+            className="w-7 h-7 shrink-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:bg-[var(--color-primary)] hover:text-white hover:border-[var(--color-primary)] text-[var(--color-text-title)] inline-flex items-center justify-center cursor-pointer transition"
+          >
+            <Maximize2 className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
 
@@ -1384,45 +1406,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
       )}
 
       {/* ==================== 3. INLINE GRID / TABLE VIEW ==================== */}
-      {mobileTimetableMode === 'grid' && (
-        <div className="space-y-2.5">
-          <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] p-2.5 flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-[var(--color-text-title)]">
-                {lang === 'th' ? 'ตารางเรียน/สอนแบบตารางรายสัปดาห์' : 'Weekly Timetable Matrix'}
-              </p>
-              <p className="text-[10px] text-[var(--color-text-muted)]">
-                {lang === 'th'
-                  ? 'แยกสีตามกลุ่มวิชาและวัน · แตะช่องวิชาเพื่อเช็กชื่อ/เช็คอิน'
-                  : 'Color-coded by subject & day · Tap any slot for details'}
-              </p>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => printTimetableLandscape()}
-                className="min-h-[36px] px-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[11px] font-bold text-[var(--color-text-title)] inline-flex items-center gap-1 cursor-pointer"
-              >
-                <Printer className="w-3.5 h-3.5 text-[var(--color-primary-text)]" />
-                <span>พิมพ์ A4</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowLandscapeWeekly(true);
-                  void enterLandscapeGameMode(landscapeContainerRef.current);
-                }}
-                className="min-h-[36px] px-2.5 rounded-xl bg-[var(--color-primary)] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
-              >
-                <Maximize2 className="w-3.5 h-3.5" />
-                <span>เต็มจอแนวนอน</span>
-              </button>
-            </div>
-          </div>
-
-          {renderMatrixTable(false)}
-        </div>
-      )}
+      {mobileTimetableMode === 'grid' && renderMatrixTable(false)}
 
       {/* ==================== 4. CALENDAR + HOLIDAYS + ACTIVITIES VIEW ==================== */}
       {mobileTimetableMode === 'calendar' && (
