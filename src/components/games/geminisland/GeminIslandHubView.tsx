@@ -19,10 +19,12 @@ import {
   Flame,
   Gamepad2,
   Gift,
+  Hammer,
   HeartPulse,
   HelpCircle,
   LayoutGrid,
   MapPin,
+  Moon,
   Palette,
   PartyPopper,
   Plus,
@@ -33,6 +35,7 @@ import {
   ShoppingBag,
   Sparkles,
   Sprout,
+  Sun,
   Trash2,
   Trophy,
   Undo2,
@@ -80,8 +83,11 @@ import {
   calculateCityNetWorth,
   CAREER_DEF_MAP,
   CITY_DAILY_QUESTS,
+  CITY_POPULATION_MILESTONES,
   CITY_TIME_OF_DAY_META,
+  claimCityPopulationMilestone,
   claimCityQuestReward,
+  completeJobMiniGame,
   cycleCityTimeOfDay,
   getActiveCityFestival,
   getBurnoutStatus,
@@ -153,6 +159,7 @@ import {
 import { buildLandmarkInspectorSpec } from './islandLandmarkSpecs';
 import { LandmarkInspectorCard } from './LandmarkInspectorCard';
 import { DreamTownMenuModal, type DreamMenuTab } from './DreamTownMenuModal';
+import { CityJobMiniGameModal } from '../CityJobMiniGameModal';
 import {
   CityPlaybookModal,
   computeNextBestAction,
@@ -481,6 +488,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const [selectedPlacedItemId, setSelectedPlacedItemId] = useState<string | null>(null);
   const [cameraPreset, setCameraPreset] = useState<'diorama' | 'follow'>('diorama');
   const [survivalModalOpen, setSurvivalModalOpen] = useState<boolean>(false);
+  const [showWorkplaceMiniGame, setShowWorkplaceMiniGame] = useState<boolean>(false);
+  const [showQuickBuilderMenu, setShowQuickBuilderMenu] = useState<boolean>(false);
 
   // Onboarding & Smart Guidance State (First-visit Life Path, 1-page Playbook, 3-Step Strip)
   const [showLifePathModal, setShowLifePathModal] = useState<boolean>(() => {
@@ -1129,6 +1138,35 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   <Zap className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-sky-500 shrink-0" />
                   <span>{cityState.energy}/{maxEnergy}</span>
                 </span>
+                <button
+                  type="button"
+                  onClick={() => setSurvivalModalOpen(true)}
+                  title={`พลังชีวิต ${cityState.health}% · แตะเพื่อดูสถานะชีวิตและบิลรายวัน`}
+                  className={`hidden md:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg border cursor-pointer transition shrink-0 whitespace-nowrap ${
+                    cityState.health < 60
+                      ? 'bg-rose-100 border-rose-400 text-rose-700'
+                      : 'bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-100'
+                  }`}
+                >
+                  <HeartPulse className={`w-3 h-3 shrink-0 ${cityState.health < 60 ? 'text-rose-600' : 'text-emerald-600'}`} />
+                  <span>{cityState.health}%</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSurvivalModalOpen(true)}
+                  title={`ระดับความเหนื่อยล้า ${burnoutStatus.score}/100 (${burnoutStatus.labelTh}) · แตะเพื่อคลายเครียดและดูเมือง`}
+                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg border cursor-pointer transition shrink-0 whitespace-nowrap ${
+                    burnoutStatus.score >= 56
+                      ? 'bg-rose-100 border-rose-400 text-rose-700'
+                      : burnoutStatus.score >= 30
+                        ? 'bg-amber-100 border-amber-400 text-amber-800'
+                        : 'bg-sky-50 border-sky-300 text-sky-700 hover:bg-sky-100'
+                  }`}
+                >
+                  <ShieldAlert className="w-3 h-3 shrink-0" />
+                  <span className="hidden sm:inline">เครียด</span>
+                  <span>{cityState.stress}%</span>
+                </button>
               </div>
               <span className="w-px h-4 bg-[#DEC99E] shrink-0" />
               <button
@@ -1407,6 +1445,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             onOpenArcadeFull: () => handleOpenDeepLandmarkView('arcade'),
             onLaunchArcadeSubTab,
             onOpenBossRaid,
+            onOpenJobMiniGame: () => setShowWorkplaceMiniGame(true),
             isLiveRoomEnabled,
             isBossRaidEnabled,
             careerAlignment: (() => {
@@ -1564,7 +1603,57 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 </div>
               </div>
 
-              {/* Section 3: Debt & Credit Health */}
+              {/* Section 3: City Population Milestones */}
+              <div className="game-card p-4 rounded-2xl space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-black text-[#2C2218] flex items-center gap-1.5">
+                    <Trophy className="w-4 h-4 text-amber-500" />
+                    <span>เป้าหมายพัฒนาเมือง 3D (City Milestones)</span>
+                  </p>
+                  <span className="text-[11px] font-mono font-black text-emerald-700 tabular-nums">
+                    {(cityState.claimedCityMilestones || []).length}/{CITY_POPULATION_MILESTONES.length} ระดับ
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {CITY_POPULATION_MILESTONES.map((ms) => {
+                    const claimed = (cityState.claimedCityMilestones || []).includes(ms.id);
+                    const reached = townMetrics.population >= ms.targetPopulation;
+                    return (
+                      <div
+                        key={ms.id}
+                        className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 ${
+                          claimed
+                            ? 'bg-emerald-50 border-emerald-300'
+                            : 'bg-[#FFFDF5] border-[#DEC99E]'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-black text-[#2C2218] truncate">{ms.titleTh}</p>
+                          <p className="text-[10px] text-[#6E5C46] font-mono tabular-nums">
+                            +{ms.rewardCoins}🪙 · +{ms.rewardGems}💎 · Credit +{ms.rewardCredit}
+                          </p>
+                        </div>
+                        {claimed ? (
+                          <span className="text-[10px] font-black text-emerald-700 shrink-0">รับแล้ว</span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!reached}
+                            onClick={() => handleApplyCityResult(claimCityPopulationMilestone(cityState, ms.id))}
+                            className={`h-7 px-2.5 rounded-lg text-[10px] font-black shrink-0 cursor-pointer whitespace-nowrap ${
+                              reached ? 'game-btn-amber' : 'game-slot text-[#8B775E] opacity-70 cursor-not-allowed'
+                            }`}
+                          >
+                            {reached ? 'เคลมรางวัล' : `${townMetrics.population}/${ms.targetPopulation}`}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Section 4: Debt & Credit Health */}
               <div className="game-slot p-4 rounded-2xl flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="text-xs font-black text-[#2C2218]">
@@ -1731,9 +1820,48 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             </div>
           )}
 
-          {/* Single Clean Dream Town Menu + Smart Next Best Action */}
+          {/* Quick 3D Builder Sub-Bar */}
+          {builderMode === 'explore' && showQuickBuilderMenu && (
+            <div className="pointer-events-auto game-hud-bar px-2.5 py-1.5 rounded-2xl flex flex-wrap items-center justify-center gap-1.5 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowQuickBuilderMenu(false);
+                  setBuilderMode('place_prop');
+                }}
+                className="game-btn-emerald h-8 px-3 rounded-xl font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Building2 className="w-3.5 h-3.5" />
+                <span>วางอาคาร/ตกแต่ง</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowQuickBuilderMenu(false);
+                  setBuilderMode('paint_road');
+                }}
+                className="game-btn-sky h-8 px-3 rounded-xl font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Route className="w-3.5 h-3.5" />
+                <span>ลากถนน (-15)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowQuickBuilderMenu(false);
+                  setBuilderMode('upgrade_prop');
+                }}
+                className="game-btn-amber h-8 px-3 rounded-xl font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <ArrowUpCircle className="w-3.5 h-3.5" />
+                <span>อัปเกรด/รื้ออาคาร</span>
+              </button>
+            </div>
+          )}
+
+          {/* Single Clean Dream Town Menu + Quick Controls + Smart Next Best Action */}
           {builderMode === 'explore' && (
-            <div className="pointer-events-auto flex items-center gap-2 max-w-full">
+            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 max-w-full">
               <button
                 type="button"
                 onClick={() => {
@@ -1747,7 +1875,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   }
                 }}
                 title={nextBestAction.detailTh}
-                className={`h-10 px-3.5 sm:px-4 rounded-2xl text-xs sm:text-sm font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap min-w-0 ${
+                className={`h-10 px-3 sm:px-3.5 rounded-2xl text-xs sm:text-sm font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap min-w-0 ${
                   nextBestAction.tone === 'urgent'
                     ? 'game-btn-rose'
                     : nextBestAction.tone === 'farm'
@@ -1756,7 +1884,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 }`}
               >
                 <Compass className="w-4 h-4 shrink-0" />
-                <span className="truncate max-w-[165px] sm:max-w-none">
+                <span className="truncate max-w-[140px] sm:max-w-[220px]">
                   แนะนำ: {nextBestAction.shortLabelTh}
                 </span>
               </button>
@@ -1764,10 +1892,50 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  triggerHaptic('light');
+                  setShowQuickBuilderMenu((v) => !v);
+                }}
+                title="เปิดโหมดสร้างเมือง 3D (วางอาคาร ลากถนน อัปเกรด)"
+                className={`h-10 px-3 rounded-2xl text-xs sm:text-sm font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+                  showQuickBuilderMenu ? 'game-btn-emerald' : 'game-btn-cream'
+                }`}
+              >
+                <Hammer className="w-4 h-4 shrink-0 text-emerald-700" />
+                <span className="hidden sm:inline">สร้างเมือง</span>
+              </button>
+
+              <div className="game-hud-bar h-10 p-1 rounded-2xl flex items-center gap-1 shrink-0 whitespace-nowrap">
+                <button
+                  type="button"
+                  onClick={handleCycleTime}
+                  title={`ช่วงเวลาปัจจุบัน: ${currentTimeMeta.nameTh} · แตะเพื่อเปลี่ยนเวลา`}
+                  className="game-btn-cream h-8 px-2 rounded-xl text-[11px] font-black flex items-center gap-1 cursor-pointer tabular-nums"
+                >
+                  {cityState.timeOfDay === 'night' || cityState.timeOfDay === 'evening' ? (
+                    <Moon className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                  ) : (
+                    <Sun className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                  )}
+                  <span>วัน {cityState.day}</span>
+                  <span className="hidden md:inline text-[#6E5C46]">· {currentTimeMeta.nameTh}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNewDay}
+                  title="ขึ้นวันใหม่เพื่อรับดอกเบี้ยธนาคาร กำไรบริษัท และภาษีเมือง"
+                  className="game-btn-amber h-8 px-2.5 rounded-xl text-[11px] font-black cursor-pointer whitespace-nowrap"
+                >
+                  +1 วัน
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
                   setDreamMenuInitialTab('dream');
                   setDrawerMode('dream_menu');
                 }}
-                className="game-btn-sky h-10 px-4 rounded-2xl text-xs sm:text-sm font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                className="game-btn-sky h-10 px-3.5 sm:px-4 rounded-2xl text-xs sm:text-sm font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <LayoutGrid className="w-4 h-4 shrink-0" />
                 <span>เมนูเมือง</span>
@@ -2981,6 +3149,22 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           } catch {
             // Ignore storage quota errors
           }
+        }}
+      />
+
+      <CityJobMiniGameModal
+        isOpen={showWorkplaceMiniGame}
+        careerId={cityState.careerId}
+        onClose={() => setShowWorkplaceMiniGame(false)}
+        onComplete={(correctCount, totalRounds) => {
+          const align = getCareerGameAlignmentForUser(effectiveSchoolId, effectiveUserId);
+          const alignOpts = align
+            ? {
+                alignedCityCareerIds: align.cityCareerIds,
+                careerTitleTh: align.career.titleTh,
+              }
+            : undefined;
+          handleApplyCityResult(completeJobMiniGame(cityState, correctCount, totalRounds, alignOpts));
         }}
       />
     </div>

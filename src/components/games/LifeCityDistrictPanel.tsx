@@ -73,12 +73,15 @@ import {
   CITY_MARKET_COMMODITIES,
   CITY_NIGHT_MARKET_ITEMS,
   CITY_PETS,
+  CITY_POPULATION_MILESTONES,
   CITY_REAL_ESTATE,
   CITY_SHOP_ITEMS,
   CITY_TIME_OF_DAY_META,
   claimAiCareerDailyBonus,
   claimCityAchievement,
   claimCityCoopReward,
+  claimCityPopulationMilestone,
+  COMPANY_SECTORS,
   completeJobMiniGame,
   contributeCityCoopGoal,
   cycleCityTimeOfDay,
@@ -92,6 +95,7 @@ import {
   getDailyLivingBill,
   getDailyRealEstateIncome,
   getMaxEnergyForState,
+  getTownMetrics,
   getWorkEnergyCost,
   hireCompanyStaff,
   HOME_TIERS,
@@ -107,6 +111,7 @@ import {
   postCityP2PListing,
   repayBankLoan,
   restructureBankLoans,
+  selectCompanySector,
   sellFarmItemToCityMarket,
   sendCoinGiftToClassmate,
   takeBankLoan,
@@ -893,6 +898,39 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                   >
                     จ้างพนักงานเพิ่ม (220 เหรียญ)
                   </button>
+                </div>
+
+                {/* Company Sector Specialization */}
+                <div className="pt-2 border-t border-[#E8D9B5] space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-black text-[#2C2218]">สายธุรกิจเฉพาะทางของบริษัท</span>
+                    <span className="text-[11px] font-bold text-sky-700">เปลี่ยนสายฟรี</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {COMPANY_SECTORS.map((sec) => {
+                      const active = (cityState.company.sectorId || 'tech_ai') === sec.id;
+                      return (
+                        <button
+                          key={sec.id}
+                          type="button"
+                          onClick={() => onRunAction(selectCompanySector(cityState, sec.id), 'build')}
+                          className={`p-2.5 rounded-xl text-left transition cursor-pointer ${
+                            active
+                              ? 'border-2 border-sky-500 bg-gradient-to-br from-sky-50 to-white shadow-xs'
+                              : 'game-card hover:brightness-[1.02]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-xs font-black text-[#2C2218]">{sec.nameTh}</span>
+                            {active && (
+                              <span className="text-[10px] font-black text-sky-700 shrink-0">ใช้งานอยู่</span>
+                            )}
+                          </div>
+                          <p className="text-[10.5px] text-[#5B4935] mt-0.5 leading-snug">{sec.perkTh}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             )}
@@ -1735,47 +1773,98 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
             </div>
           )}
 
-          {communitySubTab === 'achievements' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {CITY_ACHIEVEMENTS.map((ach) => {
-                const progress = Math.min(ach.target, getCityAchievementProgress(cityState, ach.id));
-                const claimed = (cityState.claimedAchievements || []).includes(ach.id);
-                const ready = progress >= ach.target && !claimed;
-                return (
-                  <div
-                    key={ach.id}
-                    className={`p-3.5 rounded-xl flex items-center justify-between gap-3 ${
-                      claimed ? 'border-2 border-emerald-400 bg-gradient-to-r from-emerald-50 to-white shadow-xs' : 'game-card'
-                    }`}
-                  >
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex items-center gap-2">
-                        <Trophy className={`w-4 h-4 shrink-0 ${claimed || ready ? 'text-amber-500' : 'text-[#9A8972]'}`} />
-                        <p className="text-xs font-black text-[#2C2218] truncate">{ach.titleTh}</p>
-                      </div>
-                      <p className="text-[11px] text-[#6E5C46]">{ach.descTh}</p>
-                      <p className="text-[11px] font-bold text-amber-700 tabular-nums">
-                        ความคืบหน้า {progress}/{ach.target} · รางวัล +{ach.rewardCoins} เหรียญ · +{ach.rewardGems} 💎
-                      </p>
-                    </div>
-                    {claimed ? (
-                      <span className="text-xs font-bold text-emerald-700 shrink-0">รับแล้ว</span>
-                    ) : ready ? (
-                      <button
-                        type="button"
-                        onClick={() => onRunAction(claimCityAchievement(cityState, ach.id), 'coin')}
-                        className="game-btn-amber min-h-[34px] px-3 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap shrink-0"
-                      >
-                        เคลมรางวัล
-                      </button>
-                    ) : (
-                      <span className="text-[11px] font-semibold text-[#8B775E] shrink-0">กำลังสะสม</span>
-                    )}
+          {communitySubTab === 'achievements' && (() => {
+            const metrics = getTownMetrics(cityState);
+            return (
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-black text-[#2C2218]">เป้าหมายขยายเมือง 3D (City Population Milestones)</span>
+                    <span className="font-mono font-black text-emerald-700 tabular-nums">
+                      ประชากรปัจจุบัน {metrics.population} คน
+                    </span>
                   </div>
-                );
-              })}
-            </div>
-          )}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {CITY_POPULATION_MILESTONES.map((ms) => {
+                      const claimed = (cityState.claimedCityMilestones || []).includes(ms.id);
+                      const ready = metrics.population >= ms.targetPopulation && !claimed;
+                      return (
+                        <div
+                          key={ms.id}
+                          className={`p-3.5 rounded-xl flex items-center justify-between gap-3 ${
+                            claimed ? 'border-2 border-emerald-400 bg-gradient-to-r from-emerald-50 to-white shadow-xs' : 'game-card'
+                          }`}
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <p className="text-xs font-black text-[#2C2218] truncate">{ms.titleTh}</p>
+                            <p className="text-[11px] text-[#6E5C46]">{ms.descTh}</p>
+                            <p className="text-[11px] font-bold text-amber-700 tabular-nums">
+                              +{ms.rewardCoins} เหรียญ · +{ms.rewardGems} 💎 · Credit +{ms.rewardCredit}
+                            </p>
+                          </div>
+                          {claimed ? (
+                            <span className="text-xs font-bold text-emerald-700 shrink-0">รับแล้ว</span>
+                          ) : ready ? (
+                            <button
+                              type="button"
+                              onClick={() => onRunAction(claimCityPopulationMilestone(cityState, ms.id), 'coin')}
+                              className="game-btn-amber min-h-[34px] px-3 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap shrink-0"
+                            >
+                              เคลมรางวัล
+                            </button>
+                          ) : (
+                            <span className="text-[11px] font-mono font-semibold text-[#8B775E] shrink-0 tabular-nums">
+                              {metrics.population}/{ms.targetPopulation}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {CITY_ACHIEVEMENTS.map((ach) => {
+                    const progress = Math.min(ach.target, getCityAchievementProgress(cityState, ach.id));
+                    const claimed = (cityState.claimedAchievements || []).includes(ach.id);
+                    const ready = progress >= ach.target && !claimed;
+                    return (
+                      <div
+                        key={ach.id}
+                        className={`p-3.5 rounded-xl flex items-center justify-between gap-3 ${
+                          claimed ? 'border-2 border-emerald-400 bg-gradient-to-r from-emerald-50 to-white shadow-xs' : 'game-card'
+                        }`}
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-2">
+                            <Trophy className={`w-4 h-4 shrink-0 ${claimed || ready ? 'text-amber-500' : 'text-[#9A8972]'}`} />
+                            <p className="text-xs font-black text-[#2C2218] truncate">{ach.titleTh}</p>
+                          </div>
+                          <p className="text-[11px] text-[#6E5C46]">{ach.descTh}</p>
+                          <p className="text-[11px] font-bold text-amber-700 tabular-nums">
+                            ความคืบหน้า {progress}/{ach.target} · รางวัล +{ach.rewardCoins} เหรียญ · +{ach.rewardGems} 💎
+                          </p>
+                        </div>
+                        {claimed ? (
+                          <span className="text-xs font-bold text-emerald-700 shrink-0">รับแล้ว</span>
+                        ) : ready ? (
+                          <button
+                            type="button"
+                            onClick={() => onRunAction(claimCityAchievement(cityState, ach.id), 'coin')}
+                            className="game-btn-amber min-h-[34px] px-3 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap shrink-0"
+                          >
+                            เคลมรางวัล
+                          </button>
+                        ) : (
+                          <span className="text-[11px] font-semibold text-[#8B775E] shrink-0">กำลังสะสม</span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
         </section>
       )}
 

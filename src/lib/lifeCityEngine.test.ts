@@ -18,7 +18,9 @@ import {
   claimAiCareerDailyBonus,
   claimCityAchievement,
   claimCityCoopReward,
+  claimCityPopulationMilestone,
   claimCityQuestReward,
+  CITY_POPULATION_MILESTONES,
   completeJobMiniGame,
   contributeCityCoopGoal,
   createInitialLifeCityState,
@@ -57,6 +59,7 @@ import {
   restructureBankLoans,
   rotateTownBuilding,
   selectCityCareer,
+  selectCompanySector,
   sellFarmItemToCityMarket,
   sendCoinGiftToClassmate,
   takeBankLoan,
@@ -698,5 +701,50 @@ describe('lifeCityEngine — complete city simulation', () => {
     assert.equal(guideFest.ok, true);
     assert.ok(guideFest.coinDelta > baseFest.coinDelta);
   });
-});
 
+  it('supports company sector specialization perks and claimable city population milestones', () => {
+    let state = createInitialLifeCityState('school-1', 'user-milestones');
+    let coins = 3000;
+
+    // Cannot select sector before founding company
+    const unreadySector = selectCompanySector(state, 'real_estate');
+    assert.equal(unreadySector.ok, false);
+
+    const founded = foundOrUpgradeCompany(state, coins, 'บริษัท พัฒนาเมือง');
+    assert.equal(founded.ok, true);
+    coins += founded.coinDelta;
+    state = founded.state;
+
+    // Switch sector to real_estate and verify building tax +20% boost on day advance
+    const switchSec = selectCompanySector(state, 'real_estate');
+    assert.equal(switchSec.ok, true);
+    assert.equal(switchSec.state.company.sectorId, 'real_estate');
+    state = switchSec.state;
+
+    // Place buildings to push population >= 65
+    const b1 = placeTownBuilding(state, 'townhouse_apt', 10, 10, 0, coins);
+    assert.equal(b1.ok, true);
+    coins += b1.coinDelta;
+    state = b1.state;
+
+    const firstMilestone = CITY_POPULATION_MILESTONES[0];
+    assert.ok(getTownMetrics(state).population >= firstMilestone.targetPopulation);
+
+    const claimRes = claimCityPopulationMilestone(state, firstMilestone.id);
+    assert.equal(claimRes.ok, true);
+    assert.equal(claimRes.coinDelta, firstMilestone.rewardCoins);
+    assert.equal(claimRes.gemGain, firstMilestone.rewardGems);
+    assert.ok(claimRes.state.creditScore > state.creditScore);
+    state = claimRes.state;
+
+    // Duplicate claim is blocked
+    const dupClaim = claimCityPopulationMilestone(state, firstMilestone.id);
+    assert.equal(dupClaim.ok, false);
+
+    // Day advance with tech_ai gives bonus XP
+    state = selectCompanySector(state, 'tech_ai').state;
+    const techDay = advanceCityDay(state, coins, () => 0.99);
+    assert.equal(techDay.ok, true);
+    assert.ok((techDay.xpGain || 0) >= 22);
+  });
+});

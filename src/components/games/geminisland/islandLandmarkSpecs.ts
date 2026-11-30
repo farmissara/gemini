@@ -81,6 +81,7 @@ export interface BuildLandmarkSpecParams {
     subTab: 'live_room' | 'meteor_blaster' | 'concept_match' | 'word_builder' | 'chrono_sort' | 'battle_royale_3d' | 'subject_labs' | 'arena'
   ) => void;
   onOpenBossRaid?: () => void;
+  onOpenJobMiniGame?: () => void;
   isLiveRoomEnabled?: boolean;
   isBossRaidEnabled?: boolean;
   careerAlignment?: CareerAlignmentOptions;
@@ -99,6 +100,7 @@ export function buildLandmarkInspectorSpec(params: BuildLandmarkSpecParams): Lan
     onOpenArcadeFull,
     onLaunchArcadeSubTab,
     onOpenBossRaid,
+    onOpenJobMiniGame,
     isLiveRoomEnabled,
     isBossRaidEnabled,
     careerAlignment,
@@ -307,6 +309,17 @@ export function buildLandmarkInspectorSpec(params: BuildLandmarkSpecParams): Lan
             effectTh: 'ตอบคำถาม/ทักษะประจำสายงานเพื่อรับรายได้ทวีคูณสูงสุด 1.8 เท่า',
             conditionTh: `เงื่อนไข: ใช้พลังงานลดลงเล็กน้อย · ต้องไม่อยู่ระหว่างถูกคุมขัง`,
             met: !inJail && cityState.energy >= 12,
+            quickActions: onOpenJobMiniGame
+              ? [
+                  {
+                    id: 'launch-job-mini',
+                    labelTh: 'เล่นมินิเกมเข้ากะ (×1.8)',
+                    tone: 'amber',
+                    disabled: inJail || cityState.energy < 12,
+                    onTrigger: onOpenJobMiniGame,
+                  },
+                ]
+              : undefined,
           },
         ],
         deepActionLabelTh: 'เลือกสมัคร 16 อาชีพ & เล่นมินิเกมเข้ากะ',
@@ -1095,8 +1108,46 @@ export function buildLandmarkInspectorSpec(params: BuildLandmarkSpecParams): Lan
     }
   })();
 
+  const workplaceShiftEnergy = getWorkEnergyCost(cityState, career.energyCost);
+  const matchesCareerWorkplace =
+    Boolean(onOpenJobMiniGame) &&
+    landmarkId !== 'job_board' &&
+    career.specialtyDistrict === landmarkId;
+
+  const finalCapabilities = matchesCareerWorkplace
+    ? [
+        {
+          id: 'workplace-career-minigame',
+          titleTh: `เข้ากะประจำย่าน: ${career.nameTh}`,
+          effectTh: `รับเงินเดือน ${career.baseSalary}+ เหรียญ${isCareerAligned ? ' (+20% ตรงสาย AI)' : ''} หรือเล่นมินิเกมเข้ากะรับโบนัส ×1.8`,
+          conditionTh: inJail
+            ? `เงื่อนไข: ติดคุกอยู่ (เหลือ ${cityState.jailDaysRemaining} วัน) ต้องเคลียร์สถานะก่อน`
+            : `เงื่อนไข: ใช้พลังงาน ${workplaceShiftEnergy} หน่วย (มินิเกมใช้ขั้นต่ำ 12 ⚡)`,
+          met: !inJail && cityState.energy >= 12,
+          quickActions: [
+            {
+              id: 'wp-quick-mini',
+              labelTh: 'มินิเกมเข้ากะ (×1.8)',
+              tone: 'amber' as const,
+              disabled: inJail || cityState.energy < 12,
+              onTrigger: () => onOpenJobMiniGame?.(),
+            },
+            {
+              id: 'wp-quick-shift',
+              labelTh: `เข้ากะด่วน (-${workplaceShiftEnergy} ⚡)`,
+              tone: 'primary' as const,
+              disabled: inJail || cityState.energy < workplaceShiftEnergy,
+              onTrigger: () => onRunCityAction(workCareerShift(cityState, coins, careerAlignment)),
+            },
+          ],
+        },
+        ...spec.capabilities,
+      ]
+    : spec.capabilities;
+
   return {
     ...spec,
+    capabilities: finalCapabilities,
     bannerImageUrl,
   };
 }

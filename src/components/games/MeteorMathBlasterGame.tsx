@@ -806,72 +806,72 @@ export const MeteorMathBlasterGame: React.FC<MeteorMathBlasterGameProps> = ({
   };
 
   return (
-    <div className="h-full w-full flex flex-col bg-[#09090B] text-white overflow-hidden select-none">
-      {/* Minimal Single-Row Top HUD */}
-      <header className="shrink-0 h-13 px-3 sm:px-4 bg-zinc-950/95 border-b border-white/10 flex items-center justify-between gap-2">
+    <div className="h-full w-full flex flex-col bg-gradient-to-b from-[#DBEAFE] via-[#FFFDF5] to-[#FEF3C7] text-[#2C2218] overflow-hidden select-none">
+      {/* Tactile Top HUD */}
+      <header className="shrink-0 h-13 px-3 sm:px-4 game-header-bar flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={onBack}
-            className="min-h-[40px] min-w-[40px] px-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-200 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer active:scale-95"
+            className="game-btn-cream min-h-[38px] px-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
             aria-label="กลับศูนย์เกม"
           >
             <ArrowLeft className="w-4 h-4" />
             <span className="hidden sm:inline">ออก</span>
           </button>
           <div className="flex items-center gap-2 min-w-0">
-            <Rocket className="w-4 h-4 text-cyan-400 shrink-0" />
-            <span className="text-sm font-extrabold tracking-tight text-white truncate">
+            <div className="w-7 h-7 rounded-lg bg-gradient-to-b from-sky-400 to-sky-600 border-b-2 border-sky-800 text-white flex items-center justify-center shrink-0">
+              <Rocket className="w-4 h-4" />
+            </div>
+            <span className="text-sm font-black tracking-tight text-[#2C2218] truncate">
               Meteor Blaster
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-3 text-xs shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 text-xs shrink-0">
           {(phase === 'PLAYING' || phase === 'PAUSED') && (
-            <>
-              <div className="flex items-center gap-1.5 font-bold tabular-nums">
-                <Shield className={`w-3.5 h-3.5 ${shieldHp > 40 ? 'text-emerald-400' : 'text-rose-400'}`} />
-                <span className={shieldHp > 40 ? 'text-emerald-300' : 'text-rose-300'}>{shieldHp}</span>
+            <div className="game-hud-bar px-2.5 py-1 rounded-xl flex items-center gap-2 sm:gap-3 tabular-nums">
+              <div className="flex items-center gap-1 font-black">
+                <Shield className={`w-3.5 h-3.5 ${shieldHp > 40 ? 'text-emerald-600' : 'text-rose-600'}`} />
+                <span className={shieldHp > 40 ? 'text-emerald-700' : 'text-rose-700'}>{shieldHp}</span>
               </div>
-              <div className="h-3.5 w-px bg-white/15" />
-              <div className="font-extrabold text-amber-300 tabular-nums">
+              <div className="h-3.5 w-px bg-[#DEC99E]" />
+              <div className="font-black text-amber-700">
                 {score.toLocaleString()}
               </div>
               {combo >= 2 && (
-                <span className="font-black text-cyan-300 tabular-nums">x{combo}</span>
+                <span className="font-black text-sky-700">x{combo}</span>
               )}
-              <button
-                type="button"
-                onClick={togglePause}
-                className="min-h-[38px] min-w-[38px] rounded-xl bg-white/5 hover:bg-white/10 text-zinc-200 flex items-center justify-center cursor-pointer"
-                aria-label={phase === 'PAUSED' ? 'เล่นต่อ' : 'พักเกม'}
-              >
-                {phase === 'PAUSED' ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
-              </button>
-            </>
+            </div>
+          )}
+          {(phase === 'PLAYING' || phase === 'PAUSED') && (
+            <button
+              type="button"
+              onClick={togglePause}
+              className="game-btn-cream min-h-[36px] min-w-[36px] rounded-xl flex items-center justify-center cursor-pointer"
+              aria-label={phase === 'PAUSED' ? 'เล่นต่อ' : 'พักเกม'}
+            >
+              {phase === 'PAUSED' ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
+            </button>
           )}
           <button
             type="button"
             onClick={() => setMuted((m) => !m)}
-            className="min-h-[38px] min-w-[38px] rounded-xl bg-white/5 hover:bg-white/10 text-zinc-200 flex items-center justify-center cursor-pointer"
+            className="game-btn-cream min-h-[36px] min-w-[36px] rounded-xl flex items-center justify-center cursor-pointer"
             aria-label={muted ? 'เปิดเสียง' : 'ปิดเสียง'}
           >
-            {muted ? <VolumeX className="w-4 h-4 text-zinc-400" /> : <Volume2 className="w-4 h-4 text-cyan-300" />}
+            {muted ? <VolumeX className="w-4 h-4 text-[#6E5C46]" /> : <Volume2 className="w-4 h-4 text-sky-600" />}
           </button>
         </div>
       </header>
 
-      {/* Main Play Stage with Deep-Space Diorama Atmosphere */}
+      {/* Main Play Stage */}
       <div className="relative flex-1 min-h-0 flex flex-col p-3 sm:p-4 gap-3 overflow-y-auto">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(34,211,238,0.12),transparent_60%)]"
-        />
         {phase === 'TITLE_MENU' && (
-          <div className="relative max-w-2xl mx-auto w-full my-auto rounded-3xl bg-slate-950/90 border border-cyan-500/25 overflow-hidden shadow-2xl">
-            {/* 3D Isometric Space Diorama Stage Preview */}
-            <div className="relative h-44 sm:h-52 overflow-hidden bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-950">
+          <div className="relative max-w-2xl mx-auto w-full my-auto rounded-3xl game-panel overflow-hidden">
+            {/* Space Diorama Stage Preview */}
+            <div className="relative h-44 sm:h-52 overflow-hidden bg-[#1E293B]">
               <img
                 src={spaceDioramaImg}
                 alt="ฐานบัญชาการป้องกันดาวเคราะห์อวกาศ"
@@ -880,30 +880,30 @@ export const MeteorMathBlasterGame: React.FC<MeteorMathBlasterGameProps> = ({
               />
               <div
                 aria-hidden="true"
-                className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/40 to-transparent"
+                className="absolute inset-0 bg-gradient-to-t from-[#1E293B]/90 via-[#1E293B]/30 to-transparent"
               />
               <div className="absolute bottom-3 left-5 right-5 flex items-end justify-between gap-3">
                 <div>
-                  <p className="text-[11px] font-mono font-bold text-cyan-300 uppercase tracking-wider">
+                  <p className="text-[11px] font-mono font-black text-sky-300 uppercase tracking-wider">
                     Orbital Defense Sector
                   </p>
                   <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
                     ยิงอุกกาบาตสมการ
                   </h2>
                 </div>
-                <div className="w-11 h-11 rounded-2xl bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 flex items-center justify-center shrink-0 game-diorama-float">
+                <div className="w-11 h-11 rounded-2xl bg-gradient-to-b from-sky-400 to-sky-600 border-2 border-white border-b-4 border-b-sky-800 text-white flex items-center justify-center shrink-0 game-diorama-float shadow-md">
                   <Rocket className="w-5 h-5" />
                 </div>
               </div>
             </div>
 
             <div className="p-5 sm:p-6 space-y-5">
-              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              <p className="text-xs sm:text-sm font-semibold text-[#5B4935] leading-relaxed">
                 บังคับป้อมปืนเลเซอร์ 3 มิติประจำสถานีอวกาศ เลือกคำตอบให้ตรงกับอุกกาบาตที่ล็อกเป้าก่อนพุ่งชนเกราะป้องกัน
               </p>
 
               <div className="space-y-2.5">
-                <div className="text-xs font-bold text-slate-200">เลือกระดับภารกิจ</div>
+                <div className="text-xs font-black text-[#2C2218]">เลือกระดับภารกิจ</div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                   {TIERS.map((t) => {
                     const active = tier === t.id;
@@ -912,14 +912,14 @@ export const MeteorMathBlasterGame: React.FC<MeteorMathBlasterGameProps> = ({
                         key={t.id}
                         type="button"
                         onClick={() => setTier(t.id)}
-                        className={`min-h-[62px] p-3 rounded-2xl border border-b-4 text-left transition cursor-pointer active:border-b active:translate-y-[2px] ${
-                          active
-                            ? 'bg-cyan-500/20 border-cyan-400 border-b-cyan-500 text-white shadow-[0_8px_24px_-10px_rgba(34,211,238,0.5)]'
-                            : 'bg-slate-900/90 border-white/10 border-b-slate-950 text-slate-300 hover:border-cyan-400/40'
+                        className={`min-h-[62px] p-3 rounded-2xl text-left transition cursor-pointer ${
+                          active ? 'game-btn-sky' : 'game-card hover:brightness-[1.02]'
                         }`}
                       >
-                        <div className="text-xs font-extrabold">{t.label}</div>
-                        <div className="text-[11px] text-slate-400 mt-0.5 line-clamp-1">{t.sub}</div>
+                        <div className="text-xs font-black">{t.label}</div>
+                        <div className={`text-[11px] mt-0.5 line-clamp-1 ${active ? 'text-sky-100' : 'text-[#6E5C46]'}`}>
+                          {t.sub}
+                        </div>
                       </button>
                     );
                   })}
@@ -929,7 +929,7 @@ export const MeteorMathBlasterGame: React.FC<MeteorMathBlasterGameProps> = ({
               <button
                 type="button"
                 onClick={startGame}
-                className="w-full min-h-[54px] rounded-2xl bg-cyan-400 hover:bg-cyan-300 border-b-4 border-cyan-600 active:border-b-0 active:translate-y-[3px] text-slate-950 font-black text-base flex items-center justify-center gap-2 transition cursor-pointer whitespace-nowrap"
+                className="game-btn-sky w-full min-h-[54px] rounded-2xl font-black text-base flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
               >
                 <Play className="w-5 h-5 fill-current" />
                 <span>เปิดระบบป้องกันฐาน</span>
@@ -940,27 +940,27 @@ export const MeteorMathBlasterGame: React.FC<MeteorMathBlasterGameProps> = ({
 
         {(phase === 'PLAYING' || phase === 'PAUSED') && (
           <div className="relative flex-1 min-h-0 flex flex-col gap-3 max-w-4xl w-full mx-auto">
-            {/* Live 3D Perspective Canvas Viewport */}
-            <div className="relative flex-1 min-h-[250px] rounded-2xl overflow-hidden border border-cyan-400/30 bg-slate-950 shadow-[0_20px_50px_-24px_rgba(34,211,238,0.45)]">
+            {/* Live High-Contrast Space Arcade Viewport framed in tactile bezel */}
+            <div className="relative flex-1 min-h-[250px] rounded-3xl overflow-hidden border-4 border-[#DEC99E] bg-[#09142B] shadow-lg">
               <canvas ref={canvasRef} className="w-full h-full block" />
-              <div className="absolute top-3 left-3 flex items-center gap-2.5 text-[11px] font-bold text-slate-200 pointer-events-none tabular-nums bg-slate-950/70 backdrop-blur-xs px-2.5 py-1 rounded-lg border border-white/10">
+              <div className="absolute top-3 left-3 game-hud-bar flex items-center gap-2 text-[11px] font-black text-[#2C2218] pointer-events-none tabular-nums px-2.5 py-1 rounded-xl">
                 <span>Wave {wave}</span>
                 {freezeTimer > 0 && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="text-sky-300 inline-flex items-center gap-1">
+                    <span className="text-sky-700 inline-flex items-center gap-1">
                       <Snowflake className="w-3.5 h-3.5" /> {freezeTimer}s
                     </span>
                   </>
                 )}
               </div>
               {phase === 'PAUSED' && (
-                <div className="absolute inset-0 bg-slate-950/85 backdrop-blur-xs flex flex-col items-center justify-center gap-4">
+                <div className="absolute inset-0 bg-[#09142B]/90 flex flex-col items-center justify-center gap-4">
                   <div className="text-lg font-black text-white">พักภารกิจชั่วคราว</div>
                   <button
                     type="button"
                     onClick={togglePause}
-                    className="min-h-[48px] px-7 rounded-2xl bg-cyan-400 hover:bg-cyan-300 border-b-4 border-cyan-600 text-slate-950 text-sm font-black flex items-center gap-2 cursor-pointer active:translate-y-[2px]"
+                    className="game-btn-sky min-h-[48px] px-7 rounded-2xl text-sm font-black flex items-center gap-2 cursor-pointer"
                   >
                     <Play className="w-4 h-4 fill-current" />
                     <span>เล่นต่อ</span>
@@ -969,16 +969,16 @@ export const MeteorMathBlasterGame: React.FC<MeteorMathBlasterGameProps> = ({
               )}
             </div>
 
-            {/* 3D Cockpit Command Deck */}
-            <div className="shrink-0 p-3 sm:p-4 rounded-2xl bg-slate-900/95 border border-cyan-500/25 shadow-xl space-y-3">
-              <div className="flex items-center justify-between gap-2 text-xs">
+            {/* Tactile Cockpit Command Deck */}
+            <div className="shrink-0 game-panel p-3.5 sm:p-4 rounded-3xl space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-slate-400 shrink-0">เป้าล็อก:</span>
-                  <span className="text-sm sm:text-base font-black text-amber-300 truncate tabular-nums">
+                  <span className="font-bold text-[#6E5C46] shrink-0">เป้าล็อก:</span>
+                  <span className="text-sm sm:text-base font-black text-amber-700 truncate tabular-nums">
                     {activeTarget ? activeTarget.challenge.prompt : 'กำลังคำนวณวงโคจร...'}
                   </span>
                   {typedInput && (
-                    <span className="text-cyan-300 font-mono font-bold shrink-0">
+                    <span className="text-sky-700 font-mono font-black shrink-0">
                       [{typedInput}↵]
                     </span>
                   )}
@@ -989,7 +989,7 @@ export const MeteorMathBlasterGame: React.FC<MeteorMathBlasterGameProps> = ({
                     type="button"
                     disabled={freezeCharge <= 0}
                     onClick={handleUseFreeze}
-                    className="min-h-[38px] px-3 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/35 border-b-2 disabled:opacity-35 text-sky-200 font-bold text-xs flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                    className="game-btn-sky min-h-[36px] px-3 rounded-xl disabled:opacity-40 font-black text-xs flex items-center gap-1 cursor-pointer whitespace-nowrap"
                   >
                     <Snowflake className="w-3.5 h-3.5" />
                     <span>Freeze ({freezeCharge})</span>
@@ -998,7 +998,7 @@ export const MeteorMathBlasterGame: React.FC<MeteorMathBlasterGameProps> = ({
                     type="button"
                     disabled={novaCharge <= 0}
                     onClick={handleUseNova}
-                    className="min-h-[38px] px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/35 border-b-2 disabled:opacity-35 text-amber-200 font-bold text-xs flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                    className="game-btn-amber min-h-[36px] px-3 rounded-xl disabled:opacity-40 font-black text-xs flex items-center gap-1 cursor-pointer whitespace-nowrap"
                   >
                     <Zap className="w-3.5 h-3.5" />
                     <span>Nova ({novaCharge})</span>
@@ -1013,7 +1013,7 @@ export const MeteorMathBlasterGame: React.FC<MeteorMathBlasterGameProps> = ({
                     type="button"
                     disabled={!activeTarget || phase !== 'PLAYING'}
                     onClick={() => fireAnswer(choice)}
-                    className="min-h-[56px] rounded-2xl bg-slate-800 hover:bg-cyan-400 hover:text-slate-950 border border-cyan-400/25 border-b-4 border-b-slate-950 hover:border-b-cyan-600 disabled:opacity-35 text-white font-black text-lg tabular-nums transition active:border-b active:translate-y-[3px] cursor-pointer shadow-md"
+                    className="game-btn-cream min-h-[54px] rounded-2xl disabled:opacity-40 font-black text-lg tabular-nums cursor-pointer"
                   >
                     {activeTarget ? choice : '—'}
                   </button>
@@ -1024,49 +1024,49 @@ export const MeteorMathBlasterGame: React.FC<MeteorMathBlasterGameProps> = ({
         )}
 
         {phase === 'GAME_OVER' && (
-          <div className="max-w-xl mx-auto w-full my-auto rounded-3xl bg-zinc-900 border border-white/10 p-5 sm:p-6 space-y-5">
+          <div className="max-w-xl mx-auto w-full my-auto rounded-3xl game-panel p-5 sm:p-6 space-y-5">
             <div className="text-center space-y-1.5">
-              <p className="text-xs font-bold text-cyan-400">จบภารกิจป้องกันฐาน</p>
-              <h3 className="text-2xl font-black text-white tabular-nums">
+              <p className="text-xs font-black text-sky-700">จบภารกิจป้องกันฐาน</p>
+              <h3 className="text-2xl font-black text-[#2C2218] tabular-nums">
                 {score.toLocaleString()} คะแนน
               </h3>
-              <p className="text-xs text-zinc-400 tabular-nums">
+              <p className="text-xs font-bold text-[#6E5C46] tabular-nums">
                 ยิงแม่น {hitsCount} ลูก · คอมโบสูงสุด x{maxCombo}
               </p>
               {rewarded && (
-                <div className="flex items-center justify-center gap-4 pt-2 text-xs font-extrabold tabular-nums">
-                  <span className="text-amber-300 flex items-center gap-1">
-                    <Flame className="w-4 h-4" /> +{rewarded.exp} EXP
+                <div className="game-slot p-2.5 rounded-2xl flex items-center justify-center gap-4 text-xs font-black tabular-nums">
+                  <span className="text-amber-700 flex items-center gap-1">
+                    <Flame className="w-4 h-4 text-amber-500" /> +{rewarded.exp} EXP
                   </span>
-                  <span className="text-cyan-300 flex items-center gap-1">
-                    <Coins className="w-4 h-4" /> +{rewarded.gems} Gems
+                  <span className="text-sky-700 flex items-center gap-1">
+                    <Coins className="w-4 h-4 text-cyan-600" /> +{rewarded.gems} Gems
                   </span>
                 </div>
               )}
             </div>
 
             {studyLog.length > 0 && (
-              <div className="space-y-2 border-t border-white/10 pt-4">
-                <div className="text-xs font-bold text-zinc-300 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+              <div className="space-y-2 border-t border-[#E8D9B5] pt-4">
+                <div className="text-xs font-black text-[#2C2218] flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-500" />
                   <span>ทบทวนโจทย์รอบนี้</span>
                 </div>
                 <div className="max-h-44 overflow-y-auto space-y-1.5 pr-1">
                   {studyLog.slice(0, 8).map((item, idx) => (
                     <div
                       key={idx}
-                      className={`p-2.5 rounded-xl border text-xs flex items-start justify-between gap-2 ${
+                      className={`p-2.5 rounded-xl border-2 text-xs flex items-start justify-between gap-2 ${
                         item.correct
-                          ? 'bg-emerald-950/35 border-emerald-500/25 text-emerald-100'
-                          : 'bg-rose-950/35 border-rose-500/25 text-rose-100'
+                          ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                          : 'bg-rose-50 border-rose-300 text-rose-900'
                       }`}
                     >
                       <div className="min-w-0">
-                        <span className="font-bold">{item.prompt}</span>{' '}
-                        <span className="text-amber-300 font-bold">= {item.answer}</span>
-                        <div className="text-[11px] text-zinc-300 mt-0.5">{item.explanationTh}</div>
+                        <span className="font-black">{item.prompt}</span>{' '}
+                        <span className="text-amber-700 font-black">= {item.answer}</span>
+                        <div className="text-[11px] text-[#5B4935] mt-0.5">{item.explanationTh}</div>
                       </div>
-                      <span className="text-[11px] font-bold shrink-0">
+                      <span className="text-[11px] font-black shrink-0">
                         {item.correct ? 'ถูก' : 'พลาด'}
                       </span>
                     </div>
@@ -1079,14 +1079,14 @@ export const MeteorMathBlasterGame: React.FC<MeteorMathBlasterGameProps> = ({
               <button
                 type="button"
                 onClick={onBack}
-                className="min-h-[48px] rounded-2xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-zinc-200 cursor-pointer"
+                className="game-btn-cream min-h-[46px] rounded-2xl text-xs font-black cursor-pointer"
               >
                 กลับศูนย์เกม
               </button>
               <button
                 type="button"
                 onClick={startGame}
-                className="min-h-[48px] rounded-2xl bg-cyan-400 hover:bg-cyan-300 text-zinc-950 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+                className="game-btn-sky min-h-[46px] rounded-2xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
                 <span>เล่นอีกครั้ง</span>

@@ -169,10 +169,30 @@ export interface CityLoan {
   createdDay: number;
 }
 
+export type CompanySectorId = 'tech_ai' | 'food_cafe' | 'retail_ecom' | 'real_estate';
+
+export interface CompanySectorDef {
+  id: CompanySectorId;
+  nameTh: string;
+  taglineTh: string;
+  perkTh: string;
+}
+
+export interface CityPopulationMilestoneDef {
+  id: string;
+  targetPopulation: number;
+  titleTh: string;
+  descTh: string;
+  rewardCoins: number;
+  rewardGems: number;
+  rewardCredit: number;
+}
+
 export interface CityCompany {
   founded: boolean;
   name: string;
   industryTh: string;
+  sectorId?: CompanySectorId;
   level: number; // 1..5
   staffCount: number;
   dailyBaseProfit: number;
@@ -433,6 +453,7 @@ export interface LifeCityState {
   visitedLocationsToday: Partial<Record<Exclude<CityDistrictId, 'overview'>, boolean>>;
   claimedDailyQuests: string[];
   claimedAchievements: string[];
+  claimedCityMilestones?: string[];
   miniGamesWonToday: number;
   avatarPos: { x: number; y: number };
   activeEvent: CityLifeEvent | null;
@@ -1149,6 +1170,72 @@ export const CITY_LIFE_EVENTS: CityLifeEvent[] = [
       { id: 'join_course', labelTh: 'ลงทะเบียนเรียน (-90 เหรียญ · +เครดิต +สุข)', hintTh: 'ลงทุนพัฒนาตัวเองระยะยาว', coinDelta: -90, creditDelta: 20, happinessDelta: 12, energyDelta: -12 },
       { id: 'skip_course', labelTh: 'เก็บเงินสดไว้สำรองฉุกเฉิน (ไม่เสียเงิน)', hintTh: 'ปลอดภัยต่อสภาพคล่องวันนี้', coinDelta: 0, stressDelta: -4 },
     ],
+  },
+];
+
+export const COMPANY_SECTORS: CompanySectorDef[] = [
+  {
+    id: 'tech_ai',
+    nameTh: 'เทคโนโลยี & AI',
+    taglineTh: 'ซอฟต์แวร์ นวัตกรรม และดิจิทัล',
+    perkTh: 'ปันผลบริษัท +12%/วัน และรับโบนัส +12 XP ทุกเช้าที่ขึ้นวันใหม่',
+  },
+  {
+    id: 'food_cafe',
+    nameTh: 'อาหาร & คาเฟ่ชุมชน',
+    taglineTh: 'คาเฟ่ เบเกอรี่ และอาหารสุขภาพ',
+    perkTh: 'ผ่อนคลายความเครียดเพิ่ม -6%/วัน และความสุขชาวเมือง +4% ทุกเช้า',
+  },
+  {
+    id: 'retail_ecom',
+    nameTh: 'ค้าปลีก & อีคอมเมิร์ซ',
+    taglineTh: 'ร้านค้าออนไลน์และโลจิสติกส์',
+    perkTh: 'ปันผลบริษัท +10%/วัน และเพิ่ม Credit Score +4 ทุกวัน',
+  },
+  {
+    id: 'real_estate',
+    nameTh: 'อสังหาฯ & บริหารเมือง',
+    taglineTh: 'พัฒนาที่ดินและอาคารให้เช่า',
+    perkTh: 'เพิ่มภาษีอาคาร 3D และรายได้อสังหาฯ รายวัน +20%',
+  },
+];
+
+export const CITY_POPULATION_MILESTONES: CityPopulationMilestoneDef[] = [
+  {
+    id: 'pop_65',
+    targetPopulation: 65,
+    titleTh: 'หมู่บ้านคึกคัก (65 คน)',
+    descTh: 'วางบ้านหรือร้านค้าเพิ่มจนประชากรเมืองแตะ 65 คน',
+    rewardCoins: 160,
+    rewardGems: 2,
+    rewardCredit: 15,
+  },
+  {
+    id: 'pop_100',
+    targetPopulation: 100,
+    titleTh: 'ย่านชุมชนน่าอยู่ (100 คน)',
+    descTh: 'ขยายผังเมืองและอัปเกรดอาคารจนประชากรถึง 100 คน',
+    rewardCoins: 280,
+    rewardGems: 3,
+    rewardCredit: 20,
+  },
+  {
+    id: 'pop_160',
+    targetPopulation: 160,
+    titleTh: 'เมืองการค้าเติบโต (160 คน)',
+    descTh: 'พัฒนาเมืองจำลอง 3D จนมีพลเมือง 160 คน',
+    rewardCoins: 460,
+    rewardGems: 5,
+    rewardCredit: 25,
+  },
+  {
+    id: 'pop_240',
+    targetPopulation: 240,
+    titleTh: 'มหานครชีวิต 3D (240 คน)',
+    descTh: 'สร้างมหานครในฝันครบระดับสูงสุด 240 คน',
+    rewardCoins: 800,
+    rewardGems: 8,
+    rewardCredit: 35,
   },
 ];
 
@@ -2145,6 +2232,7 @@ export const createInitialLifeCityState = (
     visitedLocationsToday: {},
     claimedDailyQuests: [],
     claimedAchievements: [],
+    claimedCityMilestones: [],
     miniGamesWonToday: 0,
     avatarPos: { x: 52, y: 58 },
     activeEvent: null,
@@ -2256,6 +2344,9 @@ export const normalizeLifeCityState = (
         : [],
     claimedAchievements: Array.isArray(raw.claimedAchievements)
       ? Array.from(new Set(raw.claimedAchievements))
+      : [],
+    claimedCityMilestones: Array.isArray(raw.claimedCityMilestones)
+      ? Array.from(new Set(raw.claimedCityMilestones))
       : [],
     miniGamesWonToday: isNewRealDay ? 0 : Number(raw.miniGamesWonToday || 0),
     avatarPos:
@@ -2627,18 +2718,22 @@ export const foundOrUpgradeCompany = (
       };
     }
     const cleanName = (customName || '').trim() || state.company.name;
+    const sectorId: CompanySectorId = state.company.sectorId || 'tech_ai';
+    const sectorDef = COMPANY_SECTORS.find((s) => s.id === sectorId) || COMPANY_SECTORS[0];
     const nextState: LifeCityState = {
       ...state,
       company: {
         ...state.company,
         founded: true,
         name: cleanName,
+        sectorId,
+        industryTh: sectorDef.nameTh,
         level: 1,
         staffCount: 1,
         dailyBaseProfit: 130,
         reputation: 55,
       },
-      cityLog: appendLog(state, 'company', 'success', `ก่อตั้งบริษัท "${cleanName}" สำเร็จ! รับกำไรปันผลทุกวัน`),
+      cityLog: appendLog(state, 'company', 'success', `ก่อตั้งบริษัท "${cleanName}" (${sectorDef.nameTh}) สำเร็จ! รับกำไรปันผลทุกวัน`),
       updatedAt: new Date().toISOString(),
     };
     return {
@@ -3846,15 +3941,20 @@ export const advanceCityDay = (
   const bankInterest = Math.floor(state.bankSavings * interestRate);
   const nextSavings = state.bankSavings + bankInterest;
 
+  const activeSectorId: CompanySectorId | null =
+    state.company.founded && state.jailDaysRemaining === 0 ? state.company.sectorId || 'tech_ai' : null;
+
   let companyProfit = 0;
   if (state.company.founded && state.jailDaysRemaining === 0) {
     const ceoMult = state.careerId === 'business_ceo' ? 1.25 : state.careerId === 'software_dev' ? 1.15 : 1;
-    companyProfit = Math.round(state.company.dailyBaseProfit * ceoMult);
+    const sectorProfitMult =
+      activeSectorId === 'tech_ai' ? 1.12 : activeSectorId === 'retail_ecom' ? 1.1 : 1;
+    companyProfit = Math.round(state.company.dailyBaseProfit * ceoMult * sectorProfitMult);
   }
 
-  const realEstateRent = state.jailDaysRemaining === 0 ? getDailyRealEstateIncome(state) : 0;
+  const baseRealEstateRent = state.jailDaysRemaining === 0 ? getDailyRealEstateIncome(state) : 0;
   // Exclude starter default cottage unless player placed/upgraded items to preserve clean living-bill math
-  const customTaxIncome = state.jailDaysRemaining === 0
+  const baseCustomTaxIncome = state.jailDaysRemaining === 0
     ? (state.townLayout?.placedItems || []).reduce((sum, item) => {
         if (item.id === 'starter-cottage-1' && item.level === 1) return sum;
         const bp = TOWN_BUILDING_BLUEPRINTS.find((b) => b.id === item.blueprintId);
@@ -3863,6 +3963,9 @@ export const advanceCityDay = (
         return sum + Math.round(bp.dailyTaxIncome * lvMult);
       }, 0)
     : 0;
+  const sectorAssetMult = activeSectorId === 'real_estate' ? 1.2 : 1;
+  const realEstateRent = Math.round(baseRealEstateRent * sectorAssetMult);
+  const customTaxIncome = Math.round(baseCustomTaxIncome * sectorAssetMult);
   const livingBill = getDailyLivingBill(state);
   const rawCoinDelta = companyProfit + realEstateRent + customTaxIncome - livingBill;
   const billShortfall = currentCoins + rawCoinDelta < 0;
@@ -3873,6 +3976,8 @@ export const advanceCityDay = (
   let nextCredit = state.creditScore;
   if (billShortfall) {
     nextCredit = clamp(nextCredit - 20, 300, 850);
+  } else if (activeSectorId === 'retail_ecom') {
+    nextCredit = clamp(nextCredit + 4, 300, 850);
   }
   let nextWanted = state.wantedLevel;
   const loanMessages: string[] = [];
@@ -3959,6 +4064,10 @@ export const advanceCityDay = (
   const nextWeather = weatherPool[Math.floor((rng() * 100 + nextDay) % weatherPool.length)];
   const roommateHappyBonus = state.roommateId ? 4 : 0;
 
+  const sectorHappyBonus = activeSectorId === 'food_cafe' ? 4 : 0;
+  const sectorStressReduce = activeSectorId === 'food_cafe' ? 6 : 0;
+  const sectorXpBonus = activeSectorId === 'tech_ai' ? 12 : 0;
+
   const nextState: LifeCityState = {
     ...state,
     day: nextDay,
@@ -3967,8 +4076,16 @@ export const advanceCityDay = (
     season: nextSeason.id,
     energy: getMaxEnergyForState(state),
     health: nextHealth,
-    happiness: clamp(state.happiness + home.dailyHappinessBonus + roommateHappyBonus - (billShortfall ? 8 : 0), 0, 100),
-    stress: clamp(state.stress + unpaidBillStress - (18 + home.dailyStressReduce + furnitureStressReduce), 0, 100),
+    happiness: clamp(
+      state.happiness + home.dailyHappinessBonus + roommateHappyBonus + sectorHappyBonus - (billShortfall ? 8 : 0),
+      0,
+      100
+    ),
+    stress: clamp(
+      state.stress + unpaidBillStress - (18 + home.dailyStressReduce + furnitureStressReduce + sectorStressReduce),
+      0,
+      100
+    ),
     illness: nextIllness,
     unpaidBillDays: nextUnpaidDays,
     consecutiveWorkShiftsToday: 0,
@@ -3996,7 +4113,7 @@ export const advanceCityDay = (
     messageTh: summaryParts.join(' · '),
     state: nextState,
     coinDelta: finalCoinDelta,
-    xpGain: 10,
+    xpGain: 10 + sectorXpBonus,
   };
 };
 
@@ -5247,4 +5364,94 @@ export const restructureBankLoans = (state: LifeCityState, currentCoins: number)
     xpGain: 12,
   };
 };
+
+export const selectCompanySector = (
+  state: LifeCityState,
+  sectorId: CompanySectorId
+): CityActionResult => {
+  if (!state.company.founded) {
+    return {
+      ok: false,
+      messageTh: '',
+      errorTh: 'กรุณาก่อตั้งบริษัทก่อนเลือกสายธุรกิจหลัก',
+      state,
+      coinDelta: 0,
+    };
+  }
+  const def = COMPANY_SECTORS.find((s) => s.id === sectorId);
+  if (!def) {
+    return { ok: false, messageTh: '', errorTh: 'ไม่พบสายธุรกิจที่เลือก', state, coinDelta: 0 };
+  }
+  if (state.company.sectorId === sectorId) {
+    return { ok: false, messageTh: '', errorTh: `บริษัทอยู่ในสาย "${def.nameTh}" อยู่แล้ว`, state, coinDelta: 0 };
+  }
+  const nextState: LifeCityState = {
+    ...state,
+    company: {
+      ...state.company,
+      sectorId,
+      industryTh: def.nameTh,
+    },
+    cityLog: appendLog(
+      state,
+      'company',
+      'success',
+      `ปรับสายธุรกิจบริษัทเป็น "${def.nameTh}" — ${def.perkTh}`
+    ),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ok: true,
+    messageTh: `เปลี่ยนสายธุรกิจเป็น "${def.nameTh}" เรียบร้อย!`,
+    state: nextState,
+    coinDelta: 0,
+    xpGain: 8,
+  };
+};
+
+export const claimCityPopulationMilestone = (
+  state: LifeCityState,
+  milestoneId: string
+): CityActionResult => {
+  const milestone = CITY_POPULATION_MILESTONES.find((m) => m.id === milestoneId);
+  if (!milestone) {
+    return { ok: false, messageTh: '', errorTh: 'ไม่พบเป้าหมายพัฒนาเมือง', state, coinDelta: 0 };
+  }
+  const claimed = state.claimedCityMilestones || [];
+  if (claimed.includes(milestone.id)) {
+    return { ok: false, messageTh: '', errorTh: 'คุณรับรางวัลระดับเมืองนี้แล้ว', state, coinDelta: 0 };
+  }
+  const metrics = getTownMetrics(state);
+  if (metrics.population < milestone.targetPopulation) {
+    return {
+      ok: false,
+      messageTh: '',
+      errorTh: `ประชากรเมืองยังไม่ถึง ${milestone.targetPopulation} คน (ปัจจุบัน ${metrics.population} คน)`,
+      state,
+      coinDelta: 0,
+    };
+  }
+  const nextState: LifeCityState = {
+    ...state,
+    claimedCityMilestones: [...claimed, milestone.id],
+    creditScore: clamp(state.creditScore + milestone.rewardCredit, 300, 850),
+    happiness: clamp(state.happiness + 8, 0, 100),
+    cityLog: appendLog(
+      state,
+      'community',
+      'success',
+      `บรรลุเป้าหมายเมือง "${milestone.titleTh}"! รับ +${milestone.rewardCoins} เหรียญ · +${milestone.rewardGems} Gems · Credit +${milestone.rewardCredit}`
+    ),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ok: true,
+    messageTh: `ปลดล็อก "${milestone.titleTh}"! รับ +${milestone.rewardCoins} เหรียญ · +${milestone.rewardGems} 💎`,
+    state: nextState,
+    coinDelta: milestone.rewardCoins,
+    gemGain: milestone.rewardGems,
+    xpGain: 35,
+  };
+};
+
 

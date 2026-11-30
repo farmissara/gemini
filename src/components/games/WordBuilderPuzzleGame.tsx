@@ -248,53 +248,44 @@ export const WordBuilderPuzzleGame: React.FC<WordBuilderPuzzleGameProps> = ({
   const progressPct = deck.length > 0 ? Math.round(((wordIndex + (phase === 'ROUND_SOLVED' ? 1 : 0)) / deck.length) * 100) : 0;
 
   return (
-    <div className="h-full w-full flex flex-col bg-[#09090B] text-white overflow-hidden select-none">
-      {/* Minimal Single-Row Top Bar */}
-      <header className="shrink-0 h-13 px-3 sm:px-4 bg-zinc-950/95 border-b border-white/10 flex items-center justify-between gap-2">
+    <div className="h-full w-full flex flex-col bg-gradient-to-b from-[#E0F2FE] via-[#FFFDF5] to-[#FEF3C7] text-[#2C2218] overflow-hidden select-none">
+      {/* Tactile Top Bar */}
+      <header className="shrink-0 h-13 px-3 sm:px-4 game-header-bar flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={onBack}
-            className="min-h-[40px] min-w-[40px] px-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-200 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer active:scale-95"
+            className="game-btn-cream min-h-[38px] px-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
             aria-label="กลับศูนย์เกม"
           >
             <ArrowLeft className="w-4 h-4" />
             <span className="hidden sm:inline">ออก</span>
           </button>
           <div className="flex items-center gap-2 min-w-0">
-            <SpellCheck2 className="w-4 h-4 text-amber-400 shrink-0" />
-            <span className="text-sm font-extrabold tracking-tight text-white truncate">
+            <div className="w-7 h-7 rounded-lg bg-gradient-to-b from-amber-400 to-amber-500 border-b-2 border-amber-700 text-white flex items-center justify-center shrink-0">
+              <SpellCheck2 className="w-4 h-4" />
+            </div>
+            <span className="text-sm font-black tracking-tight text-[#2C2218] truncate">
               Word Builder
             </span>
           </div>
         </div>
 
         {(phase === 'PLAYING' || phase === 'ROUND_SOLVED') && (
-          <div className="flex items-center gap-3 text-xs shrink-0 tabular-nums">
-            <span className="text-zinc-400 font-bold">
+          <div className="game-hud-bar px-3 py-1 rounded-xl flex items-center gap-3 text-xs shrink-0 tabular-nums">
+            <span className="text-[#6E5C46] font-black">
               {wordIndex + 1}/{deck.length}
             </span>
-            <span className="font-extrabold text-amber-300">{score.toLocaleString()}</span>
-            {streak >= 2 && <span className="font-black text-rose-400">x{streak}</span>}
+            <span className="font-black text-amber-700">{score.toLocaleString()}</span>
+            {streak >= 2 && <span className="font-black text-rose-600">x{streak}</span>}
           </div>
         )}
       </header>
 
       <div className="relative flex-1 min-h-0 overflow-y-auto p-3 sm:p-5">
-        {/* Ambient Sky-Temple Library Diorama Backdrop */}
-        <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 opacity-20">
-          <img
-            src={skyLibraryImg}
-            alt=""
-            referrerPolicy="no-referrer"
-            className="w-full h-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-b from-[#09090B]/65 via-[#09090B]/85 to-[#09090B]" />
-        </div>
-
         {phase === 'TITLE_MENU' && (
-          <div className="relative z-10 max-w-2xl mx-auto rounded-3xl bg-slate-950/92 border border-amber-400/25 overflow-hidden shadow-2xl">
-            <div className="relative h-44 sm:h-48 overflow-hidden bg-gradient-to-br from-amber-900 via-stone-900 to-slate-950">
+          <div className="relative z-10 max-w-2xl mx-auto rounded-3xl game-panel overflow-hidden">
+            <div className="relative h-44 sm:h-48 overflow-hidden bg-[#FEF3C7]">
               <img
                 src={skyLibraryImg}
                 alt="วิหารห้องสมุดลอยฟ้า"
@@ -303,38 +294,36 @@ export const WordBuilderPuzzleGame: React.FC<WordBuilderPuzzleGameProps> = ({
               />
               <div
                 aria-hidden="true"
-                className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/35 to-transparent"
+                className="absolute inset-0 bg-gradient-to-t from-[#2C2218]/85 via-[#2C2218]/25 to-transparent"
               />
               <div className="absolute bottom-3 left-5 right-5 flex items-end justify-between gap-3">
                 <div>
-                  <p className="text-[11px] font-mono font-bold text-amber-300 uppercase tracking-wider">
+                  <p className="text-[11px] font-mono font-black text-amber-300 uppercase tracking-wider">
                     Sky Library Sanctuary
                   </p>
                   <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white">
                     แท่นสลักคำศัพท์สองภาษา
                   </h2>
                 </div>
-                <div className="w-11 h-11 rounded-2xl bg-amber-400/20 border border-amber-300/45 text-amber-300 flex items-center justify-center shrink-0 game-diorama-float">
+                <div className="w-11 h-11 rounded-2xl bg-gradient-to-b from-amber-300 to-amber-500 border-2 border-white border-b-4 border-b-amber-700 text-[#2C2218] flex items-center justify-center shrink-0 game-diorama-float shadow-md">
                   <SpellCheck2 className="w-5 h-5" />
                 </div>
               </div>
             </div>
 
             <div className="p-5 sm:p-6 space-y-5">
-              <p className="text-xs sm:text-sm text-slate-300">
-                อ่านเบาะแสแล้ววางบล็อกตัวอักษรลงบนแท่นหินเรืองแสงให้ครบคำ (รองรับแป้นพิมพ์ A-Z)
+              <p className="text-xs sm:text-sm font-semibold text-[#5B4935]">
+                อ่านเบาะแสแล้ววางบล็อกตัวอักษรลงบนแท่นให้ครบคำ (รองรับแป้นพิมพ์ A-Z)
               </p>
 
               <div className="space-y-2">
-                <div className="text-xs font-bold text-slate-200">เลือกหมวดคลังความรู้</div>
+                <div className="text-xs font-black text-[#2C2218]">เลือกหมวดคลังความรู้</div>
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => setStrandFilter('all')}
-                    className={`min-h-[40px] px-3.5 rounded-xl border border-b-2 text-xs font-bold cursor-pointer transition whitespace-nowrap ${
-                      strandFilter === 'all'
-                        ? 'bg-amber-400 text-slate-950 border-amber-200 border-b-amber-600'
-                        : 'bg-slate-900/90 border-white/10 text-slate-300 hover:border-white/25'
+                    className={`min-h-[38px] px-3.5 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap ${
+                      strandFilter === 'all' ? 'game-btn-amber' : 'game-btn-cream'
                     }`}
                   >
                     รวมทั้ง 8 สาระ ({WORD_BUILDER_PUZZLES.length} คำ)
@@ -344,10 +333,8 @@ export const WordBuilderPuzzleGame: React.FC<WordBuilderPuzzleGameProps> = ({
                       key={s.id}
                       type="button"
                       onClick={() => setStrandFilter(s.id)}
-                      className={`min-h-[40px] px-3.5 rounded-xl border border-b-2 text-xs font-bold cursor-pointer transition whitespace-nowrap ${
-                        strandFilter === s.id
-                          ? 'bg-amber-400 text-slate-950 border-amber-200 border-b-amber-600'
-                          : 'bg-slate-900/90 border-white/10 text-slate-300 hover:border-white/25'
+                      className={`min-h-[38px] px-3.5 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap ${
+                        strandFilter === s.id ? 'game-btn-amber' : 'game-btn-cream'
                       }`}
                     >
                       {s.nameTh}
@@ -359,7 +346,7 @@ export const WordBuilderPuzzleGame: React.FC<WordBuilderPuzzleGameProps> = ({
               <button
                 type="button"
                 onClick={startSession}
-                className="w-full min-h-[52px] rounded-2xl bg-amber-400 hover:bg-amber-300 border-b-4 border-amber-600 active:border-b-0 active:translate-y-[3px] text-slate-950 font-black text-base flex items-center justify-center gap-2 transition cursor-pointer whitespace-nowrap"
+                className="game-btn-amber w-full min-h-[52px] rounded-2xl font-black text-base flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
               >
                 <Play className="w-5 h-5 fill-current" />
                 <span>เปิดแท่นสลักคำศัพท์ (5 คำ)</span>
@@ -369,37 +356,37 @@ export const WordBuilderPuzzleGame: React.FC<WordBuilderPuzzleGameProps> = ({
         )}
 
         {(phase === 'PLAYING' || phase === 'ROUND_SOLVED') && currentPuzzle && (
-          <div className="relative z-10 max-w-2xl mx-auto space-y-5">
+          <div className="relative z-10 max-w-2xl mx-auto space-y-4">
             {/* Progress Bar */}
-            <div className="h-2 w-full rounded-full bg-slate-900 border border-white/10 overflow-hidden">
+            <div className="h-3 w-full rounded-full bg-[#E5D6B5] border border-[#DEC99E] overflow-hidden p-0.5">
               <div
-                className="h-full bg-gradient-to-r from-amber-400 to-emerald-400 rounded-full transition-all duration-200"
+                className="h-full bg-gradient-to-r from-amber-400 to-emerald-500 rounded-full transition-all duration-200"
                 style={{ width: `${progressPct}%` }}
               />
             </div>
 
-            {/* Marble & Gold Lectern Clue Card */}
-            <div className="p-5 sm:p-6 rounded-3xl bg-slate-900/90 backdrop-blur-md border border-amber-400/25 shadow-2xl space-y-3">
-              <div className="flex items-center justify-between text-xs text-slate-300">
-                <span className="font-bold text-amber-300">
+            {/* Warm Parchment Lectern Clue Card */}
+            <div className="game-panel p-5 sm:p-6 rounded-3xl space-y-3">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-black text-amber-700 bg-amber-100 border border-amber-300 px-2.5 py-0.5 rounded-lg">
                   {getStrandMeta(currentPuzzle.strand).nameTh}
                 </span>
-                <span className="tabular-nums font-semibold">
+                <span className="tabular-nums font-black text-[#6E5C46]">
                   {currentPuzzle.answer.length} ตัวอักษร
                 </span>
               </div>
-              <h3 className="text-base sm:text-xl font-extrabold text-white leading-relaxed">
+              <h3 className="text-base sm:text-xl font-black text-[#2C2218] leading-relaxed">
                 {currentPuzzle.clueTh}
               </h3>
               {showHint && (
-                <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-400/35 text-xs text-amber-200">
+                <div className="p-3 rounded-xl bg-amber-100 border-2 border-amber-300 text-xs font-bold text-amber-900">
                   คำใบ้จากบรรณารักษ์: {currentPuzzle.hintTh}
                 </div>
               )}
             </div>
 
-            {/* 3D Recessed Pedestal Answer Sockets */}
-            <div className="p-4 rounded-3xl bg-slate-950/75 border border-white/10 flex flex-wrap items-center justify-center gap-2.5 shadow-inner">
+            {/* Recessed Pedestal Answer Sockets */}
+            <div className="game-slot p-4 rounded-3xl flex flex-wrap items-center justify-center gap-2.5">
               {slots.map((tileId, idx) => {
                 const tile = tiles.find((t) => t.tileId === tileId);
                 return (
@@ -408,12 +395,12 @@ export const WordBuilderPuzzleGame: React.FC<WordBuilderPuzzleGameProps> = ({
                     type="button"
                     disabled={!tile || phase !== 'PLAYING'}
                     onClick={() => handleClearSlot(idx)}
-                    className={`w-12 h-14 sm:w-13 sm:h-15 rounded-2xl border-2 text-xl font-black font-mono flex items-center justify-center transition ${
+                    className={`w-12 h-14 sm:w-13 sm:h-15 rounded-2xl text-xl font-black font-mono flex items-center justify-center transition ${
                       phase === 'ROUND_SOLVED'
-                        ? 'bg-emerald-400 border-emerald-200 border-b-4 border-b-emerald-600 text-slate-950 shadow-[0_8px_20px_-6px_rgba(16,185,129,0.6)] -translate-y-0.5'
+                        ? 'game-btn-emerald -translate-y-0.5'
                         : tile
-                          ? 'bg-indigo-500 border-indigo-300 border-b-4 border-b-indigo-800 text-white cursor-pointer hover:bg-indigo-400 active:translate-y-[2px] shadow-lg'
-                          : 'bg-slate-900/90 border-amber-400/25 border-dashed text-slate-600 shadow-inner'
+                          ? 'game-btn-sky cursor-pointer'
+                          : 'bg-[#FFFDF5] border-2 border-dashed border-[#CDB88E] text-[#9A8972]'
                     }`}
                   >
                     {tile ? tile.char : ''}
@@ -423,15 +410,15 @@ export const WordBuilderPuzzleGame: React.FC<WordBuilderPuzzleGameProps> = ({
             </div>
 
             {feedback && (
-              <div className="p-3 rounded-2xl bg-rose-950/65 border border-rose-500/40 text-xs text-rose-200 text-center font-semibold">
+              <div className="p-3 rounded-2xl bg-rose-100 border-2 border-rose-300 text-xs text-rose-800 text-center font-bold">
                 {feedback}
               </div>
             )}
 
             {phase === 'PLAYING' ? (
               <>
-                {/* 3D Tactile Carved Letter Block Rack */}
-                <div className="p-4 sm:p-5 rounded-3xl bg-slate-900/85 backdrop-blur-md border border-amber-400/20 shadow-xl">
+                {/* Tactile Letter Block Rack */}
+                <div className="game-panel p-4 sm:p-5 rounded-3xl">
                   <div className="flex flex-wrap items-center justify-center gap-2.5">
                     {tiles.map((t) => {
                       const isUsed = t.usedInSlotIndex !== null;
@@ -441,10 +428,10 @@ export const WordBuilderPuzzleGame: React.FC<WordBuilderPuzzleGameProps> = ({
                           type="button"
                           disabled={isUsed}
                           onClick={() => handleTapTile(t.tileId)}
-                          className={`min-w-[48px] min-h-[54px] px-3 rounded-2xl border font-mono font-black text-lg transition ${
+                          className={`min-w-[48px] min-h-[54px] px-3 rounded-2xl font-mono font-black text-lg transition ${
                             isUsed
-                              ? 'bg-slate-950 border-white/5 text-slate-700 opacity-25'
-                              : 'bg-gradient-to-b from-amber-50 to-amber-100 hover:from-amber-300 hover:to-amber-400 border-amber-200 border-b-4 border-b-amber-700 text-slate-950 cursor-pointer active:border-b active:translate-y-[3px] shadow-lg'
+                              ? 'game-slot text-[#B3A184] opacity-40'
+                              : 'game-btn-amber cursor-pointer'
                           }`}
                         >
                           {t.char}
@@ -460,7 +447,7 @@ export const WordBuilderPuzzleGame: React.FC<WordBuilderPuzzleGameProps> = ({
                     type="button"
                     onClick={() => setShowHint(true)}
                     disabled={showHint}
-                    className="min-h-[44px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 disabled:opacity-35 border border-white/10 border-b-2 font-bold text-amber-300 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    className="game-btn-cream min-h-[42px] px-3 rounded-xl disabled:opacity-40 font-black text-amber-700 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
                     <Lightbulb className="w-3.5 h-3.5" />
                     <span>คำใบ้</span>
@@ -469,7 +456,7 @@ export const WordBuilderPuzzleGame: React.FC<WordBuilderPuzzleGameProps> = ({
                     type="button"
                     onClick={handleRevealOneLetter}
                     disabled={revealCount <= 0}
-                    className="min-h-[44px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 disabled:opacity-35 border border-white/10 border-b-2 font-bold text-cyan-300 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    className="game-btn-cream min-h-[42px] px-3 rounded-xl disabled:opacity-40 font-black text-sky-700 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>เปิด ({revealCount})</span>
@@ -477,7 +464,7 @@ export const WordBuilderPuzzleGame: React.FC<WordBuilderPuzzleGameProps> = ({
                   <button
                     type="button"
                     onClick={handleShuffleRack}
-                    className="min-h-[44px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-white/10 border-b-2 font-bold text-slate-200 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    className="game-btn-cream min-h-[42px] px-3 rounded-xl font-black text-[#2C2218] flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
                     <Shuffle className="w-3.5 h-3.5" />
                     <span>สลับ</span>
@@ -485,7 +472,7 @@ export const WordBuilderPuzzleGame: React.FC<WordBuilderPuzzleGameProps> = ({
                   <button
                     type="button"
                     onClick={handleClearAllSlots}
-                    className="min-h-[44px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-white/10 border-b-2 font-bold text-rose-300 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    className="game-btn-cream min-h-[42px] px-3 rounded-xl font-black text-rose-600 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
                     <Eraser className="w-3.5 h-3.5" />
                     <span>ล้างคำ</span>
@@ -493,19 +480,19 @@ export const WordBuilderPuzzleGame: React.FC<WordBuilderPuzzleGameProps> = ({
                 </div>
               </>
             ) : (
-              <div className="p-5 rounded-3xl bg-emerald-950/75 backdrop-blur-md border border-emerald-400/45 space-y-3 shadow-xl">
-                <div className="flex items-center gap-2 text-emerald-300 font-black text-base">
+              <div className="game-panel p-5 rounded-3xl border-2 border-emerald-400 space-y-3">
+                <div className="flex items-center gap-2 text-emerald-700 font-black text-base">
                   <CheckCircle2 className="w-5 h-5" />
                   <span>{currentPuzzle.answer}</span>
                 </div>
-                <div className="text-sm font-bold text-white">{currentPuzzle.meaningTh}</div>
-                <div className="text-xs text-slate-200 italic">
+                <div className="text-sm font-black text-[#2C2218]">{currentPuzzle.meaningTh}</div>
+                <div className="text-xs font-semibold text-[#5B4935] italic">
                   &ldquo;{currentPuzzle.exampleSentence}&rdquo;
                 </div>
                 <button
                   type="button"
                   onClick={handleNextWord}
-                  className="w-full min-h-[48px] rounded-2xl bg-emerald-400 hover:bg-emerald-300 border-b-4 border-emerald-600 active:border-b-0 active:translate-y-[2px] text-slate-950 text-sm font-black cursor-pointer transition whitespace-nowrap"
+                  className="game-btn-emerald w-full min-h-[48px] rounded-2xl text-sm font-black cursor-pointer whitespace-nowrap"
                 >
                   {wordIndex + 1 >= deck.length ? 'ดูสรุปคะแนน' : 'คำถัดไป'}
                 </button>
@@ -515,23 +502,23 @@ export const WordBuilderPuzzleGame: React.FC<WordBuilderPuzzleGameProps> = ({
         )}
 
         {phase === 'GAME_OVER' && (
-          <div className="max-w-md mx-auto my-auto rounded-3xl bg-zinc-900 border border-white/10 p-6 text-center space-y-5">
-            <div className="w-14 h-14 rounded-2xl bg-amber-500/15 text-amber-300 flex items-center justify-center mx-auto">
+          <div className="max-w-md mx-auto my-auto rounded-3xl game-panel p-6 text-center space-y-5">
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-b from-amber-300 to-amber-500 border-2 border-white border-b-4 border-b-amber-700 text-[#2C2218] flex items-center justify-center mx-auto shadow-md">
               <Trophy className="w-7 h-7" />
             </div>
             <div className="space-y-1">
-              <h3 className="text-2xl font-black text-white tabular-nums">
+              <h3 className="text-2xl font-black text-[#2C2218] tabular-nums">
                 {score.toLocaleString()} คะแนน
               </h3>
-              <p className="text-xs text-zinc-400">ต่อคำศัพท์สำเร็จ {solvedCount} คำ</p>
+              <p className="text-xs font-bold text-[#6E5C46]">ต่อคำศัพท์สำเร็จ {solvedCount} คำ</p>
             </div>
             {rewarded && (
-              <div className="flex items-center justify-center gap-4 text-xs font-extrabold tabular-nums">
-                <span className="text-amber-300 flex items-center gap-1">
-                  <Flame className="w-4 h-4" /> +{rewarded.exp} EXP
+              <div className="game-slot p-3 rounded-2xl flex items-center justify-center gap-4 text-xs font-black tabular-nums">
+                <span className="text-amber-700 flex items-center gap-1">
+                  <Flame className="w-4 h-4 text-amber-500" /> +{rewarded.exp} EXP
                 </span>
-                <span className="text-cyan-300 flex items-center gap-1">
-                  <Coins className="w-4 h-4" /> +{rewarded.gems} Gems
+                <span className="text-sky-700 flex items-center gap-1">
+                  <Coins className="w-4 h-4 text-cyan-600" /> +{rewarded.gems} Gems
                 </span>
               </div>
             )}
@@ -539,14 +526,14 @@ export const WordBuilderPuzzleGame: React.FC<WordBuilderPuzzleGameProps> = ({
               <button
                 type="button"
                 onClick={() => setPhase('TITLE_MENU')}
-                className="min-h-[48px] rounded-2xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-zinc-200 cursor-pointer"
+                className="game-btn-cream min-h-[46px] rounded-2xl text-xs font-black cursor-pointer"
               >
                 เปลี่ยนหมวด
               </button>
               <button
                 type="button"
                 onClick={startSession}
-                className="min-h-[48px] rounded-2xl bg-amber-400 hover:bg-amber-300 text-zinc-950 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+                className="game-btn-amber min-h-[46px] rounded-2xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
                 <span>เล่นชุดใหม่</span>
