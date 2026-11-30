@@ -6,10 +6,15 @@ import {
   buyOrToggleExteriorDecor,
   buyRoomFurnitureToBag,
   calculateDreamRoomComfort,
+  computeSchoolHonorBadge,
   createDefaultDreamTownState,
   DREAM_ROOM_GRID_SIZE,
+  fulfillSupplyContract,
+  generateTownDeliveryMission,
   getRoomFurnitureStorageCounts,
+  hireNeighborGardenHelper,
   listTownResidentHouses,
+  MARKET_PRICE_CAPS,
   markHelpedDreamNeighbor,
   placeRoomFurniture,
   purchaseAndPlaceRoomFurniture,
@@ -18,9 +23,11 @@ import {
   RESIDENTIAL_LOT_SLOTS,
   rotateRoomFurniture,
   toggleLikeDreamNeighbor,
+  TOWN_SUPPLY_CONTRACTS,
   unlockAndApplyRoomTheme,
   updateDreamWardrobe,
   updateRoomThemes,
+  voteHouseContest,
 } from './dreamTownEngine';
 import { createInitialLifeCityState } from './lifeCityEngine';
 import { createStarterDreamPlotBlocks } from './voxelLifeSim';
@@ -187,4 +194,101 @@ describe('dreamTownEngine — room decor, wardrobe, neighbor social & dream shop
     assert.ok(blocks.length >= 25);
     assert.ok(blocks.every((b) => b.placedBy === 'มินตรา'));
   });
+
+  it('enforces marketplace price caps and supports auction listings', () => {
+    const base = createDefaultDreamTownState('school-1', 'user-1', 'ธนภัทร');
+    const badTitle = addDreamShopListing(base, {
+      titleTh: '   ',
+      categoryTh: 'ผลผลิตฟาร์ม',
+      priceCoins: 50,
+    });
+    assert.equal(badTitle.ok, false);
+
+    const capped = addDreamShopListing(base, {
+      titleTh: 'เมล่อนทองคำจำกัด',
+      categoryTh: 'ผลผลิตฟาร์ม',
+      priceCoins: 9999,
+      listingMode: 'auction',
+    });
+    assert.equal(capped.ok, true);
+    assert.equal(capped.cappedTo, MARKET_PRICE_CAPS['ผลผลิตฟาร์ม']);
+    assert.equal(capped.state.myShopItems[0].priceCoins, MARKET_PRICE_CAPS['ผลผลิตฟาร์ม']);
+    assert.equal(capped.state.myShopItems[0].listingMode, 'auction');
+    assert.equal(capped.state.myShopItems[0].highestBidCoins, MARKET_PRICE_CAPS['ผลผลิตฟาร์ม']);
+  });
+
+  it('fulfills supply contracts with career synergy bonus and blocks duplicate same-day fulfillment', () => {
+    const base = createDefaultDreamTownState('school-1', 'user-1', 'ธนภัทร');
+    const contract = TOWN_SUPPLY_CONTRACTS[0];
+    const matchedCareer = contract.bonusCareerIds[0];
+
+    const insufficient = fulfillSupplyContract(base, contract.id, contract.inputCostCoins - 1, matchedCareer);
+    assert.equal(insufficient.ok, false);
+
+    const ok = fulfillSupplyContract(base, contract.id, 500, matchedCareer);
+    assert.equal(ok.ok, true);
+    assert.equal(ok.netCoinDelta, Math.round(contract.rewardCoins * 1.2) - contract.inputCostCoins);
+    assert.equal(ok.xpGain, contract.rewardXp);
+    assert.ok(ok.state.fulfilledContractIds?.includes(contract.id));
+
+    const duplicate = fulfillSupplyContract(ok.state, contract.id, 500, matchedCareer);
+    assert.equal(duplicate.ok, false);
+  });
+
+  it('handles weekly house contest voting (max 3, no self/duplicate) and daily garden helper hiring', () => {
+    const base = createDefaultDreamTownState('school-1', 'user-1', 'ธนภัทร');
+
+    const selfVote = voteHouseContest(base, base.userId);
+    assert.equal(selfVote.ok, false);
+
+    const v1 = voteHouseContest(base, 'n-1');
+    assert.equal(v1.ok, true);
+    const dup = voteHouseContest(v1.state, 'n-1');
+    assert.equal(dup.ok, false);
+
+    const v2 = voteHouseContest(v1.state, 'n-2');
+    const v3 = voteHouseContest(v2.state, 'n-3');
+    assert.equal(v3.ok, true);
+    const v4 = voteHouseContest(v3.state, 'n-4');
+    assert.equal(v4.ok, false);
+
+    const failHire = hireNeighborGardenHelper(v3.state, 'n-1', 'สมชาย', 10);
+    assert.equal(failHire.ok, false);
+    const okHire = hireNeighborGardenHelper(v3.state, 'n-1', 'สมชาย', 100);
+    assert.equal(okHire.ok, true);
+    assert.equal(okHire.costCoins, 25);
+    assert.equal(okHire.state.hiredHelperUserId, 'n-1');
+    const dupHire = hireNeighborGardenHelper(okHire.state, 'n-2', 'สมหญิง', 100);
+    assert.equal(dupHire.ok, false);
+  });
+
+  it('computes school honor badge tiers and generates 3D delivery missions', () => {
+    assert.equal(
+      computeSchoolHonorBadge({ attendanceRate: 96, gpax: 3.5, meritPoints: 25, demeritPoints: 0 }).tier,
+      'merit_gold'
+    );
+    assert.equal(
+      computeSchoolHonorBadge({ attendanceRate: 85, gpax: 3.3, meritPoints: 10, demeritPoints: 0 }).tier,
+      'homework_champion'
+    );
+    assert.equal(
+      computeSchoolHonorBadge({ attendanceRate: 90, gpax: 2.8, meritPoints: 5, demeritPoints: 0 }).tier,
+      'attendance_star'
+    );
+    assert.equal(
+      computeSchoolHonorBadge({ attendanceRate: 70, gpax: 2.4, meritPoints: 2, demeritPoints: 5 }).tier,
+      'none'
+    );
+
+    const mission = generateTownDeliveryMission({
+      careerId: 'chef_baker',
+      houses: [],
+      landmarks: [{ id: 'market', shortNameTh: 'ตลาดเมือง', enterX: 12, enterZ: -8 }],
+      seed: 1,
+    });
+    assert.equal(mission.targetX, 12);
+    assert.equal(mission.targetZ, -8);
+    assert.ok(mission.rewardCoins > 0 && mission.durationSec > 0);
+  });
 });
+

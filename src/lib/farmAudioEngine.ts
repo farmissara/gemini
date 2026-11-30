@@ -22,6 +22,22 @@ export type FarmSfxType =
   | 'gift'
   | 'siren';
 
+export type MusicMoodMode = 'day' | 'evening_lofi' | 'rush';
+
+export interface FarmAudioSettings {
+  musicVolume: number;
+  sfxVolume: number;
+  mood: MusicMoodMode;
+}
+
+const AUDIO_VOLS_KEY = 'lifetown_audio_vols_v1';
+
+const MOOD_STEP_MS: Record<MusicMoodMode, number> = {
+  day: 265,
+  evening_lofi: 335,
+  rush: 215,
+};
+
 // ============================================================================
 // LifeTown 3D — Brand-New Cozy Sunlit Lo-Fi Rhodes & Kalimba Town Soundtrack
 // Key: F Major / D Minor7 (~113 BPM, 64 eighth-note steps across 8 full bars)
@@ -142,9 +158,14 @@ const LIFETOWN_THEME_SEQUENCE: TownMusicStep[] = [
 class FarmAudioEngine {
   private ctx: AudioContext | null = null;
   private masterMusicBus: GainNode | null = null;
+  private masterSfxBus: GainNode | null = null;
   private sfxMuted = false;
   private musicMuted = false;
   private musicRunning = false;
+  private musicVolume = 0.85;
+  private sfxVolume = 0.9;
+  private musicMood: MusicMoodMode = 'day';
+  private activeStepMs = 265;
   private stepIndex = 0;
   private timerId: number | null = null;
   private cityAmbienceTimerId: number | null = null;
@@ -154,6 +175,25 @@ class FarmAudioEngine {
   private currentCityWeather = 'clear';
   private currentCityTime = 'morning';
   private noiseBuffer: AudioBuffer | null = null;
+
+  constructor() {
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem(AUDIO_VOLS_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as Partial<FarmAudioSettings>;
+          if (typeof parsed.musicVolume === 'number') {
+            this.musicVolume = Math.max(0, Math.min(1, parsed.musicVolume));
+          }
+          if (typeof parsed.sfxVolume === 'number') {
+            this.sfxVolume = Math.max(0, Math.min(1, parsed.sfxVolume));
+          }
+        }
+      } catch {
+        // Ignore storage read failure
+      }
+    }
+  }
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -165,6 +205,7 @@ class FarmAudioEngine {
       this.ctx = new AudioCtx();
       this.noiseBuffer = null;
       this.masterMusicBus = null;
+      this.masterSfxBus = null;
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume().catch(() => undefined);
@@ -175,7 +216,7 @@ class FarmAudioEngine {
   private getMusicBus(ctx: AudioContext): AudioNode {
     if (this.masterMusicBus) return this.masterMusicBus;
     const masterGain = ctx.createGain();
-    masterGain.gain.setValueAtTime(0.84, ctx.currentTime);
+    masterGain.gain.setValueAtTime(this.musicMuted ? 0 : this.musicVolume * 0.92, ctx.currentTime);
 
     const warmthFilter = ctx.createBiquadFilter();
     warmthFilter.type = 'lowshelf';
@@ -194,6 +235,75 @@ class FarmAudioEngine {
     compressor.connect(ctx.destination);
     this.masterMusicBus = masterGain;
     return masterGain;
+  }
+
+  private getSfxBus(ctx: AudioContext): AudioNode {
+    if (this.masterSfxBus) return this.masterSfxBus;
+    const sfxGain = ctx.createGain();
+    sfxGain.gain.setValueAtTime(this.sfxMuted ? 0 : this.sfxVolume, ctx.currentTime);
+    sfxGain.connect(ctx.destination);
+    this.masterSfxBus = sfxGain;
+    return sfxGain;
+  }
+
+  public getAudioSettings(): FarmAudioSettings {
+    return {
+      musicVolume: this.musicVolume,
+      sfxVolume: this.sfxVolume,
+      mood: this.musicMood,
+    };
+  }
+
+  public setVolumeLevels(
+    musicOrOpts: number | { musicVolume?: number; sfxVolume?: number },
+    sfxLevel?: number
+  ) {
+    const opts =
+      typeof musicOrOpts === 'number'
+        ? { musicVolume: musicOrOpts, sfxVolume: sfxLevel }
+        : musicOrOpts;
+    if (typeof opts.musicVolume === 'number') {
+      this.musicVolume = Math.max(0, Math.min(1, opts.musicVolume));
+    }
+    if (typeof opts.sfxVolume === 'number') {
+      this.sfxVolume = Math.max(0, Math.min(1, opts.sfxVolume));
+    }
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(
+          AUDIO_VOLS_KEY,
+          JSON.stringify({ musicVolume: this.musicVolume, sfxVolume: this.sfxVolume })
+        );
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    if (this.ctx) {
+      if (this.masterMusicBus) {
+        this.masterMusicBus.gain.setTargetAtTime(
+          this.musicMuted ? 0 : this.musicVolume * 0.92,
+          this.ctx.currentTime,
+          0.02
+        );
+      }
+      if (this.masterSfxBus) {
+        this.masterSfxBus.gain.setTargetAtTime(
+          this.sfxMuted ? 0 : this.sfxVolume,
+          this.ctx.currentTime,
+          0.02
+        );
+      }
+    }
+  }
+
+  public setMusicMood(mood: MusicMoodMode) {
+    if (this.musicMood === mood) return;
+    this.musicMood = mood;
+    const nextStepMs = MOOD_STEP_MS[mood] || 265;
+    if (this.musicRunning && nextStepMs !== this.activeStepMs) {
+      this.stopMusic();
+      this.startMusicLoop();
+    }
   }
 
   private getNoiseBuffer(ctx: AudioContext): AudioBuffer {
@@ -382,7 +492,7 @@ class FarmAudioEngine {
     gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(destination ?? ctx.destination);
+    gain.connect(destination ?? this.getSfxBus(ctx));
     src.start(startTime);
     src.stop(startTime + duration + 0.025);
   }
@@ -392,6 +502,12 @@ class FarmAudioEngine {
     this.musicMuted = musicMuted;
     const ctx = this.ensureContext();
     if (!ctx) return;
+    if (this.masterMusicBus) {
+      this.masterMusicBus.gain.setTargetAtTime(musicMuted ? 0 : this.musicVolume * 0.92, ctx.currentTime, 0.02);
+    }
+    if (this.masterSfxBus) {
+      this.masterSfxBus.gain.setTargetAtTime(sfxMuted ? 0 : this.sfxVolume, ctx.currentTime, 0.02);
+    }
     if (!this.musicMuted && !this.musicRunning) {
       this.startMusicLoop();
     }
@@ -400,6 +516,14 @@ class FarmAudioEngine {
   public setMutedState(sfxMuted: boolean, musicMuted: boolean) {
     this.sfxMuted = sfxMuted;
     this.musicMuted = musicMuted;
+    if (this.ctx) {
+      if (this.masterMusicBus) {
+        this.masterMusicBus.gain.setTargetAtTime(musicMuted ? 0 : this.musicVolume * 0.92, this.ctx.currentTime, 0.02);
+      }
+      if (this.masterSfxBus) {
+        this.masterSfxBus.gain.setTargetAtTime(sfxMuted ? 0 : this.sfxVolume, this.ctx.currentTime, 0.02);
+      }
+    }
     if (musicMuted) {
       this.stopMusic();
     } else {
@@ -416,7 +540,8 @@ class FarmAudioEngine {
     if (!ctx) return;
     this.musicRunning = true;
 
-    const stepMs = 265; // ~113 BPM relaxed, sunlit cozy-modern LifeTown groove
+    const stepMs = MOOD_STEP_MS[this.musicMood] || 265;
+    this.activeStepMs = stepMs;
     const tick = () => {
       if (!this.musicRunning || this.musicMuted) return;
       const audio = this.ensureContext();
@@ -425,17 +550,31 @@ class FarmAudioEngine {
       const idx = this.stepIndex % LIFETOWN_THEME_SEQUENCE.length;
       const step = LIFETOWN_THEME_SEQUENCE[idx];
       const now = audio.currentTime + 0.02;
+      const mood = this.musicMood;
+      const echoOffset = (stepMs / 1000) * 0.5;
 
       if (step.kick) this.playSoftKick(audio, now);
-      if (step.rim) this.playWoodRim(audio, now);
-      if (step.shaker) this.playBrushedShaker(audio, now, step.shaker);
+      if (step.rim && mood !== 'evening_lofi') this.playWoodRim(audio, now);
+      if (step.shaker) {
+        if (mood !== 'evening_lofi' || step.shaker === 'soft') {
+          this.playBrushedShaker(audio, now, step.shaker);
+        }
+      }
       if (step.bass) this.playWarmBass(audio, step.bass, now);
       if (step.pad) this.playAtmospherePad(audio, step.pad, now);
-      if (step.rhodes) this.playRhodesChord(audio, step.rhodes, now, 0.72);
-      if (step.nylon) this.playNylonPluck(audio, step.nylon, now, 0.02);
-      if (step.kalimba) this.playKalimbaLead(audio, step.kalimba, now, 0.34, 0.036);
-      if (step.kalimbaEcho) this.playKalimbaLead(audio, step.kalimbaEcho, now + 0.132, 0.24, 0.02);
-      if (step.celesta) this.playCelestaSparkle(audio, step.celesta, now);
+      if (step.rhodes) this.playRhodesChord(audio, step.rhodes, now, mood === 'evening_lofi' ? 0.85 : 0.72);
+      if (step.nylon) this.playNylonPluck(audio, step.nylon, now, mood === 'rush' ? 0.024 : 0.018);
+      if (step.kalimba) {
+        this.playKalimbaLead(
+          audio,
+          mood === 'rush' ? step.kalimba * 1.0 : step.kalimba,
+          now,
+          mood === 'evening_lofi' ? 0.4 : 0.34,
+          mood === 'evening_lofi' ? 0.028 : 0.036
+        );
+      }
+      if (step.kalimbaEcho) this.playKalimbaLead(audio, step.kalimbaEcho, now + echoOffset, 0.24, 0.02);
+      if (step.celesta && mood !== 'evening_lofi') this.playCelestaSparkle(audio, step.celesta, now);
 
       this.stepIndex += 1;
     };
@@ -456,6 +595,7 @@ class FarmAudioEngine {
     if (this.sfxMuted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
+    const sfxBus = this.getSfxBus(ctx);
     const now = ctx.currentTime;
 
     try {
@@ -562,7 +702,7 @@ class FarmAudioEngine {
           const filter = ctx.createBiquadFilter();
           filter.type = 'lowpass';
           filter.frequency.setValueAtTime(520, now);
-          filter.connect(ctx.destination);
+          filter.connect(sfxBus);
           this.playTone(ctx, 152, now, 0.36, 'triangle', 0.055, 128, filter);
           this.playTone(ctx, 304, now, 0.32, 'sine', 0.028, 256, filter);
           break;
@@ -576,7 +716,7 @@ class FarmAudioEngine {
           const filter = ctx.createBiquadFilter();
           filter.type = 'bandpass';
           filter.frequency.setValueAtTime(980, now);
-          filter.connect(ctx.destination);
+          filter.connect(sfxBus);
           this.playTone(ctx, 610, now, 0.075, 'triangle', 0.055, 470, filter);
           this.playTone(ctx, 590, now + 0.1, 0.085, 'triangle', 0.055, 450, filter);
           break;

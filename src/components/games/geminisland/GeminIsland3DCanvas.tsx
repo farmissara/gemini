@@ -13,7 +13,10 @@ import type { AttendanceRecord, Student } from '../../../types';
 import type {
   AvatarWardrobeConfig,
   ExteriorDecorId,
+  SchoolHonorBadgeTier,
+  TownDeliveryMission,
   TownResidentHouse,
+  TownSeasonTheme,
 } from '../../../lib/dreamTownEngine';
 import type {
   CityTimeOfDay,
@@ -43,6 +46,7 @@ import {
   buildPlayerLifestyleExteriorLayer,
   buildResidentialHouseMesh,
   buildTownRoadStrokeMesh,
+  buildTownSeasonDecorLayer,
   canalCenterZAtX,
   clampToIsland,
   groundHeightAt,
@@ -86,12 +90,18 @@ interface GeminIsland3DCanvasProps {
   selectedResidentId?: string | null;
   playerHouseColorHex?: string;
   playerExteriorDecorIds?: ExteriorDecorId[];
+  playerHonorBadgeTier?: SchoolHonorBadgeTier;
+  playerContestWinnerRank?: 1 | 2 | 3 | null;
+  activeSeasonTheme?: TownSeasonTheme;
+  deliveryMission?: TownDeliveryMission | null;
   inspectorOpen?: boolean;
   hideHudControls?: boolean;
   qualityMode?: 'high' | 'eco';
   onSelectLandmark: (id: IslandLandmarkId) => void;
   onSelectResidentHouse?: (residentUserId: string) => void;
   onNearbyLandmarkChange: (id: IslandLandmarkId | null) => void;
+  onNearbyResidentChange?: (residentUserId: string | null) => void;
+  onReachDeliveryTarget?: (missionId: string) => void;
   onPaintRoadStroke?: (points: Array<{ x: number; z: number }>) => void;
   onPlaceTownProp?: (x: number, z: number, rotationY: number) => void;
   onInvalidPlacement?: (reasonTh: string) => void;
@@ -263,12 +273,18 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   selectedResidentId = null,
   playerHouseColorHex = '#7c3aed',
   playerExteriorDecorIds = [],
+  playerHonorBadgeTier = 'none',
+  playerContestWinnerRank = null,
+  activeSeasonTheme = 'normal',
+  deliveryMission = null,
   inspectorOpen = false,
   hideHudControls = false,
   qualityMode: externalQualityMode,
   onSelectLandmark,
   onSelectResidentHouse,
   onNearbyLandmarkChange,
+  onNearbyResidentChange,
+  onReachDeliveryTarget,
   onPaintRoadStroke,
   onPlaceTownProp,
   onInvalidPlacement,
@@ -299,6 +315,16 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   selectedResidentIdRef.current = selectedResidentId;
   const residentHousesRef = useRef<TownResidentHouse[]>(residentHouses);
   residentHousesRef.current = residentHouses;
+  const deliveryMissionRef = useRef<TownDeliveryMission | null>(deliveryMission);
+  deliveryMissionRef.current = deliveryMission;
+  const reachedDeliveryIdRef = useRef<string | null>(null);
+  if (!deliveryMission) {
+    reachedDeliveryIdRef.current = null;
+  } else if (reachedDeliveryIdRef.current && reachedDeliveryIdRef.current !== deliveryMission.id) {
+    reachedDeliveryIdRef.current = null;
+  }
+  const activeSeasonThemeRef = useRef<TownSeasonTheme>(activeSeasonTheme);
+  activeSeasonThemeRef.current = activeSeasonTheme;
   const resumeTickRef = useRef<(() => void) | null>(null);
 
   const shortOwnerName = playerName.split(' ')[0] || playerName || 'ฉัน';
@@ -308,6 +334,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     onSelectLandmark,
     onSelectResidentHouse,
     onNearbyLandmarkChange,
+    onNearbyResidentChange,
+    onReachDeliveryTarget,
     onPaintRoadStroke,
     onPlaceTownProp,
     onInvalidPlacement,
@@ -317,6 +345,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     onSelectLandmark,
     onSelectResidentHouse,
     onNearbyLandmarkChange,
+    onNearbyResidentChange,
+    onReachDeliveryTarget,
     onPaintRoadStroke,
     onPlaceTownProp,
     onInvalidPlacement,
@@ -494,9 +524,12 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       ownerName: string,
       houseColor: string,
       homeId: LifeCityState['homeId'],
-      exteriorIds: ExteriorDecorId[]
+      exteriorIds: ExteriorDecorId[],
+      honorTier: SchoolHonorBadgeTier,
+      contestRank: 1 | 2 | 3 | null
     ) => void;
     rebuildResidentHouses: (houses: TownResidentHouse[], selectedId: string | null) => void;
+    rebuildSeasonDecor: (season: TownSeasonTheme) => void;
     rebuildCheckedInStudents: (profiles: CheckedInStudentProfile[], wps: BuildingWaypoint[]) => void;
     clearPreview: () => void;
   } | null>(null);
@@ -521,13 +554,26 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       playerName,
       playerHouseColorHex,
       cityState.homeId,
-      playerExteriorDecorIds
+      playerExteriorDecorIds,
+      playerHonorBadgeTier,
+      playerContestWinnerRank
     );
-  }, [playerName, playerHouseColorHex, cityState.homeId, playerExteriorDecorIds]);
+  }, [
+    playerName,
+    playerHouseColorHex,
+    cityState.homeId,
+    playerExteriorDecorIds,
+    playerHonorBadgeTier,
+    playerContestWinnerRank,
+  ]);
 
   useEffect(() => {
     dynamicRigRef.current?.rebuildResidentHouses(residentHouses, selectedResidentId);
   }, [residentHouses, selectedResidentId]);
+
+  useEffect(() => {
+    dynamicRigRef.current?.rebuildSeasonDecor(activeSeasonTheme);
+  }, [activeSeasonTheme]);
 
   useEffect(() => {
     dynamicRigRef.current?.rebuildCheckedInStudents(checkedInStudents, cityWaypoints);
@@ -772,7 +818,9 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       ownerName: string,
       houseColor: string,
       homeId: LifeCityState['homeId'],
-      exteriorIds: ExteriorDecorId[]
+      exteriorIds: ExteriorDecorId[],
+      honorTier: SchoolHonorBadgeTier = 'none',
+      contestRank: 1 | 2 | 3 | null = null
     ) => {
       playerHouseDecorGroup.clear();
       playerHouseDecorTracker.dispose();
@@ -783,11 +831,20 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         houseColorHex: houseColor,
         homeId,
         exteriorDecorIds: exteriorIds,
+        honorBadgeTier: honorTier,
+        contestWinnerRank: contestRank,
         lampCollector: playerHouseLampMaterials,
       });
       playerHouseDecorGroup.add(layer);
     };
-    rebuildPlayerHouseDecor(playerName, playerHouseColorHex, cityState.homeId, playerExteriorDecorIds);
+    rebuildPlayerHouseDecor(
+      playerName,
+      playerHouseColorHex,
+      cityState.homeId,
+      playerExteriorDecorIds,
+      playerHonorBadgeTier,
+      playerContestWinnerRank
+    );
 
     // Town Residential Neighborhood Layer (1 Named House per Resident/Player)
     const residentHousesGroup = new THREE.Group();
@@ -817,6 +874,22 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       });
     };
     rebuildResidentHouses(residentHousesRef.current, selectedResidentIdRef.current);
+
+    // Thai Seasonal & School Festival 3D Town Decorations Layer
+    const seasonDecorGroup = new THREE.Group();
+    scene.add(seasonDecorGroup);
+    let seasonDecorTracker = new IslandAssetTracker();
+    let seasonLampMaterials: THREE.MeshStandardMaterial[] = [];
+
+    const rebuildSeasonDecor = (season: TownSeasonTheme) => {
+      seasonDecorGroup.clear();
+      seasonDecorTracker.dispose();
+      seasonDecorTracker = new IslandAssetTracker();
+      seasonLampMaterials = [];
+      const layer = buildTownSeasonDecorLayer(seasonDecorTracker, season, seasonLampMaterials);
+      seasonDecorGroup.add(layer);
+    };
+    rebuildSeasonDecor(activeSeasonThemeRef.current);
 
     // Build Citizen NPCs
     const npcTracker = new IslandAssetTracker();
@@ -897,6 +970,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       rebuildTownCustomLayer,
       rebuildPlayerHouseDecor,
       rebuildResidentHouses,
+      rebuildSeasonDecor,
       rebuildCheckedInStudents,
       clearPreview: clearBuilderPreview,
     };
@@ -1053,6 +1127,47 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     const raidBeacon = new THREE.Mesh(raidBeaconGeo, raidBeaconMat);
     raidBeacon.visible = false;
     scene.add(raidBeacon);
+
+    // Real-time 3D Delivery / Patrol Mission Target Beacon
+    const deliveryBeaconGroup = new THREE.Group();
+    const deliveryRingGeo = livingEventsTracker.trackGeo(new THREE.RingGeometry(1.5, 2.0, 28));
+    deliveryRingGeo.rotateX(-Math.PI / 2);
+    const deliveryRingMat = livingEventsTracker.trackMat(
+      new THREE.MeshBasicMaterial({ color: '#10b981', transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+    );
+    const deliveryRing = new THREE.Mesh(deliveryRingGeo, deliveryRingMat);
+    deliveryRing.position.y = 0.14;
+    deliveryBeaconGroup.add(deliveryRing);
+
+    const deliveryBeamMat = livingEventsTracker.trackMat(
+      new THREE.MeshBasicMaterial({ color: '#34d399', transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false })
+    );
+    const deliveryBeam = new THREE.Mesh(
+      livingEventsTracker.trackGeo(new THREE.CylinderGeometry(0.95, 1.35, 7.2, 16, 1, true)),
+      deliveryBeamMat
+    );
+    deliveryBeam.position.y = 3.7;
+    deliveryBeaconGroup.add(deliveryBeam);
+
+    const deliveryParcelMat = livingEventsTracker.trackMat(
+      new THREE.MeshStandardMaterial({ color: '#f59e0b', emissive: '#d97706', emissiveIntensity: 0.5, roughness: 0.3 })
+    );
+    const deliveryParcel = new THREE.Mesh(
+      livingEventsTracker.trackGeo(new THREE.BoxGeometry(0.9, 0.9, 0.9)),
+      deliveryParcelMat
+    );
+    deliveryParcel.position.y = 2.0;
+    deliveryParcel.castShadow = true;
+    deliveryBeaconGroup.add(deliveryParcel);
+
+    const deliveryRibbonMat = livingEventsTracker.trackMat(
+      new THREE.MeshStandardMaterial({ color: '#ec4899', emissive: '#db2777', emissiveIntensity: 0.4, roughness: 0.35 })
+    );
+    const ribbonA = new THREE.Mesh(livingEventsTracker.trackGeo(new THREE.BoxGeometry(0.96, 0.18, 0.22)), deliveryRibbonMat);
+    ribbonA.position.y = 2.0;
+    deliveryBeaconGroup.add(ribbonA);
+    deliveryBeaconGroup.visible = false;
+    scene.add(deliveryBeaconGroup);
 
     // Keyboard WASD / Arrow state
     const pressedKeys = new Set<string>();
@@ -1369,6 +1484,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     let prevTime = performance.now();
     let lastStudentTagTextMs = 0;
     let lastNearbySent: IslandLandmarkId | null = null;
+    let lastNearbyResidentSent: string | null = null;
     const rawGl = renderer.getContext();
     const isWebGL2 = typeof WebGL2RenderingContext !== 'undefined' && rawGl instanceof WebGL2RenderingContext;
 
@@ -1540,6 +1656,13 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
           dt * 3
         );
       }
+      for (let i = 0; i < seasonLampMaterials.length; i++) {
+        seasonLampMaterials[i].emissiveIntensity = THREE.MathUtils.lerp(
+          seasonLampMaterials[i].emissiveIntensity,
+          Math.max(0.55, palette.emissive * 1.1),
+          dt * 3
+        );
+      }
 
       // Rain particles
       built.rainPoints.visible = isRaining;
@@ -1647,6 +1770,19 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         raidBeacon.position.set(policeLm.x, groundHeightAt(policeLm.x, policeLm.z) + 0.28, policeLm.z);
         raidBeaconMat.color.setHex(Math.sin(tSec * 12) > 0 ? 0xef4444 : 0x3b82f6);
         raidBeacon.scale.setScalar(1 + Math.sin(tSec * 5) * 0.12);
+      }
+
+      // Gentle floating Krathong animation during Loy Krathong festival
+      if (seasonDecorGroup.children.length > 0 && seasonDecorGroup.children[0]) {
+        const layerChildren = seasonDecorGroup.children[0].children;
+        for (let i = 0; i < layerChildren.length; i++) {
+          const ch = layerChildren[i];
+          const kPhase = ch.userData?.krathongPhase;
+          if (typeof kPhase === 'number') {
+            ch.position.y = -0.26 + Math.sin(tSec * 2.1 + kPhase) * 0.055;
+            ch.rotation.y = tSec * 0.35 + kPhase;
+          }
+        }
       }
 
       // Citizens wandering gently near their home landmark with realistic limb swing
@@ -1788,7 +1924,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
 
       controls.update();
 
-      // 5. Nearby Landmark Detection (throttled change callback)
+      // 5. Nearby Landmark, Resident House & Delivery Target Detection
       let closestId: IslandLandmarkId | null = null;
       let closestDist = Infinity;
       for (let i = 0; i < ISLAND_LANDMARKS.length; i++) {
@@ -1802,6 +1938,45 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       if (closestId !== lastNearbySent) {
         lastNearbySent = closestId;
         callbacksRef.current.onNearbyLandmarkChange(closestId);
+      }
+
+      let closestResidentId: string | null = null;
+      let closestResidentDist = Infinity;
+      const rhList = residentHousesRef.current;
+      for (let i = 0; i < rhList.length; i++) {
+        const rh = rhList[i];
+        const d = Math.hypot(playerPosRef.current.x - rh.plotX, playerPosRef.current.z - rh.plotZ);
+        if (d <= 4.8 && d < closestResidentDist) {
+          closestResidentDist = d;
+          closestResidentId = rh.userId;
+        }
+      }
+      if (closestResidentId !== lastNearbyResidentSent) {
+        lastNearbyResidentSent = closestResidentId;
+        callbacksRef.current.onNearbyResidentChange?.(closestResidentId);
+      }
+
+      // Real-time Delivery Mission 3D beacon & arrival trigger
+      const dm = deliveryMissionRef.current;
+      if (dm) {
+        deliveryBeaconGroup.visible = true;
+        deliveryBeaconGroup.position.set(dm.targetX, groundHeightAt(dm.targetX, dm.targetZ), dm.targetZ);
+        deliveryRing.scale.setScalar(1 + Math.sin(tSec * 5) * 0.14);
+        deliveryParcel.position.y = 2.0 + Math.sin(tSec * 3.2) * 0.28;
+        deliveryParcel.rotation.y = tSec * 1.6;
+        ribbonA.position.y = deliveryParcel.position.y;
+        ribbonA.rotation.y = deliveryParcel.rotation.y;
+
+        const dToTarget = Math.hypot(
+          playerPosRef.current.x - dm.targetX,
+          playerPosRef.current.z - dm.targetZ
+        );
+        if (dToTarget <= 3.6 && reachedDeliveryIdRef.current !== dm.id) {
+          reachedDeliveryIdRef.current = dm.id;
+          callbacksRef.current.onReachDeliveryTarget?.(dm.id);
+        }
+      } else {
+        deliveryBeaconGroup.visible = false;
       }
 
       // Highlight ring on active/nearby building
@@ -1998,6 +2173,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       customTownTracker.dispose();
       playerHouseDecorTracker.dispose();
       residentHousesTracker.dispose();
+      seasonDecorTracker.dispose();
       builderPreviewTracker.dispose();
       checkedInTracker.dispose();
       livingEventsTracker.dispose();

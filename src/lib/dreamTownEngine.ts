@@ -363,6 +363,10 @@ export interface DreamRoomDecorState {
   unlockedFloorThemes?: RoomFloorTheme[];
 }
 
+export type SchoolHonorBadgeTier = 'none' | 'attendance_star' | 'homework_champion' | 'merit_gold';
+
+export type TownSeasonTheme = 'normal' | 'loy_krathong' | 'songkran' | 'science_fair';
+
 export interface DreamShopListing {
   id: string;
   sellerUserId: string;
@@ -370,6 +374,9 @@ export interface DreamShopListing {
   titleTh: string;
   categoryTh: 'ของตกแต่ง' | 'อาหาร & เครื่องดื่ม' | 'ผลผลิตฟาร์ม' | 'งานคราฟต์';
   priceCoins: number;
+  listingMode?: 'fixed' | 'auction';
+  highestBidCoins?: number;
+  highestBidderNameTh?: string;
   createdAt: string;
 }
 
@@ -389,6 +396,13 @@ export interface DreamTownState {
   likedNeighborIds: string[];
   helpedTodayIds: string[];
   helpedTodayDate: string;
+  contestVotedIds?: string[];
+  hiredHelperUserId?: string;
+  hiredHelperNameTh?: string;
+  hiredHelperDate?: string;
+  fulfilledContractIds?: string[];
+  fulfilledContractDate?: string;
+  activeSeasonTheme?: TownSeasonTheme;
   myShopItems: DreamShopListing[];
   updatedAt: string;
 }
@@ -400,8 +414,12 @@ export interface DreamNeighborCard {
   homeNameTh: string;
   careerNameTh: string;
   heartsCount: number;
+  contestVotesCount?: number;
+  contestWinnerRank?: number;
+  honorBadgeTier?: SchoolHonorBadgeTier;
   comfortScore: number;
   likedByMe: boolean;
+  votedByMe?: boolean;
   helpedToday: boolean;
   isRealClassmate: boolean;
   shopItems: DreamShopListing[];
@@ -428,7 +446,11 @@ export interface TownResidentHouse {
   equippedExteriorDecorIds: ExteriorDecorId[];
   comfortScore: number;
   heartsCount: number;
+  contestVotesCount?: number;
+  contestWinnerRank?: number;
+  honorBadgeTier?: SchoolHonorBadgeTier;
   likedByMe: boolean;
+  votedByMe?: boolean;
   helpedToday: boolean;
   isRealPlayer: boolean;
   plotX: number;
@@ -494,6 +516,10 @@ export const createDefaultDreamTownState = (
   likedNeighborIds: [],
   helpedTodayIds: [],
   helpedTodayDate: getTodayBangkokDate(),
+  contestVotedIds: [],
+  fulfilledContractIds: [],
+  fulfilledContractDate: getTodayBangkokDate(),
+  activeSeasonTheme: 'normal',
   myShopItems: [],
   updatedAt: new Date().toISOString(),
 });
@@ -523,6 +549,7 @@ export const normalizeDreamTownState = (
   if (!raw || typeof raw !== 'object') return base;
   const today = getTodayBangkokDate();
   const sameDay = raw.helpedTodayDate === today;
+  const sameContractDay = raw.fulfilledContractDate === today;
 
   const placedFurniture = Array.isArray(raw.roomDecor?.placedFurniture)
     ? raw.roomDecor.placedFurniture
@@ -585,6 +612,13 @@ export const normalizeDreamTownState = (
     likedNeighborIds: Array.isArray(raw.likedNeighborIds) ? raw.likedNeighborIds : [],
     helpedTodayIds: sameDay && Array.isArray(raw.helpedTodayIds) ? raw.helpedTodayIds : [],
     helpedTodayDate: today,
+    contestVotedIds: Array.isArray(raw.contestVotedIds) ? raw.contestVotedIds : [],
+    hiredHelperUserId: raw.hiredHelperDate === today ? raw.hiredHelperUserId : undefined,
+    hiredHelperNameTh: raw.hiredHelperDate === today ? raw.hiredHelperNameTh : undefined,
+    hiredHelperDate: raw.hiredHelperDate === today ? raw.hiredHelperDate : undefined,
+    fulfilledContractIds: sameContractDay && Array.isArray(raw.fulfilledContractIds) ? raw.fulfilledContractIds : [],
+    fulfilledContractDate: today,
+    activeSeasonTheme: raw.activeSeasonTheme || 'normal',
     myShopItems: Array.isArray(raw.myShopItems) ? raw.myShopItems : [],
     updatedAt: raw.updatedAt || base.updatedAt,
   };
@@ -1012,19 +1046,30 @@ export const markHelpedDreamNeighbor = (
   };
 };
 
+export const MARKET_PRICE_CAPS: Record<DreamShopListing['categoryTh'], number> = {
+  'ผลผลิตฟาร์ม': 280,
+  'อาหาร & เครื่องดื่ม': 350,
+  'งานคราฟต์': 520,
+  'ของตกแต่ง': 650,
+};
+
 export const addDreamShopListing = (
   state: DreamTownState,
   input: {
     titleTh: string;
     categoryTh: DreamShopListing['categoryTh'];
     priceCoins: number;
+    listingMode?: 'fixed' | 'auction';
   }
-): { ok: boolean; state: DreamTownState; errorTh?: string } => {
+): { ok: boolean; state: DreamTownState; cappedTo?: number; errorTh?: string } => {
   const cleanTitle = input.titleTh.trim();
   if (!cleanTitle) {
     return { ok: false, state, errorTh: 'กรุณากรอกชื่อสินค้าที่ต้องการวางขาย' };
   }
-  const price = Math.max(10, Math.min(2000, Math.round(input.priceCoins || 50)));
+  const maxCap = MARKET_PRICE_CAPS[input.categoryTh] || 500;
+  const rawPrice = Math.round(input.priceCoins || 50);
+  const price = Math.max(10, Math.min(maxCap, rawPrice));
+  const mode = input.listingMode === 'auction' ? 'auction' : 'fixed';
   const item: DreamShopListing = {
     id: `dshop-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
     sellerUserId: state.userId,
@@ -1032,10 +1077,13 @@ export const addDreamShopListing = (
     titleTh: cleanTitle.slice(0, 48),
     categoryTh: input.categoryTh,
     priceCoins: price,
+    listingMode: mode,
+    highestBidCoins: mode === 'auction' ? price : undefined,
     createdAt: new Date().toISOString(),
   };
   return {
     ok: true,
+    cappedTo: rawPrice > maxCap ? maxCap : undefined,
     state: {
       ...state,
       myShopItems: [item, ...state.myShopItems].slice(0, 12),
@@ -1064,11 +1112,15 @@ export const listDreamNeighborCards = (params: {
     params.currentState.helpedTodayDate === today ? params.currentState.helpedTodayIds : []
   );
 
-  // Tally real likes across hydrated DreamTown snapshots
+  // Tally real likes & contest votes across hydrated DreamTown snapshots
   const heartTally = new Map<string, number>();
+  const contestVoteTally = new Map<string, number>();
   allDreamSnapshots.forEach((snap) => {
     (snap.likedNeighborIds || []).forEach((targetId) => {
       heartTally.set(targetId, (heartTally.get(targetId) || 0) + 1);
+    });
+    (snap.contestVotedIds || []).forEach((targetId) => {
+      contestVoteTally.set(targetId, (contestVoteTally.get(targetId) || 0) + 1);
     });
   });
 
@@ -1090,6 +1142,7 @@ export const listDreamNeighborCards = (params: {
 
   const cards: DreamNeighborCard[] = [];
   const seenIds = new Set<string>([params.currentUserId]);
+  const myContestVotes = new Set<string>(params.currentState.contestVotedIds || []);
 
   const assignSlot = (idx: number) => RESIDENTIAL_LOT_SLOTS[idx % RESIDENTIAL_LOT_SLOTS.length];
 
@@ -1113,6 +1166,15 @@ export const listDreamNeighborCards = (params: {
     const roomDecor = dSnap?.roomDecor || createStarterRoomDecor();
     const equippedExt = dSnap?.equippedExteriorDecorIds || [];
     const slot = assignSlot(cards.length);
+    const comfort = calculateDreamRoomComfort(roomDecor, equippedExt);
+    const honorBadgeTier = stu
+      ? computeSchoolHonorBadge({
+          attendanceRate: 92,
+          gpax: stu.gpa || 3.1,
+          meritPoints: Math.round((stu.behaviorScore || 80) * 0.25),
+          demeritPoints: 0,
+        }).tier
+      : 'none';
 
     cards.push({
       id: uid,
@@ -1121,8 +1183,11 @@ export const listDreamNeighborCards = (params: {
       homeNameTh: homeDef.nameTh,
       careerNameTh: cSnap?.careerId ? cSnap.careerId.replace('_', ' ') : 'นักเรียนโรงเรียน',
       heartsCount: (heartTally.get(uid) || 0) + 3,
-      comfortScore: calculateDreamRoomComfort(roomDecor, equippedExt),
+      contestVotesCount: (contestVoteTally.get(uid) || 0) + Math.floor(comfort / 45),
+      honorBadgeTier,
+      comfortScore: comfort,
       likedByMe: params.currentState.likedNeighborIds.includes(uid),
+      votedByMe: myContestVotes.has(uid),
       helpedToday: helpedTodaySet.has(uid),
       isRealClassmate: true,
       shopItems: dSnap?.myShopItems || [],
@@ -1146,6 +1211,13 @@ export const listDreamNeighborCards = (params: {
     const fullName = `${stu.firstNameTh} ${stu.lastNameTh}`.trim() || stu.studentIdNumber;
     const starterRoom = createStarterRoomDecor();
     const slot = assignSlot(cards.length);
+    const comfort = calculateDreamRoomComfort(starterRoom);
+    const honorBadgeTier = computeSchoolHonorBadge({
+      attendanceRate: 92,
+      gpax: stu.gpa || 3.1,
+      meritPoints: Math.round((stu.behaviorScore || 80) * 0.25),
+      demeritPoints: 0,
+    }).tier;
     cards.push({
       id: stu.id,
       nameTh: fullName,
@@ -1153,8 +1225,11 @@ export const listDreamNeighborCards = (params: {
       homeNameTh: HOME_TIERS[0].nameTh,
       careerNameTh: stu.gradeLevel ? `นักเรียน ${stu.gradeLevel}` : 'นักเรียนโรงเรียน',
       heartsCount: (heartTally.get(stu.id) || 0) + 2,
-      comfortScore: calculateDreamRoomComfort(starterRoom),
+      contestVotesCount: (contestVoteTally.get(stu.id) || 0) + Math.floor(comfort / 45),
+      honorBadgeTier,
+      comfortScore: comfort,
       likedByMe: params.currentState.likedNeighborIds.includes(stu.id),
+      votedByMe: myContestVotes.has(stu.id),
       helpedToday: helpedTodaySet.has(stu.id),
       isRealClassmate: true,
       shopItems: [],
@@ -1185,9 +1260,12 @@ export const listDreamNeighborCards = (params: {
         titleTh: `${c.specialtyCrop} คัดพิเศษ`,
         categoryTh: 'ผลผลิตฟาร์ม',
         priceCoins: 35 + idx * 10,
+        listingMode: idx % 2 === 1 ? 'auction' : 'fixed',
+        highestBidCoins: idx % 2 === 1 ? 35 + idx * 10 : undefined,
         createdAt: today,
       },
     ];
+    const comfort = 55 + c.gardenLevel * 12;
     cards.push({
       id: c.id,
       nameTh: c.nameTh,
@@ -1195,8 +1273,11 @@ export const listDreamNeighborCards = (params: {
       homeNameTh: npcHome.nameTh,
       careerNameTh: c.roleTh,
       heartsCount: (heartTally.get(c.id) || 0) + 6 + idx * 2,
-      comfortScore: 55 + c.gardenLevel * 12,
+      contestVotesCount: (contestVoteTally.get(c.id) || 0) + 2 + idx,
+      honorBadgeTier: idx === 0 ? 'merit_gold' : 'none',
+      comfortScore: comfort,
       likedByMe: params.currentState.likedNeighborIds.includes(c.id),
+      votedByMe: myContestVotes.has(c.id),
       helpedToday: helpedTodaySet.has(c.id),
       isRealClassmate: false,
       shopItems: sampleShop,
@@ -1217,6 +1298,18 @@ export const listDreamNeighborCards = (params: {
       plotZ: slot.z,
       plotRotY: slot.rotY,
     });
+  });
+
+  // Assign top-3 Weekly House Contest ranks based on contestVotesCount + comfortScore
+  const ranked = [...cards].sort(
+    (a, b) =>
+      (b.contestVotesCount || 0) * 10 + b.comfortScore - ((a.contestVotesCount || 0) * 10 + a.comfortScore)
+  );
+  const rankMap = new Map<string, number>();
+  ranked.slice(0, 3).forEach((c, idx) => rankMap.set(c.id, idx + 1));
+  cards.forEach((c) => {
+    const r = rankMap.get(c.id);
+    if (r) c.contestWinnerRank = r;
   });
 
   return cards;
@@ -1257,7 +1350,11 @@ export const listTownResidentHouses = (params: {
       equippedExteriorDecorIds: card.equippedExteriorDecorIds,
       comfortScore: card.comfortScore,
       heartsCount: card.heartsCount,
+      contestVotesCount: card.contestVotesCount,
+      contestWinnerRank: card.contestWinnerRank,
+      honorBadgeTier: card.honorBadgeTier,
       likedByMe: card.likedByMe,
+      votedByMe: card.votedByMe,
       helpedToday: card.helpedToday,
       isRealPlayer: card.isRealClassmate,
       plotX: slot.x,
@@ -1272,3 +1369,287 @@ export const listTownResidentHouses = (params: {
   }
   return houses;
 };
+
+// ============================================================================
+// Feature 1: Marketplace Supply Contracts, Contest Voting & Garden Helper
+// ============================================================================
+
+export interface TownSupplyContract {
+  id: string;
+  titleTh: string;
+  requesterCareerTh: string;
+  supplierRoleTh: string;
+  inputCostCoins: number;
+  rewardCoins: number;
+  rewardXp: number;
+  bonusCareerIds: string[];
+}
+
+export const TOWN_SUPPLY_CONTRACTS: TownSupplyContract[] = [
+  {
+    id: 'contract-farm-to-cafe',
+    titleTh: 'ส่งผลผลิตสวนสดสู่ร้านคาเฟ่เมือง',
+    requesterCareerTh: 'เชฟคาเฟ่ & เบเกอรี',
+    supplierRoleTh: 'เกษตรกร & สวนผัก',
+    inputCostCoins: 40,
+    rewardCoins: 78,
+    rewardXp: 14,
+    bonusCareerIds: ['chef_baker', 'organic_farmer'],
+  },
+  {
+    id: 'contract-craft-to-decor',
+    titleTh: 'ส่งไม้แปรรูปทำเฟอร์นิเจอร์แต่งบ้าน 3D',
+    requesterCareerTh: 'สถาปนิก & ช่างแต่งบ้าน',
+    supplierRoleTh: 'ช่างฝีมือ & คราฟต์',
+    inputCostCoins: 65,
+    rewardCoins: 118,
+    rewardXp: 18,
+    bonusCareerIds: ['architect_designer', 'entrepreneur'],
+  },
+  {
+    id: 'contract-research-to-clinic',
+    titleTh: 'ส่งสมุนไพรวิจัยสู่โรงพยาบาลชุมชน',
+    requesterCareerTh: 'แพทย์ & พยาบาล',
+    supplierRoleTh: 'นักวิจัย & เภสัชกร',
+    inputCostCoins: 55,
+    rewardCoins: 102,
+    rewardXp: 16,
+    bonusCareerIds: ['doctor_medic', 'tech_dev'],
+  },
+];
+
+export const fulfillSupplyContract = (
+  state: DreamTownState,
+  contractId: string,
+  currentCoins: number,
+  careerId?: string
+): {
+  ok: boolean;
+  state: DreamTownState;
+  netCoinDelta: number;
+  xpGain: number;
+  messageTh: string;
+  errorTh?: string;
+} => {
+  const contract = TOWN_SUPPLY_CONTRACTS.find((c) => c.id === contractId);
+  if (!contract) {
+    return { ok: false, state, netCoinDelta: 0, xpGain: 0, messageTh: '', errorTh: 'ไม่พบสัญญาซื้อขายนี้' };
+  }
+  const today = getTodayBangkokDate();
+  const doneToday = state.fulfilledContractDate === today ? state.fulfilledContractIds || [] : [];
+  if (doneToday.includes(contractId)) {
+    return { ok: false, state, netCoinDelta: 0, xpGain: 0, messageTh: '', errorTh: 'ส่งมอบสัญญานี้ครบแล้ววันนี้' };
+  }
+  if (currentCoins < contract.inputCostCoins) {
+    return {
+      ok: false,
+      state,
+      netCoinDelta: 0,
+      xpGain: 0,
+      messageTh: '',
+      errorTh: `ต้องใช้ทุนหมุนเวียน ${contract.inputCostCoins} เหรียญ`,
+    };
+  }
+  const hasCareerSynergy = careerId ? contract.bonusCareerIds.includes(careerId) : false;
+  const reward = hasCareerSynergy ? Math.round(contract.rewardCoins * 1.2) : contract.rewardCoins;
+  const netCoinDelta = reward - contract.inputCostCoins;
+
+  return {
+    ok: true,
+    netCoinDelta,
+    xpGain: contract.rewardXp,
+    messageTh: `ส่งมอบ "${contract.titleTh}" สำเร็จ! กำไรสุทธิ +${netCoinDelta}🪙${hasCareerSynergy ? ' (โบนัสสายอาชีพ +20%!)' : ''}`,
+    state: {
+      ...state,
+      fulfilledContractDate: today,
+      fulfilledContractIds: [...doneToday, contractId],
+      updatedAt: new Date().toISOString(),
+    },
+  };
+};
+
+export const voteHouseContest = (
+  state: DreamTownState,
+  targetUserId: string
+): { ok: boolean; state: DreamTownState; errorTh?: string } => {
+  if (!targetUserId || targetUserId === state.userId) {
+    return { ok: false, state, errorTh: 'ไม่สามารถโหวตบ้านตัวเองได้' };
+  }
+  const currentVotes = state.contestVotedIds || [];
+  if (currentVotes.includes(targetUserId)) {
+    return { ok: false, state, errorTh: 'คุณโหวตบ้านหลังนี้ไปแล้วในรอบสัปดาห์นี้' };
+  }
+  if (currentVotes.length >= 3) {
+    return { ok: false, state, errorTh: 'โหวตได้สูงสุด 3 หลังต่อสัปดาห์' };
+  }
+  return {
+    ok: true,
+    state: {
+      ...state,
+      contestVotedIds: [...currentVotes, targetUserId],
+      updatedAt: new Date().toISOString(),
+    },
+  };
+};
+
+export const hireNeighborGardenHelper = (
+  state: DreamTownState,
+  helperUserId: string,
+  helperNameTh: string,
+  currentCoins: number
+): {
+  ok: boolean;
+  state: DreamTownState;
+  costCoins: number;
+  bonusCoins: number;
+  errorTh?: string;
+} => {
+  const today = getTodayBangkokDate();
+  if (state.hiredHelperDate === today && state.hiredHelperUserId) {
+    return {
+      ok: false,
+      state,
+      costCoins: 0,
+      bonusCoins: 0,
+      errorTh: `วันนี้จ้าง "${state.hiredHelperNameTh || 'เพื่อนบ้าน'}" ดูแลสวนไว้แล้ว`,
+    };
+  }
+  const costCoins = 25;
+  if (currentCoins < costCoins) {
+    return {
+      ok: false,
+      state,
+      costCoins: 0,
+      bonusCoins: 0,
+      errorTh: `ต้องการ ${costCoins} เหรียญเพื่อจ้างผู้ช่วยดูแลบ้านและสวน`,
+    };
+  }
+  return {
+    ok: true,
+    costCoins,
+    bonusCoins: 52,
+    state: {
+      ...state,
+      hiredHelperUserId: helperUserId,
+      hiredHelperNameTh: helperNameTh,
+      hiredHelperDate: today,
+      updatedAt: new Date().toISOString(),
+    },
+  };
+};
+
+// ============================================================================
+// Feature 2 & 5: Thai Seasons, 3D Delivery Missions & School Honor Badges
+// ============================================================================
+
+export const TOWN_SEASON_THEMES: Array<{
+  id: TownSeasonTheme;
+  nameTh: string;
+  descTh: string;
+  accentHex: string;
+}> = [
+  { id: 'normal', nameTh: 'วันปกติสดใส', descTh: 'บรรยากาศเมืองสีเขียวสบายตา', accentHex: '#10b981' },
+  { id: 'loy_krathong', nameTh: 'ลอยกระทงริมคลอง', descTh: 'กระทงประทีปลอยสว่างทั่วคลองกลางเมือง', accentHex: '#f59e0b' },
+  { id: 'songkran', nameTh: 'เทศกาลสงกรานต์', descTh: 'ซุ้มดอกไม้และธงทิวต้อนรับปีใหม่ไทย', accentHex: '#0ea5e9' },
+  { id: 'science_fair', nameTh: 'งานสัปดาห์วิทย์ฯ', descTh: 'หอคอยจรวดและวงโคจร STEM กลางเมือง', accentHex: '#8b5cf6' },
+];
+
+export interface TownDeliveryMission {
+  id: string;
+  titleTh: string;
+  targetLabelTh: string;
+  targetX: number;
+  targetZ: number;
+  durationSec: number;
+  rewardCoins: number;
+  rewardXp: number;
+}
+
+export function generateTownDeliveryMission(params: {
+  careerId: string;
+  houses: TownResidentHouse[];
+  landmarks: Array<{ id: string; shortNameTh: string; enterX: number; enterZ: number }>;
+  seed?: number;
+}): TownDeliveryMission {
+  const s = typeof params.seed === 'number' ? params.seed : Date.now();
+  const useHouse = params.houses.length > 0 && s % 2 === 0;
+  if (useHouse) {
+    const house = params.houses[s % params.houses.length];
+    return {
+      id: `deliv-${s}`,
+      titleTh: params.careerId === 'police_guard'
+        ? `ลาดตระเวนดูแลความปลอดภัยหน้าบ้านของ ${house.shortNameTh}`
+        : `ส่งออเดอร์อุ่นใจถึงหน้าบ้านของ ${house.shortNameTh}`,
+      targetLabelTh: `บ้านของ ${house.shortNameTh}`,
+      targetX: house.plotX + Math.sin(house.plotRotY) * 3.4,
+      targetZ: house.plotZ + Math.cos(house.plotRotY) * 3.4,
+      durationSec: 55,
+      rewardCoins: 68,
+      rewardXp: 15,
+    };
+  }
+  const pool = params.landmarks.filter((l) => l.id !== 'lifestyle');
+  const lm = pool[s % Math.max(1, pool.length)] || {
+    id: 'community',
+    shortNameTh: 'จัตุรัสกลางเมือง',
+    enterX: 0,
+    enterZ: 7,
+  };
+  return {
+    id: `deliv-${s}`,
+    titleTh: `ภารกิจส่งด่วนสู่ ${lm.shortNameTh}`,
+    targetLabelTh: lm.shortNameTh,
+    targetX: lm.enterX,
+    targetZ: lm.enterZ,
+    durationSec: 50,
+    rewardCoins: 62,
+    rewardXp: 14,
+  };
+}
+
+export interface SchoolHonorBadgeInfo {
+  tier: SchoolHonorBadgeTier;
+  titleTh: string;
+  descTh: string;
+  colorHex: string;
+}
+
+export function computeSchoolHonorBadge(input: {
+  attendanceRate: number;
+  gpax: number;
+  meritPoints: number;
+  demeritPoints: number;
+}): SchoolHonorBadgeInfo {
+  const netMerit = Math.max(0, input.meritPoints - input.demeritPoints);
+  if (input.attendanceRate >= 94 && netMerit >= 22 && input.gpax >= 3.3) {
+    return {
+      tier: 'merit_gold',
+      titleTh: 'ธงเกียรติยศทองคำประจำเมือง',
+      descTh: 'มาเรียนสม่ำเสมอ ความประพฤติดีเยี่ยม และผลการเรียนเด่น',
+      colorHex: '#f59e0b',
+    };
+  }
+  if (input.gpax >= 3.2 || netMerit >= 18) {
+    return {
+      tier: 'homework_champion',
+      titleTh: 'โล่แชมป์ส่งงานและจิตอาสา',
+      descTh: 'มีวินัยในการเรียนรู้และร่วมกิจกรรมโรงเรียนอย่างดี',
+      colorHex: '#6366f1',
+    };
+  }
+  if (input.attendanceRate >= 88) {
+    return {
+      tier: 'attendance_star',
+      titleTh: 'ดาวเด่นมาเรียนสม่ำเสมอ',
+      descTh: 'เข้าเรียนตรงเวลาและมีส่วนร่วมในชั้นเรียน',
+      colorHex: '#10b981',
+    };
+  }
+  return {
+    tier: 'none',
+    titleTh: 'พลเมือง LifeTown 3D',
+    descTh: 'สะสมสถิติมาเรียนดีและแต้มบุญเพื่อปลดล็อกธงเกียรติยศหน้าบ้าน',
+    colorHex: '#64748b',
+  };
+}
+

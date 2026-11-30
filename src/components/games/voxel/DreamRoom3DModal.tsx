@@ -15,6 +15,8 @@ import {
   SlidersHorizontal,
   Sparkles,
   Trash2,
+  UserPlus,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -24,6 +26,7 @@ import {
   ROOM_FLOOR_THEMES,
   ROOM_FURNITURE_CATALOG,
   ROOM_WALL_THEMES,
+  type AvatarWardrobeConfig,
   type DreamTownState,
   type RoomFloorTheme,
   type RoomFurnitureType,
@@ -36,10 +39,20 @@ import {
   type PlayerRigHandles,
 } from '../geminisland/islandProceduralAssets';
 
+export interface DreamRoomGuestProfile {
+  id: string;
+  nameTh: string;
+  wardrobe: AvatarWardrobeConfig;
+}
+
 export interface DreamRoom3DModalProps {
   dreamState: DreamTownState;
   coins: number;
   readOnly?: boolean;
+  inviteableGuests?: DreamRoomGuestProfile[];
+  invitedGuestId?: string | null;
+  onInviteGuest?: (guestId: string | null) => void;
+  onHangoutSession?: (guestNameTh: string) => void;
   onPlaceFurniture: (type: RoomFurnitureType, gx: number, gz: number) => void;
   onBuyFurnitureToBag?: (type: RoomFurnitureType) => void;
   onRotateFurniture: (id: string) => void;
@@ -423,6 +436,10 @@ export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
   dreamState,
   coins,
   readOnly = false,
+  inviteableGuests = [],
+  invitedGuestId = null,
+  onInviteGuest,
+  onHangoutSession,
   onPlaceFurniture,
   onBuyFurnitureToBag,
   onRotateFurniture,
@@ -439,6 +456,13 @@ export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
   const [selectedFurnitureType, setSelectedFurnitureType] = useState<RoomFurnitureType>('sofa_lounge');
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [cameraQuadrant, setCameraQuadrant] = useState(0);
+  const [guestMenuOpen, setGuestMenuOpen] = useState(false);
+  const [hangoutDone, setHangoutDone] = useState(false);
+
+  const invitedGuest = useMemo(
+    () => inviteableGuests.find((g) => g.id === invitedGuestId) || null,
+    [inviteableGuests, invitedGuestId]
+  );
 
   const comfortScore = useMemo(
     () =>
@@ -463,6 +487,7 @@ export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
   const latestPropsRef = useRef({
     roomDecor: dreamState.roomDecor,
     wardrobe: dreamState.wardrobe,
+    invitedGuestWardrobe: invitedGuest?.wardrobe || null,
     readOnly,
     roomToolMode,
     selectedFurnitureType,
@@ -471,6 +496,7 @@ export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
   latestPropsRef.current = {
     roomDecor: dreamState.roomDecor,
     wardrobe: dreamState.wardrobe,
+    invitedGuestWardrobe: invitedGuest?.wardrobe || null,
     readOnly,
     roomToolMode,
     selectedFurnitureType,
@@ -482,7 +508,7 @@ export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
 
   useEffect(() => {
     sceneSyncRef.current?.();
-  }, [dreamState.roomDecor, dreamState.wardrobe]);
+  }, [dreamState.roomDecor, dreamState.wardrobe, invitedGuest?.id]);
 
   const handleRotateCam = useCallback(() => {
     setCameraQuadrant((q) => {
@@ -631,6 +657,7 @@ export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
 
     let furnitureHitboxes: THREE.Mesh[] = [];
     let playerRig: PlayerRigHandles | null = null;
+    let guestRig: PlayerRigHandles | null = null;
 
     const rebuildRoomScene = () => {
       while (roomShellGroup.children.length > 0) {
@@ -642,8 +669,9 @@ export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
       dynamicTracker.dispose();
       dynamicTracker = new IslandAssetTracker();
       furnitureHitboxes = [];
+      guestRig = null;
 
-      const { roomDecor, wardrobe } = latestPropsRef.current;
+      const { roomDecor, wardrobe, invitedGuestWardrobe } = latestPropsRef.current;
 
       // 1. Floor surface
       const floorTex = createRoomFloorTexture(dynamicTracker, roomDecor.floorTheme);
@@ -750,6 +778,8 @@ export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
         [4, 3],
         [2, 2],
         [5, 5],
+        [4, 4],
+        [2, 4],
       ];
       const spot =
         candidateSpots.find(([gx, gz]) => !occupiedSet.has(`${gx},${gz}`)) || [3, 3];
@@ -765,6 +795,34 @@ export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
       playerRig.root.position.set(avatarPos.x, 0, avatarPos.z);
       playerRig.root.rotation.y = Math.PI * 0.25;
       dynamicGroup.add(playerRig.root);
+
+      // 5. Optional Invited Neighbor Co-op Hangout Avatar
+      if (invitedGuestWardrobe) {
+        const guestSpot =
+          candidateSpots.find(
+            ([gx, gz]) =>
+              !(gx === spot[0] && gz === spot[1]) && !occupiedSet.has(`${gx},${gz}`)
+          ) || [4, 4];
+        const guestPos = gridToRoomWorld(guestSpot[0], guestSpot[1]);
+        guestRig = buildPlayerAvatarRig(
+          dynamicTracker,
+          invitedGuestWardrobe.outfitColor,
+          'walk',
+          'none',
+          invitedGuestWardrobe
+        );
+        guestRig.root.scale.setScalar(0.72);
+        guestRig.root.position.set(guestPos.x, 0, guestPos.z);
+        guestRig.root.rotation.y = Math.atan2(
+          avatarPos.x - guestPos.x,
+          avatarPos.z - guestPos.z
+        );
+        playerRig.root.rotation.y = Math.atan2(
+          guestPos.x - avatarPos.x,
+          guestPos.z - avatarPos.z
+        );
+        dynamicGroup.add(guestRig.root);
+      }
     };
 
     rebuildRoomScene();
@@ -932,6 +990,12 @@ export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
         playerRig.leftArm.rotation.x = Math.sin(phase) * 0.08;
         playerRig.rightArm.rotation.x = -Math.sin(phase) * 0.08;
       }
+      if (guestRig) {
+        const gPhase = now * 0.0026 + 1.4;
+        guestRig.bodyGroup.position.y = Math.sin(gPhase) * 0.035;
+        guestRig.rightArm.rotation.x = -0.35 + Math.sin(gPhase * 1.4) * 0.16;
+        guestRig.leftArm.rotation.x = Math.sin(gPhase) * 0.08;
+      }
 
       renderer.render(scene, camera);
       afterDraw(tick);
@@ -1007,6 +1071,58 @@ export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
             <Coins className="w-3.5 h-3.5 text-amber-500" />
             <span>{coins.toLocaleString()}</span>
           </div>
+          {!readOnly && inviteableGuests.length > 0 && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setGuestMenuOpen((o) => !o)}
+                className="game-btn-sky h-9 px-3 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>{invitedGuest ? `อยู่กับ ${invitedGuest.nameTh.split(' ')[0]}` : 'เชิญเพื่อน'}</span>
+              </button>
+              {guestMenuOpen && (
+                <div className="absolute right-0 top-11 w-56 rounded-2xl game-panel p-2 shadow-xl z-40 space-y-1">
+                  <p className="text-[10px] font-black text-[#6E5C46] px-2 py-0.5">
+                    เชิญเพื่อนมานั่งติว/พักผ่อนในห้อง 3D
+                  </p>
+                  {inviteableGuests.map((g) => (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => {
+                        onInviteGuest?.(invitedGuest?.id === g.id ? null : g.id);
+                        setGuestMenuOpen(false);
+                        setHangoutDone(false);
+                      }}
+                      className={`w-full text-left px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between cursor-pointer ${
+                        invitedGuest?.id === g.id
+                          ? 'bg-emerald-500/20 text-emerald-900'
+                          : 'hover:bg-amber-100/70 text-[#2C2218]'
+                      }`}
+                    >
+                      <span className="truncate">{g.nameTh}</span>
+                      <span className="text-[10px] font-black text-sky-700">
+                        {invitedGuest?.id === g.id ? 'เชิญแล้ว' : 'เชิญ'}
+                      </span>
+                    </button>
+                  ))}
+                  {invitedGuest && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onInviteGuest?.(null);
+                        setGuestMenuOpen(false);
+                      }}
+                      className="w-full text-center px-2 py-1.5 rounded-xl text-[11px] font-bold text-rose-700 hover:bg-rose-50 cursor-pointer"
+                    >
+                      ส่งเพื่อนกลับบ้าน
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
           <button
             type="button"
             onClick={handleRotateCam}
@@ -1057,7 +1173,25 @@ export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
 
       {/* Minimal Bottom Center Launcher */}
       {!readOnly && (
-        <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-20 flex items-center justify-center gap-2">
+        <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-20 flex flex-wrap items-center justify-center gap-2">
+          {invitedGuest && onHangoutSession && (
+            <button
+              type="button"
+              disabled={hangoutDone}
+              onClick={() => {
+                onHangoutSession(invitedGuest.nameTh);
+                setHangoutDone(true);
+              }}
+              className="pointer-events-auto game-btn-emerald h-10 px-3.5 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-60"
+            >
+              <UserPlus className="w-4 h-4" />
+              <span>
+                {hangoutDone
+                  ? `พักผ่อนกับ ${invitedGuest.nameTh.split(' ')[0]} แล้ว ✓`
+                  : `ติว & พักผ่อนกับ ${invitedGuest.nameTh.split(' ')[0]} (+12 XP)`}
+              </span>
+            </button>
+          )}
           {roomToolMode === 'place' && (
             <button
               type="button"

@@ -146,7 +146,11 @@ import {
   buyOrToggleExteriorDecor,
   buyRoomFurnitureToBag,
   calculateDreamRoomComfort,
+  computeSchoolHonorBadge,
   createDefaultDreamTownState,
+  fulfillSupplyContract,
+  generateTownDeliveryMission,
+  hireNeighborGardenHelper,
   listDreamNeighborCards,
   listTownResidentHouses,
   loadDreamTownState,
@@ -158,9 +162,11 @@ import {
   rotateRoomFurniture,
   saveDreamTownState,
   toggleLikeDreamNeighbor,
+  TOWN_SEASON_THEMES,
   unlockAndApplyRoomTheme,
   updateDreamWardrobe,
   updateRoomThemes,
+  voteHouseContest,
   type AvatarWardrobeConfig,
   type DreamNeighborCard,
   type DreamShopListing,
@@ -169,7 +175,10 @@ import {
   type RoomFloorTheme,
   type RoomFurnitureType,
   type RoomWallTheme,
+  type TownDeliveryMission,
   type TownResidentHouse,
+  type TownSeasonTheme,
+  type TownSupplyContract,
 } from '../../../lib/dreamTownEngine';
 import {
   DAILY_ARCADE_MISSIONS,
@@ -184,6 +193,7 @@ import {
 } from './GeminIsland3DCanvas';
 import {
   districtToLandmarkId,
+  ISLAND_LANDMARKS,
   type IslandLandmarkId,
   LANDMARK_MAP,
 } from './islandProceduralAssets';
@@ -192,6 +202,8 @@ import { LandmarkInspectorCard } from './LandmarkInspectorCard';
 import { DreamTownMenuModal, type DreamMenuTab } from './DreamTownMenuModal';
 import { MyHomeHubDrawer } from './MyHomeHubDrawer';
 import { CityGameWheelOverlay } from './CityGameWheelOverlay';
+import { VirtualThumbstick } from './VirtualThumbstick';
+import type { DreamRoomGuestProfile } from '../voxel/DreamRoom3DModal';
 import { CityJobMiniGameModal } from '../CityJobMiniGameModal';
 import { CityUnderworldLotteryModal, type UnderworldLotteryTab } from '../CityUnderworldLotteryModal';
 import { CityCrimeEncounterModal } from '../CityCrimeEncounterModal';
@@ -577,6 +589,11 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
     [studentAcademicInput]
   );
 
+  const honorBadgeInfo = useMemo(
+    () => computeSchoolHonorBadge(studentAcademicInput),
+    [studentAcademicInput]
+  );
+
   // Onboarding & Smart Guidance State
   const [showLifePathModal, setShowLifePathModal] = useState<boolean>(() => {
     if (typeof window === 'undefined' || initialDistrict) return false;
@@ -587,6 +604,13 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
     }
   });
   const [showPlaybookModal, setShowPlaybookModal] = useState<boolean>(false);
+  const [nearbyResidentId, setNearbyResidentId] = useState<string | null>(null);
+  const [deliveryMission, setDeliveryMission] = useState<TownDeliveryMission | null>(null);
+  const [deliverySecondsLeft, setDeliverySecondsLeft] = useState<number>(0);
+  const [invitedRoomGuestId, setInvitedRoomGuestId] = useState<string | null>(null);
+  const [auctionBidOverrides, setAuctionBidOverrides] = useState<
+    Record<string, { price: number; bidderNameTh: string }>
+  >({});
 
   const inputDirRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
@@ -621,9 +645,38 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
       farmAudio.stopCityAmbience();
       return;
     }
+    const mood = deliveryMission
+      ? 'rush'
+      : cityState.timeOfDay === 'evening' || cityState.timeOfDay === 'night'
+        ? 'evening_lofi'
+        : 'day';
+    farmAudio.setMusicMood(mood);
     const audioDistrict = drawerMode === 'district' ? activeDistrict : 'overview';
     farmAudio.startCityAmbience(audioDistrict, cityState.weather, cityState.timeOfDay);
-  }, [ambienceOn, drawerMode, activeDistrict, cityState.weather, cityState.timeOfDay]);
+  }, [ambienceOn, drawerMode, activeDistrict, cityState.weather, cityState.timeOfDay, deliveryMission]);
+
+  useEffect(() => {
+    if (!deliveryMission) {
+      setDeliverySecondsLeft(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setDeliverySecondsLeft((prev) => {
+        if (prev <= 1) {
+          setDeliveryMission(null);
+          farmAudio.playSfx('weed');
+          emitAppToast({
+            tone: 'warning',
+            title: 'หมดเวลาภารกิจส่งด่วน 3D',
+            message: 'สามารถรับภารกิจใหม่ได้จากเมนู Quick Wheel ตลอดเวลา',
+          });
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [deliveryMission]);
 
   useEffect(() => () => farmAudio.stopCityAmbience(), []);
 
@@ -771,17 +824,25 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
     [dreamTownState.roomDecor, dreamTownState.equippedExteriorDecorIds]
   );
 
-  const dreamNeighbors = useMemo(
-    () =>
-      listDreamNeighborCards({
-        schoolId: effectiveSchoolId,
-        currentUserId: effectiveUserId,
-        currentState: dreamTownState,
-        cityState,
-        students,
+  const dreamNeighbors = useMemo(() => {
+    const cards = listDreamNeighborCards({
+      schoolId: effectiveSchoolId,
+      currentUserId: effectiveUserId,
+      currentState: dreamTownState,
+      cityState,
+      students,
+    });
+    if (Object.keys(auctionBidOverrides).length === 0) return cards;
+    return cards.map((card) => ({
+      ...card,
+      shopItems: card.shopItems.map((item) => {
+        const override = auctionBidOverrides[item.id];
+        return override
+          ? { ...item, highestBidCoins: override.price, highestBidderNameTh: override.bidderNameTh }
+          : item;
       }),
-    [effectiveSchoolId, effectiveUserId, dreamTownState, cityState, students]
-  );
+    }));
+  }, [effectiveSchoolId, effectiveUserId, dreamTownState, cityState, students, auctionBidOverrides]);
 
   const residentHouses = useMemo(
     () =>
@@ -799,6 +860,21 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const inspectedResident = useMemo(
     () => residentHouses.find((h) => h.userId === inspectedResidentId) || null,
     [residentHouses, inspectedResidentId]
+  );
+
+  const nearbyResident = useMemo(
+    () => residentHouses.find((h) => h.userId === nearbyResidentId) || null,
+    [residentHouses, nearbyResidentId]
+  );
+
+  const inviteableRoomGuests: DreamRoomGuestProfile[] = useMemo(
+    () =>
+      residentHouses.slice(0, 8).map((h) => ({
+        id: h.userId,
+        nameTh: h.shortNameTh,
+        wardrobe: h.wardrobe,
+      })),
+    [residentHouses]
   );
 
   const handleUpdateWardrobe = useCallback(
@@ -1045,6 +1121,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
       titleTh: string;
       categoryTh: DreamShopListing['categoryTh'];
       priceCoins: number;
+      listingMode?: 'fixed' | 'auction';
     }) => {
       const res = addDreamShopListing(dreamTownState, input);
       if (!res.ok) {
@@ -1059,7 +1136,9 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
       emitAppToast({
         tone: 'success',
         title: 'วางขายสินค้าในร้านของฉันแล้ว!',
-        message: `${input.titleTh} · ${input.priceCoins} เหรียญ`,
+        message: res.cappedTo
+          ? `${input.titleTh} · ปรับเป็นเพดานหมวด ${res.cappedTo} เหรียญ`
+          : `${input.titleTh} · ${input.priceCoins} เหรียญ`,
       });
     },
     [dreamTownState, persistDreamState]
@@ -1091,6 +1170,181 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
       });
     },
     [farmState.coins, cityState, handleApplyCityResult]
+  );
+
+  const handleVoteHouseContest = useCallback(
+    (neighborId: string) => {
+      const res = voteHouseContest(dreamTownState, neighborId);
+      if (!res.ok) {
+        emitAppToast({
+          tone: 'warning',
+          title: 'โหวตประกวดบ้านไม่สำเร็จ',
+          message: res.errorTh || '',
+        });
+        return;
+      }
+      persistDreamState(res.state);
+      handleApplyCityResult({
+        ok: true,
+        state: cityState,
+        coinDelta: 5,
+        xpGain: 4,
+        messageTh: 'โหวตประกวดบ้านสวยประจำสัปดาห์แล้ว (+5🪙)',
+      });
+    },
+    [dreamTownState, persistDreamState, handleApplyCityResult, cityState]
+  );
+
+  const handleHireNeighborHelper = useCallback(
+    (neighborId: string) => {
+      const target = residentHouses.find((h) => h.userId === neighborId);
+      const res = hireNeighborGardenHelper(
+        dreamTownState,
+        neighborId,
+        target?.shortNameTh || 'เพื่อนบ้าน',
+        farmState.coins
+      );
+      if (!res.ok) {
+        emitAppToast({
+          tone: 'warning',
+          title: 'จ้างผู้ช่วยดูแลบ้านไม่สำเร็จ',
+          message: res.errorTh || '',
+        });
+        return;
+      }
+      persistDreamState(res.state);
+      handleApplyCityResult({
+        ok: true,
+        state: cityState,
+        coinDelta: -res.costCoins,
+        xpGain: 8,
+        messageTh: `จ้าง ${target?.shortNameTh || 'เพื่อนบ้าน'} ช่วยดูแลบ้านและสวนวันนี้แล้ว (-${res.costCoins}🪙)`,
+      });
+    },
+    [dreamTownState, residentHouses, farmState.coins, persistDreamState, handleApplyCityResult, cityState]
+  );
+
+  const handleFulfillSupplyContract = useCallback(
+    (contract: TownSupplyContract) => {
+      const res = fulfillSupplyContract(dreamTownState, contract.id, farmState.coins, cityState.careerId);
+      if (!res.ok) {
+        emitAppToast({
+          tone: 'warning',
+          title: 'ส่งมอบสัญญาซัพพลายไม่สำเร็จ',
+          message: res.errorTh || '',
+        });
+        return;
+      }
+      persistDreamState(res.state);
+      handleApplyCityResult({
+        ok: true,
+        state: cityState,
+        coinDelta: res.netCoinDelta,
+        xpGain: res.xpGain,
+        messageTh: res.messageTh,
+      });
+    },
+    [dreamTownState, farmState.coins, cityState, persistDreamState, handleApplyCityResult]
+  );
+
+  const handleBidNeighborShopItem = useCallback(
+    (neighbor: DreamNeighborCard, item: DreamShopListing) => {
+      const bidAmount = (item.highestBidCoins ?? item.priceCoins) + 15;
+      if (farmState.coins < bidAmount) {
+        emitAppToast({
+          tone: 'warning',
+          title: 'เหรียญไม่พอเสนอราคาประมูล',
+          message: `ต้องการ ${bidAmount} เหรียญ`,
+        });
+        return;
+      }
+      setAuctionBidOverrides((prev) => ({
+        ...prev,
+        [item.id]: {
+          price: bidAmount,
+          bidderNameTh: currentPlayerStats.name.split(' ')[0] || 'ฉัน',
+        },
+      }));
+      handleApplyCityResult({
+        ok: true,
+        state: cityState,
+        coinDelta: -15,
+        xpGain: 4,
+        messageTh: `วางประมูล "${item.titleTh}" ของ${neighbor.nameTh} ที่ ${bidAmount}🪙 แล้ว`,
+      });
+    },
+    [farmState.coins, currentPlayerStats.name, cityState, handleApplyCityResult]
+  );
+
+  const handleStartDeliveryMission = useCallback(() => {
+    const m = generateTownDeliveryMission({
+      careerId: cityState.careerId,
+      houses: residentHouses,
+      landmarks: ISLAND_LANDMARKS,
+    });
+    setDeliveryMission(m);
+    setDeliverySecondsLeft(m.durationSec);
+    setDrawerMode('none');
+    setInspectedLandmarkId(null);
+    setInspectedResidentId(null);
+    farmAudio.playSfx('truck');
+    emitAppToast({
+      tone: 'info',
+      title: 'เริ่มภารกิจส่งด่วน 3D!',
+      message: `${m.titleTh} · มุ่งหน้าสู่เสาแสงสีทองภายใน ${m.durationSec} วินาที`,
+    });
+  }, [cityState.careerId, residentHouses]);
+
+  const handleReachDeliveryTarget = useCallback(
+    (missionId: string) => {
+      if (!deliveryMission || deliveryMission.id !== missionId) return;
+      const done = deliveryMission;
+      setDeliveryMission(null);
+      setDeliverySecondsLeft(0);
+      handleApplyCityResult({
+        ok: true,
+        state: cityState,
+        coinDelta: done.rewardCoins,
+        xpGain: done.rewardXp,
+        messageTh: `ส่งมอบภารกิจ "${done.targetLabelTh}" สำเร็จ! (+${done.rewardCoins}🪙)`,
+      });
+    },
+    [deliveryMission, cityState, handleApplyCityResult]
+  );
+
+  const handleChangeSeasonTheme = useCallback(
+    (season: TownSeasonTheme) => {
+      const next: DreamTownState = {
+        ...dreamTownState,
+        activeSeasonTheme: season,
+        updatedAt: new Date().toISOString(),
+      };
+      persistDreamState(next);
+      farmAudio.playSfx('open');
+      const seasonInfo = TOWN_SEASON_THEMES.find((s) => s.id === season);
+      emitAppToast({
+        tone: 'success',
+        title: `เปลี่ยนเทศกาลเมืองเป็น "${seasonInfo?.nameTh || season}"`,
+        message: 'ประดับตกแต่งเมือง 3D รอบคลองและจัตุรัสเรียบร้อย',
+      });
+    },
+    [dreamTownState, persistDreamState]
+  );
+
+  const handleRoomHangoutSession = useCallback(
+    (guestNameTh: string) => {
+      handleApplyCityResult({
+        ok: true,
+        state: {
+          ...cityState,
+          stress: Math.max(0, cityState.stress - 8),
+        },
+        coinDelta: 0,
+        xpGain: 12,
+        messageTh: `ติวและพักผ่อนกับ ${guestNameTh} ในห้อง 3D (+12 XP, ความเครียด -8%)`,
+      });
+    },
+    [cityState, handleApplyCityResult]
   );
 
   const selectedPlacedItem = useMemo(
@@ -1318,23 +1572,6 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
     currentUser?.role
   );
 
-  // Touch D-Pad helper
-  const bindTouchDir = (dx: number, dy: number) => ({
-    onPointerDown: (e: React.PointerEvent) => {
-      e.preventDefault();
-      inputDirRef.current = { x: dx, y: dy };
-    },
-    onPointerUp: () => {
-      inputDirRef.current = { x: 0, y: 0 };
-    },
-    onPointerLeave: () => {
-      inputDirRef.current = { x: 0, y: 0 };
-    },
-    onPointerCancel: () => {
-      inputDirRef.current = { x: 0, y: 0 };
-    },
-  });
-
   return (
     <div className="relative w-full h-full min-h-0 overflow-hidden bg-[#BAE6FD] text-[#2C2218] select-none font-sans">
       {/* FULL-SCREEN 3D LIFE TOWN VIEWPORT */}
@@ -1347,6 +1584,9 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           selectedResidentId={inspectedResidentId}
           playerHouseColorHex={dreamTownState.houseColorHex}
           playerExteriorDecorIds={dreamTownState.equippedExteriorDecorIds}
+          playerHonorBadgeTier={honorBadgeInfo.tier}
+          activeSeasonTheme={dreamTownState.activeSeasonTheme || 'normal'}
+          deliveryMission={deliveryMission}
           selectedLandmarkId={selectedLandmarkId}
           nearbyLandmarkId={nearbyLandmarkId}
           warpTarget={warpTarget}
@@ -1388,6 +1628,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             });
           }}
           onNearbyLandmarkChange={setNearbyLandmarkId}
+          onNearbyResidentChange={setNearbyResidentId}
+          onReachDeliveryTarget={handleReachDeliveryTarget}
           onPaintRoadStroke={(pts) => {
             handleApplyCityResult(addTownRoadStroke(cityState, pts, farmState.coins));
           }}
@@ -1584,84 +1826,82 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         </div>
       )}
 
-      {/* OPTIONAL TOUCH D-PAD & NEARBY PROMPT (3D Walk Mode) */}
-      {!zenHud && drawerMode === 'none' && (showTouchPad || (nearbyMeta && !inspectedLandmarkId && !selectedPlacedItemId)) && (
-        <div
-          className={`pointer-events-none absolute left-3 right-3 z-20 flex items-end justify-between gap-3 ${
-            isCompactLandscape ? 'bottom-13' : 'bottom-16'
-          }`}
-        >
-          <div>
-            {showTouchPad && (
-              <div
-                className={`pointer-events-auto game-panel rounded-2xl grid grid-cols-3 gap-1 ${
-                  isCompactLandscape ? 'p-1.5 w-24' : 'p-2 w-28'
-                }`}
-              >
-                <div />
-                <button
-                  type="button"
-                  {...bindTouchDir(0, -1)}
-                  className={`game-btn-cream rounded-lg text-xs font-black flex items-center justify-center cursor-pointer ${
-                    isCompactLandscape ? 'h-7' : 'h-8'
-                  }`}
-                >
-                  ▲
-                </button>
-                <div />
-                <button
-                  type="button"
-                  {...bindTouchDir(-1, 0)}
-                  className={`game-btn-cream rounded-lg text-xs font-black flex items-center justify-center cursor-pointer ${
-                    isCompactLandscape ? 'h-7' : 'h-8'
-                  }`}
-                >
-                  ◀
-                </button>
-                <div
-                  className={`game-slot rounded-lg flex items-center justify-center text-[9px] font-black text-[#6E5C46] ${
-                    isCompactLandscape ? 'h-7' : 'h-8'
-                  }`}
-                >
-                  เดิน
-                </div>
-                <button
-                  type="button"
-                  {...bindTouchDir(1, 0)}
-                  className={`game-btn-cream rounded-lg text-xs font-black flex items-center justify-center cursor-pointer ${
-                    isCompactLandscape ? 'h-7' : 'h-8'
-                  }`}
-                >
-                  ▶
-                </button>
-                <div />
-                <button
-                  type="button"
-                  {...bindTouchDir(0, 1)}
-                  className={`game-btn-cream rounded-lg text-xs font-black flex items-center justify-center cursor-pointer ${
-                    isCompactLandscape ? 'h-7' : 'h-8'
-                  }`}
-                >
-                  ▼
-                </button>
-                <div />
-              </div>
-            )}
-          </div>
-
-          {nearbyMeta && !inspectedLandmarkId && !selectedPlacedItemId && (
+      {/* ACTIVE 3D DELIVERY MISSION HUD BAR */}
+      {!zenHud && drawerMode === 'none' && deliveryMission && (
+        <div className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-20 px-3 max-w-full">
+          <div className="pointer-events-auto game-panel rounded-2xl px-3.5 py-2 flex items-center gap-3 shadow-lg border-2 border-amber-400">
+            <div className="w-8 h-8 rounded-xl bg-amber-400 text-[#3B2608] flex items-center justify-center shrink-0">
+              <Clock className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[11px] font-black text-[#2C2218] truncate max-w-[200px] sm:max-w-xs">
+                ส่งด่วน 3D: {deliveryMission.targetLabelTh}
+              </p>
+              <p className="text-[10px] font-mono font-bold text-amber-700 tabular-nums">
+                เหลือ {deliverySecondsLeft}s · รางวัล +{deliveryMission.rewardCoins}🪙 (+{deliveryMission.rewardXp} XP)
+              </p>
+            </div>
             <button
               type="button"
-              onClick={() => handleSelectLandmark(nearbyMeta.id, true)}
-              className="pointer-events-auto game-btn-cream px-3.5 py-2 rounded-xl flex items-center gap-2 cursor-pointer"
+              onClick={() => setDeliveryMission(null)}
+              aria-label="ยกเลิกภารกิจส่งด่วน"
+              className="w-7 h-7 rounded-lg bg-[#FAF3E1] hover:bg-rose-100 text-[#5B4935] hover:text-rose-700 flex items-center justify-center cursor-pointer shrink-0"
             >
-              <MapPin className="w-4 h-4 text-amber-500 shrink-0" />
-              <span className="text-xs font-black whitespace-nowrap">ดูข้อมูล {nearbyMeta.shortNameTh}</span>
-              <ArrowRight className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+              <X className="w-3.5 h-3.5" />
             </button>
-          )}
+          </div>
         </div>
       )}
+
+      {/* SMOOTH 360 ANALOG THUMBSTICK & RIGHT-THUMB CONTEXT ACTION (3D Walk Mode) */}
+      {!zenHud &&
+        drawerMode === 'none' &&
+        (showTouchPad ||
+          (nearbyMeta && !inspectedLandmarkId && !selectedPlacedItemId) ||
+          (nearbyResident && !inspectedResidentId && !inspectedLandmarkId)) && (
+          <div
+            className={`pointer-events-none absolute left-3 right-3 z-20 flex items-end justify-between gap-3 ${
+              isCompactLandscape ? 'bottom-13' : 'bottom-16'
+            }`}
+          >
+            <div>
+              {showTouchPad && (
+                <VirtualThumbstick inputDirRef={inputDirRef} compact={isCompactLandscape} />
+              )}
+            </div>
+
+            <div className="flex flex-col items-end gap-2">
+              {nearbyMeta && !inspectedLandmarkId && !selectedPlacedItemId ? (
+                <button
+                  type="button"
+                  onClick={() => handleSelectLandmark(nearbyMeta.id, true)}
+                  className="pointer-events-auto game-btn-emerald px-4 py-2.5 rounded-2xl flex items-center gap-2 cursor-pointer shadow-lg"
+                >
+                  <MapPin className="w-4 h-4 shrink-0" />
+                  <span className="text-xs font-black whitespace-nowrap">
+                    เข้า {nearbyMeta.shortNameTh}
+                  </span>
+                  <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                </button>
+              ) : nearbyResident && !inspectedResidentId && !inspectedLandmarkId ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('light');
+                    setInspectedResidentId(nearbyResident.userId);
+                  }}
+                  className="pointer-events-auto game-btn-cream px-4 py-2.5 rounded-2xl flex items-center gap-2 cursor-pointer shadow-lg"
+                >
+                  <Home className="w-4 h-4 text-violet-600 shrink-0" />
+                  <span className="text-xs font-black whitespace-nowrap">
+                    หน้าบ้านของ {nearbyResident.shortNameTh}
+                  </span>
+                  <ArrowRight className="w-3.5 h-3.5 text-violet-600 shrink-0" />
+                </button>
+              ) : null}
+            </div>
+          </div>
+        )}
 
       {/* FLOATING PLACED BUILDING INSPECTOR CARD */}
       {!zenHud && drawerMode === 'none' && selectedPlacedItem && selectedPlacedBlueprint && (
@@ -2594,6 +2834,10 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             }
             coins={farmState.coins}
             readOnly={Boolean(visitingRoomNeighbor)}
+            inviteableGuests={visitingRoomNeighbor ? [] : inviteableRoomGuests}
+            invitedGuestId={invitedRoomGuestId}
+            onInviteGuest={setInvitedRoomGuestId}
+            onHangoutSession={handleRoomHangoutSession}
             onPlaceFurniture={handlePlaceRoomFurniture}
             onBuyFurnitureToBag={handleBuyFurnitureToBag}
             onRotateFurniture={handleRotateRoomFurniture}
@@ -2627,6 +2871,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           timeLabelTh={currentTimeMeta.nameTh}
           dayNumber={cityState.day}
           totalReadyQuests={totalReadyQuests}
+          honorBadgeInfo={honorBadgeInfo}
+          careerId={cityState.careerId}
           onClose={() => setDrawerMode('none')}
           onOpenMyRoom3D={() => {
             setVisitingRoomNeighbor(null);
@@ -2705,6 +2951,10 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           }}
           onToggleHeartNeighbor={handleToggleHeartNeighbor}
           onHelpNeighbor={handleHelpNeighbor}
+          onVoteHouseContest={handleVoteHouseContest}
+          onHireNeighborHelper={handleHireNeighborHelper}
+          onFulfillSupplyContract={handleFulfillSupplyContract}
+          onBidNeighborShopItem={handleBidNeighborShopItem}
           onAddShopListing={handleAddShopListing}
           onRemoveShopListing={handleRemoveShopListing}
           onBuyNeighborShopItem={handleBuyNeighborShopItem}
@@ -3689,6 +3939,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           hasActiveThiefOrScam={Boolean(
             cityState.activeThief || cityState.activeScam || cityState.activeMultiStepScam
           )}
+          activeSeasonTheme={dreamTownState.activeSeasonTheme || 'normal'}
+          deliveryMissionActive={Boolean(deliveryMission)}
           onClose={() => setShowGameWheel(false)}
           onOpenMyHome={() => handleSelectLandmark('lifestyle', true)}
           onOpenWorkDistrict={() => {
@@ -3731,6 +3983,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           onToggleTouchPad={() => setShowTouchPad((v) => !v)}
           onToggleQualityMode={() => setQualityMode((q) => (q === 'high' ? 'eco' : 'high'))}
           onToggleAmbience={() => setAmbienceOn((v) => !v)}
+          onChangeSeasonTheme={handleChangeSeasonTheme}
+          onStartDeliveryMission={handleStartDeliveryMission}
         />
       )}
 

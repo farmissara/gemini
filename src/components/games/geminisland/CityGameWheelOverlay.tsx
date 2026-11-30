@@ -15,6 +15,7 @@ import {
   Home,
   LayoutGrid,
   MapPin,
+  Package,
   Route,
   ShieldAlert,
   Sparkles,
@@ -24,6 +25,8 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { TOWN_SEASON_THEMES, type TownSeasonTheme } from '../../../lib/dreamTownEngine';
+import { farmAudio } from '../../../lib/farmAudioEngine';
 import { ISLAND_LANDMARKS, type IslandLandmarkId } from './islandProceduralAssets';
 import type { TownInteractionMode } from './GeminIsland3DCanvas';
 import type {
@@ -41,6 +44,8 @@ interface CityGameWheelOverlayProps {
   ambienceOn: boolean;
   totalReadyQuests: number;
   hasActiveThiefOrScam: boolean;
+  activeSeasonTheme?: TownSeasonTheme;
+  deliveryMissionActive?: boolean;
   onClose: () => void;
   onOpenMyHome: () => void;
   onOpenWorkDistrict: () => void;
@@ -58,6 +63,8 @@ interface CityGameWheelOverlayProps {
   onToggleTouchPad: () => void;
   onToggleQualityMode: () => void;
   onToggleAmbience: () => void;
+  onChangeSeasonTheme?: (season: TownSeasonTheme) => void;
+  onStartDeliveryMission?: () => void;
 }
 
 export const CityGameWheelOverlay: React.FC<CityGameWheelOverlayProps> = ({
@@ -69,6 +76,8 @@ export const CityGameWheelOverlay: React.FC<CityGameWheelOverlayProps> = ({
   ambienceOn,
   totalReadyQuests,
   hasActiveThiefOrScam,
+  activeSeasonTheme = 'normal',
+  deliveryMissionActive = false,
   onClose,
   onOpenMyHome,
   onOpenWorkDistrict,
@@ -86,8 +95,11 @@ export const CityGameWheelOverlay: React.FC<CityGameWheelOverlayProps> = ({
   onToggleTouchPad,
   onToggleQualityMode,
   onToggleAmbience,
+  onChangeSeasonTheme,
+  onStartDeliveryMission,
 }) => {
   const [subView, setSubView] = useState<'main' | 'build' | 'map'>('main');
+  const [audioVols, setAudioVols] = useState(() => farmAudio.getAudioSettings());
 
   return (
     <div
@@ -310,79 +322,172 @@ export const CityGameWheelOverlay: React.FC<CityGameWheelOverlayProps> = ({
                 </button>
               </div>
 
+              {/* Timed 3D Street Delivery Mission + Thai Festival Theme Switcher */}
+              {(onStartDeliveryMission || onChangeSeasonTheme) && (
+                <div className="space-y-2">
+                  {onStartDeliveryMission && (
+                    <button
+                      type="button"
+                      disabled={deliveryMissionActive}
+                      onClick={() => {
+                        onClose();
+                        onStartDeliveryMission();
+                      }}
+                      className="w-full game-btn-emerald px-3.5 py-2.5 rounded-2xl flex items-center justify-between gap-2 text-left cursor-pointer disabled:opacity-60"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Package className="w-4 h-4 shrink-0" />
+                        <span className="text-xs font-black truncate">
+                          {deliveryMissionActive
+                            ? 'กำลังส่งพัสดุ 3D บนถนนอยู่แล้ว'
+                            : 'รับงานส่งด่วน 3D บนถนน (+45~90🪙)'}
+                        </span>
+                      </span>
+                      <ArrowRight className="w-4 h-4 shrink-0" />
+                    </button>
+                  )}
+
+                  {onChangeSeasonTheme && (
+                    <div className="game-slot rounded-2xl p-2.5 space-y-1.5">
+                      <p className="text-[11px] font-black text-[#5B4935]">
+                        เทศกาล & บรรยากาศเมือง 3D
+                      </p>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                        {TOWN_SEASON_THEMES.map((th) => {
+                          const active = activeSeasonTheme === th.id;
+                          return (
+                            <button
+                              key={th.id}
+                              type="button"
+                              onClick={() => onChangeSeasonTheme(th.id)}
+                              className={`px-2 py-1.5 rounded-xl text-[11px] font-black cursor-pointer truncate ${
+                                active ? 'game-btn-amber' : 'bg-white/80 hover:bg-white text-[#2C2218]'
+                              }`}
+                            >
+                              {th.nameTh}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Clean Utility Control Bar */}
-              <div className="game-slot rounded-2xl p-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold">
-                <button
-                  type="button"
-                  onClick={onToggleCameraPreset}
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/80 hover:bg-white text-[#2C2218] cursor-pointer"
-                >
-                  <Camera className="w-3.5 h-3.5 text-sky-600" />
-                  <span>{cameraPreset === 'diorama' ? 'กล้องมุมกว้าง' : 'กล้องตามตัว'}</span>
-                </button>
+              <div className="game-slot rounded-2xl p-2.5 space-y-2 text-[11px] font-bold">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={onToggleCameraPreset}
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/80 hover:bg-white text-[#2C2218] cursor-pointer"
+                  >
+                    <Camera className="w-3.5 h-3.5 text-sky-600" />
+                    <span>{cameraPreset === 'diorama' ? 'กล้องมุมกว้าง' : 'กล้องตามตัว'}</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={onToggleTouchPad}
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl cursor-pointer ${
-                    showTouchPad
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-white/80 hover:bg-white text-[#2C2218]'
-                  }`}
-                >
-                  <Gamepad2 className="w-3.5 h-3.5" />
-                  <span>จอยเดิน {showTouchPad ? 'เปิด' : 'ปิด'}</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={onToggleTouchPad}
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl cursor-pointer ${
+                      showTouchPad
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-white/80 hover:bg-white text-[#2C2218]'
+                    }`}
+                  >
+                    <Gamepad2 className="w-3.5 h-3.5" />
+                    <span>จอย 360° {showTouchPad ? 'เปิด' : 'ปิด'}</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={onToggleQualityMode}
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/80 hover:bg-white text-[#2C2218] cursor-pointer"
-                >
-                  {qualityMode === 'high' ? (
-                    <Sparkles className="w-3.5 h-3.5 text-sky-600" />
-                  ) : (
-                    <Zap className="w-3.5 h-3.5 text-amber-600" />
-                  )}
-                  <span>{qualityMode === 'high' ? 'กราฟิก HD' : 'โหมดประหยัด'}</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={onToggleQualityMode}
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/80 hover:bg-white text-[#2C2218] cursor-pointer"
+                  >
+                    {qualityMode === 'high' ? (
+                      <Sparkles className="w-3.5 h-3.5 text-sky-600" />
+                    ) : (
+                      <Zap className="w-3.5 h-3.5 text-amber-600" />
+                    )}
+                    <span>{qualityMode === 'high' ? 'กราฟิก HD' : 'โหมดประหยัด'}</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={onToggleAmbience}
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/80 hover:bg-white text-[#2C2218] cursor-pointer"
-                >
-                  {ambienceOn ? (
-                    <Volume2 className="w-3.5 h-3.5 text-emerald-600" />
-                  ) : (
-                    <VolumeX className="w-3.5 h-3.5 text-slate-500" />
-                  )}
-                  <span>เสียง</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={onToggleAmbience}
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/80 hover:bg-white text-[#2C2218] cursor-pointer"
+                  >
+                    {ambienceOn ? (
+                      <Volume2 className="w-3.5 h-3.5 text-emerald-600" />
+                    ) : (
+                      <VolumeX className="w-3.5 h-3.5 text-slate-500" />
+                    )}
+                    <span>เสียง</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenSurvival();
-                  }}
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/80 hover:bg-white text-[#2C2218] cursor-pointer"
-                >
-                  <HeartPulse className="w-3.5 h-3.5 text-rose-600" />
-                  <span>สุขภาพ/บิล</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenSurvival();
+                    }}
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/80 hover:bg-white text-[#2C2218] cursor-pointer"
+                  >
+                    <HeartPulse className="w-3.5 h-3.5 text-rose-600" />
+                    <span>สุขภาพ/บิล</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenPlaybook();
-                  }}
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/80 hover:bg-white text-[#2C2218] cursor-pointer"
-                >
-                  <HelpCircle className="w-3.5 h-3.5 text-amber-600" />
-                  <span>วิธีเล่น</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenPlaybook();
+                    }}
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/80 hover:bg-white text-[#2C2218] cursor-pointer"
+                  >
+                    <HelpCircle className="w-3.5 h-3.5 text-amber-600" />
+                    <span>วิธีเล่น</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 pt-1 border-t border-[#E7DCC4]">
+                  <label className="space-y-1">
+                    <span className="flex items-center justify-between text-[10px] text-[#5B4935]">
+                      <span>ดนตรี BGM</span>
+                      <span className="font-mono font-black">{Math.round(audioVols.musicVolume * 100)}%</span>
+                    </span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={Math.round(audioVols.musicVolume * 100)}
+                      onChange={(e) => {
+                        const m = Number(e.target.value) / 100;
+                        farmAudio.setVolumeLevels(m, audioVols.sfxVolume);
+                        setAudioVols(farmAudio.getAudioSettings());
+                      }}
+                      className="w-full accent-emerald-600 h-1.5 cursor-pointer"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="flex items-center justify-between text-[10px] text-[#5B4935]">
+                      <span>เอฟเฟกต์ SFX</span>
+                      <span className="font-mono font-black">{Math.round(audioVols.sfxVolume * 100)}%</span>
+                    </span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={Math.round(audioVols.sfxVolume * 100)}
+                      onChange={(e) => {
+                        const s = Number(e.target.value) / 100;
+                        farmAudio.setVolumeLevels(audioVols.musicVolume, s);
+                        setAudioVols(farmAudio.getAudioSettings());
+                      }}
+                      className="w-full accent-amber-500 h-1.5 cursor-pointer"
+                    />
+                  </label>
+                </div>
               </div>
             </>
           )}

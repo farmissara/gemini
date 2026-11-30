@@ -529,6 +529,8 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
     };
   }, []);
 
+  const [audioVolumes, setAudioVolumes] = useState(() => farmAudio.getAudioSettings());
+
   useEffect(() => {
     const checkOrientation = () => {
       if (typeof window === 'undefined') return;
@@ -2273,6 +2275,41 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
               {farmState.soundMuted ? 'ปิดอยู่' : 'เปิดอยู่'}
             </span>
           </button>
+
+          <div className="game-slot rounded-xl p-2 space-y-1.5">
+            <label className="flex items-center justify-between text-[11px] font-bold text-[#5B4935]">
+              <span>ระดับเสียงดนตรี (BGM)</span>
+              <span className="font-mono font-black">{Math.round(audioVolumes.musicVolume * 100)}%</span>
+            </label>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={Math.round(audioVolumes.musicVolume * 100)}
+              onChange={(e) => {
+                const m = Number(e.target.value) / 100;
+                farmAudio.setVolumeLevels(m, audioVolumes.sfxVolume);
+                setAudioVolumes(farmAudio.getAudioSettings());
+              }}
+              className="w-full accent-emerald-600 h-1.5 cursor-pointer"
+            />
+            <label className="flex items-center justify-between text-[11px] font-bold text-[#5B4935]">
+              <span>ระดับเสียงเอฟเฟกต์ (SFX)</span>
+              <span className="font-mono font-black">{Math.round(audioVolumes.sfxVolume * 100)}%</span>
+            </label>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={Math.round(audioVolumes.sfxVolume * 100)}
+              onChange={(e) => {
+                const s = Number(e.target.value) / 100;
+                farmAudio.setVolumeLevels(audioVolumes.musicVolume, s);
+                setAudioVolumes(farmAudio.getAudioSettings());
+              }}
+              className="w-full accent-amber-500 h-1.5 cursor-pointer"
+            />
+          </div>
 
           <button
             type="button"

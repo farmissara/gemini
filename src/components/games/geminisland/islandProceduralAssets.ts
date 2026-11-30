@@ -19,7 +19,9 @@ import {
   RESIDENTIAL_LOT_SLOTS,
   type AvatarWardrobeConfig,
   type ExteriorDecorId,
+  type SchoolHonorBadgeTier,
   type TownResidentHouse,
+  type TownSeasonTheme,
 } from '../../../lib/dreamTownEngine';
 
 export type IslandZoneId = 'home' | 'business' | 'civic' | 'arcade';
@@ -3650,6 +3652,91 @@ function buildHouseExteriorDecorMeshes(
   return g;
 }
 
+function createHonorTrophyStandMesh(
+  tracker: IslandAssetTracker,
+  tier: SchoolHonorBadgeTier | undefined,
+  contestWinnerRank?: number | null,
+  lampCollector?: THREE.MeshStandardMaterial[]
+): THREE.Group | null {
+  const effectiveTier = tier && tier !== 'none' ? tier : null;
+  if (!effectiveTier && !contestWinnerRank) return null;
+
+  const g = new THREE.Group();
+  const marbleMat = tracker.mat({ color: '#f8fafc', roughness: 0.32, metalness: 0.1 });
+  const darkBaseMat = tracker.mat({ color: '#1e293b', roughness: 0.55 });
+
+  // Tiered marble plinth + column
+  addRoundedBox(tracker, g, 0.88, 0.18, 0.88, 0.06, 0, 0.09, 0, darkBaseMat, 0.02);
+  addCyl(tracker, g, 0.34, 0.4, 0.32, 14, 0, 0.34, 0, marbleMat);
+
+  if (effectiveTier) {
+    const colorHex =
+      effectiveTier === 'merit_gold'
+        ? '#facc15'
+        : effectiveTier === 'homework_champion'
+          ? '#6366f1'
+          : '#10b981';
+    const emissiveHex =
+      effectiveTier === 'merit_gold'
+        ? '#f59e0b'
+        : effectiveTier === 'homework_champion'
+          ? '#4f46e5'
+          : '#059669';
+    const crestMat = tracker.mat({
+      color: colorHex,
+      emissive: emissiveHex,
+      emissiveIntensity: 0.65,
+      roughness: 0.22,
+      metalness: 0.45,
+    });
+    lampCollector?.push(crestMat);
+
+    addCyl(tracker, g, 0.12, 0.18, 0.62, 10, 0, 0.78, 0, marbleMat);
+    const orb = new THREE.Mesh(
+      tracker.trackGeo(new THREE.OctahedronGeometry(0.28, 0)),
+      crestMat
+    );
+    orb.position.set(0, 1.32, 0);
+    orb.castShadow = true;
+    g.add(orb);
+
+    const halo = new THREE.Mesh(
+      tracker.trackGeo(new THREE.TorusGeometry(0.38, 0.04, 8, 20)),
+      crestMat
+    );
+    halo.position.set(0, 1.32, 0);
+    halo.rotation.x = Math.PI * 0.25;
+    g.add(halo);
+  }
+
+  if (contestWinnerRank) {
+    const crownHex =
+      contestWinnerRank === 1
+        ? '#fbbf24'
+        : contestWinnerRank === 2
+          ? '#cbd5e1'
+          : '#d97706';
+    const crownMat = tracker.mat({
+      color: crownHex,
+      emissive: crownHex,
+      emissiveIntensity: 0.45,
+      metalness: 0.6,
+      roughness: 0.24,
+    });
+    lampCollector?.push(crownMat);
+    const offsetY = effectiveTier ? 1.84 : 0.74;
+    addCyl(tracker, g, 0.28, 0.22, 0.18, 8, 0, offsetY, 0, crownMat);
+    const gem = new THREE.Mesh(
+      tracker.trackGeo(new THREE.SphereGeometry(0.11, 8, 6)),
+      tracker.mat({ color: '#ec4899', emissive: '#db2777', emissiveIntensity: 0.7, roughness: 0.2 })
+    );
+    gem.position.set(0, offsetY + 0.16, 0);
+    g.add(gem);
+  }
+
+  return g;
+}
+
 export function buildPlayerLifestyleExteriorLayer(
   tracker: IslandAssetTracker,
   params: {
@@ -3657,6 +3744,8 @@ export function buildPlayerLifestyleExteriorLayer(
     houseColorHex: string;
     homeId: CityHomeId;
     exteriorDecorIds: ExteriorDecorId[];
+    honorBadgeTier?: SchoolHonorBadgeTier;
+    contestWinnerRank?: number | null;
     lampCollector?: THREE.MeshStandardMaterial[];
   }
 ): THREE.Group {
@@ -3683,6 +3772,18 @@ export function buildPlayerLifestyleExteriorLayer(
   sign.position.set(-3.0, 0.18, 3.35);
   sign.rotation.y = 0.22;
   g.add(sign);
+
+  // School Honor Stand / Top-3 Contest Crown in front yard
+  const honorStand = createHonorTrophyStandMesh(
+    tracker,
+    params.honorBadgeTier,
+    params.contestWinnerRank,
+    params.lampCollector
+  );
+  if (honorStand) {
+    honorStand.position.set(2.35, 0.18, 3.35);
+    g.add(honorStand);
+  }
 
   // Purchased 3D exterior house decorations
   const decorGroup = buildHouseExteriorDecorMeshes(tracker, params.exteriorDecorIds, {
@@ -3785,6 +3886,18 @@ export function buildResidentialHouseMesh(
   sign.rotation.y = -0.18;
   g.add(sign);
 
+  // School Honor Stand + Top-3 Contest Crown on left side of front yard
+  const honorStand = createHonorTrophyStandMesh(
+    tracker,
+    house.honorBadgeTier,
+    house.contestWinnerRank,
+    options?.lampCollector
+  );
+  if (honorStand) {
+    honorStand.position.set(-1.65, 0.18, 2.15);
+    g.add(honorStand);
+  }
+
   // Exterior yard decorations owned & equipped by this resident
   if (house.equippedExteriorDecorIds.length > 0) {
     const ext = buildHouseExteriorDecorMeshes(tracker, house.equippedExteriorDecorIds, {
@@ -3808,6 +3921,201 @@ export function buildResidentialHouseMesh(
 
   return g;
 }
+
+export function buildTownSeasonDecorLayer(
+  tracker: IslandAssetTracker,
+  season: TownSeasonTheme,
+  lampCollector?: THREE.MeshStandardMaterial[]
+): THREE.Group {
+  const g = new THREE.Group();
+  if (!season || season === 'normal') return g;
+
+  const goldMat = tracker.mat({
+    color: '#fbbf24',
+    emissive: '#f59e0b',
+    emissiveIntensity: 0.55,
+    roughness: 0.25,
+  });
+  const flameGlow = tracker.mat({
+    color: '#fde047',
+    emissive: '#f97316',
+    emissiveIntensity: 1.15,
+    roughness: 0.2,
+  });
+  lampCollector?.push(goldMat, flameGlow);
+
+  if (season === 'loy_krathong') {
+    const leafMat = tracker.mat({ color: '#15803d', roughness: 0.65 });
+    const lotusPink = tracker.mat({ color: '#f472b6', roughness: 0.5 });
+    const lotusWhite = tracker.mat({ color: '#fef9c3', roughness: 0.55 });
+    const bambooMat = tracker.mat({ color: '#a16207', roughness: 0.78 });
+
+    // 10 composite floating lotus Krathongs spaced naturally along the central canal
+    for (let i = 0; i < 10; i++) {
+      const kx = -26 + i * 5.8 + ((i % 2) * 1.4 - 0.7);
+      const kz = canalCenterZAtX(kx) + ((i % 3) - 1) * 0.72;
+      const krathong = new THREE.Group();
+      krathong.position.set(kx, -0.26, kz);
+      krathong.userData.krathongPhase = i * 0.85;
+
+      addCyl(tracker, krathong, 0.42, 0.36, 0.14, 12, 0, 0, 0, leafMat, false);
+      addCone(tracker, krathong, 0.32, 0.22, 10, 0, 0.14, 0, i % 2 === 0 ? lotusPink : lotusWhite);
+      addCyl(tracker, krathong, 0.05, 0.05, 0.26, 8, 0, 0.28, 0, lotusWhite, false);
+      const flame = new THREE.Mesh(
+        tracker.trackGeo(new THREE.SphereGeometry(0.09, 8, 8)),
+        flameGlow
+      );
+      flame.position.set(0, 0.45, 0);
+      krathong.add(flame);
+      g.add(krathong);
+    }
+
+    // 2 warm canal-bank lantern arches
+    const archSpots: Array<[number, number, number]> = [
+      [-8.5, canalCenterZAtX(-8.5) - 2.6, 0.1],
+      [8.5, canalCenterZAtX(8.5) + 2.6, -0.1],
+    ];
+    archSpots.forEach(([ax, az, rotY]) => {
+      const arch = new THREE.Group();
+      arch.position.set(ax, groundHeightAt(ax, az), az);
+      arch.rotation.y = rotY;
+      addCyl(tracker, arch, 0.1, 0.12, 2.8, 8, -1.25, 1.4, 0, bambooMat);
+      addCyl(tracker, arch, 0.1, 0.12, 2.8, 8, 1.25, 1.4, 0, bambooMat);
+      addBox(tracker, arch, 2.9, 0.14, 0.14, 0, 2.82, 0, bambooMat);
+      for (const lx of [-0.7, 0, 0.7]) {
+        const orb = new THREE.Mesh(
+          tracker.trackGeo(new THREE.SphereGeometry(0.22, 10, 8)),
+          flameGlow
+        );
+        orb.position.set(lx, 2.48, 0);
+        arch.add(orb);
+      }
+      g.add(arch);
+    });
+  } else if (season === 'songkran') {
+    const woodMat = tracker.mat({ color: '#92400e', roughness: 0.72 });
+    const petalYellow = tracker.mat({ color: '#facc15', roughness: 0.55 });
+    const petalPink = tracker.mat({ color: '#ec4899', roughness: 0.55 });
+    const waterMat = tracker.mat({
+      color: '#38bdf8',
+      emissive: '#0284c7',
+      emissiveIntensity: 0.35,
+      roughness: 0.14,
+    });
+    const terraPot = tracker.mat({ color: '#b45309', roughness: 0.7 });
+
+    // Grand Songkran floral arch spanning (0, 11.4) cleanly south of community entrance (0, 7)
+    const arch = new THREE.Group();
+    arch.position.set(0, groundHeightAt(0, 11.4), 11.4);
+    addCyl(tracker, arch, 0.14, 0.18, 3.3, 10, -2.0, 1.65, 0, woodMat);
+    addCyl(tracker, arch, 0.14, 0.18, 3.3, 10, 2.0, 1.65, 0, woodMat);
+    const topArch = new THREE.Mesh(
+      tracker.trackGeo(new THREE.TorusGeometry(2.0, 0.22, 10, 24, Math.PI)),
+      petalYellow
+    );
+    topArch.position.set(0, 3.25, 0);
+    arch.add(topArch);
+    for (let i = -3; i <= 3; i++) {
+      const fx = i * 0.55;
+      const fy = 3.25 + Math.sqrt(Math.max(0, 4.0 - fx * fx));
+      const bloom = new THREE.Mesh(
+        tracker.trackGeo(new THREE.SphereGeometry(0.2, 8, 6)),
+        i % 2 === 0 ? petalPink : petalYellow
+      );
+      bloom.position.set(fx, fy, 0.12);
+      arch.add(bloom);
+    }
+    g.add(arch);
+
+    // Painted Thai clay water bowls on plaza edges
+    for (const bx of [-4.8, 4.8]) {
+      const bz = 5.4;
+      const bowl = new THREE.Group();
+      bowl.position.set(bx, groundHeightAt(bx, bz), bz);
+      addCyl(tracker, bowl, 0.65, 0.42, 0.55, 16, 0, 0.28, 0, terraPot);
+      addCyl(tracker, bowl, 0.56, 0.56, 0.08, 14, 0, 0.52, 0, waterMat, false);
+      const splash = new THREE.Mesh(
+        tracker.trackGeo(new THREE.SphereGeometry(0.18, 8, 8)),
+        waterMat
+      );
+      splash.position.set(0, 0.72, 0);
+      bowl.add(splash);
+      g.add(bowl);
+    }
+  } else if (season === 'science_fair') {
+    const steelMat = tracker.mat({ color: '#e2e8f0', metalness: 0.55, roughness: 0.28 });
+    const noseRed = tracker.mat({ color: '#ef4444', roughness: 0.42 });
+    const cyanGlow = tracker.mat({
+      color: '#22d3ee',
+      emissive: '#06b6d4',
+      emissiveIntensity: 0.75,
+      roughness: 0.2,
+    });
+    const violetGlow = tracker.mat({
+      color: '#a855f7',
+      emissive: '#9333ea',
+      emissiveIntensity: 0.65,
+      roughness: 0.22,
+    });
+    lampCollector?.push(cyanGlow, violetGlow);
+
+    // STEM Rocket Exhibit on west plaza lawn (-5.6, 5.2)
+    const rocketX = -5.6;
+    const rocketZ = 5.2;
+    const rocket = new THREE.Group();
+    rocket.position.set(rocketX, groundHeightAt(rocketX, rocketZ), rocketZ);
+    addCyl(tracker, rocket, 1.1, 1.25, 0.28, 16, 0, 0.14, 0, steelMat);
+    addCyl(tracker, rocket, 0.48, 0.58, 2.25, 16, 0, 1.4, 0, steelMat);
+    addCone(tracker, rocket, 0.52, 0.95, 16, 0, 2.98, 0, noseRed);
+    const porthole = new THREE.Mesh(
+      tracker.trackGeo(new THREE.SphereGeometry(0.2, 10, 8)),
+      cyanGlow
+    );
+    porthole.position.set(0, 1.75, 0.44);
+    rocket.add(porthole);
+    for (let f = 0; f < 3; f++) {
+      const ang = (f * Math.PI * 2) / 3;
+      const fin = addBox(
+        tracker,
+        rocket,
+        0.16,
+        0.75,
+        0.65,
+        Math.sin(ang) * 0.62,
+        0.65,
+        Math.cos(ang) * 0.62,
+        noseRed
+      );
+      fin.rotation.y = ang;
+    }
+    g.add(rocket);
+
+    // Orbital Atom Sculpture on east plaza lawn (5.6, 5.2)
+    const atomX = 5.6;
+    const atomZ = 5.2;
+    const atom = new THREE.Group();
+    atom.position.set(atomX, groundHeightAt(atomX, atomZ), atomZ);
+    addCyl(tracker, atom, 0.72, 0.85, 0.52, 14, 0, 0.26, 0, steelMat);
+    const nucleus = new THREE.Mesh(
+      tracker.trackGeo(new THREE.SphereGeometry(0.38, 14, 12)),
+      goldMat
+    );
+    nucleus.position.set(0, 1.75, 0);
+    atom.add(nucleus);
+    const ringGeo = tracker.trackGeo(new THREE.TorusGeometry(1.1, 0.06, 8, 28));
+    const r1 = new THREE.Mesh(ringGeo, cyanGlow);
+    r1.position.set(0, 1.75, 0);
+    r1.rotation.set(0.75, 0.4, 0);
+    const r2 = new THREE.Mesh(ringGeo, violetGlow);
+    r2.position.set(0, 1.75, 0);
+    r2.rotation.set(-0.75, 0.9, 0.4);
+    atom.add(r1, r2);
+    g.add(atom);
+  }
+
+  return g;
+}
+
 
 
 
