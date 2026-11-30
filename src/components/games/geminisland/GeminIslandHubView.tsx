@@ -112,6 +112,7 @@ import {
   CITY_TIME_OF_DAY_META,
   claimCityPopulationMilestone,
   claimCityQuestReward,
+  collectVolunteerTrash,
   completeJobMiniGame,
   computeAcademicCityPerks,
   cycleCityTimeOfDay,
@@ -135,6 +136,7 @@ import {
   removeLastTownRoad,
   removeTownBuilding,
   resolveCityEventChoice,
+  resolveTreasureChestQuiz,
   restructureBankLoans,
   rotateTownBuilding,
   saveAutoTimeOfDaySync,
@@ -213,8 +215,17 @@ import {
   LANDMARK_MAP,
 } from './islandProceduralAssets';
 import { buildLandmarkInspectorSpec } from './islandLandmarkSpecs';
+import {
+  ISLAND_LITTER_SPOTS,
+  ISLAND_TREASURE_CHESTS,
+  LITTER_SPOT_MAP,
+  pickTreasureChestQuestion,
+  STRAND_META_MAP,
+  TREASURE_CHEST_MAP,
+} from './islandActivitiesData';
 import { LandmarkInspectorCard } from './LandmarkInspectorCard';
 import { SystemChoicePopup } from './SystemChoicePopup';
+import { TreasureQuizPopup } from './TreasureQuizPopup';
 import { DreamTownMenuModal, type DreamMenuTab } from './DreamTownMenuModal';
 import { MyHomeHubDrawer } from './MyHomeHubDrawer';
 import { CityGameWheelOverlay } from './CityGameWheelOverlay';
@@ -656,6 +667,9 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [localSystemChoiceEvent, setLocalSystemChoiceEvent] = useState<CityLifeEvent | null>(null);
   const [hiddenCityEventId, setHiddenCityEventId] = useState<string | null>(null);
+  const [activeChestId, setActiveChestId] = useState<string | null>(null);
+  const [nearbyChestId, setNearbyChestId] = useState<string | null>(null);
+  const [nearbyLitterId, setNearbyLitterId] = useState<string | null>(null);
   const [ambienceOn, setAmbienceOn] = useState(true);
   const [audioVolumes, setAudioVolumes] = useState(() => farmAudio.getAudioSettings());
   const [internalAudioMuted, setInternalAudioMuted] = useState<{
@@ -1728,6 +1742,73 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
     [cityState, farmState]
   );
 
+  // Expanded Island Exploration: 8-Strand Treasure Chests & Volunteer Litter Cleanup
+  const openedChestIdSet = useMemo(
+    () => new Set(cityState.openedChestIds || []),
+    [cityState.openedChestIds]
+  );
+  const collectedLitterIdSet = useMemo(
+    () => new Set(cityState.collectedLitterIds || []),
+    [cityState.collectedLitterIds]
+  );
+  const unopenedChests = useMemo(
+    () => ISLAND_TREASURE_CHESTS.filter((c) => !openedChestIdSet.has(c.id)),
+    [openedChestIdSet]
+  );
+  const uncollectedLitter = useMemo(
+    () => ISLAND_LITTER_SPOTS.filter((l) => !collectedLitterIdSet.has(l.id)),
+    [collectedLitterIdSet]
+  );
+  const activeChest = activeChestId ? TREASURE_CHEST_MAP[activeChestId] || null : null;
+  const activeChestQuestion = useMemo(() => {
+    if (!activeChest) return null;
+    const chestIdx = ISLAND_TREASURE_CHESTS.findIndex((c) => c.id === activeChest.id);
+    return pickTreasureChestQuestion(activeChest.strand, cityState.day, Math.max(0, chestIdx));
+  }, [activeChest, cityState.day]);
+  const nearbyChest =
+    nearbyChestId && !openedChestIdSet.has(nearbyChestId)
+      ? TREASURE_CHEST_MAP[nearbyChestId] || null
+      : null;
+  const nearbyLitter =
+    nearbyLitterId && !collectedLitterIdSet.has(nearbyLitterId)
+      ? LITTER_SPOT_MAP[nearbyLitterId] || null
+      : null;
+
+  const handleSelectTreasureChest = useCallback((chestId: string) => {
+    const latest = cityStateRef.current;
+    if ((latest.openedChestIds || []).includes(chestId)) {
+      triggerHaptic('light');
+      emitAppToast({
+        tone: 'info',
+        title: 'เปิดกรุสมบัตินี้ไปแล้ววันนี้',
+        message: 'รอขึ้นวันใหม่เพื่อรับคำถามและรางวัลใหม่อีกครั้ง',
+      });
+      return;
+    }
+    triggerHaptic('light');
+    setInspectedLandmarkId(null);
+    setSelectedPlacedItemId(null);
+    setInspectedResidentId(null);
+    setActiveChestId(chestId);
+  }, []);
+
+  const handleCollectVolunteerLitter = useCallback(
+    (litterId: string) => {
+      const spot = LITTER_SPOT_MAP[litterId];
+      if (!spot) return;
+      const latest = cityStateRef.current;
+      const res = collectVolunteerTrash(latest, {
+        litterId: spot.id,
+        labelTh: spot.labelTh,
+        volunteerPts: spot.volunteerPoints,
+        rewardCoins: spot.rewardCoins,
+        rewardXp: spot.rewardXp,
+      });
+      handleApplyCityResult(res);
+    },
+    [handleApplyCityResult]
+  );
+
   // 1-Click Warp & Floating Spatial Landmark Inspector Handler
   const handleSelectLandmark = useCallback((id: IslandLandmarkId, openImmediately = true) => {
     triggerHaptic('light');
@@ -2005,6 +2086,10 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             setInspectedResidentId(null);
             setSelectedPlacedItemId(placedId);
           }}
+          onSelectTreasureChest={handleSelectTreasureChest}
+          onCollectVolunteerLitter={handleCollectVolunteerLitter}
+          onNearbyChestChange={setNearbyChestId}
+          onNearbyLitterChange={setNearbyLitterId}
         />
       </div>
 
@@ -2241,6 +2326,18 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               </div>
             </div>
 
+            {/* Exploration & Volunteer Progress Summary inside ⋮ menu */}
+            <div className="rounded-xl bg-white/10 border border-white/15 px-2.5 py-2 flex items-center justify-between gap-2 text-[10.5px] font-mono font-bold tabular-nums">
+              <span className="text-emerald-200 inline-flex items-center gap-1 font-sans">
+                <HandHeart className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                จิตอาสา {cityState.volunteerPoints || 0} แต้ม
+              </span>
+              <span className="text-amber-200">
+                กรุสมบัติ {(cityState.openedChestIds || []).length}/{ISLAND_TREASURE_CHESTS.length} · ขยะ{' '}
+                {(cityState.collectedLitterIds || []).length}/{ISLAND_LITTER_SPOTS.length}
+              </span>
+            </div>
+
             {/* Consolidated HUD & View Actions */}
             <div className="space-y-1">
               <button
@@ -2377,6 +2474,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               playerRadarRef={playerRadarRef}
               selectedLandmarkId={selectedLandmarkId}
               nearbyLandmarkId={nearbyLandmarkId}
+              treasureChests={unopenedChests}
+              volunteerLitter={uncollectedLitter}
               deliveryTarget={
                 deliveryMission
                   ? {
@@ -2544,14 +2643,60 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
       {/* RIGHT-THUMB CONTEXTUAL SYSTEM CHOICE CARD (Floats cleanly above bottom-right circular orbs) */}
       {!zenHud &&
         drawerMode === 'none' &&
-        ((nearbyMeta && !inspectedLandmarkId && !selectedPlacedItemId) ||
-          (nearbyResident && !inspectedResidentId && !inspectedLandmarkId)) && (
+        !inspectedLandmarkId &&
+        !selectedPlacedItemId &&
+        !inspectedResidentId &&
+        (nearbyMeta || nearbyResident || nearbyChest || nearbyLitter) && (
           <div
             className={`pointer-events-none absolute right-3 z-20 flex flex-col items-end gap-2 ${
               effectiveCompactLandscape ? 'bottom-[88px]' : 'bottom-24'
             }`}
           >
-            {nearbyMeta && !inspectedLandmarkId && !selectedPlacedItemId ? (
+            {nearbyChest && (
+              <div className="pointer-events-auto w-[256px] sm:w-[276px] rounded-2xl bg-slate-950/42 backdrop-blur-md border border-amber-300/45 shadow-[0_8px_28px_rgba(245,158,11,0.22)] text-white p-2.5 space-y-2">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold text-amber-200 flex items-center gap-1 truncate">
+                    <Sparkles className="w-3 h-3 text-amber-300 shrink-0" />
+                    <span className="truncate">ระบบ · {nearbyChest.titleTh}</span>
+                  </p>
+                  <p className="text-[10.5px] text-white/85 truncate mt-0.5">
+                    หมวด: {STRAND_META_MAP[nearbyChest.strand]?.nameTh || '8 สาระ'} · +{nearbyChest.rewardCoins}🪙 · +{nearbyChest.rewardXp} XP
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleSelectTreasureChest(nearbyChest.id)}
+                  className="w-full h-8 px-2.5 rounded-xl bg-amber-300/85 hover:bg-amber-200 text-slate-950 text-[11px] font-black flex items-center justify-center gap-1.5 cursor-pointer transition whitespace-nowrap"
+                >
+                  <span className="font-mono text-[10px] opacity-80">A</span>
+                  <span className="truncate">เปิดกรุสมบัติตอบคำถาม</span>
+                </button>
+              </div>
+            )}
+
+            {nearbyLitter && (
+              <div className="pointer-events-auto w-[256px] sm:w-[276px] rounded-2xl bg-slate-950/42 backdrop-blur-md border border-emerald-300/45 shadow-[0_8px_28px_rgba(16,185,129,0.22)] text-white p-2.5 space-y-2">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold text-emerald-200 flex items-center gap-1 truncate">
+                    <HandHeart className="w-3 h-3 text-emerald-300 shrink-0" />
+                    <span className="truncate">จิตอาสา · {nearbyLitter.labelTh}</span>
+                  </p>
+                  <p className="text-[10.5px] text-white/85 truncate mt-0.5">
+                    +{nearbyLitter.volunteerPoints} จิตอาสา · +{nearbyLitter.rewardCoins}🪙 · +{nearbyLitter.rewardXp} XP
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleCollectVolunteerLitter(nearbyLitter.id)}
+                  className="w-full h-8 px-2.5 rounded-xl bg-emerald-400/85 hover:bg-emerald-300 text-slate-950 text-[11px] font-black flex items-center justify-center gap-1.5 cursor-pointer transition whitespace-nowrap"
+                >
+                  <span className="font-mono text-[10px] opacity-80">A</span>
+                  <span className="truncate">เก็บขยะเลย (+{nearbyLitter.volunteerPoints} จิตอาสา)</span>
+                </button>
+              </div>
+            )}
+
+            {nearbyMeta ? (
               <div className="pointer-events-auto w-[256px] sm:w-[276px] rounded-2xl bg-slate-950/42 backdrop-blur-md border border-cyan-300/40 shadow-[0_8px_28px_rgba(8,145,178,0.22)] text-white p-2.5 space-y-2">
                 <div className="min-w-0">
                   <p className="text-[10px] font-bold text-cyan-200 flex items-center gap-1 truncate">
@@ -2591,7 +2736,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   </button>
                 </div>
               </div>
-            ) : nearbyResident && !inspectedResidentId && !inspectedLandmarkId ? (
+            ) : nearbyResident ? (
               <div className="pointer-events-auto w-[256px] sm:w-[276px] rounded-2xl bg-slate-950/42 backdrop-blur-md border border-cyan-300/40 shadow-[0_8px_28px_rgba(8,145,178,0.22)] text-white p-2.5 space-y-2">
                 <div className="min-w-0">
                   <p className="text-[10px] font-bold text-cyan-200 flex items-center gap-1 truncate">
@@ -2957,6 +3102,20 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                     </p>
                   )}
                 </div>
+              </div>
+
+              {/* Section 1B: Volunteer & 8-Strand Treasure Exploration Progress */}
+              <div className="game-slot p-3.5 rounded-2xl flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2">
+                  <HandHeart className="w-4 h-4 text-emerald-700 shrink-0" />
+                  <span className="font-black text-[#2C2218]">
+                    จิตอาสา {cityState.volunteerPoints || 0} แต้ม (เก็บขยะ {cityState.volunteerCleanupCount || 0} ชิ้น)
+                  </span>
+                </div>
+                <span className="font-mono font-bold text-amber-800 tabular-nums">
+                  กรุสมบัติวันนี้ {(cityState.openedChestIds || []).length}/{ISLAND_TREASURE_CHESTS.length} · ตอบถูกสะสม{' '}
+                  {cityState.treasureQuizzesWon || 0}
+                </span>
               </div>
 
               {/* Section 2: Burnout Gauge & Recovery */}
@@ -4884,6 +5043,28 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         }}
         onClose={() => setGovernanceModalTab(null)}
       />
+
+      {activeChest && activeChestQuestion && (
+        <TreasureQuizPopup
+          chest={activeChest}
+          question={activeChestQuestion}
+          day={cityState.day}
+          alreadyOpened={openedChestIdSet.has(activeChest.id)}
+          onSubmitAnswer={(isCorrect) => {
+            const latest = cityStateRef.current;
+            const res = resolveTreasureChestQuiz(latest, {
+              chestId: activeChest.id,
+              chestTitleTh: activeChest.titleTh,
+              strandNameTh: STRAND_META_MAP[activeChest.strand]?.nameTh || activeChestQuestion.subject,
+              isCorrect,
+              rewardCoins: activeChest.rewardCoins,
+              rewardXp: activeChest.rewardXp,
+            });
+            handleApplyCityResult(res);
+          }}
+          onClose={() => setActiveChestId(null)}
+        />
+      )}
     </div>
   );
 };

@@ -52,6 +52,8 @@ import {
   buildResidentialHouseMesh,
   buildTownRoadStrokeMesh,
   buildTownSeasonDecorLayer,
+  buildTreasureChestLayer,
+  buildVolunteerLitterLayer,
   canalCenterZAtX,
   clampToIsland,
   groundHeightAt,
@@ -59,8 +61,11 @@ import {
   IslandAssetTracker,
   type CheckedInStudentRigHandle,
   type IslandLandmarkId,
+  type LitterMeshHandle,
+  type TreasureChestHandle,
   LANDMARK_MAP,
 } from './islandProceduralAssets';
+import { ISLAND_LITTER_SPOTS, ISLAND_TREASURE_CHESTS } from './islandActivitiesData';
 import type { PlayerRadarTelemetry } from './TownMinimapRadar';
 
 export type TownInteractionMode = 'explore' | 'paint_road' | 'place_prop' | 'upgrade_prop';
@@ -117,6 +122,10 @@ interface GeminIsland3DCanvasProps {
   onPlaceTownProp?: (x: number, z: number, rotationY: number) => void;
   onInvalidPlacement?: (reasonTh: string) => void;
   onSelectPlacedItem?: (placedId: string) => void;
+  onSelectTreasureChest?: (chestId: string) => void;
+  onCollectVolunteerLitter?: (litterId: string) => void;
+  onNearbyChestChange?: (chestId: string | null) => void;
+  onNearbyLitterChange?: (litterId: string | null) => void;
 }
 
 // Pre-allocated scratch math vectors (zero allocations inside RAF loop)
@@ -309,6 +318,10 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   onPlaceTownProp,
   onInvalidPlacement,
   onSelectPlacedItem,
+  onSelectTreasureChest,
+  onCollectVolunteerLitter,
+  onNearbyChestChange,
+  onNearbyLitterChange,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const labelRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -370,6 +383,10 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     onInvalidPlacement,
     onSelectPlacedItem,
     onToggleVehicleRide,
+    onSelectTreasureChest,
+    onCollectVolunteerLitter,
+    onNearbyChestChange,
+    onNearbyLitterChange,
   });
   callbacksRef.current = {
     onSelectLandmark,
@@ -382,6 +399,10 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     onInvalidPlacement,
     onSelectPlacedItem,
     onToggleVehicleRide,
+    onSelectTreasureChest,
+    onCollectVolunteerLitter,
+    onNearbyChestChange,
+    onNearbyLitterChange,
   };
 
   const effectiveTownLayout = townLayout || cityState.townLayout;
@@ -567,10 +588,17 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     rebuildResidentHouses: (houses: TownResidentHouse[], selectedId: string | null) => void;
     rebuildSeasonDecor: (season: TownSeasonTheme) => void;
     rebuildCheckedInStudents: (profiles: CheckedInStudentProfile[], wps: BuildingWaypoint[]) => void;
+    rebuildExploreActivities: (openedChestIds: string[], collectedLitterIds: string[]) => void;
     clearPreview: () => void;
   } | null>(null);
 
   const careerHex = CAREER_DEF_MAP[cityState.careerId]?.accentColor || '#4f46e5';
+  const openedChestIdsKey = (cityState.openedChestIds || []).join(',');
+  const collectedLitterIdsKey = (cityState.collectedLitterIds || []).join(',');
+  const openedChestIdsRef = useRef<string[]>(cityState.openedChestIds || []);
+  openedChestIdsRef.current = cityState.openedChestIds || [];
+  const collectedLitterIdsRef = useRef<string[]>(cityState.collectedLitterIds || []);
+  collectedLitterIdsRef.current = cityState.collectedLitterIds || [];
 
   useEffect(() => {
     dynamicRigRef.current?.rebuildPlayer(
@@ -615,6 +643,13 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   useEffect(() => {
     dynamicRigRef.current?.rebuildCheckedInStudents(checkedInStudents, cityWaypoints);
   }, [checkedInStudents, cityWaypoints]);
+
+  useEffect(() => {
+    dynamicRigRef.current?.rebuildExploreActivities(
+      openedChestIdsRef.current,
+      collectedLitterIdsRef.current
+    );
+  }, [openedChestIdsKey, collectedLitterIdsKey]);
 
   useEffect(() => {
     if (interactionMode === 'explore' || interactionMode === 'upgrade_prop') {
@@ -711,7 +746,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     controls.maxPolarAngle = Math.PI * 0.45;
     controls.minPolarAngle = 0.22;
     controls.minDistance = 10;
-    controls.maxDistance = 88;
+    controls.maxDistance = 115;
     controls.touches = {
       ONE: THREE.TOUCH.ROTATE,
       TWO: THREE.TOUCH.DOLLY_PAN,
@@ -1004,6 +1039,30 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     );
     scene.add(playerRig.root);
 
+    // 8-Strand Treasure Chests & Volunteer Litter Cleanup Layers
+    const exploreActivityGroup = new THREE.Group();
+    scene.add(exploreActivityGroup);
+    let exploreActivityTracker = new IslandAssetTracker();
+    let chestHitboxes: THREE.Mesh[] = [];
+    let litterHitboxes: THREE.Mesh[] = [];
+    let chestHandles: TreasureChestHandle[] = [];
+    let litterHandles: LitterMeshHandle[] = [];
+
+    const rebuildExploreActivities = (openedIds: string[], collectedIds: string[]) => {
+      exploreActivityGroup.clear();
+      exploreActivityTracker.dispose();
+      exploreActivityTracker = new IslandAssetTracker();
+      const chestRes = buildTreasureChestLayer(exploreActivityTracker, ISLAND_TREASURE_CHESTS, openedIds);
+      const litterRes = buildVolunteerLitterLayer(exploreActivityTracker, ISLAND_LITTER_SPOTS, collectedIds);
+      exploreActivityGroup.add(chestRes.group);
+      exploreActivityGroup.add(litterRes.group);
+      chestHitboxes = chestRes.hitboxes;
+      litterHitboxes = litterRes.hitboxes;
+      chestHandles = chestRes.handles;
+      litterHandles = litterRes.handles;
+    };
+    rebuildExploreActivities(openedChestIdsRef.current, collectedLitterIdsRef.current);
+
     dynamicRigRef.current = {
       rebuildPlayer: (nextShirtHex, nextVehicleId, nextPetId, nextWardrobe, nextIsRiding = true) => {
         scene.remove(playerRig.root);
@@ -1030,6 +1089,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       rebuildResidentHouses,
       rebuildSeasonDecor,
       rebuildCheckedInStudents,
+      rebuildExploreActivities,
       clearPreview: clearBuilderPreview,
     };
 
@@ -1268,7 +1328,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       const groundHits = raycaster.intersectObject(built.worldGroup, true);
       for (let i = 0; i < groundHits.length; i++) {
         const pt = groundHits[i].point;
-        if (pt.y > -0.25 && Math.abs(pt.x) <= 44 && Math.abs(pt.z) <= 44) {
+        if (pt.y > -0.25 && Math.abs(pt.x) <= 62 && Math.abs(pt.z) <= 62) {
           return { x: pt.x, y: pt.y, z: pt.z };
         }
       }
@@ -1441,15 +1501,32 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       // Explore mode
       getNdc(e.clientX, e.clientY);
       raycaster.setFromCamera(pointerNdc, camera);
-      const hits = raycaster.intersectObjects(built.landmarkHitboxes, false);
+      const chestHoverHits = raycaster.intersectObjects(chestHitboxes, false);
+      const litterHoverHits = chestHoverHits.length === 0 ? raycaster.intersectObjects(litterHitboxes, false) : [];
+      const hits =
+        chestHoverHits.length === 0 && litterHoverHits.length === 0
+          ? raycaster.intersectObjects(built.landmarkHitboxes, false)
+          : [];
       const hitId = (hits[0]?.object?.userData?.landmarkId as IslandLandmarkId | undefined) || null;
-      const residentHits = !hitId ? raycaster.intersectObjects(residentHitboxes, false) : [];
-      const propHits = !hitId && residentHits.length === 0 ? raycaster.intersectObjects(customHitboxes, false) : [];
+      const residentHits =
+        !hitId && chestHoverHits.length === 0 && litterHoverHits.length === 0
+          ? raycaster.intersectObjects(residentHitboxes, false)
+          : [];
+      const propHits =
+        !hitId && residentHits.length === 0 && chestHoverHits.length === 0 && litterHoverHits.length === 0
+          ? raycaster.intersectObjects(customHitboxes, false)
+          : [];
       if (hitId !== hoveredLandmark) {
         hoveredLandmark = hitId;
       }
       renderer.domElement.style.cursor =
-        hitId || residentHits.length > 0 || propHits.length > 0 ? 'pointer' : 'grab';
+        chestHoverHits.length > 0 ||
+        litterHoverHits.length > 0 ||
+        hitId ||
+        residentHits.length > 0 ||
+        propHits.length > 0
+          ? 'pointer'
+          : 'grab';
     };
 
     const finishRoadStroke = (e?: PointerEvent) => {
@@ -1516,6 +1593,32 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
           callbacksRef.current.onSelectPlacedItem?.(placedId);
         }
         return;
+      }
+
+      const chestHits = raycaster.intersectObjects(chestHitboxes, false);
+      if (chestHits.length > 0) {
+        const chestId = chestHits[0].object.userData.treasureChestId as string | undefined;
+        if (chestId) {
+          const chestDef = ISLAND_TREASURE_CHESTS.find((c) => c.id === chestId);
+          if (chestDef) {
+            walkToRef.current = { x: chestDef.x, z: chestDef.z + 2.1 };
+          }
+          callbacksRef.current.onSelectTreasureChest?.(chestId);
+          return;
+        }
+      }
+
+      const litterHits = raycaster.intersectObjects(litterHitboxes, false);
+      if (litterHits.length > 0) {
+        const litterId = litterHits[0].object.userData.litterId as string | undefined;
+        if (litterId) {
+          const litterDef = ISLAND_LITTER_SPOTS.find((l) => l.id === litterId);
+          if (litterDef) {
+            walkToRef.current = { x: litterDef.x, z: litterDef.z };
+          }
+          callbacksRef.current.onCollectVolunteerLitter?.(litterId);
+          return;
+        }
       }
 
       const buildingHits = raycaster.intersectObjects(built.landmarkHitboxes, false);
@@ -1625,6 +1728,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     let lastStudentTagTextMs = 0;
     let lastNearbySent: IslandLandmarkId | null = null;
     let lastNearbyResidentSent: string | null = null;
+    let lastNearbyChestSent: string | null = null;
+    let lastNearbyLitterSent: string | null = null;
     const rawGl = renderer.getContext();
     const isWebGL2 = typeof WebGL2RenderingContext !== 'undefined' && rawGl instanceof WebGL2RenderingContext;
 
@@ -1723,7 +1828,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
 
       if (scene.fog instanceof THREE.FogExp2) {
         scene.fog.color.copy(scene.background as THREE.Color);
-        const targetDensity = isRaining ? 0.0072 : 0.0042;
+        const targetDensity = isRaining ? 0.006 : 0.0033;
         scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, targetDensity, dt * 3);
       }
 
@@ -1732,8 +1837,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       hemiLight.intensity = THREE.MathUtils.lerp(hemiLight.intensity, palette.hemiIntensity, dt * 3);
 
       // Keep crisp 2048x2048 sun shadow frustum centered near visible town camera target
-      const focusX = THREE.MathUtils.clamp(controls.target.x, -18, 18);
-      const focusZ = THREE.MathUtils.clamp(controls.target.z, -18, 18);
+      const focusX = THREE.MathUtils.clamp(controls.target.x, -42, 42);
+      const focusZ = THREE.MathUtils.clamp(controls.target.z, -42, 42);
       sunLight.target.position.set(focusX, 0, focusZ);
       sunLight.color.lerp(_sunColorTarget.set(palette.sunColor), dt * 3);
       sunLight.intensity = THREE.MathUtils.lerp(
@@ -2136,7 +2241,23 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
 
       controls.update();
 
-      // 5. Nearby Landmark, Resident House & Delivery Target Detection
+      // Animate floating Treasure Chest crystals & Volunteer Litter eco-rings
+      for (let i = 0; i < chestHandles.length; i++) {
+        const ch = chestHandles[i];
+        if (ch.crystal && !ch.opened) {
+          ch.crystal.position.y = 2.05 + Math.sin(tSec * 2.8 + i * 0.9) * 0.22;
+          ch.crystal.rotation.y = tSec * 1.4 + i;
+        }
+        if (ch.halo && !ch.opened) {
+          ch.halo.scale.setScalar(1 + Math.sin(tSec * 3.6 + i) * 0.08);
+        }
+      }
+      for (let i = 0; i < litterHandles.length; i++) {
+        const lh = litterHandles[i];
+        lh.sparkleRing.scale.setScalar(1 + Math.sin(tSec * 4.2 + lh.phase) * 0.12);
+      }
+
+      // 5. Nearby Landmark, Resident House, Chest, Litter & Delivery Target Detection
       let closestId: IslandLandmarkId | null = null;
       let closestDist = Infinity;
       for (let i = 0; i < ISLAND_LANDMARKS.length; i++) {
@@ -2166,6 +2287,40 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       if (closestResidentId !== lastNearbyResidentSent) {
         lastNearbyResidentSent = closestResidentId;
         callbacksRef.current.onNearbyResidentChange?.(closestResidentId);
+      }
+
+      let closestChestId: string | null = null;
+      let closestChestDist = Infinity;
+      const openedSet = new Set(openedChestIdsRef.current);
+      for (let i = 0; i < ISLAND_TREASURE_CHESTS.length; i++) {
+        const ch = ISLAND_TREASURE_CHESTS[i];
+        if (openedSet.has(ch.id)) continue;
+        const d = Math.hypot(playerPosRef.current.x - ch.x, playerPosRef.current.z - ch.z);
+        if (d <= 4.2 && d < closestChestDist) {
+          closestChestDist = d;
+          closestChestId = ch.id;
+        }
+      }
+      if (closestChestId !== lastNearbyChestSent) {
+        lastNearbyChestSent = closestChestId;
+        callbacksRef.current.onNearbyChestChange?.(closestChestId);
+      }
+
+      let closestLitterId: string | null = null;
+      let closestLitterDist = Infinity;
+      const collectedSet = new Set(collectedLitterIdsRef.current);
+      for (let i = 0; i < ISLAND_LITTER_SPOTS.length; i++) {
+        const lt = ISLAND_LITTER_SPOTS[i];
+        if (collectedSet.has(lt.id)) continue;
+        const d = Math.hypot(playerPosRef.current.x - lt.x, playerPosRef.current.z - lt.z);
+        if (d <= 3.6 && d < closestLitterDist) {
+          closestLitterDist = d;
+          closestLitterId = lt.id;
+        }
+      }
+      if (closestLitterId !== lastNearbyLitterSent) {
+        lastNearbyLitterSent = closestLitterId;
+        callbacksRef.current.onNearbyLitterChange?.(closestLitterId);
       }
 
       // Real-time Delivery Mission 3D beacon & arrival trigger
@@ -2388,6 +2543,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       playerHouseDecorTracker.dispose();
       residentHousesTracker.dispose();
       seasonDecorTracker.dispose();
+      exploreActivityTracker.dispose();
       builderPreviewTracker.dispose();
       checkedInTracker.dispose();
       livingEventsTracker.dispose();

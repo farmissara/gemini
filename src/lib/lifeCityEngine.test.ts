@@ -69,6 +69,7 @@ import {
   buyLotteryTicket,
   buySecurityUpgrade,
   chooseUnderworldFaction,
+  collectVolunteerTrash,
   drawCityLottery,
   getUndergroundRaidChance,
   maybeTriggerRandomCityThreat,
@@ -78,6 +79,7 @@ import {
   redeemPawnedAsset,
   resolveScammerEncounter,
   resolveThiefEncounter,
+  resolveTreasureChestQuiz,
   runMafiaSyndicateOp,
   runUndercoverStingOp,
   SCAM_SCHEMES,
@@ -113,6 +115,12 @@ import {
   startCourtTrial,
   voteMayorCandidate,
 } from './lifeCityEngine';
+import { LEARNING_STRANDS } from '../data/examQuestionBanks';
+import {
+  ISLAND_LITTER_SPOTS,
+  ISLAND_TREASURE_CHESTS,
+  pickTreasureChestQuestion,
+} from '../components/games/geminisland/islandActivitiesData';
 
 describe('lifeCityEngine — complete city simulation', () => {
   it('allows choosing any career, working shifts, founding a company, and earning daily profit', () => {
@@ -1200,6 +1208,104 @@ describe('lifeCityEngine — complete city simulation', () => {
     assert.ok(club.coinDelta >= 120);
     assert.ok(club.state.karmaPoints > state.karmaPoints);
   });
+
+  it('supports 8-strand treasure chest quizzes, volunteer litter cleanup, and daily respawn', () => {
+    // 1. Verify all 8 curriculum learning strands are covered by 3D chests & valid questions
+    assert.equal(ISLAND_TREASURE_CHESTS.length, 8);
+    const chestStrands = new Set(ISLAND_TREASURE_CHESTS.map((c) => c.strand));
+    assert.equal(chestStrands.size, 8);
+    for (const strandMeta of LEARNING_STRANDS) {
+      assert.ok(chestStrands.has(strandMeta.id), `Missing chest for strand ${strandMeta.id}`);
+    }
+    for (let i = 0; i < ISLAND_TREASURE_CHESTS.length; i += 1) {
+      const chest = ISLAND_TREASURE_CHESTS[i];
+      const q = pickTreasureChestQuestion(chest.strand, 1, i);
+      assert.ok(q.questionTh.length > 0);
+      assert.ok(q.options.length >= 2);
+      assert.ok(q.correctIndex >= 0 && q.correctIndex < q.options.length);
+    }
+    assert.ok(ISLAND_LITTER_SPOTS.length >= 10);
+
+    // 2. Treasure chest correct & wrong answers + duplicate same-day guard
+    let state = createInitialLifeCityState('school-explore-1', 'user-explore-1');
+    const firstChest = ISLAND_TREASURE_CHESTS[0];
+    const winChest = resolveTreasureChestQuiz(state, {
+      chestId: firstChest.id,
+      chestTitleTh: firstChest.titleTh,
+      strandNameTh: 'ภาษาไทย',
+      isCorrect: true,
+      rewardCoins: firstChest.rewardCoins,
+      rewardXp: firstChest.rewardXp,
+    });
+    assert.equal(winChest.ok, true);
+    assert.equal(winChest.coinDelta, firstChest.rewardCoins);
+    assert.equal(winChest.xpGain, firstChest.rewardXp);
+    assert.equal(winChest.gemGain, 1);
+    assert.equal(winChest.state.treasureQuizzesWon, 1);
+    assert.ok(winChest.state.openedChestIds?.includes(firstChest.id));
+    assert.ok(winChest.state.karmaPoints > state.karmaPoints);
+    state = winChest.state;
+
+    const dupChest = resolveTreasureChestQuiz(state, {
+      chestId: firstChest.id,
+      chestTitleTh: firstChest.titleTh,
+      strandNameTh: 'ภาษาไทย',
+      isCorrect: true,
+    });
+    assert.equal(dupChest.ok, false);
+
+    const secondChest = ISLAND_TREASURE_CHESTS[1];
+    const wrongChest = resolveTreasureChestQuiz(state, {
+      chestId: secondChest.id,
+      chestTitleTh: secondChest.titleTh,
+      strandNameTh: 'คณิตศาสตร์',
+      isCorrect: false,
+      rewardCoins: secondChest.rewardCoins,
+      rewardXp: secondChest.rewardXp,
+    });
+    assert.equal(wrongChest.ok, true);
+    assert.equal(wrongChest.coinDelta, 0);
+    assert.equal(wrongChest.xpGain, 8);
+    assert.equal(wrongChest.gemGain, 0);
+    assert.equal(wrongChest.state.treasureQuizzesWon, 1);
+    assert.ok(wrongChest.state.openedChestIds?.includes(secondChest.id));
+    state = wrongChest.state;
+
+    // 3. Volunteer litter cleanup rewards volunteerPoints + karma + coins + XP & prevents same-day duplicate
+    const litter = ISLAND_LITTER_SPOTS[0];
+    const cleanRes = collectVolunteerTrash(state, {
+      litterId: litter.id,
+      labelTh: litter.labelTh,
+      volunteerPts: litter.volunteerPoints,
+      rewardCoins: litter.rewardCoins,
+      rewardXp: litter.rewardXp,
+    });
+    assert.equal(cleanRes.ok, true);
+    assert.equal(cleanRes.coinDelta, litter.rewardCoins);
+    assert.equal(cleanRes.xpGain, litter.rewardXp);
+    assert.equal(cleanRes.state.volunteerPoints, litter.volunteerPoints);
+    assert.equal(cleanRes.state.volunteerCleanupCount, 1);
+    assert.ok(cleanRes.state.collectedLitterIds?.includes(litter.id));
+    assert.ok(cleanRes.state.karmaPoints > state.karmaPoints);
+    assert.ok(cleanRes.state.dailyStats.goodDeedsToday > state.dailyStats.goodDeedsToday);
+    state = cleanRes.state;
+
+    const dupClean = collectVolunteerTrash(state, {
+      litterId: litter.id,
+      labelTh: litter.labelTh,
+    });
+    assert.equal(dupClean.ok, false);
+
+    // 4. Day advance respawns chests & litter while keeping cumulative volunteer/quiz totals
+    const nextDayRes = advanceCityDay(state, 500, () => 0.99);
+    assert.equal(nextDayRes.ok, true);
+    assert.deepEqual(nextDayRes.state.openedChestIds, []);
+    assert.deepEqual(nextDayRes.state.collectedLitterIds, []);
+    assert.equal(nextDayRes.state.volunteerPoints, litter.volunteerPoints);
+    assert.equal(nextDayRes.state.volunteerCleanupCount, 1);
+    assert.equal(nextDayRes.state.treasureQuizzesWon, 1);
+  });
 });
+
 
 

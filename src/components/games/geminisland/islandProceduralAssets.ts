@@ -286,9 +286,9 @@ export function canalCenterZAtX(x: number): number {
 
 export function islandRadiusAtAngle(theta: number): number {
   return (
-    40.0 +
-    1.8 * Math.cos(theta * 3 + 0.4) +
-    1.2 * Math.sin(theta * 5 - 0.8)
+    62.0 +
+    2.2 * Math.cos(theta * 3 + 0.4) +
+    1.4 * Math.sin(theta * 5 - 0.8)
   );
 }
 
@@ -304,21 +304,22 @@ export function groundHeightAt(x: number, z: number): number {
     return 0.14;
   }
 
-  // Winding Town Canal River across south bank
+  // Winding Town Canal River across south bank (extended across wider island)
   const cz = canalCenterZAtX(x);
   const canalDist = Math.abs(z - cz);
-  if (canalDist < 3.4 && Math.abs(x) < 62) {
+  if (canalDist < 3.4 && Math.abs(x) < 96) {
     const t = THREE.MathUtils.clamp((3.4 - canalDist) / 2.2, 0, 1);
     return THREE.MathUtils.lerp(0.12, -1.25, t * t * (3 - 2 * t));
   }
 
   const r = Math.hypot(x, z);
-  const onNSRoad = Math.abs(x) < 3.1 && z > -30 && z < 21;
-  const onEWRoad = Math.abs(z) < 3.1 && Math.abs(x) < 30;
+  const onNSRoad = Math.abs(x) < 3.1 && z > -52 && z < 48;
+  const onEWRoad = Math.abs(z) < 3.1 && Math.abs(x) < 54;
   const onRingRoad = Math.abs(r - 17.5) < 2.6 && z < 20.5;
+  const onOuterRingRoad = Math.abs(r - 39.5) < 2.3 && canalDist > 3.6;
   const inPlaza = r < 8.5;
 
-  if (onNSRoad || onEWRoad || onRingRoad || inPlaza) {
+  if (onNSRoad || onEWRoad || onRingRoad || onOuterRingRoad || inPlaza) {
     return 0.1;
   }
 
@@ -329,22 +330,22 @@ export function groundHeightAt(x: number, z: number): number {
     }
   }
 
-  // Smooth rolling scenic valley hillside rising gracefully around the town perimeter
-  const valleyRim = THREE.MathUtils.clamp((r - 36) / 30, 0, 1);
+  // Smooth rolling scenic valley hillside rising gracefully around the expanded town perimeter
+  const valleyRim = THREE.MathUtils.clamp((r - 58) / 34, 0, 1);
   const smoothRim = valleyRim * valleyRim * (3 - 2 * valleyRim);
   const ridgeWave = 1.0 + 0.28 * Math.sin(Math.atan2(z, x) * 5 + r * 0.08);
   const meadow =
     0.18 +
     0.18 * Math.sin(x * 0.11) * Math.cos(z * 0.11) +
-    smoothRim * 8.4 * ridgeWave;
+    smoothRim * 9.2 * ridgeWave;
 
   return Math.max(0.1, meadow);
 }
 
 export function clampToIsland(x: number, z: number): { x: number; z: number } {
   return {
-    x: THREE.MathUtils.clamp(x, -36, 36),
-    z: THREE.MathUtils.clamp(z, -33, 37.5),
+    x: THREE.MathUtils.clamp(x, -56, 56),
+    z: THREE.MathUtils.clamp(z, -54, 56),
   };
 }
 
@@ -811,8 +812,8 @@ export function buildGeminIslandWorld(
   const steamPuffs: THREE.Mesh[] = [];
 
   // 1. LUSH TEXTURED HILLSIDE VALLEY TERRAIN & WINDING CANAL RIVERBED
-  const terrainSegs = isSoftwareGl ? 96 : 156;
-  const terrainGeo = tracker.trackGeo(new THREE.PlaneGeometry(188, 188, terrainSegs, terrainSegs));
+  const terrainSegs = isSoftwareGl ? 104 : 168;
+  const terrainGeo = tracker.trackGeo(new THREE.PlaneGeometry(256, 256, terrainSegs, terrainSegs));
   terrainGeo.rotateX(-Math.PI / 2);
   const posAttr = terrainGeo.attributes.position as THREE.BufferAttribute;
   const colors = new Float32Array(posAttr.count * 3);
@@ -835,12 +836,12 @@ export function buildGeminIslandWorld(
 
     if (y < -0.14) {
       tmpColor.copy(cRiverbed);
-    } else if (canalDist < 4.5 && Math.abs(x) < 68) {
+    } else if (canalDist < 4.5 && Math.abs(x) < 102) {
       tmpColor.copy(cBank);
     } else if (r < 8.8) {
       tmpColor.copy(cPlaza);
-    } else if (r > 38) {
-      const hillLerp = THREE.MathUtils.clamp((r - 38) / 34, 0, 1);
+    } else if (r > 58) {
+      const hillLerp = THREE.MathUtils.clamp((r - 58) / 36, 0, 1);
       tmpColor.copy(cLush).lerp(cHill, hillLerp);
     } else {
       const n = 0.5 + 0.5 * Math.sin(x * 0.2 + z * 0.08) * Math.cos(z * 0.2 - x * 0.06);
@@ -867,13 +868,13 @@ export function buildGeminIslandWorld(
   terrainMesh.receiveShadow = true;
   worldGroup.add(terrainMesh);
 
-  // Distant atmospheric mountain silhouettes around the valley horizon
+  // Distant atmospheric mountain silhouettes around the expanded valley horizon
   const mountainMat = tracker.mat({
     color: '#3f6236',
     roughness: 0.95,
     metalness: 0.01,
   });
-  const mountainCount = 24;
+  const mountainCount = 28;
   const mountainInst = new THREE.InstancedMesh(
     tracker.trackGeo(createOrganicCrownGeometry(1, 1, 91)),
     mountainMat,
@@ -883,10 +884,10 @@ export function buildGeminIslandWorld(
   const mCol = new THREE.Color();
   for (let i = 0; i < mountainCount; i++) {
     const ang = (i / mountainCount) * Math.PI * 2;
-    const dist = 82 + (i % 3) * 11;
-    const mh = 11 + (i % 4) * 5.2;
-    const mw = 18 + (i % 5) * 4.5;
-    mDummy.position.set(Math.cos(ang) * dist, mh * 0.35 + 2.5, Math.sin(ang) * dist);
+    const dist = 108 + (i % 3) * 14;
+    const mh = 14 + (i % 4) * 5.8;
+    const mw = 22 + (i % 5) * 5.0;
+    mDummy.position.set(Math.cos(ang) * dist, mh * 0.35 + 2.8, Math.sin(ang) * dist);
     mDummy.rotation.set(0, ang + i * 0.4, 0);
     mDummy.scale.set(mw, mh, mw * 0.85);
     mDummy.updateMatrix();
@@ -929,16 +930,16 @@ export function buildGeminIslandWorld(
       fog: false,
     })
   );
-  const skyDome = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(185, 24, 16)), skyDomeMat);
+  const skyDome = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(240, 24, 16)), skyDomeMat);
   worldGroup.add(skyDome);
 
   // Nighttime Twinkling Starfield (visible during Evening/Night)
-  const starCount = 260;
+  const starCount = 300;
   const starPos = new Float32Array(starCount * 3);
   for (let i = 0; i < starCount; i++) {
     const theta = Math.random() * Math.PI * 2;
     const phi = Math.random() * Math.PI * 0.42;
-    const sr = 148 + Math.random() * 16;
+    const sr = 195 + Math.random() * 18;
     starPos[i * 3] = sr * Math.sin(phi) * Math.cos(theta);
     starPos[i * 3 + 1] = sr * Math.cos(phi) + 12;
     starPos[i * 3 + 2] = sr * Math.sin(phi) * Math.sin(theta);
@@ -962,7 +963,7 @@ export function buildGeminIslandWorld(
 
   // 2. REALISTIC REFLECTIVE TOWN CANAL WATER & SCULPTED STONE EMBANKMENT
   const waterNormalTex = texBundle.waterNormal;
-  const oceanGeo = tracker.trackGeo(new THREE.PlaneGeometry(156, 14, 36, 8));
+  const oceanGeo = tracker.trackGeo(new THREE.PlaneGeometry(224, 14, 48, 8));
   oceanGeo.rotateX(-Math.PI / 2);
 
   let waterObj: Water | null = null;
@@ -1005,7 +1006,7 @@ export function buildGeminIslandWorld(
   }
 
   const shoreFoamMesh = new THREE.Mesh(
-    tracker.trackGeo(new THREE.PlaneGeometry(144, 7.2, 24, 2)),
+    tracker.trackGeo(new THREE.PlaneGeometry(212, 7.2, 32, 2)),
     tracker.mat({
       color: '#e0f2fe',
       roughness: 0.55,
@@ -1019,7 +1020,7 @@ export function buildGeminIslandWorld(
   shoreFoamMesh.position.set(0, -0.24, 24.5);
   worldGroup.add(shoreFoamMesh);
 
-  // Sculpted river rocks, reeds & lily pads along canal bank
+  // Sculpted river rocks, reeds & lily pads along extended canal bank
   const rockMat = tracker.mat({
     color: '#78716c',
     bumpMap: texBundle.cobbleBump,
@@ -1027,7 +1028,7 @@ export function buildGeminIslandWorld(
     roughness: 0.88,
     metalness: 0.04,
   });
-  const rockCount = 36;
+  const rockCount = 52;
   const rockInst = new THREE.InstancedMesh(
     tracker.trackGeo(createOrganicCrownGeometry(0.62, 1, 77)),
     rockMat,
@@ -1036,7 +1037,7 @@ export function buildGeminIslandWorld(
   const rockDummy = new THREE.Object3D();
   const rockColor = new THREE.Color();
   for (let i = 0; i < rockCount; i++) {
-    const rx = -38 + i * 2.15;
+    const rx = -55 + i * 2.15;
     if (Math.abs(rx) < 5.0) continue;
     const side = i % 2 === 0 ? -3.6 : 3.6;
     const rz = canalCenterZAtX(rx) + side;
@@ -1055,14 +1056,14 @@ export function buildGeminIslandWorld(
   worldGroup.add(rockInst);
 
   // Floating water lilies along canal banks
-  const lilyCount = 18;
+  const lilyCount = 28;
   const lilyInst = new THREE.InstancedMesh(
     tracker.trackGeo(new THREE.CylinderGeometry(0.32, 0.32, 0.03, 12)),
     tracker.mat({ color: '#15803d', roughness: 0.65 }),
     lilyCount
   );
   for (let i = 0; i < lilyCount; i++) {
-    const lx = -32 + i * 3.8;
+    const lx = -50 + i * 3.7;
     if (Math.abs(lx) < 5.5) continue;
     const lz = canalCenterZAtX(lx) + (i % 2 === 0 ? -2.35 : 2.35);
     rockDummy.position.set(lx, -0.25, lz);
@@ -1111,12 +1112,17 @@ export function buildGeminIslandWorld(
   centralPlazaDisc.receiveShadow = true;
   worldGroup.add(centralPlazaDisc);
 
-  const nsRoad = new THREE.Mesh(tracker.trackGeo(new THREE.BoxGeometry(4.5, 0.08, 50)), roadMat);
-  nsRoad.position.set(0, 0.11, -4.5);
-  nsRoad.receiveShadow = true;
-  worldGroup.add(nsRoad);
+  const nsRoadNorth = new THREE.Mesh(tracker.trackGeo(new THREE.BoxGeometry(4.5, 0.08, 70)), roadMat);
+  nsRoadNorth.position.set(0, 0.11, -15.5);
+  nsRoadNorth.receiveShadow = true;
+  worldGroup.add(nsRoadNorth);
 
-  const ewRoad = new THREE.Mesh(tracker.trackGeo(new THREE.BoxGeometry(4.5, 0.08, 58)), roadMat);
+  const nsRoadSouth = new THREE.Mesh(tracker.trackGeo(new THREE.BoxGeometry(4.5, 0.08, 22)), roadMat);
+  nsRoadSouth.position.set(0, 0.11, 38.5);
+  nsRoadSouth.receiveShadow = true;
+  worldGroup.add(nsRoadSouth);
+
+  const ewRoad = new THREE.Mesh(tracker.trackGeo(new THREE.BoxGeometry(4.5, 0.08, 108)), roadMat);
   ewRoad.position.set(0, 0.105, 0);
   ewRoad.rotation.y = Math.PI / 2;
   ewRoad.receiveShadow = true;
@@ -1149,6 +1155,32 @@ export function buildGeminIslandWorld(
     curb.receiveShadow = true;
     worldGroup.add(curb);
   }
+
+  // Outer Scenic Cobblestone Promenade Ring (r = 39.5, skipping canal crossings cleanly)
+  const outerPaverSegs = 84;
+  const outerPaverInst = new THREE.InstancedMesh(
+    tracker.trackGeo(new THREE.BoxGeometry(3.2, 0.1, 3.6)),
+    plazaCobbleMat,
+    outerPaverSegs
+  );
+  const paverDummy = new THREE.Object3D();
+  for (let i = 0; i < outerPaverSegs; i++) {
+    const ang = (i / outerPaverSegs) * Math.PI * 2;
+    const px = Math.cos(ang) * 39.5;
+    const pz = Math.sin(ang) * 39.5;
+    if (Math.abs(pz - canalCenterZAtX(px)) < 4.5) {
+      paverDummy.scale.setScalar(0.001);
+    } else {
+      paverDummy.position.set(px, groundHeightAt(px, pz) + 0.05, pz);
+      paverDummy.rotation.set(0, -ang, 0);
+      paverDummy.scale.set(1, 1, 1);
+    }
+    paverDummy.updateMatrix();
+    outerPaverInst.setMatrixAt(i, paverDummy.matrix);
+  }
+  outerPaverInst.receiveShadow = true;
+  outerPaverInst.computeBoundingSphere();
+  worldGroup.add(outerPaverInst);
 
   // Pedestrian crosswalk stripes around Central Plaza & Canal Bridge
   const crosswalkMat = tracker.mat({ color: '#f8fafc', roughness: 0.72 });
@@ -2175,15 +2207,21 @@ export function buildGeminIslandWorld(
     sailboats.push({ group: boat, baseX: bc.x, baseZ: bc.z, phase: bc.phase });
   });
 
-  // 5. SCULPTED ORGANIC OAK, CYPRESS & SAKURA TREES + FLOWERING SHRUBS
+  // 5. SCULPTED ORGANIC OAK, CYPRESS & SAKURA TREES + OUTER PARKLAND GROVES
   const treePositions: { x: number; z: number; kind: 'oak' | 'cypress' | 'sakura'; scale: number }[] = [];
-  for (let i = 0; i < 96; i++) {
-    const a = (i / 96) * Math.PI * 2 + (i % 3) * 0.08;
-    const isOuterHill = i % 2 === 0;
-    const r = isOuterHill ? 34 + (i % 7) * 4.2 : 21 + ((i * 7) % 12);
+  for (let i = 0; i < 156; i++) {
+    const a = (i / 156) * Math.PI * 2 + (i % 5) * 0.06;
+    const band = i % 3;
+    const r =
+      band === 0
+        ? 44 + (i % 7) * 2.4
+        : band === 1
+          ? 28 + (i % 6) * 1.4
+          : 21 + ((i * 7) % 12);
     const tx = Math.cos(a) * r;
     const tz = Math.sin(a) * r;
     if (Math.abs(tx) < 4.6 || Math.abs(tz) < 4.6) continue;
+    if (Math.abs(r - 39.5) < 3.4) continue;
     if (Math.abs(tz - canalCenterZAtX(tx)) < 4.9) continue;
     let tooClose = false;
     for (let j = 0; j < ISLAND_LANDMARKS.length; j++) {
@@ -2440,13 +2478,13 @@ export function buildGeminIslandWorld(
   }
   worldGroup.add(evBus);
 
-  // 7. RAIN PARTICLES
-  const rainCount = 450;
+  // 7. RAIN PARTICLES (Expanded valley coverage)
+  const rainCount = 560;
   const rainPos = new Float32Array(rainCount * 3);
   for (let i = 0; i < rainCount; i++) {
-    rainPos[i * 3] = (Math.random() - 0.5) * 90;
+    rainPos[i * 3] = (Math.random() - 0.5) * 130;
     rainPos[i * 3 + 1] = Math.random() * 24 + 1;
-    rainPos[i * 3 + 2] = (Math.random() - 0.5) * 90;
+    rainPos[i * 3 + 2] = (Math.random() - 0.5) * 130;
   }
   const rainGeo = tracker.trackGeo(new THREE.BufferGeometry());
   rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
@@ -4565,6 +4603,225 @@ export function buildTownSeasonDecorLayer(
 
   return g;
 }
+
+export interface TreasureChestHandle {
+  chestId: string;
+  group: THREE.Group;
+  crystal: THREE.Mesh | null;
+  halo: THREE.Mesh | null;
+  opened: boolean;
+}
+
+export interface LitterMeshHandle {
+  litterId: string;
+  group: THREE.Group;
+  sparkleRing: THREE.Mesh;
+  baseY: number;
+  phase: number;
+}
+
+export interface TreasureChestInput {
+  id: string;
+  x: number;
+  z: number;
+  accentHex: string;
+}
+
+export interface VolunteerLitterInput {
+  id: string;
+  kind: 'plastic_bottle' | 'soda_can' | 'paper_cup' | 'snack_bag';
+  x: number;
+  z: number;
+}
+
+export function buildTreasureChestLayer(
+  tracker: IslandAssetTracker,
+  chests: TreasureChestInput[],
+  openedChestIds: string[]
+): {
+  group: THREE.Group;
+  hitboxes: THREE.Mesh[];
+  handles: TreasureChestHandle[];
+} {
+  const layer = new THREE.Group();
+  const hitboxes: THREE.Mesh[] = [];
+  const handles: TreasureChestHandle[] = [];
+  const openedSet = new Set(openedChestIds);
+
+  const woodChestMat = tracker.mat({ color: '#78350f', roughness: 0.72 });
+  const goldTrimMat = tracker.mat({ color: '#f59e0b', roughness: 0.25, metalness: 0.8 });
+  const dimTrimMat = tracker.mat({ color: '#94a3b8', roughness: 0.55, metalness: 0.35 });
+
+  chests.forEach((chest, idx) => {
+    const isOpened = openedSet.has(chest.id);
+    const gy = groundHeightAt(chest.x, chest.z);
+    const g = new THREE.Group();
+    g.position.set(chest.x, gy, chest.z);
+    g.rotation.y = (idx * Math.PI) / 4;
+
+    // Stone pedestal base
+    addCyl(tracker, g, 1.05, 1.18, 0.2, 16, 0, 0.1, 0, dimTrimMat, true);
+
+    // Chest body
+    addRoundedBox(tracker, g, 1.35, 0.72, 0.92, 0.08, 0, 0.54, 0, woodChestMat, 0.03);
+    addBox(tracker, g, 1.4, 0.12, 0.96, 0, 0.86, 0, isOpened ? dimTrimMat : goldTrimMat);
+    addBox(tracker, g, 0.18, 0.28, 0.12, 0, 0.68, 0.48, isOpened ? dimTrimMat : goldTrimMat);
+
+    // Lid (tilted open if already solved today)
+    const lid = new THREE.Group();
+    lid.position.set(0, 0.9, -0.44);
+    lid.rotation.x = isOpened ? -0.95 : 0;
+    const lidBox = addRoundedBox(
+      tracker,
+      lid,
+      1.36,
+      0.34,
+      0.92,
+      0.1,
+      0,
+      0.14,
+      0.44,
+      woodChestMat,
+      0.03
+    );
+    lidBox.castShadow = true;
+    addBox(tracker, lid, 1.4, 0.1, 0.95, 0, 0.04, 0.44, isOpened ? dimTrimMat : goldTrimMat);
+    g.add(lid);
+
+    let crystal: THREE.Mesh | null = null;
+    let halo: THREE.Mesh | null = null;
+
+    if (!isOpened) {
+      const crystalMat = tracker.mat({
+        color: chest.accentHex,
+        emissive: chest.accentHex,
+        emissiveIntensity: 0.85,
+        roughness: 0.18,
+        metalness: 0.3,
+      });
+      crystal = new THREE.Mesh(tracker.trackGeo(new THREE.OctahedronGeometry(0.38, 0)), crystalMat);
+      crystal.position.set(0, 2.05, 0);
+      crystal.castShadow = true;
+      g.add(crystal);
+
+      const haloGeo = tracker.trackGeo(new THREE.RingGeometry(1.3, 1.65, 28));
+      haloGeo.rotateX(-Math.PI / 2);
+      const haloMat = tracker.trackMat(
+        new THREE.MeshBasicMaterial({
+          color: chest.accentHex,
+          transparent: true,
+          opacity: 0.72,
+          side: THREE.DoubleSide,
+        })
+      );
+      halo = new THREE.Mesh(haloGeo, haloMat);
+      halo.position.y = 0.06;
+      g.add(halo);
+    }
+
+    const hitbox = new THREE.Mesh(
+      tracker.trackGeo(new THREE.CylinderGeometry(1.75, 1.75, 3.2, 12)),
+      tracker.trackMat(new THREE.MeshBasicMaterial({ visible: false }))
+    );
+    hitbox.position.y = 1.4;
+    hitbox.userData.treasureChestId = chest.id;
+    g.add(hitbox);
+    hitboxes.push(hitbox);
+
+    layer.add(g);
+    handles.push({
+      chestId: chest.id,
+      group: g,
+      crystal,
+      halo,
+      opened: isOpened,
+    });
+  });
+
+  return { group: layer, hitboxes, handles };
+}
+
+export function buildVolunteerLitterLayer(
+  tracker: IslandAssetTracker,
+  spots: VolunteerLitterInput[],
+  collectedLitterIds: string[]
+): {
+  group: THREE.Group;
+  hitboxes: THREE.Mesh[];
+  handles: LitterMeshHandle[];
+} {
+  const layer = new THREE.Group();
+  const hitboxes: THREE.Mesh[] = [];
+  const handles: LitterMeshHandle[] = [];
+  const collectedSet = new Set(collectedLitterIds);
+
+  const bottleMat = tracker.mat({ color: '#38bdf8', roughness: 0.22, transparent: true, opacity: 0.88 });
+  const capMat = tracker.mat({ color: '#0284c7', roughness: 0.4 });
+  const canMat = tracker.mat({ color: '#ef4444', roughness: 0.3, metalness: 0.65 });
+  const cupMat = tracker.mat({ color: '#f8fafc', roughness: 0.65 });
+  const lidMat = tracker.mat({ color: '#b45309', roughness: 0.5 });
+  const bagMat = tracker.mat({ color: '#f59e0b', roughness: 0.55 });
+  const ringMat = tracker.trackMat(
+    new THREE.MeshBasicMaterial({
+      color: '#34d399',
+      transparent: true,
+      opacity: 0.75,
+      side: THREE.DoubleSide,
+    })
+  );
+  const ringGeo = tracker.trackGeo(new THREE.RingGeometry(0.58, 0.78, 22));
+  ringGeo.rotateX(-Math.PI / 2);
+
+  spots.forEach((spot, idx) => {
+    if (collectedSet.has(spot.id)) return;
+    const gy = groundHeightAt(spot.x, spot.z);
+    const g = new THREE.Group();
+    g.position.set(spot.x, gy, spot.z);
+
+    if (spot.kind === 'plastic_bottle') {
+      const body = addCyl(tracker, g, 0.16, 0.16, 0.52, 10, 0, 0.2, 0, bottleMat, true);
+      body.rotation.z = Math.PI / 2.2;
+      body.rotation.y = idx * 0.8;
+      const cap = addCyl(tracker, g, 0.08, 0.08, 0.1, 8, 0.28, 0.23, 0, capMat, false);
+      cap.rotation.z = Math.PI / 2.2;
+    } else if (spot.kind === 'soda_can') {
+      const can = addCyl(tracker, g, 0.14, 0.14, 0.38, 12, 0, 0.16, 0, canMat, true);
+      can.rotation.z = Math.PI / 2.3;
+      can.rotation.y = idx * 1.1;
+    } else if (spot.kind === 'paper_cup') {
+      addCyl(tracker, g, 0.2, 0.14, 0.42, 12, 0, 0.22, 0, cupMat, true);
+      addCyl(tracker, g, 0.22, 0.22, 0.06, 12, 0, 0.44, 0, lidMat, false);
+    } else {
+      const bag = addRoundedBox(tracker, g, 0.46, 0.14, 0.34, 0.05, 0, 0.11, 0, bagMat, 0.02);
+      bag.rotation.y = idx * 0.7;
+    }
+
+    const sparkleRing = new THREE.Mesh(ringGeo, ringMat);
+    sparkleRing.position.y = 0.06;
+    g.add(sparkleRing);
+
+    const hitbox = new THREE.Mesh(
+      tracker.trackGeo(new THREE.CylinderGeometry(1.15, 1.15, 1.8, 10)),
+      tracker.trackMat(new THREE.MeshBasicMaterial({ visible: false }))
+    );
+    hitbox.position.y = 0.8;
+    hitbox.userData.litterId = spot.id;
+    g.add(hitbox);
+    hitboxes.push(hitbox);
+
+    layer.add(g);
+    handles.push({
+      litterId: spot.id,
+      group: g,
+      sparkleRing,
+      baseY: gy,
+      phase: idx * 0.9,
+    });
+  });
+
+  return { group: layer, hitboxes, handles };
+}
+
 
 
 

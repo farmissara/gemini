@@ -502,6 +502,11 @@ export interface LifeCityState {
   attendedSchoolDay?: number;
   specialLicenseIds?: string[];
   wonAuctionIds?: string[];
+  openedChestIds?: string[];
+  collectedLitterIds?: string[];
+  treasureQuizzesWon?: number;
+  volunteerCleanupCount?: number;
+  volunteerPoints?: number;
   updatedAt: string;
 }
 
@@ -2927,6 +2932,11 @@ export const createInitialLifeCityState = (
     unpaidBillDays: 0,
     consecutiveWorkShiftsToday: 0,
     scamsAvoidedCount: 0,
+    openedChestIds: [],
+    collectedLitterIds: [],
+    treasureQuizzesWon: 0,
+    volunteerCleanupCount: 0,
+    volunteerPoints: 0,
     cityLog: [
       {
         id: 'log-init-1',
@@ -3073,6 +3083,19 @@ export const normalizeLifeCityState = (
     attendedSchoolDay: Math.max(0, Number(raw.attendedSchoolDay || 0)),
     specialLicenseIds: Array.isArray(raw.specialLicenseIds) ? Array.from(new Set(raw.specialLicenseIds)) : [],
     wonAuctionIds: Array.isArray(raw.wonAuctionIds) ? Array.from(new Set(raw.wonAuctionIds)) : [],
+    openedChestIds: isNewRealDay
+      ? []
+      : Array.isArray(raw.openedChestIds)
+        ? Array.from(new Set(raw.openedChestIds))
+        : [],
+    collectedLitterIds: isNewRealDay
+      ? []
+      : Array.isArray(raw.collectedLitterIds)
+        ? Array.from(new Set(raw.collectedLitterIds))
+        : [],
+    treasureQuizzesWon: Math.max(0, Number(raw.treasureQuizzesWon || 0)),
+    volunteerCleanupCount: Math.max(0, Number(raw.volunteerCleanupCount || 0)),
+    volunteerPoints: Math.max(0, Number(raw.volunteerPoints || 0)),
   };
   return {
     ...merged,
@@ -4802,6 +4825,108 @@ export const dismissSystemChoiceEvent = (state: LifeCityState): LifeCityState =>
   };
 };
 
+export const resolveTreasureChestQuiz = (
+  state: LifeCityState,
+  input: {
+    chestId: string;
+    chestTitleTh: string;
+    strandNameTh: string;
+    isCorrect: boolean;
+    rewardCoins?: number;
+    rewardXp?: number;
+  }
+): CityActionResult => {
+  const alreadyOpened = (state.openedChestIds || []).includes(input.chestId);
+  if (alreadyOpened) {
+    return {
+      ok: false,
+      messageTh: '',
+      errorTh: 'กรุสมบัตินี้ถูกเปิดแล้วในวันนี้ รอขึ้นวันใหม่เพื่อล่าสมบัติอีกครั้ง',
+      state,
+      coinDelta: 0,
+    };
+  }
+  const winCoins = input.isCorrect ? Math.max(20, Math.round(input.rewardCoins ?? 65)) : 0;
+  const xpGain = input.isCorrect ? Math.max(15, Math.round(input.rewardXp ?? 35)) : 8;
+  const gemGain = input.isCorrect ? 1 : 0;
+  const logText = input.isCorrect
+    ? `ไขปริศนา${input.chestTitleTh} (สาระ${input.strandNameTh}) ถูกต้อง! +${winCoins}🪙 +${xpGain} XP +1💎`
+    : `เปิด${input.chestTitleTh} (สาระ${input.strandNameTh}) — ได้ทบทวนความรู้ +${xpGain} XP`;
+
+  const nextState: LifeCityState = {
+    ...state,
+    openedChestIds: [...(state.openedChestIds || []), input.chestId],
+    treasureQuizzesWon: (state.treasureQuizzesWon || 0) + (input.isCorrect ? 1 : 0),
+    karmaPoints: state.karmaPoints + (input.isCorrect ? 6 : 1),
+    happiness: clamp(state.happiness + (input.isCorrect ? 4 : 1), 0, 100),
+    dailyStats: {
+      ...state.dailyStats,
+      goodDeedsToday: state.dailyStats.goodDeedsToday + (input.isCorrect ? 1 : 0),
+    },
+    cityLog: appendLog(state, 'library', input.isCorrect ? 'success' : 'info', logText),
+    updatedAt: new Date().toISOString(),
+  };
+
+  return {
+    ok: true,
+    messageTh: logText,
+    state: nextState,
+    coinDelta: winCoins,
+    xpGain,
+    gemGain,
+  };
+};
+
+export const collectVolunteerTrash = (
+  state: LifeCityState,
+  input: {
+    litterId: string;
+    labelTh: string;
+    volunteerPts?: number;
+    rewardCoins?: number;
+    rewardXp?: number;
+  }
+): CityActionResult => {
+  const alreadyCollected = (state.collectedLitterIds || []).includes(input.litterId);
+  if (alreadyCollected) {
+    return {
+      ok: false,
+      messageTh: '',
+      errorTh: 'ขยะจุดนี้ถูกเก็บทำความสะอาดแล้ววันนี้',
+      state,
+      coinDelta: 0,
+    };
+  }
+  const vPts = Math.max(5, Math.round(input.volunteerPts ?? 10));
+  const rewardCoins = Math.max(5, Math.round(input.rewardCoins ?? 15));
+  const rewardXp = Math.max(5, Math.round(input.rewardXp ?? 15));
+  const msg = `จิตอาสาเก็บ "${input.labelTh}" (+${vPts} คะแนนจิตอาสา · +${rewardCoins}🪙 · +${rewardXp} XP)`;
+
+  const nextState: LifeCityState = {
+    ...state,
+    collectedLitterIds: [...(state.collectedLitterIds || []), input.litterId],
+    volunteerCleanupCount: (state.volunteerCleanupCount || 0) + 1,
+    volunteerPoints: (state.volunteerPoints || 0) + vPts,
+    karmaPoints: state.karmaPoints + vPts,
+    happiness: clamp(state.happiness + 2, 0, 100),
+    stress: clamp(state.stress - 2, 0, 100),
+    dailyStats: {
+      ...state.dailyStats,
+      goodDeedsToday: state.dailyStats.goodDeedsToday + 1,
+    },
+    cityLog: appendLog(state, 'community', 'success', msg),
+    updatedAt: new Date().toISOString(),
+  };
+
+  return {
+    ok: true,
+    messageTh: msg,
+    state: nextState,
+    coinDelta: rewardCoins,
+    xpGain: rewardXp,
+  };
+};
+
 export const advanceCityDay = (
   state: LifeCityState,
   currentCoins: number,
@@ -5074,6 +5199,8 @@ export const advanceCityDay = (
     dailyStats: { workedToday: 0, tradedToday: 0, socializedToday: 0, goodDeedsToday: 0 },
     visitedLocationsToday: {},
     claimedDailyQuests: [],
+    openedChestIds: [],
+    collectedLitterIds: [],
     activeEvent: spawnedEvent,
     cityLog: nextLog,
     updatedAt: new Date().toISOString(),
