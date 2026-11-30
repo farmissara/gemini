@@ -82,6 +82,7 @@ export interface BuildLandmarkSpecParams {
   ) => void;
   onOpenBossRaid?: () => void;
   onOpenJobMiniGame?: () => void;
+  onOpenUnderworldLottery?: (tab: 'lottery' | 'underground' | 'security') => void;
   isLiveRoomEnabled?: boolean;
   isBossRaidEnabled?: boolean;
   careerAlignment?: CareerAlignmentOptions;
@@ -101,6 +102,7 @@ export function buildLandmarkInspectorSpec(params: BuildLandmarkSpecParams): Lan
     onLaunchArcadeSubTab,
     onOpenBossRaid,
     onOpenJobMiniGame,
+    onOpenUnderworldLottery,
     isLiveRoomEnabled,
     isBossRaidEnabled,
     careerAlignment,
@@ -665,31 +667,25 @@ export function buildLandmarkInspectorSpec(params: BuildLandmarkSpecParams): Lan
       const finePerStar = cityState.careerId === 'police_officer' ? 120 : 180;
       const totalFine = Math.max(180, cityState.wantedLevel * finePerStar + cityState.jailDaysRemaining * 160);
       const hasBounty = cityState.wantedLevel > 0 || cityState.jailDaysRemaining > 0;
-      const isStaff = currentRole === 'teacher' || currentRole === 'admin' || currentRole === 'super_admin';
+      void currentRole;
 
       return {
         id: 'police',
-        nameTh: isStaff ? 'ศูนย์ดูแลความปลอดภัยชุมชน' : lm.nameTh,
-        subtitleTh: isStaff ? 'สายตรวจความปลอดภัย จราจร และอาสาสมัครชุมชน' : lm.subtitleTh,
+        nameTh: lm.nameTh,
+        subtitleTh: lm.subtitleTh,
         accentHex: lm.accentHex,
-        summaryMetrics: isStaff
-          ? [
-              { labelTh: 'แต้มจิตอาสา', valueTh: `${cityState.karmaPoints} แต้ม` },
-              { labelTh: 'พลังงาน', valueTh: `${cityState.energy}/${maxEnergy}` },
-              { labelTh: 'สถานะชุมชน', valueTh: 'สงบเรียบร้อย' },
-            ]
-          : [
-              { labelTh: 'ความประพฤติ', valueTh: hasBounty ? `แก้ไข ${cityState.wantedLevel} ★` : 'ขาวสะอาด' },
-              { labelTh: 'แต้มจิตอาสา', valueTh: `${cityState.karmaPoints} แต้ม` },
-              { labelTh: 'สถานะ', valueTh: inJail ? `พักกิจกรรม ${cityState.jailDaysRemaining} วัน` : 'ปกติ' },
-            ],
+        summaryMetrics: [
+          { labelTh: 'ดาวหมายจับ', valueTh: hasBounty ? `${cityState.wantedLevel} ★` : 'ขาวสะอาด' },
+          { labelTh: 'ประวัติคดี', valueTh: `${cityState.criminalRecord} คดี` },
+          { labelTh: 'สถานะคุมขัง', valueTh: inJail ? `ติดคุก ${cityState.jailDaysRemaining} วัน` : 'อิสระ' },
+        ],
         capabilities: [
           {
             id: 'patrol',
             titleTh: 'ออกสายตรวจดูแลความปลอดภัยชุมชน',
             effectTh: `รับ +${patrolPay} เหรียญ (สายตำรวจได้ +280) · แต้มบุญ +6`,
             conditionTh: inJail
-              ? 'เงื่อนไข: เคลียร์สถานะพักกิจกรรมก่อน'
+              ? `เงื่อนไข: กำลังติดคุก (เหลือ ${cityState.jailDaysRemaining} วัน) ต้องประกันตัวหรือรับโทษให้ครบก่อน`
               : `เงื่อนไข: ใช้พลังงาน ${patrolEnergy} หน่วย`,
             met: !inJail && cityState.energy >= patrolEnergy,
             quickActions: [
@@ -706,14 +702,14 @@ export function buildLandmarkInspectorSpec(params: BuildLandmarkSpecParams): Lan
             ? [
                 {
                   id: 'bail',
-                  titleTh: 'ชำระค่าปรับ / บำเพ็ญประโยชน์',
-                  effectTh: 'ล้างสถานะค้างชำระและกลับมาทำกิจกรรมในเมืองได้ทันที',
-                  conditionTh: `เงื่อนไข: ค่าธรรมเนียม ${totalFine.toLocaleString()} เหรียญ (มี ${coins.toLocaleString()})`,
+                  titleTh: inJail ? 'ยื่นประกันตัวออกจากเรือนจำ / จ่ายค่าปรับ' : 'ชำระค่าปรับล้างดาวหมายจับ',
+                  effectTh: 'ปลดล็อกสถานะติดคุกและล้างดาวหมายจับเป็น 0 ★ ทันที',
+                  conditionTh: `เงื่อนไข: ค่าประกันตัว/ปรับ ${totalFine.toLocaleString()} เหรียญ (มี ${coins.toLocaleString()})`,
                   met: coins >= totalFine,
                   quickActions: [
                     {
                       id: 'pol-bail',
-                      labelTh: `เคลียร์สถานะ (-${totalFine})`,
+                      labelTh: inJail ? `จ่ายประกันตัว (-${totalFine})` : `จ่ายค่าปรับ (-${totalFine})`,
                       tone: 'danger' as const,
                       disabled: coins < totalFine,
                       onTrigger: () => onRunCityAction(performPoliceAction(cityState, 'pay_bail_or_fine', coins)),
@@ -723,14 +719,30 @@ export function buildLandmarkInspectorSpec(params: BuildLandmarkSpecParams): Lan
               ]
             : []),
           {
-            id: 'safety-civic',
-            titleTh: 'อบรมวินัยจราจร & มินิเกมอาสาความปลอดภัย',
-            effectTh: 'ฝึกการตัดสินใจด้านวินัยจราจร กฎหมายพื้นฐาน และรับโบนัสสายตรวจ ×1.8',
-            conditionTh: 'เงื่อนไข: กดเปิดศูนย์ความปลอดภัยด้านล่างเพื่อเล่นมินิเกมสายตรวจ',
+            id: 'scam-thief-radar',
+            titleTh: 'ศูนย์รับแจ้งภัย Scammer, โจร & ทลายบ่อนเถื่อน',
+            effectTh: `รู้ทันกลโกงแล้ว ${cityState.scamsAvoidedCount || 0} ครั้ง · จับโจร ${cityState.thievesFendedCount || 0} ครั้ง`,
+            conditionTh: 'เงื่อนไข: เปิดเรดาร์ Scammer, กลุ่มโจร และทางเข้าซอยมืดได้ทันที',
             met: true,
+            quickActions: onOpenUnderworldLottery
+              ? [
+                  {
+                    id: 'pol-security-hub',
+                    labelTh: 'เรดาร์ Scammer & โจร',
+                    tone: 'secondary',
+                    onTrigger: () => onOpenUnderworldLottery('security'),
+                  },
+                  {
+                    id: 'pol-underground-hub',
+                    labelTh: 'บ่อนลับ & แจ้งเบาะแส',
+                    tone: 'amber',
+                    onTrigger: () => onOpenUnderworldLottery('underground'),
+                  },
+                ]
+              : undefined,
           },
         ],
-        deepActionLabelTh: 'เปิดศูนย์ความปลอดภัย & มินิเกมสายตรวจ',
+        deepActionLabelTh: 'เปิดสถานีตำรวจ เรือนจำ & ศูนย์แจ้งเหตุเต็มรูปแบบ',
       };
     }
 
@@ -863,6 +875,29 @@ export function buildLandmarkInspectorSpec(params: BuildLandmarkSpecParams): Lan
                     labelTh: 'สลับช่วงเวลาเมือง',
                     tone: 'amber',
                     onTrigger: () => onRunCityAction(cycleCityTimeOfDay(cityState)),
+                  },
+                ]
+              : undefined,
+          },
+          {
+            id: 'lottery-underground',
+            titleTh: 'แผงลอตเตอรี่เสี่ยงโชค & ซอยมืดหลังตลาด',
+            effectTh: 'เลือกเลขเด็ดลุ้นรางวัลใหญ่สูงสุด +3,800🪙 หรือแอบลุ้นบ่อนใต้ดิน (ระวังตำรวจบุกจับ!)',
+            conditionTh: `ถือสลากรอออกรางวัล ${(cityState.lotteryTickets || []).length} ใบ · ระวังโจรล้วงกระเป๋าในตลาด`,
+            met: !inJail,
+            quickActions: onOpenUnderworldLottery
+              ? [
+                  {
+                    id: 'mkt-lotto',
+                    labelTh: 'แผงลอตเตอรี่ (50🪙)',
+                    tone: 'amber',
+                    onTrigger: () => onOpenUnderworldLottery('lottery'),
+                  },
+                  {
+                    id: 'mkt-underground',
+                    labelTh: 'ซอยมืดบ่อนลับ',
+                    tone: 'danger',
+                    onTrigger: () => onOpenUnderworldLottery('underground'),
                   },
                 ]
               : undefined,
