@@ -9,6 +9,7 @@ import {
   LayoutGrid,
   Lock,
   LockOpen,
+  LogIn,
   Maximize2,
   Minimize2,
   Music,
@@ -189,9 +190,12 @@ interface SchoolFarmGameViewProps {
   rewardItems?: RewardItem[];
   onEarnRewards?: (userId: string, exp: number, gems: number, isWin: boolean) => void;
   onRedeemReward?: (itemId: string, costGems: number) => void;
+  onEquipCosmetic?: (payload: { frameId?: string; title?: string }) => void;
   onOpenGamesHub?: (subTab?: string) => void;
   onExit?: () => void;
+  onOpenSchoolLogin?: () => void;
   initialWorldMode?: 'farm' | 'city';
+  onWorldModeChange?: (mode: 'farm' | 'city') => void;
   initialCityDistrict?: CityDistrictId;
   launchNonce?: number;
   embeddedInIsland?: boolean;
@@ -349,9 +353,12 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
   rewardItems = [],
   onEarnRewards,
   onRedeemReward,
+  onEquipCosmetic,
   onOpenGamesHub,
   onExit,
+  onOpenSchoolLogin,
   initialWorldMode,
+  onWorldModeChange,
   initialCityDistrict,
   launchNonce,
   embeddedInIsland = false,
@@ -469,6 +476,11 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
   useEffect(() => {
     farmAudio.setMutedState(farmState.soundMuted, farmState.musicMuted);
   }, [farmState.soundMuted, farmState.musicMuted]);
+
+  const changeWorldMode = (nextMode: 'farm' | 'city') => {
+    setWorldMode(nextMode);
+    onWorldModeChange?.(nextMode);
+  };
 
   useEffect(() => {
     if (initialWorldMode) {
@@ -1827,9 +1839,11 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
           isLiveRoomEnabled={false}
           onEarnRewards={(uid, xp, gems, isWin) => onEarnRewards?.(uid, xp, gems, isWin)}
           onRedeemReward={onRedeemReward}
-          onLaunchArcadeSubTab={(sub) => onOpenGamesHub?.(sub)}
-          onSwitchToFarmPlots={() => setWorldMode('farm')}
+          onEquipCosmetic={onEquipCosmetic}
+          onLaunchArcadeSubTab={onOpenGamesHub ? (sub) => onOpenGamesHub(sub) : undefined}
+          onSwitchToFarmPlots={() => changeWorldMode('farm')}
           onExit={onExit}
+          onOpenSchoolLogin={onOpenSchoolLogin}
           initialDistrict={initialCityDistrict}
           externalFarmState={farmState}
           externalCityState={cityState}
@@ -1954,7 +1968,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
               onClick={() => {
                 farmAudio.playSfx('open');
                 setOpenMenu('none');
-                setWorldMode('city');
+                changeWorldMode('city');
               }}
               className="h-9 px-2.5 sm:px-3 rounded-full bg-indigo-600/95 hover:bg-indigo-500 border border-indigo-300/60 text-white text-[11px] sm:text-xs font-bold shadow-lg inline-flex items-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap min-w-0 transition"
             >
@@ -2242,6 +2256,23 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
             </span>
             <span className="text-[11px] text-[#7c5c3e]">เปิดดู</span>
           </button>
+
+          {onOpenSchoolLogin && (
+            <button
+              type="button"
+              onClick={() => {
+                setOpenMenu('none');
+                onOpenSchoolLogin();
+              }}
+              className="w-full min-h-[36px] px-2.5 rounded-xl bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 flex items-center justify-between text-xs font-bold text-indigo-900 cursor-pointer"
+            >
+              <span className="flex items-center gap-2">
+                <LogIn className="w-4 h-4 text-indigo-700" />
+                <span>เข้าสู่ระบบโรงเรียน</span>
+              </span>
+              <span className="text-[11px] text-indigo-700">บัญชี</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -2750,7 +2781,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
                         onClick: () => {
                           farmAudio.playSfx('open');
                           setOpenMenu('none');
-                          setWorldMode('city');
+                          changeWorldMode('city');
                         },
                       },
                     ]),

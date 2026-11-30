@@ -2,6 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { Sky } from 'three/examples/jsm/objects/Sky.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { Sparkles, Zap } from 'lucide-react';
 import type { AttendanceRecord, Student } from '../../../types';
 import type { AvatarWardrobeConfig } from '../../../lib/dreamTownEngine';
 import type {
@@ -69,6 +76,8 @@ interface GeminIsland3DCanvasProps {
   students?: Student[];
   attendance?: AttendanceRecord[];
   wardrobe?: AvatarWardrobeConfig;
+  inspectorOpen?: boolean;
+  hideHudControls?: boolean;
   onSelectLandmark: (id: IslandLandmarkId) => void;
   onNearbyLandmarkChange: (id: IslandLandmarkId | null) => void;
   onPaintRoadStroke?: (points: Array<{ x: number; z: number }>) => void;
@@ -87,6 +96,8 @@ const _hemiSkyTarget = new THREE.Color();
 const _hemiGroundTarget = new THREE.Color();
 const _sunColorTarget = new THREE.Color();
 const _zenithTarget = new THREE.Color();
+const _rimColorTarget = new THREE.Color();
+const _sunDirVec = new THREE.Vector3();
 const _rainTint = new THREE.Color('#334155');
 
 const TIME_PALETTES: Record<
@@ -97,55 +108,110 @@ const TIME_PALETTES: Record<
     hemiSky: string;
     hemiGround: string;
     sunColor: string;
+    rimColor: string;
     sunIntensity: number;
     hemiIntensity: number;
+    rimIntensity: number;
     sunPos: [number, number, number];
     emissive: number;
+    windowEmissive: number;
+    bloomStrength: number;
+    starOpacity: number;
+    usePhysicalSky: boolean;
+    skyTurbidity: number;
+    skyRayleigh: number;
+    skyMieCoeff: number;
+    skyMieG: number;
+    exposure: number;
   }
 > = {
   morning: {
     sky: '#93c5fd',
     zenith: '#1d4ed8',
     hemiSky: '#e0f2fe',
-    hemiGround: '#166534',
-    sunColor: '#fff7ed',
-    sunIntensity: 2.35,
+    hemiGround: '#1e4620',
+    sunColor: '#fff5e4',
+    rimColor: '#bae6fd',
+    sunIntensity: 2.45,
     hemiIntensity: 1.05,
-    sunPos: [26, 36, 22],
-    emissive: 0.25,
+    rimIntensity: 0.45,
+    sunPos: [28, 34, 24],
+    emissive: 0.22,
+    windowEmissive: 0.14,
+    bloomStrength: 0.15,
+    starOpacity: 0,
+    usePhysicalSky: true,
+    skyTurbidity: 3.4,
+    skyRayleigh: 1.35,
+    skyMieCoeff: 0.004,
+    skyMieG: 0.78,
+    exposure: 1.02,
   },
   afternoon: {
     sky: '#7dd3fc',
     zenith: '#0284c7',
-    hemiSky: '#bae6fd',
-    hemiGround: '#15803d',
-    sunColor: '#ffffff',
-    sunIntensity: 2.6,
-    hemiIntensity: 1.15,
-    sunPos: [14, 42, -16],
-    emissive: 0.2,
+    hemiSky: '#cfe9ff',
+    hemiGround: '#1b4d24',
+    sunColor: '#fffdf7',
+    rimColor: '#93c5fd',
+    sunIntensity: 2.65,
+    hemiIntensity: 1.1,
+    rimIntensity: 0.42,
+    sunPos: [16, 44, -18],
+    emissive: 0.18,
+    windowEmissive: 0.1,
+    bloomStrength: 0.14,
+    starOpacity: 0,
+    usePhysicalSky: true,
+    skyTurbidity: 2.6,
+    skyRayleigh: 1.1,
+    skyMieCoeff: 0.003,
+    skyMieG: 0.76,
+    exposure: 1.04,
   },
   evening: {
     sky: '#fb923c',
     zenith: '#312e81',
     hemiSky: '#fed7aa',
-    hemiGround: '#312e81',
+    hemiGround: '#2e1f47',
     sunColor: '#fdba74',
-    sunIntensity: 1.8,
+    rimColor: '#a78bfa',
+    sunIntensity: 1.95,
     hemiIntensity: 0.85,
-    sunPos: [-32, 16, 18],
-    emissive: 0.95,
+    rimIntensity: 0.55,
+    sunPos: [-36, 11, 20],
+    emissive: 1.05,
+    windowEmissive: 0.88,
+    bloomStrength: 0.28,
+    starOpacity: 0.35,
+    usePhysicalSky: true,
+    skyTurbidity: 8.2,
+    skyRayleigh: 2.8,
+    skyMieCoeff: 0.009,
+    skyMieG: 0.86,
+    exposure: 1.0,
   },
   night: {
-    sky: '#0f172a',
+    sky: '#0b1426',
     zenith: '#020617',
-    hemiSky: '#312e81',
+    hemiSky: '#3b4a7a',
     hemiGround: '#090d16',
     sunColor: '#93c5fd',
-    sunIntensity: 0.78,
-    hemiIntensity: 0.58,
-    sunPos: [-20, 32, -24],
-    emissive: 1.45,
+    rimColor: '#6366f1',
+    sunIntensity: 0.88,
+    hemiIntensity: 0.62,
+    rimIntensity: 0.48,
+    sunPos: [-22, 32, -24],
+    emissive: 1.55,
+    windowEmissive: 1.32,
+    bloomStrength: 0.36,
+    starOpacity: 0.92,
+    usePhysicalSky: false,
+    skyTurbidity: 2.0,
+    skyRayleigh: 0.6,
+    skyMieCoeff: 0.002,
+    skyMieG: 0.7,
+    exposure: 0.96,
   },
 };
 
@@ -181,6 +247,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   students = [],
   attendance = [],
   wardrobe,
+  inspectorOpen = false,
+  hideHudControls = false,
   onSelectLandmark,
   onNearbyLandmarkChange,
   onPaintRoadStroke,
@@ -194,8 +262,20 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   const studentTagRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const studentActivityRefs = useRef<Record<string, HTMLSpanElement | null>>({});
   const [webglUnavailable, setWebglUnavailable] = useState(false);
+  const [isSoftwareRenderer, setIsSoftwareRenderer] = useState(false);
+  const [qualityMode, setQualityMode] = useState<'high' | 'eco'>(() =>
+    detectSoftwareWebGL() ? 'eco' : 'high'
+  );
+  const qualityModeRef = useRef<'high' | 'eco'>(qualityMode);
+  qualityModeRef.current = qualityMode;
   const pausedRef = useRef<boolean>(paused);
   pausedRef.current = paused;
+  const inspectorOpenRef = useRef<boolean>(inspectorOpen);
+  inspectorOpenRef.current = inspectorOpen;
+  const hideHudControlsRef = useRef<boolean>(hideHudControls);
+  hideHudControlsRef.current = hideHudControls;
+  const selectedLandmarkIdRef = useRef<IslandLandmarkId | null>(selectedLandmarkId);
+  selectedLandmarkIdRef.current = selectedLandmarkId;
   const resumeTickRef = useRef<(() => void) | null>(null);
 
   // Latest callbacks & mutable states read directly inside RAF without re-creating scene
@@ -408,6 +488,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     if (!container) return;
 
     const isSoftwareGl = detectSoftwareWebGL();
+    setIsSoftwareRenderer(isSoftwareGl);
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
@@ -420,13 +501,15 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       return;
     }
 
+    const initW = container.clientWidth || 800;
+    const initH = container.clientHeight || 600;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(container.clientWidth || 800, container.clientHeight || 600);
+    renderer.setSize(initW, initH);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.06;
+    renderer.toneMappingExposure = 1.02;
     renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
@@ -434,20 +517,33 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     const scene = new THREE.Scene();
     const initialPalette = TIME_PALETTES[simEnvRef.current.timeOfDay];
     scene.background = new THREE.Color(initialPalette.sky);
-    scene.fog = new THREE.FogExp2(initialPalette.sky, 0.0052);
+    scene.fog = new THREE.FogExp2(initialPalette.sky, 0.0044);
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
     const envTarget = pmrem.fromScene(roomEnv, 0.04);
     scene.environment = envTarget.texture;
+    scene.environmentIntensity = 0.65;
     roomEnv.dispose();
     pmrem.dispose();
 
+    // Physical atmospheric Sky shader for daylight & golden-hour realism
+    const sky = new Sky();
+    sky.scale.setScalar(4500);
+    sky.material.uniforms['turbidity'].value = initialPalette.skyTurbidity;
+    sky.material.uniforms['rayleigh'].value = initialPalette.skyRayleigh;
+    sky.material.uniforms['mieCoefficient'].value = initialPalette.skyMieCoeff;
+    sky.material.uniforms['mieDirectionalG'].value = initialPalette.skyMieG;
+    _sunDirVec.set(...initialPalette.sunPos).normalize();
+    sky.material.uniforms['sunPosition'].value.copy(_sunDirVec);
+    sky.visible = initialPalette.usePhysicalSky && simEnvRef.current.weather !== 'rain';
+    scene.add(sky);
+
     const camera = new THREE.PerspectiveCamera(
       46,
-      (container.clientWidth || 800) / Math.max(1, container.clientHeight || 600),
+      initW / Math.max(1, initH),
       0.5,
-      360
+      400
     );
     camera.position.set(18, 22, 34);
 
@@ -469,7 +565,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     };
     controls.addEventListener('start', onControlStart);
 
-    // Three-point outdoor lighting
+    // Three-point outdoor lighting (Sky/Ground Hemisphere + Crisp Shadow Sun + Cool/Warm Rim Fill)
     const hemiLight = new THREE.HemisphereLight(
       initialPalette.hemiSky,
       initialPalette.hemiGround,
@@ -483,19 +579,82 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     );
     sunLight.position.set(...initialPalette.sunPos);
     sunLight.castShadow = !isSoftwareGl;
-    sunLight.shadow.mapSize.set(1024, 1024);
-    sunLight.shadow.camera.near = 5;
-    sunLight.shadow.camera.far = 125;
-    sunLight.shadow.camera.left = -46;
-    sunLight.shadow.camera.right = 46;
-    sunLight.shadow.camera.top = 46;
-    sunLight.shadow.camera.bottom = -46;
-    sunLight.shadow.bias = -0.0005;
+    sunLight.shadow.mapSize.set(isSoftwareGl ? 1024 : 2048, isSoftwareGl ? 1024 : 2048);
+    sunLight.shadow.camera.near = 4;
+    sunLight.shadow.camera.far = 120;
+    sunLight.shadow.camera.left = -38;
+    sunLight.shadow.camera.right = 38;
+    sunLight.shadow.camera.top = 38;
+    sunLight.shadow.camera.bottom = -38;
+    sunLight.shadow.bias = -0.00035;
+    sunLight.shadow.normalBias = 0.028;
     scene.add(sunLight);
+    scene.add(sunLight.target);
 
-    // Build LifeTown 3D Cozy Voxel World
-    const built = buildLifeTownWorld(cityState, { isSoftwareGl });
+    const rimLight = new THREE.DirectionalLight(
+      initialPalette.rimColor,
+      initialPalette.rimIntensity
+    );
+    rimLight.position.set(-28, 18, -26);
+    rimLight.castShadow = false;
+    scene.add(rimLight);
+
+    // Build LifeTown 3D Scenic Valley World (PBR textures + Water.js reflections + hero landmarks)
+    const maxAniso = isSoftwareGl ? 1 : Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const built = buildLifeTownWorld(cityState, { isSoftwareGl, maxAniso });
     scene.add(built.worldGroup);
+
+    // Post-Processing Composer (GTAO Ambient Occlusion + Selective Bloom + ACES OutputPass) on GPU
+    let composer: EffectComposer | null = null;
+    let renderPass: RenderPass | null = null;
+    let gtaoPass: GTAOPass | null = null;
+    let bloomPass: UnrealBloomPass | null = null;
+    let outputPass: OutputPass | null = null;
+    let composerTarget: THREE.WebGLRenderTarget | null = null;
+
+    if (!isSoftwareGl) {
+      try {
+        composerTarget = new THREE.WebGLRenderTarget(initW, initH, {
+          type: THREE.HalfFloatType,
+        });
+        composer = new EffectComposer(renderer, composerTarget);
+        composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        composer.setSize(initW, initH);
+
+        renderPass = new RenderPass(scene, camera);
+        composer.addPass(renderPass);
+
+        gtaoPass = new GTAOPass(scene, camera, initW, initH);
+        gtaoPass.output = GTAOPass.OUTPUT.Default;
+        gtaoPass.blendIntensity = 0.56;
+        gtaoPass.updateGtaoMaterial({
+          radius: 0.72,
+          distanceExponent: 1.5,
+          thickness: 1.15,
+          samples: 12,
+        });
+        composer.addPass(gtaoPass);
+
+        bloomPass = new UnrealBloomPass(
+          new THREE.Vector2(initW, initH),
+          initialPalette.bloomStrength,
+          0.38,
+          0.92
+        );
+        composer.addPass(bloomPass);
+
+        outputPass = new OutputPass();
+        composer.addPass(outputPass);
+      } catch {
+        composer?.dispose();
+        composerTarget?.dispose();
+        composer = null;
+        gtaoPass = null;
+        bloomPass = null;
+        outputPass = null;
+        composerTarget = null;
+      }
+    }
 
     // Custom Town-to-City Player Roads & Buildings Layer
     const townCustomGroup = new THREE.Group();
@@ -893,7 +1052,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     renderer.domElement.addEventListener('pointerup', onPointerUp);
     renderer.domElement.addEventListener('pointercancel', finishRoadStroke);
 
-    // ResizeObserver for crisp responsive viewport fit
+    // ResizeObserver for crisp responsive viewport & composer fit
     const handleResize = () => {
       if (!container) return;
       const w = container.clientWidth || 800;
@@ -901,6 +1060,9 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       camera.aspect = w / Math.max(1, h);
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      composer?.setSize(w, h);
+      gtaoPass?.setSize(w, h);
+      bloomPass?.setSize(w, h);
     };
     const resizeObserver = new ResizeObserver(handleResize);
     resizeObserver.observe(container);
@@ -963,12 +1125,14 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       prevTime = now;
       const tSec = now * 0.001;
 
-      // 1. Dynamic Time of Day & Weather Lighting
+      // 1. Dynamic Time of Day, Physical Sky, Rim Light & Weather Lighting
       const palette = TIME_PALETTES[simEnvRef.current.timeOfDay] || TIME_PALETTES.morning;
+      const isRaining = simEnvRef.current.weather === 'rain';
+      const useHighQuality = !isSoftwareGl && qualityModeRef.current === 'high';
       _skyTarget.set(palette.sky);
       _zenithTarget.set(palette.zenith);
-      if (simEnvRef.current.weather === 'rain') {
-        _skyTarget.lerp(_hemiGroundTarget.set('#475569'), 0.42);
+      if (isRaining) {
+        _skyTarget.lerp(_hemiGroundTarget.set('#475569'), 0.45);
         _zenithTarget.lerp(_rainTint, 0.52);
       }
       (scene.background as THREE.Color).lerp(_skyTarget, Math.min(1, dt * 3));
@@ -977,28 +1141,92 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         (skyUniforms.uHorizonColor.value as THREE.Color).copy(scene.background as THREE.Color);
         (skyUniforms.uTopColor.value as THREE.Color).lerp(_zenithTarget, Math.min(1, dt * 3));
       }
+
+      // Sync Physical Sky & Night Starfield
+      sky.visible = palette.usePhysicalSky && !isRaining;
+      if (sky.visible) {
+        sky.material.uniforms['turbidity'].value = THREE.MathUtils.lerp(
+          sky.material.uniforms['turbidity'].value,
+          palette.skyTurbidity,
+          dt * 2.5
+        );
+        sky.material.uniforms['rayleigh'].value = THREE.MathUtils.lerp(
+          sky.material.uniforms['rayleigh'].value,
+          palette.skyRayleigh,
+          dt * 2.5
+        );
+        sky.material.uniforms['mieCoefficient'].value = THREE.MathUtils.lerp(
+          sky.material.uniforms['mieCoefficient'].value,
+          palette.skyMieCoeff,
+          dt * 2.5
+        );
+        sky.material.uniforms['mieDirectionalG'].value = THREE.MathUtils.lerp(
+          sky.material.uniforms['mieDirectionalG'].value,
+          palette.skyMieG,
+          dt * 2.5
+        );
+      }
+
+      const starMat = built.starPoints.material as THREE.PointsMaterial;
+      starMat.opacity = THREE.MathUtils.lerp(
+        starMat.opacity,
+        isRaining ? 0 : palette.starOpacity,
+        dt * 2.5
+      );
+      built.starPoints.visible = starMat.opacity > 0.02;
+      built.starPoints.rotation.y = tSec * 0.008;
+
       if (scene.fog instanceof THREE.FogExp2) {
         scene.fog.color.copy(scene.background as THREE.Color);
-        const targetDensity = simEnvRef.current.weather === 'rain' ? 0.0075 : 0.0046;
+        const targetDensity = isRaining ? 0.0072 : 0.0042;
         scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, targetDensity, dt * 3);
       }
+
       hemiLight.color.lerp(_hemiSkyTarget.set(palette.hemiSky), dt * 3);
       hemiLight.groundColor.lerp(_hemiGroundTarget.set(palette.hemiGround), dt * 3);
       hemiLight.intensity = THREE.MathUtils.lerp(hemiLight.intensity, palette.hemiIntensity, dt * 3);
+
+      // Keep crisp 2048x2048 sun shadow frustum centered near visible town camera target
+      const focusX = THREE.MathUtils.clamp(controls.target.x, -18, 18);
+      const focusZ = THREE.MathUtils.clamp(controls.target.z, -18, 18);
+      sunLight.target.position.set(focusX, 0, focusZ);
       sunLight.color.lerp(_sunColorTarget.set(palette.sunColor), dt * 3);
       sunLight.intensity = THREE.MathUtils.lerp(
         sunLight.intensity,
-        simEnvRef.current.weather === 'rain' ? palette.sunIntensity * 0.6 : palette.sunIntensity,
+        isRaining ? palette.sunIntensity * 0.58 : palette.sunIntensity,
         dt * 3
       );
-      sunLight.position.x = THREE.MathUtils.lerp(sunLight.position.x, palette.sunPos[0], dt * 2);
-      sunLight.position.y = THREE.MathUtils.lerp(sunLight.position.y, palette.sunPos[1], dt * 2);
-      sunLight.position.z = THREE.MathUtils.lerp(sunLight.position.z, palette.sunPos[2], dt * 2);
+      sunLight.position.x = THREE.MathUtils.lerp(sunLight.position.x, focusX + palette.sunPos[0], dt * 2.5);
+      sunLight.position.y = THREE.MathUtils.lerp(sunLight.position.y, palette.sunPos[1], dt * 2.5);
+      sunLight.position.z = THREE.MathUtils.lerp(sunLight.position.z, focusZ + palette.sunPos[2], dt * 2.5);
+
+      _sunDirVec.copy(sunLight.position).sub(sunLight.target.position).normalize();
+      if (sky.visible) {
+        sky.material.uniforms['sunPosition'].value.copy(_sunDirVec);
+      }
+
+      rimLight.color.lerp(_rimColorTarget.set(palette.rimColor), dt * 3);
+      rimLight.intensity = THREE.MathUtils.lerp(rimLight.intensity, palette.rimIntensity, dt * 3);
+      renderer.toneMappingExposure = THREE.MathUtils.lerp(
+        renderer.toneMappingExposure,
+        isRaining ? palette.exposure * 0.92 : palette.exposure,
+        dt * 2.5
+      );
+      if (bloomPass) {
+        bloomPass.strength = THREE.MathUtils.lerp(bloomPass.strength, palette.bloomStrength, dt * 3);
+      }
 
       for (let i = 0; i < built.lampMaterials.length; i++) {
         built.lampMaterials[i].emissiveIntensity = THREE.MathUtils.lerp(
           built.lampMaterials[i].emissiveIntensity,
           palette.emissive,
+          dt * 3
+        );
+      }
+      for (let i = 0; i < built.windowMaterials.length; i++) {
+        built.windowMaterials[i].emissiveIntensity = THREE.MathUtils.lerp(
+          built.windowMaterials[i].emissiveIntensity,
+          palette.windowEmissive,
           dt * 3
         );
       }
@@ -1011,7 +1239,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       }
 
       // Rain particles
-      built.rainPoints.visible = simEnvRef.current.weather === 'rain';
+      built.rainPoints.visible = isRaining;
       if (built.rainPoints.visible) {
         const attr = built.rainPoints.geometry.attributes.position as THREE.BufferAttribute;
         for (let i = 0; i < attr.count; i++) {
@@ -1022,12 +1250,24 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         attr.needsUpdate = true;
       }
 
-      // 2. Living World Animations (Canal Water, Foam, Fountain, Riverboats, Cafe Steam, Tram, Beacon, Clouds)
-      built.oceanMesh.position.y = -0.34 + Math.sin(tSec * 1.4) * 0.04;
-      built.waterNormalTex.offset.set(tSec * 0.045, tSec * 0.032);
+      // 2. Living World Animations (Planar Reflective Water.js / Fallback Canal, Foam, Fountain, Riverboats, Steam, Tram, Beacon, Clouds)
+      if (built.waterObj) {
+        built.waterObj.visible = useHighQuality;
+        built.oceanMesh.visible = !useHighQuality;
+        if (useHighQuality) {
+          const wUniforms = built.waterObj.material.uniforms;
+          if (wUniforms.time) wUniforms.time.value += dt * 0.65;
+          if (wUniforms.sunDirection) wUniforms.sunDirection.value.copy(_sunDirVec);
+          if (wUniforms.sunColor) wUniforms.sunColor.value.copy(sunLight.color);
+        }
+      }
+      if (built.oceanMesh.visible) {
+        built.oceanMesh.position.y = -0.34 + Math.sin(tSec * 1.4) * 0.04;
+        built.waterNormalTex.offset.set(tSec * 0.045, tSec * 0.032);
+      }
       built.shoreFoamMesh.scale.set(1, 1 + Math.sin(tSec * 1.6) * 0.05, 1);
       (built.shoreFoamMesh.material as THREE.MeshStandardMaterial).opacity =
-        0.26 + Math.sin(tSec * 1.6 + 0.8) * 0.08;
+        0.24 + Math.sin(tSec * 1.6 + 0.8) * 0.07;
       built.arcadeHoloRing.rotation.z = tSec * 0.85;
       built.arcadeHoloRing.position.y = 5.4 + Math.sin(tSec * 2.1) * 0.25;
       built.arcadeBeaconCone.rotation.y = tSec * 0.6;
@@ -1225,52 +1465,81 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         selectRing.visible = false;
       }
 
-      // Render WebGL Scene
-      renderer.render(scene, camera);
+      // Render WebGL Scene (GTAO + Selective Bloom + ACES OutputPass in HD mode; direct forward in Eco/Software mode)
+      if (useHighQuality && composer) {
+        try {
+          composer.render();
+        } catch {
+          renderer.render(scene, camera);
+        }
+      } else {
+        renderer.render(scene, camera);
+      }
 
       // 6. Project 3D Landmark & Avatar Badges into Ref-Driven DOM Transforms (zero setState per frame)
       const w = container.clientWidth || 800;
       const h = container.clientHeight || 600;
+      const labelsHidden = hideHudControlsRef.current;
+      const rightReserveX = inspectorOpenRef.current && w >= 640 ? w - 388 : w - 28;
       for (let i = 0; i < ISLAND_LANDMARKS.length; i++) {
         const lm = ISLAND_LANDMARKS[i];
         const el = labelRefs.current[lm.id];
         if (!el) continue;
+        if (labelsHidden) {
+          el.style.opacity = '0';
+          el.style.pointerEvents = 'none';
+          continue;
+        }
+        const distToFocus = Math.hypot(lm.x - controls.target.x, lm.z - controls.target.z);
+        const isPriority =
+          selectedLandmarkIdRef.current === lm.id ||
+          closestId === lm.id ||
+          hoveredLandmark === lm.id;
         _projVec.set(lm.x, groundHeightAt(lm.x, lm.z) + 6.4, lm.z);
         _projVec.project(camera);
         const visible = _projVec.z >= -1 && _projVec.z <= 1;
-        if (!visible) {
+        if (!visible || (!isPriority && distToFocus > 48)) {
           el.style.opacity = '0';
           el.style.pointerEvents = 'none';
         } else {
           const sx = (_projVec.x * 0.5 + 0.5) * w;
           const sy = (-_projVec.y * 0.5 + 0.5) * h;
-          const outOfFrame = sx < -40 || sx > w + 40 || sy < 56 || sy > h - 66;
-          el.style.opacity = outOfFrame ? '0' : '1';
+          const outOfFrame = sx < 44 || sx > rightReserveX || sy < 72 || sy > h - 76;
+          el.style.opacity = outOfFrame ? '0' : isPriority ? '1' : '0.82';
           el.style.pointerEvents = outOfFrame ? 'none' : 'auto';
           el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
         }
       }
 
       if (playerTagRef.current) {
-        _projVec.set(playerPosRef.current.x, py + 2.65, playerPosRef.current.z);
-        _projVec.project(camera);
-        if (_projVec.z >= -1 && _projVec.z <= 1) {
-          const sx = (_projVec.x * 0.5 + 0.5) * w;
-          const sy = (-_projVec.y * 0.5 + 0.5) * h;
-          playerTagRef.current.style.opacity = '1';
-          playerTagRef.current.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
-        } else {
+        if (labelsHidden) {
           playerTagRef.current.style.opacity = '0';
+        } else {
+          _projVec.set(playerPosRef.current.x, py + 2.65, playerPosRef.current.z);
+          _projVec.project(camera);
+          if (_projVec.z >= -1 && _projVec.z <= 1) {
+            const sx = (_projVec.x * 0.5 + 0.5) * w;
+            const sy = (-_projVec.y * 0.5 + 0.5) * h;
+            const clipped = sx < 32 || sx > rightReserveX || sy < 68 || sy > h - 72;
+            playerTagRef.current.style.opacity = clipped ? '0' : '1';
+            playerTagRef.current.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+          } else {
+            playerTagRef.current.style.opacity = '0';
+          }
         }
       }
 
-      // Project Checked-In Student Name & Activity Badges
+      // Project Checked-In Student Name & Activity Badges (nearby only, clean unboxed text)
       const refreshStudentText = now - lastStudentTagTextMs > 340;
       if (refreshStudentText) lastStudentTagTextMs = now;
       for (let i = 0; i < checkedInAgents.length; i++) {
         const ag = checkedInAgents[i];
         const tagEl = studentTagRefs.current[ag.profile.studentId];
         if (!tagEl) continue;
+        if (labelsHidden || Math.hypot(ag.x - controls.target.x, ag.z - controls.target.z) > 26) {
+          tagEl.style.opacity = '0';
+          continue;
+        }
         const gy = groundHeightAt(ag.x, ag.z);
         _projVec.set(ag.x, gy + 2.25, ag.z);
         _projVec.project(camera);
@@ -1280,8 +1549,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         }
         const sx = (_projVec.x * 0.5 + 0.5) * w;
         const sy = (-_projVec.y * 0.5 + 0.5) * h;
-        const clipped = sx < -30 || sx > w + 30 || sy < 52 || sy > h - 64;
-        tagEl.style.opacity = clipped ? '0' : '1';
+        const clipped = sx < 32 || sx > rightReserveX || sy < 72 || sy > h - 72;
+        tagEl.style.opacity = clipped ? '0' : '0.88';
         tagEl.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
         if (refreshStudentText) {
           const actEl = studentActivityRefs.current[ag.profile.studentId];
@@ -1326,6 +1595,14 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       selGeo.dispose();
       selMat.dispose();
       envTarget.dispose();
+      sky.geometry.dispose();
+      sky.material.dispose();
+      gtaoPass?.dispose();
+      bloomPass?.dispose();
+      outputPass?.dispose();
+      renderPass?.dispose();
+      composerTarget?.dispose();
+      composer?.dispose();
       built.dispose();
       customTownTracker.dispose();
       builderPreviewTracker.dispose();
@@ -1410,7 +1687,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
           );
         })}
 
-        {/* Projected Checked-In Student Badges */}
+        {/* Projected Checked-In Student Badges (clean unboxed text) */}
         {checkedInStudents.map((st) => (
           <div
             key={st.studentId}
@@ -1418,13 +1695,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
               studentTagRefs.current[st.studentId] = el;
             }}
             style={{ opacity: 0, willChange: 'transform, opacity' }}
-            className="absolute top-0 left-0 px-1.5 py-0.5 rounded bg-[#09111f]/85 border border-white/15 flex items-center gap-1 whitespace-nowrap"
+            className="absolute top-0 left-0 px-1 py-0.5 flex items-center gap-1 whitespace-nowrap [text-shadow:0_1px_4px_rgba(2,6,23,0.95),0_0_8px_rgba(2,6,23,0.9)]"
           >
-            <span
-              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                st.status === 'late' ? 'bg-amber-400' : 'bg-emerald-400'
-              }`}
-            />
             <span className="text-[10px] font-bold text-white">{st.shortNameTh}</span>
             <span
               ref={(el) => {
@@ -1447,6 +1719,32 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
           <span>{playerName}</span>
         </div>
       </div>
+
+      {/* Compact Graphics Quality Switcher (HD Post-Processing vs Eco, solid dark fill without backdrop-blur) */}
+      {!isSoftwareRenderer && !hideHudControls && (
+        <button
+          type="button"
+          onClick={() => setQualityMode((prev) => (prev === 'high' ? 'eco' : 'high'))}
+          title={
+            qualityMode === 'high'
+              ? 'กำลังใช้กราฟิกสมจริง HD (สะท้อนน้ำ + แสงเงา AO + Bloom) — แตะเพื่อสลับเป็นโหมดประหยัด'
+              : 'กำลังใช้โหมดประหยัดพลังงาน — แตะเพื่อเปิดกราฟิกสมจริง HD'
+          }
+          className="absolute bottom-16 left-3 z-20 px-2.5 py-1.5 rounded-lg bg-[#09111f]/90 border border-white/15 hover:border-cyan-400/60 text-[11px] font-bold text-slate-100 flex items-center gap-1.5 shadow-lg cursor-pointer transition-colors"
+        >
+          {qualityMode === 'high' ? (
+            <>
+              <Sparkles className="w-3.5 h-3.5 text-cyan-300" />
+              <span>ภาพสมจริง HD</span>
+            </>
+          ) : (
+            <>
+              <Zap className="w-3.5 h-3.5 text-amber-300" />
+              <span>โหมดประหยัด</span>
+            </>
+          )}
+        </button>
+      )}
     </div>
   );
 };

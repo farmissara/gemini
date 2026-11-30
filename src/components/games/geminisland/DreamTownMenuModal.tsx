@@ -13,6 +13,7 @@ import {
   HandHeart,
   Heart,
   Home,
+  LogIn,
   MapPin,
   Navigation,
   Palette,
@@ -92,6 +93,7 @@ export interface DreamTownMenuModalProps {
   onCycleTime: () => void;
   onAdvanceDay: () => void;
   onOpenSurvivalModal: () => void;
+  onOpenSchoolLogin?: () => void;
 }
 
 export const DreamTownMenuModal: React.FC<DreamTownMenuModalProps> = ({
@@ -132,6 +134,7 @@ export const DreamTownMenuModal: React.FC<DreamTownMenuModalProps> = ({
   onCycleTime,
   onAdvanceDay,
   onOpenSurvivalModal,
+  onOpenSchoolLogin,
 }) => {
   const [activeTab, setActiveTab] = useState<DreamMenuTab>(initialTab);
   const [editingTownName, setEditingTownName] = useState(dreamState.townNameTh);
@@ -384,6 +387,28 @@ export const DreamTownMenuModal: React.FC<DreamTownMenuModalProps> = ({
                   บันทึกชื่อเมือง
                 </button>
               </div>
+
+              {onOpenSchoolLogin && (
+                <div className="p-3.5 rounded-2xl bg-slate-900 border border-indigo-400/25 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-white">เชื่อมต่อบัญชีโรงเรียน</p>
+                    <p className="text-[11px] text-slate-400">
+                      เข้าสู่ระบบด้วยบัญชีนักเรียนหรือครูเพื่อซิงค์ข้อมูลกับโรงเรียน
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenSchoolLogin();
+                    }}
+                    className="h-9 px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  >
+                    <LogIn className="w-3.5 h-3.5" />
+                    <span>เข้าสู่ระบบ</span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

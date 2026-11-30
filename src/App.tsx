@@ -50,6 +50,11 @@ const MobileAppShell = lazyNamedWithRetry(
   'MobileAppShell',
 );
 
+const FarmCityStudio = lazyNamedWithRetry(
+  () => import('./components/games/FarmCityStudio'),
+  'FarmCityStudio',
+);
+
 export const App: React.FC = () => {
   const prefs = useAppPreferences();
   const deepLinkParams = useDeepLinkParams();
@@ -72,6 +77,7 @@ export const App: React.FC = () => {
   const [showNotificationModal, setShowNotificationModal] = useState(false);
   const [showCentralExamPopup, setShowCentralExamPopup] = useState(false);
   const [showSchemaMigrationModal, setShowSchemaMigrationModal] = useState(false);
+  const [showSchoolLogin, setShowSchoolLogin] = useState(false);
 
   const navCallbacksRef = useRef<NavCallbacks>({
     onLoginNavigate: () => {},
@@ -275,6 +281,24 @@ export const App: React.FC = () => {
   });
 
   if (!data.currentUser) {
+    const forceAuthScreen =
+      showSchoolLogin ||
+      data.isPasswordRecovery ||
+      Boolean(deepLinkParams) ||
+      Boolean(data.dataLoadError) ||
+      (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('inviteId'));
+
+    if (!forceAuthScreen) {
+      return (
+        <Suspense fallback={<div className="h-dvh w-full bg-[#070B14]" />}>
+          <FarmCityStudio
+            lang={prefs.lang}
+            onOpenSchoolLogin={() => setShowSchoolLogin(true)}
+          />
+        </Suspense>
+      );
+    }
+
     return (
       <AuthLayout
         onLogin={data.handleLogin}
@@ -286,6 +310,7 @@ export const App: React.FC = () => {
         themePalette={prefs.themePalette}
         setThemePalette={prefs.setThemePalette}
         activeSchools={data.schools}
+        onReturnToFarmCity={() => setShowSchoolLogin(false)}
       />
     );
   }

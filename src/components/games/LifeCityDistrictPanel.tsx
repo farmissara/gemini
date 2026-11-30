@@ -239,7 +239,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
   onRedeemReward,
   hideFarmSwitchBanner = false,
   showHeader = true,
-  backButtonLabel = 'กลับแผนที่เมือง',
+  backButtonLabel = 'กลับเมือง 3D',
   initialCommunitySubTab,
 }) => {
   const [companyNameDraft, setCompanyNameDraft] = useState(cityState.company.name);
