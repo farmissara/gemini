@@ -674,11 +674,11 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
       onEarnRewards(currentUser.id, result.xpGain || 0, result.gemGain || 0, true);
     }
 
-    farmAudio.playSfx(result.coinDelta !== 0 ? 'coin' : 'open');
+    farmAudio.playSfx(result.caughtByPolice ? 'weed' : result.coinDelta !== 0 ? 'coin' : 'open');
     emitAppToast({
-      tone: 'success',
+      tone: result.caughtByPolice ? 'error' : 'success',
       title: result.messageTh || 'อัปเดตข้อมูลเมืองสำเร็จ',
-      message: 'อัปเดตข้อมูลเมืองและฟาร์มเรียบร้อย',
+      message: result.caughtByPolice ? 'ไซเรนตำรวจดังลั่น! ตรวจสอบสถานะในสถานีตำรวจหรือเรือนจำ' : 'อัปเดตข้อมูลเมืองและฟาร์มเรียบร้อย',
     });
   };
 

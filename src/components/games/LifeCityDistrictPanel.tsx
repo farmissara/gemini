@@ -8,6 +8,7 @@ import {
   Building2,
   Car,
   Crown,
+  Dices,
   Eye,
   Gift,
   Handshake,
@@ -15,15 +16,18 @@ import {
   HeartPulse,
   Home,
   Landmark,
+  Lock,
   MessageCircle,
   Moon,
   PawPrint,
   Radio,
   Scale,
+  ShieldAlert,
   ShoppingBag,
   Sparkles,
   Sprout,
   Store,
+  Ticket,
   Trophy,
   Users,
   X,
@@ -34,6 +38,8 @@ import { farmAudio } from '../../lib/farmAudioEngine';
 import villaBannerImg from '../../assets/images/city_lifestyle_villa_1795925992692.jpg';
 import { LANDMARK_BANNER_IMAGES } from './geminisland/districtVisualAssets';
 import { CityJobMiniGameModal } from './CityJobMiniGameModal';
+import { CityUnderworldLotteryModal, type UnderworldLotteryTab } from './CityUnderworldLotteryModal';
+import { CityCrimeEncounterModal } from './CityCrimeEncounterModal';
 import {
   CROP_CATALOG,
   getTownLevelFromXp,
@@ -114,8 +120,11 @@ import {
   selectCompanySector,
   sellFarmItemToCityMarket,
   sendCoinGiftToClassmate,
+  servePrisonLabor,
   takeBankLoan,
   tradeMarketCommodity,
+  triggerScammerEncounter,
+  triggerThiefEncounter,
   useInventoryItem,
   VEHICLE_TIERS,
   visitCityGardenAction,
@@ -218,7 +227,7 @@ export interface LifeCityDistrictPanelProps {
   playerGems: number;
   students: Student[];
   onSelectDistrict: (district: CityDistrictId) => void;
-  onRunAction: (res: CityActionResult, sfx?: 'coin' | 'tap' | 'build' | 'gift') => void;
+  onRunAction: (res: CityActionResult, sfx?: 'coin' | 'tap' | 'build' | 'gift' | 'weed') => void;
   onSwitchToFarm: () => void;
   onBuySeed?: (cropId: CropId) => void;
   rewardItems?: RewardItem[];
@@ -257,6 +266,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
   );
   const [jobSectorFilter, setJobSectorFilter] = useState<'all' | LifeCityCareerDef['jobSector']>('all');
   const [showJobMiniGame, setShowJobMiniGame] = useState(false);
+  const [underworldTab, setUnderworldTab] = useState<UnderworldLotteryTab | null>(null);
   const [inspectedHome, setInspectedHome] = useState<CityHomeShowcase | null>(null);
   const [coopGoal, setCoopGoal] = useState<CityCoopGoalState>(() => getCityCoopGoal(cityState.schoolId));
   const [p2pListings, setP2pListings] = useState<CityP2PListing[]>(() =>
@@ -973,6 +983,36 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                   ขายผลผลิตฟาร์ม ({ownedFarmCrops.length + ownedFarmProducts.length})
                 </button>
               </div>
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl border-2 border-amber-300 bg-gradient-to-r from-[#FFFBEB] via-[#FFF7ED] to-[#FEF2F2] flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-black text-[#2C2218] flex items-center gap-1.5">
+                <Ticket className="w-4 h-4 text-amber-600" />
+                <span>แผงลอตเตอรี่เสี่ยงโชค & ซอยมืดหลังตลาด (บ่อนเถื่อนใต้ดิน)</span>
+              </p>
+              <p className="text-[11px] text-[#5B4935] mt-0.5 tabular-nums">
+                ถือสลากรอออกรางวัล {(cityState.lotteryTickets || []).length} ใบ · บ่อนลับจ่ายหนักแต่ระวังตำรวจบุกปรับและติดคุก!
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setUnderworldTab('lottery')}
+                className="game-btn-amber min-h-[34px] px-3.5 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Ticket className="w-3.5 h-3.5" />
+                <span>ซื้อลอตเตอรี่ / บัตรขูด</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setUnderworldTab('underground')}
+                className="game-btn-rose min-h-[34px] px-3.5 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Dices className="w-3.5 h-3.5" />
+                <span>เข้าบ่อนลับใต้ดิน</span>
+              </button>
             </div>
           </div>
 
@@ -2131,9 +2171,36 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                   onClick={() => onRunAction(performPoliceAction(cityState, 'pay_bail_or_fine', farmState.coins), 'tap')}
                   className="game-btn-rose min-h-[38px] px-4 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
                 >
-                  เคลียร์สถานะ / ชำระค่าธรรมเนียม
+                  เคลียร์สถานะ / จ่ายค่าประกันตัว
                 </button>
               )}
+              {cityState.jailDaysRemaining > 0 && (
+                <button
+                  type="button"
+                  disabled={cityState.energy < 24}
+                  onClick={() => onRunAction(servePrisonLabor(cityState), 'coin')}
+                  className="game-btn-amber min-h-[38px] px-4 rounded-xl disabled:opacity-45 text-xs font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>ทำงานในเรือนจำ (-1 วันโทษ · +35🪙)</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setUnderworldTab('security')}
+                className="game-btn-rose min-h-[38px] px-4 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <ShieldAlert className="w-3.5 h-3.5" />
+                <span>เรดาร์ Scammer & โจร 8 รูปแบบ</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setUnderworldTab('underground')}
+                className="game-btn-cream min-h-[38px] px-3.5 rounded-xl text-rose-700 text-xs font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Dices className="w-3.5 h-3.5" />
+                <span>ซอยมืดบ่อนลับ / แจ้งเบาะแส</span>
+              </button>
             </div>
           </div>
 
@@ -2616,6 +2683,53 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
           </div>
         </div>
       )}
+
+      <CityUnderworldLotteryModal
+        open={underworldTab !== null}
+        initialTab={underworldTab || 'lottery'}
+        cityState={cityState}
+        coins={farmState.coins}
+        onClose={() => setUnderworldTab(null)}
+        onRunAction={onRunAction}
+        onTriggerScam={() => {
+          const next = triggerScammerEncounter(cityState, Math.random, 'ศูนย์เฝ้าระวังมิจฉาชีพ');
+          onRunAction(
+            {
+              ok: true,
+              state: next,
+              coinDelta: 0,
+              messageTh: 'ตรวจพบสาย/ข้อความมิจฉาชีพเข้าสู่เครื่อง!',
+            },
+            'weed'
+          );
+        }}
+        onTriggerThief={() => {
+          const next = triggerThiefEncounter(cityState, farmState.coins);
+          onRunAction(
+            {
+              ok: true,
+              state: next,
+              coinDelta: 0,
+              messageTh: 'พบความเคลื่อนไหวของคนร้ายในจุดเสี่ยง!',
+            },
+            'weed'
+          );
+        }}
+        onAdvanceDay={() => {
+          setUnderworldTab(null);
+          emitAppToast({
+            tone: 'info',
+            title: 'กลับหน้าเมือง 3D เพื่อกด +1 วัน',
+            message: 'คุณสามารถใช้ปุ่ม +1 วัน หรือทำงานในเรือนจำเพื่อลดโทษได้ทันที',
+          });
+        }}
+      />
+
+      <CityCrimeEncounterModal
+        cityState={cityState}
+        coins={farmState.coins}
+        onResolve={onRunAction}
+      />
     </div>
   );
 };

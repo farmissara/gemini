@@ -58,11 +58,21 @@ import {
   resolveCityEventChoice,
   restructureBankLoans,
   rotateTownBuilding,
+  buyLotteryTicket,
+  drawCityLottery,
+  getUndergroundRaidChance,
+  maybeTriggerRandomCityThreat,
+  playUndergroundGambling,
+  resolveScammerEncounter,
+  resolveThiefEncounter,
+  SCAM_SCHEMES,
   selectCityCareer,
   selectCompanySector,
   sellFarmItemToCityMarket,
   sendCoinGiftToClassmate,
+  servePrisonLabor,
   takeBankLoan,
+  THIEF_TYPES,
   tradeMarketCommodity,
   upgradeTownBuilding,
   useInventoryItem,
@@ -747,4 +757,111 @@ describe('lifeCityEngine — complete city simulation', () => {
     assert.equal(techDay.ok, true);
     assert.ok((techDay.xpGain || 0) >= 22);
   });
+
+  it('supports diverse scammers, thieves, lottery, underground 2D lotto, police raids, jail labor, and bail', () => {
+    assert.equal(SCAM_SCHEMES.length, 9);
+    assert.equal(THIEF_TYPES.length, 8);
+
+    let state = createInitialLifeCityState('school-1', 'user-crime');
+    let coins = 2500;
+
+    // 1. Scammer encounter: trigger + fall_victim + report_police
+    const scamTriggered = maybeTriggerRandomCityThreat(state, coins, 'โทรศัพท์แปลก', 0.99, () => 0.1);
+    assert.ok(scamTriggered.activeScam);
+    const victimRes = resolveScammerEncounter(scamTriggered, 'fall_victim', coins);
+    assert.equal(victimRes.ok, true);
+    assert.ok(victimRes.coinDelta < 0);
+    assert.ok((victimRes.state.scamLossesTotal || 0) > 0);
+    assert.equal(victimRes.state.activeScam, null);
+    coins += victimRes.coinDelta;
+
+    const scamTriggered2 = maybeTriggerRandomCityThreat(victimRes.state, coins, 'แชทลับ', 0.99, () => 0.25);
+    assert.ok(scamTriggered2.activeScam);
+    const reportRes = resolveScammerEncounter(scamTriggered2, 'report_police', coins);
+    assert.equal(reportRes.ok, true);
+    assert.ok(reportRes.coinDelta > 0);
+    assert.equal(reportRes.state.scamsAvoidedCount, 1);
+    coins += reportRes.coinDelta;
+    state = reportRes.state;
+
+    // 2. Thief encounter: trigger + call_police_catch + hand_over_cash
+    // Use sequence rng: roll=0.1 (< 0.99 trigger), pickScam=0.8 (>= 0.58 => thief), thief idx=0.6
+    let seq = [0.1, 0.8, 0.6];
+    let idx = 0;
+    const thiefTriggered = maybeTriggerRandomCityThreat(state, coins, 'ตลาดกลางคืน', 0.99, () => seq[idx++] ?? 0.5);
+    assert.ok(thiefTriggered.activeThief);
+    const catchRes = resolveThiefEncounter(thiefTriggered, 'call_police_catch', coins, () => 0.1);
+    assert.equal(catchRes.ok, true);
+    assert.ok(catchRes.coinDelta > 0);
+    assert.equal(catchRes.state.thievesFendedCount, 1);
+    coins += catchRes.coinDelta;
+
+    seq = [0.1, 0.9, 0.9];
+    idx = 0;
+    const thiefTriggered2 = maybeTriggerRandomCityThreat(catchRes.state, coins, 'ซอยเปลี่ยว', 0.99, () => seq[idx++] ?? 0.5);
+    assert.ok(thiefTriggered2.activeThief);
+    const handoverRes = resolveThiefEncounter(thiefTriggered2, 'hand_over_cash', coins);
+    assert.equal(handoverRes.ok, true);
+    assert.ok(handoverRes.coinDelta < 0);
+    coins += handoverRes.coinDelta;
+    state = handoverRes.state;
+
+    // 3. Official lottery: buy ticket & draw exact match
+    const buyLotto = buyLotteryTicket(state, '42', 'standard', coins);
+    assert.equal(buyLotto.ok, true);
+    assert.equal(buyLotto.coinDelta, -50);
+    coins += buyLotto.coinDelta;
+    const drawRes = drawCityLottery(buyLotto.state, () => 0.425);
+    assert.equal(drawRes.ok, true);
+    assert.equal(drawRes.coinDelta, 1200);
+    coins += drawRes.coinDelta;
+    state = drawRes.state;
+
+    // 4. Underground 2-digit lotto win (no raid, exact match pays 54x net)
+    const lottoSeq = [0.95, 0.77]; // raidRoll 0.95 >= raidChance, winNum = 77
+    let lottoIdx = 0;
+    const ugWin = playUndergroundGambling(state, 'underground_lotto_2d', 100, '77', coins, () => lottoSeq[lottoIdx++] ?? 0.95);
+    assert.equal(ugWin.ok, true);
+    assert.equal(ugWin.caughtByPolice, false);
+    assert.equal(ugWin.coinDelta, 5400);
+    coins += ugWin.coinDelta;
+    state = ugWin.state;
+
+    // 5. Police raid at underground den -> fined, wanted, and jailed
+    const raidChance = getUndergroundRaidChance(state, 300, 0.1);
+    assert.ok(raidChance >= 0.12 && raidChance <= 0.9);
+    const raidRes = playUndergroundGambling(state, 'hilo_high_low', 300, 'high', coins, () => 0.01);
+    assert.equal(raidRes.ok, true);
+    assert.equal(raidRes.caughtByPolice, true);
+    assert.ok(raidRes.coinDelta < 0);
+    assert.equal(raidRes.state.jailDaysRemaining, 3);
+    assert.ok((raidRes.state.totalFinesPaid || 0) > 0);
+    assert.ok(raidRes.state.wantedLevel >= 2);
+    coins += raidRes.coinDelta;
+    state = raidRes.state;
+
+    // Threats and underground gambling are blocked while in jail
+    const skippedThreat = maybeTriggerRandomCityThreat(state, coins, 'ในคุก', 1, () => 0);
+    assert.equal(skippedThreat.activeScam, null);
+    assert.equal(skippedThreat.activeThief, null);
+
+    const blockedDen = playUndergroundGambling(state, 'hilo_high_low', 100, 'high', coins, () => 0.99);
+    assert.equal(blockedDen.ok, false);
+
+    // 6. Serve prison labor reduces sentence and pays +35 allowance
+    const laborRes = servePrisonLabor(state);
+    assert.equal(laborRes.ok, true);
+    assert.equal(laborRes.coinDelta, 35);
+    assert.equal(laborRes.state.jailDaysRemaining, 2);
+    coins += laborRes.coinDelta;
+    state = laborRes.state;
+
+    // 7. Pay bail & fine at police station clears jail and wanted level
+    const bailRes = performPoliceAction(state, 'pay_bail_or_fine', coins);
+    assert.equal(bailRes.ok, true);
+    assert.ok(bailRes.coinDelta < 0);
+    assert.equal(bailRes.state.jailDaysRemaining, 0);
+    assert.equal(bailRes.state.wantedLevel, 0);
+  });
 });
+

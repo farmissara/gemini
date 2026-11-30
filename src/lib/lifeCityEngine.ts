@@ -485,7 +485,10 @@ export type ScamPatternId =
   | 'ponzi_crypto_300'
   | 'romance_emergency'
   | 'task_job_deposit'
-  | 'fake_lottery_tax';
+  | 'fake_lottery_tax'
+  | 'bank_app_lock'
+  | 'electric_refund_scam'
+  | 'fast_loan_fee';
 
 export interface ScamSchemeDef {
   id: ScamPatternId;
@@ -495,6 +498,7 @@ export interface ScamSchemeDef {
   headlineTh: string;
   messageTh: string;
   redFlagTh: string;
+  trapButtonTh?: string;
   demandAmount: number;
   reportRewardCoins: number;
   accentHex: string;
@@ -510,7 +514,11 @@ export type ThiefTypeId =
   | 'pickpocket_market'
   | 'burglar_house'
   | 'mugger_night'
-  | 'cyber_hacker';
+  | 'cyber_hacker'
+  | 'snatcher_bike'
+  | 'vehicle_carjacker'
+  | 'fake_delivery_thief'
+  | 'safe_cracker';
 
 export interface ThiefDef {
   id: ThiefTypeId;
@@ -548,7 +556,8 @@ export type UndergroundGameId =
   | 'hilo_high_low'
   | 'hilo_triple'
   | 'pok_deng_21'
-  | 'underground_wheel';
+  | 'underground_wheel'
+  | 'underground_lotto_2d';
 
 export type TownBuildingBlueprintId =
   | 'cozy_cottage'
@@ -1331,6 +1340,7 @@ export const SCAM_SCHEMES: ScamSchemeDef[] = [
     messageTh:
       'สวัสดีครับ ผมโทรจากศูนย์ปราบปรามฯ พบชื่อคุณเปิดบัญชีม้า หากไม่อยากถูกอายัดทรัพย์ทันที ให้แอดไลน์และโอนเงินค้ำประกัน 380 เหรียญ เพื่อแสดงความบริสุทธิ์ภายใน 10 นาที!',
     redFlagTh: 'จุดสังเกต: ตำรวจจริงไม่มีการสั่งให้โอนเงินผ่านไลน์เพื่อตรวจสอบบัญชีเด็ดขาด',
+    trapButtonTh: 'รีบโอนค้ำประกัน 380🪙 แสดงความบริสุทธิ์',
     demandAmount: 380,
     reportRewardCoins: 95,
     accentHex: '#e11d48',
@@ -1344,6 +1354,7 @@ export const SCAM_SCHEMES: ScamSchemeDef[] = [
     messageTh:
       'คุณมีพัสดุมูลค่าสูงรอจัดส่งแต่ที่อยู่ไม่ชัดเจน กรุณากดลิงก์ bit.ly/verify-city-pay และกรอกรหัส OTP พร้อมชำระค่าดำเนินการ 240 เหรียญ มิฉะนั้นจะถูกปรับ!',
     redFlagTh: 'จุดสังเกต: ลิงก์แปลกปลอมขอ OTP และเร่งให้จ่ายค่าปรับพัสดุที่ไม่ได้สั่ง',
+    trapButtonTh: 'กดลิงก์กรอก OTP & จ่าย 240🪙',
     demandAmount: 240,
     reportRewardCoins: 70,
     accentHex: '#f97316',
@@ -1357,6 +1368,7 @@ export const SCAM_SCHEMES: ScamSchemeDef[] = [
     messageTh:
       'น้องครับ พี่มีโควต้า VIP เหลือ 1 ที่สุดท้าย! โอน 450 เหรียญเข้าแอปลงทุนของกลุ่มเรา การันตีผลตอบแทน 300% ใน 24 ชม. ถอนได้ทันทีไม่มีความเสี่ยง!',
     redFlagTh: 'จุดสังเกต: อ้างการันตีกำไรสูงเกินจริง 300% ในวันเดียวโดยไม่บอกความเสี่ยง',
+    trapButtonTh: 'โอนลงทุนกองทุน VIP 450🪙 (หวัง 300%)',
     demandAmount: 450,
     reportRewardCoins: 110,
     accentHex: '#8b5cf6',
@@ -1370,6 +1382,7 @@ export const SCAM_SCHEMES: ScamSchemeDef[] = [
     messageTh:
       'เธอคนดี... เราส่งนาฬิกาหรูและทองคำมาเซอร์ไพรส์เธอแล้วนะ แต่ตอนนี้ติดด่านศุลกากรต้องจ่ายค่าเคลียร์ 300 เหรียญก่อน โอนให้หน่อยนะ เดี๋ยวถึงไทยคืนให้สองเท่าเลย',
     redFlagTh: 'จุดสังเกต: คนที่เพิ่งรู้จักออนไลน์อ้างส่งของมีค่าแล้วให้ช่วยจ่ายค่าภาษีศุลกากร',
+    trapButtonTh: 'โอนช่วยค่าเคลียร์ศุลกากร 300🪙',
     demandAmount: 300,
     reportRewardCoins: 85,
     accentHex: '#ec4899',
@@ -1383,6 +1396,7 @@ export const SCAM_SCHEMES: ScamSchemeDef[] = [
     messageTh:
       'รับสมัครคนช่วยกดไลก์สินค้า ทำงานที่บ้านได้เงินชัวร์ รอบแรกลองโอนเงินเปิดระบบ 210 เหรียญก่อน แล้วระบบจะโอนคืนพร้อมโบนัส +400 เหรียญทันที!',
     redFlagTh: 'จุดสังเกต: งานสุจริตจะไม่มีการบังคับให้ผู้สมัครโอนเงินมัดจำล่วงหน้า',
+    trapButtonTh: 'โอนสำรองเปิดระบบงาน 210🪙',
     demandAmount: 210,
     reportRewardCoins: 75,
     accentHex: '#0ea5e9',
@@ -1396,9 +1410,52 @@ export const SCAM_SCHEMES: ScamSchemeDef[] = [
     messageTh:
       'คุณคือผู้โชคดีอันดับ 1 ประจำสัปดาห์! หากต้องการรับรางวัลเงินสด 5,000 เหรียญ กรุณาโอนค่าธรรมเนียมภาษี 7% เป็นเงิน 350 เหรียญเข้าบัญชีเจ้าหน้าที่ก่อนจัดส่ง',
     redFlagTh: 'จุดสังเกต: ไม่เคยส่งชิงโชคแต่แจ้งถูกรางวัลใหญ่แล้วบังคับโอนภาษีล่วงหน้า',
+    trapButtonTh: 'โอนค่าภาษี 350🪙 เพื่อรับ 5,000🪙',
     demandAmount: 350,
     reportRewardCoins: 90,
     accentHex: '#eab308',
+  },
+  {
+    id: 'bank_app_lock',
+    patternNameTh: 'SMS ธนาคารปลอมแจ้งบัญชีถูกล็อก',
+    senderTitleTh: 'CityBank-Security (ปลอม)',
+    channelTh: 'SMS & ลิงก์ปลอม',
+    headlineTh: 'ตรวจพบความผิดปกติ! กดอัปเดตแอปธนาคารใน 5 นาที',
+    messageTh:
+      'บัญชีธนาคารเมืองของคุณกำลังจะถูกระงับเนื่องจากไม่ยืนยันตัวตน NDID กรุณากดลิงก์ citybank-th-verify.vip และยืนยันยอดเงิน 420 เหรียญเพื่อปลดล็อกด่วน!',
+    redFlagTh: 'จุดสังเกต: ธนาคารจริงไม่ส่งลิงก์ผ่าน SMS ให้กรอกรหัสผ่านหรือโอนเงินปลดล็อก',
+    trapButtonTh: 'กดลิงก์ยืนยัน & กรอกรหัสผ่าน (420🪙)',
+    demandAmount: 420,
+    reportRewardCoins: 105,
+    accentHex: '#dc2626',
+  },
+  {
+    id: 'electric_refund_scam',
+    patternNameTh: 'การไฟฟ้าฯ ปลอมหลอกคืนเงินค่าไฟเกิน',
+    senderTitleTh: 'เจ้าหน้าที่ กฟน./กฟภ. (แอบอ้าง)',
+    channelTh: 'แอปแชท + ไฟล์ APK',
+    headlineTh: 'คุณจ่ายค่าไฟบ้านเกิน 180 เหรียญ ติดตั้งแอปขอรับเงินคืน',
+    messageTh:
+      'ระบบคำนวณมิเตอร์ผิดพลาด คุณมีสิทธิ์รับค่าไฟคืนทันที! เพียงดาวน์โหลดไฟล์ "RefundMeter.apk" และกรอกรหัสยืนยัน 290 เหรียญเพื่อผูกบัญชีรับเงินคืน',
+    redFlagTh: 'จุดสังเกต: ห้ามติดตั้งไฟล์ .apk นอกสโตร์และห้ามบอกรหัสผ่านแอปธนาคารเด็ดขาด',
+    trapButtonTh: 'ดาวน์โหลดไฟล์ขอรับเงินคืน (-290🪙)',
+    demandAmount: 290,
+    reportRewardCoins: 85,
+    accentHex: '#0284c7',
+  },
+  {
+    id: 'fast_loan_fee',
+    patternNameTh: 'เงินกู้ออนไลน์ดอกเบี้ย 0% หลอกโอนค่าปลดล็อก',
+    senderTitleTh: 'สินเชื่อด่วนอนุมัติไว 3 นาที',
+    channelTh: 'แชทปล่อยกู้เถื่อน',
+    headlineTh: 'วงเงิน 10,000 เหรียญอนุมัติแล้ว! โอนค่ามัดจำสัญญา 320 เหรียญ',
+    messageTh:
+      'เอกสารของคุณผ่านอนุมัติ 10,000 เหรียญเรียบร้อย แต่กรอกเลขบัญชีผิดระบบเลยล็อก ต้องโอนค่าปลดล็อกระบบ 320 เหรียญมาก่อน ถึงจะถอนเงินกู้ทั้งหมดได้!',
+    redFlagTh: 'จุดสังเกต: มุก "กรอกเลขบัญชีผิดต้องโอนค่าปลดล็อกก่อน" เป็นกลโกงเงินกู้ออนไลน์ 100%',
+    trapButtonTh: 'โอนค่าปลดล็อกระบบ 320🪙',
+    demandAmount: 320,
+    reportRewardCoins: 95,
+    accentHex: '#7c3aed',
   },
 ];
 
@@ -1443,6 +1500,46 @@ export const THIEF_TYPES: ThiefDef[] = [
     rewardCoins: 185,
     accentHex: '#0ea5e9',
   },
+  {
+    id: 'snatcher_bike',
+    nameTh: 'แก๊งมอเตอร์ไซค์วิ่งราวกระเป๋า',
+    titleTh: 'คนร้ายขี่รถปาดหน้าฉกทรัพย์ริมถนน',
+    sceneTh: 'ขี่รถไม่ติดแผ่นป้ายทะเบียนพุ่งเข้ามาชิงทรัพย์ข้างทาง',
+    descTh: 'อาศัยความเร็วโฉบฉวยเงินสด! รีบแจ้งวิทยุสกัดจับหรือหลบเข้าที่ปลอดภัยทันที',
+    stealBaseCoins: 190,
+    rewardCoins: 150,
+    accentHex: '#ea580c',
+  },
+  {
+    id: 'vehicle_carjacker',
+    nameTh: 'แก๊งโจรกรรมรถ & งัดแบต EV',
+    titleTh: 'ขบวนการลักรถหรูและอะไหล่ไฟฟ้า',
+    sceneTh: 'พบคนร้ายกำลังแอบงัดแงะยานพาหนะของคุณในลานจอดรถ',
+    descTh: 'จ้องขโมยเงินซ่อมและอะไหล่ EV! หากแจ้งตำรวจทันจะได้รางวัลนำจับก้อนโต',
+    stealBaseCoins: 320,
+    rewardCoins: 240,
+    accentHex: '#4f46e5',
+  },
+  {
+    id: 'fake_delivery_thief',
+    nameTh: 'โจรปลอมเป็นพนักงานส่งพัสดุ',
+    titleTh: 'มิจฉาชีพแฝงตัวดูลาดเลาหน้าบ้าน',
+    sceneTh: 'กดกริ่งอ้างมาส่งของเก็บเงินปลายทางเพื่อสอดแนมเข้าบ้าน',
+    descTh: 'หลอกให้เปิดประตูบ้านแล้วฉกของมีค่า! อย่าเปิดรับพัสดุที่ไม่ได้สั่งและแจ้ง รปภ./ตำรวจทันที',
+    stealBaseCoins: 210,
+    rewardCoins: 165,
+    accentHex: '#d97706',
+  },
+  {
+    id: 'safe_cracker',
+    nameTh: 'มือเซฟย่องเบากลางดึก',
+    titleTh: 'จอมโจรชุดดำผู้เชี่ยวชาญงัดตู้เซฟ',
+    sceneTh: 'แอบย่องเข้าบ้านตอนดึกเพื่อเจาะเซฟเก็บเงินสดส่วนตัว',
+    descTh: 'อันตรายสูงมากหากพกเงินสดไว้กับตัวเยอะ! สัตว์เลี้ยงเฝ้าบ้านช่วยเห่าเตือนภัยได้ทันท่วงที',
+    stealBaseCoins: 350,
+    rewardCoins: 260,
+    accentHex: '#9f1239',
+  },
 ];
 
 export const UNDERGROUND_GAMES: Array<{
@@ -1474,6 +1571,12 @@ export const UNDERGROUND_GAMES: Array<{
     nameTh: 'วงล้อรูเล็ตเถื่อน',
     descTh: 'หมุนวงล้อลุ้นตัวคูณ 0× / 0.5× / 1.5× / 2.5× / 3.5× แบบไร้กฎหมายคุ้มครอง',
     payoutLabelTh: 'ลุ้นสูงสุด 3.5×',
+  },
+  {
+    id: 'underground_lotto_2d',
+    nameTh: 'หวยใต้ดิน 2 ตัว (เจ้ามือเถื่อน)',
+    descTh: 'แทงเลขท้าย 2 หลัก 00–99 จ่ายหนักตรงเป๊ะ 55× · กลับเลข 4× (สายตรวจเพ่งเล็งหนัก +10% เสี่ยงจับ!)',
+    payoutLabelTh: 'ตรงเป๊ะ 55×',
   },
 ];
 
@@ -4253,6 +4356,7 @@ export const advanceCityDay = (
         : `ผลลอตเตอรี่งวดนี้เลข "${winNum}" (ยังไม่ถูกรางวัล)`;
   }
 
+  const livingBill = getDailyLivingBill(state);
   const rawCoinDelta = companyProfit + realEstateRent + customTaxIncome + lotteryPrizeCoins - livingBill;
   const billShortfall = currentCoins + rawCoinDelta < 0;
   const finalCoinDelta = billShortfall ? -currentCoins : rawCoinDelta;
@@ -6139,20 +6243,43 @@ export const playScratchTicket = (
   };
 };
 
-export const getUndergroundRaidChance = (state: LifeCityState, stakeCoins = 100): number => {
+export const getUndergroundRaidChance = (
+  state: LifeCityState,
+  stakeCoins = 100,
+  extraRisk = 0
+): number => {
   const base = 0.16;
   const heatFactor = ((state.denHeat || 0) / 100) * 0.34;
   const wantedFactor = state.wantedLevel * 0.06;
   const stakeFactor = stakeCoins >= 400 ? 0.12 : stakeCoins >= 150 ? 0.05 : 0;
   const timeFactor = state.timeOfDay === 'night' ? -0.05 : state.timeOfDay === 'evening' ? 0 : 0.1;
-  return Number(clamp(base + heatFactor + wantedFactor + stakeFactor + timeFactor, 0.12, 0.85).toFixed(2));
+  return Number(clamp(base + heatFactor + wantedFactor + stakeFactor + timeFactor + extraRisk, 0.12, 0.9).toFixed(2));
+};
+
+export const maybeTriggerRandomCityThreat = (
+  state: LifeCityState,
+  currentCoins: number,
+  sourceTh: string,
+  chance = 0.18,
+  rng: () => number = Math.random
+): LifeCityState => {
+  if (state.jailDaysRemaining > 0 || state.activeScam || state.activeThief) {
+    return state;
+  }
+  const roll = rng();
+  if (roll >= chance) return state;
+  const pickScam = rng() < 0.58;
+  if (pickScam) {
+    return triggerScammerEncounter(state, rng, sourceTh);
+  }
+  return triggerThiefEncounter(state, currentCoins, rng);
 };
 
 export const playUndergroundGambling = (
   state: LifeCityState,
   gameId: UndergroundGameId,
   stakeCoins: number,
-  betChoice: 'high' | 'low' | 'triple' | 'draw',
+  betChoice: 'high' | 'low' | 'triple' | 'draw' | string,
   currentCoins: number,
   rng: () => number = Math.random
 ): CityActionResult => {
@@ -6179,7 +6306,8 @@ export const playUndergroundGambling = (
     return { ok: false, messageTh: '', errorTh: 'พลังงานไม่พอเข้าบ่อน (ต้องการ 8 ⚡)', state, coinDelta: 0 };
   }
 
-  const raidChance = getUndergroundRaidChance(state, cleanStake);
+  const extraRisk = gameId === 'underground_lotto_2d' ? 0.1 : 0;
+  const raidChance = getUndergroundRaidChance(state, cleanStake, extraRisk);
   const raidRoll = rng();
   if (raidRoll < raidChance) {
     // POLICE RAID! Heavy fine + Jail + Wanted stars + Credit drop
@@ -6246,6 +6374,17 @@ export const playUndergroundGambling = (
       coinDelta = Math.round(cleanStake * 1.1);
     } else if (playerScore === dealerScore) {
       coinDelta = 0;
+    }
+  } else if (gameId === 'underground_lotto_2d') {
+    const picked = betChoice.replace(/\D/g, '').slice(-2).padStart(2, '0');
+    const winNum = String(Math.floor(rng() * 100)).padStart(2, '0');
+    rollSummaryTh = `หวยใต้ดินแทง "${picked}" · เจ้ามือออกเลข "${winNum}"`;
+    if (picked === winNum) {
+      won = true;
+      coinDelta = cleanStake * 54;
+    } else if (picked[0] === winNum[1] && picked[1] === winNum[0]) {
+      won = true;
+      coinDelta = cleanStake * 3;
     }
   } else {
     const wheelRoll = rng();

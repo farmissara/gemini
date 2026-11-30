@@ -23,6 +23,7 @@ import {
   HeartPulse,
   HelpCircle,
   LayoutGrid,
+  Lock,
   MapPin,
   Moon,
   Palette,
@@ -36,6 +37,7 @@ import {
   Sparkles,
   Sprout,
   Sun,
+  Ticket,
   Trash2,
   Trophy,
   Undo2,
@@ -99,6 +101,7 @@ import {
   getTownMetrics,
   HOME_TIERS,
   ILLNESS_META,
+  maybeTriggerRandomCityThreat,
   participateCityFestival,
   performTempleAction,
   placeTownBuilding,
@@ -109,6 +112,8 @@ import {
   rotateTownBuilding,
   selectCityCareer,
   TOWN_BUILDING_BLUEPRINTS,
+  triggerScammerEncounter,
+  triggerThiefEncounter,
   upgradeTownBuilding,
   VEHICLE_TIERS,
   visitHospitalAction,
@@ -160,6 +165,8 @@ import { buildLandmarkInspectorSpec } from './islandLandmarkSpecs';
 import { LandmarkInspectorCard } from './LandmarkInspectorCard';
 import { DreamTownMenuModal, type DreamMenuTab } from './DreamTownMenuModal';
 import { CityJobMiniGameModal } from '../CityJobMiniGameModal';
+import { CityUnderworldLotteryModal, type UnderworldLotteryTab } from '../CityUnderworldLotteryModal';
+import { CityCrimeEncounterModal } from '../CityCrimeEncounterModal';
 import {
   CityPlaybookModal,
   computeNextBestAction,
@@ -381,12 +388,14 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         cityState: next.cityState,
         farmState: next.farmState,
       }));
-      triggerHaptic('success');
-      farmAudio.playSfx(res.coinDelta !== 0 ? 'coin' : 'open');
+      triggerHaptic(res.caughtByPolice ? 'light' : 'success');
+      farmAudio.playSfx(res.caughtByPolice ? 'weed' : res.coinDelta !== 0 ? 'coin' : 'open');
       emitAppToast({
-        tone: 'success',
+        tone: res.caughtByPolice ? 'error' : 'success',
         title: res.messageTh,
-        message: 'อัปเดตข้อมูลเมืองและฟาร์มเรียบร้อย',
+        message: res.caughtByPolice
+          ? 'ไซเรนตำรวจดังลั่น! ตรวจสอบสถานะในสถานีตำรวจหรือเรือนจำ'
+          : 'อัปเดตข้อมูลเมืองและฟาร์มเรียบร้อย',
       });
     },
     [
@@ -490,6 +499,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const [survivalModalOpen, setSurvivalModalOpen] = useState<boolean>(false);
   const [showWorkplaceMiniGame, setShowWorkplaceMiniGame] = useState<boolean>(false);
   const [showQuickBuilderMenu, setShowQuickBuilderMenu] = useState<boolean>(false);
+  const [underworldModalTab, setUnderworldModalTab] = useState<UnderworldLotteryTab | null>(null);
 
   // Onboarding & Smart Guidance State (First-visit Life Path, 1-page Playbook, 3-Step Strip)
   const [showLifePathModal, setShowLifePathModal] = useState<boolean>(() => {
@@ -908,7 +918,19 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
 
   const handleCycleTime = () => {
     triggerHaptic('light');
-    handleApplyCityResult(cycleCityTimeOfDay(cityState));
+    const cycled = cycleCityTimeOfDay(cityState);
+    if (!cycled.ok) {
+      handleApplyCityResult(cycled);
+      return;
+    }
+    const isDark = cycled.state.timeOfDay === 'evening' || cycled.state.timeOfDay === 'night';
+    const withThreat = maybeTriggerRandomCityThreat(
+      cycled.state,
+      farmState.coins,
+      isDark ? 'เดินเมืองยามค่ำคืน' : 'ข้อความแจ้งเตือนบนถนน',
+      isDark ? 0.24 : 0.14
+    );
+    handleApplyCityResult({ ...cycled, state: withThreat });
   };
 
   const handleNewDay = () => {
@@ -1222,31 +1244,45 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           </div>
         )}
 
-      {/* COMPACT EVENT / ILLNESS ALERT */}
-      {!zenHud && drawerMode === 'none' && (activeFestival || cityState.illness !== 'none') && (
-        <div className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-1.5 px-3 max-w-full">
-          {cityState.illness !== 'none' && (
-            <button
-              type="button"
-              onClick={() => handleSelectLandmark('hospital', true)}
-              className="pointer-events-auto game-btn-rose px-3 py-1 rounded-xl text-[11px] font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <HeartPulse className="w-3.5 h-3.5" />
-              <span>ป่วย: {illnessInfo.nameTh} · ไปโรงพยาบาล</span>
-            </button>
-          )}
-          {activeFestival && cityState.festivalParticipatedDay !== cityState.day && (
-            <button
-              type="button"
-              onClick={() => handleApplyCityResult(participateCityFestival(cityState, farmState.coins))}
-              className="pointer-events-auto game-btn-amber px-3 py-1 rounded-xl text-[11px] font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <PartyPopper className="w-3.5 h-3.5" />
-              <span>{activeFestival.titleTh} · ร่วมงาน</span>
-            </button>
-          )}
-        </div>
-      )}
+      {/* COMPACT EVENT / ILLNESS / JAIL ALERT */}
+      {!zenHud &&
+        drawerMode === 'none' &&
+        (activeFestival || cityState.illness !== 'none' || cityState.jailDaysRemaining > 0) && (
+          <div className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-1.5 px-3 max-w-full">
+            {cityState.jailDaysRemaining > 0 && (
+              <button
+                type="button"
+                onClick={() => setUnderworldModalTab('underground')}
+                className="pointer-events-auto game-btn-rose px-3 py-1 rounded-xl text-[11px] font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                <span>
+                  ติดคุกเหลือ {cityState.jailDaysRemaining} วัน · ประกันตัว / ทำงานในคุก
+                </span>
+              </button>
+            )}
+            {cityState.illness !== 'none' && (
+              <button
+                type="button"
+                onClick={() => handleSelectLandmark('hospital', true)}
+                className="pointer-events-auto game-btn-rose px-3 py-1 rounded-xl text-[11px] font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <HeartPulse className="w-3.5 h-3.5" />
+                <span>ป่วย: {illnessInfo.nameTh} · ไปโรงพยาบาล</span>
+              </button>
+            )}
+            {activeFestival && cityState.festivalParticipatedDay !== cityState.day && (
+              <button
+                type="button"
+                onClick={() => handleApplyCityResult(participateCityFestival(cityState, farmState.coins))}
+                className="pointer-events-auto game-btn-amber px-3 py-1 rounded-xl text-[11px] font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <PartyPopper className="w-3.5 h-3.5" />
+                <span>{activeFestival.titleTh} · ร่วมงาน</span>
+              </button>
+            )}
+          </div>
+        )}
 
       {/* ACTIVE CITY RANDOM EVENT DIALOG */}
       {cityState.activeEvent && (
@@ -1446,6 +1482,10 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             onLaunchArcadeSubTab,
             onOpenBossRaid,
             onOpenJobMiniGame: () => setShowWorkplaceMiniGame(true),
+            onOpenUnderworldLottery: (tab) => {
+              setInspectedLandmarkId(null);
+              setUnderworldModalTab(tab);
+            },
             isLiveRoomEnabled,
             isBossRaidEnabled,
             careerAlignment: (() => {
@@ -1928,6 +1968,34 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   +1 วัน
                 </button>
               </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('light');
+                  setUnderworldModalTab('lottery');
+                }}
+                title="แผงลอตเตอรี่เสี่ยงโชค & บ่อนเถื่อนใต้ดิน (ระวังตำรวจบุกจับ!)"
+                className="game-btn-amber h-10 px-3 rounded-2xl text-xs sm:text-sm font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Ticket className="w-4 h-4 shrink-0" />
+                <span className="hidden md:inline">ลอตเตอรี่ & บ่อนลับ</span>
+                <span className="md:hidden">หวย/บ่อน</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('light');
+                  setUnderworldModalTab('security');
+                }}
+                title="เรดาร์จับ Scammer และโจร 8 รูปแบบในเมือง"
+                className="game-btn-rose h-10 px-3 rounded-2xl text-xs sm:text-sm font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <ShieldAlert className="w-4 h-4 shrink-0" />
+                <span className="hidden md:inline">เรดาร์โจร/Scammer</span>
+                <span className="md:hidden">โจร</span>
+              </button>
 
               <button
                 type="button"
@@ -3166,6 +3234,40 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             : undefined;
           handleApplyCityResult(completeJobMiniGame(cityState, correctCount, totalRounds, alignOpts));
         }}
+      />
+
+      <CityUnderworldLotteryModal
+        open={underworldModalTab !== null}
+        initialTab={underworldModalTab || 'lottery'}
+        cityState={cityState}
+        coins={farmState.coins}
+        onClose={() => setUnderworldModalTab(null)}
+        onRunAction={(res) => handleApplyCityResult(res)}
+        onTriggerScam={() => {
+          const next = triggerScammerEncounter(cityState, Math.random, 'เรดาร์มิจฉาชีพเมือง');
+          handleApplyCityResult({
+            ok: true,
+            state: next,
+            coinDelta: 0,
+            messageTh: 'ตรวจพบสาย/ข้อความมิจฉาชีพเข้าสู่เครื่อง!',
+          });
+        }}
+        onTriggerThief={() => {
+          const next = triggerThiefEncounter(cityState, farmState.coins);
+          handleApplyCityResult({
+            ok: true,
+            state: next,
+            coinDelta: 0,
+            messageTh: 'พบความเคลื่อนไหวของคนร้ายในจุดเสี่ยง!',
+          });
+        }}
+        onAdvanceDay={handleNewDay}
+      />
+
+      <CityCrimeEncounterModal
+        cityState={cityState}
+        coins={farmState.coins}
+        onResolve={(res) => handleApplyCityResult(res)}
       />
     </div>
   );

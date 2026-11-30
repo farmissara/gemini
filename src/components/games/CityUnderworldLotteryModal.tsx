@@ -58,6 +58,7 @@ export const CityUnderworldLotteryModal: React.FC<CityUnderworldLotteryModalProp
 }) => {
   const [activeTab, setActiveTab] = useState<UnderworldLotteryTab>(initialTab);
   const [pickedNum, setPickedNum] = useState('88');
+  const [undergroundLottoNum, setUndergroundLottoNum] = useState('77');
   const [ticketTier, setTicketTier] = useState<'standard' | 'vip'>('standard');
   const [stakeCoins, setStakeCoins] = useState<number>(150);
   const [lastOutcome, setLastOutcome] = useState<{
@@ -77,6 +78,7 @@ export const CityUnderworldLotteryModal: React.FC<CityUnderworldLotteryModalProp
   const inJail = cityState.jailDaysRemaining > 0;
   const tickets = cityState.lotteryTickets || [];
   const raidChancePct = Math.round(getUndergroundRaidChance(cityState, stakeCoins) * 100);
+  const lottoRaidChancePct = Math.round(getUndergroundRaidChance(cityState, stakeCoins, 0.1) * 100);
   const bailFine = Math.max(
     180,
     cityState.wantedLevel * (cityState.careerId === 'police_officer' ? 120 : 180) +
@@ -641,6 +643,60 @@ export const CityUnderworldLotteryModal: React.FC<CityUnderworldLotteryModalProp
                     หมุนวงล้อเถื่อน ({stakeCoins} เหรียญ)
                   </button>
                 </div>
+
+                {/* Underground 2-Digit Illegal Bookie Lottery */}
+                <div className="sm:col-span-2 game-card rounded-2xl p-4 space-y-2.5 border-2 border-rose-300 bg-gradient-to-r from-[#FFF5F5] to-[#FFFBEB]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h4 className="text-sm font-black text-rose-900">
+                        หวยใต้ดิน 2 ตัว (เจ้ามือเถื่อน · จ่ายตรงเป๊ะ 55× / กลับเลข 4×)
+                      </h4>
+                      <p className="text-xs text-[#5B4935] mt-0.5">
+                        ออกผลทันที! จ่ายหนักกว่าสลากถูกกฎหมาย แต่สายสืบจับตาเข้มงวด (เสี่ยงตำรวจบุก {lottoRaidChancePct}%)
+                      </p>
+                    </div>
+                    <span className="text-xs font-mono font-black text-rose-700 tabular-nums">
+                      ถูกตรงเป๊ะรับ {(stakeCoins * 55).toLocaleString()}🪙
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      maxLength={2}
+                      value={undergroundLottoNum}
+                      onChange={(e) => setUndergroundLottoNum(e.target.value.replace(/\D/g, '').slice(0, 2))}
+                      aria-label="เลขหวยใต้ดิน 2 ตัว"
+                      className="w-20 h-9 rounded-xl bg-white border-2 border-rose-300 text-center text-base font-mono font-black text-[#2C2218] tabular-nums"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setUndergroundLottoNum(String(Math.floor(Math.random() * 100)).padStart(2, '0'))
+                      }
+                      className="game-btn-cream h-9 px-3 rounded-xl text-xs font-black cursor-pointer"
+                    >
+                      สุ่มเลข
+                    </button>
+                    <button
+                      type="button"
+                      disabled={inJail}
+                      onClick={() =>
+                        handleRunUnderground(
+                          playUndergroundGambling(
+                            cityState,
+                            'underground_lotto_2d',
+                            stakeCoins,
+                            undergroundLottoNum || '00',
+                            coins
+                          )
+                        )
+                      }
+                      className="game-btn-rose flex-1 min-w-[180px] h-9 px-4 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed text-xs font-black cursor-pointer whitespace-nowrap"
+                    >
+                      แทงหวยใต้ดินเลข {undergroundLottoNum.padStart(2, '0')} ({stakeCoins} เหรียญ)
+                    </button>
+                  </div>
+                </div>
               </div>
 
               {/* Black Market Underground Missions */}
@@ -737,16 +793,16 @@ export const CityUnderworldLotteryModal: React.FC<CityUnderworldLotteryModalProp
                     }}
                     className="game-btn-amber w-full h-9 rounded-xl disabled:opacity-45 text-xs font-black cursor-pointer"
                   >
-                    เดินตรวจจุดเสี่ยงเจอโจร 4 รูปแบบทันที
+                    เดินตรวจจุดเสี่ยงเจอโจร {THIEF_TYPES.length} รูปแบบทันที
                   </button>
                 </div>
               </div>
 
-              {/* Directory of 6 Scammer Tactics */}
+              {/* Directory of Scammer Tactics */}
               <div className="space-y-2">
                 <h4 className="text-xs font-black text-[#5B4935] flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                  <span>ฐานข้อมูลกลโกง Scammer ทั้ง 6 รูปแบบที่สุ่มบุกเมือง</span>
+                  <span>ฐานข้อมูลกลโกง Scammer ทั้ง {SCAM_SCHEMES.length} รูปแบบที่สุ่มบุกเมือง</span>
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {SCAM_SCHEMES.map((s) => (
@@ -761,10 +817,10 @@ export const CityUnderworldLotteryModal: React.FC<CityUnderworldLotteryModalProp
                 </div>
               </div>
 
-              {/* Directory of 4 Thief Types */}
+              {/* Directory of Thief Types */}
               <div className="space-y-2">
                 <h4 className="text-xs font-black text-[#5B4935]">
-                  กลุ่มโจรหลากหลายประเภทในเมืองจำลอง (4 รูปแบบ)
+                  กลุ่มโจรหลากหลายประเภทในเมืองจำลอง ({THIEF_TYPES.length} รูปแบบ)
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {THIEF_TYPES.map((t) => (
