@@ -25,14 +25,27 @@ export const LandmarkInspectorCard: React.FC<LandmarkInspectorCardProps> = ({
         style={{ backgroundColor: spec.accentHex }}
       />
 
-      {/* Card Header */}
-      <header className="shrink-0 px-4 py-3 border-b border-white/10 flex items-start justify-between gap-2.5 bg-[#0F172A]">
-        <div className="flex items-start gap-2.5 min-w-0">
+      {/* Illustrated Building Banner + Card Header */}
+      <header className="relative shrink-0 h-24 sm:h-28 border-b border-white/10 bg-[#0F172A] overflow-hidden flex items-end justify-between gap-2.5 px-4 py-3">
+        {spec.bannerImageUrl ? (
+          <img
+            src={spec.bannerImageUrl}
+            alt={spec.nameTh}
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 w-full h-full object-cover object-center"
+          />
+        ) : null}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-t from-[#0B1222] via-[#0B1222]/70 to-[#0B1222]/30"
+        />
+
+        <div className="relative z-10 flex items-center gap-2.5 min-w-0">
           <div
-            className="w-9 h-9 rounded-xl border border-white/15 flex items-center justify-center shrink-0 mt-0.5"
+            className="w-9 h-9 rounded-xl border border-white/25 flex items-center justify-center shrink-0 shadow-md"
             style={{
-              backgroundColor: `${spec.accentHex}22`,
-              color: spec.accentHex,
+              backgroundColor: spec.accentHex,
+              color: '#ffffff',
             }}
           >
             {spec.id === 'arcade' ? (
@@ -45,7 +58,7 @@ export const LandmarkInspectorCard: React.FC<LandmarkInspectorCardProps> = ({
             <h3 className="text-sm font-bold text-white leading-snug truncate">
               {spec.nameTh}
             </h3>
-            <p className="text-[11px] text-slate-400 leading-snug line-clamp-1 mt-0.5">
+            <p className="text-[11px] text-slate-200 leading-snug line-clamp-1 mt-0.5">
               {spec.subtitleTh}
             </p>
           </div>
@@ -55,7 +68,7 @@ export const LandmarkInspectorCard: React.FC<LandmarkInspectorCardProps> = ({
           type="button"
           onClick={onClose}
           aria-label="ปิดรายละเอียดสถานที่"
-          className="w-8 h-8 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+          className="relative z-10 w-8 h-8 rounded-lg bg-[#0B1222]/75 hover:bg-[#0B1222] border border-white/20 text-slate-200 hover:text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors self-start"
         >
           <X className="w-4 h-4" />
         </button>

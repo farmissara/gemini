@@ -32,6 +32,7 @@ import type { AppLanguage, RewardItem, Student } from '../../types';
 import { emitAppToast } from '../common/ToastProvider';
 import { farmAudio } from '../../lib/farmAudioEngine';
 import villaBannerImg from '../../assets/images/city_lifestyle_villa_1795925992692.jpg';
+import { LANDMARK_BANNER_IMAGES } from './geminisland/districtVisualAssets';
 import { CityJobMiniGameModal } from './CityJobMiniGameModal';
 import {
   CROP_CATALOG,
@@ -397,6 +398,35 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
               โบนัสสายอาชีพ "{activeCareer.nameTh}" ทำงานในย่านนี้
             </span>
           )}
+        </div>
+      )}
+
+      {/* Illustrated District Scene Banner */}
+      {district !== 'lifestyle' && LANDMARK_BANNER_IMAGES[district] && (
+        <div className="relative h-28 sm:h-36 rounded-2xl overflow-hidden border border-white/10 bg-slate-900">
+          <img
+            src={LANDMARK_BANNER_IMAGES[district]}
+            alt={activeDistrictMeta?.nameTh || district}
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover object-center"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/35 to-transparent"
+          />
+          <div className="absolute bottom-2.5 left-3.5 right-3.5 flex items-end justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-sm sm:text-base font-bold text-white truncate">
+                {activeDistrictMeta?.nameTh}
+              </p>
+              <p className="text-[11px] text-slate-200 truncate">
+                {activeDistrictMeta?.subtitleTh}
+              </p>
+            </div>
+            <span className="text-[11px] font-mono font-semibold text-cyan-300 shrink-0 whitespace-nowrap">
+              {currentTimeMeta.nameTh} · {currentSeason.nameTh}
+            </span>
+          </div>
         </div>
       )}
 

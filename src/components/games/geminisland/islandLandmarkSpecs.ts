@@ -33,6 +33,7 @@ import {
   type CityActionResult,
   type LifeCityState,
 } from '../../../lib/lifeCityEngine';
+import { LANDMARK_BANNER_IMAGES } from './districtVisualAssets';
 import { LANDMARK_MAP, type IslandLandmarkId } from './islandProceduralAssets';
 
 export interface LandmarkQuickAction {
@@ -57,6 +58,7 @@ export interface LandmarkInspectorSpec {
   nameTh: string;
   subtitleTh: string;
   accentHex: string;
+  bannerImageUrl?: string;
   summaryMetrics: { labelTh: string; valueTh: string }[];
   capabilities: LandmarkCapabilityItem[];
   deepActionLabelTh: string;
@@ -109,8 +111,10 @@ export function buildLandmarkInspectorSpec(params: BuildLandmarkSpecParams): Lan
   const career = CAREER_DEF_MAP[cityState.careerId];
   const inJail = cityState.jailDaysRemaining > 0;
   const isCareerAligned = Boolean(careerAlignment?.alignedCityCareerIds?.includes(cityState.careerId));
+  const bannerImageUrl = LANDMARK_BANNER_IMAGES[landmarkId];
 
-  switch (landmarkId) {
+  const spec = ((): LandmarkInspectorSpec => {
+    switch (landmarkId) {
     case 'bank': {
       const interestPct = cityState.careerId === 'banker_finance' ? '3.5%' : '2%';
       const microTier = CITY_LOAN_TIERS[0];
@@ -1088,5 +1092,11 @@ export function buildLandmarkInspectorSpec(params: BuildLandmarkSpecParams): Lan
         },
       };
     }
-  }
+    }
+  })();
+
+  return {
+    ...spec,
+    bannerImageUrl,
+  };
 }

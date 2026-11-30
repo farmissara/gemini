@@ -20,6 +20,7 @@ import {
   Gift,
   HeartPulse,
   LayoutGrid,
+  Map as MapIcon,
   MapPin,
   Palette,
   PartyPopper,
@@ -149,6 +150,7 @@ import {
 import { buildLandmarkInspectorSpec } from './islandLandmarkSpecs';
 import { LandmarkInspectorCard } from './LandmarkInspectorCard';
 import { DreamTownMenuModal, type DreamMenuTab } from './DreamTownMenuModal';
+import { IllustratedCityMap } from './IllustratedCityMap';
 
 const EmbeddedGardenWorkspace = lazy(() =>
   import('../../../views/SchoolFarmGameView').then((m) => ({
@@ -458,7 +460,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const [ambienceOn, setAmbienceOn] = useState(false);
   const [showTouchPad, setShowTouchPad] = useState(false);
 
-  // Town-to-City 3D Builder & Real-Life Survival HUD State
+  // Town-to-City Dual View Mode ('map' = Illustrated Isometric City, '3d' = 3D Walk Mode) & Builder HUD State
+  const [cityViewMode, setCityViewMode] = useState<'map' | '3d'>('map');
   const [builderMode, setBuilderMode] = useState<TownInteractionMode>('explore');
   const [blueprintCategory, setBlueprintCategory] = useState<'all' | 'building' | 'prop'>('all');
   const [selectedBlueprintId, setSelectedBlueprintId] = useState<TownBuildingBlueprintId>('cozy_cottage');
@@ -909,57 +912,70 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
 
   return (
     <div className="relative w-full h-full min-h-0 overflow-hidden bg-[#081326] text-slate-100 select-none font-sans">
-      {/* FULL-SCREEN INTERACTIVE 3D LIFETOWN COZY VOXEL WORLD */}
+      {/* FULL-SCREEN CITY VIEWPORT: ILLUSTRATED ISOMETRIC CITY MAP (DEFAULT) OR 3D WALK MODE */}
       <div className="absolute inset-0 z-0">
-        <GeminIsland3DCanvas
-          cityState={cityState}
-          playerName={currentPlayerStats.name}
-          wardrobe={dreamTownState.wardrobe}
-          selectedLandmarkId={selectedLandmarkId}
-          nearbyLandmarkId={nearbyLandmarkId}
-          warpTarget={warpTarget}
-          inputDirRef={inputDirRef}
-          paused={
-            paused ||
-            drawerMode === 'school_land' ||
-            drawerMode === 'dream_plot' ||
-            drawerMode === 'dream_room'
-          }
-          townLayout={cityState.townLayout}
-          interactionMode={builderMode}
-          activeBlueprintId={selectedBlueprintId}
-          placementRotationY={placementRotationY}
-          cameraPreset={cameraPreset}
-          students={students}
-          attendance={attendance}
-          onSelectLandmark={(id) => {
-            setSelectedPlacedItemId(null);
-            handleSelectLandmark(id, true);
-          }}
-          onNearbyLandmarkChange={setNearbyLandmarkId}
-          onPaintRoadStroke={(pts) => {
-            handleApplyCityResult(addTownRoadStroke(cityState, pts, farmState.coins));
-          }}
-          onPlaceTownProp={(x, z, rotY) => {
-            handleApplyCityResult(
-              placeTownBuilding(cityState, selectedBlueprintId, x, z, rotY, farmState.coins)
-            );
-          }}
-          onInvalidPlacement={(reasonTh) => {
-            triggerHaptic('light');
-            farmAudio.playSfx('weed');
-            emitAppToast({
-              tone: 'warning',
-              title: 'ไม่สามารถวางบนตำแหน่งนี้ได้',
-              message: reasonTh,
-            });
-          }}
-          onSelectPlacedItem={(placedId) => {
-            triggerHaptic('light');
-            setInspectedLandmarkId(null);
-            setSelectedPlacedItemId(placedId);
-          }}
-        />
+        {cityViewMode === 'map' ? (
+          <IllustratedCityMap
+            cityState={cityState}
+            farmState={farmState}
+            selectedLandmarkId={inspectedLandmarkId || selectedLandmarkId}
+            zenHud={zenHud}
+            onSelectLandmark={(id) => {
+              setSelectedPlacedItemId(null);
+              handleSelectLandmark(id, true);
+            }}
+          />
+        ) : (
+          <GeminIsland3DCanvas
+            cityState={cityState}
+            playerName={currentPlayerStats.name}
+            wardrobe={dreamTownState.wardrobe}
+            selectedLandmarkId={selectedLandmarkId}
+            nearbyLandmarkId={nearbyLandmarkId}
+            warpTarget={warpTarget}
+            inputDirRef={inputDirRef}
+            paused={
+              paused ||
+              drawerMode === 'school_land' ||
+              drawerMode === 'dream_plot' ||
+              drawerMode === 'dream_room'
+            }
+            townLayout={cityState.townLayout}
+            interactionMode={builderMode}
+            activeBlueprintId={selectedBlueprintId}
+            placementRotationY={placementRotationY}
+            cameraPreset={cameraPreset}
+            students={students}
+            attendance={attendance}
+            onSelectLandmark={(id) => {
+              setSelectedPlacedItemId(null);
+              handleSelectLandmark(id, true);
+            }}
+            onNearbyLandmarkChange={setNearbyLandmarkId}
+            onPaintRoadStroke={(pts) => {
+              handleApplyCityResult(addTownRoadStroke(cityState, pts, farmState.coins));
+            }}
+            onPlaceTownProp={(x, z, rotY) => {
+              handleApplyCityResult(
+                placeTownBuilding(cityState, selectedBlueprintId, x, z, rotY, farmState.coins)
+              );
+            }}
+            onInvalidPlacement={(reasonTh) => {
+              triggerHaptic('light');
+              farmAudio.playSfx('weed');
+              emitAppToast({
+                tone: 'warning',
+                title: 'ไม่สามารถวางบนตำแหน่งนี้ได้',
+                message: reasonTh,
+              });
+            }}
+            onSelectPlacedItem={(placedId) => {
+              triggerHaptic('light');
+              setInspectedLandmarkId(null);
+              setSelectedPlacedItemId(placedId);
+            }}
+          />
+        )}
       </div>
 
       {/* ULTRA-CLEAN MINIMAL TOP HUD (Unobstructed 3D Viewport — all tools inside Pop-up Menu) */}
@@ -1061,7 +1077,11 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
 
       {/* COMPACT EVENT / ILLNESS ALERT (Only when sick or active festival) */}
       {!zenHud && drawerMode === 'none' && (activeFestival || cityState.illness !== 'none') && (
-        <div className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-1.5 px-3 max-w-full">
+        <div
+          className={`pointer-events-none absolute ${
+            cityViewMode === 'map' ? 'top-[104px]' : 'top-14'
+          } left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-1.5 px-3 max-w-full`}
+        >
           {cityState.illness !== 'none' && (
             <button
               type="button"
@@ -1123,8 +1143,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         </div>
       )}
 
-      {/* OPTIONAL TOUCH D-PAD (Only visible when toggled on) + NEARBY LANDMARK PROMPT */}
-      {!zenHud && drawerMode === 'none' && (showTouchPad || nearbyMeta) && (
+      {/* OPTIONAL TOUCH D-PAD & NEARBY PROMPT (Only in 3D Walk Mode) */}
+      {!zenHud && drawerMode === 'none' && cityViewMode === '3d' && (showTouchPad || nearbyMeta) && (
         <div className="pointer-events-none absolute bottom-16 left-3 right-3 z-20 flex items-end justify-between gap-3">
           <div>
             {showTouchPad && (
@@ -1596,24 +1616,67 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             </div>
           )}
 
-          {/* Single Sleek Pop-up Menu Launcher */}
+          {/* Single-Row View Switcher (Illustrated Map | 3D Walk) + Dream Town Menu */}
           {builderMode === 'explore' && (
-            <button
-              type="button"
-              onClick={() => {
-                setDreamMenuInitialTab('dream');
-                setDrawerMode('dream_menu');
-              }}
-              className="pointer-events-auto h-11 px-5 rounded-2xl bg-[#0B1222]/94 hover:bg-slate-900 border border-indigo-400/45 hover:border-cyan-400 text-white text-xs sm:text-sm font-bold flex items-center gap-2 shadow-2xl cursor-pointer transition active:scale-95"
-            >
-              <LayoutGrid className="w-4 h-4 text-cyan-300 shrink-0" />
-              <span>เมนู Dream Town</span>
-              {totalReadyQuests > 0 && (
-                <span className="px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 font-mono text-[10px] font-bold tabular-nums">
-                  {totalReadyQuests}
-                </span>
-              )}
-            </button>
+            <div className="pointer-events-auto flex items-center gap-1.5 max-w-full">
+              <div
+                role="tablist"
+                aria-label="รูปแบบมุมมองเมือง"
+                className="flex items-center p-1 rounded-2xl bg-[#0B1222]/94 border border-white/15 shadow-2xl shrink-0"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={cityViewMode === 'map'}
+                  onClick={() => {
+                    triggerHaptic('light');
+                    setCityViewMode('map');
+                  }}
+                  className={`h-9 px-2.5 sm:px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition ${
+                    cityViewMode === 'map'
+                      ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <MapIcon className="w-3.5 h-3.5 shrink-0" />
+                  <span>แผนที่เมือง</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={cityViewMode === '3d'}
+                  onClick={() => {
+                    triggerHaptic('light');
+                    setCityViewMode('3d');
+                  }}
+                  className={`h-9 px-2.5 sm:px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition ${
+                    cityViewMode === '3d'
+                      ? 'bg-indigo-500 text-white shadow-sm'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Gamepad2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>เดินเล่น 3D</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setDreamMenuInitialTab('dream');
+                  setDrawerMode('dream_menu');
+                }}
+                className="h-11 px-3.5 sm:px-4 rounded-2xl bg-[#0B1222]/94 hover:bg-slate-900 border border-indigo-400/45 hover:border-cyan-400 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-2xl cursor-pointer transition active:scale-95 whitespace-nowrap shrink-0"
+              >
+                <LayoutGrid className="w-4 h-4 text-cyan-300 shrink-0" />
+                <span>เมนูเมือง</span>
+                {totalReadyQuests > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 font-mono text-[10px] font-bold tabular-nums">
+                    {totalReadyQuests}
+                  </span>
+                )}
+              </button>
+            </div>
           )}
         </div>
       )}
@@ -1878,6 +1941,9 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           onSelectBuilderMode={(mode) => {
             setInspectedLandmarkId(null);
             setSelectedPlacedItemId(null);
+            if (mode !== 'explore') {
+              setCityViewMode('3d');
+            }
             setBuilderMode(mode);
           }}
           onWarpLandmark={(id) => handleSelectLandmark(id, true)}
@@ -1892,10 +1958,14 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           onAddShopListing={handleAddShopListing}
           onRemoveShopListing={handleRemoveShopListing}
           onBuyNeighborShopItem={handleBuyNeighborShopItem}
-          onToggleCameraPreset={() =>
-            setCameraPreset((p) => (p === 'diorama' ? 'follow' : 'diorama'))
-          }
-          onToggleTouchPad={() => setShowTouchPad((v) => !v)}
+          onToggleCameraPreset={() => {
+            setCityViewMode('3d');
+            setCameraPreset((p) => (p === 'diorama' ? 'follow' : 'diorama'));
+          }}
+          onToggleTouchPad={() => {
+            setCityViewMode('3d');
+            setShowTouchPad((v) => !v);
+          }}
           onToggleAmbience={() => setAmbienceOn((v) => !v)}
           onCycleTime={handleCycleTime}
           onAdvanceDay={handleNewDay}
