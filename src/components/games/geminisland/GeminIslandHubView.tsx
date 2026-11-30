@@ -19,6 +19,7 @@ import {
   Gamepad2,
   Gift,
   HeartPulse,
+  HelpCircle,
   LayoutGrid,
   MapPin,
   Palette,
@@ -99,6 +100,7 @@ import {
   resolveCityEventChoice,
   restructureBankLoans,
   rotateTownBuilding,
+  selectCityCareer,
   TOWN_BUILDING_BLUEPRINTS,
   upgradeTownBuilding,
   VEHICLE_TIERS,
@@ -150,6 +152,14 @@ import {
 import { buildLandmarkInspectorSpec } from './islandLandmarkSpecs';
 import { LandmarkInspectorCard } from './LandmarkInspectorCard';
 import { DreamTownMenuModal, type DreamMenuTab } from './DreamTownMenuModal';
+import {
+  CityPlaybookModal,
+  computeNextBestAction,
+  computeStarterStepsProgress,
+  countReadyFarmCrops,
+  LifePathStarterModal,
+  StarterQuestStrip,
+} from './StarterGuideAndHints';
 
 const EmbeddedGardenWorkspace = lazy(() =>
   import('../../../views/SchoolFarmGameView').then((m) => ({
@@ -469,6 +479,25 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const [selectedPlacedItemId, setSelectedPlacedItemId] = useState<string | null>(null);
   const [cameraPreset, setCameraPreset] = useState<'diorama' | 'follow'>('diorama');
   const [survivalModalOpen, setSurvivalModalOpen] = useState<boolean>(false);
+
+  // Onboarding & Smart Guidance State (First-visit Life Path, 1-page Playbook, 3-Step Strip)
+  const [showLifePathModal, setShowLifePathModal] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || initialDistrict) return false;
+    try {
+      return window.localStorage.getItem('dreamtown_lifepath_chosen_v1') !== '1';
+    } catch {
+      return false;
+    }
+  });
+  const [showPlaybookModal, setShowPlaybookModal] = useState<boolean>(false);
+  const [starterGuideHidden, setStarterGuideHidden] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem('dreamtown_starter_guide_hidden_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
 
   const inputDirRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
@@ -806,6 +835,16 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
     : 0;
   const totalReadyQuests = readyCityQuests + readyArcadeQuests;
 
+  const readyCropsCount = useMemo(() => countReadyFarmCrops(farmState), [farmState]);
+  const nextBestAction = useMemo(
+    () => computeNextBestAction(cityState, farmState),
+    [cityState, farmState]
+  );
+  const starterProgress = useMemo(
+    () => computeStarterStepsProgress(cityState, farmState),
+    [cityState, farmState]
+  );
+
   // 1-Click Warp & Floating Spatial Landmark Inspector Handler
   const handleSelectLandmark = useCallback((id: IslandLandmarkId, openImmediately = true) => {
     triggerHaptic('light');
@@ -1034,11 +1073,16 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               <Sprout className="w-3.5 h-3.5 shrink-0" />
               <span className="sm:hidden">ฟาร์ม</span>
               <span className="hidden sm:inline">ไปฟาร์มเกษตร</span>
+              {readyCropsCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded bg-amber-300 text-slate-950 font-mono text-[10px] font-black tabular-nums leading-none">
+                  สุก {readyCropsCount}
+                </span>
+              )}
             </button>
           )}
         </div>
 
-        {/* Top-Right: Compact Currencies & Zen Eye */}
+        {/* Top-Right: Compact Currencies, Playbook (?) & Zen Eye */}
         <div className="pointer-events-auto flex items-center gap-1 rounded-xl bg-[#0B1222]/90 border border-white/15 px-1.5 sm:px-2 py-1 shadow-lg shrink-0 whitespace-nowrap">
           {!zenHud && (
             <>
@@ -1061,6 +1105,15 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 </span>
               </div>
               <span className="w-px h-4 bg-white/12 shrink-0" />
+              <button
+                type="button"
+                onClick={() => setShowPlaybookModal(true)}
+                title="วิธีเล่น & ความเชื่อมโยงเมือง-ฟาร์ม"
+                aria-label="วิธีเล่นเมืองจำลองและฟาร์ม"
+                className="h-7 w-7 rounded-lg hover:bg-white/10 text-amber-300 flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <HelpCircle className="w-4 h-4" />
+              </button>
             </>
           )}
 
@@ -1074,6 +1127,36 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           </button>
         </div>
       </div>
+
+      {/* COMPACT 3-STEP STARTER GUIDE (1 active step at a time, top-left below HUD) */}
+      {!zenHud &&
+        drawerMode === 'none' &&
+        !inspectedLandmarkId &&
+        !starterGuideHidden &&
+        !showLifePathModal &&
+        !showPlaybookModal &&
+        !cityState.activeEvent && (
+          <div className="pointer-events-none absolute top-14 left-2.5 sm:left-3 z-20">
+            <StarterQuestStrip
+              progress={starterProgress}
+              onAction={(step) => {
+                if (step.startBuilder) {
+                  setBuilderMode('place_prop');
+                } else if (step.targetLandmarkId) {
+                  handleSelectLandmark(step.targetLandmarkId, true);
+                }
+              }}
+              onDismiss={() => {
+                setStarterGuideHidden(true);
+                try {
+                  window.localStorage.setItem('dreamtown_starter_guide_hidden_v1', '1');
+                } catch {
+                  // Ignore storage quota errors
+                }
+              }}
+            />
+          </div>
+        )}
 
       {/* COMPACT EVENT / ILLNESS ALERT (Only when sick or active festival) */}
       {!zenHud && drawerMode === 'none' && (activeFestival || cityState.illness !== 'none') && (
@@ -1612,9 +1695,36 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             </div>
           )}
 
-          {/* Single Clean Dream Town Menu Button */}
+          {/* Single Clean Dream Town Menu + Smart Next Best Action */}
           {builderMode === 'explore' && (
             <div className="pointer-events-auto flex items-center gap-1.5 max-w-full">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('light');
+                  if (nextBestAction.switchToFarm && onSwitchToFarmPlots) {
+                    onSwitchToFarmPlots();
+                  } else if (nextBestAction.startBuilder) {
+                    setBuilderMode('place_prop');
+                  } else if (nextBestAction.targetLandmarkId) {
+                    handleSelectLandmark(nextBestAction.targetLandmarkId, true);
+                  }
+                }}
+                title={nextBestAction.detailTh}
+                className={`h-10 px-3 sm:px-3.5 rounded-2xl border text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-2xl cursor-pointer transition active:scale-95 whitespace-nowrap min-w-0 ${
+                  nextBestAction.tone === 'urgent'
+                    ? 'bg-rose-950/95 hover:bg-rose-900 border-rose-400/55 text-rose-100'
+                    : nextBestAction.tone === 'farm'
+                      ? 'bg-emerald-950/95 hover:bg-emerald-900 border-emerald-400/55 text-emerald-100'
+                      : 'bg-[#0B1222]/94 hover:bg-slate-900 border-amber-400/45 hover:border-amber-300 text-amber-100'
+                }`}
+              >
+                <Compass className="w-4 h-4 text-amber-300 shrink-0" />
+                <span className="truncate max-w-[165px] sm:max-w-none">
+                  แนะนำ: {nextBestAction.shortLabelTh}
+                </span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => {
@@ -2806,6 +2916,47 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           </div>
         </div>
       )}
+      <LifePathStarterModal
+        open={showLifePathModal}
+        currentCareerId={cityState.careerId}
+        startingCoins={farmState.coins}
+        onSelectCareer={(career) => {
+          handleApplyCityResult(selectCityCareer(cityState, career.id));
+          setShowLifePathModal(false);
+          try {
+            window.localStorage.setItem('dreamtown_lifepath_chosen_v1', '1');
+          } catch {
+            // Ignore storage quota errors
+          }
+          const targetLm =
+            career.specialtyDistrict && career.specialtyDistrict !== 'overview'
+              ? districtToLandmarkId(career.specialtyDistrict)
+              : 'job_board';
+          handleSelectLandmark(targetLm, false);
+        }}
+        onSkip={() => {
+          setShowLifePathModal(false);
+          try {
+            window.localStorage.setItem('dreamtown_lifepath_chosen_v1', '1');
+          } catch {
+            // Ignore storage quota errors
+          }
+        }}
+      />
+
+      <CityPlaybookModal
+        open={showPlaybookModal}
+        onClose={() => setShowPlaybookModal(false)}
+        onOpenLifePath={() => setShowLifePathModal(true)}
+        onResetStarterGuide={() => {
+          setStarterGuideHidden(false);
+          try {
+            window.localStorage.removeItem('dreamtown_starter_guide_hidden_v1');
+          } catch {
+            // Ignore storage quota errors
+          }
+        }}
+      />
     </div>
   );
 };

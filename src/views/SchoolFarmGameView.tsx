@@ -388,7 +388,9 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
   });
 
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [worldMode, setWorldMode] = useState<'farm' | 'city'>(() => initialWorldMode || 'farm');
+  const [worldMode, setWorldMode] = useState<'farm' | 'city'>(() =>
+    embeddedInIsland ? 'farm' : initialWorldMode || 'city'
+  );
   const [cityState, setCityState] = useState<LifeCityState>(() => {
     const loaded = loadLifeCityState(schoolId, userId, students);
     return {
@@ -1962,21 +1964,31 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
             </button>
           </div>
 
-          {!embeddedInIsland && (
-            <button
-              type="button"
-              onClick={() => {
-                farmAudio.playSfx('open');
-                setOpenMenu('none');
-                changeWorldMode('city');
-              }}
-              className="h-9 px-2.5 sm:px-3 rounded-full bg-indigo-600/95 hover:bg-indigo-500 border border-indigo-300/60 text-white text-[11px] sm:text-xs font-bold shadow-lg inline-flex items-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap min-w-0 transition"
-            >
-              <Building2 className="w-3.5 h-3.5 shrink-0" />
-              <span className="sm:hidden truncate">Dream Town</span>
-              <span className="hidden sm:inline">เมืองจำลอง Dream Town</span>
-            </button>
-          )}
+          {!embeddedInIsland && (() => {
+            const sellableFarmCount =
+              Object.values(farmState.barn || {}).reduce((s, n) => s + (Number(n) || 0), 0) +
+              Object.values(farmState.goods || {}).reduce((s, n) => s + (Number(n) || 0), 0);
+            return (
+              <button
+                type="button"
+                onClick={() => {
+                  farmAudio.playSfx('open');
+                  setOpenMenu('none');
+                  changeWorldMode('city');
+                }}
+                className="h-9 px-2.5 sm:px-3 rounded-full bg-indigo-600/95 hover:bg-indigo-500 border border-indigo-300/60 text-white text-[11px] sm:text-xs font-bold shadow-lg inline-flex items-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap min-w-0 transition"
+              >
+                <Building2 className="w-3.5 h-3.5 shrink-0" />
+                <span className="sm:hidden truncate">Dream Town</span>
+                <span className="hidden sm:inline">เมืองจำลอง Dream Town</span>
+                {sellableFarmCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-amber-300 text-slate-950 font-mono text-[10px] font-black tabular-nums leading-none shrink-0">
+                    ขายได้ {sellableFarmCount}
+                  </span>
+                )}
+              </button>
+            );
+          })()}
         </div>
 
         {/* TOP-RIGHT COMPACT CURRENCY & SETTINGS (TAP TO REVEAL SUPPLIES / AUDIO) */}

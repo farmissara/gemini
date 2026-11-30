@@ -39,7 +39,13 @@ export type LifeCityCareerId =
   | 'police_officer'
   | 'banker_finance'
   | 'software_dev'
-  | 'civic_creator';
+  | 'civic_creator'
+  | 'teacher_mentor'
+  | 'architect_builder'
+  | 'digital_creator'
+  | 'ev_mobility_tech'
+  | 'ecommerce_merchant'
+  | 'tourism_guide';
 
 export type IllnessId = 'none' | 'common_cold' | 'food_poisoning' | 'exhaustion' | 'sprain';
 
@@ -697,6 +703,108 @@ export const LIFE_CITY_CAREERS: LifeCityCareerDef[] = [
     perkTh: 'เข้าวัดทำบุญหรือเยี่ยมเพื่อนได้แต้มบุญ +50% และความสุขฟื้นไว',
     perkEn: '+50% karma & friendship from civic and temple visits',
     accentColor: '#d97706',
+  },
+  {
+    id: 'teacher_mentor',
+    nameTh: 'ครู & นักพัฒนาการเรียนรู้',
+    nameEn: 'Teacher & Learning Mentor',
+    categoryTh: 'การศึกษา & อบรม',
+    jobSector: 'public_service',
+    workplaceNameTh: 'ห้องสมุดกลาง & ศูนย์เรียนรู้',
+    baseSalary: 190,
+    signingBonusCoins: 90,
+    energyCost: 24,
+    stressGain: 10,
+    specialtyDistrict: 'library',
+    requirementTh: 'เปิดรับสมัครทั่วไป',
+    perkTh: 'เข้ากะงานได้ Career XP +35% และสอนพิเศษ/อ่านหนังสือห้องสมุดได้ผลตอบแทนสูง',
+    perkEn: '+35% career XP from shifts and boosted Library tutoring pay',
+    accentColor: '#0ea5e9',
+  },
+  {
+    id: 'architect_builder',
+    nameTh: 'สถาปนิก & วิศวกรเมือง',
+    nameEn: 'City Architect & Engineer',
+    categoryTh: 'สถาปัตยกรรม & ก่อสร้าง',
+    jobSector: 'business_tech',
+    workplaceNameTh: 'ศูนย์ผังเมือง & ย่านธุรกิจ',
+    baseSalary: 225,
+    signingBonusCoins: 105,
+    energyCost: 27,
+    stressGain: 14,
+    specialtyDistrict: 'community',
+    requirementTh: 'เปิดรับสมัครทั่วไป',
+    perkTh: 'วางอาคาร อัปเกรดอาคาร และปูถนนในเมือง 3D ลดต้นทุนทันที 15%',
+    perkEn: '15% discount on placing/upgrading buildings and building roads',
+    accentColor: '#f97316',
+  },
+  {
+    id: 'digital_creator',
+    nameTh: 'ครีเอเตอร์ & สื่อสร้างสรรค์',
+    nameEn: 'Digital Creator & Media',
+    categoryTh: 'สื่อดิจิทัล & ครีเอทีฟ',
+    jobSector: 'business_tech',
+    workplaceNameTh: 'ลานกิจกรรม & สตูดิโอเมือง',
+    baseSalary: 185,
+    signingBonusCoins: 85,
+    energyCost: 22,
+    stressGain: 9,
+    specialtyDistrict: 'community',
+    requirementTh: 'เปิดรับสมัครทั่วไป',
+    perkTh: 'ทำงานสนุกได้ความสุข +4 ทุกกะ และสร้างสมดุลชีวิตไม่เครียดง่าย',
+    perkEn: '+4 happiness on every work shift with balanced stress gain',
+    accentColor: '#ec4899',
+  },
+  {
+    id: 'ev_mobility_tech',
+    nameTh: 'ช่างเทคนิค EV & พลังงานสะอาด',
+    nameEn: 'EV & Clean Energy Tech',
+    categoryTh: 'วิศวกรรม & พลังงาน',
+    jobSector: 'business_tech',
+    workplaceNameTh: 'ศูนย์ไลฟ์สไตล์ & อู่รถไฟฟ้า',
+    baseSalary: 200,
+    signingBonusCoins: 95,
+    energyCost: 23,
+    stressGain: 11,
+    specialtyDistrict: 'lifestyle',
+    requirementTh: 'เปิดรับสมัครทั่วไป',
+    perkTh: 'ประหยัดพลังงานทำงาน -4 หน่วยทุกกะ และซื้อรถไฟฟ้า/พาหนะลดราคา 15%',
+    perkEn: '-4 work energy cost per shift and 15% discount on vehicles',
+    accentColor: '#14b8a6',
+  },
+  {
+    id: 'ecommerce_merchant',
+    nameTh: 'นักขายออนไลน์ & อีคอมเมิร์ซ',
+    nameEn: 'E-Commerce Merchant',
+    categoryTh: 'การค้าออนไลน์ & โลจิสติกส์',
+    jobSector: 'craft_food',
+    workplaceNameTh: 'ตลาดกลางเมือง & คลังสินค้า',
+    baseSalary: 175,
+    signingBonusCoins: 80,
+    energyCost: 23,
+    stressGain: 10,
+    specialtyDistrict: 'market',
+    requirementTh: 'เปิดรับสมัครทั่วไป',
+    perkTh: 'ขายทั้งพืชผักและสินค้าแปรรูปจากฟาร์มในตลาดเมืองได้ราคาเพิ่ม +15%',
+    perkEn: '+15% sell price on both crops and crafted goods in City Market',
+    accentColor: '#f59e0b',
+  },
+  {
+    id: 'tourism_guide',
+    nameTh: 'มัคคุเทศก์ & การท่องเที่ยว',
+    nameEn: 'Tourism Guide & Culture',
+    categoryTh: 'ท่องเที่ยว & วัฒนธรรม',
+    jobSector: 'craft_food',
+    workplaceNameTh: 'วัดประจำชุมชน & ย่านเทศกาล',
+    baseSalary: 170,
+    signingBonusCoins: 80,
+    energyCost: 21,
+    stressGain: 7,
+    specialtyDistrict: 'temple',
+    requirementTh: 'เปิดรับสมัครทั่วไป',
+    perkTh: 'ร่วมงานเทศกาลประจำเมืองรับเงินรางวัล +50% และความเครียดสะสมต่ำ',
+    perkEn: '+50% festival coin rewards and relaxing daily schedule',
+    accentColor: '#8b5cf6',
   },
 ];
 
@@ -1656,7 +1764,8 @@ export const getMaxEnergyForState = (state: LifeCityState): number => {
 
 export const getWorkEnergyCost = (state: LifeCityState, baseCost: number): number => {
   const vehicle = VEHICLE_TIERS.find((v) => v.id === state.vehicleId) || VEHICLE_TIERS[0];
-  return Math.max(8, Math.round(baseCost * (1 - vehicle.workEnergySavePct / 100)));
+  const evTechSave = state.careerId === 'ev_mobility_tech' ? 4 : 0;
+  return Math.max(8, Math.round(baseCost * (1 - vehicle.workEnergySavePct / 100)) - evTechSave);
 };
 
 export const getCareerRankTitle = (careerId: LifeCityCareerId, level: number): string => {
@@ -1672,6 +1781,18 @@ export const getCareerRankTitle = (careerId: LifeCityCareerId, level: number): s
       return tier === 3 ? 'สถาปนิกซอฟต์แวร์' : tier === 2 ? 'วิศวกรอาวุโส' : 'นักพัฒนาซอฟต์แวร์';
     case 'business_ceo':
       return tier === 3 ? 'ประธานเครือธุรกิจ' : tier === 2 ? 'ผู้บริหารระดับสูง' : 'ผู้ก่อตั้งสตาร์ทอัพ';
+    case 'teacher_mentor':
+      return tier === 3 ? 'อาจารย์ใหญ่เมืองจำลอง' : tier === 2 ? 'ครูเชี่ยวชาญ' : 'ครูผู้ช่วย';
+    case 'architect_builder':
+      return tier === 3 ? 'หัวหน้าผังเมืองเอก' : tier === 2 ? 'สถาปนิกอาวุโส' : 'สถาปนิกปฏิบัติการ';
+    case 'digital_creator':
+      return tier === 3 ? 'ไอคอนสื่อเมืองจำลอง' : tier === 2 ? 'โปรดิวเซอร์มือโปร' : 'ครีเอเตอร์หน้าใหม่';
+    case 'ev_mobility_tech':
+      return tier === 3 ? 'หัวหน้าวิศวกรพลังงานสะอาด' : tier === 2 ? 'ผู้เชี่ยวชาญระบบ EV' : 'ช่างเทคนิค EV';
+    case 'ecommerce_merchant':
+      return tier === 3 ? 'เจ้าสัวอีคอมเมิร์ซ' : tier === 2 ? 'นักการตลาดออนไลน์' : 'ผู้ค้าออนไลน์';
+    case 'tourism_guide':
+      return tier === 3 ? 'ทูตวัฒนธรรมเมือง' : tier === 2 ? 'มัคคุเทศก์อาวุโส' : 'มัคคุเทศก์ชุมชน';
     default:
       return tier === 3 ? 'ปรมาจารย์สายอาชีพ' : tier === 2 ? 'ผู้เชี่ยวชาญชุมชน' : 'ผู้ปฏิบัติงานมือใหม่';
   }
@@ -2094,10 +2215,11 @@ export const normalizeLifeCityState = (
     timeOfDay: raw.timeOfDay && validTimes.includes(raw.timeOfDay) ? raw.timeOfDay : base.timeOfDay,
     weather: raw.weather && validWeathers.includes(raw.weather) ? raw.weather : base.weather,
     season: getCitySeasonForDay(safeDay).id,
+    careerId: raw.careerId && CAREER_DEF_MAP[raw.careerId] ? raw.careerId : base.careerId,
     appliedCareers:
       Array.isArray(raw.appliedCareers) && raw.appliedCareers.length > 0
-        ? Array.from(new Set(raw.appliedCareers))
-        : [raw.careerId || base.careerId],
+        ? Array.from(new Set(raw.appliedCareers.filter((id) => Boolean(CAREER_DEF_MAP[id]))))
+        : [raw.careerId && CAREER_DEF_MAP[raw.careerId] ? raw.careerId : base.careerId],
     homeId: raw.homeId || base.homeId,
     vehicleId: raw.vehicleId || base.vehicleId,
     ownedProperties: Array.isArray(raw.ownedProperties) ? Array.from(new Set(raw.ownedProperties)) : [],
@@ -2361,12 +2483,15 @@ export const workCareerShift = (
     Math.round(career.baseSalary * levelBonus * illnessPenalty * weatherBonus * alignSalaryMult * overworkFactor + companyBonus)
   );
 
-  const xpEarned = isCareerAligned ? 32 : 25;
+  const xpEarned = Math.round(
+    (isCareerAligned ? 32 : 25) * (state.careerId === 'teacher_mentor' ? 1.35 : 1)
+  );
   const nextXp = state.careerXp + xpEarned;
   const nextLevel = 1 + Math.floor(nextXp / 100);
   const extraBurnoutStress = prevShiftsToday >= 2 ? 10 : 0;
   const nextStress = clamp(state.stress + career.stressGain + extraBurnoutStress, 0, 100);
   const nextEnergy = clamp(state.energy - energyNeeded, 0, getMaxEnergyForState(state));
+  const creatorHappyGain = state.careerId === 'digital_creator' ? 4 : 0;
 
   let nextIllness = state.illness;
   const triggeredBurnoutNow = nextIllness === 'none' && nextStress >= 88;
@@ -2392,6 +2517,7 @@ export const workCareerShift = (
     careerXp: nextXp,
     careerLevel: nextLevel,
     energy: nextEnergy,
+    happiness: clamp(state.happiness + creatorHappyGain, 0, 100),
     stress: nextStress,
     illness: nextIllness,
     consecutiveWorkShiftsToday: prevShiftsToday + 1,
@@ -2637,8 +2763,9 @@ export const buyCityVehicle = (
   if (state.vehicleId === vehicleId) {
     return { ok: false, messageTh: '', errorTh: 'คุณใช้ยานพาหนะนี้อยู่แล้ว', state, coinDelta: 0 };
   }
-  if (currentCoins < def.priceCoins) {
-    return { ok: false, messageTh: '', errorTh: `เงินสดไม่พอซื้อพาหนะ (ต้องการ ${def.priceCoins} เหรียญ)`, state, coinDelta: 0 };
+  const effectivePrice = state.careerId === 'ev_mobility_tech' ? Math.round(def.priceCoins * 0.85) : def.priceCoins;
+  if (currentCoins < effectivePrice) {
+    return { ok: false, messageTh: '', errorTh: `เงินสดไม่พอซื้อพาหนะ (ต้องการ ${effectivePrice} เหรียญ)`, state, coinDelta: 0 };
   }
   const nextState: LifeCityState = {
     ...state,
@@ -2649,9 +2776,9 @@ export const buyCityVehicle = (
   };
   return {
     ok: true,
-    messageTh: `เป็นเจ้าของ ${def.nameTh} แล้ว!`,
+    messageTh: `เป็นเจ้าของ ${def.nameTh} แล้ว! (-${effectivePrice} เหรียญ)`,
     state: nextState,
-    coinDelta: -def.priceCoins,
+    coinDelta: -effectivePrice,
     xpGain: 25,
   };
 };
@@ -2798,6 +2925,7 @@ export const sellFarmItemToCityMarket = (
   }
   const marketMult = getCityMarketDemandMultiplier(state, itemId);
   let careerBoost = 1;
+  if (state.careerId === 'ecommerce_merchant') careerBoost = 1.15;
   if (kind === 'crop' && state.careerId === 'smart_farmer') careerBoost = 1.15;
   if (kind === 'product' && state.careerId === 'chef_cafe') careerBoost = 1.15;
   if (kind === 'product' && state.careerId === 'artisan_craft') careerBoost = 1.12;
@@ -3033,7 +3161,8 @@ export const visitLibraryAction = (
   _currentCoins: number
 ): CityActionResult => {
   if (action === 'read_focus') {
-    const nextXp = state.careerXp + 20;
+    const readXp = state.careerId === 'teacher_mentor' ? 28 : 20;
+    const nextXp = state.careerXp + readXp;
     const nextLevel = 1 + Math.floor(nextXp / 100);
     const nextState: LifeCityState = {
       ...state,
@@ -3042,12 +3171,12 @@ export const visitLibraryAction = (
       happiness: clamp(state.happiness + 8, 0, 100),
       stress: clamp(state.stress - 12, 0, 100),
       visitedLocationsToday: markVisited(state, 'library'),
-      cityLog: appendLog(state, 'library', 'success', 'อ่านหนังสือพัฒนาทักษะที่ห้องสมุดกลาง (+20 Career XP, คลายเครียด)'),
+      cityLog: appendLog(state, 'library', 'success', `อ่านหนังสือพัฒนาทักษะที่ห้องสมุดกลาง (+${readXp} Career XP, คลายเครียด)`),
       updatedAt: new Date().toISOString(),
     };
     return {
       ok: true,
-      messageTh: 'อ่านหนังสือที่ห้องสมุดสำเร็จ! ทักษะอาชีพ +20 XP และจิตใจผ่อนคลาย',
+      messageTh: `อ่านหนังสือที่ห้องสมุดสำเร็จ! ทักษะอาชีพ +${readXp} XP และจิตใจผ่อนคลาย`,
       state: nextState,
       coinDelta: 0,
       xpGain: 15,
@@ -3069,7 +3198,7 @@ export const visitLibraryAction = (
   }
 
   if (action === 'research_task') {
-    const bonus = state.careerId === 'software_dev' || state.careerId === 'civic_creator' ? 160 : 110;
+    const bonus = state.careerId === 'software_dev' || state.careerId === 'civic_creator' || state.careerId === 'teacher_mentor' ? 160 : 110;
     const nextXp = state.careerXp + 30;
     const nextLevel = 1 + Math.floor(nextXp / 100);
     const nextState: LifeCityState = {
@@ -3091,7 +3220,7 @@ export const visitLibraryAction = (
     };
   }
 
-  const tutorPay = 130;
+  const tutorPay = state.careerId === 'teacher_mentor' ? 180 : 130;
   const nextState: LifeCityState = {
     ...state,
     energy: clamp(state.energy - energyNeeded, 0, getMaxEnergyForState(state)),
@@ -4408,7 +4537,8 @@ export const participateCityFestival = (
       coinDelta: 0,
     };
   }
-  const netCoins = festival.rewardCoins - festival.entryCostCoins;
+  const rewardCoins = state.careerId === 'tourism_guide' ? Math.round(festival.rewardCoins * 1.5) : festival.rewardCoins;
+  const netCoins = rewardCoins - festival.entryCostCoins;
   const nextState: LifeCityState = {
     ...state,
     festivalParticipatedDay: state.day,
@@ -4853,7 +4983,7 @@ export const addTownRoadStroke = (
   if (points.length < 2) {
     return { ok: false, messageTh: '', errorTh: 'ลากเส้นถนนให้ยาวขึ้นอีกนิด', state, coinDelta: 0 };
   }
-  const roadCost = 15;
+  const roadCost = state.careerId === 'architect_builder' ? 13 : 15;
   if (currentCoins < roadCost) {
     return {
       ok: false,
@@ -4885,7 +5015,7 @@ export const addTownRoadStroke = (
   };
   return {
     ok: true,
-    messageTh: 'ปูถนนหินกรวดสำเร็จ! (-15 เหรียญ · +6 XP)',
+    messageTh: `ปูถนนหินกรวดสำเร็จ! (-${roadCost} เหรียญ · +6 XP)`,
     state: nextState,
     coinDelta: -roadCost,
     xpGain: 6,
@@ -4925,11 +5055,12 @@ export const placeTownBuilding = (
   if (!bp) {
     return { ok: false, messageTh: '', errorTh: 'ไม่พบแบบสิ่งปลูกสร้างที่เลือก', state, coinDelta: 0 };
   }
-  if (currentCoins < bp.costCoins) {
+  const buildCost = state.careerId === 'architect_builder' ? Math.round(bp.costCoins * 0.85) : bp.costCoins;
+  if (currentCoins < buildCost) {
     return {
       ok: false,
       messageTh: '',
-      errorTh: `เงินไม่พอวาง "${bp.nameTh}" (ต้องการ ${bp.costCoins} เหรียญ)`,
+      errorTh: `เงินไม่พอวาง "${bp.nameTh}" (ต้องการ ${buildCost} เหรียญ)`,
       state,
       coinDelta: 0,
     };
@@ -4973,9 +5104,9 @@ export const placeTownBuilding = (
   };
   return {
     ok: true,
-    messageTh: `วาง "${bp.nameTh}" สำเร็จ! (+${bp.populationGain} ประชากร · +${bp.beautyGain} ความงาม)`,
+    messageTh: `วาง "${bp.nameTh}" สำเร็จ! (-${buildCost} เหรียญ · +${bp.populationGain} ประชากร)`,
     state: nextState,
-    coinDelta: -bp.costCoins,
+    coinDelta: -buildCost,
     xpGain: bp.category === 'building' ? 22 : 10,
   };
 };
@@ -4997,7 +5128,9 @@ export const upgradeTownBuilding = (
   if (!bp) {
     return { ok: false, messageTh: '', errorTh: 'ไม่พบข้อมูลแบบแปลน', state, coinDelta: 0 };
   }
-  const upgradeCost = Math.round(bp.costCoins * (target.level === 1 ? 0.85 : 1.25));
+  const upgradeCost = Math.round(
+    bp.costCoins * (target.level === 1 ? 0.85 : 1.25) * (state.careerId === 'architect_builder' ? 0.85 : 1)
+  );
   if (currentCoins < upgradeCost) {
     return {
       ok: false,

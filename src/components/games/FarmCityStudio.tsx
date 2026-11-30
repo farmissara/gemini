@@ -93,12 +93,12 @@ function readStoredRewards(): RewardItem[] {
 }
 
 function readStoredWorldMode(): 'farm' | 'city' {
-  if (typeof window === 'undefined') return 'farm';
+  if (typeof window === 'undefined') return 'city';
   try {
     const raw = window.localStorage.getItem(WORLD_STORAGE_KEY);
-    return raw === 'city' ? 'city' : 'farm';
+    return raw === 'farm' ? 'farm' : 'city';
   } catch {
-    return 'farm';
+    return 'city';
   }
 }
 

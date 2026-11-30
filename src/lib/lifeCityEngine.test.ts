@@ -43,6 +43,7 @@ import {
   inspectClassmateCityHome,
   interactWithCitizen,
   interactWithCityPet,
+  LIFE_CITY_CAREERS,
   participateCityFestival,
   partnerWithCitizen,
   performPoliceAction,
@@ -644,6 +645,58 @@ describe('lifeCityEngine — complete city simulation', () => {
     const restruc = restructureBankLoans(loanState, 500);
     assert.equal(restruc.ok, true);
     assert.ok(restruc.state.loans[0].daysLeft > loanState.loans[0].daysLeft);
+  });
+
+  it('supports all 16 expanded professions and applies their specialized perks', () => {
+    assert.equal(LIFE_CITY_CAREERS.length, 16);
+
+    const base = createInitialLifeCityState('school-1', 'user-16-careers');
+
+    // Architect gets 15% discount on town road & building placement
+    const architect = selectCityCareer(base, 'architect_builder').state;
+    const archRoad = addTownRoadStroke(architect, [{ x: 0, z: 0 }, { x: 4, z: 4 }], 500);
+    assert.equal(archRoad.ok, true);
+    assert.equal(archRoad.coinDelta, -13);
+    const baseBuild = placeTownBuilding(base, 'bakery_cafe', 12, 12, 0, 1000);
+    const archBuild = placeTownBuilding(architect, 'bakery_cafe', 12, 12, 0, 1000);
+    assert.equal(baseBuild.ok, true);
+    assert.equal(archBuild.ok, true);
+    assert.ok(Math.abs(archBuild.coinDelta) < Math.abs(baseBuild.coinDelta));
+
+    // EV tech saves 4 work energy and gets 15% vehicle discount
+    const evTech = selectCityCareer(base, 'ev_mobility_tech').state;
+    assert.ok(getWorkEnergyCost(evTech, 24) < getWorkEnergyCost(base, 24));
+    const baseCar = buyCityVehicle(base, 'ebike', 1000);
+    const evCar = buyCityVehicle(evTech, 'ebike', 1000);
+    assert.equal(baseCar.ok, true);
+    assert.equal(evCar.ok, true);
+    assert.ok(Math.abs(evCar.coinDelta) < Math.abs(baseCar.coinDelta));
+
+    // Teacher gains +35% career XP per shift
+    const teacher = selectCityCareer(base, 'teacher_mentor').state;
+    const teacherShift = workCareerShift(teacher, 500);
+    assert.equal(teacherShift.ok, true);
+    assert.ok(teacherShift.state.careerXp > 25);
+
+    // Digital creator gains +4 happiness per work shift
+    const creator = selectCityCareer({ ...base, happiness: 70 }, 'digital_creator').state;
+    const creatorShift = workCareerShift(creator, 500);
+    assert.equal(creatorShift.ok, true);
+    assert.ok(creatorShift.state.happiness > creator.happiness);
+
+    // E-commerce merchant gets +15% on both crops and goods in City Market
+    const ecom = selectCityCareer(base, 'ecommerce_merchant').state;
+    const baseSale = sellFarmItemToCityMarket(base, 'product', 'herbal_tea_base', 'ชาสมุนไพร', 100, 3, 1);
+    const ecomSale = sellFarmItemToCityMarket(ecom, 'product', 'herbal_tea_base', 'ชาสมุนไพร', 100, 3, 1);
+    assert.ok(ecomSale.coinDelta > baseSale.coinDelta);
+
+    // Tourism guide gets +50% festival coin rewards
+    const festivalDayBase = { ...base, day: 3 };
+    const guide = selectCityCareer(festivalDayBase, 'tourism_guide').state;
+    const baseFest = participateCityFestival(festivalDayBase, 500);
+    const guideFest = participateCityFestival(guide, 500);
+    assert.equal(guideFest.ok, true);
+    assert.ok(guideFest.coinDelta > baseFest.coinDelta);
   });
 });
 
