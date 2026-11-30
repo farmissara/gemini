@@ -1006,7 +1006,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         />
       </div>
 
-      {/* ULTRA-CLEAN MINIMAL TOP HUD (Unobstructed 3D Viewport — all tools inside Pop-up Menu) */}
+      {/* ULTRA-CLEAN MINIMAL TOP HUD (Unobstructed 3D Viewport — Tactile Game UI) */}
       <div className="pointer-events-none absolute top-0 left-0 right-0 z-20 p-2 sm:p-3 flex items-center justify-between gap-1.5 min-w-0">
         {/* Top-Left: Exit + Dream Town Crest */}
         <div className="pointer-events-auto flex items-center gap-1.5 min-w-0 flex-1">
@@ -1015,7 +1015,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               type="button"
               onClick={onExit}
               aria-label="ออก"
-              className="h-9 px-2 sm:px-2.5 rounded-xl bg-[#FFFDF5]/95 hover:bg-white border-2 border-[#E2D4B7] border-b-[3px] border-b-[#CBB894] text-[#2C2218] text-xs font-bold flex items-center gap-1 shadow-md cursor-pointer shrink-0 whitespace-nowrap"
+              className="game-btn-cream h-9 px-2 sm:px-2.5 rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
             >
               <ArrowLeft className="w-4 h-4" />
               <span className="hidden sm:inline">ออก</span>
@@ -1029,7 +1029,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 setDreamMenuInitialTab('dream');
                 setDrawerMode('dream_menu');
               }}
-              className="h-9 px-2 sm:px-2.5 rounded-xl bg-[#FFFDF5]/95 hover:bg-white border-2 border-[#E2D4B7] border-b-[3px] border-b-[#CBB894] hover:border-sky-400 flex items-center gap-2 shadow-md cursor-pointer transition min-w-0 max-w-full sm:max-w-[260px]"
+              className="game-hud-bar h-9 px-2 sm:px-2.5 rounded-xl hover:brightness-[1.02] flex items-center gap-2 cursor-pointer transition min-w-0 max-w-full sm:max-w-[260px]"
             >
               {currentPlayerStats.avatarUrl ? (
                 <img
@@ -1039,7 +1039,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 />
               ) : (
                 <div
-                  className={`w-6 h-6 rounded-lg bg-gradient-to-br from-sky-500 to-cyan-500 text-white font-black text-[10px] flex items-center justify-center shrink-0 ${currentFrame.ringClass}`}
+                  className={`w-6 h-6 rounded-lg bg-gradient-to-b from-sky-400 to-sky-600 border-b-2 border-sky-800 text-white font-black text-[10px] flex items-center justify-center shrink-0 ${currentFrame.ringClass}`}
                 >
                   {playerLevel}
                 </div>
@@ -1048,12 +1048,12 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 <span className="text-[11px] sm:text-xs font-black text-[#2C2218] truncate">
                   {dreamTownState.townNameTh}
                 </span>
-                <span className="text-[10.5px] font-mono font-bold text-sky-700 shrink-0 tabular-nums whitespace-nowrap">
+                <span className="text-[10.5px] font-mono font-black text-sky-700 shrink-0 tabular-nums whitespace-nowrap">
                   Lv.{playerLevel}
                 </span>
               </div>
               {totalReadyQuests > 0 && (
-                <span className="px-1.5 py-0.5 rounded bg-amber-400 border border-amber-500 text-[#3B2608] font-mono font-black text-[10px] tabular-nums shrink-0">
+                <span className="game-btn-amber px-1.5 py-0.5 rounded-md font-mono font-black text-[10px] tabular-nums shrink-0 pointer-events-none">
                   {totalReadyQuests}
                 </span>
               )}
@@ -1068,13 +1068,13 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 farmAudio.playSfx('open');
                 onSwitchToFarmPlots();
               }}
-              className="h-9 px-2.5 sm:px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 border-2 border-emerald-200 border-b-[3px] border-b-emerald-700 text-white text-[11px] sm:text-xs font-bold flex items-center gap-1.5 shadow-md cursor-pointer whitespace-nowrap shrink-0 transition"
+              className="game-btn-emerald h-9 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
             >
               <Sprout className="w-3.5 h-3.5 shrink-0" />
               <span className="sm:hidden">ฟาร์ม</span>
               <span className="hidden sm:inline">ไปฟาร์มเกษตร</span>
               {readyCropsCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded bg-amber-300 text-[#3B2608] font-mono text-[10px] font-black tabular-nums leading-none">
+                <span className="px-1.5 py-0.5 rounded-md bg-gradient-to-b from-amber-200 to-amber-400 border border-amber-500 text-[#3B2608] font-mono text-[10px] font-black tabular-nums leading-none">
                   สุก {readyCropsCount}
                 </span>
               )}
@@ -1083,10 +1083,10 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         </div>
 
         {/* Top-Right: Compact Currencies, Playbook (?) & Zen Eye */}
-        <div className="pointer-events-auto flex items-center gap-1 rounded-xl bg-[#FFFDF5]/95 border-2 border-[#E2D4B7] border-b-[3px] border-b-[#CBB894] px-1.5 sm:px-2 py-1 shadow-md shrink-0 whitespace-nowrap">
+        <div className="pointer-events-auto game-hud-bar flex items-center gap-1 rounded-xl px-1.5 sm:px-2 py-1 shrink-0 whitespace-nowrap">
           {!zenHud && (
             <>
-              <div className="flex items-center gap-1.5 sm:gap-2.5 px-1 text-[10.5px] sm:text-xs font-mono font-bold tabular-nums whitespace-nowrap shrink-0">
+              <div className="flex items-center gap-1.5 sm:gap-2.5 px-1 text-[10.5px] sm:text-xs font-mono font-black tabular-nums whitespace-nowrap shrink-0">
                 {!hasExternalHud && (
                   <>
                     <span className="inline-flex items-center gap-0.5 sm:gap-1 text-amber-700 shrink-0 whitespace-nowrap" title="เหรียญ">
@@ -1104,13 +1104,13 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   <span>{cityState.energy}/{maxEnergy}</span>
                 </span>
               </div>
-              <span className="w-px h-4 bg-[#E2D4B7] shrink-0" />
+              <span className="w-px h-4 bg-[#DEC99E] shrink-0" />
               <button
                 type="button"
                 onClick={() => setShowPlaybookModal(true)}
                 title="วิธีเล่น & ความเชื่อมโยงเมือง-ฟาร์ม"
                 aria-label="วิธีเล่นเมืองจำลองและฟาร์ม"
-                className="h-7 w-7 rounded-lg hover:bg-[#FAF3E1] text-amber-600 flex items-center justify-center cursor-pointer shrink-0"
+                className="game-btn-amber h-7 w-7 rounded-lg flex items-center justify-center cursor-pointer shrink-0"
               >
                 <HelpCircle className="w-4 h-4" />
               </button>
@@ -1121,7 +1121,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             type="button"
             onClick={() => setZenHud((v) => !v)}
             title={zenHud ? 'แสดง HUD' : 'ซ่อน HUD ชมเมือง'}
-            className="h-7 w-7 rounded-lg hover:bg-[#FAF3E1] text-[#6E5C46] flex items-center justify-center cursor-pointer shrink-0"
+            className="game-btn-cream h-7 w-7 rounded-lg flex items-center justify-center cursor-pointer shrink-0"
           >
             {zenHud ? <Eye className="w-3.5 h-3.5 text-sky-600" /> : <EyeOff className="w-3.5 h-3.5" />}
           </button>
@@ -1158,16 +1158,16 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           </div>
         )}
 
-      {/* COMPACT EVENT / ILLNESS ALERT (Only when sick or active festival) */}
+      {/* COMPACT EVENT / ILLNESS ALERT */}
       {!zenHud && drawerMode === 'none' && (activeFestival || cityState.illness !== 'none') && (
         <div className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-1.5 px-3 max-w-full">
           {cityState.illness !== 'none' && (
             <button
               type="button"
               onClick={() => handleSelectLandmark('hospital', true)}
-              className="pointer-events-auto px-2.5 py-1 rounded-xl bg-rose-50 border-2 border-rose-300 border-b-[3px] border-b-rose-400 text-rose-800 text-[11px] font-bold flex items-center gap-1.5 shadow-md cursor-pointer whitespace-nowrap"
+              className="pointer-events-auto game-btn-rose px-3 py-1 rounded-xl text-[11px] font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <HeartPulse className="w-3.5 h-3.5 text-rose-600" />
+              <HeartPulse className="w-3.5 h-3.5" />
               <span>ป่วย: {illnessInfo.nameTh} · ไปโรงพยาบาล</span>
             </button>
           )}
@@ -1175,9 +1175,9 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             <button
               type="button"
               onClick={() => handleApplyCityResult(participateCityFestival(cityState, farmState.coins))}
-              className="pointer-events-auto px-2.5 py-1 rounded-xl bg-amber-100 border-2 border-amber-400 border-b-[3px] border-b-amber-500 text-[#3B2608] text-[11px] font-bold flex items-center gap-1.5 shadow-md cursor-pointer whitespace-nowrap"
+              className="pointer-events-auto game-btn-amber px-3 py-1 rounded-xl text-[11px] font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <PartyPopper className="w-3.5 h-3.5 text-amber-600" />
+              <PartyPopper className="w-3.5 h-3.5" />
               <span>{activeFestival.titleTh} · ร่วมงาน</span>
             </button>
           )}
@@ -1187,36 +1187,36 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
       {/* ACTIVE CITY RANDOM EVENT DIALOG */}
       {cityState.activeEvent && (
         <div className="fixed inset-0 z-50 bg-[#1E293B]/45 flex items-center justify-center p-4">
-          <div className="max-w-lg w-full rounded-3xl bg-[#FFFDF5] border-2 border-amber-400 p-5 space-y-4 shadow-2xl text-[#2C2218]">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <p className="text-[11px] font-mono font-bold text-amber-700 uppercase">
-                  {cityState.activeEvent.categoryTh} · วันที่ {cityState.day}
-                </p>
-                <h3 className="text-base sm:text-lg font-black text-[#2C2218] mt-0.5">
-                  {cityState.activeEvent.titleTh}
-                </h3>
-              </div>
+          <div className="max-w-lg w-full rounded-3xl game-panel overflow-hidden text-[#2C2218]">
+            <div className="game-header-bar px-5 py-3.5">
+              <p className="text-[11px] font-mono font-black text-amber-700 uppercase">
+                {cityState.activeEvent.categoryTh} · วันที่ {cityState.day}
+              </p>
+              <h3 className="text-base sm:text-lg font-black text-[#2C2218] mt-0.5">
+                {cityState.activeEvent.titleTh}
+              </h3>
             </div>
-            <p className="text-xs sm:text-sm text-[#5B4935] leading-relaxed">
-              {cityState.activeEvent.descTh}
-            </p>
-            <div className="space-y-2">
-              {cityState.activeEvent.options.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() =>
-                    handleApplyCityResult(
-                      resolveCityEventChoice(cityState, opt.id, farmState.coins)
-                    )
-                  }
-                  className="w-full p-3 rounded-xl bg-[#FAF3E1] hover:bg-[#FFF7DF] border-2 border-[#E2D4B7] hover:border-amber-400 text-left transition cursor-pointer"
-                >
-                  <p className="text-xs sm:text-sm font-bold text-[#2C2218]">{opt.labelTh}</p>
-                  <p className="text-[11px] text-[#6E5C46] mt-0.5">{opt.hintTh}</p>
-                </button>
-              ))}
+            <div className="p-5 space-y-4">
+              <p className="text-xs sm:text-sm text-[#5B4935] leading-relaxed">
+                {cityState.activeEvent.descTh}
+              </p>
+              <div className="space-y-2">
+                {cityState.activeEvent.options.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() =>
+                      handleApplyCityResult(
+                        resolveCityEventChoice(cityState, opt.id, farmState.coins)
+                      )
+                    }
+                    className="game-card w-full p-3 rounded-2xl hover:-translate-y-0.5 text-left transition cursor-pointer"
+                  >
+                    <p className="text-xs sm:text-sm font-black text-[#2C2218]">{opt.labelTh}</p>
+                    <p className="text-[11px] text-[#6E5C46] mt-0.5">{opt.hintTh}</p>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>
@@ -1227,12 +1227,12 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         <div className="pointer-events-none absolute bottom-16 left-3 right-3 z-20 flex items-end justify-between gap-3">
           <div>
             {showTouchPad && (
-              <div className="pointer-events-auto p-2 rounded-2xl bg-[#FFFDF5]/95 border-2 border-[#E2D4B7] grid grid-cols-3 gap-1 w-28 shadow-xl">
+              <div className="pointer-events-auto game-panel p-2 rounded-2xl grid grid-cols-3 gap-1 w-28">
                 <div />
                 <button
                   type="button"
                   {...bindTouchDir(0, -1)}
-                  className="h-8 rounded-lg bg-[#FAF3E1] active:bg-sky-500 active:text-white border border-[#D9C8A6] text-[#2C2218] text-xs font-bold flex items-center justify-center"
+                  className="game-btn-cream h-8 rounded-lg text-xs font-black flex items-center justify-center cursor-pointer"
                 >
                   ▲
                 </button>
@@ -1240,17 +1240,17 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 <button
                   type="button"
                   {...bindTouchDir(-1, 0)}
-                  className="h-8 rounded-lg bg-[#FAF3E1] active:bg-sky-500 active:text-white border border-[#D9C8A6] text-[#2C2218] text-xs font-bold flex items-center justify-center"
+                  className="game-btn-cream h-8 rounded-lg text-xs font-black flex items-center justify-center cursor-pointer"
                 >
                   ◀
                 </button>
-                <div className="h-8 rounded-lg bg-[#EFE6D2] border border-[#DECFA9] flex items-center justify-center text-[9px] font-bold text-[#6E5C46]">
+                <div className="game-slot h-8 rounded-lg flex items-center justify-center text-[9px] font-black text-[#6E5C46]">
                   เดิน
                 </div>
                 <button
                   type="button"
                   {...bindTouchDir(1, 0)}
-                  className="h-8 rounded-lg bg-[#FAF3E1] active:bg-sky-500 active:text-white border border-[#D9C8A6] text-[#2C2218] text-xs font-bold flex items-center justify-center"
+                  className="game-btn-cream h-8 rounded-lg text-xs font-black flex items-center justify-center cursor-pointer"
                 >
                   ▶
                 </button>
@@ -1258,7 +1258,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 <button
                   type="button"
                   {...bindTouchDir(0, 1)}
-                  className="h-8 rounded-lg bg-[#FAF3E1] active:bg-sky-500 active:text-white border border-[#D9C8A6] text-[#2C2218] text-xs font-bold flex items-center justify-center"
+                  className="game-btn-cream h-8 rounded-lg text-xs font-black flex items-center justify-center cursor-pointer"
                 >
                   ▼
                 </button>
@@ -1271,22 +1271,22 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             <button
               type="button"
               onClick={() => handleSelectLandmark(nearbyMeta.id, true)}
-              className="pointer-events-auto px-3.5 py-2 rounded-xl bg-[#FFFDF5]/96 hover:bg-white border-2 border-[#E2D4B7] border-b-[3px] border-b-[#CBB894] text-[#2C2218] shadow-xl flex items-center gap-2 cursor-pointer transition-transform active:scale-95"
+              className="pointer-events-auto game-btn-cream px-3.5 py-2 rounded-xl flex items-center gap-2 cursor-pointer"
             >
               <MapPin className="w-4 h-4 text-amber-500 shrink-0" />
-              <span className="text-xs font-bold whitespace-nowrap">ดูข้อมูล {nearbyMeta.shortNameTh}</span>
+              <span className="text-xs font-black whitespace-nowrap">ดูข้อมูล {nearbyMeta.shortNameTh}</span>
               <ArrowRight className="w-3.5 h-3.5 text-sky-600 shrink-0" />
             </button>
           )}
         </div>
       )}
 
-      {/* FLOATING PLACED BUILDING INSPECTOR CARD (Town-to-City Custom Building Upgrade & Removal) */}
+      {/* FLOATING PLACED BUILDING INSPECTOR CARD */}
       {!zenHud && drawerMode === 'none' && selectedPlacedItem && selectedPlacedBlueprint && (
-        <div className="pointer-events-auto absolute bottom-20 right-3 z-30 w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-[#FFFDF5]/98 border-2 border-emerald-400 p-4 shadow-2xl space-y-3 text-[#2C2218]">
-          <div className="flex items-start justify-between gap-2">
+        <div className="pointer-events-auto game-panel absolute bottom-20 right-3 z-30 w-80 max-w-[calc(100vw-1.5rem)] rounded-3xl overflow-hidden text-[#2C2218]">
+          <div className="game-header-bar px-4 py-3 flex items-start justify-between gap-2">
             <div>
-              <p className="text-[10px] font-mono font-bold text-emerald-700 uppercase">
+              <p className="text-[10px] font-mono font-black text-emerald-700 uppercase">
                 สิ่งปลูกสร้างในเมือง · Lv.{selectedPlacedItem.level}/3
               </p>
               <h4 className="text-sm font-black text-[#2C2218]">{selectedPlacedBlueprint.nameTh}</h4>
@@ -1294,72 +1294,74 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             <button
               type="button"
               onClick={() => setSelectedPlacedItemId(null)}
-              className="w-7 h-7 rounded-lg bg-[#FAF3E1] hover:bg-[#EFE6D2] border border-[#D9C8A6] text-[#5B4935] flex items-center justify-center cursor-pointer"
+              className="game-btn-cream w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
-          <p className="text-xs text-[#5B4935] leading-relaxed">{selectedPlacedBlueprint.descTh}</p>
-          <div className="grid grid-cols-2 gap-2 text-[11px] font-mono tabular-nums">
-            <div className="p-2 rounded-lg bg-[#FAF3E1] border border-[#E7DCC4]">
-              <p className="text-[#6E5C46]">ประชากรที่เพิ่ม</p>
-              <p className="font-bold text-sky-700">
-                +{Math.round(selectedPlacedBlueprint.populationGain * (1 + (selectedPlacedItem.level - 1) * 0.55))} คน
-              </p>
+          <div className="p-4 space-y-3">
+            <p className="text-xs text-[#5B4935] leading-relaxed">{selectedPlacedBlueprint.descTh}</p>
+            <div className="grid grid-cols-2 gap-2 text-[11px] font-mono tabular-nums">
+              <div className="game-slot p-2 rounded-xl">
+                <p className="text-[#6E5C46] font-bold">ประชากรที่เพิ่ม</p>
+                <p className="font-black text-sky-700">
+                  +{Math.round(selectedPlacedBlueprint.populationGain * (1 + (selectedPlacedItem.level - 1) * 0.55))} คน
+                </p>
+              </div>
+              <div className="game-slot p-2 rounded-xl">
+                <p className="text-[#6E5C46] font-bold">ภาษีชุมชน/วัน</p>
+                <p className="font-black text-amber-700">
+                  +{Math.round(selectedPlacedBlueprint.dailyTaxIncome * (1 + (selectedPlacedItem.level - 1) * 0.55))} เหรียญ
+                </p>
+              </div>
             </div>
-            <div className="p-2 rounded-lg bg-[#FAF3E1] border border-[#E7DCC4]">
-              <p className="text-[#6E5C46]">ภาษีชุมชน/วัน</p>
-              <p className="font-bold text-amber-700">
-                +{Math.round(selectedPlacedBlueprint.dailyTaxIncome * (1 + (selectedPlacedItem.level - 1) * 0.55))} เหรียญ
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-1.5">
-            {selectedPlacedItem.level < 3 ? (
+            <div className="flex items-center gap-1.5">
+              {selectedPlacedItem.level < 3 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const res = upgradeTownBuilding(cityState, selectedPlacedItem.id, farmState.coins);
+                    handleApplyCityResult(res);
+                  }}
+                  className="game-btn-emerald flex-1 h-9 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <ArrowUpCircle className="w-4 h-4 shrink-0" />
+                  <span>
+                    อัปเกรด Lv.{selectedPlacedItem.level + 1} (-
+                    {Math.round(
+                      selectedPlacedBlueprint.costCoins * (selectedPlacedItem.level === 1 ? 0.85 : 1.25)
+                    ).toLocaleString()}
+                    )
+                  </span>
+                </button>
+              ) : (
+                <div className="game-slot flex-1 h-9 px-3 rounded-xl text-emerald-700 text-xs font-black flex items-center justify-center whitespace-nowrap">
+                  อัปเกรดสูงสุด (Lv.3)
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => handleApplyCityResult(rotateTownBuilding(cityState, selectedPlacedItem.id))}
+                title="หมุนทิศทาง 90 องศา"
+                className="game-btn-cream h-9 px-2.5 rounded-xl text-sky-700 text-xs font-black flex items-center gap-1 cursor-pointer shrink-0"
+              >
+                <RotateCw className="w-3.5 h-3.5" />
+                <span>90°</span>
+              </button>
               <button
                 type="button"
                 onClick={() => {
-                  const res = upgradeTownBuilding(cityState, selectedPlacedItem.id, farmState.coins);
+                  const res = removeTownBuilding(cityState, selectedPlacedItem.id);
                   handleApplyCityResult(res);
+                  if (res.ok) setSelectedPlacedItemId(null);
                 }}
-                className="flex-1 h-9 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                title="รื้อถอนและรับคืนทุน 50%"
+                className="game-btn-rose h-9 px-2.5 rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer shrink-0"
               >
-                <ArrowUpCircle className="w-4 h-4 shrink-0" />
-                <span>
-                  อัปเกรด Lv.{selectedPlacedItem.level + 1} (-
-                  {Math.round(
-                    selectedPlacedBlueprint.costCoins * (selectedPlacedItem.level === 1 ? 0.85 : 1.25)
-                  ).toLocaleString()}
-                  )
-                </span>
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>รื้อ</span>
               </button>
-            ) : (
-              <div className="flex-1 h-9 px-3 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-700 text-xs font-bold flex items-center justify-center whitespace-nowrap">
-                อัปเกรดสูงสุด (Lv.3)
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={() => handleApplyCityResult(rotateTownBuilding(cityState, selectedPlacedItem.id))}
-              title="หมุนทิศทาง 90 องศา"
-              className="h-9 px-2.5 rounded-xl bg-white hover:bg-[#FAF3E1] border border-[#D9C8A6] border-b-2 border-b-[#C5B189] text-sky-700 text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
-            >
-              <RotateCw className="w-3.5 h-3.5" />
-              <span>90°</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const res = removeTownBuilding(cityState, selectedPlacedItem.id);
-                handleApplyCityResult(res);
-                if (res.ok) setSelectedPlacedItemId(null);
-              }}
-              title="รื้อถอนและรับคืนทุน 50%"
-              className="h-9 px-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-300 border-b-2 border-b-rose-400 text-rose-700 text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>รื้อ</span>
-            </button>
+            </div>
           </div>
         </div>
       )}
@@ -1400,10 +1402,10 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
       {/* REAL-LIFE SURVIVAL, BUDGET BREAKDOWN & BURNOUT MODAL */}
       {survivalModalOpen && (
         <div className="fixed inset-0 z-50 bg-[#1E293B]/45 flex items-center justify-center p-4">
-          <div className="max-w-xl w-full max-h-[90vh] overflow-y-auto rounded-3xl bg-[#FFFDF5] border-2 border-[#E2D4B7] p-5 space-y-4 shadow-2xl text-[#2C2218]">
-            <div className="flex items-start justify-between gap-2 border-b-2 border-[#E2D4B7] pb-3">
+          <div className="max-w-xl w-full max-h-[90vh] overflow-hidden rounded-3xl game-panel flex flex-col text-[#2C2218]">
+            <div className="game-header-bar px-5 py-3.5 flex items-start justify-between gap-2 shrink-0">
               <div>
-                <p className="text-[11px] font-mono font-bold text-emerald-700 uppercase">
+                <p className="text-[11px] font-mono font-black text-emerald-700 uppercase">
                   LifeTown 3D · เมืองจำลองชีวิตจริง
                 </p>
                 <h3 className="text-base sm:text-lg font-black text-[#2C2218]">
@@ -1413,183 +1415,185 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               <button
                 type="button"
                 onClick={() => setSurvivalModalOpen(false)}
-                className="w-8 h-8 rounded-xl bg-white hover:bg-[#FAF3E1] border border-[#D9C8A6] border-b-2 border-b-[#C5B189] text-[#5B4935] flex items-center justify-center cursor-pointer shrink-0"
+                className="game-btn-cream w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Section 1: Town Progress & Living Bills */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="p-3.5 rounded-2xl bg-[#FAF3E1] border border-[#E7DCC4] space-y-2">
-                <div className="flex items-center justify-between text-xs font-bold text-emerald-700">
-                  <span>ระดับเมือง Town-to-City</span>
-                  <span className="font-mono tabular-nums">{townMetrics.population} / {townMetrics.nextPopulationTarget} คน</span>
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              {/* Section 1: Town Progress & Living Bills */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="game-slot p-3.5 rounded-2xl space-y-2">
+                  <div className="flex items-center justify-between text-xs font-black text-emerald-700">
+                    <span>ระดับเมือง Town-to-City</span>
+                    <span className="font-mono tabular-nums">{townMetrics.population} / {townMetrics.nextPopulationTarget} คน</span>
+                  </div>
+                  <p className="text-sm font-black text-[#2C2218]">{townMetrics.tierTitleTh}</p>
+                  <div className="h-2.5 w-full rounded-full bg-[#E5D6B5] overflow-hidden border border-[#D4C198]">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-sky-500 transition-all"
+                      style={{
+                        width: `${Math.min(100, Math.max(8, Math.round((townMetrics.population / Math.max(1, townMetrics.nextPopulationTarget)) * 100)))}%`,
+                      }}
+                    />
+                  </div>
+                  <div className="text-[11px] text-[#5B4935] flex items-center justify-between font-mono font-bold tabular-nums">
+                    <span>ถนน {townMetrics.roadCount} · อาคาร {townMetrics.placedCount} · งาม {townMetrics.beautyScore}</span>
+                    <span className="text-amber-700 font-black">ภาษี +{townMetrics.dailyCivicIncome}/วัน</span>
+                  </div>
                 </div>
-                <p className="text-sm font-black text-[#2C2218]">{townMetrics.tierTitleTh}</p>
-                <div className="h-2 w-full rounded-full bg-[#EFE6D2] overflow-hidden">
+
+                <div className="game-slot p-3.5 rounded-2xl space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between font-black text-amber-800">
+                    <span>บิลค่าครองชีพเมื่อ +1 วัน</span>
+                    <span className="font-mono tabular-nums">-{billBreakdown.totalBill} เหรียญ</span>
+                  </div>
+                  <div className="text-[11px] text-[#5B4935] space-y-0.5 font-mono font-semibold tabular-nums">
+                    <div className="flex justify-between">
+                      <span>ค่าเช่าบ้าน/สาธารณูปโภค:</span>
+                      <span>-{billBreakdown.homeRentBill}</span>
+                    </div>
+                    {billBreakdown.commuteVehicleSave > 0 && (
+                      <div className="flex justify-between text-emerald-700 font-bold">
+                        <span>ประหยัดค่าน้ำมัน (EV):</span>
+                        <span>+{billBreakdown.commuteVehicleSave}</span>
+                      </div>
+                    )}
+                    {billBreakdown.roommateDiscount > 0 && (
+                      <div className="flex justify-between text-sky-700 font-bold">
+                        <span>แชร์ค่าบ้านกับรูมเมท:</span>
+                        <span>+{billBreakdown.roommateDiscount}</span>
+                      </div>
+                    )}
+                  </div>
+                  {(cityState.unpaidBillDays || 0) > 0 && (
+                    <p className="text-[11px] text-rose-700 font-black flex items-center gap-1 pt-1">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      ค้างบิลติดต่อกัน {cityState.unpaidBillDays} วัน (เครดิตถูกหักและเครียดเพิ่ม)
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Section 2: Burnout Gauge & Recovery */}
+              <div className="game-card p-4 rounded-2xl space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-black text-[#2C2218] flex items-center gap-1.5">
+                      <ShieldAlert className={`w-4 h-4 ${burnoutStatus.score >= 56 ? 'text-rose-600' : 'text-sky-600'}`} />
+                      สถานะสมดุลชีวิต: {burnoutStatus.labelTh}
+                    </p>
+                    <p className="text-[11px] text-[#6E5C46] mt-0.5">{burnoutStatus.hintTh}</p>
+                  </div>
+                  <span className="game-slot px-2.5 py-1 rounded-xl text-sm font-mono font-black text-[#2C2218] tabular-nums shrink-0">
+                    {burnoutStatus.score}/100
+                  </span>
+                </div>
+                <div className="h-3 w-full rounded-full bg-[#EFE6D2] border border-[#DEC99E] overflow-hidden">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-sky-500 transition-all"
-                    style={{
-                      width: `${Math.min(100, Math.max(8, Math.round((townMetrics.population / Math.max(1, townMetrics.nextPopulationTarget)) * 100)))}%`,
-                    }}
+                    className={`h-full rounded-full transition-all ${
+                      burnoutStatus.level === 'burnout'
+                        ? 'bg-gradient-to-r from-rose-400 to-rose-600'
+                        : burnoutStatus.level === 'warning'
+                          ? 'bg-gradient-to-r from-amber-400 to-orange-500'
+                          : burnoutStatus.level === 'tired'
+                            ? 'bg-gradient-to-r from-sky-400 to-sky-600'
+                            : 'bg-gradient-to-r from-emerald-400 to-emerald-600'
+                    }`}
+                    style={{ width: `${Math.max(4, burnoutStatus.score)}%` }}
                   />
                 </div>
-                <div className="text-[11px] text-[#5B4935] flex items-center justify-between font-mono tabular-nums">
-                  <span>ถนน {townMetrics.roadCount} · อาคาร {townMetrics.placedCount} · งาม {townMetrics.beautyScore}</span>
-                  <span className="text-amber-700 font-bold">ภาษี +{townMetrics.dailyCivicIncome}/วัน</span>
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-2xl bg-[#FAF3E1] border border-[#E7DCC4] space-y-1.5 text-xs">
-                <div className="flex items-center justify-between font-bold text-amber-700">
-                  <span>บิลค่าครองชีพเมื่อ +1 วัน</span>
-                  <span className="font-mono tabular-nums">-{billBreakdown.totalBill} เหรียญ</span>
-                </div>
-                <div className="text-[11px] text-[#5B4935] space-y-0.5 font-mono tabular-nums">
-                  <div className="flex justify-between">
-                    <span>ค่าเช่าบ้าน/สาธารณูปโภค:</span>
-                    <span>-{billBreakdown.homeRentBill}</span>
-                  </div>
-                  {billBreakdown.commuteVehicleSave > 0 && (
-                    <div className="flex justify-between text-emerald-700 font-semibold">
-                      <span>ประหยัดค่าน้ำมัน (EV):</span>
-                      <span>+{billBreakdown.commuteVehicleSave}</span>
-                    </div>
-                  )}
-                  {billBreakdown.roommateDiscount > 0 && (
-                    <div className="flex justify-between text-sky-700 font-semibold">
-                      <span>แชร์ค่าบ้านกับรูมเมท:</span>
-                      <span>+{billBreakdown.roommateDiscount}</span>
-                    </div>
-                  )}
-                </div>
-                {(cityState.unpaidBillDays || 0) > 0 && (
-                  <p className="text-[11px] text-rose-700 font-bold flex items-center gap-1 pt-1">
-                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                    ค้างบิลติดต่อกัน {cityState.unpaidBillDays} วัน (เครดิตถูกหักและเครียดเพิ่ม)
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* Section 2: Burnout Gauge & Recovery */}
-            <div className="p-4 rounded-2xl bg-white border-2 border-[#E7DCC4] space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <p className="text-xs font-black text-[#2C2218] flex items-center gap-1.5">
-                    <ShieldAlert className={`w-4 h-4 ${burnoutStatus.score >= 56 ? 'text-rose-600' : 'text-sky-600'}`} />
-                    สถานะสมดุลชีวิต: {burnoutStatus.labelTh}
-                  </p>
-                  <p className="text-[11px] text-[#6E5C46] mt-0.5">{burnoutStatus.hintTh}</p>
-                </div>
-                <span className="text-sm font-mono font-black text-[#2C2218] tabular-nums shrink-0">
-                  {burnoutStatus.score}/100
-                </span>
-              </div>
-              <div className="h-2.5 w-full rounded-full bg-[#EFE6D2] overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all ${
-                    burnoutStatus.level === 'burnout'
-                      ? 'bg-rose-500'
-                      : burnoutStatus.level === 'warning'
-                        ? 'bg-amber-500'
-                        : burnoutStatus.level === 'tired'
-                          ? 'bg-sky-500'
-                          : 'bg-emerald-500'
-                  }`}
-                  style={{ width: `${Math.max(4, burnoutStatus.score)}%` }}
-                />
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleApplyCityResult(performTempleAction(cityState, 'meditate_free', farmState.coins))}
-                  className="h-8 px-3 rounded-lg bg-amber-100 hover:bg-amber-200 border border-amber-300 border-b-2 border-b-amber-400 text-[#3B2608] text-xs font-bold cursor-pointer"
-                >
-                  นั่งสมาธิที่วัด (ฟรี · ลดเครียด)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleApplyCityResult(visitHospitalAction(cityState, 'check_in_wellness', farmState.coins))}
-                  className="h-8 px-3 rounded-lg bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 border-b-2 border-b-emerald-400 text-emerald-800 text-xs font-bold cursor-pointer"
-                >
-                  ตรวจสุขภาพฟรี (+8 HP)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleApplyCityResult(visitHospitalAction(cityState, 'rest_ward', farmState.coins))}
-                  className="h-8 px-3 rounded-lg bg-rose-100 hover:bg-rose-200 border border-rose-300 border-b-2 border-b-rose-400 text-rose-800 text-xs font-bold cursor-pointer tabular-nums"
-                >
-                  พักฟื้นคลินิก (-
-                  {Math.round(
-                    80 *
-                      (cityState.careerId === 'doctor_medic'
-                        ? 0.4
-                        : cityState.hasHealthInsurance
-                          ? 0.5
-                          : 1)
-                  )}{' '}
-                  เหรียญ)
-                </button>
-              </div>
-            </div>
-
-            {/* Section 3: Debt & Credit Health */}
-            <div className="p-4 rounded-2xl bg-[#FAF3E1] border border-[#E7DCC4] flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-black text-[#2C2218]">
-                  สินเชื่อคงค้าง {cityState.loans.length} สัญญา · Credit Score {cityState.creditScore}/850
-                </p>
-                <p className="text-[11px] text-[#6E5C46]">
-                  {cityState.loans.length > 0
-                    ? `ยอดรวมคงค้าง ${cityState.loans.reduce((s, l) => s + l.remainingDue, 0).toLocaleString()} เหรียญ`
-                    : 'ปลอดหนี้สิน · พร้อมขอสินเชื่อขยายเมืองได้ที่ธนาคาร'}
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                {cityState.loans.length > 0 && (
+                <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    disabled={farmState.coins < 45}
-                    onClick={() => handleApplyCityResult(restructureBankLoans(cityState, farmState.coins))}
-                    className="h-8 px-3 rounded-lg bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 disabled:opacity-45 text-white text-xs font-bold cursor-pointer"
+                    onClick={() => handleApplyCityResult(performTempleAction(cityState, 'meditate_free', farmState.coins))}
+                    className="game-btn-amber h-8 px-3 rounded-xl text-xs font-black cursor-pointer"
                   >
-                    ปรับโครงสร้างหนี้ (+3 วัน · -45)
+                    นั่งสมาธิที่วัด (ฟรี · ลดเครียด)
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSurvivalModalOpen(false);
-                    handleSelectLandmark('bank', true);
-                  }}
-                  className="h-8 px-3 rounded-lg bg-white hover:bg-[#FFFDF5] border border-[#D9C8A6] border-b-2 border-b-[#C5B189] text-[#2C2218] text-xs font-bold cursor-pointer"
-                >
-                  ไปธนาคาร
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => handleApplyCityResult(visitHospitalAction(cityState, 'check_in_wellness', farmState.coins))}
+                    className="game-btn-emerald h-8 px-3 rounded-xl text-xs font-black cursor-pointer"
+                  >
+                    ตรวจสุขภาพฟรี (+8 HP)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleApplyCityResult(visitHospitalAction(cityState, 'rest_ward', farmState.coins))}
+                    className="game-btn-rose h-8 px-3 rounded-xl text-xs font-black cursor-pointer tabular-nums"
+                  >
+                    พักฟื้นคลินิก (-
+                    {Math.round(
+                      80 *
+                        (cityState.careerId === 'doctor_medic'
+                          ? 0.4
+                          : cityState.hasHealthInsurance
+                            ? 0.5
+                            : 1)
+                    )}{' '}
+                    เหรียญ)
+                  </button>
+                </div>
+              </div>
+
+              {/* Section 3: Debt & Credit Health */}
+              <div className="game-slot p-4 rounded-2xl flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-black text-[#2C2218]">
+                    สินเชื่อคงค้าง {cityState.loans.length} สัญญา · Credit Score {cityState.creditScore}/850
+                  </p>
+                  <p className="text-[11px] text-[#6E5C46]">
+                    {cityState.loans.length > 0
+                      ? `ยอดรวมคงค้าง ${cityState.loans.reduce((s, l) => s + l.remainingDue, 0).toLocaleString()} เหรียญ`
+                      : 'ปลอดหนี้สิน · พร้อมขอสินเชื่อขยายเมืองได้ที่ธนาคาร'}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {cityState.loans.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={farmState.coins < 45}
+                      onClick={() => handleApplyCityResult(restructureBankLoans(cityState, farmState.coins))}
+                      className="game-btn-sky h-8 px-3 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed text-xs font-black cursor-pointer"
+                    >
+                      ปรับโครงสร้างหนี้ (+3 วัน · -45)
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSurvivalModalOpen(false);
+                      handleSelectLandmark('bank', true);
+                    }}
+                    className="game-btn-cream h-8 px-3 rounded-xl text-xs font-black cursor-pointer"
+                  >
+                    ไปธนาคาร
+                  </button>
+                </div>
               </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* UNCLUTTERED BOTTOM LAUNCHER (Pop-up Menu Replaces Bulky Icon Dock) */}
+      {/* UNCLUTTERED BOTTOM LAUNCHER */}
       {!zenHud && drawerMode === 'none' && !inspectedLandmarkId && (
         <div className="pointer-events-none absolute bottom-3 left-0 right-0 z-30 px-3 flex flex-col items-center gap-2">
-          {/* Active Builder Contextual Bar (Only visible when actively building) */}
+          {/* Active Builder Contextual Bar */}
           {builderMode === 'paint_road' && (
-            <div className="pointer-events-auto max-w-2xl px-3 py-1.5 rounded-2xl bg-[#FFFDF5]/98 border-2 border-sky-400 shadow-2xl flex flex-wrap items-center gap-2 text-xs text-[#2C2218]">
-              <span className="font-bold text-sky-700 flex items-center gap-1.5">
+            <div className="pointer-events-auto game-hud-bar max-w-2xl px-3 py-1.5 rounded-2xl flex flex-wrap items-center gap-2 text-xs text-[#2C2218]">
+              <span className="font-black text-sky-700 flex items-center gap-1.5">
                 <Route className="w-3.5 h-3.5" />
                 โหมดลากถนน Cozy:
               </span>
-              <span className="text-[#5B4935]">ลากนิ้วหรือเมาส์บนพื้นหญ้า (-15/เส้น)</span>
+              <span className="text-[#5B4935] font-semibold">ลากนิ้วหรือเมาส์บนพื้นหญ้า (-15/เส้น)</span>
               <button
                 type="button"
                 onClick={() => handleApplyCityResult(removeLastTownRoad(cityState))}
                 disabled={!(cityState.townLayout?.roadStrokes?.length)}
-                className="h-7 px-2.5 rounded-lg bg-[#FAF3E1] hover:bg-[#EFE6D2] border border-[#D9C8A6] disabled:opacity-45 text-amber-700 font-bold flex items-center gap-1 cursor-pointer"
+                className="game-btn-cream h-7 px-2.5 rounded-lg disabled:opacity-45 disabled:cursor-not-allowed text-amber-700 font-black flex items-center gap-1 cursor-pointer"
               >
                 <Undo2 className="w-3 h-3" />
                 <span>ย้อนกลับ</span>
@@ -1597,7 +1601,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               <button
                 type="button"
                 onClick={() => setBuilderMode('explore')}
-                className="h-7 px-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 text-white font-bold cursor-pointer"
+                className="game-btn-emerald h-7 px-2.5 rounded-lg font-black cursor-pointer"
               >
                 เสร็จสิ้น
               </button>
@@ -1605,9 +1609,9 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           )}
 
           {builderMode === 'place_prop' && (
-            <div className="pointer-events-auto max-w-4xl w-full sm:w-auto px-2.5 py-2 rounded-2xl bg-[#FFFDF5]/98 border-2 border-emerald-400 shadow-2xl space-y-1.5 text-[#2C2218]">
+            <div className="pointer-events-auto game-panel max-w-4xl w-full sm:w-auto px-2.5 py-2 rounded-2xl space-y-1.5 text-[#2C2218]">
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <div className="flex items-center gap-1">
+                <div className="game-tab-tray p-0.5 rounded-xl flex items-center gap-1">
                   {(
                     [
                       { id: 'all', label: 'ทั้งหมด' },
@@ -1625,10 +1629,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                           if (firstMatch) setSelectedBlueprintId(firstMatch.id);
                         }
                       }}
-                      className={`h-6 px-2.5 rounded-lg font-bold cursor-pointer transition whitespace-nowrap ${
-                        blueprintCategory === cat.id
-                          ? 'bg-emerald-500 text-white border border-emerald-600'
-                          : 'bg-[#EFE6D2] text-[#5B4935] hover:text-[#2C2218]'
+                      className={`h-6 px-2.5 rounded-lg font-black cursor-pointer whitespace-nowrap ${
+                        blueprintCategory === cat.id ? 'game-btn-emerald' : 'text-[#5B4935] hover:text-[#2C2218]'
                       }`}
                     >
                       {cat.label}
@@ -1638,7 +1640,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setBuilderMode('explore')}
-                  className="h-6 px-2.5 rounded-lg bg-rose-500 hover:bg-rose-400 border border-rose-600 text-white font-bold cursor-pointer"
+                  className="game-btn-rose h-6 px-2.5 rounded-lg font-black cursor-pointer"
                 >
                   เสร็จสิ้นวางอาคาร
                 </button>
@@ -1649,12 +1651,12 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   type="button"
                   onClick={() => setPlacementRotationY((r) => (r + Math.PI / 2) % (Math.PI * 2))}
                   title="หมุนทิศทางอาคาร 90 องศา"
-                  className="h-8 px-2.5 rounded-lg bg-[#FAF3E1] hover:bg-[#EFE6D2] border border-[#D9C8A6] text-sky-700 text-xs font-bold flex items-center gap-1 shrink-0 cursor-pointer tabular-nums"
+                  className="game-btn-cream h-8 px-2.5 rounded-lg text-sky-700 text-xs font-black flex items-center gap-1 shrink-0 cursor-pointer tabular-nums"
                 >
                   <RotateCw className="w-3.5 h-3.5" />
                   <span>{Math.round((placementRotationY * 180) / Math.PI) % 360}°</span>
                 </button>
-                <span className="w-px h-4 bg-[#E2D4B7] shrink-0" />
+                <span className="w-px h-4 bg-[#DEC99E] shrink-0" />
                 {TOWN_BUILDING_BLUEPRINTS.filter(
                   (bp) => blueprintCategory === 'all' || bp.category === blueprintCategory
                 ).map((bp) => {
@@ -1665,15 +1667,13 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                       key={bp.id}
                       type="button"
                       onClick={() => setSelectedBlueprintId(bp.id)}
-                      className={`px-2.5 py-1 rounded-xl text-left shrink-0 transition cursor-pointer border-2 ${
-                        active
-                          ? 'bg-emerald-500 border-emerald-600 text-white shadow-xs'
-                          : 'bg-white border-[#E7DCC4] hover:bg-[#FAF3E1] text-[#2C2218]'
+                      className={`px-2.5 py-1 rounded-xl text-left shrink-0 cursor-pointer ${
+                        active ? 'game-btn-emerald' : 'game-card text-[#2C2218]'
                       }`}
                     >
-                      <p className="text-[11px] font-bold whitespace-nowrap">{bp.nameTh}</p>
+                      <p className="text-[11px] font-black whitespace-nowrap">{bp.nameTh}</p>
                       <p
-                        className={`text-[10px] font-mono tabular-nums ${
+                        className={`text-[10px] font-mono font-bold tabular-nums ${
                           active
                             ? canAfford
                               ? 'text-amber-100'
@@ -1693,12 +1693,12 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           )}
 
           {builderMode === 'upgrade_prop' && !selectedPlacedItem && (
-            <div className="pointer-events-auto px-3 py-1.5 rounded-2xl bg-[#FFFDF5]/98 border-2 border-amber-400 shadow-2xl text-xs text-[#2C2218] font-bold flex items-center gap-2">
+            <div className="pointer-events-auto game-hud-bar px-3 py-1.5 rounded-2xl text-xs text-[#2C2218] font-black flex items-center gap-2">
               <span>แตะที่อาคารที่สร้างไว้เพื่ออัปเกรด Lv.1 → Lv.3 หรือรื้อถอน</span>
               <button
                 type="button"
                 onClick={() => setBuilderMode('explore')}
-                className="h-7 px-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 text-white font-bold cursor-pointer"
+                className="game-btn-emerald h-7 px-2.5 rounded-lg font-black cursor-pointer"
               >
                 เสร็จสิ้น
               </button>
@@ -1707,7 +1707,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
 
           {/* Single Clean Dream Town Menu + Smart Next Best Action */}
           {builderMode === 'explore' && (
-            <div className="pointer-events-auto flex items-center gap-1.5 max-w-full">
+            <div className="pointer-events-auto flex items-center gap-2 max-w-full">
               <button
                 type="button"
                 onClick={() => {
@@ -1721,21 +1721,15 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   }
                 }}
                 title={nextBestAction.detailTh}
-                className={`h-10 px-3 sm:px-3.5 rounded-2xl border-2 border-b-[3px] text-xs sm:text-sm font-black flex items-center gap-1.5 shadow-xl cursor-pointer transition active:scale-95 whitespace-nowrap min-w-0 ${
+                className={`h-10 px-3.5 sm:px-4 rounded-2xl text-xs sm:text-sm font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap min-w-0 ${
                   nextBestAction.tone === 'urgent'
-                    ? 'bg-rose-500 hover:bg-rose-400 border-rose-600 border-b-rose-700 text-white'
+                    ? 'game-btn-rose'
                     : nextBestAction.tone === 'farm'
-                      ? 'bg-emerald-500 hover:bg-emerald-400 border-emerald-600 border-b-emerald-700 text-white'
-                      : 'bg-amber-400 hover:bg-amber-300 border-amber-500 border-b-amber-600 text-[#3B2608]'
+                      ? 'game-btn-emerald'
+                      : 'game-btn-amber'
                 }`}
               >
-                <Compass
-                  className={`w-4 h-4 shrink-0 ${
-                    nextBestAction.tone === 'urgent' || nextBestAction.tone === 'farm'
-                      ? 'text-white'
-                      : 'text-[#6D470C]'
-                  }`}
-                />
+                <Compass className="w-4 h-4 shrink-0" />
                 <span className="truncate max-w-[165px] sm:max-w-none">
                   แนะนำ: {nextBestAction.shortLabelTh}
                 </span>
@@ -1747,12 +1741,12 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   setDreamMenuInitialTab('dream');
                   setDrawerMode('dream_menu');
                 }}
-                className="h-10 px-4 rounded-2xl bg-[#FFFDF5]/98 hover:bg-white border-2 border-[#D9C8A6] border-b-[3px] border-b-[#B8A276] hover:border-sky-400 text-[#2C2218] text-xs sm:text-sm font-black flex items-center gap-1.5 shadow-xl cursor-pointer transition active:scale-95 whitespace-nowrap shrink-0"
+                className="game-btn-sky h-10 px-4 rounded-2xl text-xs sm:text-sm font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
               >
-                <LayoutGrid className="w-4 h-4 text-sky-600 shrink-0" />
+                <LayoutGrid className="w-4 h-4 shrink-0" />
                 <span>เมนูเมือง</span>
                 {totalReadyQuests > 0 && (
-                  <span className="px-1.5 py-0.5 rounded bg-amber-400 border border-amber-500 text-[#3B2608] font-mono text-[10px] font-black tabular-nums">
+                  <span className="px-1.5 py-0.5 rounded-md bg-gradient-to-b from-amber-200 to-amber-400 border border-amber-500 text-[#3B2608] font-mono text-[10px] font-black tabular-nums">
                     {totalReadyQuests}
                   </span>
                 )}
@@ -1762,24 +1756,24 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         </div>
       )}
 
-      {/* OPTIONAL EXPANDED PANEL 1: FULL BUILDING / CITY DISTRICT MANAGEMENT (only when user clicks expand) */}
+      {/* OPTIONAL EXPANDED PANEL 1: FULL BUILDING / CITY DISTRICT MANAGEMENT */}
       {drawerMode === 'district' && (
         <div className="fixed inset-0 z-40 bg-[#1E293B]/40 flex justify-end">
           <div
-            className={`w-full ${
+            className={`game-panel w-full ${
               activeDistrict === 'gardens' && gardenSubTab === 'plots' ? 'max-w-5xl' : 'max-w-4xl'
-            } h-full bg-[#FFFDF5] border-l-2 border-[#E2D4B7] flex flex-col shadow-2xl text-[#2C2218]`}
+            } h-full border-r-0 border-y-0 flex flex-col text-[#2C2218]`}
           >
-            <header className="shrink-0 px-4 py-3 border-b-2 border-[#E2D4B7] flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-[#FFF7DF] to-[#EEF7FF]">
+            <header className="game-header-bar shrink-0 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-sky-100 border border-sky-300 text-sky-700 flex items-center justify-center shrink-0">
-                  <DistrictIcon district={activeDistrict} className="w-4 h-4" />
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-b from-sky-400 to-sky-600 border-b-2 border-sky-800 text-white flex items-center justify-center shrink-0 shadow-sm">
+                  <DistrictIcon district={activeDistrict} className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
                   <h3 className="text-sm sm:text-base font-black text-[#2C2218] truncate">
                     {activeDistrictName}
                   </h3>
-                  <p className="text-[11px] text-[#6E5C46] truncate">
+                  <p className="text-[11px] font-semibold text-[#5B4935] truncate">
                     {LANDMARK_MAP[activeDistrict as IslandLandmarkId]?.subtitleTh ||
                       'จัดการกิจกรรมและรายได้ในอาคารนี้'}
                   </p>
@@ -1789,7 +1783,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               <div className="flex items-center gap-2 shrink-0">
                 {activeDistrict === 'gardens' && (
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <div className="flex items-center gap-1 p-1 rounded-xl bg-[#EFE6D2] border border-[#DECFA9]">
+                    <div className="game-tab-tray flex items-center gap-1 p-1 rounded-xl">
                       <button
                         type="button"
                         onClick={() => {
@@ -1800,10 +1794,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                             setGardenSubTab('plots');
                           }
                         }}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap transition ${
-                          gardenSubTab === 'plots'
-                            ? 'bg-emerald-500 text-white border-b-2 border-b-emerald-700'
-                            : 'text-[#5B4935] hover:text-[#2C2218]'
+                        className={`px-3 py-1.5 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap ${
+                          gardenSubTab === 'plots' ? 'game-btn-emerald' : 'game-btn-cream'
                         }`}
                       >
                         แปลงปลูกผัก & กิจการสวน
@@ -1811,10 +1803,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setGardenSubTab('neighbors')}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap transition ${
-                          gardenSubTab === 'neighbors'
-                            ? 'bg-emerald-500 text-white border-b-2 border-b-emerald-700'
-                            : 'text-[#5B4935] hover:text-[#2C2218]'
+                        className={`px-3 py-1.5 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap ${
+                          gardenSubTab === 'neighbors' ? 'game-btn-emerald' : 'game-btn-cream'
                         }`}
                       >
                         สวนเพื่อนบ้านในเมือง
@@ -1825,7 +1815,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setDrawerMode('none')}
-                  className="h-9 px-3 rounded-xl bg-white hover:bg-[#FAF3E1] border border-[#D9C8A6] border-b-2 border-b-[#C5B189] text-[#2C2218] text-xs font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                  className="game-btn-cream h-9 px-3 rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
                   <X className="w-4 h-4" />
                   <span>กลับเมือง 3D</span>
@@ -1836,7 +1826,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             {activeDistrict === 'gardens' && gardenSubTab === 'plots' ? (
               onSwitchToFarmPlots ? (
                 <div className="flex-1 min-h-0 p-4 flex items-center justify-center">
-                  <div className="max-w-md w-full rounded-2xl bg-[#FAF3E1] border-2 border-emerald-300 p-5 text-center space-y-3">
+                  <div className="game-card max-w-md w-full rounded-3xl p-5 text-center space-y-3">
                     <p className="text-base font-black text-[#2C2218]">
                       เปิดสวนเกษตร 3D แบบเต็มจอ
                     </p>
@@ -1849,7 +1839,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                         setDrawerMode('none');
                         onSwitchToFarmPlots();
                       }}
-                      className="w-full h-10 rounded-xl bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="game-btn-emerald w-full h-10 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <ArrowRight className="w-4 h-4" />
                       <span>ไปยังสวนเกษตร 3D</span>
@@ -2053,17 +2043,17 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
       {/* OPTIONAL EXPANDED PANEL 2: GEMINARCADE PIER & ARENA HUB */}
       {drawerMode === 'arcade' && (
         <div className="fixed inset-0 z-40 bg-[#1E293B]/40 flex justify-end">
-          <div className="w-full max-w-4xl h-full bg-[#FFFDF5] border-l-2 border-[#E2D4B7] flex flex-col shadow-2xl text-[#2C2218]">
-            <header className="shrink-0 px-4 py-3 border-b-2 border-[#E2D4B7] flex items-center justify-between gap-2 bg-gradient-to-r from-[#FFF7DF] to-[#EEF7FF]">
+          <div className="game-panel w-full max-w-4xl h-full border-r-0 border-y-0 flex flex-col text-[#2C2218]">
+            <header className="game-header-bar shrink-0 px-4 py-3 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-rose-100 border border-rose-300 text-rose-600 flex items-center justify-center shrink-0">
-                  <Gamepad2 className="w-4 h-4" />
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-b from-rose-400 to-rose-600 border-b-2 border-rose-800 text-white flex items-center justify-center shrink-0 shadow-sm">
+                  <Gamepad2 className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
                   <h3 className="text-sm sm:text-base font-black text-[#2C2218] truncate">
                     GeminArcade ท่าเรือเกมส์การเรียนรู้
                   </h3>
-                  <p className="text-[11px] text-[#6E5C46] truncate">
+                  <p className="text-[11px] font-semibold text-[#5B4935] truncate">
                     รวมทุกเกมส์แข่งขัน ห้องแข่งสด PIN, บอสเรด, 3D Royale และแล็บทดลอง
                   </p>
                 </div>
@@ -2071,7 +2061,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               <button
                 type="button"
                 onClick={() => setDrawerMode('none')}
-                className="h-9 px-3 rounded-xl bg-white hover:bg-[#FAF3E1] border border-[#D9C8A6] border-b-2 border-b-[#C5B189] text-[#2C2218] text-xs font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                className="game-btn-cream h-9 px-3 rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer whitespace-nowrap"
               >
                 <X className="w-4 h-4" />
                 <span>กลับเมือง 3D</span>
@@ -2079,19 +2069,19 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             </header>
 
             <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-5">
-              {/* Featured Multiplayer & Special Modes (Clean Unified Row) */}
+              {/* Featured Multiplayer & Special Modes */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {isLiveRoomEnabled && onLaunchArcadeSubTab && (
                   <button
                     type="button"
                     onClick={() => onLaunchArcadeSubTab('live_room')}
-                    className="p-4 rounded-2xl bg-white hover:bg-[#EEF7FF] border-2 border-sky-300 border-b-[3px] border-b-sky-400 text-left flex items-center gap-3 transition cursor-pointer shadow-xs"
+                    className="p-4 rounded-2xl bg-gradient-to-br from-[#E0F2FE] via-[#F0F9FF] to-[#BAE6FD] border-2 border-sky-300 border-b-4 border-b-sky-500 text-left flex items-center gap-3 hover:-translate-y-0.5 transition cursor-pointer shadow-sm"
                   >
-                    <div className="w-10 h-10 rounded-xl bg-sky-100 border border-sky-300 text-sky-700 flex items-center justify-center shrink-0">
+                    <div className="w-10 h-10 rounded-xl bg-gradient-to-b from-sky-400 to-sky-600 border-b-2 border-sky-800 text-white flex items-center justify-center shrink-0">
                       <Radio className="w-5 h-5" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-[10px] font-mono font-bold text-sky-700 uppercase">
+                      <p className="text-[10px] font-mono font-black text-sky-700 uppercase">
                         Live 6-Digit PIN
                       </p>
                       <p className="text-xs font-black text-[#2C2218] truncate">
@@ -2105,13 +2095,13 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   <button
                     type="button"
                     onClick={onOpenBossRaid}
-                    className="p-4 rounded-2xl bg-white hover:bg-orange-50 border-2 border-orange-300 border-b-[3px] border-b-orange-400 text-left flex items-center gap-3 transition cursor-pointer shadow-xs"
+                    className="p-4 rounded-2xl bg-gradient-to-br from-[#FFEDD5] via-[#FFF7ED] to-[#FED7AA] border-2 border-orange-300 border-b-4 border-b-orange-500 text-left flex items-center gap-3 hover:-translate-y-0.5 transition cursor-pointer shadow-sm"
                   >
-                    <div className="w-10 h-10 rounded-xl bg-orange-100 border border-orange-300 text-orange-700 flex items-center justify-center shrink-0">
+                    <div className="w-10 h-10 rounded-xl bg-gradient-to-b from-orange-400 to-rose-500 border-b-2 border-rose-700 text-white flex items-center justify-center shrink-0">
                       <Flame className="w-5 h-5" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-[10px] font-mono font-bold text-orange-700 uppercase">
+                      <p className="text-[10px] font-mono font-black text-orange-700 uppercase">
                         Co-op Boss Raid
                       </p>
                       <p className="text-xs font-black text-[#2C2218] truncate">
@@ -2125,13 +2115,13 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   <button
                     type="button"
                     onClick={onOpenCareerQuest}
-                    className="p-4 rounded-2xl bg-white hover:bg-violet-50 border-2 border-violet-300 border-b-[3px] border-b-violet-400 text-left flex items-center gap-3 transition cursor-pointer shadow-xs"
+                    className="p-4 rounded-2xl bg-gradient-to-br from-[#EDE9FE] via-[#F5F3FF] to-[#DDD6FE] border-2 border-violet-300 border-b-4 border-b-violet-500 text-left flex items-center gap-3 hover:-translate-y-0.5 transition cursor-pointer shadow-sm"
                   >
-                    <div className="w-10 h-10 rounded-xl bg-violet-100 border border-violet-300 text-violet-700 flex items-center justify-center shrink-0">
+                    <div className="w-10 h-10 rounded-xl bg-gradient-to-b from-violet-400 to-indigo-600 border-b-2 border-indigo-800 text-white flex items-center justify-center shrink-0">
                       <Compass className="w-5 h-5" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-[10px] font-mono font-bold text-violet-700 uppercase">
+                      <p className="text-[10px] font-mono font-black text-violet-700 uppercase">
                         Career Quest AI
                       </p>
                       <p className="text-xs font-black text-[#2C2218] truncate">
@@ -2144,7 +2134,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
 
               {/* Filter + Teacher Question Bank / Hall of Fame Shortcuts */}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                <div className="game-tab-tray p-1 rounded-2xl flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                   {(
                     [
                       { id: 'all', label: `ทั้งหมด (${arcadeCards.length})` },
@@ -2157,10 +2147,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                       key={cat.id}
                       type="button"
                       onClick={() => setArcadeFilter(cat.id)}
-                      className={`h-8 px-3 rounded-xl text-xs font-bold shrink-0 cursor-pointer transition ${
-                        arcadeFilter === cat.id
-                          ? 'bg-sky-500 text-white border border-sky-600 border-b-2 border-b-sky-700'
-                          : 'bg-[#FAF3E1] border border-[#E2D4B7] text-[#5B4935] hover:text-[#2C2218]'
+                      className={`h-8 px-3 rounded-xl text-xs font-black shrink-0 cursor-pointer ${
+                        arcadeFilter === cat.id ? 'game-btn-sky' : 'game-btn-cream'
                       }`}
                     >
                       {cat.label}
@@ -2173,9 +2161,9 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                     <button
                       type="button"
                       onClick={onOpenHallOfFame}
-                      className="h-8 px-3 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-300 border-b-2 border-b-amber-400 text-[#3B2608] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                      className="game-btn-amber h-8 px-3 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer"
                     >
-                      <Trophy className="w-3.5 h-3.5 text-amber-600" />
+                      <Trophy className="w-3.5 h-3.5" />
                       <span>หอเกียรติยศ 3D</span>
                     </button>
                   )}
@@ -2183,7 +2171,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onLaunchArcadeSubTab('bank')}
-                      className="h-8 px-3 rounded-xl bg-white hover:bg-[#FAF3E1] border border-[#D9C8A6] border-b-2 border-b-[#C5B189] text-sky-700 text-xs font-bold cursor-pointer"
+                      className="game-btn-cream h-8 px-3 rounded-xl text-sky-700 text-xs font-black cursor-pointer"
                     >
                       คลังข้อสอบ
                     </button>
@@ -2192,7 +2180,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                     <button
                       type="button"
                       onClick={onOpenCentralExamHub}
-                      className="h-8 px-3 rounded-xl bg-white hover:bg-[#FAF3E1] border border-[#D9C8A6] border-b-2 border-b-[#C5B189] text-cyan-700 text-xs font-bold cursor-pointer"
+                      className="game-btn-cream h-8 px-3 rounded-xl text-cyan-700 text-xs font-black cursor-pointer"
                     >
                       ข้อสอบกลาง
                     </button>
@@ -2210,7 +2198,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                         key={card.id}
                         type="button"
                         onClick={() => onLaunchArcadeSubTab?.(card.id)}
-                        className="group text-left rounded-2xl overflow-hidden bg-white border-2 border-[#E2D4B7] hover:border-sky-400 transition flex flex-col justify-between cursor-pointer shadow-sm"
+                        className="game-card group text-left rounded-2xl overflow-hidden hover:-translate-y-0.5 transition flex flex-col justify-between cursor-pointer"
                       >
                         <div className="relative aspect-video w-full overflow-hidden bg-[#EFE6D2]">
                           <img
@@ -2219,11 +2207,11 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                             loading="lazy"
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                           />
-                          <div className="absolute inset-0 bg-gradient-to-t from-[#2B2014]/85 via-[#2B2014]/25 to-transparent" />
-                          <div className="absolute top-2.5 left-2.5 w-8 h-8 rounded-lg bg-[#2B2014]/80 border border-white/25 flex items-center justify-center">
+                          <div className="absolute inset-0 bg-gradient-to-t from-[#2B2014]/82 via-[#2B2014]/22 to-transparent" />
+                          <div className="absolute top-2.5 left-2.5 w-8 h-8 rounded-xl bg-[#2B2014]/80 border border-white/30 flex items-center justify-center">
                             <Icon className={`w-4 h-4 ${card.accentText}`} />
                           </div>
-                          <span className="absolute bottom-2 left-3 text-[10px] font-mono font-bold text-[#FFFDF5] uppercase">
+                          <span className="absolute bottom-2 left-3 text-[10px] font-mono font-black text-[#FFFDF5] uppercase">
                             {card.tagEn}
                           </span>
                         </div>
@@ -2235,8 +2223,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                             {card.descriptionTh}
                           </p>
                           <div className="pt-2 border-t border-[#EFE6D2] flex items-center justify-between text-[11px]">
-                            <span className="text-[#6E5C46]">{card.strandsTh}</span>
-                            <span className="font-bold text-sky-700">เข้าเล่น →</span>
+                            <span className="text-[#6E5C46] font-semibold">{card.strandsTh}</span>
+                            <span className="font-black text-sky-700">เข้าเล่น →</span>
                           </div>
                         </div>
                       </button>
@@ -2244,7 +2232,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   })}
                 </div>
               ) : (
-                <div className="p-6 rounded-2xl bg-[#FAF3E1] border-2 border-[#E2D4B7] text-center space-y-3">
+                <div className="game-slot p-6 rounded-2xl text-center space-y-3">
                   <p className="text-sm font-black text-[#2C2218]">
                     พร้อมเข้าสู่มินิเกมส์การเรียนรู้ทั้ง 7 โหมด
                   </p>
@@ -2255,7 +2243,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onLaunchArcadeSubTab('meteor_blaster')}
-                      className="h-10 px-5 rounded-xl bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 text-white text-xs font-bold cursor-pointer"
+                      className="game-btn-sky h-10 px-5 rounded-xl text-xs font-black cursor-pointer"
                     >
                       เปิดศูนย์เกมส์อารีน่า
                     </button>
@@ -2270,9 +2258,9 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
       {/* OPTIONAL EXPANDED PANEL 3: PLAYER PROFILE, QUESTS, LEADERBOARD & REWARD SHOP */}
       {drawerMode === 'profile' && (
         <div className="fixed inset-0 z-40 bg-[#1E293B]/40 flex justify-end">
-          <div className="w-full max-w-4xl h-full bg-[#FFFDF5] border-l-2 border-[#E2D4B7] flex flex-col shadow-2xl text-[#2C2218]">
-            <header className="shrink-0 px-4 py-3 border-b-2 border-[#E2D4B7] flex items-center justify-between gap-2 bg-gradient-to-r from-[#FFF7DF] to-[#EEF7FF]">
-              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+          <div className="game-panel w-full max-w-4xl h-full border-r-0 border-y-0 flex flex-col text-[#2C2218]">
+            <header className="game-header-bar shrink-0 px-4 py-3 flex items-center justify-between gap-2">
+              <div className="game-tab-tray p-1 rounded-2xl flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                 {(
                   [
                     { id: 'overview', label: 'โปรไฟล์ & สิทธิ์ชีวิต', icon: Backpack },
@@ -2285,10 +2273,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                     key={id}
                     type="button"
                     onClick={() => setProfileSubTab(id)}
-                    className={`h-9 px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer transition ${
-                      profileSubTab === id
-                        ? 'bg-sky-500 text-white border border-sky-600 border-b-2 border-b-sky-700 shadow-xs'
-                        : 'bg-white border border-[#E2D4B7] text-[#5B4935] hover:text-[#2C2218]'
+                    className={`h-9 px-3 rounded-xl text-xs font-black flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer ${
+                      profileSubTab === id ? 'game-btn-sky' : 'game-btn-cream'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5" />
@@ -2299,7 +2285,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               <button
                 type="button"
                 onClick={() => setDrawerMode('none')}
-                className="h-9 px-3 rounded-xl bg-white hover:bg-[#FAF3E1] border border-[#D9C8A6] border-b-2 border-b-[#C5B189] text-[#2C2218] text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
+                className="game-btn-cream h-9 px-3 rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
                 <span>ปิด</span>
@@ -2310,7 +2296,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               {/* TAB 1: UNIFIED PROFILE */}
               {profileSubTab === 'overview' && (
                 <div className="space-y-4">
-                  <div className="p-4 sm:p-5 rounded-2xl bg-[#FAF3E1] border-2 border-[#E2D4B7] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-[#E0F2FE] via-[#FFFBEB] to-[#DCFCE7] border-2 border-[#DEC99E] border-b-4 border-b-[#C4AC7D] flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
                     <div className="flex items-center gap-3.5 min-w-0">
                       {currentPlayerStats.avatarUrl ? (
                         <img
@@ -2320,7 +2306,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                         />
                       ) : (
                         <div
-                          className={`w-16 h-16 rounded-2xl bg-gradient-to-br from-sky-500 to-cyan-500 text-white font-black text-lg flex items-center justify-center shrink-0 ${currentFrame.ringClass}`}
+                          className={`w-16 h-16 rounded-2xl bg-gradient-to-b from-sky-400 to-cyan-600 border-b-4 border-cyan-800 text-white font-black text-lg flex items-center justify-center shrink-0 ${currentFrame.ringClass}`}
                         >
                           Lv.{playerLevel}
                         </div>
@@ -2330,23 +2316,23 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                           <h4 className="text-base sm:text-lg font-black text-[#2C2218] truncate">
                             {currentPlayerStats.name}
                           </h4>
-                          <span className="text-xs font-mono font-bold text-sky-700 tabular-nums">
+                          <span className="text-xs font-mono font-black text-sky-700 tabular-nums">
                             Lv.{playerLevel} · {farmState.farmXp.toLocaleString()} XP
                           </span>
                           {(currentPlayerStats.dailyStreak || 0) > 0 && (
-                            <span className="inline-flex items-center gap-1 text-xs font-mono font-bold text-orange-600">
+                            <span className="inline-flex items-center gap-1 text-xs font-mono font-black text-orange-600">
                               <Flame className="w-3.5 h-3.5" />
                               {currentPlayerStats.dailyStreak} วัน
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-[#5B4935]">
+                        <p className="text-xs font-semibold text-[#5B4935]">
                           {currentPlayerStats.equippedTitle || currentPlayerStats.rankTitle} ·{' '}
                           {activeCareer.nameTh} ({careerRankTitle})
                         </p>
-                        <div className="w-56 max-w-full h-2.5 rounded-full bg-[#EFE6D2] overflow-hidden">
+                        <div className="w-56 max-w-full h-3 rounded-full bg-[#EFE6D2] border border-[#D8C49A] overflow-hidden">
                           <div
-                            className="h-full bg-gradient-to-r from-sky-500 to-cyan-500 rounded-full"
+                            className="h-full bg-gradient-to-r from-sky-500 to-cyan-400 rounded-full"
                             style={{ width: `${Math.max(5, levelProgressPct)}%` }}
                           />
                         </div>
@@ -2357,14 +2343,14 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                       <button
                         type="button"
                         onClick={() => handleSelectLandmark('job_board', true)}
-                        className="px-3 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 text-white text-xs font-bold cursor-pointer"
+                        className="game-btn-sky px-3 py-2 rounded-xl text-xs font-black cursor-pointer"
                       >
                         เปลี่ยนอาชีพ
                       </button>
                       <button
                         type="button"
                         onClick={() => handleSelectLandmark('lifestyle', true)}
-                        className="px-3 py-2 rounded-xl bg-white hover:bg-[#FFFDF5] border border-[#D9C8A6] border-b-2 border-b-[#C5B189] text-[#2C2218] text-xs font-bold cursor-pointer"
+                        className="game-btn-cream px-3 py-2 rounded-xl text-xs font-black cursor-pointer"
                       >
                         อัปเกรดบ้าน/รถ EV
                       </button>
@@ -2385,9 +2371,9 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                     ].map((card) => (
                       <div
                         key={card.label}
-                        className="p-3.5 rounded-xl bg-white border border-[#E7DCC4] space-y-1 shadow-xs"
+                        className="game-card p-3.5 rounded-2xl space-y-1"
                       >
-                        <p className="text-[11px] text-[#6E5C46]">{card.label}</p>
+                        <p className="text-[11px] font-bold text-[#6E5C46]">{card.label}</p>
                         <p className={`text-sm font-black truncate ${card.tone}`}>{card.val}</p>
                       </div>
                     ))}
@@ -2401,7 +2387,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between">
                       <h4 className="text-sm font-black text-[#2C2218]">ภารกิจเมืองจำลองชีวิต (LifeTown 3D) รายวัน</h4>
-                      <span className="text-[11px] text-[#6E5C46]">
+                      <span className="text-[11px] font-semibold text-[#6E5C46]">
                         แตะ “วาร์ปไปทำ” เพื่อเดินทางไปสถานที่เป้าหมายทันที
                       </span>
                     </div>
@@ -2413,24 +2399,24 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                         return (
                           <div
                             key={q.id}
-                            className="p-4 rounded-xl bg-white border-2 border-[#E7DCC4] flex flex-col justify-between gap-3"
+                            className="game-card p-4 rounded-2xl flex flex-col justify-between gap-3"
                           >
                             <div className="space-y-1">
                               <div className="flex items-start justify-between gap-2">
-                                <p className="text-xs font-bold text-[#2C2218]">{q.titleTh}</p>
-                                <span className="text-[11px] font-mono font-bold text-sky-700 tabular-nums shrink-0">
+                                <p className="text-xs font-black text-[#2C2218]">{q.titleTh}</p>
+                                <span className="game-slot px-2 py-0.5 rounded-lg text-[11px] font-mono font-black text-sky-700 tabular-nums shrink-0">
                                   {current}/{q.target}
                                 </span>
                               </div>
                               <p className="text-[11px] text-[#6E5C46]">{q.descTh}</p>
                             </div>
                             <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#EFE6D2]">
-                              <span className="text-[11px] font-mono font-bold text-amber-700 tabular-nums">
+                              <span className="text-[11px] font-mono font-black text-amber-700 tabular-nums">
                                 +{q.rewardCoins} เหรียญ · +{q.rewardXp} XP
                                 {q.rewardGems > 0 ? ` · +${q.rewardGems} Gems` : ''}
                               </span>
                               {claimed ? (
-                                <span className="text-[11px] font-bold text-emerald-700 flex items-center gap-1">
+                                <span className="text-[11px] font-black text-emerald-700 flex items-center gap-1">
                                   <Check className="w-3.5 h-3.5" /> รับแล้ว
                                 </span>
                               ) : ready ? (
@@ -2439,7 +2425,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                                   onClick={() =>
                                     handleApplyCityResult(claimCityQuestReward(cityState, q.id))
                                   }
-                                  className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 text-white text-xs font-bold cursor-pointer"
+                                  className="game-btn-emerald px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer"
                                 >
                                   รับรางวัล
                                 </button>
@@ -2449,7 +2435,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                                   onClick={() =>
                                     handleSelectLandmark(districtToLandmarkId(q.targetDistrict), true)
                                   }
-                                  className="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 text-white text-xs font-bold cursor-pointer"
+                                  className="game-btn-sky px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer"
                                 >
                                   วาร์ปไปทำ
                                 </button>
@@ -2475,35 +2461,35 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                           return (
                             <div
                               key={m.id}
-                              className="p-4 rounded-xl bg-white border-2 border-[#E7DCC4] flex flex-col justify-between gap-3"
+                              className="game-card p-4 rounded-2xl flex flex-col justify-between gap-3"
                             >
                               <div className="space-y-2">
                                 <div className="flex items-start justify-between gap-2">
-                                  <p className="text-xs font-bold text-[#2C2218]">{m.titleTh}</p>
-                                  <span className="text-[11px] font-mono font-bold text-sky-700 tabular-nums">
+                                  <p className="text-xs font-black text-[#2C2218]">{m.titleTh}</p>
+                                  <span className="game-slot px-2 py-0.5 rounded-lg text-[11px] font-mono font-black text-sky-700 tabular-nums">
                                     {clamped}/{m.target}
                                   </span>
                                 </div>
-                                <div className="h-2 w-full rounded-full bg-[#EFE6D2] overflow-hidden">
+                                <div className="h-2.5 w-full rounded-full bg-[#EFE6D2] border border-[#DEC99E] overflow-hidden">
                                   <div
-                                    className="h-full bg-sky-500 rounded-full"
+                                    className="h-full bg-gradient-to-r from-sky-400 to-sky-600 rounded-full"
                                     style={{ width: `${Math.round((clamped / m.target) * 100)}%` }}
                                   />
                                 </div>
                               </div>
                               <div className="flex items-center justify-between gap-2">
-                                <span className="text-[11px] font-mono font-bold text-[#5B4935] tabular-nums">
+                                <span className="text-[11px] font-mono font-black text-[#5B4935] tabular-nums">
                                   +{m.rewardExp} XP · +{m.rewardGems} Gems
                                 </span>
                                 {isClaimed ? (
-                                  <span className="text-[11px] font-bold text-emerald-700 flex items-center gap-1">
+                                  <span className="text-[11px] font-black text-emerald-700 flex items-center gap-1">
                                     <Check className="w-3.5 h-3.5" /> รับแล้ว
                                   </span>
                                 ) : isReady && onClaimArcadeMission ? (
                                   <button
                                     type="button"
                                     onClick={() => onClaimArcadeMission(m)}
-                                    className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 text-white text-xs font-bold cursor-pointer"
+                                    className="game-btn-emerald px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer"
                                   >
                                     รับรางวัล
                                   </button>
@@ -2511,7 +2497,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => onLaunchArcadeSubTab(targetTab)}
-                                    className="px-3 py-1.5 rounded-lg bg-[#FAF3E1] hover:bg-[#EFE6D2] border border-[#D9C8A6] text-sky-700 text-xs font-bold cursor-pointer"
+                                    className="game-btn-cream px-3 py-1.5 rounded-xl text-sky-700 text-xs font-black cursor-pointer"
                                   >
                                     เล่นเลย
                                   </button>
@@ -2529,10 +2515,10 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               {/* TAB 3: UNIFIED LEADERBOARD */}
               {profileSubTab === 'leaderboard' && (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                  <div className="rounded-2xl bg-white border-2 border-[#E2D4B7] overflow-hidden">
-                    <div className="px-4 py-3 border-b border-[#E2D4B7] bg-[#FAF3E1] flex items-center justify-between">
+                  <div className="game-card rounded-2xl overflow-hidden">
+                    <div className="game-header-bar px-4 py-3 flex items-center justify-between">
                       <span className="text-xs font-black text-[#2C2218]">อันดับ EXP อารีน่าโรงเรียน</span>
-                      <span className="text-[11px] font-mono font-bold text-sky-700">
+                      <span className="text-[11px] font-mono font-black text-sky-700">
                         {playerScores.length} คน
                       </span>
                     </div>
@@ -2545,11 +2531,11 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                         playerScores.slice(0, 12).map((p, idx) => (
                           <div key={p.userId} className="px-4 py-2.5 flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2.5 min-w-0">
-                              <span className="w-6 font-mono text-xs font-bold text-[#6E5C46]">
+                              <span className="w-6 font-mono text-xs font-black text-[#6E5C46]">
                                 #{idx + 1}
                               </span>
                               <div className="min-w-0">
-                                <p className="text-xs font-bold text-[#2C2218] truncate">
+                                <p className="text-xs font-black text-[#2C2218] truncate">
                                   {p.name} {p.userId === currentUser?.id ? '(คุณ)' : ''}
                                 </p>
                                 <p className="text-[10px] text-[#6E5C46] truncate">
@@ -2557,7 +2543,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                                 </p>
                               </div>
                             </div>
-                            <span className="text-xs font-mono font-bold text-sky-700 tabular-nums shrink-0">
+                            <span className="text-xs font-mono font-black text-sky-700 tabular-nums shrink-0">
                               {p.exp.toLocaleString()} XP
                             </span>
                           </div>
@@ -2566,10 +2552,10 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="rounded-2xl bg-white border-2 border-[#E2D4B7] overflow-hidden">
-                    <div className="px-4 py-3 border-b border-[#E2D4B7] bg-[#FAF3E1] flex items-center justify-between">
+                  <div className="game-card rounded-2xl overflow-hidden">
+                    <div className="game-header-bar px-4 py-3 flex items-center justify-between">
                       <span className="text-xs font-black text-[#2C2218]">อันดับเศรษฐี & มูลค่าสุทธิเมือง</span>
-                      <span className="text-[11px] font-mono font-bold text-amber-700">
+                      <span className="text-[11px] font-mono font-black text-amber-700">
                         {cityLeaderboard.length} คน
                       </span>
                     </div>
@@ -2577,11 +2563,11 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                       {cityLeaderboard.slice(0, 12).map((entry, idx) => (
                         <div key={entry.id} className="px-4 py-2.5 flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <span className="w-6 font-mono text-xs font-bold text-[#6E5C46]">
+                            <span className="w-6 font-mono text-xs font-black text-[#6E5C46]">
                               #{idx + 1}
                             </span>
                             <div className="min-w-0">
-                              <p className="text-xs font-bold text-[#2C2218] truncate">
+                              <p className="text-xs font-black text-[#2C2218] truncate">
                                 {entry.nameTh} {entry.isCurrentUser ? '(คุณ)' : ''}
                               </p>
                               <p className="text-[10px] text-[#6E5C46] truncate">
@@ -2589,7 +2575,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                               </p>
                             </div>
                           </div>
-                          <span className="text-xs font-mono font-bold text-amber-700 tabular-nums shrink-0">
+                          <span className="text-xs font-mono font-black text-amber-700 tabular-nums shrink-0">
                             {entry.netWorth.toLocaleString()} เหรียญ
                           </span>
                         </div>
@@ -2637,7 +2623,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
 
                   return (
                     <div className="space-y-4">
-                      <div className="p-4 rounded-2xl bg-[#FAF3E1] border-2 border-[#E2D4B7] flex flex-wrap items-center justify-between gap-3">
+                      <div className="game-slot p-4 rounded-2xl flex flex-wrap items-center justify-between gap-3">
                         <div>
                           <h4 className="text-sm font-black text-[#2C2218]">
                             ร้านค้าสิทธิพิเศษ & แต่งโปรไฟล์
@@ -2647,14 +2633,14 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                           </p>
                         </div>
                         <div className="flex items-center gap-2">
-                          <span className="px-3 py-1.5 rounded-xl bg-white border border-[#D9C8A6] text-cyan-700 font-mono font-bold text-sm tabular-nums">
+                          <span className="game-card px-3 py-1.5 rounded-xl text-cyan-700 font-mono font-black text-sm tabular-nums">
                             {effectiveGems} Gems
                           </span>
                           {canManageBank && onCreateCustomReward && (
                             <button
                               type="button"
                               onClick={() => setShowCreateRewardForm((v) => !v)}
-                              className="h-9 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
+                              className="game-btn-sky h-9 px-3 rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer"
                             >
                               <Plus className="w-4 h-4" />
                               <span>เพิ่มรางวัล</span>
@@ -2664,7 +2650,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                       </div>
 
                       {shopNotice && (
-                        <div className="px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-bold flex items-center gap-2">
+                        <div className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-50 to-teal-50 border-2 border-emerald-300 text-emerald-800 text-xs font-black flex items-center gap-2">
                           <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
                           <span>{shopNotice}</span>
                         </div>
@@ -2673,7 +2659,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                       {showCreateRewardForm && canManageBank && (
                         <form
                           onSubmit={handleCreatePerk}
-                          className="p-4 rounded-2xl bg-white border-2 border-sky-300 space-y-2.5"
+                          className="game-card p-4 rounded-2xl space-y-2.5"
                         >
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                             <input
@@ -2682,7 +2668,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                               placeholder="ชื่อรางวัล เช่น คูปองน้ำฟรี"
                               value={newRewardTitle}
                               onChange={(e) => setNewRewardTitle(e.target.value)}
-                              className="sm:col-span-2 h-9 px-3 rounded-xl bg-white border-2 border-[#DFD2B7] text-xs text-[#2C2218]"
+                              className="sm:col-span-2 h-9 px-3 rounded-xl bg-white border-2 border-[#DEC99E] text-xs text-[#2C2218]"
                             />
                             <div className="grid grid-cols-2 gap-2">
                               <input
@@ -2690,14 +2676,14 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                                 min={10}
                                 value={newRewardCost}
                                 onChange={(e) => setNewRewardCost(Number(e.target.value))}
-                                className="h-9 px-3 rounded-xl bg-white border-2 border-[#DFD2B7] text-xs text-[#2C2218] font-mono"
+                                className="h-9 px-3 rounded-xl bg-white border-2 border-[#DEC99E] text-xs text-[#2C2218] font-mono"
                               />
                               <input
                                 type="number"
                                 min={1}
                                 value={newRewardStock}
                                 onChange={(e) => setNewRewardStock(Number(e.target.value))}
-                                className="h-9 px-3 rounded-xl bg-white border-2 border-[#DFD2B7] text-xs text-[#2C2218] font-mono"
+                                className="h-9 px-3 rounded-xl bg-white border-2 border-[#DEC99E] text-xs text-[#2C2218] font-mono"
                               />
                             </div>
                           </div>
@@ -2707,11 +2693,11 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                               placeholder="รายละเอียดสิทธิ์..."
                               value={newRewardDesc}
                               onChange={(e) => setNewRewardDesc(e.target.value)}
-                              className="flex-1 h-9 px-3 rounded-xl bg-white border-2 border-[#DFD2B7] text-xs text-[#2C2218]"
+                              className="flex-1 h-9 px-3 rounded-xl bg-white border-2 border-[#DEC99E] text-xs text-[#2C2218]"
                             />
                             <button
                               type="submit"
-                              className="h-9 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 text-white text-xs font-bold cursor-pointer"
+                              className="game-btn-emerald h-9 px-4 rounded-xl text-xs font-black cursor-pointer"
                             >
                               บันทึก
                             </button>
@@ -2719,7 +2705,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                         </form>
                       )}
 
-                      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                      <div className="game-tab-tray p-1 rounded-2xl flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                         {[
                           { id: 'perks' as const, label: 'สิทธิพิเศษโรงเรียน', icon: Gift },
                           { id: 'cosmetics' as const, label: 'กรอบ & ฉายา', icon: Palette },
@@ -2732,10 +2718,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                             key={id}
                             type="button"
                             onClick={() => setShopSection(id)}
-                            className={`h-8 px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer ${
-                              shopSection === id
-                                ? 'bg-sky-500 text-white border border-sky-600 border-b-2 border-b-sky-700'
-                                : 'bg-[#FAF3E1] border border-[#E2D4B7] text-[#5B4935]'
+                            className={`h-8 px-3 rounded-xl text-xs font-black flex items-center gap-1.5 shrink-0 cursor-pointer ${
+                              shopSection === id ? 'game-btn-sky' : 'game-btn-cream'
                             }`}
                           >
                             <Icon className="w-3.5 h-3.5" />
@@ -2751,10 +2735,10 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                             return (
                               <div
                                 key={item.id}
-                                className="p-4 rounded-2xl bg-white border-2 border-[#E7DCC4] flex flex-col justify-between gap-3"
+                                className="game-card p-4 rounded-2xl flex flex-col justify-between gap-3"
                               >
                                 <div className="space-y-1.5">
-                                  <div className="flex items-center justify-between text-xs font-mono font-bold text-cyan-700">
+                                  <div className="flex items-center justify-between text-xs font-mono font-black text-cyan-700">
                                     <span>{item.costGems} Gems</span>
                                     <span className="text-[#6E5C46]">เหลือ {item.stock}</span>
                                   </div>
@@ -2771,10 +2755,10 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                                     setShopNotice(`ส่งคำขอแลก "${item.titleTh}" แล้ว`);
                                     setTimeout(() => setShopNotice(null), 3000);
                                   }}
-                                  className={`h-9 rounded-xl text-xs font-bold cursor-pointer ${
+                                  className={`h-9 rounded-xl text-xs font-black cursor-pointer ${
                                     canAfford
-                                      ? 'bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 text-white'
-                                      : 'bg-[#EFE6D2] border border-[#DECFA9] text-[#9A8972] cursor-not-allowed'
+                                      ? 'game-btn-sky'
+                                      : 'bg-[#EFE6D2] border-2 border-[#DECFA9] text-[#9A8972] cursor-not-allowed'
                                   }`}
                                 >
                                   {item.stock <= 0 ? 'หมดชั่วคราว' : canAfford ? 'ขอแลกสิทธิ์' : 'Gems ไม่พอ'}
@@ -2796,10 +2780,10 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                             return (
                               <div
                                 key={item.id}
-                                className="p-4 rounded-2xl bg-white border-2 border-[#E7DCC4] flex flex-col justify-between gap-3"
+                                className="game-card p-4 rounded-2xl flex flex-col justify-between gap-3"
                               >
                                 <div className="space-y-1.5">
-                                  <div className="flex items-center justify-between text-xs font-mono font-bold text-cyan-700">
+                                  <div className="flex items-center justify-between text-xs font-mono font-black text-cyan-700">
                                     <span>{isOwned ? 'เป็นเจ้าของแล้ว' : `${item.costGems} Gems`}</span>
                                   </div>
                                   <h5 className="text-sm font-black text-[#2C2218]">{item.titleTh}</h5>
@@ -2823,14 +2807,14 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                                     }
                                     setTimeout(() => setShopNotice(null), 2500);
                                   }}
-                                  className={`h-9 rounded-xl text-xs font-bold cursor-pointer ${
+                                  className={`h-9 rounded-xl text-xs font-black cursor-pointer ${
                                     isEquipped
-                                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-300'
+                                      ? 'game-btn-emerald'
                                       : isOwned
-                                        ? 'bg-amber-400 hover:bg-amber-300 border border-amber-500 border-b-2 border-b-amber-600 text-[#3B2608]'
+                                        ? 'game-btn-amber'
                                         : canAfford
-                                          ? 'bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 text-white'
-                                          : 'bg-[#EFE6D2] border border-[#DECFA9] text-[#9A8972] cursor-not-allowed'
+                                          ? 'game-btn-sky'
+                                          : 'bg-[#EFE6D2] border-2 border-[#DECFA9] text-[#9A8972] cursor-not-allowed'
                                   }`}
                                 >
                                   {isEquipped
@@ -2848,7 +2832,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                       )}
 
                       {shopSection === 'history' && (
-                        <div className="rounded-2xl bg-white border-2 border-[#E2D4B7] divide-y divide-[#EFE6D2]">
+                        <div className="game-card rounded-2xl divide-y divide-[#EFE6D2]">
                           {myRedemptions.length === 0 ? (
                             <p className="p-6 text-center text-xs text-[#6E5C46]">
                               ยังไม่มีประวัติการแลกสิทธิพิเศษ
@@ -2857,13 +2841,13 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                             myRedemptions.map((req) => (
                               <div key={req.id} className="p-3.5 flex items-center justify-between gap-2">
                                 <div>
-                                  <p className="text-xs font-bold text-[#2C2218]">{req.itemTitleTh}</p>
+                                  <p className="text-xs font-black text-[#2C2218]">{req.itemTitleTh}</p>
                                   <p className="text-[11px] text-[#6E5C46]">
                                     {req.costGems} Gems · {new Date(req.requestedAt).toLocaleDateString('th-TH')}
                                   </p>
                                 </div>
                                 <span
-                                  className={`text-xs font-bold ${
+                                  className={`text-xs font-black ${
                                     req.status === 'approved'
                                       ? 'text-emerald-700'
                                       : req.status === 'rejected'
@@ -2884,7 +2868,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                       )}
 
                       {shopSection === 'approvals' && canManageBank && (
-                        <div className="rounded-2xl bg-white border-2 border-[#E2D4B7] divide-y divide-[#EFE6D2]">
+                        <div className="game-card rounded-2xl divide-y divide-[#EFE6D2]">
                           {rewardRedemptions.length === 0 ? (
                             <p className="p-6 text-center text-xs text-[#6E5C46]">
                               ไม่มีคำขอรออนุมัติ
@@ -2893,8 +2877,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                             rewardRedemptions.map((req) => (
                               <div key={req.id} className="p-3.5 flex flex-wrap items-center justify-between gap-2">
                                 <div>
-                                  <p className="text-xs font-bold text-[#2C2218]">{req.studentName}</p>
-                                  <p className="text-[11px] text-sky-700">
+                                  <p className="text-xs font-black text-[#2C2218]">{req.studentName}</p>
+                                  <p className="text-[11px] text-sky-700 font-semibold">
                                     ขอแลก {req.itemTitleTh} ({req.costGems} Gems)
                                   </p>
                                 </div>
@@ -2903,20 +2887,20 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => onReviewRedemption(req.id, 'approved')}
-                                      className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 text-white text-xs font-bold cursor-pointer"
+                                      className="game-btn-emerald px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer"
                                     >
                                       อนุมัติ
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => onReviewRedemption(req.id, 'rejected')}
-                                      className="px-3 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-400 border border-rose-600 border-b-2 border-b-rose-700 text-white text-xs font-bold cursor-pointer"
+                                      className="game-btn-rose px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer"
                                     >
                                       ปฏิเสธ
                                     </button>
                                   </div>
                                 ) : (
-                                  <span className="text-xs font-bold text-[#5B4935]">
+                                  <span className="text-xs font-black text-[#5B4935]">
                                     {req.status}
                                   </span>
                                 )}

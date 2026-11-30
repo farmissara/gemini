@@ -1617,10 +1617,10 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
 
   if (webglUnavailable) {
     return (
-      <div className="w-full h-full bg-gradient-to-b from-[#E0F2FE] to-[#FEF9EC] p-4 sm:p-6 overflow-y-auto flex flex-col items-center justify-center">
+      <div className="w-full h-full bg-gradient-to-b from-[#7DD3FC] via-[#BAE6FD] to-[#DCFCE7] p-4 sm:p-6 overflow-y-auto flex flex-col items-center justify-center">
         <div className="max-w-3xl w-full space-y-4">
-          <div className="text-center space-y-1">
-            <p className="text-xs font-bold text-sky-700">LifeTown 3D — เมืองจำลองชีวิต</p>
+          <div className="game-hud-bar rounded-3xl px-5 py-3 text-center space-y-1">
+            <p className="text-xs font-black text-sky-700">LifeTown 3D — เมืองจำลองชีวิต</p>
             <h3 className="text-lg font-black text-[#2C2218]">แผนผังสถานที่ทั้ง 13 แห่งในเมืองจำลองชีวิต</h3>
             <p className="text-xs text-[#5B4935]">
               แตะสถานที่ที่ต้องการวาร์ปเพื่อเปิดใช้งานทันที
@@ -1632,10 +1632,10 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
                 key={lm.id}
                 type="button"
                 onClick={() => onSelectLandmark(lm.id)}
-                className="p-3 rounded-2xl bg-[#FFFDF5] border-2 border-[#E2D4B7] hover:border-sky-400 text-left transition cursor-pointer shadow-sm"
+                className="game-card p-3 rounded-2xl hover:-translate-y-0.5 text-left transition cursor-pointer"
               >
                 <span
-                  className="inline-block w-2.5 h-2.5 rounded-full mb-1.5"
+                  className="inline-block w-3 h-3 rounded-full mb-1.5 border border-white shadow-xs"
                   style={{ backgroundColor: lm.accentHex }}
                 />
                 <p className="text-xs font-black text-[#2C2218] truncate">{lm.shortNameTh}</p>
@@ -1649,11 +1649,11 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   }
 
   return (
-    <div className="relative w-full h-full overflow-hidden bg-[#BAE6FD] select-none">
+    <div className="relative w-full h-full overflow-hidden bg-gradient-to-b from-[#7DD3FC] via-[#BAE6FD] to-[#DCFCE7] select-none">
       {/* WebGL Canvas Host */}
       <div ref={hostRef} className="w-full h-full touch-none" />
 
-      {/* Projected 3D Landmark Labels (Bright cozy signpost markers, NO backdrop-blur) */}
+      {/* Projected 3D Landmark Labels (Tactile beveled signpost markers, NO backdrop-blur) */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
         {ISLAND_LANDMARKS.map((lm) => {
           const isSelected = selectedLandmarkId === lm.id;
@@ -1672,14 +1672,14 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
                 willChange: 'transform, opacity',
                 ...(emphasized ? { borderBottomColor: lm.accentHex } : {}),
               }}
-              className={`group absolute top-0 left-0 px-2.5 py-0.5 rounded-lg text-[11px] font-black flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
+              className={`group absolute top-0 left-0 px-2.5 py-1 rounded-xl text-[11px] font-black flex items-center gap-1.5 whitespace-nowrap transition-transform cursor-pointer ${
                 emphasized
-                  ? 'bg-[#FFFDF5]/96 text-[#2C2218] border border-[#E2D4B7] border-b-[3px] shadow-xl scale-105'
-                  : 'bg-[#FFFDF5]/88 text-[#2C2218] border border-[#E2D4B7]/90 hover:bg-white hover:scale-105 shadow-md'
+                  ? 'game-hud-bar text-[#2C2218] scale-105 shadow-xl'
+                  : 'game-card text-[#2C2218] hover:scale-105'
               }`}
             >
               <span
-                className="w-2 h-2 rounded-full shrink-0 transition-transform group-hover:scale-125"
+                className="w-2.5 h-2.5 rounded-full shrink-0 border border-white shadow-xs transition-transform group-hover:scale-125"
                 style={{ backgroundColor: lm.accentHex }}
               />
               <span>{lm.shortNameTh}</span>
@@ -1687,7 +1687,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
           );
         })}
 
-        {/* Projected Checked-In Student Badges (clean unboxed text) */}
+        {/* Projected Checked-In Student Badges */}
         {checkedInStudents.map((st) => (
           <div
             key={st.studentId}
@@ -1695,7 +1695,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
               studentTagRefs.current[st.studentId] = el;
             }}
             style={{ opacity: 0, willChange: 'transform, opacity' }}
-            className="absolute top-0 left-0 px-1 py-0.5 flex items-center gap-1 whitespace-nowrap [text-shadow:0_1px_3px_rgba(15,23,42,0.85)]"
+            className="absolute top-0 left-0 px-1.5 py-0.5 flex items-center gap-1 whitespace-nowrap [text-shadow:0_1px_3px_rgba(15,23,42,0.85)]"
           >
             <span className="text-[10px] font-bold text-white">{st.shortNameTh}</span>
             <span
@@ -1713,14 +1713,14 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         <div
           ref={playerTagRef}
           style={{ opacity: 0, willChange: 'transform, opacity' }}
-          className="absolute top-0 left-0 px-2 py-0.5 rounded-md bg-[#FFFDF5]/92 border border-sky-300 text-[#1E293B] text-[10px] font-black whitespace-nowrap shadow-sm flex items-center gap-1"
+          className="game-card absolute top-0 left-0 px-2.5 py-0.5 rounded-lg text-[#1E293B] text-[10px] font-black whitespace-nowrap flex items-center gap-1"
         >
           <span className="w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0" />
           <span>{playerName}</span>
         </div>
       </div>
 
-      {/* Compact Graphics Quality Switcher (HD Post-Processing vs Eco, solid cream without backdrop-blur) */}
+      {/* Tactile Beveled Graphics Quality Switcher */}
       {!isSoftwareRenderer && !hideHudControls && (
         <button
           type="button"
@@ -1730,7 +1730,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
               ? 'กำลังใช้กราฟิกสมจริง HD (สะท้อนน้ำ + แสงเงา AO + Bloom) — แตะเพื่อสลับเป็นโหมดประหยัด'
               : 'กำลังใช้โหมดประหยัดพลังงาน — แตะเพื่อเปิดกราฟิกสมจริง HD'
           }
-          className="absolute bottom-16 left-3 z-20 px-2.5 py-1.5 rounded-xl bg-[#FFFDF5]/95 border-2 border-[#E2D4B7] border-b-[3px] border-b-[#CBB994] hover:bg-white text-[11px] font-bold text-[#2C2218] flex items-center gap-1.5 shadow-lg cursor-pointer transition-colors"
+          className="game-btn-cream absolute bottom-16 left-3 z-20 px-3 py-1.5 rounded-xl text-[11px] font-black flex items-center gap-1.5 cursor-pointer"
         >
           {qualityMode === 'high' ? (
             <>

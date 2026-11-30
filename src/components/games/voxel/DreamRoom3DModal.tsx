@@ -424,7 +424,7 @@ export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#0c1729');
+    scene.background = new THREE.Color('#dff2ff');
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
@@ -857,17 +857,19 @@ export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
 
   if (webglUnavailable) {
     return (
-      <div className="fixed inset-0 z-50 bg-[#0b1526] flex items-center justify-center p-6">
-        <div className="max-w-md w-full rounded-2xl bg-slate-900 border border-white/15 p-6 text-center space-y-3">
-          <Home className="w-10 h-10 text-amber-400 mx-auto" />
-          <h3 className="text-base font-bold text-white">ห้องในฝัน 3D ของ {dreamState.ownerNameTh}</h3>
-          <p className="text-xs text-slate-300">
+      <div className="fixed inset-0 z-50 bg-gradient-to-b from-[#FEF3C7] via-[#E0F2FE] to-[#DCFCE7] flex items-center justify-center p-6">
+        <div className="max-w-md w-full rounded-3xl game-panel p-6 text-center space-y-3 text-[#2C2218]">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-b from-amber-300 to-amber-500 border-b-4 border-amber-700 text-[#3B2608] flex items-center justify-center mx-auto shadow-md">
+            <Home className="w-6 h-6" />
+          </div>
+          <h3 className="text-base font-black text-[#2C2218]">ห้องในฝัน 3D ของ {dreamState.ownerNameTh}</h3>
+          <p className="text-xs text-[#5B4935]">
             อุปกรณ์นี้ไม่รองรับ WebGL 3D ในขณะนี้ แต่เฟอร์นิเจอร์ในห้อง ({dreamState.roomDecor.placedFurniture.length} ชิ้น) บันทึกปลอดภัยแล้ว
           </p>
           <button
             type="button"
             onClick={onClose}
-            className="h-9 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer"
+            className="game-btn-sky h-10 px-5 rounded-xl text-xs font-black cursor-pointer inline-flex items-center justify-center"
           >
             กลับหน้าเมืองจำลอง
           </button>
@@ -877,43 +879,45 @@ export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#0c1729] select-none overflow-hidden">
+    <div className="fixed inset-0 z-50 flex flex-col bg-gradient-to-b from-[#FEF3C7] via-[#E0F2FE] to-[#DCFCE7] select-none overflow-hidden">
       {/* Unobstructed 3D Dollhouse Viewport */}
       <div ref={hostRef} className="w-full h-full touch-none" />
 
       {/* Minimal Top Bar */}
       <div className="pointer-events-none absolute top-3 left-3 right-3 z-20 flex items-center justify-between gap-2">
-        <div className="pointer-events-auto rounded-xl bg-[#0B1222]/92 border border-white/15 px-3 py-1.5 shadow-xl flex items-center gap-2.5">
-          <Home className="w-4 h-4 text-amber-400 shrink-0" />
+        <div className="pointer-events-auto game-hud-bar rounded-2xl px-3 py-1.5 flex items-center gap-2.5 text-[#2C2218]">
+          <div className="w-7 h-7 rounded-xl bg-gradient-to-b from-amber-300 to-amber-500 border-b-2 border-amber-700 text-[#3B2608] flex items-center justify-center shrink-0">
+            <Home className="w-4 h-4" />
+          </div>
           <div>
-            <h2 className="text-xs sm:text-sm font-bold text-white leading-tight whitespace-nowrap">
+            <h2 className="text-xs sm:text-sm font-black text-[#2C2218] leading-tight whitespace-nowrap">
               {readOnly ? `เยี่ยมชมห้องในฝัน · ${dreamState.ownerNameTh}` : 'ห้องในฝัน 3D ของฉัน'}
             </h2>
-            <p className="text-[10px] text-slate-300 font-mono tabular-nums">
-              ความอบอุ่น <span className="text-emerald-300 font-bold">{comfortScore}</span>/200 · เฟอร์นิเจอร์{' '}
+            <p className="text-[10px] text-[#5B4935] font-mono font-bold tabular-nums">
+              ความอบอุ่น <span className="text-emerald-700 font-black">{comfortScore}</span>/200 · เฟอร์นิเจอร์{' '}
               {dreamState.roomDecor.placedFurniture.length} ชิ้น
             </p>
           </div>
         </div>
 
         <div className="pointer-events-auto flex items-center gap-1.5">
-          <div className="hidden sm:flex items-center gap-1 px-2.5 h-9 rounded-xl bg-[#0B1222]/92 border border-white/15 text-xs font-mono font-bold text-amber-300 tabular-nums">
-            <Coins className="w-3.5 h-3.5 text-amber-400" />
+          <div className="hidden sm:flex items-center gap-1 px-3 h-9 rounded-xl game-hud-bar text-xs font-mono font-black text-amber-700 tabular-nums">
+            <Coins className="w-3.5 h-3.5 text-amber-500" />
             <span>{coins.toLocaleString()}</span>
           </div>
           <button
             type="button"
             onClick={handleRotateCam}
             title={`หมุนมุมกล้อง 90° (${cameraQuadrant + 1}/4)`}
-            className="h-9 px-3 rounded-xl bg-[#0B1222]/92 hover:bg-slate-800 border border-white/15 text-cyan-300 text-xs font-bold flex items-center gap-1.5 shadow-xl cursor-pointer"
+            className="game-btn-cream h-9 px-3 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer"
           >
-            <RotateCw className="w-3.5 h-3.5" />
+            <RotateCw className="w-3.5 h-3.5 text-sky-600" />
             <span className="hidden sm:inline">90°</span>
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="h-9 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-xl cursor-pointer whitespace-nowrap"
+            className="game-btn-rose h-9 px-3 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <X className="w-4 h-4" />
             <span className="hidden sm:inline">กลับเมือง</span>
@@ -921,16 +925,16 @@ export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
         </div>
       </div>
 
-      {/* Selected Placed Furniture Quick Action Strip (Only appears when user clicks furniture) */}
+      {/* Selected Placed Furniture Quick Action Strip */}
       {!readOnly && selectedPlacedItem && roomToolMode === 'select' && (
-        <div className="pointer-events-auto absolute bottom-16 left-1/2 -translate-x-1/2 z-20 rounded-xl bg-[#0B1222]/96 border border-amber-400/50 px-3 py-2 shadow-2xl flex items-center gap-2">
-          <span className="text-xs font-bold text-white whitespace-nowrap">
+        <div className="pointer-events-auto game-hud-bar absolute bottom-16 left-1/2 -translate-x-1/2 z-20 rounded-2xl px-3 py-2 flex items-center gap-2">
+          <span className="text-xs font-black text-[#2C2218] whitespace-nowrap px-1">
             {ROOM_FURNITURE_CATALOG.find((c) => c.type === selectedPlacedItem.type)?.nameTh || 'เฟอร์นิเจอร์'}
           </span>
           <button
             type="button"
             onClick={() => onRotateFurniture(selectedPlacedItem.id)}
-            className="h-8 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-white/15 text-cyan-300 text-xs font-bold flex items-center gap-1 cursor-pointer"
+            className="game-btn-sky h-8 px-2.5 rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer"
           >
             <RotateCw className="w-3.5 h-3.5" />
             <span>หมุน 90°</span>
@@ -941,7 +945,7 @@ export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
               onRemoveFurniture(selectedPlacedItem.id);
               setSelectedItemId(null);
             }}
-            className="h-8 px-2.5 rounded-lg bg-rose-950/90 hover:bg-rose-900 border border-rose-500/40 text-rose-200 text-xs font-bold flex items-center gap-1 cursor-pointer"
+            className="game-btn-rose h-8 px-2.5 rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" />
             <span>เก็บออก</span>
@@ -949,14 +953,14 @@ export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
         </div>
       )}
 
-      {/* Minimal Bottom Center Launcher (Zero Viewport Clutter) */}
+      {/* Minimal Bottom Center Launcher */}
       {!readOnly && (
         <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-20 flex items-center justify-center gap-2">
           {roomToolMode === 'place' && (
             <button
               type="button"
               onClick={() => setRoomToolMode('select')}
-              className="pointer-events-auto h-10 px-3.5 rounded-xl bg-slate-900/95 hover:bg-slate-800 border border-white/20 text-cyan-300 text-xs font-bold flex items-center gap-1.5 shadow-xl cursor-pointer"
+              className="pointer-events-auto game-btn-sky h-10 px-3.5 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer"
             >
               <MousePointerClick className="w-4 h-4" />
               <span>สลับเป็นโหมดเลือก/หมุน</span>
@@ -965,9 +969,9 @@ export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
           <button
             type="button"
             onClick={() => setCatalogPopupOpen(true)}
-            className="pointer-events-auto h-10 px-4 rounded-xl bg-[#0B1222]/94 hover:bg-slate-800 border border-amber-400/50 text-white text-xs font-bold flex items-center gap-2 shadow-2xl cursor-pointer transition"
+            className="pointer-events-auto game-btn-amber h-10 px-4 rounded-xl text-xs font-black flex items-center gap-2 cursor-pointer"
           >
-            <SlidersHorizontal className="w-4 h-4 text-amber-300" />
+            <SlidersHorizontal className="w-4 h-4" />
             <span>
               {roomToolMode === 'place'
                 ? `กำลังวาง: ${selectedFurnitureDef.nameTh} (แตะเปลี่ยน)`
@@ -980,19 +984,21 @@ export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
       {/* Pop-up Room Decorator Dialog */}
       {catalogPopupOpen && !readOnly && (
         <div
-          className="fixed inset-0 z-30 bg-slate-950/65 flex items-center justify-center p-4"
+          className="fixed inset-0 z-30 bg-[#1E293B]/45 flex items-center justify-center p-4"
           onClick={() => setCatalogPopupOpen(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="max-w-2xl w-full max-h-[85vh] overflow-y-auto rounded-2xl bg-[#0B1222] border border-white/15 p-5 shadow-2xl space-y-4"
+            className="max-w-2xl w-full max-h-[85vh] overflow-hidden rounded-3xl game-panel flex flex-col text-[#2C2218]"
           >
-            <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-amber-300" />
+            <div className="game-header-bar px-5 py-3.5 flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-gradient-to-b from-amber-300 to-amber-500 border-b-2 border-amber-700 text-[#3B2608] flex items-center justify-center shrink-0">
+                  <Sparkles className="w-4 h-4" />
+                </div>
                 <div>
-                  <h3 className="text-sm font-bold text-white">ตกแต่งห้องในฝัน 3D (6×6)</h3>
-                  <p className="text-[11px] text-slate-400">
+                  <h3 className="text-sm font-black text-[#2C2218]">ตกแต่งห้องในฝัน 3D (6×6)</h3>
+                  <p className="text-[11px] text-[#5B4935]">
                     เลือกเฟอร์นิเจอร์แล้วแตะช่องบนพื้นห้องเพื่อวาง หรือแตะของเดิมเพื่อหมุน 90°
                   </p>
                 </div>
@@ -1000,140 +1006,136 @@ export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
               <button
                 type="button"
                 onClick={() => setCatalogPopupOpen(false)}
-                className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center cursor-pointer"
+                className="game-btn-cream w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setCatalogTab('furniture')}
-                className={`h-9 px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer border ${
-                  catalogTab === 'furniture'
-                    ? 'bg-amber-500 border-amber-400 text-slate-950'
-                    : 'bg-slate-900 border-white/10 text-slate-300 hover:bg-slate-800'
-                }`}
-              >
-                <Armchair className="w-3.5 h-3.5" />
-                <span>เฟอร์นิเจอร์ ({ROOM_FURNITURE_CATALOG.length})</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setCatalogTab('themes')}
-                className={`h-9 px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer border ${
-                  catalogTab === 'themes'
-                    ? 'bg-indigo-600 border-indigo-400 text-white'
-                    : 'bg-slate-900 border-white/10 text-slate-300 hover:bg-slate-800'
-                }`}
-              >
-                <Palette className="w-3.5 h-3.5" />
-                <span>สีผนัง & ลายพื้น</span>
-              </button>
-              <div className="ml-auto text-xs font-mono font-bold text-amber-300 tabular-nums">
-                {coins.toLocaleString()} เหรียญ
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="game-tab-tray p-1 rounded-2xl flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setCatalogTab('furniture')}
+                    className={`h-9 px-3 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer ${
+                      catalogTab === 'furniture' ? 'game-btn-amber' : 'game-btn-cream'
+                    }`}
+                  >
+                    <Armchair className="w-3.5 h-3.5" />
+                    <span>เฟอร์นิเจอร์ ({ROOM_FURNITURE_CATALOG.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCatalogTab('themes')}
+                    className={`h-9 px-3 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer ${
+                      catalogTab === 'themes' ? 'game-btn-violet' : 'game-btn-cream'
+                    }`}
+                  >
+                    <Palette className="w-3.5 h-3.5" />
+                    <span>สีผนัง & ลายพื้น</span>
+                  </button>
+                </div>
+                <div className="ml-auto game-slot px-3 py-1.5 rounded-xl text-xs font-mono font-black text-amber-800 tabular-nums">
+                  {coins.toLocaleString()} เหรียญ
+                </div>
               </div>
-            </div>
 
-            {catalogTab === 'furniture' ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {ROOM_FURNITURE_CATALOG.map((item) => {
-                  const canAfford = coins >= item.costCoins;
-                  const active = roomToolMode === 'place' && selectedFurnitureType === item.type;
-                  return (
-                    <button
-                      key={item.type}
-                      type="button"
-                      onClick={() => {
-                        setSelectedFurnitureType(item.type);
-                        setRoomToolMode('place');
-                        setSelectedItemId(null);
-                        setCatalogPopupOpen(false);
-                      }}
-                      className={`p-3 rounded-xl border text-left transition cursor-pointer flex items-center justify-between gap-2 ${
-                        active
-                          ? 'bg-amber-500/20 border-amber-400 text-white'
-                          : 'bg-slate-900 border-white/10 hover:bg-slate-800 text-slate-200'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className="w-4 h-4 rounded shrink-0 border border-white/25"
-                          style={{ backgroundColor: item.accentHex }}
-                        />
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold truncate">{item.nameTh}</p>
-                          <p className="text-[11px] text-slate-400 truncate">{item.descTh}</p>
+              {catalogTab === 'furniture' ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {ROOM_FURNITURE_CATALOG.map((item) => {
+                    const canAfford = coins >= item.costCoins;
+                    const active = roomToolMode === 'place' && selectedFurnitureType === item.type;
+                    return (
+                      <button
+                        key={item.type}
+                        type="button"
+                        onClick={() => {
+                          setSelectedFurnitureType(item.type);
+                          setRoomToolMode('place');
+                          setSelectedItemId(null);
+                          setCatalogPopupOpen(false);
+                        }}
+                        className={`p-3 rounded-2xl text-left transition cursor-pointer flex items-center justify-between gap-2 ${
+                          active ? 'game-btn-amber' : 'game-card hover:-translate-y-0.5 text-[#2C2218]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className="w-5 h-5 rounded-md shrink-0 border-2 border-white shadow-sm"
+                            style={{ backgroundColor: item.accentHex }}
+                          />
+                          <div className="min-w-0">
+                            <p className="text-xs font-black truncate">{item.nameTh}</p>
+                            <p className={`text-[11px] truncate ${active ? 'text-[#5B4935]' : 'text-[#6E5C46]'}`}>
+                              {item.descTh}
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                      <div className="text-right shrink-0 font-mono tabular-nums">
-                        <p className={`text-xs font-bold ${canAfford ? 'text-amber-300' : 'text-rose-300'}`}>
-                          {item.costCoins} 🪙
-                        </p>
-                        <p className="text-[10px] text-emerald-300">+{item.comfortPoints} อบอุ่น</p>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <div>
-                  <p className="text-xs font-bold text-white mb-2">วอลเปเปอร์ผนังห้อง</p>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    {ROOM_WALL_THEMES.map((w) => {
-                      const active = dreamState.roomDecor.wallTheme === w.id;
-                      return (
-                        <button
-                          key={w.id}
-                          type="button"
-                          onClick={() => onUpdateThemes({ wallTheme: w.id })}
-                          className={`p-2.5 rounded-xl border text-left flex items-center gap-2 cursor-pointer transition ${
-                            active
-                              ? 'bg-indigo-600/25 border-indigo-400 text-white'
-                              : 'bg-slate-900 border-white/10 text-slate-200 hover:bg-slate-800'
-                          }`}
-                        >
-                          <span
-                            className="w-5 h-5 rounded-md border border-white/25 shrink-0"
-                            style={{ backgroundColor: w.colorHex }}
-                          />
-                          <span className="text-xs font-semibold truncate">{w.nameTh}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                        <div className="text-right shrink-0 font-mono tabular-nums">
+                          <p className={`text-xs font-black ${canAfford ? 'text-amber-800' : 'text-rose-600'}`}>
+                            {item.costCoins} 🪙
+                          </p>
+                          <p className="text-[10px] font-bold text-emerald-700">+{item.comfortPoints} อบอุ่น</p>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
+              ) : (
+                <div className="space-y-4">
+                  <div>
+                    <p className="text-xs font-black text-[#2C2218] mb-2">วอลเปเปอร์ผนังห้อง</p>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {ROOM_WALL_THEMES.map((w) => {
+                        const active = dreamState.roomDecor.wallTheme === w.id;
+                        return (
+                          <button
+                            key={w.id}
+                            type="button"
+                            onClick={() => onUpdateThemes({ wallTheme: w.id })}
+                            className={`p-2.5 rounded-2xl text-left flex items-center gap-2 cursor-pointer transition ${
+                              active ? 'game-btn-violet' : 'game-card hover:-translate-y-0.5 text-[#2C2218]'
+                            }`}
+                          >
+                            <span
+                              className="w-5 h-5 rounded-md border-2 border-white shadow-sm shrink-0"
+                              style={{ backgroundColor: w.colorHex }}
+                            />
+                            <span className="text-xs font-bold truncate">{w.nameTh}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
 
-                <div>
-                  <p className="text-xs font-bold text-white mb-2">พื้นไม้และกระเบื้อง</p>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    {ROOM_FLOOR_THEMES.map((f) => {
-                      const active = dreamState.roomDecor.floorTheme === f.id;
-                      return (
-                        <button
-                          key={f.id}
-                          type="button"
-                          onClick={() => onUpdateThemes({ floorTheme: f.id })}
-                          className={`p-2.5 rounded-xl border text-left flex items-center gap-2 cursor-pointer transition ${
-                            active
-                              ? 'bg-amber-500/20 border-amber-400 text-white'
-                              : 'bg-slate-900 border-white/10 text-slate-200 hover:bg-slate-800'
-                          }`}
-                        >
-                          <span
-                            className="w-5 h-5 rounded-md border border-white/25 shrink-0"
-                            style={{ backgroundColor: f.colorHex }}
-                          />
-                          <span className="text-xs font-semibold truncate">{f.nameTh}</span>
-                        </button>
-                      );
-                    })}
+                  <div>
+                    <p className="text-xs font-black text-[#2C2218] mb-2">พื้นไม้และกระเบื้อง</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      {ROOM_FLOOR_THEMES.map((f) => {
+                        const active = dreamState.roomDecor.floorTheme === f.id;
+                        return (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => onUpdateThemes({ floorTheme: f.id })}
+                            className={`p-2.5 rounded-2xl text-left flex items-center gap-2 cursor-pointer transition ${
+                              active ? 'game-btn-amber' : 'game-card hover:-translate-y-0.5 text-[#2C2218]'
+                            }`}
+                          >
+                            <span
+                              className="w-5 h-5 rounded-md border-2 border-white shadow-sm shrink-0"
+                              style={{ backgroundColor: f.colorHex }}
+                            />
+                            <span className="text-xs font-bold truncate">{f.nameTh}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </div>
       )}

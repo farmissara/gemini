@@ -1187,19 +1187,19 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
 
       {/* ReadOnly Neighbor Farm Signpost */}
       {readOnly && farmName && (
-        <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-20 pointer-events-none px-4 py-1 rounded-full bg-[#451a03]/90 border border-amber-200/80 text-amber-100 text-xs font-black shadow-md">
+        <div className="game-hud-bar absolute top-2.5 left-1/2 -translate-x-1/2 z-20 pointer-events-none px-4 py-1 rounded-full text-[#2c2218] text-xs font-black">
           {farmName} · {gridSize}×{gridSize}
         </div>
       )}
 
       {/* 3D Camera Controls (Zoom / Rotate / Reset — solid translucent, zero backdrop-blur) */}
       {fullscreenLandscape && !readOnly && !webglFailed && (
-        <div className="absolute right-3 top-14 sm:top-16 z-20 flex flex-col gap-1 rounded-2xl border border-[#d6b37c]/65 bg-[#241b11]/88 p-1 shadow-lg">
+        <div className="game-hud-bar absolute right-3 top-14 sm:top-16 z-20 flex flex-col gap-1 rounded-2xl p-1">
           <button
             type="button"
             onClick={() => handleZoomStep(0.84)}
             aria-label="Zoom In"
-            className="w-7 h-7 rounded-xl bg-amber-100/15 hover:bg-amber-100/25 text-amber-100 font-black text-sm flex items-center justify-center cursor-pointer"
+            className="game-btn-cream w-7 h-7 rounded-xl font-black text-sm flex items-center justify-center cursor-pointer"
           >
             +
           </button>
@@ -1208,7 +1208,7 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
             onClick={handleRotateStep}
             aria-label="Rotate Camera"
             title={lang === 'th' ? 'หมุนมุมกล้อง 45°' : 'Rotate 45°'}
-            className="w-7 h-7 rounded-xl hover:bg-amber-100/20 text-amber-200 font-black text-xs flex items-center justify-center cursor-pointer"
+            className="game-btn-cream w-7 h-7 rounded-xl font-black text-xs flex items-center justify-center cursor-pointer"
           >
             ↻
           </button>
@@ -1216,7 +1216,7 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
             type="button"
             onClick={handleResetCamera}
             aria-label="Reset Camera"
-            className="w-7 h-7 rounded-xl hover:bg-amber-100/20 text-amber-200 font-black text-[10px] flex items-center justify-center cursor-pointer"
+            className="game-btn-cream w-7 h-7 rounded-xl font-black text-[10px] flex items-center justify-center cursor-pointer"
           >
             1×
           </button>
@@ -1224,7 +1224,7 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
             type="button"
             onClick={() => handleZoomStep(1.18)}
             aria-label="Zoom Out"
-            className="w-7 h-7 rounded-xl bg-amber-100/15 hover:bg-amber-100/25 text-amber-100 font-black text-sm flex items-center justify-center cursor-pointer"
+            className="game-btn-cream w-7 h-7 rounded-xl font-black text-sm flex items-center justify-center cursor-pointer"
           >
             −
           </button>

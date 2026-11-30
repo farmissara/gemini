@@ -290,7 +290,7 @@ export const App: React.FC = () => {
 
     if (!forceAuthScreen) {
       return (
-        <Suspense fallback={<div className="h-dvh w-full bg-[#070B14]" />}>
+        <Suspense fallback={<div className="h-dvh w-full bg-gradient-to-b from-[#7DD3FC] via-[#BAE6FD] to-[#DCFCE7]" />}>
           <FarmCityStudio
             lang={prefs.lang}
             onOpenSchoolLogin={() => setShowSchoolLogin(true)}
@@ -837,7 +837,7 @@ export const App: React.FC = () => {
         )}
 
         <div
-          className={`flex-1 flex min-w-0 min-h-0 ${nav.useImmersiveGameLayout ? 'fixed inset-0 z-50 bg-slate-950 overflow-hidden' : 'overflow-hidden'}`}
+          className={`flex-1 flex min-w-0 min-h-0 ${nav.useImmersiveGameLayout ? 'fixed inset-0 z-50 bg-gradient-to-b from-[#7DD3FC] via-[#BAE6FD] to-[#DCFCE7] overflow-hidden' : 'overflow-hidden'}`}
         >
           {!nav.useImmersiveGameLayout && !isIslandView && !prefs.focusMode && nav.programMode === 'school_erp' && (
             <div className="hidden shrink-0 lg:flex">
@@ -871,7 +871,7 @@ export const App: React.FC = () => {
             </div>
           )}
 
-          <main className={`flex-1 w-full max-w-full min-w-0 min-h-0 flex flex-col ${nav.useImmersiveGameLayout || isIslandView ? 'p-0 overflow-hidden bg-[#070B14]' : `app-workspace ${getModuleTone(nav.currentTab)} p-4 sm:p-5 lg:p-7 pb-20 md:pb-8 ${nav.currentTab === 'students' ? 'overflow-hidden' : 'overflow-y-auto'}`}`}>
+          <main className={`flex-1 w-full max-w-full min-w-0 min-h-0 flex flex-col ${nav.useImmersiveGameLayout || isIslandView ? 'p-0 overflow-hidden bg-gradient-to-b from-[#7DD3FC] via-[#BAE6FD] to-[#DCFCE7]' : `app-workspace ${getModuleTone(nav.currentTab)} p-4 sm:p-5 lg:p-7 pb-20 md:pb-8 ${nav.currentTab === 'students' ? 'overflow-hidden' : 'overflow-y-auto'}`}`}>
             <div className={`${nav.useImmersiveGameLayout || isIslandView ? 'max-w-none h-full' : 'w-full max-w-[1440px] mx-auto'} min-w-0 flex-1 min-h-0 flex flex-col`}>
               {!nav.useImmersiveGameLayout && prefs.focusMode && (
                 <FocusToolbar

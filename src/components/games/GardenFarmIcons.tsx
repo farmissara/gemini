@@ -50,8 +50,8 @@ export const GardenHudIconBtn: React.FC<GardenHudIconBtnProps> = ({
       onClick={onClick}
       aria-label={ariaLabel}
       title={title || ariaLabel}
-      className={`relative flex items-center justify-center shrink-0 border-2 backdrop-blur-md transition-transform duration-150 cursor-pointer select-none hover:scale-105 active:translate-y-0.5 ${sizeCls} ${TONE_CLASSES[tone]} ${
-        active ? 'ring-2 ring-emerald-400 ring-offset-1 ring-offset-[#1d2e17]' : ''
+      className={`relative flex items-center justify-center shrink-0 border-2 transition-transform duration-150 cursor-pointer select-none hover:scale-105 active:translate-y-0.5 ${sizeCls} ${TONE_CLASSES[tone]} ${
+        active ? 'ring-2 ring-emerald-400 ring-offset-1 ring-offset-[#fffdf5]' : ''
       }`}
     >
       <span className="pointer-events-none flex items-center justify-center">{children}</span>

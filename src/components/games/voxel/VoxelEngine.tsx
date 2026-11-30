@@ -943,20 +943,22 @@ export const VoxelEngine: React.FC<VoxelEngineProps> = ({
 
   if (webglUnavailable) {
     return (
-      <div className="fixed inset-0 z-50 bg-[#0b1526] flex items-center justify-center p-6">
-        <div className="max-w-lg w-full rounded-2xl bg-slate-900 border border-white/15 p-6 text-center space-y-3">
-          <Blocks className="w-10 h-10 text-emerald-400 mx-auto" />
-          <h3 className="text-base font-bold text-white">
+      <div className="fixed inset-0 z-50 bg-gradient-to-b from-[#7DD3FC] via-[#BAE6FD] to-[#DCFCE7] flex items-center justify-center p-6">
+        <div className="max-w-lg w-full rounded-3xl game-panel p-6 text-center space-y-3 text-[#2C2218]">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 border-b-4 border-emerald-700 text-white flex items-center justify-center mx-auto shadow-md">
+            <Blocks className="w-6 h-6" />
+          </div>
+          <h3 className="text-base font-black text-[#2C2218]">
             {plotMode === 'dream_plot' ? `ที่ดินในฝันของ ${effectiveOwnerName}` : 'ที่ดินโรงเรียน Isometric Voxel 3D'}
           </h3>
-          <p className="text-xs text-slate-300">
+          <p className="text-xs text-[#5B4935]">
             อุปกรณ์นี้ยังไม่รองรับ WebGL 3D ในขณะนี้ แต่ข้อมูลบล็อก ({blocks.length} บล็อก) ถูกบันทึกปลอดภัยแล้ว
           </p>
           {onClose && (
             <button
               type="button"
               onClick={onClose}
-              className="h-9 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer"
+              className="game-btn-sky h-10 px-5 rounded-xl text-xs font-black cursor-pointer inline-flex items-center justify-center"
             >
               กลับหน้าเมืองจำลอง
             </button>
@@ -967,7 +969,7 @@ export const VoxelEngine: React.FC<VoxelEngineProps> = ({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#0b1526] select-none overflow-hidden">
+    <div className="fixed inset-0 z-50 flex flex-col bg-gradient-to-b from-[#7DD3FC] via-[#BAE6FD] to-[#DCFCE7] select-none overflow-hidden">
       {/* Fullscreen Isometric Three.js Host (Zero Viewport Clutter) */}
       <div ref={hostRef} className="w-full h-full touch-none" />
 
@@ -980,19 +982,19 @@ export const VoxelEngine: React.FC<VoxelEngineProps> = ({
               studentTagRefs.current[st.studentId] = el;
             }}
             style={{ opacity: 0, willChange: 'transform, opacity' }}
-            className="absolute top-0 left-0 px-2 py-0.5 rounded-md bg-[#09111f]/90 border border-white/15 shadow-lg flex items-center gap-1.5 whitespace-nowrap"
+            className="game-card absolute top-0 left-0 px-2 py-0.5 rounded-lg flex items-center gap-1.5 whitespace-nowrap"
           >
             <span
               className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                st.status === 'late' ? 'bg-amber-400' : 'bg-emerald-400'
+                st.status === 'late' ? 'bg-amber-500' : 'bg-emerald-500'
               }`}
             />
-            <span className="text-[10px] font-bold text-white">{st.shortNameTh}</span>
+            <span className="text-[10px] font-black text-[#2C2218]">{st.shortNameTh}</span>
             <span
               ref={(el) => {
                 studentActivityRefs.current[st.studentId] = el;
               }}
-              className="text-[9px] text-cyan-300 font-medium"
+              className="text-[9px] text-sky-700 font-bold"
             >
               เช็คอินแล้ว
             </span>
@@ -1002,18 +1004,20 @@ export const VoxelEngine: React.FC<VoxelEngineProps> = ({
 
       {/* Minimal Top Corner Bar (Non-obstructive) */}
       <div className="pointer-events-none absolute top-3 left-3 right-3 z-20 flex items-center justify-between gap-2">
-        <div className="pointer-events-auto rounded-xl bg-[#0B1222]/90 border border-white/15 px-3 py-1.5 shadow-xl flex items-center gap-2.5">
-          <Blocks className="w-4 h-4 text-emerald-400 shrink-0" />
+        <div className="pointer-events-auto game-hud-bar rounded-2xl px-3 py-1.5 flex items-center gap-2.5 text-[#2C2218]">
+          <div className="w-7 h-7 rounded-xl bg-gradient-to-b from-emerald-400 to-emerald-600 border-b-2 border-emerald-700 text-white flex items-center justify-center shrink-0">
+            <Blocks className="w-4 h-4" />
+          </div>
           <div>
-            <h2 className="text-xs sm:text-sm font-bold text-white leading-tight whitespace-nowrap">
+            <h2 className="text-xs sm:text-sm font-black text-[#2C2218] leading-tight whitespace-nowrap">
               {plotMode === 'dream_plot'
                 ? readOnly
                   ? `เยี่ยมชมที่ดินในฝัน · ${effectiveOwnerName}`
                   : `ที่ดินในฝันของ${effectiveOwnerName}`
                 : 'ที่ดินโรงเรียน · Isometric Voxel'}
             </h2>
-            <p className="text-[10px] text-slate-300 font-mono tabular-nums">
-              {blocks.length} บล็อก · เช็คอิน <Users className="w-3 h-3 inline mx-0.5 text-cyan-300" />
+            <p className="text-[10px] text-[#5B4935] font-mono font-bold tabular-nums">
+              {blocks.length} บล็อก · เช็คอิน <Users className="w-3 h-3 inline mx-0.5 text-sky-600" />
               {checkedInProfiles.length}
               {hoverInfo ? ` · (${hoverInfo.gx},${hoverInfo.gy},${hoverInfo.gz})` : ''}
             </p>
@@ -1025,13 +1029,11 @@ export const VoxelEngine: React.FC<VoxelEngineProps> = ({
             <button
               type="button"
               onClick={onToggleHeart}
-              className={`h-9 px-3 rounded-xl border text-xs font-bold flex items-center gap-1.5 shadow-xl cursor-pointer transition tabular-nums ${
-                likedByMe
-                  ? 'bg-rose-600 border-rose-400 text-white'
-                  : 'bg-[#0B1222]/90 hover:bg-slate-800 border-white/15 text-rose-300'
+              className={`h-9 px-3 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer tabular-nums ${
+                likedByMe ? 'game-btn-rose' : 'game-btn-cream text-rose-600'
               }`}
             >
-              <Heart className={`w-3.5 h-3.5 ${likedByMe ? 'fill-white' : ''}`} />
+              <Heart className={`w-3.5 h-3.5 ${likedByMe ? 'fill-white' : 'text-rose-500'}`} />
               <span>{heartsCount}</span>
             </button>
           )}
@@ -1039,16 +1041,16 @@ export const VoxelEngine: React.FC<VoxelEngineProps> = ({
             type="button"
             onClick={handleRotateCamera90}
             title={`หมุนมุมมอง 90° (${ISO_CAMERA_QUADRANTS[cameraQuadrant].label})`}
-            className="h-9 w-9 sm:w-auto sm:px-3 rounded-xl bg-[#0B1222]/90 hover:bg-slate-800 border border-white/15 text-cyan-300 text-xs font-bold flex items-center justify-center gap-1.5 shadow-xl cursor-pointer"
+            className="game-btn-cream h-9 w-9 sm:w-auto sm:px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            <RotateCw className="w-3.5 h-3.5" />
+            <RotateCw className="w-3.5 h-3.5 text-sky-600" />
             <span className="hidden sm:inline">90°</span>
           </button>
           {onClose && (
             <button
               type="button"
               onClick={onClose}
-              className="h-9 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-xl cursor-pointer whitespace-nowrap"
+              className="game-btn-rose h-9 px-3 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <X className="w-4 h-4" />
               <span className="hidden sm:inline">กลับเมือง</span>
@@ -1057,15 +1059,15 @@ export const VoxelEngine: React.FC<VoxelEngineProps> = ({
         </div>
       </div>
 
-      {/* Minimal Bottom Corner Popup Trigger (Replaces bulky button dock) */}
+      {/* Minimal Bottom Corner Popup Trigger */}
       <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-20 flex items-end justify-center gap-2">
         {!readOnly && (
           <button
             type="button"
             onClick={() => setToolsPopupOpen(true)}
-            className="pointer-events-auto h-10 px-4 rounded-xl bg-[#0B1222]/94 hover:bg-slate-800 border border-emerald-400/45 text-white text-xs font-bold flex items-center gap-2 shadow-2xl cursor-pointer transition"
+            className="pointer-events-auto game-btn-emerald h-10 px-4 rounded-xl text-xs font-black flex items-center gap-2 cursor-pointer"
           >
-            <SlidersHorizontal className="w-4 h-4 text-emerald-300" />
+            <SlidersHorizontal className="w-4 h-4" />
             <span>
               เครื่องมือสร้าง:{' '}
               {toolMode === 'erase'
@@ -1081,7 +1083,7 @@ export const VoxelEngine: React.FC<VoxelEngineProps> = ({
             type="button"
             onClick={handleUndo}
             title="ย้อนกลับ 1 ขั้น"
-            className="pointer-events-auto h-10 px-3 rounded-xl bg-[#0B1222]/94 hover:bg-slate-800 border border-white/15 text-amber-300 text-xs font-bold flex items-center gap-1 shadow-xl cursor-pointer"
+            className="pointer-events-auto game-btn-amber h-10 px-3 rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer"
           >
             <Undo2 className="w-4 h-4" />
           </button>
@@ -1090,7 +1092,7 @@ export const VoxelEngine: React.FC<VoxelEngineProps> = ({
           <button
             type="button"
             onClick={onEnterInteriorRoom}
-            className="pointer-events-auto h-10 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-2xl cursor-pointer"
+            className="pointer-events-auto game-btn-violet h-10 px-4 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer"
           >
             <Home className="w-4 h-4" />
             <span>เข้าตกแต่งห้อง 3D</span>
@@ -1098,148 +1100,156 @@ export const VoxelEngine: React.FC<VoxelEngineProps> = ({
         )}
       </div>
 
-      {/* Clean Pop-up Voxel Builder Tools Dialog */}
+      {/* Tactile Pop-up Voxel Builder Tools Dialog */}
       {toolsPopupOpen && !readOnly && (
         <div
-          className="fixed inset-0 z-30 bg-slate-950/60 flex items-center justify-center p-4"
+          className="fixed inset-0 z-30 bg-[#1E293B]/45 flex items-center justify-center p-4"
           onClick={() => setToolsPopupOpen(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="max-w-xl w-full rounded-2xl bg-[#0B1222] border border-white/15 p-5 shadow-2xl space-y-4"
+            className="max-w-xl w-full rounded-3xl game-panel overflow-hidden text-[#2C2218]"
           >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Hammer className="w-4 h-4 text-emerald-400" />
-                <h3 className="text-sm font-bold text-white">เครื่องมือสร้างบล็อก Voxel</h3>
+            <div className="game-header-bar px-5 py-3.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-gradient-to-b from-emerald-400 to-emerald-600 border-b-2 border-emerald-700 text-white flex items-center justify-center shrink-0">
+                  <Hammer className="w-4 h-4" />
+                </div>
+                <h3 className="text-sm font-black text-[#2C2218]">เครื่องมือสร้างบล็อก Voxel</h3>
               </div>
               <button
                 type="button"
                 onClick={() => setToolsPopupOpen(false)}
-                className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center cursor-pointer"
+                className="game-btn-cream w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
-              {(
-                [
-                  { id: 'place_block', label: 'วางบล็อกเดี่ยว', icon: Hammer },
-                  { id: 'place_structure', label: 'วางอาคารชุด', icon: Building2 },
-                  { id: 'erase', label: 'ลบบล็อก', icon: Eraser },
-                ] as const
-              ).map(({ id, label, icon: Icon }) => (
+            <div className="p-5 space-y-4">
+              <div className="game-tab-tray p-1.5 rounded-2xl grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { id: 'place_block', label: 'วางบล็อกเดี่ยว', icon: Hammer },
+                    { id: 'place_structure', label: 'วางอาคารชุด', icon: Building2 },
+                    { id: 'erase', label: 'ลบบล็อก', icon: Eraser },
+                  ] as const
+                ).map(({ id, label, icon: Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setToolMode(id)}
+                    className={`h-10 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer ${
+                      toolMode === id
+                        ? id === 'erase'
+                          ? 'game-btn-rose'
+                          : 'game-btn-emerald'
+                        : 'game-btn-cream'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+
+              {toolMode === 'place_block' && (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {VOXEL_BLOCK_CATALOG.map((blk) => {
+                    const active = selectedBlockType === blk.type;
+                    return (
+                      <button
+                        key={blk.type}
+                        type="button"
+                        onClick={() => {
+                          setSelectedBlockType(blk.type);
+                          setToolsPopupOpen(false);
+                        }}
+                        className={`p-2.5 rounded-2xl text-left flex items-center gap-2 cursor-pointer transition ${
+                          active
+                            ? 'game-btn-emerald'
+                            : 'game-card hover:-translate-y-0.5 text-[#2C2218]'
+                        }`}
+                      >
+                        <span
+                          className="w-5 h-5 rounded-md border-2 border-white/80 shadow-sm shrink-0"
+                          style={{ backgroundColor: blk.colorHex }}
+                        />
+                        <span className="text-xs font-bold truncate">{blk.nameTh}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {toolMode === 'place_structure' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {SCHOOL_LAND_STRUCTURES.map((st) => {
+                    const active = selectedStructureId === st.id;
+                    return (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedStructureId(st.id);
+                          setToolsPopupOpen(false);
+                        }}
+                        className={`p-3 rounded-2xl text-left cursor-pointer transition ${
+                          active
+                            ? 'game-btn-violet'
+                            : 'game-card hover:-translate-y-0.5 text-[#2C2218]'
+                        }`}
+                      >
+                        <p className="text-xs font-black">{st.nameTh}</p>
+                        <p className={`text-[11px] mt-0.5 ${active ? 'text-violet-100' : 'text-[#6E5C46]'}`}>
+                          {st.descTh}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {toolMode === 'erase' && (
+                <div className="p-3 rounded-2xl bg-gradient-to-r from-rose-50 to-amber-50 border-2 border-rose-300 text-xs font-semibold text-rose-800 flex items-center gap-2">
+                  <Compass className="w-4 h-4 text-rose-500 shrink-0" />
+                  <span>กดปิดหน้าต่างนี้แล้วคลิกบล็อกที่ต้องการลบ (หรือ Shift+คลิก / คลิกขวา ในโหมดวางบล็อก)</span>
+                </div>
+              )}
+
+              <div className="pt-3 border-t-2 border-[#E7DCC4] flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleResetStarter();
+                      setToolsPopupOpen(false);
+                    }}
+                    className="game-btn-cream h-9 px-3 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 text-sky-600" />
+                    <span>รีเซ็ตแบบเริ่มต้น</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleClearLand();
+                      setToolsPopupOpen(false);
+                    }}
+                    className="game-btn-rose h-9 px-3 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>ล้างทั้งหมด</span>
+                  </button>
+                </div>
                 <button
-                  key={id}
                   type="button"
-                  onClick={() => setToolMode(id)}
-                  className={`h-10 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer border transition ${
-                    toolMode === id
-                      ? 'bg-emerald-600 border-emerald-400 text-white'
-                      : 'bg-slate-900 border-white/10 text-slate-300 hover:bg-slate-800'
-                  }`}
+                  onClick={() => setToolsPopupOpen(false)}
+                  className="game-btn-emerald h-9 px-4 rounded-xl text-xs font-black cursor-pointer"
                 >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span>{label}</span>
-                </button>
-              ))}
-            </div>
-
-            {toolMode === 'place_block' && (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {VOXEL_BLOCK_CATALOG.map((blk) => {
-                  const active = selectedBlockType === blk.type;
-                  return (
-                    <button
-                      key={blk.type}
-                      type="button"
-                      onClick={() => {
-                        setSelectedBlockType(blk.type);
-                        setToolsPopupOpen(false);
-                      }}
-                      className={`p-2.5 rounded-xl border text-left flex items-center gap-2 cursor-pointer transition ${
-                        active
-                          ? 'bg-emerald-600/20 border-emerald-400 text-white'
-                          : 'bg-slate-900 border-white/10 text-slate-200 hover:bg-slate-800'
-                      }`}
-                    >
-                      <span
-                        className="w-5 h-5 rounded border border-white/25 shrink-0"
-                        style={{ backgroundColor: blk.colorHex }}
-                      />
-                      <span className="text-xs font-semibold truncate">{blk.nameTh}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {toolMode === 'place_structure' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {SCHOOL_LAND_STRUCTURES.map((st) => {
-                  const active = selectedStructureId === st.id;
-                  return (
-                    <button
-                      key={st.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedStructureId(st.id);
-                        setToolsPopupOpen(false);
-                      }}
-                      className={`p-3 rounded-xl border text-left cursor-pointer transition ${
-                        active
-                          ? 'bg-indigo-600/25 border-indigo-400 text-white'
-                          : 'bg-slate-900 border-white/10 text-slate-200 hover:bg-slate-800'
-                      }`}
-                    >
-                      <p className="text-xs font-bold">{st.nameTh}</p>
-                      <p className="text-[11px] text-slate-400 mt-0.5">{st.descTh}</p>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {toolMode === 'erase' && (
-              <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/30 text-xs text-rose-200 flex items-center gap-2">
-                <Compass className="w-4 h-4 text-rose-400 shrink-0" />
-                <span>กดปิดหน้าต่างนี้แล้วคลิกบล็อกที่ต้องการลบ (หรือ Shift+คลิก / คลิกขวา ในโหมดวางบล็อก)</span>
-              </div>
-            )}
-
-            <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleResetStarter();
-                    setToolsPopupOpen(false);
-                  }}
-                  className="h-9 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-cyan-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>รีเซ็ตแบบเริ่มต้น</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleClearLand();
-                    setToolsPopupOpen(false);
-                  }}
-                  className="h-9 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-rose-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>ล้างทั้งหมด</span>
+                  ตกลง · เริ่มวางบล็อก
                 </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setToolsPopupOpen(false)}
-                className="h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
-              >
-                ตกลง · เริ่มวางบล็อก
-              </button>
             </div>
           </div>
         </div>

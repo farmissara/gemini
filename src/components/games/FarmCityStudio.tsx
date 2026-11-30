@@ -217,7 +217,7 @@ export const FarmCityStudio: React.FC<FarmCityStudioProps> = ({
   );
 
   return (
-    <div className="h-dvh w-full overflow-hidden bg-[#070B14]">
+    <div className="h-dvh w-full overflow-hidden bg-gradient-to-b from-[#7DD3FC] via-[#BAE6FD] to-[#DCFCE7]">
       <ViewErrorBoundary
         resetKey={`farm-city-studio:${worldMode}`}
         lang={lang}

@@ -364,7 +364,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
   return (
     <div className="space-y-4 text-[#2C2218]">
       {showHeader && (
-        <div className="rounded-2xl bg-[#FFFDF5] border-2 border-[#E2D4B7] p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+        <div className="game-header-bar rounded-2xl border-2 border-[#e1cca3] p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -372,7 +372,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                 farmAudio.playSfx('tap');
                 onSelectDistrict('overview');
               }}
-              className="min-h-[38px] px-3.5 rounded-xl border border-[#D9C8A6] border-b-2 border-b-[#C5B189] bg-white hover:bg-[#FAF3E1] text-xs font-bold text-[#2C2218] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition"
+              className="game-btn-cream min-h-[38px] px-3.5 rounded-xl text-xs font-black inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>{backButtonLabel}</span>
@@ -380,7 +380,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
             {activeDistrictMeta && (
               <div className="flex items-center gap-2.5 min-w-0">
                 <div
-                  className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0 shadow-xs"
+                  className="w-10 h-10 rounded-xl border-2 border-white/80 flex items-center justify-center text-white shrink-0 shadow-sm"
                   style={{ backgroundColor: activeDistrictMeta.accentHex }}
                 >
                   <DistrictIcon district={activeDistrictMeta.id} className="w-5 h-5" />
@@ -394,8 +394,8 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
           </div>
 
           {activeCareer.specialtyDistrict === district && (
-            <span className="text-xs font-bold text-amber-700">
-              โบนัสสายอาชีพ "{activeCareer.nameTh}" ทำงานในย่านนี้
+            <span className="px-3 py-1 rounded-xl border border-amber-300 bg-amber-100/90 text-xs font-black text-[#3B2608]">
+              โบนัสสายอาชีพ &ldquo;{activeCareer.nameTh}&rdquo; ทำงานในย่านนี้
             </span>
           )}
         </div>
@@ -403,7 +403,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
 
       {/* Illustrated District Scene Banner */}
       {district !== 'lifestyle' && LANDMARK_BANNER_IMAGES[district] && (
-        <div className="relative h-28 sm:h-36 rounded-2xl overflow-hidden border-2 border-[#E2D4B7] bg-[#FAF3E1] shadow-sm">
+        <div className="relative h-28 sm:h-36 rounded-2xl overflow-hidden border-2 border-[#e1cca3] bg-[#FAF3E1] shadow-md">
           <img
             src={LANDMARK_BANNER_IMAGES[district]}
             alt={activeDistrictMeta?.nameTh || district}
@@ -412,7 +412,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
           />
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-t from-[#2B2014]/88 via-[#2B2014]/30 to-transparent"
+            className="absolute inset-0 bg-gradient-to-t from-[#2B2014]/82 via-[#2B2014]/25 to-transparent"
           />
           <div className="absolute bottom-2.5 left-3.5 right-3.5 flex items-end justify-between gap-2">
             <div className="min-w-0">
@@ -432,13 +432,13 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
 
       {/* Citizens Visiting This Building (With Social Chat / Hangout Actions) */}
       {citizensInCurrentDistrict.length > 0 && (
-        <div className="rounded-2xl bg-[#FAF3E1] border-2 border-[#E2D4B7] p-4 space-y-2.5">
+        <div className="game-panel rounded-2xl p-4 space-y-2.5">
           <p className="text-xs font-black text-[#5B4935]">ผู้คนที่อยู่ในสถานที่นี้ตอนนี้</p>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             {citizensInCurrentDistrict.map((c) => (
               <div
                 key={c.id}
-                className="p-3 rounded-xl bg-white border border-[#E7DCC4] flex flex-col justify-between gap-2.5 shadow-xs"
+                className="game-card p-3 rounded-xl flex flex-col justify-between gap-2.5"
               >
                 <div className="flex items-start gap-2.5">
                   <CitizenPortraitSvg citizen={c} className="w-10 h-10 shrink-0" />
@@ -450,14 +450,14 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                       </span>
                     </div>
                     <p className="text-[11px] text-[#6E5C46] truncate">{c.roleTh}</p>
-                    <p className="text-xs text-[#2C2218] pt-0.5">"{c.dialogueTh}"</p>
+                    <p className="text-xs text-[#2C2218] pt-0.5">&ldquo;{c.dialogueTh}&rdquo;</p>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 pt-1">
                   <button
                     type="button"
                     onClick={() => onRunAction(interactWithCitizen(cityState, c.id, 'chat'), 'tap')}
-                    className="flex-1 min-h-[32px] px-2 rounded-lg bg-[#FAF3E1] hover:bg-[#EFE6D2] border border-[#D9C8A6] border-b-2 border-b-[#C5B189] text-xs font-bold text-[#2C2218] inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+                    className="game-btn-cream flex-1 min-h-[32px] px-2 rounded-lg text-xs font-black inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
                   >
                     <MessageCircle className="w-3 h-3 text-sky-600" />
                     <span>ทักทาย</span>
@@ -465,7 +465,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => onRunAction(interactWithCitizen(cityState, c.id, 'hangout'), 'gift')}
-                    className="flex-1 min-h-[32px] px-2 rounded-lg bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 text-xs font-bold text-white cursor-pointer whitespace-nowrap"
+                    className="game-btn-sky flex-1 min-h-[32px] px-2 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap"
                   >
                     คุย (-10⚡)
                   </button>
@@ -485,7 +485,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                         setInspectedHome(showcase);
                       }
                     }}
-                    className="min-h-[32px] px-2 rounded-lg border border-[#D9C8A6] border-b-2 border-b-[#C5B189] bg-white hover:bg-[#FAF3E1] text-sky-700 text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                    className="game-btn-cream min-h-[32px] px-2 rounded-lg text-sky-700 text-xs font-black inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                   >
                     <Eye className="w-3 h-3" />
                     <span>บ้าน</span>
@@ -494,7 +494,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => onRunAction(partnerWithCitizen(cityState, c.id), 'gift')}
-                      className="w-full min-h-[30px] px-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 text-white text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+                      className="game-btn-emerald w-full min-h-[30px] px-2 rounded-lg text-[11px] font-black inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
                     >
                       <Handshake className="w-3 h-3" />
                       <span>ชวนเป็นรูมเมท (-30% ค่าครองชีพ)</span>
@@ -511,7 +511,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
       {district === 'gardens' && (
         <section className="space-y-4">
           {!hideFarmSwitchBanner && (
-            <div className="rounded-2xl bg-[#ECFDF5] border-2 border-emerald-300 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="rounded-2xl bg-gradient-to-r from-emerald-50 via-teal-50 to-sky-50 border-2 border-emerald-300 p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
               <div>
                 <h3 className="text-sm font-black text-[#2C2218]">สวนของคุณ: {farmState.farmName}</h3>
                 <p className="text-xs text-[#5B4935]">
@@ -521,7 +521,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
               <button
                 type="button"
                 onClick={onSwitchToFarm}
-                className="min-h-[38px] px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+                className="game-btn-emerald min-h-[38px] px-4 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap shrink-0"
               >
                 เปิดแปลงปลูกผักของฉัน
               </button>
@@ -532,7 +532,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
             {cityState.citizens.map((citizen) => (
               <div
                 key={citizen.id}
-                className="rounded-2xl bg-white border-2 border-[#E2D4B7] p-4 flex flex-col justify-between gap-3 shadow-xs"
+                className="game-card rounded-2xl p-4 flex flex-col justify-between gap-3"
               >
                 <div className="flex items-start gap-3">
                   <CitizenPortraitSvg citizen={citizen} className="w-11 h-11 shrink-0" />
@@ -546,7 +546,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                     <p className="text-xs text-[#6E5C46]">
                       พืชเด่น: {citizen.specialtyCrop} · มิตรภาพ {citizen.friendship}%
                     </p>
-                    <p className="text-xs text-[#2C2218]">"{citizen.dialogueTh}"</p>
+                    <p className="text-xs text-[#2C2218]">&ldquo;{citizen.dialogueTh}&rdquo;</p>
                   </div>
                 </div>
 
@@ -555,14 +555,14 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                     type="button"
                     disabled={citizen.helpedToday}
                     onClick={() => onRunAction(visitCityGardenAction(cityState, citizen.id, 'water_help'), 'coin')}
-                    className="min-h-[36px] px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 disabled:bg-[#EFE6D2] disabled:border-[#DECFA9] disabled:border-b-[#DECFA9] disabled:text-[#9A8972] text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                    className="game-btn-emerald min-h-[36px] px-3.5 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed text-xs font-black cursor-pointer whitespace-nowrap"
                   >
                     {citizen.helpedToday ? 'ช่วยดูแลวันนี้แล้ว' : 'ช่วยรดน้ำสวน (+เหรียญ)'}
                   </button>
                   <button
                     type="button"
                     onClick={() => onRunAction(visitCityGardenAction(cityState, citizen.id, 'gift_snack'), 'gift')}
-                    className="min-h-[36px] px-3.5 rounded-xl border border-[#D9C8A6] border-b-2 border-b-[#C5B189] bg-[#FAF3E1] hover:bg-[#EFE6D2] text-[#2C2218] text-xs font-bold cursor-pointer whitespace-nowrap"
+                    className="game-btn-cream min-h-[36px] px-3.5 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
                   >
                     มอบของขวัญ (+มิตรภาพ)
                   </button>
@@ -576,8 +576,8 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
       {/* 2. UNIFIED SHOPS: CAFE SUPPLIES + FARM SEEDS + SCHOOL REWARDS */}
       {district === 'shops' && (
         <section className="space-y-4">
-          <div className="rounded-2xl bg-[#FAF3E1] border-2 border-[#E2D4B7] p-3.5 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-[#EFE6D2] border border-[#DECFA9] overflow-x-auto no-scrollbar">
+          <div className="game-panel rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="game-tab-tray flex items-center gap-1 p-1 rounded-xl overflow-x-auto no-scrollbar">
               {[
                 { id: 'cafe' as const, label: 'เสบียง & คาเฟ่เมือง (เหรียญ)' },
                 ...(onBuySeed ? [{ id: 'seeds' as const, label: 'เมล็ดพันธุ์สวน (เหรียญ)' }] : []),
@@ -587,10 +587,10 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                   key={t.id}
                   type="button"
                   onClick={() => setShopSubTab(t.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer transition ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-black whitespace-nowrap cursor-pointer transition ${
                     shopSubTab === t.id
-                      ? 'bg-orange-500 text-white border-b-2 border-b-orange-700 shadow-xs'
-                      : 'text-[#5B4935] hover:text-[#2C2218]'
+                      ? 'game-btn-amber'
+                      : 'text-[#5B4935] hover:bg-white/60'
                   }`}
                 >
                   {t.label}
@@ -606,7 +606,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
 
           {shopSubTab === 'cafe' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-              <div className="lg:col-span-8 rounded-2xl bg-[#FAF3E1] border-2 border-[#E2D4B7] p-4 space-y-3">
+              <div className="lg:col-span-8 game-panel rounded-2xl p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-sm font-black text-[#2C2218]">สินค้าในร้านค้า & คาเฟ่ชุมชน</h3>
                   {cityState.careerId === 'chef_cafe' && (
@@ -622,12 +622,12 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                     return (
                       <div
                         key={item.id}
-                        className="p-3.5 rounded-xl bg-white border border-[#E7DCC4] flex flex-col justify-between gap-2.5 shadow-xs"
+                        className="game-card p-3.5 rounded-xl flex flex-col justify-between gap-2.5"
                       >
                         <div className="space-y-1">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-[#2C2218]">{item.nameTh}</span>
-                            <span className="text-xs font-bold text-amber-700 tabular-nums">{finalPrice} เหรียญ</span>
+                            <span className="text-xs font-black text-[#2C2218]">{item.nameTh}</span>
+                            <span className="text-xs font-black text-amber-700 tabular-nums">{finalPrice} เหรียญ</span>
                           </div>
                           <p className="text-[11px] text-[#6E5C46]">{item.descTh}</p>
                         </div>
@@ -635,14 +635,14 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                           <button
                             type="button"
                             onClick={() => onRunAction(buyShopItem(cityState, item.id, 1, farmState.coins), 'coin')}
-                            className="flex-1 min-h-[34px] px-3 rounded-lg bg-orange-500 hover:bg-orange-400 border border-orange-600 border-b-2 border-b-orange-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                            className="game-btn-amber flex-1 min-h-[34px] px-3 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap"
                           >
                             ซื้อ 1 ชิ้น
                           </button>
                           <button
                             type="button"
                             onClick={() => onRunAction(buyShopItem(cityState, item.id, 3, farmState.coins), 'coin')}
-                            className="min-h-[34px] px-3 rounded-lg border border-[#D9C8A6] border-b-2 border-b-[#C5B189] bg-[#FAF3E1] hover:bg-[#EFE6D2] text-[#2C2218] text-xs font-bold cursor-pointer whitespace-nowrap"
+                            className="game-btn-cream min-h-[34px] px-3 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap"
                           >
                             ×3
                           </button>
@@ -653,7 +653,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                 </div>
               </div>
 
-              <div className="lg:col-span-4 rounded-2xl bg-[#FAF3E1] border-2 border-[#E2D4B7] p-4 space-y-3">
+              <div className="lg:col-span-4 game-panel rounded-2xl p-4 space-y-3">
                 <h3 className="text-sm font-black text-[#2C2218]">กระเป๋าเสบียงของคุณ</h3>
                 <div className="space-y-2">
                   {CITY_SHOP_ITEMS.map((item) => {
@@ -661,7 +661,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                     return (
                       <div
                         key={item.id}
-                        className="p-2.5 rounded-xl bg-white border border-[#E7DCC4] flex items-center justify-between gap-2"
+                        className="game-card p-2.5 rounded-xl flex items-center justify-between gap-2"
                       >
                         <div className="min-w-0">
                           <p className="text-xs font-bold text-[#2C2218] truncate">{item.nameTh}</p>
@@ -671,7 +671,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                           type="button"
                           disabled={owned <= 0}
                           onClick={() => onRunAction(useInventoryItem(cityState, item.id), 'tap')}
-                          className="min-h-[32px] px-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 disabled:bg-[#EFE6D2] disabled:border-[#DECFA9] disabled:border-b-[#DECFA9] disabled:text-[#9A8972] text-white text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+                          className="game-btn-emerald min-h-[32px] px-3 rounded-lg disabled:opacity-45 disabled:cursor-not-allowed text-xs font-black cursor-pointer whitespace-nowrap shrink-0"
                         >
                           ใช้งาน
                         </button>
@@ -684,7 +684,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
           )}
 
           {shopSubTab === 'seeds' && onBuySeed && (
-            <div className="rounded-2xl bg-[#FAF3E1] border-2 border-[#E2D4B7] p-4 space-y-3">
+            <div className="game-panel rounded-2xl p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-black text-[#2C2218]">ร้านเมล็ดพันธุ์สวนประจำเมือง</h3>
@@ -695,7 +695,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectDistrict('gardens')}
-                  className="min-h-[34px] px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                  className="game-btn-emerald min-h-[34px] px-3.5 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
                 >
                   ไปแปลงปลูกผัก →
                 </button>
@@ -708,12 +708,12 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                   return (
                     <div
                       key={crop.id}
-                      className="p-3.5 rounded-xl bg-white border border-[#E7DCC4] flex flex-col justify-between gap-2.5 shadow-xs"
+                      className="game-card p-3.5 rounded-xl flex flex-col justify-between gap-2.5"
                     >
                       <div className="space-y-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold text-[#2C2218]">{crop.nameTh}</span>
-                          <span className="text-xs font-bold text-amber-700 tabular-nums">
+                          <span className="text-xs font-black text-[#2C2218]">{crop.nameTh}</span>
+                          <span className="text-xs font-black text-amber-700 tabular-nums">
                             {crop.seedCost} เหรียญ
                           </span>
                         </div>
@@ -725,7 +725,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                         type="button"
                         disabled={!unlocked || !canAfford}
                         onClick={() => onBuySeed(crop.id)}
-                        className="min-h-[34px] px-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 disabled:bg-[#EFE6D2] disabled:border-[#DECFA9] disabled:border-b-[#DECFA9] disabled:text-[#9A8972] text-white text-xs font-bold cursor-pointer"
+                        className="game-btn-emerald min-h-[34px] px-3 rounded-lg disabled:opacity-45 disabled:cursor-not-allowed text-xs font-black cursor-pointer"
                       >
                         {!unlocked
                           ? `ปลดล็อกที่สวน Lv.${crop.unlockTownLevel}`
@@ -741,7 +741,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
           )}
 
           {shopSubTab === 'rewards' && onRedeemReward && (
-            <div className="rounded-2xl bg-[#FAF3E1] border-2 border-[#E2D4B7] p-4 space-y-3">
+            <div className="game-panel rounded-2xl p-4 space-y-3">
               <div>
                 <h3 className="text-sm font-black text-[#2C2218]">ร้านแลกของรางวัล & สิทธิพิเศษจากครู</h3>
                 <p className="text-xs text-[#6E5C46]">
@@ -761,7 +761,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                       return (
                         <div
                           key={item.id}
-                          className="p-3.5 rounded-xl bg-white border border-[#E7DCC4] flex flex-col justify-between gap-2.5 shadow-xs"
+                          className="game-card p-3.5 rounded-xl flex flex-col justify-between gap-2.5"
                         >
                           <div className="space-y-1">
                             <div className="flex items-center justify-between gap-2 text-xs font-mono font-bold">
@@ -775,7 +775,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                             type="button"
                             disabled={!canAfford}
                             onClick={() => onRedeemReward(item.id, item.costGems)}
-                            className="min-h-[34px] px-3 rounded-lg bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 disabled:bg-[#EFE6D2] disabled:border-[#DECFA9] disabled:border-b-[#DECFA9] disabled:text-[#9A8972] text-white text-xs font-bold cursor-pointer"
+                            className="game-btn-sky min-h-[34px] px-3 rounded-lg disabled:opacity-45 disabled:cursor-not-allowed text-xs font-black cursor-pointer"
                           >
                             {item.stock <= 0 ? 'หมดชั่วคราว' : canAfford ? 'ขอแลกสิทธิ์' : 'Gems ไม่พอ'}
                           </button>
@@ -792,9 +792,9 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
       {/* 3. COMPANY & WORK */}
       {district === 'company' && (
         <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="rounded-2xl bg-[#FAF3E1] border-2 border-[#E2D4B7] p-4 space-y-3">
+          <div className="game-panel rounded-2xl p-4 space-y-3">
             <h3 className="text-sm font-black text-[#2C2218]">เข้าทำงานประจำวันตามสายอาชีพ</h3>
-            <div className="p-3.5 rounded-xl bg-white border border-[#E7DCC4] space-y-1.5 text-xs">
+            <div className="game-card p-3.5 rounded-xl space-y-1.5 text-xs">
               <p className="font-bold text-[#2C2218]">
                 อาชีพปัจจุบัน: {activeCareer.nameTh} (Lv.{cityState.careerLevel})
               </p>
@@ -808,28 +808,28 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
               <button
                 type="button"
                 onClick={() => setShowJobMiniGame(true)}
-                className="min-h-[40px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 border border-amber-500 border-b-2 border-b-amber-600 text-[#3B2608] text-xs font-bold cursor-pointer whitespace-nowrap"
+                className="game-btn-amber min-h-[40px] px-4 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
               >
                 เข้ากะมินิเกม (โบนัส ×1.8)
               </button>
               <button
                 type="button"
                 onClick={() => onRunAction(workCareerShift(cityState, farmState.coins, cityCareerAlignmentOpts), 'coin')}
-                className="min-h-[40px] px-4 rounded-xl bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                className="game-btn-sky min-h-[40px] px-4 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
               >
                 ลงเวลาด่วน (+เงินเดือน{isCurrentJobAlignedWithQuest ? ' +20%' : ''})
               </button>
               <button
                 type="button"
                 onClick={() => onSelectDistrict('job_board')}
-                className="min-h-[40px] px-4 rounded-xl border border-[#D9C8A6] border-b-2 border-b-[#C5B189] bg-white hover:bg-[#FFFDF5] text-[#2C2218] text-xs font-bold cursor-pointer whitespace-nowrap"
+                className="game-btn-cream min-h-[40px] px-4 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
               >
                 เปิดกระดานสมัครงาน
               </button>
             </div>
           </div>
 
-          <div className="rounded-2xl bg-[#FAF3E1] border-2 border-[#E2D4B7] p-4 space-y-3">
+          <div className="game-panel rounded-2xl p-4 space-y-3">
             <h3 className="text-sm font-black text-[#2C2218]">
               {cityState.company.founded ? `บริษัทของฉัน: ${cityState.company.name}` : 'ก่อตั้งบริษัทส่วนตัว'}
             </h3>
@@ -845,14 +845,14 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                     value={companyNameDraft}
                     onChange={(e) => setCompanyNameDraft(e.target.value)}
                     placeholder="ตั้งชื่อบริษัทของคุณ..."
-                    className="flex-1 min-h-[38px] px-3 rounded-xl border-2 border-[#DFD2B7] bg-white text-[#2C2218] placeholder:text-[#9A8972] text-xs"
+                    className="flex-1 min-h-[38px] px-3 rounded-xl border-2 border-[#DEC99E] bg-white text-[#2C2218] placeholder:text-[#9A8972] text-xs"
                   />
                   <button
                     type="button"
                     onClick={() =>
                       onRunAction(foundOrUpgradeCompany(cityState, farmState.coins, companyNameDraft), 'build')
                     }
-                    className="min-h-[38px] px-4 rounded-xl bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                    className="game-btn-sky min-h-[38px] px-4 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
                   >
                     ก่อตั้งบริษัท
                   </button>
@@ -861,17 +861,17 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
             ) : (
               <div className="space-y-3">
                 <div className="grid grid-cols-3 gap-2 text-xs tabular-nums">
-                  <div className="p-2.5 rounded-xl bg-white border border-[#E7DCC4]">
+                  <div className="game-slot p-2.5 rounded-xl">
                     <p className="text-[#6E5C46]">ระดับบริษัท</p>
                     <p className="font-black text-[#2C2218] mt-0.5">Lv.{cityState.company.level}/5</p>
                   </div>
-                  <div className="p-2.5 rounded-xl bg-white border border-[#E7DCC4]">
+                  <div className="game-slot p-2.5 rounded-xl">
                     <p className="text-[#6E5C46]">พนักงาน</p>
                     <p className="font-black text-[#2C2218] mt-0.5">
                       {cityState.company.staffCount}/{cityState.company.level * 3} คน
                     </p>
                   </div>
-                  <div className="p-2.5 rounded-xl bg-white border border-[#E7DCC4]">
+                  <div className="game-slot p-2.5 rounded-xl">
                     <p className="text-[#6E5C46]">กำไร/วัน</p>
                     <p className="font-black text-emerald-700 mt-0.5">+{cityState.company.dailyBaseProfit}</p>
                   </div>
@@ -880,7 +880,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => onRunAction(foundOrUpgradeCompany(cityState, farmState.coins), 'build')}
-                    className="min-h-[38px] px-3.5 rounded-xl bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                    className="game-btn-sky min-h-[38px] px-3.5 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
                   >
                     {cityState.company.level >= 5
                       ? 'ระดับสูงสุดแล้ว'
@@ -889,7 +889,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => onRunAction(hireCompanyStaff(cityState, farmState.coins), 'coin')}
-                    className="min-h-[38px] px-3.5 rounded-xl border border-[#D9C8A6] border-b-2 border-b-[#C5B189] bg-white hover:bg-[#FFFDF5] text-[#2C2218] text-xs font-bold cursor-pointer whitespace-nowrap"
+                    className="game-btn-cream min-h-[38px] px-3.5 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
                   >
                     จ้างพนักงานเพิ่ม (220 เหรียญ)
                   </button>
@@ -902,7 +902,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
 
       {/* 4. CENTRAL MARKET */}
       {district === 'market' && (
-        <section className="rounded-2xl bg-[#FAF3E1] border-2 border-[#E2D4B7] p-4 space-y-4">
+        <section className="game-panel rounded-2xl p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-black text-[#2C2218]">ตลาดกลางเมือง & กระดานราคาโภคภัณฑ์</h3>
@@ -911,14 +911,14 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-1 p-1 rounded-xl bg-[#EFE6D2] border border-[#DECFA9]">
+              <div className="game-tab-tray flex items-center gap-1 p-1 rounded-xl">
                 <button
                   type="button"
                   onClick={() => setMarketSubTab('commodities')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap ${
                     marketSubTab === 'commodities'
-                      ? 'bg-sky-500 text-white border-b-2 border-b-sky-700 shadow-xs'
-                      : 'text-[#5B4935] hover:text-[#2C2218]'
+                      ? 'game-btn-sky'
+                      : 'text-[#5B4935] hover:bg-white/60'
                   }`}
                 >
                   โภคภัณฑ์ตลาด
@@ -926,10 +926,10 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => setMarketSubTab('farm_goods')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap ${
                     marketSubTab === 'farm_goods'
-                      ? 'bg-emerald-500 text-white border-b-2 border-b-emerald-700 shadow-xs'
-                      : 'text-[#5B4935] hover:text-[#2C2218]'
+                      ? 'game-btn-emerald'
+                      : 'text-[#5B4935] hover:bg-white/60'
                   }`}
                 >
                   ขายผลผลิตฟาร์ม ({ownedFarmCrops.length + ownedFarmProducts.length})
@@ -942,7 +942,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
             className={`p-3.5 rounded-xl border-2 space-y-2.5 ${
               currentTimeMeta.nightMarketOpen
                 ? 'border-orange-300 bg-gradient-to-r from-orange-50 via-[#FFF7DF] to-amber-50'
-                : 'border-[#E7DCC4] bg-white'
+                : 'game-card'
             }`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -961,7 +961,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => onRunAction(cycleCityTimeOfDay(cityState), 'tap')}
-                  className="min-h-[30px] px-3 rounded-lg bg-orange-500 hover:bg-orange-400 border border-orange-600 border-b-2 border-b-orange-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                  className="game-btn-amber min-h-[30px] px-3 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap"
                 >
                   เลื่อนเวลาในเมือง
                 </button>
@@ -972,7 +972,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                 {CITY_NIGHT_MARKET_ITEMS.map((nm) => (
                   <div
                     key={nm.id}
-                    className="p-3 rounded-xl bg-white border border-orange-200 flex flex-col justify-between gap-2 shadow-xs"
+                    className="game-card p-3 rounded-xl flex flex-col justify-between gap-2"
                   >
                     <div>
                       <p className="text-xs font-bold text-[#2C2218]">{nm.titleTh}</p>
@@ -981,7 +981,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => onRunAction(buyNightMarketSpecial(cityState, nm.id, farmState.coins), 'coin')}
-                      className="w-full min-h-[32px] rounded-lg bg-amber-400 hover:bg-amber-300 border border-amber-500 border-b-2 border-b-amber-600 text-[#3B2608] text-xs font-bold cursor-pointer tabular-nums"
+                      className="game-btn-amber w-full min-h-[32px] rounded-lg text-xs font-black cursor-pointer tabular-nums"
                     >
                       ซื้อทานทันที ({nm.priceCoins} เหรียญ)
                     </button>
@@ -1003,7 +1003,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                 return (
                   <div
                     key={item.id}
-                    className="p-3.5 rounded-xl bg-white border border-[#E7DCC4] space-y-3 shadow-xs"
+                    className="game-card p-3.5 rounded-xl space-y-3"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="min-w-0">
@@ -1029,14 +1029,14 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => onRunAction(tradeMarketCommodity(cityState, 'buy', item.id, 1, farmState.coins), 'coin')}
-                        className="flex-1 min-h-[34px] rounded-lg bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                        className="game-btn-sky flex-1 min-h-[34px] rounded-lg text-xs font-black cursor-pointer whitespace-nowrap"
                       >
                         ซื้อ 1
                       </button>
                       <button
                         type="button"
                         onClick={() => onRunAction(tradeMarketCommodity(cityState, 'buy', item.id, 5, farmState.coins), 'coin')}
-                        className="min-h-[34px] px-3 rounded-lg border border-[#D9C8A6] border-b-2 border-b-[#C5B189] bg-[#FAF3E1] hover:bg-[#EFE6D2] text-[#2C2218] text-xs font-bold cursor-pointer whitespace-nowrap"
+                        className="game-btn-cream min-h-[34px] px-3 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap"
                       >
                         ซื้อ 5
                       </button>
@@ -1044,7 +1044,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                         type="button"
                         disabled={held <= 0}
                         onClick={() => onRunAction(tradeMarketCommodity(cityState, 'sell', item.id, 1, farmState.coins), 'coin')}
-                        className="flex-1 min-h-[34px] rounded-lg bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 disabled:bg-[#EFE6D2] disabled:border-[#DECFA9] disabled:border-b-[#DECFA9] disabled:text-[#9A8972] text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                        className="game-btn-emerald flex-1 min-h-[34px] rounded-lg disabled:opacity-45 disabled:cursor-not-allowed text-xs font-black cursor-pointer whitespace-nowrap"
                       >
                         ขาย 1
                       </button>
@@ -1052,7 +1052,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                         type="button"
                         disabled={held <= 0}
                         onClick={() => onRunAction(tradeMarketCommodity(cityState, 'sell', item.id, held, farmState.coins), 'coin')}
-                        className="min-h-[34px] px-3 rounded-lg border border-emerald-400 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 disabled:border-[#DECFA9] disabled:bg-[#EFE6D2] disabled:text-[#9A8972] text-xs font-bold cursor-pointer whitespace-nowrap"
+                        className="game-btn-cream min-h-[34px] px-3 rounded-lg disabled:opacity-45 disabled:cursor-not-allowed text-emerald-700 text-xs font-black cursor-pointer whitespace-nowrap"
                       >
                         ขายหมด
                       </button>
@@ -1064,7 +1064,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
           ) : (
             <div className="space-y-3">
               {ownedFarmCrops.length + ownedFarmProducts.length === 0 ? (
-                <div className="p-6 text-center rounded-xl border-2 border-dashed border-[#DFD2B7] bg-white text-xs text-[#6E5C46]">
+                <div className="game-slot p-6 text-center rounded-xl border-dashed text-xs text-[#6E5C46]">
                   ยังไม่มีผลผลิตหรือสินค้าแปรรูปในยุ้งฉาง ลองแวะกลับสวนเพื่อปลูกผักหรือทำเมนูคาเฟ่ก่อนนะ
                 </div>
               ) : (
@@ -1074,7 +1074,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                     const mult = getCityMarketDemandMultiplier(cityState, crop.id);
                     const unitPrice = Math.max(10, Math.round(crop.sellPrice * mult));
                     return (
-                      <div key={crop.id} className="p-3 rounded-xl bg-white border border-[#E7DCC4] space-y-2 shadow-xs">
+                      <div key={crop.id} className="game-card p-3 rounded-xl space-y-2">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-bold text-[#2C2218]">{crop.nameTh}</span>
                           <span className="text-xs font-bold text-emerald-700 tabular-nums">
@@ -1098,7 +1098,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                               'coin'
                             )
                           }
-                          className="w-full min-h-[34px] rounded-lg bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 text-white text-xs font-bold cursor-pointer"
+                          className="game-btn-emerald w-full min-h-[34px] rounded-lg text-xs font-black cursor-pointer"
                         >
                           ขาย 1 ชิ้น
                         </button>
@@ -1110,7 +1110,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                     const mult = getCityMarketDemandMultiplier(cityState, prod.id);
                     const unitPrice = Math.max(15, Math.round(prod.sellPrice * mult));
                     return (
-                      <div key={prod.id} className="p-3 rounded-xl bg-white border border-[#E7DCC4] space-y-2 shadow-xs">
+                      <div key={prod.id} className="game-card p-3 rounded-xl space-y-2">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-bold text-[#2C2218]">{prod.nameTh}</span>
                           <span className="text-xs font-bold text-emerald-700 tabular-nums">
@@ -1134,7 +1134,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                               'coin'
                             )
                           }
-                          className="w-full min-h-[34px] rounded-lg bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 text-white text-xs font-bold cursor-pointer"
+                          className="game-btn-emerald w-full min-h-[34px] rounded-lg text-xs font-black cursor-pointer"
                         >
                           ขาย 1 ชิ้น
                         </button>
@@ -1147,7 +1147,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectDistrict('gardens')}
-                  className="min-h-[34px] px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 text-white text-xs font-bold cursor-pointer"
+                  className="game-btn-emerald min-h-[34px] px-3.5 rounded-xl text-xs font-black cursor-pointer"
                 >
                   ไปแปลงปลูกผัก & เก็บเกี่ยว →
                 </button>
@@ -1157,7 +1157,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                     setShopSubTab('seeds');
                     onSelectDistrict('shops');
                   }}
-                  className="min-h-[34px] px-3.5 rounded-xl border border-[#D9C8A6] border-b-2 border-b-[#C5B189] bg-white hover:bg-[#FFFDF5] text-[#2C2218] text-xs font-bold cursor-pointer"
+                  className="game-btn-cream min-h-[34px] px-3.5 rounded-xl text-xs font-black cursor-pointer"
                 >
                   ซื้อเมล็ดพันธุ์เพิ่มที่ร้านค้าเมือง
                 </button>
@@ -1170,16 +1170,16 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
       {/* 5. LIFESTYLE: HOMES, EV VEHICLES, REAL ESTATE, FURNITURE & PETS */}
       {district === 'lifestyle' && (
         <section className="space-y-4">
-          <div className="relative rounded-2xl overflow-hidden border-2 border-[#E2D4B7] bg-[#FAF3E1] min-h-[150px] flex flex-col justify-end shadow-sm">
+          <div className="relative rounded-2xl overflow-hidden border-2 border-[#e1cca3] bg-[#FAF3E1] min-h-[150px] flex flex-col justify-end shadow-md">
             <img
               src={villaBannerImg}
               alt="บ้านพักและยานพาหนะสมัยใหม่"
               referrerPolicy="no-referrer"
-              className="absolute inset-0 w-full h-full object-cover opacity-80"
+              className="absolute inset-0 w-full h-full object-cover opacity-85"
             />
             <div
               aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-t from-[#2B2014]/90 via-[#2B2014]/45 to-transparent"
+              className="absolute inset-0 bg-gradient-to-t from-[#2B2014]/82 via-[#2B2014]/35 to-transparent"
             />
             <div className="relative z-10 p-4 flex flex-wrap items-end justify-between gap-3">
               <div>
@@ -1193,7 +1193,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                   พลังงานสูงสุด {maxEnergy} · ค่าครองชีพ -{dailyLivingBill}/วัน · ค่าเช่าอสังหาฯ +{dailyRealEstateRent}/วัน
                 </p>
               </div>
-              <div className="flex items-center gap-1 p-1 rounded-xl bg-[#FFFDF5]/95 border border-[#E2D4B7] shrink-0">
+              <div className="game-tab-tray flex items-center gap-1 p-1 rounded-xl shrink-0">
                 {(
                   [
                     { id: 'homes', label: 'บ้าน & รถ EV' },
@@ -1205,10 +1205,10 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                     key={tab.id}
                     type="button"
                     onClick={() => setLifestyleSubTab(tab.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap ${
+                    className={`px-3 py-1.5 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap ${
                       lifestyleSubTab === tab.id
-                        ? 'bg-violet-500 text-white border-b-2 border-b-violet-700 shadow-xs'
-                        : 'text-[#5B4935] hover:text-[#2C2218]'
+                        ? 'game-btn-violet'
+                        : 'text-[#5B4935] hover:bg-white/60'
                     }`}
                   >
                     {tab.label}
@@ -1220,7 +1220,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
 
           {lifestyleSubTab === 'homes' && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div className="rounded-2xl bg-[#FAF3E1] border-2 border-[#E2D4B7] p-4 space-y-3">
+              <div className="game-panel rounded-2xl p-4 space-y-3">
                 <h4 className="text-sm font-black text-[#2C2218] inline-flex items-center gap-2">
                   <Home className="w-4 h-4 text-violet-600" />
                   <span>เลือกบ้านพักอาศัย</span>
@@ -1231,22 +1231,22 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                     return (
                       <div
                         key={home.id}
-                        className={`p-3 rounded-xl border-2 flex flex-wrap items-center justify-between gap-2 ${
-                          owned ? 'border-violet-400 bg-violet-50 shadow-xs' : 'border-[#E7DCC4] bg-white'
+                        className={`p-3 rounded-xl flex flex-wrap items-center justify-between gap-2 ${
+                          owned ? 'border-2 border-violet-400 bg-gradient-to-r from-violet-50 to-white shadow-xs' : 'game-card'
                         }`}
                       >
                         <div className="min-w-0 flex-1">
-                          <p className="text-xs font-bold text-[#2C2218]">{home.nameTh}</p>
+                          <p className="text-xs font-black text-[#2C2218]">{home.nameTh}</p>
                           <p className="text-[11px] text-[#6E5C46]">{home.descTh}</p>
                         </div>
                         <button
                           type="button"
                           disabled={owned}
                           onClick={() => onRunAction(buyCityHome(cityState, home.id, farmState.coins), 'build')}
-                          className={`min-h-[34px] px-3.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap ${
+                          className={`min-h-[34px] px-3.5 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap ${
                             owned
-                              ? 'bg-violet-500 text-white cursor-default'
-                              : 'bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 text-white'
+                              ? 'game-btn-violet cursor-default'
+                              : 'game-btn-sky'
                           }`}
                         >
                           {owned ? 'พักอาศัยอยู่' : `${home.priceCoins.toLocaleString()} เหรียญ`}
@@ -1257,7 +1257,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-[#FAF3E1] border-2 border-[#E2D4B7] p-4 space-y-3">
+              <div className="game-panel rounded-2xl p-4 space-y-3">
                 <h4 className="text-sm font-black text-[#2C2218] inline-flex items-center gap-2">
                   <Car className="w-4 h-4 text-cyan-600" />
                   <span>เลือกยานพาหนะประจำตัว</span>
@@ -1268,22 +1268,22 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                     return (
                       <div
                         key={veh.id}
-                        className={`p-3 rounded-xl border-2 flex flex-wrap items-center justify-between gap-2 ${
-                          owned ? 'border-cyan-400 bg-cyan-50 shadow-xs' : 'border-[#E7DCC4] bg-white'
+                        className={`p-3 rounded-xl flex flex-wrap items-center justify-between gap-2 ${
+                          owned ? 'border-2 border-cyan-400 bg-gradient-to-r from-cyan-50 to-white shadow-xs' : 'game-card'
                         }`}
                       >
                         <div className="min-w-0 flex-1">
-                          <p className="text-xs font-bold text-[#2C2218]">{veh.nameTh}</p>
+                          <p className="text-xs font-black text-[#2C2218]">{veh.nameTh}</p>
                           <p className="text-[11px] text-[#6E5C46]">{veh.descTh}</p>
                         </div>
                         <button
                           type="button"
                           disabled={owned}
                           onClick={() => onRunAction(buyCityVehicle(cityState, veh.id, farmState.coins), 'build')}
-                          className={`min-h-[34px] px-3.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap ${
+                          className={`min-h-[34px] px-3.5 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap ${
                             owned
-                              ? 'bg-cyan-600 text-white cursor-default'
-                              : 'bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 text-white'
+                              ? 'game-btn-emerald cursor-default'
+                              : 'game-btn-sky'
                           }`}
                         >
                           {owned ? 'ใช้งานอยู่' : `${veh.priceCoins.toLocaleString()} เหรียญ`}
@@ -1298,7 +1298,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
 
           {lifestyleSubTab === 'realestate' && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div className="rounded-2xl bg-[#FAF3E1] border-2 border-[#E2D4B7] p-4 space-y-3">
+              <div className="game-panel rounded-2xl p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <h4 className="text-sm font-black text-[#2C2218]">ซื้ออสังหาริมทรัพย์ปล่อยเช่า (Passive Income)</h4>
                   <span className="text-xs font-bold text-emerald-700 tabular-nums">
@@ -1311,22 +1311,22 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                     return (
                       <div
                         key={prop.id}
-                        className={`p-3 rounded-xl border-2 flex flex-wrap items-center justify-between gap-2 ${
-                          owned ? 'border-emerald-400 bg-emerald-50' : 'border-[#E7DCC4] bg-white'
+                        className={`p-3 rounded-xl flex flex-wrap items-center justify-between gap-2 ${
+                          owned ? 'border-2 border-emerald-400 bg-gradient-to-r from-emerald-50 to-white shadow-xs' : 'game-card'
                         }`}
                       >
                         <div className="min-w-0 flex-1">
-                          <p className="text-xs font-bold text-[#2C2218]">{prop.nameTh}</p>
+                          <p className="text-xs font-black text-[#2C2218]">{prop.nameTh}</p>
                           <p className="text-[11px] text-[#6E5C46]">{prop.descTh}</p>
                         </div>
                         <button
                           type="button"
                           disabled={owned}
                           onClick={() => onRunAction(buyRealEstateProperty(cityState, prop.id, farmState.coins), 'build')}
-                          className={`min-h-[34px] px-3.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap ${
+                          className={`min-h-[34px] px-3.5 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap ${
                             owned
-                              ? 'bg-emerald-500 text-white cursor-default'
-                              : 'bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 text-white'
+                              ? 'game-btn-emerald cursor-default'
+                              : 'game-btn-sky'
                           }`}
                         >
                           {owned ? 'รับค่าเช่าอยู่' : `${prop.priceCoins.toLocaleString()} เหรียญ`}
@@ -1337,7 +1337,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-[#FAF3E1] border-2 border-[#E2D4B7] p-4 space-y-3">
+              <div className="game-panel rounded-2xl p-4 space-y-3">
                 <h4 className="text-sm font-black text-[#2C2218]">ตกแต่งบ้านด้วยเฟอร์นิเจอร์เสริมพลัง</h4>
                 <div className="space-y-2.5">
                   {CITY_FURNITURE.map((furn) => {
@@ -1345,22 +1345,22 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                     return (
                       <div
                         key={furn.id}
-                        className={`p-3 rounded-xl border-2 flex flex-wrap items-center justify-between gap-2 ${
-                          owned ? 'border-amber-400 bg-amber-50' : 'border-[#E7DCC4] bg-white'
+                        className={`p-3 rounded-xl flex flex-wrap items-center justify-between gap-2 ${
+                          owned ? 'border-2 border-amber-400 bg-gradient-to-r from-amber-50 to-white shadow-xs' : 'game-card'
                         }`}
                       >
                         <div className="min-w-0 flex-1">
-                          <p className="text-xs font-bold text-[#2C2218]">{furn.nameTh}</p>
+                          <p className="text-xs font-black text-[#2C2218]">{furn.nameTh}</p>
                           <p className="text-[11px] text-[#6E5C46]">{furn.descTh}</p>
                         </div>
                         <button
                           type="button"
                           disabled={owned}
                           onClick={() => onRunAction(buyCityFurniture(cityState, furn.id, farmState.coins), 'build')}
-                          className={`min-h-[34px] px-3.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap ${
+                          className={`min-h-[34px] px-3.5 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap ${
                             owned
-                              ? 'bg-amber-400 text-[#3B2608] cursor-default'
-                              : 'bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 text-white'
+                              ? 'game-btn-amber cursor-default'
+                              : 'game-btn-sky'
                           }`}
                         >
                           {owned ? 'ติดตั้งแล้ว' : `${furn.priceCoins.toLocaleString()} เหรียญ`}
@@ -1376,10 +1376,10 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
           {lifestyleSubTab === 'pets' && (
             <div className="space-y-4">
               {currentPet && (
-                <div className="rounded-2xl bg-amber-50 border-2 border-amber-300 p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="rounded-2xl bg-gradient-to-r from-amber-50 via-yellow-50 to-orange-50 border-2 border-amber-300 p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
                   <div className="flex items-center gap-3">
                     <div
-                      className="w-11 h-11 rounded-xl flex items-center justify-center text-white shrink-0 shadow-xs"
+                      className="w-11 h-11 rounded-xl border-2 border-white flex items-center justify-center text-white shrink-0 shadow-sm"
                       style={{ backgroundColor: currentPet.accentHex }}
                     >
                       <PawPrint className="w-5 h-5" />
@@ -1397,7 +1397,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                     type="button"
                     disabled={cityState.petInteractedToday}
                     onClick={() => onRunAction(interactWithCityPet(cityState), 'gift')}
-                    className="min-h-[38px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 border border-amber-500 border-b-2 border-b-amber-600 disabled:bg-[#EFE6D2] disabled:border-[#DECFA9] disabled:border-b-[#DECFA9] disabled:text-[#9A8972] text-[#3B2608] text-xs font-bold cursor-pointer whitespace-nowrap"
+                    className="game-btn-amber min-h-[38px] px-4 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed text-xs font-black cursor-pointer whitespace-nowrap"
                   >
                     {cityState.petInteractedToday ? 'เล่นด้วยวันนี้แล้ว' : 'ให้อาหาร & เล่น (+10 ⚡ +เหรียญ)'}
                   </button>
@@ -1410,19 +1410,19 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                   return (
                     <div
                       key={pet.id}
-                      className={`p-4 rounded-2xl border-2 flex items-center justify-between gap-3 ${
-                        owned ? 'border-amber-400 bg-amber-50' : 'border-[#E2D4B7] bg-white'
+                      className={`p-4 rounded-2xl flex items-center justify-between gap-3 ${
+                        owned ? 'border-2 border-amber-400 bg-gradient-to-r from-amber-50 to-white shadow-xs' : 'game-card'
                       }`}
                     >
                       <div className="flex items-start gap-3 min-w-0">
                         <div
-                          className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0 shadow-xs"
+                          className="w-10 h-10 rounded-xl border-2 border-white flex items-center justify-center text-white shrink-0 shadow-sm"
                           style={{ backgroundColor: pet.accentHex }}
                         >
                           <PawPrint className="w-4 h-4" />
                         </div>
                         <div className="min-w-0">
-                          <p className="text-xs font-bold text-[#2C2218]">{pet.nameTh}</p>
+                          <p className="text-xs font-black text-[#2C2218]">{pet.nameTh}</p>
                           <p className="text-[11px] text-[#6E5C46]">{pet.speciesTh}</p>
                           <p className="text-[11px] text-[#5B4935] mt-1">{pet.descTh}</p>
                         </div>
@@ -1431,10 +1431,10 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                         type="button"
                         disabled={owned}
                         onClick={() => onRunAction(adoptCityPet(cityState, pet.id, farmState.coins), 'gift')}
-                        className={`min-h-[34px] px-3.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 ${
+                        className={`min-h-[34px] px-3.5 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap shrink-0 ${
                           owned
-                            ? 'bg-amber-400 text-[#3B2608] cursor-default'
-                            : 'bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 text-white'
+                            ? 'game-btn-amber cursor-default'
+                            : 'game-btn-sky'
                         }`}
                       >
                         {owned ? 'กำลังดูแล' : `${pet.priceCoins.toLocaleString()} เหรียญ`}
@@ -1450,7 +1450,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
 
       {/* 5B. COMMUNITY PLAZA */}
       {district === 'community' && (
-        <section className="rounded-2xl bg-[#FAF3E1] border-2 border-[#E2D4B7] p-4 space-y-4">
+        <section className="game-panel rounded-2xl p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-black text-[#2C2218]">จัตุรัสชุมชน · อันดับเมือง ตลาดเพื่อน & เหรียญตรา</h3>
@@ -1458,7 +1458,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                 เทียบอันดับความมั่งคั่งกับเพื่อนในโรงเรียน แลกเปลี่ยนสินค้า P2P ส่งของขวัญ และรับรางวัลเหรียญตรา
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#EFE6D2] border border-[#DECFA9]">
+            <div className="game-tab-tray flex flex-wrap items-center gap-1 p-1 rounded-xl">
               {(
                 [
                   { id: 'leaderboard', label: 'อันดับเศรษฐีเมือง' },
@@ -1471,10 +1471,10 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setCommunitySubTab(tab.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap ${
                     communitySubTab === tab.id
-                      ? 'bg-emerald-500 text-white border-b-2 border-b-emerald-700 shadow-xs'
-                      : 'text-[#5B4935] hover:text-[#2C2218]'
+                      ? 'game-btn-emerald'
+                      : 'text-[#5B4935] hover:bg-white/60'
                   }`}
                 >
                   {tab.label}
@@ -1483,7 +1483,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
             </div>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-gradient-to-r from-[#EEF7FF] to-[#ECFDF5] border-2 border-sky-300 space-y-2.5">
+          <div className="p-3.5 rounded-xl bg-gradient-to-r from-[#EEF7FF] to-[#ECFDF5] border-2 border-sky-300 space-y-2.5 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="text-[11px] font-bold text-sky-700">
@@ -1495,7 +1495,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                 {coopGoal.currentActions}/{coopGoal.targetActions} ครั้ง
               </span>
             </div>
-            <div className="w-full h-2.5 rounded-full bg-white border border-[#E2D4B7] overflow-hidden">
+            <div className="game-slot w-full h-2.5 rounded-full overflow-hidden">
               <div
                 className="h-full bg-gradient-to-r from-sky-500 to-emerald-500 transition-all duration-300"
                 style={{
@@ -1520,7 +1520,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                       setCoopGoal(out.goal);
                       onRunAction(out.result, 'gift');
                     }}
-                    className="min-h-[32px] px-3 rounded-lg bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                    className="game-btn-sky min-h-[32px] px-3 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap"
                   >
                     ร่วมสมทบ 30 เหรียญ (+8 แต้มบุญ)
                   </button>
@@ -1532,7 +1532,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                       setCoopGoal(out.goal);
                       onRunAction(out.result, 'coin');
                     }}
-                    className="min-h-[32px] px-3 rounded-lg bg-amber-400 hover:bg-amber-300 border border-amber-500 border-b-2 border-b-amber-600 text-[#3B2608] text-xs font-bold cursor-pointer whitespace-nowrap"
+                    className="game-btn-amber min-h-[32px] px-3 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap"
                   >
                     รับรางวัลทั้งโรงเรียน!
                   </button>
@@ -1546,26 +1546,26 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
               {leaderboard.slice(0, 12).map((entry, idx) => (
                 <div
                   key={entry.id}
-                  className={`p-3 rounded-xl border-2 flex flex-wrap items-center justify-between gap-2 ${
-                    entry.isCurrentUser ? 'border-emerald-400 bg-emerald-50' : 'border-[#E7DCC4] bg-white'
+                  className={`p-3 rounded-xl flex flex-wrap items-center justify-between gap-2 ${
+                    entry.isCurrentUser ? 'border-2 border-emerald-400 bg-gradient-to-r from-emerald-50 to-white shadow-xs' : 'game-card'
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <span
                       className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-black tabular-nums shrink-0 ${
                         idx === 0
-                          ? 'bg-amber-400 text-[#3B2608]'
+                          ? 'bg-amber-400 text-[#3B2608] border border-amber-500'
                           : idx === 1
-                            ? 'bg-slate-200 text-slate-800'
+                            ? 'bg-slate-200 text-slate-800 border border-slate-300'
                             : idx === 2
-                              ? 'bg-orange-400 text-white'
-                              : 'bg-[#FAF3E1] border border-[#E2D4B7] text-[#5B4935]'
+                              ? 'bg-orange-400 text-white border border-orange-500'
+                              : 'game-slot text-[#5B4935]'
                       }`}
                     >
                       {idx === 0 ? <Crown className="w-3.5 h-3.5" /> : `#${idx + 1}`}
                     </span>
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#2C2218] truncate">
+                      <p className="text-xs font-black text-[#2C2218] truncate">
                         {entry.nameTh} {entry.isCurrentUser ? '(คุณ)' : ''}
                       </p>
                       <p className="text-[11px] text-[#6E5C46] truncate">
@@ -1574,7 +1574,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0 tabular-nums">
-                    <span className="text-xs font-bold text-amber-700">{entry.netWorth.toLocaleString()} เหรียญ</span>
+                    <span className="text-xs font-black text-amber-700">{entry.netWorth.toLocaleString()} เหรียญ</span>
                     <button
                       type="button"
                       onClick={() => {
@@ -1591,7 +1591,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                           setInspectedHome(showcase);
                         }
                       }}
-                      className="min-h-[30px] px-2.5 rounded-lg border border-[#D9C8A6] border-b-2 border-b-[#C5B189] bg-[#FAF3E1] hover:bg-[#EFE6D2] text-sky-700 text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                      className="game-btn-cream min-h-[30px] px-2.5 rounded-lg text-sky-700 text-xs font-black inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                     >
                       <Eye className="w-3 h-3" />
                       <span>เยี่ยมชมบ้าน</span>
@@ -1602,7 +1602,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                         onClick={() =>
                           onRunAction(sendCoinGiftToClassmate(cityState, entry.nameTh, 50, farmState.coins), 'gift')
                         }
-                        className="min-h-[30px] px-2.5 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                        className="game-btn-emerald min-h-[30px] px-2.5 rounded-lg text-xs font-black inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                       >
                         <Gift className="w-3 h-3" />
                         <span>ส่ง 50 เหรียญ</span>
@@ -1624,7 +1624,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                 {socialFeed.map((item) => (
                   <div
                     key={item.id}
-                    className="p-3 rounded-xl bg-white border border-[#E7DCC4] flex items-start justify-between gap-3"
+                    className="game-card p-3 rounded-xl flex items-start justify-between gap-3"
                   >
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-[#2C2218]">
@@ -1641,14 +1641,14 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
 
           {communitySubTab === 'p2p' && (
             <div className="space-y-4">
-              <div className="p-3.5 rounded-xl bg-white border-2 border-[#E2D4B7] flex flex-wrap items-center gap-2">
+              <div className="game-card p-3.5 rounded-xl flex flex-wrap items-center gap-2">
                 <input
                   type="text"
                   maxLength={48}
                   value={p2pTitleDraft}
                   onChange={(e) => setP2pTitleDraft(e.target.value)}
                   placeholder="ลงประกาศขายสินค้า/บริการให้เพื่อนในโรงเรียน (เช่น ช่อดอกอัญชันพรีเมียม)"
-                  className="flex-1 min-w-[200px] min-h-[38px] px-3 rounded-xl border-2 border-[#DFD2B7] bg-white text-[#2C2218] placeholder:text-[#9A8972] text-xs"
+                  className="flex-1 min-w-[200px] min-h-[38px] px-3 rounded-xl border-2 border-[#DEC99E] bg-white text-[#2C2218] placeholder:text-[#9A8972] text-xs"
                 />
                 <input
                   type="number"
@@ -1656,7 +1656,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                   max={10000}
                   value={p2pPriceDraft}
                   onChange={(e) => setP2pPriceDraft(e.target.value)}
-                  className="w-24 min-h-[38px] px-3 rounded-xl border-2 border-[#DFD2B7] bg-white text-[#2C2218] text-xs tabular-nums"
+                  className="w-24 min-h-[38px] px-3 rounded-xl border-2 border-[#DEC99E] bg-white text-[#2C2218] text-xs tabular-nums"
                 />
                 <button
                   type="button"
@@ -1686,14 +1686,14 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                       tone: 'success',
                     });
                   }}
-                  className="min-h-[38px] px-4 rounded-xl bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                  className="game-btn-sky min-h-[38px] px-4 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
                 >
                   ลงประกาศขาย
                 </button>
               </div>
 
               {p2pListings.length === 0 ? (
-                <div className="p-6 text-center rounded-xl border-2 border-dashed border-[#DFD2B7] bg-white text-xs text-[#6E5C46]">
+                <div className="game-slot p-6 text-center rounded-xl border-dashed text-xs text-[#6E5C46]">
                   ยังไม่มีประกาศขายของเพื่อนในตลาด P2P ลองลงขายชิ้นแรกดูสิ!
                 </div>
               ) : (
@@ -1703,7 +1703,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                     return (
                       <div
                         key={item.id}
-                        className="p-3.5 rounded-xl bg-white border border-[#E7DCC4] flex items-center justify-between gap-3"
+                        className="game-card p-3.5 rounded-xl flex items-center justify-between gap-3"
                       >
                         <div className="min-w-0">
                           <p className="text-xs font-bold text-[#2C2218] truncate">{item.itemTitleTh}</p>
@@ -1719,10 +1719,10 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                             setP2pListings(bought.listings);
                             onRunAction(bought.result, 'coin');
                           }}
-                          className={`min-h-[34px] px-3 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+                          className={`min-h-[34px] px-3 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
                             isMine
-                              ? 'bg-[#EFE6D2] text-[#6E5C46] cursor-default'
-                              : 'bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 text-white'
+                              ? 'game-btn-cream opacity-65 cursor-default'
+                              : 'game-btn-emerald'
                           }`}
                         >
                           {isMine ? `ของคุณ (${item.priceCoins})` : `ซื้อ ${item.priceCoins} เหรียญ`}
@@ -1744,14 +1744,14 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                 return (
                   <div
                     key={ach.id}
-                    className={`p-3.5 rounded-xl border-2 flex items-center justify-between gap-3 ${
-                      claimed ? 'border-emerald-300 bg-emerald-50' : 'border-[#E7DCC4] bg-white'
+                    className={`p-3.5 rounded-xl flex items-center justify-between gap-3 ${
+                      claimed ? 'border-2 border-emerald-400 bg-gradient-to-r from-emerald-50 to-white shadow-xs' : 'game-card'
                     }`}
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="flex items-center gap-2">
                         <Trophy className={`w-4 h-4 shrink-0 ${claimed || ready ? 'text-amber-500' : 'text-[#9A8972]'}`} />
-                        <p className="text-xs font-bold text-[#2C2218] truncate">{ach.titleTh}</p>
+                        <p className="text-xs font-black text-[#2C2218] truncate">{ach.titleTh}</p>
                       </div>
                       <p className="text-[11px] text-[#6E5C46]">{ach.descTh}</p>
                       <p className="text-[11px] font-bold text-amber-700 tabular-nums">
@@ -1764,7 +1764,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => onRunAction(claimCityAchievement(cityState, ach.id), 'coin')}
-                        className="min-h-[34px] px-3 rounded-lg bg-amber-400 hover:bg-amber-300 border border-amber-500 border-b-2 border-b-amber-600 text-[#3B2608] text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+                        className="game-btn-amber min-h-[34px] px-3 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap shrink-0"
                       >
                         เคลมรางวัล
                       </button>
@@ -1782,7 +1782,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
       {/* 6. CENTRAL BANK */}
       {district === 'bank' && (
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <div className="lg:col-span-5 rounded-2xl bg-[#FAF3E1] border-2 border-[#E2D4B7] p-4 space-y-4">
+          <div className="lg:col-span-5 game-panel rounded-2xl p-4 space-y-4">
             <div>
               <h3 className="text-sm font-black text-[#2C2218]">บัญชีออมทรัพย์ & แลกเพชร</h3>
               <p className="text-xs text-[#6E5C46] tabular-nums">
@@ -1798,19 +1798,19 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                   min={1}
                   value={bankAmountDraft}
                   onChange={(e) => setBankAmountDraft(e.target.value)}
-                  className="w-28 min-h-[38px] px-3 rounded-xl border-2 border-[#DFD2B7] bg-white text-[#2C2218] text-xs tabular-nums"
+                  className="w-28 min-h-[38px] px-3 rounded-xl border-2 border-[#DEC99E] bg-white text-[#2C2218] text-xs tabular-nums"
                 />
                 <button
                   type="button"
                   onClick={() => onRunAction(bankDeposit(cityState, Number(bankAmountDraft), farmState.coins), 'coin')}
-                  className="min-h-[38px] px-3 rounded-xl bg-teal-600 hover:bg-teal-500 border border-teal-700 border-b-2 border-b-teal-800 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                  className="game-btn-emerald min-h-[38px] px-3 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
                 >
                   ฝากเงิน
                 </button>
                 <button
                   type="button"
                   onClick={() => onRunAction(bankWithdraw(cityState, Number(bankAmountDraft)), 'coin')}
-                  className="min-h-[38px] px-3 rounded-xl border border-[#D9C8A6] border-b-2 border-b-[#C5B189] bg-white hover:bg-[#FFFDF5] text-[#2C2218] text-xs font-bold cursor-pointer whitespace-nowrap"
+                  className="game-btn-cream min-h-[38px] px-3 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
                 >
                   ถอนเงิน
                 </button>
@@ -1825,14 +1825,14 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
               <button
                 type="button"
                 onClick={() => onRunAction(exchangeBankCoinsToGems(cityState, farmState.coins), 'coin')}
-                className="min-h-[36px] px-3 rounded-xl bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                className="game-btn-sky min-h-[36px] px-3 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
               >
                 แลก 1 เพชร
               </button>
             </div>
           </div>
 
-          <div className="lg:col-span-7 rounded-2xl bg-[#FAF3E1] border-2 border-[#E2D4B7] p-4 space-y-4">
+          <div className="lg:col-span-7 game-panel rounded-2xl p-4 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-black text-[#2C2218]">สินเชื่อและกู้ยืมเงิน</h3>
@@ -1849,10 +1849,10 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                 {cityState.loans.map((loan) => (
                   <div
                     key={loan.id}
-                    className="p-3 rounded-xl bg-amber-50 border-2 border-amber-300 flex flex-wrap items-center justify-between gap-2"
+                    className="p-3 rounded-xl bg-gradient-to-r from-amber-50 to-orange-50 border-2 border-amber-300 flex flex-wrap items-center justify-between gap-2 shadow-xs"
                   >
                     <div className="text-xs">
-                      <p className="font-bold text-[#2C2218]">{loan.titleTh}</p>
+                      <p className="font-black text-[#2C2218]">{loan.titleTh}</p>
                       <p className="text-amber-800 tabular-nums">
                         ค้างชำระ {loan.remainingDue.toLocaleString()} เหรียญ ·{' '}
                         {loan.overdueDays > 0 ? `เกินกำหนด ${loan.overdueDays} วัน` : `เหลือเวลา ${loan.daysLeft} วัน`}
@@ -1867,7 +1867,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                             'coin'
                           )
                         }
-                        className="min-h-[34px] px-3 rounded-lg border border-amber-400 bg-white hover:bg-amber-100 text-[#3B2608] text-xs font-bold cursor-pointer whitespace-nowrap"
+                        className="game-btn-cream min-h-[34px] px-3 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap"
                       >
                         จ่ายครึ่งหนึ่ง
                       </button>
@@ -1877,7 +1877,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                           onRunAction(restructureBankLoans(cityState, farmState.coins), 'coin')
                         }
                         disabled={farmState.coins < 45}
-                        className="min-h-[34px] px-3 rounded-lg border border-sky-400 bg-sky-50 hover:bg-sky-100 disabled:opacity-45 text-sky-800 text-xs font-bold cursor-pointer whitespace-nowrap"
+                        className="game-btn-sky min-h-[34px] px-3 rounded-lg disabled:opacity-45 disabled:cursor-not-allowed text-xs font-black cursor-pointer whitespace-nowrap"
                       >
                         ปรับโครงสร้าง (+3 วัน · -45)
                       </button>
@@ -1886,7 +1886,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                         onClick={() =>
                           onRunAction(repayBankLoan(cityState, loan.id, loan.remainingDue, farmState.coins), 'coin')
                         }
-                        className="min-h-[34px] px-3 rounded-lg bg-teal-600 hover:bg-teal-500 border border-teal-700 border-b-2 border-b-teal-800 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                        className="game-btn-emerald min-h-[34px] px-3 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap"
                       >
                         ปิดยอดทั้งหมด
                       </button>
@@ -1900,10 +1900,10 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
               {CITY_LOAN_TIERS.map((tier) => (
                 <div
                   key={tier.id}
-                  className="p-3 rounded-xl bg-white border border-[#E7DCC4] flex flex-col justify-between gap-2 shadow-xs"
+                  className="game-card p-3 rounded-xl flex flex-col justify-between gap-2"
                 >
                   <div className="space-y-1">
-                    <p className="text-xs font-bold text-[#2C2218]">{tier.titleTh}</p>
+                    <p className="text-xs font-black text-[#2C2218]">{tier.titleTh}</p>
                     <p className="text-sm font-black text-teal-700 tabular-nums">
                       +{tier.principal.toLocaleString()} เหรียญ
                     </p>
@@ -1914,7 +1914,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => onRunAction(takeBankLoan(cityState, tier.id), 'coin')}
-                    className="w-full min-h-[34px] rounded-lg bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 text-white text-xs font-bold cursor-pointer"
+                    className="game-btn-sky w-full min-h-[34px] rounded-lg text-xs font-black cursor-pointer"
                   >
                     ขอกู้เงิน
                   </button>
@@ -1928,12 +1928,12 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
       {/* 7. COMMUNITY HOSPITAL */}
       {district === 'hospital' && (
         <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="rounded-2xl bg-[#FAF3E1] border-2 border-[#E2D4B7] p-4 space-y-3">
+          <div className="game-panel rounded-2xl p-4 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-black text-[#2C2218]">ห้องตรวจอาการ & รักษาพยาบาล</h3>
               <span className="text-xs font-bold text-rose-600 tabular-nums">HP: {cityState.health}/100</span>
             </div>
-            <div className="p-3.5 rounded-xl bg-white border border-[#E7DCC4] space-y-1 text-xs">
+            <div className="game-card p-3.5 rounded-xl space-y-1 text-xs">
               <p className="font-bold text-[#2C2218]">สถานะปัจจุบัน: {illnessInfo.nameTh}</p>
               <p className="text-[#5B4935]">{illnessInfo.descTh}</p>
               <p className="text-[#6E5C46] tabular-nums">
@@ -1945,43 +1945,43 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
               <button
                 type="button"
                 onClick={() => onRunAction(visitHospitalAction(cityState, 'check_in_wellness', farmState.coins), 'tap')}
-                className="min-h-[38px] px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                className="game-btn-emerald min-h-[38px] px-4 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
               >
                 เช็กอินตรวจสุขภาพประจำวัน (ฟรี)
               </button>
               <button
                 type="button"
                 onClick={() => onRunAction(visitHospitalAction(cityState, 'treat_illness', farmState.coins), 'tap')}
-                className="min-h-[38px] px-4 rounded-xl bg-rose-500 hover:bg-rose-400 border border-rose-600 border-b-2 border-b-rose-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                className="game-btn-rose min-h-[38px] px-4 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
               >
                 ตรวจและรักษาอาการเจ็บป่วย
               </button>
               <button
                 type="button"
                 onClick={() => onRunAction(visitHospitalAction(cityState, 'rest_ward', farmState.coins), 'tap')}
-                className="min-h-[38px] px-4 rounded-xl border border-[#D9C8A6] border-b-2 border-b-[#C5B189] bg-white hover:bg-[#FFFDF5] text-[#2C2218] text-xs font-bold cursor-pointer whitespace-nowrap"
+                className="game-btn-cream min-h-[38px] px-4 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
               >
                 นอนห้องพักฟื้น (+HP +พลังงาน)
               </button>
             </div>
           </div>
 
-          <div className="rounded-2xl bg-[#FAF3E1] border-2 border-[#E2D4B7] p-4 space-y-3">
+          <div className="game-panel rounded-2xl p-4 space-y-3">
             <h3 className="text-sm font-black text-[#2C2218]">ประกันสุขภาพ & อาสาการแพทย์</h3>
-            <div className="p-3.5 rounded-xl bg-white border border-[#E7DCC4] space-y-2 text-xs">
+            <div className="game-card p-3.5 rounded-xl space-y-2 text-xs">
               <p className="font-bold text-[#2C2218]">แผนประกันสุขภาพชุมชน (300 เหรียญถาวร)</p>
               <p className="text-[#6E5C46]">ลดค่ารักษาโรคและค่าห้องพักฟื้นทุกครั้งลง 50% ทันที</p>
               <button
                 type="button"
                 disabled={cityState.hasHealthInsurance}
                 onClick={() => onRunAction(visitHospitalAction(cityState, 'buy_insurance', farmState.coins), 'build')}
-                className="min-h-[34px] px-3.5 rounded-lg bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 disabled:bg-[#EFE6D2] disabled:border-[#DECFA9] disabled:border-b-[#DECFA9] disabled:text-[#9A8972] text-white text-xs font-bold cursor-pointer"
+                className="game-btn-sky min-h-[34px] px-3.5 rounded-lg disabled:opacity-45 disabled:cursor-not-allowed text-xs font-black cursor-pointer"
               >
                 {cityState.hasHealthInsurance ? 'สมัครประกันสุขภาพแล้ว' : 'ซื้อประกันสุขภาพ (300 เหรียญ)'}
               </button>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-white border border-[#E7DCC4] space-y-2 text-xs">
+            <div className="game-card p-3.5 rounded-xl space-y-2 text-xs">
               <p className="font-bold text-[#2C2218]">เข้าเวรแพทย์ / จิตอาสาโรงพยาบาล</p>
               <p className="text-[#6E5C46]">
                 ช่วยดูแลผู้ป่วยในโรงพยาบาล (แพทย์รับ 270 เหรียญ · อาชีพอื่นรับ 120 เหรียญ + แต้มดี +5)
@@ -1990,14 +1990,14 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => onRunAction(visitHospitalAction(cityState, 'doctor_shift', farmState.coins), 'coin')}
-                  className="min-h-[34px] px-3.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                  className="game-btn-emerald min-h-[34px] px-3.5 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap"
                 >
                   เข้าเวรโรงพยาบาล (-{getWorkEnergyCost(cityState, 24)} พลังงาน)
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowJobMiniGame(true)}
-                  className="min-h-[34px] px-3.5 rounded-lg bg-amber-400 hover:bg-amber-300 border border-amber-500 border-b-2 border-b-amber-600 text-[#3B2608] text-xs font-bold cursor-pointer whitespace-nowrap"
+                  className="game-btn-amber min-h-[34px] px-3.5 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap"
                 >
                   มินิเกมคัดกรองผู้ป่วย (โบนัส ×1.8)
                 </button>
@@ -2010,9 +2010,9 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
       {/* 8. COMMUNITY SAFETY & CIVIC PATROL */}
       {district === 'police' && (
         <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="rounded-2xl bg-[#FAF3E1] border-2 border-[#E2D4B7] p-4 space-y-3">
+          <div className="game-panel rounded-2xl p-4 space-y-3">
             <h3 className="text-sm font-black text-[#2C2218]">ศูนย์ดูแลความปลอดภัย & สายตรวจอาสา</h3>
-            <div className="p-3.5 rounded-xl bg-white border border-[#E7DCC4] space-y-1 text-xs tabular-nums">
+            <div className="game-card p-3.5 rounded-xl space-y-1 text-xs tabular-nums">
               <p className="font-bold text-[#2C2218]">
                 แต้มจิตอาสา: {cityState.karmaPoints} แต้ม · ความประพฤติ: {cityState.wantedLevel === 0 ? 'ขาวสะอาด' : `แก้ไข ${cityState.wantedLevel} ★`}
               </p>
@@ -2025,14 +2025,14 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
               <button
                 type="button"
                 onClick={() => onRunAction(performPoliceAction(cityState, 'patrol_shift', farmState.coins), 'coin')}
-                className="min-h-[38px] px-4 rounded-xl bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                className="game-btn-sky min-h-[38px] px-4 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
               >
                 ออกสายตรวจอาสา ({cityState.careerId === 'police_officer' ? '+280' : '+135'} เหรียญ)
               </button>
               <button
                 type="button"
                 onClick={() => setShowJobMiniGame(true)}
-                className="min-h-[38px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 border border-amber-500 border-b-2 border-b-amber-600 text-[#3B2608] text-xs font-bold cursor-pointer whitespace-nowrap"
+                className="game-btn-amber min-h-[38px] px-4 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
               >
                 มินิเกมสายตรวจ (โบนัส ×1.8)
               </button>
@@ -2040,7 +2040,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => onRunAction(performPoliceAction(cityState, 'pay_bail_or_fine', farmState.coins), 'tap')}
-                  className="min-h-[38px] px-4 rounded-xl bg-rose-500 hover:bg-rose-400 border border-rose-600 border-b-2 border-b-rose-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                  className="game-btn-rose min-h-[38px] px-4 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
                 >
                   เคลียร์สถานะ / ชำระค่าธรรมเนียม
                 </button>
@@ -2048,7 +2048,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
             </div>
           </div>
 
-          <div className="rounded-2xl bg-[#EEF7FF] border-2 border-sky-300 p-4 space-y-3">
+          <div className="rounded-2xl bg-gradient-to-br from-[#EEF7FF] via-[#F7FBFF] to-[#ECFDF5] border-2 border-sky-300 p-4 space-y-3 shadow-xs">
             <div>
               <h3 className="text-sm font-black text-sky-800">กิจกรรมอาสาดูแลชุมชนโรงเรียน</h3>
               <p className="text-xs text-[#5B4935]">
@@ -2056,12 +2056,12 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
               </p>
             </div>
             <div className="space-y-2 text-xs text-[#5B4935]">
-              <div className="p-3 rounded-xl border border-sky-200 bg-white">
-                <p className="font-bold text-[#2C2218]">1. เดินตรวจความสงบเรียบร้อย</p>
+              <div className="game-card p-3 rounded-xl">
+                <p className="font-black text-[#2C2218]">1. เดินตรวจความสงบเรียบร้อย</p>
                 <p className="text-[11px] text-[#6E5C46] mt-0.5">ช่วยลดเหตุวุ่นวาย รับเหรียญรางวัลและแต้มบุญเพิ่มทันที</p>
               </div>
-              <div className="p-3 rounded-xl border border-emerald-200 bg-white">
-                <p className="font-bold text-[#2C2218]">2. มินิเกมสายตรวจความปลอดภัย</p>
+              <div className="game-card p-3 rounded-xl">
+                <p className="font-black text-[#2C2218]">2. มินิเกมสายตรวจความปลอดภัย</p>
                 <p className="text-[11px] text-[#6E5C46] mt-0.5">ตอบคำถามด้านกฎหมายและวินัยจราจรให้ถูกต้องเพื่อรับโบนัส ×1.8</p>
               </div>
             </div>
@@ -2071,7 +2071,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
 
       {/* 9. COMMUNITY TEMPLE */}
       {district === 'temple' && (
-        <section className="rounded-2xl bg-[#FAF3E1] border-2 border-amber-300 p-4 space-y-4">
+        <section className="game-panel rounded-2xl p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-black text-[#2C2218]">วัดประจำชุมชน · บำบัดจิตใจและสร้างกุศล</h3>
@@ -2082,43 +2082,43 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
             </span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div className="p-3.5 rounded-xl bg-white border border-[#E7DCC4] space-y-2.5 flex flex-col justify-between shadow-xs">
+            <div className="game-card p-3.5 rounded-xl space-y-2.5 flex flex-col justify-between">
               <div>
-                <p className="text-xs font-bold text-[#2C2218]">ทำบุญถวายสังฆทาน (100 เหรียญ)</p>
+                <p className="text-xs font-black text-[#2C2218]">ทำบุญถวายสังฆทาน (100 เหรียญ)</p>
                 <p className="text-[11px] text-[#6E5C46] mt-1">เพิ่มแต้มบุญ +16 ความสุข +18 ลดความเครียด และช่วยเครดิตสกอร์</p>
               </div>
               <button
                 type="button"
                 onClick={() => onRunAction(performTempleAction(cityState, 'donate_merit', farmState.coins), 'gift')}
-                className="w-full min-h-[36px] rounded-lg bg-amber-400 hover:bg-amber-300 border border-amber-500 border-b-2 border-b-amber-600 text-[#3B2608] text-xs font-bold cursor-pointer"
+                className="game-btn-amber w-full min-h-[36px] rounded-lg text-xs font-black cursor-pointer"
               >
                 ทำบุญ 100 เหรียญ
               </button>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-white border border-[#E7DCC4] space-y-2.5 flex flex-col justify-between shadow-xs">
+            <div className="game-card p-3.5 rounded-xl space-y-2.5 flex flex-col justify-between">
               <div>
-                <p className="text-xs font-bold text-[#2C2218]">นั่งสมาธิสงบใจ (ฟรี)</p>
+                <p className="text-xs font-black text-[#2C2218]">นั่งสมาธิสงบใจ (ฟรี)</p>
                 <p className="text-[11px] text-[#6E5C46] mt-1">ฟื้นพลังงาน +18 ความสุข +14 และลดความเครียดสะสม -28</p>
               </div>
               <button
                 type="button"
                 onClick={() => onRunAction(performTempleAction(cityState, 'meditate_free', farmState.coins), 'tap')}
-                className="w-full min-h-[36px] rounded-lg bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 text-white text-xs font-bold cursor-pointer"
+                className="game-btn-emerald w-full min-h-[36px] rounded-lg text-xs font-black cursor-pointer"
               >
                 นั่งสมาธิฟรี
               </button>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-white border border-[#E7DCC4] space-y-2.5 flex flex-col justify-between shadow-xs">
+            <div className="game-card p-3.5 rounded-xl space-y-2.5 flex flex-col justify-between">
               <div>
-                <p className="text-xs font-bold text-[#2C2218]">จิตอาสาลานวัด (15 พลังงาน)</p>
+                <p className="text-xs font-black text-[#2C2218]">จิตอาสาลานวัด (15 พลังงาน)</p>
                 <p className="text-[11px] text-[#6E5C46] mt-1">ช่วยบำเพ็ญประโยชน์ ลดดาวหมายจับและล้างประวัติคดีความ</p>
               </div>
               <button
                 type="button"
                 onClick={() => onRunAction(performTempleAction(cityState, 'volunteer_service', farmState.coins), 'gift')}
-                className="w-full min-h-[36px] rounded-lg bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 text-white text-xs font-bold cursor-pointer"
+                className="game-btn-sky w-full min-h-[36px] rounded-lg text-xs font-black cursor-pointer"
               >
                 ทำงานจิตอาสา
               </button>
@@ -2129,7 +2129,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
 
       {/* 10. CITY LIBRARY */}
       {district === 'library' && (
-        <section className="rounded-2xl bg-[#FAF3E1] border-2 border-sky-300 p-4 space-y-4">
+        <section className="game-panel rounded-2xl p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-black text-[#2C2218]">ห้องสมุดกลาง · พัฒนาทักษะและวิจัยชุมชน</h3>
@@ -2143,9 +2143,9 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div className="p-3.5 rounded-xl bg-white border border-[#E7DCC4] space-y-2.5 flex flex-col justify-between shadow-xs">
+            <div className="game-card p-3.5 rounded-xl space-y-2.5 flex flex-col justify-between">
               <div>
-                <p className="text-xs font-bold text-[#2C2218]">อ่านหนังสือทบทวนความรู้ (ฟรี)</p>
+                <p className="text-xs font-black text-[#2C2218]">อ่านหนังสือทบทวนความรู้ (ฟรี)</p>
                 <p className="text-[11px] text-[#6E5C46] mt-1">
                   เพิ่ม +20 Career XP, +15 Account XP, ความสุข +8 และลดความเครียด -12
                 </p>
@@ -2153,15 +2153,15 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
               <button
                 type="button"
                 onClick={() => onRunAction(visitLibraryAction(cityState, 'read_focus', farmState.coins), 'tap')}
-                className="w-full min-h-[36px] rounded-lg bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 text-white text-xs font-bold cursor-pointer"
+                className="game-btn-sky w-full min-h-[36px] rounded-lg text-xs font-black cursor-pointer"
               >
                 อ่านหนังสือฟรี
               </button>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-white border border-[#E7DCC4] space-y-2.5 flex flex-col justify-between shadow-xs">
+            <div className="game-card p-3.5 rounded-xl space-y-2.5 flex flex-col justify-between">
               <div>
-                <p className="text-xs font-bold text-[#2C2218]">ช่วยงานวิจัยบรรณารักษ์</p>
+                <p className="text-xs font-black text-[#2C2218]">ช่วยงานวิจัยบรรณารักษ์</p>
                 <p className="text-[11px] text-[#6E5C46] mt-1 tabular-nums">
                   ใช้ {getWorkEnergyCost(cityState, 16)} พลังงาน · รับ{' '}
                   {cityState.careerId === 'software_dev' || cityState.careerId === 'civic_creator' ? '+160' : '+110'}{' '}
@@ -2171,15 +2171,15 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
               <button
                 type="button"
                 onClick={() => onRunAction(visitLibraryAction(cityState, 'research_task', farmState.coins), 'coin')}
-                className="w-full min-h-[36px] rounded-lg bg-violet-500 hover:bg-violet-400 border border-violet-600 border-b-2 border-b-violet-700 text-white text-xs font-bold cursor-pointer"
+                className="game-btn-violet w-full min-h-[36px] rounded-lg text-xs font-black cursor-pointer"
               >
                 ช่วยงานวิจัย (+เหรียญ)
               </button>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-white border border-[#E7DCC4] space-y-2.5 flex flex-col justify-between shadow-xs">
+            <div className="game-card p-3.5 rounded-xl space-y-2.5 flex flex-col justify-between">
               <div>
-                <p className="text-xs font-bold text-[#2C2218]">เป็นติวเตอร์อาสาห้องสมุด</p>
+                <p className="text-xs font-black text-[#2C2218]">เป็นติวเตอร์อาสาห้องสมุด</p>
                 <p className="text-[11px] text-[#6E5C46] mt-1 tabular-nums">
                   ใช้ {getWorkEnergyCost(cityState, 20)} พลังงาน · รับ +130 เหรียญ และแต้มบุญ +10
                 </p>
@@ -2187,7 +2187,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
               <button
                 type="button"
                 onClick={() => onRunAction(visitLibraryAction(cityState, 'tutor_shift', farmState.coins), 'coin')}
-                className="w-full min-h-[36px] rounded-lg bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 text-white text-xs font-bold cursor-pointer"
+                className="game-btn-emerald w-full min-h-[36px] rounded-lg text-xs font-black cursor-pointer"
               >
                 สอนเสริมอาสา (+130 เหรียญ)
               </button>
@@ -2198,13 +2198,13 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
 
       {/* 11. JOB BOARD & CITY HALL */}
       {(district === 'job_board' || district === 'city_hall') && (
-        <section className="rounded-2xl bg-[#FAF3E1] border-2 border-[#E2D4B7] p-4 space-y-4">
+        <section className="game-panel rounded-2xl p-4 space-y-4">
           {careerAlignment && (
-            <div className="p-3.5 rounded-xl bg-gradient-to-r from-[#F3E8FF] via-[#EEF7FF] to-[#ECFDF5] border-2 border-violet-300 flex flex-wrap items-center justify-between gap-3">
+            <div className="p-3.5 rounded-xl bg-gradient-to-r from-[#F3E8FF] via-[#EEF7FF] to-[#ECFDF5] border-2 border-violet-300 flex flex-wrap items-center justify-between gap-3 shadow-xs">
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-violet-800">
                   <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                  <span>Career Quest AI Synergy · เป้าหมาย "{careerAlignment.career.titleTh}"</span>
+                  <span>Career Quest AI Synergy · เป้าหมาย &ldquo;{careerAlignment.career.titleTh}&rdquo;</span>
                   {isCurrentJobAlignedWithQuest && (
                     <span className="px-2 py-0.5 rounded bg-emerald-100 border border-emerald-300 text-emerald-800">
                       กำลังทำงานตรงสาย (+20% รายได้)
@@ -2226,7 +2226,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                     onClick={() =>
                       onRunAction(applyForCityJob(cityState, careerAlignment.cityCareerIds[0]), 'build')
                     }
-                    className="min-h-[34px] px-3 rounded-lg bg-violet-500 hover:bg-violet-400 border border-violet-600 border-b-2 border-b-violet-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                    className="game-btn-violet min-h-[34px] px-3 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap"
                   >
                     สมัครอาชีพตรงสายทันที
                   </button>
@@ -2243,7 +2243,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                         'gift'
                       )
                     }
-                    className="min-h-[34px] px-3 rounded-lg bg-amber-400 hover:bg-amber-300 border border-amber-500 border-b-2 border-b-amber-600 text-[#3B2608] text-xs font-bold cursor-pointer whitespace-nowrap"
+                    className="game-btn-amber min-h-[34px] px-3 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap"
                   >
                     รับโบนัสตรงสายรายวัน (+120🪙 · +1💎)
                   </button>
@@ -2252,7 +2252,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
             </div>
           )}
 
-          <div className="p-3.5 rounded-xl bg-gradient-to-r from-[#EEF7FF] to-white border-2 border-sky-300 flex flex-wrap items-center justify-between gap-3">
+          <div className="p-3.5 rounded-xl bg-gradient-to-r from-[#EEF7FF] to-white border-2 border-sky-300 flex flex-wrap items-center justify-between gap-3 shadow-xs">
             <div className="min-w-0">
               <p className="text-[11px] font-bold text-sky-700">
                 ตำแหน่งงานปัจจุบันของคุณ · {activeCareer.workplaceNameTh}
@@ -2269,21 +2269,21 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
               <button
                 type="button"
                 onClick={() => setShowJobMiniGame(true)}
-                className="min-h-[38px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 border border-amber-500 border-b-2 border-b-amber-600 text-[#3B2608] text-xs font-bold cursor-pointer whitespace-nowrap"
+                className="game-btn-amber min-h-[38px] px-4 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
               >
                 เล่นมินิเกมเข้ากะ (โบนัส ×1.8)
               </button>
               <button
                 type="button"
                 onClick={() => onRunAction(workCareerShift(cityState, farmState.coins, cityCareerAlignmentOpts), 'coin')}
-                className="min-h-[38px] px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                className="game-btn-emerald min-h-[38px] px-4 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
               >
                 ทำงานเข้ากะ (+เหรียญ{isCurrentJobAlignedWithQuest ? ' +20%' : ''})
               </button>
               <button
                 type="button"
                 onClick={() => onSelectDistrict(activeCareer.specialtyDistrict)}
-                className="min-h-[38px] px-3.5 rounded-xl border border-[#D9C8A6] border-b-2 border-b-[#C5B189] bg-white hover:bg-[#FAF3E1] text-[#2C2218] text-xs font-bold cursor-pointer whitespace-nowrap"
+                className="game-btn-cream min-h-[38px] px-3.5 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
               >
                 ไปสถานที่ทำงาน
               </button>
@@ -2297,7 +2297,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                 สมัครตำแหน่งต่างๆ เช่น ตำรวจ แพทย์ นายธนาคาร วิศวกร เพื่อรับโบนัสแรกเข้าและทำงานสร้างรายได้
               </p>
             </div>
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            <div className="game-tab-tray flex items-center gap-1 p-1 rounded-xl overflow-x-auto no-scrollbar">
               {(
                 [
                   { id: 'all', label: 'ทั้งหมด' },
@@ -2310,10 +2310,10 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                   key={sec.id}
                   type="button"
                   onClick={() => setJobSectorFilter(sec.id)}
-                  className={`min-h-[32px] px-3 rounded-xl text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 transition ${
+                  className={`min-h-[32px] px-3 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap shrink-0 transition ${
                     jobSectorFilter === sec.id
-                      ? 'bg-sky-500 text-white border border-sky-600 border-b-2 border-b-sky-700'
-                      : 'bg-white border border-[#E2D4B7] text-[#5B4935] hover:text-[#2C2218]'
+                      ? 'game-btn-sky'
+                      : 'text-[#5B4935] hover:bg-white/60'
                   }`}
                 >
                   {sec.label}
@@ -2346,17 +2346,17 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
               return (
                 <div
                   key={career.id}
-                  className={`p-3.5 rounded-xl border-2 flex flex-col justify-between gap-2.5 shadow-xs ${
+                  className={`p-3.5 rounded-xl flex flex-col justify-between gap-2.5 ${
                     selected
-                      ? 'border-sky-400 bg-[#EEF7FF]'
+                      ? 'border-2 border-sky-400 bg-gradient-to-b from-[#EEF7FF] to-white shadow-xs'
                       : isAiMatch
-                        ? 'border-violet-300 bg-violet-50'
-                        : 'border-[#E7DCC4] bg-white'
+                        ? 'border-2 border-violet-300 bg-gradient-to-b from-violet-50 to-white shadow-xs'
+                        : 'game-card'
                   }`}
                 >
                   <div className="space-y-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#2C2218] flex items-center gap-1.5 min-w-0">
+                      <span className="text-xs font-black text-[#2C2218] flex items-center gap-1.5 min-w-0">
                         <span className="truncate">{career.nameTh}</span>
                         {isAiMatch && (
                           <span className="px-1.5 py-0.5 rounded bg-violet-100 border border-violet-300 text-[10px] font-bold text-violet-800 shrink-0">
@@ -2381,7 +2381,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => onRunAction(workCareerShift(cityState, farmState.coins, cityCareerAlignmentOpts), 'coin')}
-                      className="w-full min-h-[34px] rounded-lg bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 text-white text-xs font-bold cursor-pointer"
+                      className="game-btn-emerald w-full min-h-[34px] rounded-lg text-xs font-black cursor-pointer"
                     >
                       กำลังทำตำแหน่งนี้ · กดทำงาน (+{career.baseSalary}{isAiMatch ? ' +20%' : ''})
                     </button>
@@ -2390,10 +2390,10 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                       type="button"
                       disabled={isBlocked}
                       onClick={() => onRunAction(applyForCityJob(cityState, career.id), 'build')}
-                      className={`w-full min-h-[34px] rounded-lg text-xs font-bold cursor-pointer ${
+                      className={`w-full min-h-[34px] rounded-lg text-xs font-black cursor-pointer ${
                         isBlocked
-                          ? 'bg-[#EFE6D2] border border-[#DECFA9] text-[#9A8972] cursor-not-allowed'
-                          : 'bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 text-white'
+                          ? 'game-btn-cream opacity-45 cursor-not-allowed'
+                          : 'game-btn-sky'
                       }`}
                     >
                       {alreadyApplied
@@ -2425,7 +2425,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-3xl bg-[#FFFDF5] border-2 border-[#E2D4B7] shadow-2xl overflow-hidden text-[#2C2218]"
+            className="game-panel w-full max-w-md rounded-3xl overflow-hidden text-[#2C2218]"
           >
             <div className="relative h-28 bg-[#FAF3E1]">
               <img
@@ -2439,7 +2439,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                 type="button"
                 onClick={() => setInspectedHome(null)}
                 aria-label="ปิดหน้าต่างเยี่ยมชมบ้าน"
-                className="absolute top-3 right-3 w-8 h-8 rounded-xl bg-white/95 hover:bg-[#FAF3E1] border border-[#D9C8A6] border-b-2 border-b-[#C5B189] flex items-center justify-center text-[#2C2218] cursor-pointer shadow-sm"
+                className="game-btn-cream absolute top-3 right-3 w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2456,21 +2456,21 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
               </div>
 
               <div className="grid grid-cols-2 gap-2.5 text-xs">
-                <div className="p-2.5 rounded-xl bg-[#FAF3E1] border border-[#E7DCC4]">
+                <div className="game-slot p-2.5 rounded-xl">
                   <p className="text-[11px] text-[#6E5C46]">ที่อยู่อาศัย</p>
                   <p className="font-bold text-[#2C2218] mt-0.5 truncate">{inspectedHome.homeNameTh}</p>
                 </div>
-                <div className="p-2.5 rounded-xl bg-[#FAF3E1] border border-[#E7DCC4]">
+                <div className="game-slot p-2.5 rounded-xl">
                   <p className="text-[11px] text-[#6E5C46]">ยานพาหนะ</p>
                   <p className="font-bold text-sky-700 mt-0.5 truncate">{inspectedHome.vehicleNameTh}</p>
                 </div>
-                <div className="p-2.5 rounded-xl bg-[#FAF3E1] border border-[#E7DCC4]">
+                <div className="game-slot p-2.5 rounded-xl">
                   <p className="text-[11px] text-[#6E5C46]">สัตว์เลี้ยงคู่ใจ</p>
                   <p className="font-bold text-amber-700 mt-0.5 truncate">
                     {inspectedHome.petNameTh || 'ยังไม่ได้เลี้ยง'}
                   </p>
                 </div>
-                <div className="p-2.5 rounded-xl bg-[#FAF3E1] border border-[#E7DCC4]">
+                <div className="game-slot p-2.5 rounded-xl">
                   <p className="text-[11px] text-[#6E5C46]">อสังหาฯ ปล่อยเช่า</p>
                   <p className="font-bold text-emerald-700 mt-0.5 tabular-nums">
                     {inspectedHome.realEstateCount} แห่ง
@@ -2478,7 +2478,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                 </div>
               </div>
 
-              <div className="p-3 rounded-xl bg-[#FAF3E1] border border-[#E7DCC4] text-xs">
+              <div className="game-slot p-3 rounded-xl text-xs">
                 <p className="text-[11px] text-[#6E5C46] mb-1">เฟอร์นิเจอร์ภายในบ้าน</p>
                 <p className="text-[#2C2218]">
                   {inspectedHome.furnitureNamesTh.length > 0
@@ -2495,7 +2495,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                       onRunAction(sendCoinGiftToClassmate(cityState, inspectedHome.nameTh, 50, farmState.coins), 'gift');
                       setInspectedHome(null);
                     }}
-                    className="flex-1 min-h-[36px] px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    className="game-btn-emerald flex-1 min-h-[36px] px-3 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
                     <Gift className="w-3.5 h-3.5" />
                     <span>ส่งของขวัญ 50 เหรียญ</span>
@@ -2509,7 +2509,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                           onRunAction(partnerWithCitizen(cityState, inspectedHome.id), 'gift');
                           setInspectedHome(null);
                         }}
-                        className="flex-1 min-h-[36px] px-3 rounded-xl bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        className="game-btn-sky flex-1 min-h-[36px] px-3 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                       >
                         <Handshake className="w-3.5 h-3.5" />
                         <span>ชวนเป็นรูมเมท</span>

@@ -24,16 +24,18 @@ export const LandmarkInspectorCard: React.FC<LandmarkInspectorCardProps> = ({
   return (
     <aside
       aria-label={spec.nameTh}
-      className="pointer-events-auto fixed z-30 inset-x-2.5 bottom-3 sm:inset-x-auto sm:right-4 sm:top-16 sm:bottom-auto sm:w-[360px] max-h-[62dvh] sm:max-h-[calc(100dvh-6rem)] flex flex-col rounded-2xl bg-[#FFFDF5] border-2 border-[#E2D4B7] shadow-[0_14px_36px_rgba(44,34,24,0.24)] overflow-hidden text-[#2C2218]"
+      className="pointer-events-auto game-panel fixed z-30 inset-x-2.5 bottom-3 sm:inset-x-auto sm:right-4 sm:top-16 sm:bottom-auto sm:w-[368px] max-h-[64dvh] sm:max-h-[calc(100dvh-6rem)] flex flex-col rounded-3xl overflow-hidden text-[#2C2218]"
     >
-      {/* Top Playful Accent Strip */}
+      {/* Top Playful Multi-Stop Gradient Accent Strip */}
       <div
-        className="h-1.5 w-full shrink-0"
-        style={{ backgroundColor: spec.accentHex }}
+        className="h-2 w-full shrink-0"
+        style={{
+          background: `linear-gradient(90deg, ${spec.accentHex}, #FBBF24 55%, #38BDF8)`,
+        }}
       />
 
       {/* Compact Illustrated Building Header */}
-      <header className="relative shrink-0 h-24 border-b-2 border-[#E2D4B7] bg-[#F5EDD9] overflow-hidden flex items-end justify-between gap-2.5 px-4 py-2.5">
+      <header className="relative shrink-0 h-24 border-b-2 border-[#E1CCA3] bg-gradient-to-br from-[#FFF0B8] via-[#DFF5FF] to-[#D8FBE8] overflow-hidden flex items-end justify-between gap-2.5 px-4 py-2.5">
         {spec.bannerImageUrl ? (
           <img
             src={spec.bannerImageUrl}
@@ -44,28 +46,28 @@ export const LandmarkInspectorCard: React.FC<LandmarkInspectorCardProps> = ({
         ) : null}
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-t from-[#2B2014]/88 via-[#2B2014]/45 to-transparent"
+          className="absolute inset-0 bg-gradient-to-t from-[#24190E]/82 via-[#24190E]/38 to-transparent"
         />
 
         <div className="relative z-10 flex items-center gap-2.5 min-w-0">
           <div
-            className="w-9 h-9 rounded-xl border-2 border-white/75 flex items-center justify-center shrink-0 shadow-md"
+            className="w-10 h-10 rounded-2xl border-2 border-white/85 border-b-[3px] flex items-center justify-center shrink-0 shadow-lg"
             style={{
-              backgroundColor: spec.accentHex,
+              background: `linear-gradient(180deg, ${spec.accentHex}, ${spec.accentHex}dd)`,
               color: '#ffffff',
             }}
           >
             {spec.id === 'arcade' ? (
-              <Gamepad2 className="w-4 h-4" />
+              <Gamepad2 className="w-5 h-5" />
             ) : (
-              <DistrictIcon district={spec.id} className="w-4 h-4" />
+              <DistrictIcon district={spec.id} className="w-5 h-5" />
             )}
           </div>
           <div className="min-w-0">
-            <h3 className="text-sm font-black text-white leading-snug truncate [text-shadow:0_1px_2px_rgba(0,0,0,0.5)]">
+            <h3 className="text-sm font-black text-white leading-snug truncate [text-shadow:0_1px_2px_rgba(0,0,0,0.55)]">
               {spec.nameTh}
             </h3>
-            <p className="text-[11px] text-amber-100 leading-snug truncate">
+            <p className="text-[11px] text-amber-100 font-semibold leading-snug truncate">
               {spec.subtitleTh}
             </p>
           </div>
@@ -75,17 +77,17 @@ export const LandmarkInspectorCard: React.FC<LandmarkInspectorCardProps> = ({
           type="button"
           onClick={onClose}
           aria-label="ปิดรายละเอียดสถานที่"
-          className="relative z-10 w-7 h-7 rounded-lg bg-[#FFFDF5]/95 hover:bg-white border border-[#D9C8A6] text-[#45270f] flex items-center justify-center shrink-0 cursor-pointer transition-colors self-start shadow"
+          className="relative z-10 game-btn-cream w-8 h-8 rounded-xl flex items-center justify-center shrink-0 cursor-pointer self-start"
         >
           <X className="w-4 h-4" />
         </button>
       </header>
 
-      {/* Clean Unboxed Key Metrics Row */}
-      <div className="shrink-0 px-4 py-2.5 border-b border-[#E7DCC4] bg-[#FAF3E1] grid grid-cols-3 gap-2">
+      {/* Recessed Game-Slot Metrics Row */}
+      <div className="shrink-0 px-3.5 py-2.5 border-b-2 border-[#E6D7B7] bg-gradient-to-r from-[#FFF7DF] via-[#F9FAFB] to-[#ECFEFF] grid grid-cols-3 gap-2">
         {spec.summaryMetrics.map((m) => (
-          <div key={m.labelTh} className="min-w-0">
-            <p className="text-[10px] font-semibold text-[#7A664E] truncate">{m.labelTh}</p>
+          <div key={m.labelTh} className="game-slot rounded-xl px-2.5 py-1.5 min-w-0">
+            <p className="text-[10px] font-bold text-[#7A664E] truncate">{m.labelTh}</p>
             <p className="text-xs font-black text-[#2C2218] font-mono tabular-nums truncate mt-0.5">
               {m.valueTh}
             </p>
@@ -93,22 +95,20 @@ export const LandmarkInspectorCard: React.FC<LandmarkInspectorCardProps> = ({
         ))}
       </div>
 
-      {/* Minimal Segmented View Toggle (Quick Actions vs Full Rules) */}
-      <div className="shrink-0 px-4 py-2 border-b border-[#EDE3CC] bg-[#FFFDF5] flex items-center justify-between gap-2">
+      {/* Tactile Segmented View Toggle */}
+      <div className="shrink-0 px-3.5 py-2 border-b border-[#EDE3CC] flex items-center justify-between gap-2">
         <div
           role="tablist"
           aria-label="รูปแบบการแสดงข้อมูลอาคาร"
-          className="inline-flex items-center p-0.5 rounded-xl bg-[#EFE6D2] border border-[#DECFA9]"
+          className="game-tab-tray inline-flex items-center p-1 rounded-xl gap-1"
         >
           <button
             type="button"
             role="tab"
             aria-selected={viewMode === 'actions'}
             onClick={() => setViewMode('actions')}
-            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
-              viewMode === 'actions'
-                ? 'bg-white text-[#2C2218] shadow-xs'
-                : 'text-[#6E5C46] hover:text-[#2C2218]'
+            className={`px-3 py-1 rounded-lg text-[11px] font-black cursor-pointer whitespace-nowrap ${
+              viewMode === 'actions' ? 'game-btn-sky' : 'text-[#5B4935] hover:text-[#2C2218]'
             }`}
           >
             คำสั่งด่วน
@@ -118,36 +118,34 @@ export const LandmarkInspectorCard: React.FC<LandmarkInspectorCardProps> = ({
             role="tab"
             aria-selected={viewMode === 'details'}
             onClick={() => setViewMode('details')}
-            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
-              viewMode === 'details'
-                ? 'bg-white text-[#2C2218] shadow-xs'
-                : 'text-[#6E5C46] hover:text-[#2C2218]'
+            className={`px-3 py-1 rounded-lg text-[11px] font-black cursor-pointer whitespace-nowrap ${
+              viewMode === 'details' ? 'game-btn-amber' : 'text-[#5B4935] hover:text-[#2C2218]'
             }`}
           >
             เงื่อนไข & คู่มือ
           </button>
         </div>
 
-        <span className="text-[10.5px] text-[#7A664E] font-mono font-bold tabular-nums whitespace-nowrap">
+        <span className="game-slot px-2.5 py-0.5 rounded-lg text-[10.5px] text-[#5B4935] font-mono font-black tabular-nums whitespace-nowrap">
           {spec.capabilities.length} กิจกรรม
         </span>
       </div>
 
-      {/* Scrollable Clean Action Rows */}
-      <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-[#EFE6D2]">
+      {/* Scrollable Tactile Action Cards */}
+      <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2.5">
         {spec.capabilities.map((cap) => {
           const showFullCap = viewMode === 'details' || Boolean(expandedCapIds[cap.id]);
           const hasActions = Boolean(cap.quickActions && cap.quickActions.length > 0);
 
           return (
-            <div key={cap.id} className="px-4 py-2.5 space-y-2 hover:bg-[#FAF6EC]/60 transition-colors">
+            <div key={cap.id} className="game-card rounded-2xl p-3 space-y-2">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">
-                  <p className="text-[12.5px] font-bold text-[#2C2218] leading-snug">
+                  <p className="text-[12.5px] font-black text-[#2C2218] leading-snug">
                     {cap.titleTh}
                   </p>
                   {!cap.met && !showFullCap && (
-                    <p className="text-[10.5px] font-semibold text-amber-700 mt-0.5 truncate">
+                    <p className="text-[10.5px] font-bold text-amber-700 mt-0.5 truncate">
                       {cap.conditionTh.replace(/^เงื่อนไข:\s*/, '')}
                     </p>
                   )}
@@ -160,9 +158,9 @@ export const LandmarkInspectorCard: React.FC<LandmarkInspectorCardProps> = ({
                     aria-expanded={showFullCap}
                     aria-label={showFullCap ? 'ซ่อนรายละเอียด' : 'ดูรายละเอียดและเงื่อนไข'}
                     title={showFullCap ? 'ซ่อนรายละเอียด' : 'ดูรายละเอียดและเงื่อนไข'}
-                    className="h-6 px-1.5 rounded-md text-[10.5px] text-[#7A664E] hover:text-[#2C2218] hover:bg-[#EFE6D2] inline-flex items-center gap-0.5 shrink-0 cursor-pointer transition-colors"
+                    className="game-btn-cream h-7 px-2 rounded-lg text-[10.5px] font-bold inline-flex items-center gap-0.5 shrink-0 cursor-pointer"
                   >
-                    <Info className="w-3 h-3" />
+                    <Info className="w-3 h-3 text-sky-600" />
                     {showFullCap ? (
                       <ChevronUp className="w-3 h-3" />
                     ) : (
@@ -173,11 +171,11 @@ export const LandmarkInspectorCard: React.FC<LandmarkInspectorCardProps> = ({
               </div>
 
               {showFullCap && (
-                <div className="space-y-1 text-[11px] leading-relaxed">
-                  <p className="text-[#4E4030]">{cap.effectTh}</p>
+                <div className="game-slot rounded-xl p-2 space-y-1 text-[11px] leading-relaxed">
+                  <p className="text-[#4E4030] font-medium">{cap.effectTh}</p>
                   <p
-                    className={`font-mono tabular-nums text-[10.5px] font-semibold ${
-                      cap.met ? 'text-[#7A664E]' : 'text-amber-700'
+                    className={`font-mono tabular-nums text-[10.5px] font-bold ${
+                      cap.met ? 'text-emerald-700' : 'text-amber-700'
                     }`}
                   >
                     {cap.conditionTh}
@@ -186,17 +184,17 @@ export const LandmarkInspectorCard: React.FC<LandmarkInspectorCardProps> = ({
               )}
 
               {hasActions && (
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                   {cap.quickActions!.map((act) => {
                     const toneClass = act.disabled
-                      ? 'bg-[#EFE6D2] text-[#9A8972] border-[#DFD2B7]'
+                      ? 'bg-[#EFE6D2] text-[#8B7A64] border-2 border-[#D9C8A6] border-b-[3px] border-b-[#C4B18C]'
                       : act.tone === 'primary'
-                        ? 'bg-sky-500 hover:bg-sky-400 text-white border-sky-600 border-b-2 border-b-sky-700'
+                        ? 'game-btn-sky'
                         : act.tone === 'amber'
-                          ? 'bg-amber-400 hover:bg-amber-300 text-[#3B2608] border-amber-500 border-b-2 border-b-amber-600'
+                          ? 'game-btn-amber'
                           : act.tone === 'danger'
-                            ? 'bg-rose-500 hover:bg-rose-400 text-white border-rose-600 border-b-2 border-b-rose-700'
-                            : 'bg-white hover:bg-[#FAF3E1] text-[#2C2218] border-[#D9C8A6] border-b-2 border-b-[#C5B189]';
+                            ? 'game-btn-rose'
+                            : 'game-btn-cream';
 
                     return (
                       <button
@@ -204,7 +202,7 @@ export const LandmarkInspectorCard: React.FC<LandmarkInspectorCardProps> = ({
                         type="button"
                         disabled={act.disabled}
                         onClick={act.onTrigger}
-                        className={`min-h-[32px] px-3 py-1 rounded-xl border text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed font-mono tabular-nums ${toneClass}`}
+                        className={`min-h-[34px] px-3 py-1 rounded-xl text-[11px] font-black whitespace-nowrap cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed font-mono tabular-nums ${toneClass}`}
                       >
                         {act.labelTh}
                       </button>
@@ -217,22 +215,22 @@ export const LandmarkInspectorCard: React.FC<LandmarkInspectorCardProps> = ({
         })}
       </div>
 
-      {/* Clean Single-Row Footer */}
-      <footer className="shrink-0 px-4 py-2.5 border-t border-[#E7DCC4] bg-[#FAF3E1] flex items-center gap-2">
+      {/* Cheerful Game Footer */}
+      <footer className="game-header-bar shrink-0 px-3.5 py-2.5 border-t-2 border-b-0 border-[#E1CCA3] flex items-center gap-2">
         <button
           type="button"
           onClick={onOpenDeepView}
-          className="flex-1 min-h-[36px] px-3 rounded-xl bg-white hover:bg-[#FFFDF5] border border-[#D9C8A6] border-b-2 border-b-[#C5B189] text-[#2C2218] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+          className="game-btn-emerald flex-1 min-h-[38px] px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
         >
           <span className="truncate">{spec.deepActionLabelTh}</span>
-          <ArrowUpRight className="w-3.5 h-3.5 shrink-0 text-sky-600" />
+          <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
         </button>
 
         {spec.secondaryDeepAction && (
           <button
             type="button"
             onClick={spec.secondaryDeepAction.onTrigger}
-            className="min-h-[36px] px-3 rounded-xl bg-white/80 hover:bg-white border border-[#D9C8A6] text-[#5B4935] hover:text-[#2C2218] text-xs font-bold whitespace-nowrap cursor-pointer transition-colors"
+            className="game-btn-cream min-h-[38px] px-3 rounded-xl text-xs font-black whitespace-nowrap cursor-pointer"
           >
             {spec.secondaryDeepAction.labelTh}
           </button>

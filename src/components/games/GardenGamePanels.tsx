@@ -113,27 +113,27 @@ export const GameFloatingBoard: React.FC<{
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-40 flex items-center justify-center p-2.5 sm:p-4 bg-black/38 backdrop-blur-[2px]"
+      className="fixed inset-0 z-40 flex items-center justify-center p-2.5 sm:p-4 bg-slate-900/45"
       role="dialog"
       aria-modal="true"
       aria-label={title}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`w-full ${maxWidth} max-h-[86dvh] flex flex-col rounded-[26px] border-2 border-[#c8a165]/90 bg-[#fcf7ec]/96 dark:bg-[#1f1912]/96 backdrop-blur-xl shadow-[0_18px_48px_rgba(10,20,8,0.5)] overflow-hidden`}
+        className={`game-panel w-full ${maxWidth} max-h-[86dvh] flex flex-col rounded-[26px] overflow-hidden text-[#2c2218]`}
       >
-        {/* Slim Wooden Header Bar */}
-        <div className="px-4 py-2.5 bg-gradient-to-r from-[#5a3d20] via-[#6d4c2a] to-[#4f6d2f] text-amber-50 flex items-center justify-between gap-2 shrink-0 border-b border-[#d6b37c]/50">
+        {/* Cheerful Game Header Bar */}
+        <div className="game-header-bar px-4 py-2.5 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             {icon && (
-              <div className="w-8 h-8 rounded-xl bg-amber-100/20 border border-amber-200/40 flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-white border-2 border-[#e1cca3] flex items-center justify-center shrink-0 shadow-xs">
                 {icon}
               </div>
             )}
             <div className="min-w-0">
-              <h2 className="text-sm sm:text-base font-black tracking-tight truncate">{title}</h2>
+              <h2 className="text-sm sm:text-base font-black text-[#2c2218] tracking-tight truncate">{title}</h2>
               {subtitle && (
-                <p className="text-[11px] text-amber-100/85 truncate tabular-nums">{subtitle}</p>
+                <p className="text-[11px] font-bold text-[#6e5c46] truncate tabular-nums">{subtitle}</p>
               )}
             </div>
           </div>
@@ -141,7 +141,7 @@ export const GameFloatingBoard: React.FC<{
             type="button"
             onClick={onClose}
             aria-label="ปิดหน้าต่าง"
-            className="w-8 h-8 rounded-full bg-black/25 hover:bg-black/40 text-amber-50 flex items-center justify-center cursor-pointer transition shrink-0"
+            className="game-btn-cream w-8 h-8 rounded-full flex items-center justify-center cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -432,7 +432,7 @@ const LuckySpinWheelPanel: React.FC<{
       </div>
 
       {wheelWonSlot && (
-        <div className="px-3.5 py-1.5 rounded-xl bg-emerald-100/90 dark:bg-emerald-950/60 border border-emerald-400/60 text-xs font-black text-emerald-800 dark:text-emerald-200">
+        <div className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-50 to-teal-50 border-2 border-emerald-400 text-xs font-black text-emerald-800 shadow-xs">
           ยินดีด้วย! ได้รับ {wheelWonSlot.labelTh}
         </div>
       )}
@@ -441,7 +441,7 @@ const LuckySpinWheelPanel: React.FC<{
         type="button"
         disabled={!canSpin}
         onClick={onSpinWheel}
-        className="w-full max-w-xs min-h-[42px] px-4 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-45 text-white text-xs font-black cursor-pointer shadow-md active:scale-[0.98] transition"
+        className="game-btn-rose w-full max-w-xs min-h-[42px] px-4 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed text-xs font-black cursor-pointer"
       >
         {wheelSpinning
           ? 'กำลังหมุนวงล้อ...'
@@ -453,7 +453,7 @@ const LuckySpinWheelPanel: React.FC<{
       </button>
 
       {!spinAvailable && (
-        <p className="text-[11px] font-bold text-[#7c5c3e] dark:text-amber-200/80 text-center">
+        <p className="text-[11px] font-bold text-[#6e5c46] text-center">
           ใช้สิทธิ์หมุนฟรีวันนี้ไปแล้ว · หมุนเพิ่มได้ตลอดด้วย {EXTRA_LUCKY_WHEEL_COST} เหรียญ (มี {coins.toLocaleString()} 🪙)
         </p>
       )}
@@ -559,14 +559,14 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
         icon={<GardenMortarCraftIcon className="w-6 h-6" />}
       >
         {/* Building Filter Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        <div className="game-tab-tray p-1 rounded-xl flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           <button
             type="button"
             onClick={() => setFocusBuildingId(null)}
-            className={`min-h-[36px] px-3 rounded-xl text-xs font-black whitespace-nowrap shrink-0 cursor-pointer transition ${
+            className={`min-h-[34px] px-3 rounded-lg text-xs font-black whitespace-nowrap shrink-0 cursor-pointer transition ${
               focusBuildingId === null
-                ? 'bg-[#15803d] text-white shadow'
-                : 'bg-[#f1e4c9] dark:bg-stone-800 text-[#45270f] dark:text-amber-100 hover:bg-[#e7d4af]'
+                ? 'game-btn-emerald'
+                : 'text-[#5b4935] hover:text-[#2c2218]'
             }`}
           >
             ทั้งหมด ({PRODUCT_CATALOG.length})
@@ -581,10 +581,10 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                 key={bId}
                 type="button"
                 onClick={() => setFocusBuildingId(bId)}
-                className={`min-h-[36px] px-2.5 rounded-xl text-xs font-black whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer transition ${
+                className={`min-h-[34px] px-2.5 rounded-lg text-xs font-black whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer transition ${
                   isActive
-                    ? 'bg-[#b45309] text-white shadow'
-                    : 'bg-[#f1e4c9] dark:bg-stone-800 text-[#45270f] dark:text-amber-100 hover:bg-[#e7d4af]'
+                    ? 'game-btn-amber'
+                    : 'text-[#5b4935] hover:text-[#2c2218]'
                 }`}
               >
                 <GardenBuildingBadgeIcon buildingId={bId} className="w-4 h-4 shrink-0" />
@@ -592,7 +592,7 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                 {(readyCount > 0 || runningCount > 0) && (
                   <span
                     className={`px-1.5 py-0.2 rounded-full text-[10px] font-black tabular-nums ${
-                      readyCount > 0 ? 'bg-emerald-500 text-white' : 'bg-black/20 text-current'
+                      readyCount > 0 ? 'bg-emerald-500 text-white' : 'bg-black/15 text-current'
                     }`}
                   >
                     {readyCount > 0 ? `✓${readyCount}` : runningCount}
@@ -605,9 +605,9 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
 
         {/* Active Production Queue Strip */}
         {queue.length > 0 && (
-          <div className="rounded-2xl border border-[#d6b37c] bg-[#f7ebd2]/85 dark:bg-stone-800/80 p-2.5 space-y-2">
+          <div className="game-slot rounded-2xl p-2.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-black text-[#45270f] dark:text-amber-200">
+              <span className="text-xs font-black text-[#2c2218]">
                 คิวกำลังผลิต ({queue.length})
               </span>
               {focusBuildingId &&
@@ -615,7 +615,7 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                   <button
                     type="button"
                     onClick={() => onCollectAllBuilding(focusBuildingId)}
-                    className="min-h-[28px] px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black cursor-pointer"
+                    className="game-btn-emerald min-h-[28px] px-2.5 rounded-lg text-[11px] font-black cursor-pointer"
                   >
                     เก็บทั้งหมด
                   </button>
@@ -632,21 +632,21 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                 return (
                   <div
                     key={job.id}
-                    className={`w-[148px] shrink-0 rounded-xl border p-2 flex flex-col gap-1.5 ${
+                    className={`w-[152px] shrink-0 rounded-xl p-2 flex flex-col gap-1.5 ${
                       isReady
-                        ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50'
-                        : 'border-[#d6b37c] bg-white/90 dark:bg-stone-900/90'
+                        ? 'bg-gradient-to-br from-emerald-50 to-teal-50 border-2 border-emerald-400'
+                        : 'game-card'
                     }`}
                   >
                     <div className="flex items-center gap-1.5 min-w-0">
                       <GardenItemIcon kind="product" id={job.productId} className="w-6 h-6 shrink-0" />
-                      <span className="text-[11px] font-black text-[#45270f] dark:text-amber-100 truncate">
+                      <span className="text-[11px] font-black text-[#2c2218] truncate">
                         {prod.nameTh}
                       </span>
                     </div>
-                    <div className="w-full h-1.5 rounded-full bg-amber-900/15 overflow-hidden">
+                    <div className="w-full h-2 rounded-full bg-[#eadbbd] overflow-hidden">
                       <div
-                        className={`h-full transition-all ${isReady ? 'bg-emerald-500' : 'bg-amber-500'}`}
+                        className={`h-full transition-all ${isReady ? 'bg-emerald-500' : 'bg-amber-400'}`}
                         style={{ width: `${pct}%` }}
                       />
                     </div>
@@ -654,14 +654,14 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                       <button
                         type="button"
                         onClick={() => onCollectJob(job.id)}
-                        className="w-full min-h-[28px] rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black inline-flex items-center justify-center gap-1 cursor-pointer"
+                        className="game-btn-emerald w-full min-h-[28px] rounded-lg text-[11px] font-black inline-flex items-center justify-center gap-1 cursor-pointer"
                       >
                         <Check className="w-3.5 h-3.5" />
                         <span>รับเข้าคลัง</span>
                       </button>
                     ) : (
                       <div className="flex items-center justify-between gap-1">
-                        <span className="text-[10px] font-bold text-amber-800 dark:text-amber-300 tabular-nums inline-flex items-center gap-0.5">
+                        <span className="text-[10px] font-black text-amber-800 tabular-nums inline-flex items-center gap-0.5">
                           <Clock className="w-3 h-3" />
                           {remainSec}s
                         </span>
@@ -669,7 +669,7 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                           type="button"
                           onClick={() => onSpeedUpJob(job.id)}
                           disabled={farmState.coins < 10}
-                          className="min-h-[24px] px-2 rounded-lg bg-amber-500 hover:bg-amber-600 disabled:opacity-45 text-white text-[10px] font-black inline-flex items-center gap-0.5 cursor-pointer tabular-nums"
+                          className="game-btn-amber min-h-[24px] px-2 rounded-lg disabled:opacity-45 text-[10px] font-black inline-flex items-center gap-0.5 cursor-pointer tabular-nums"
                         >
                           <Zap className="w-2.5 h-2.5" />
                           <span>10🪙</span>
@@ -702,23 +702,23 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
             return (
               <div
                 key={prod.id}
-                className="rounded-2xl border border-[#d6b37c]/80 bg-white/85 dark:bg-stone-900/80 p-2.5 flex flex-col justify-between gap-2"
+                className="game-card rounded-2xl p-3 flex flex-col justify-between gap-2"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-stone-800 border border-[#d6b37c]/60 flex items-center justify-center shrink-0">
+                    <div className="game-slot w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
                       <GardenItemIcon kind="product" id={prod.id} className="w-7 h-7" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs font-black text-[#45270f] dark:text-amber-50 truncate">
-                        {prod.nameTh} <span className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400">×{ownedCount}</span>
+                      <p className="text-xs font-black text-[#2c2218] truncate">
+                        {prod.nameTh} <span className="text-[11px] font-mono text-emerald-700">×{ownedCount}</span>
                       </p>
-                      <p className="text-[10px] text-[#7c5c3e] dark:text-stone-400 truncate">
+                      <p className="text-[10px] font-semibold text-[#6e5c46] truncate">
                         {BUILDING_MAP[prod.sourceBuildingId].nameTh} · ⏱ {prod.craftTimeSec}s
                       </p>
                     </div>
                   </div>
-                  <span className="text-xs font-black text-amber-700 dark:text-amber-300 tabular-nums shrink-0">
+                  <span className="text-xs font-black text-amber-700 tabular-nums shrink-0">
                     {prod.sellPrice}🪙
                   </span>
                 </div>
@@ -740,8 +740,8 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                         key={`${ing.kind}-${ing.id}`}
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold tabular-nums border ${
                           ok
-                            ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200'
-                            : 'bg-rose-50 dark:bg-rose-950/50 border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-200'
+                            ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                            : 'bg-rose-50 border-rose-300 text-rose-700'
                         }`}
                       >
                         <GardenItemIcon kind={ing.kind} id={ing.id} className="w-3.5 h-3.5" />
@@ -757,7 +757,7 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                     type="button"
                     disabled={!canQueue}
                     onClick={() => onStartProduction(prod.id)}
-                    className="w-full min-h-[34px] rounded-xl bg-[#15803d] hover:bg-[#166534] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-black cursor-pointer transition"
+                    className="game-btn-emerald w-full min-h-[34px] rounded-xl disabled:opacity-45 disabled:cursor-not-allowed text-xs font-black cursor-pointer"
                   >
                     {curSlots >= maxSlots
                       ? `คิวเต็ม (${curSlots}/${maxSlots})`
@@ -769,7 +769,7 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                   <button
                     type="button"
                     onClick={() => onJumpToBuild(prod.sourceBuildingId)}
-                    className="w-full min-h-[34px] rounded-xl border border-amber-500 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 text-xs font-black cursor-pointer"
+                    className="game-btn-amber w-full min-h-[34px] rounded-xl text-xs font-black cursor-pointer"
                   >
                     สร้าง {BUILDING_MAP[prod.sourceBuildingId].nameTh}
                   </button>
@@ -806,14 +806,12 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="game-tab-tray p-1 rounded-xl flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => setCafeTab('visitors')}
-            className={`flex-1 min-h-[38px] rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition ${
-              cafeTab === 'visitors'
-                ? 'bg-[#b45309] text-white shadow'
-                : 'bg-[#f1e4c9] dark:bg-stone-800 text-[#45270f] dark:text-amber-100'
+            className={`flex-1 min-h-[36px] rounded-lg text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition ${
+              cafeTab === 'visitors' ? 'game-btn-amber' : 'text-[#5b4935] hover:text-[#2c2218]'
             }`}
           >
             <GardenCafeCupIcon className="w-4 h-4" />
@@ -822,10 +820,8 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
           <button
             type="button"
             onClick={() => setCafeTab('orders')}
-            className={`flex-1 min-h-[38px] rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition ${
-              cafeTab === 'orders'
-                ? 'bg-[#15803d] text-white shadow'
-                : 'bg-[#f1e4c9] dark:bg-stone-800 text-[#45270f] dark:text-amber-100'
+            className={`flex-1 min-h-[36px] rounded-lg text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition ${
+              cafeTab === 'orders' ? 'game-btn-emerald' : 'text-[#5b4935] hover:text-[#2c2218]'
             }`}
           >
             <Truck className="w-4 h-4" />
@@ -850,31 +846,31 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
               return (
                 <div
                   key={vis.id}
-                  className="rounded-2xl border border-[#d6b37c] bg-white/90 dark:bg-stone-900/85 p-3 flex flex-col justify-between gap-2.5"
+                  className="game-card rounded-2xl p-3 flex flex-col justify-between gap-2.5"
                 >
                   <div className="flex items-start gap-2.5">
                     <NpcGardenPortrait npcId={vis.npcId} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-1">
-                        <p className="text-xs font-black text-[#45270f] dark:text-amber-50 truncate">{vis.nameTh}</p>
-                        <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300 tabular-nums shrink-0">
+                        <p className="text-xs font-black text-[#2c2218] truncate">{vis.nameTh}</p>
+                        <span className="text-[10px] font-black text-amber-700 tabular-nums shrink-0">
                           {quota.remaining}/{quota.limit}
                         </span>
                       </div>
-                      <p className="text-[11px] text-[#7c5c3e] dark:text-stone-400 line-clamp-2 mt-0.5">
+                      <p className="text-[11px] text-[#6e5c46] line-clamp-2 mt-0.5">
                         “{vis.dialogueTh}”
                       </p>
                     </div>
                   </div>
 
-                  <div className="rounded-xl bg-amber-50/90 dark:bg-stone-800 border border-[#d6b37c]/60 px-2.5 py-2 flex items-center justify-between gap-2">
+                  <div className="game-slot rounded-xl px-2.5 py-2 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <GardenItemIcon kind={vis.itemKind} id={vis.itemId} className="w-6 h-6 shrink-0" />
-                      <span className="text-xs font-black text-[#45270f] dark:text-amber-100 truncate tabular-nums">
+                      <span className="text-xs font-black text-[#2c2218] truncate tabular-nums">
                         {itemName} ({have}/{vis.quantity})
                       </span>
                     </div>
-                    <span className="text-[11px] font-black text-emerald-700 dark:text-emerald-300 tabular-nums shrink-0">
+                    <span className="text-[11px] font-black text-emerald-700 tabular-nums shrink-0">
                       +{vis.rewardCoins}🪙 +{gemReward}💎
                     </span>
                   </div>
@@ -883,7 +879,7 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                     <button
                       type="button"
                       onClick={() => onDismissVisitor(vis.id)}
-                      className="min-h-[36px] px-3 rounded-xl border border-[#d6b37c] text-[11px] font-bold text-[#7c5c3e] dark:text-stone-300 cursor-pointer"
+                      className="game-btn-cream min-h-[36px] px-3 rounded-xl text-[11px] font-black cursor-pointer"
                     >
                       คนถัดไป
                     </button>
@@ -891,7 +887,7 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                       type="button"
                       disabled={!ready}
                       onClick={() => onFulfillVisitor(vis.id)}
-                      className="flex-1 min-h-[36px] rounded-xl bg-[#b45309] hover:bg-[#92400e] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-black cursor-pointer transition"
+                      className="game-btn-amber flex-1 min-h-[36px] rounded-xl disabled:opacity-45 disabled:cursor-not-allowed text-xs font-black cursor-pointer"
                     >
                       {quota.remaining <= 0
                         ? 'ครบโควตาวันนี้'
@@ -917,38 +913,38 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
               return (
                 <div
                   key={order.id}
-                  className={`rounded-2xl border-2 p-3 flex flex-col justify-between gap-2.5 ${
+                  className={`rounded-2xl p-3 flex flex-col justify-between gap-2.5 ${
                     ready
-                      ? 'border-emerald-500 bg-emerald-50/80 dark:bg-emerald-950/35'
-                      : 'border-[#d6b37c] bg-white/90 dark:bg-stone-900/85'
+                      ? 'bg-gradient-to-br from-emerald-50 to-teal-50 border-2 border-emerald-400'
+                      : 'game-card'
                   }`}
                 >
-                  <p className="text-xs font-black text-[#45270f] dark:text-amber-50 line-clamp-2">{order.titleTh}</p>
+                  <p className="text-xs font-black text-[#2c2218] line-clamp-2">{order.titleTh}</p>
                   <div className="space-y-1.5">
-                    <div className="flex items-center gap-2 rounded-xl bg-amber-50/80 dark:bg-stone-800 px-2 py-1.5">
+                    <div className="game-slot flex items-center gap-2 rounded-xl px-2 py-1.5">
                       <GardenItemIcon kind="crop" id={order.cropId} className="w-5 h-5 shrink-0" />
-                      <span className="text-[11px] font-bold text-[#45270f] dark:text-amber-100 truncate tabular-nums">
+                      <span className="text-[11px] font-bold text-[#2c2218] truncate tabular-nums">
                         {crop.nameTh}: {ownedCrop}/{order.quantity}
                       </span>
                     </div>
                     {prod && order.productId && order.productQty && (
-                      <div className="flex items-center gap-2 rounded-xl bg-amber-50/80 dark:bg-stone-800 px-2 py-1.5">
+                      <div className="game-slot flex items-center gap-2 rounded-xl px-2 py-1.5">
                         <GardenItemIcon kind="product" id={order.productId} className="w-5 h-5 shrink-0" />
-                        <span className="text-[11px] font-bold text-[#45270f] dark:text-amber-100 truncate tabular-nums">
+                        <span className="text-[11px] font-bold text-[#2c2218] truncate tabular-nums">
                           {prod.nameTh}: {ownedProd}/{order.productQty}
                         </span>
                       </div>
                     )}
                   </div>
                   <div className="space-y-1.5">
-                    <p className="text-[11px] font-black text-center text-amber-800 dark:text-amber-300 tabular-nums">
+                    <p className="text-[11px] font-black text-center text-amber-800 tabular-nums">
                       +{order.rewardCoins}🪙 · +1★ · +{order.rewardGems}💎
                     </p>
                     <button
                       type="button"
                       disabled={!ready}
                       onClick={() => onFulfillOrder(order.id)}
-                      className="w-full min-h-[36px] rounded-xl bg-[#15803d] hover:bg-[#166534] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-black inline-flex items-center justify-center gap-1 cursor-pointer transition"
+                      className="game-btn-emerald w-full min-h-[36px] rounded-xl disabled:opacity-45 disabled:cursor-not-allowed text-xs font-black inline-flex items-center justify-center gap-1 cursor-pointer"
                     >
                       <Truck className="w-3.5 h-3.5" />
                       <span>{ready ? 'ส่งตลาด!' : 'ของไม่ครบ'}</span>
@@ -969,25 +965,25 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
         subtitle={`เหรียญ ${farmState.coins.toLocaleString()}🪙 · เพชร ${playerGems}💎${sellMultiplier > 1 ? ` · โบนัสเตาอบ +${Math.round((sellMultiplier - 1) * 100)}%` : ''}`}
         icon={<GardenStallIcon className="w-6 h-6" />}
       >
-        <div className="relative h-28 sm:h-36 rounded-2xl overflow-hidden border border-[#c8a165]/70 bg-gradient-to-br from-amber-950 to-emerald-950 shadow-md">
+        <div className="relative h-28 sm:h-36 rounded-2xl overflow-hidden border-2 border-[#e1cca3] bg-gradient-to-br from-amber-100 to-emerald-100 shadow-md">
           <img
             src={farmMarketOrdersImg}
             alt="ซุ้มขายผลผลิตหน้าสวนและรถส่งของ 3 มิติ"
             referrerPolicy="no-referrer"
             className="w-full h-full object-cover"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-900/75 via-slate-900/20 to-transparent" />
           <div className="absolute inset-x-3 bottom-2.5 flex items-end justify-between gap-2">
             <div>
-              <p className="text-xs sm:text-sm font-black text-amber-100">ซุ้มผลผลิตชุมชน & คลังสินค้า</p>
-              <p className="text-[10px] text-amber-200/90 tabular-nums">
+              <p className="text-xs sm:text-sm font-black text-white">ซุ้มผลผลิตชุมชน & คลังสินค้า</p>
+              <p className="text-[10px] text-amber-100 tabular-nums">
                 ผลผลิตในคลัง {totalBarnItems} ชิ้น · สินค้าแปรรูป {totalGoodsItems} ชิ้น
               </p>
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="game-tab-tray p-1 rounded-xl flex items-center gap-1.5">
           {[
             { id: 'seeds_barn' as const, label: `เมล็ด & คลัง (${totalBarnItems + totalGoodsItems})` },
             { id: 'roadside' as const, label: `ซุ้มหน้าสวน (${activeRoadsideCount}/6)` },
@@ -997,10 +993,8 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
               key={t.id}
               type="button"
               onClick={() => setTradeTab(t.id)}
-              className={`flex-1 min-h-[36px] px-2 rounded-xl text-[11px] sm:text-xs font-black whitespace-nowrap cursor-pointer transition ${
-                tradeTab === t.id
-                  ? 'bg-[#15803d] text-white shadow'
-                  : 'bg-[#f1e4c9] dark:bg-stone-800 text-[#45270f] dark:text-amber-100'
+              className={`flex-1 min-h-[34px] px-2 rounded-lg text-[11px] sm:text-xs font-black whitespace-nowrap cursor-pointer transition ${
+                tradeTab === t.id ? 'game-btn-emerald' : 'text-[#5b4935] hover:text-[#2c2218]'
               }`}
             >
               {t.label}
@@ -1011,28 +1005,27 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
         {tradeTab === 'seeds_barn' && (
           <div className="space-y-3">
             {!farmState.claimedBeginnerPack && onClaimBeginnerPack && (
-              <div className="rounded-2xl border border-emerald-400/70 bg-gradient-to-r from-emerald-50 to-amber-50 dark:from-emerald-950/50 dark:to-amber-950/35 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="rounded-2xl border-2 border-emerald-400 bg-gradient-to-r from-emerald-50 via-teal-50 to-amber-50 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-xs font-black text-emerald-900 dark:text-emerald-200">
+                  <p className="text-xs font-black text-emerald-900">
                     ชุดเสบียงฝึกหัดมือใหม่ฟรี (Starter Boost)
                   </p>
-                  <p className="text-[11px] text-emerald-800/90 dark:text-emerald-300/90 tabular-nums">
+                  <p className="text-[11px] font-semibold text-emerald-800 tabular-nums">
                     +12💧 น้ำ · +200🪙 เหรียญ · +4🌱 ปุ๋ย · +16 เมล็ดพันธุ์ · +4 ผลผลิตในคลัง
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={onClaimBeginnerPack}
-                  className="min-h-[34px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black inline-flex items-center gap-1 cursor-pointer shrink-0 shadow-sm"
+                  className="game-btn-emerald min-h-[34px] px-3 rounded-xl text-xs font-black inline-flex items-center gap-1 cursor-pointer shrink-0"
                 >
                   <Gift className="w-3.5 h-3.5" />
                   <span>รับชุดฝึกหัดฟรี!</span>
                 </button>
               </div>
             )}
-            {/* Compact Seed Shop Horizontal Strip */}
             <div className="space-y-1.5">
-              <p className="text-xs font-black text-[#45270f] dark:text-amber-200">ซื้อเมล็ดพันธุ์ลงแปลง</p>
+              <p className="text-xs font-black text-[#2c2218]">ซื้อเมล็ดพันธุ์ลงแปลง</p>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {CROP_CATALOG.map((crop) => {
                   const unlocked = isCropUnlocked(crop.id, farmState, disciplineSummary.submittedHomeworkCount);
@@ -1043,15 +1036,13 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                       type="button"
                       disabled={!unlocked || farmState.coins < crop.seedCost}
                       onClick={() => onBuySeed(crop.id)}
-                      className="rounded-xl border border-[#d6b37c] bg-white/90 dark:bg-stone-900/85 hover:bg-amber-50 disabled:opacity-45 disabled:cursor-not-allowed p-2 flex items-center justify-between gap-1.5 text-left cursor-pointer transition"
+                      className="game-card rounded-xl hover:brightness-105 disabled:opacity-45 disabled:cursor-not-allowed p-2 flex items-center justify-between gap-1.5 text-left cursor-pointer"
                     >
                       <div className="flex items-center gap-1.5 min-w-0">
                         <GardenItemIcon kind="crop" id={crop.id} className="w-6 h-6 shrink-0" />
                         <div className="min-w-0">
-                          <p className="text-[11px] font-black text-[#45270f] dark:text-amber-50 truncate">
-                            {crop.nameTh}
-                          </p>
-                          <p className="text-[10px] text-[#7c5c3e] dark:text-stone-400 tabular-nums">
+                          <p className="text-[11px] font-black text-[#2c2218] truncate">{crop.nameTh}</p>
+                          <p className="text-[10px] font-bold text-[#6e5c46] tabular-nums">
                             มี {ownedSeeds} · {unlocked ? `${crop.seedCost}🪙` : `Lv.${crop.unlockTownLevel}`}
                           </p>
                         </div>
@@ -1062,9 +1053,8 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
               </div>
             </div>
 
-            {/* Barn & Goods Quick Sell Grid */}
             <div className="space-y-1.5">
-              <p className="text-xs font-black text-[#45270f] dark:text-amber-200">คลังผลผลิต & สินค้าแปรรูป</p>
+              <p className="text-xs font-black text-[#2c2218]">คลังผลผลิต & สินค้าแปรรูป</p>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {CROP_CATALOG.filter((c) => (farmState.barn[c.id] || 0) > 0).map((crop) => {
                   const qty = farmState.barn[crop.id] || 0;
@@ -1072,21 +1062,19 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                   return (
                     <div
                       key={crop.id}
-                      className="rounded-xl border border-[#d6b37c]/70 bg-white/85 dark:bg-stone-900/80 p-2 flex items-center justify-between gap-1.5"
+                      className="game-card rounded-xl p-2 flex items-center justify-between gap-1.5"
                     >
                       <div className="flex items-center gap-1.5 min-w-0">
                         <GardenItemIcon kind="crop" id={crop.id} className="w-6 h-6 shrink-0" />
                         <div className="min-w-0">
-                          <p className="text-[11px] font-black text-[#45270f] dark:text-amber-50 truncate">
-                            {crop.nameTh}
-                          </p>
-                          <p className="text-[10px] text-[#7c5c3e] dark:text-stone-400 tabular-nums">คลัง {qty}</p>
+                          <p className="text-[11px] font-black text-[#2c2218] truncate">{crop.nameTh}</p>
+                          <p className="text-[10px] text-[#6e5c46] tabular-nums">คลัง {qty}</p>
                         </div>
                       </div>
                       <button
                         type="button"
                         onClick={() => onSellBarn(crop.id)}
-                        className="min-h-[28px] px-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black whitespace-nowrap cursor-pointer tabular-nums shrink-0"
+                        className="game-btn-emerald min-h-[28px] px-2 rounded-lg text-[10px] font-black whitespace-nowrap cursor-pointer tabular-nums shrink-0"
                       >
                         ขาย +{price}🪙
                       </button>
@@ -1096,21 +1084,19 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                 {PRODUCT_CATALOG.filter((p) => (farmState.goods?.[p.id] || 0) > 0).map((prod) => (
                   <div
                     key={prod.id}
-                    className="rounded-xl border border-emerald-400/60 bg-emerald-50/60 dark:bg-emerald-950/35 p-2 flex items-center gap-1.5"
+                    className="rounded-xl border-2 border-emerald-300 bg-gradient-to-br from-emerald-50 to-teal-50 p-2 flex items-center gap-1.5"
                   >
                     <GardenItemIcon kind="product" id={prod.id} className="w-6 h-6 shrink-0" />
                     <div className="min-w-0">
-                      <p className="text-[11px] font-black text-[#45270f] dark:text-amber-50 truncate">
-                        {prod.nameTh}
-                      </p>
-                      <p className="text-[10px] text-emerald-700 dark:text-emerald-300 tabular-nums">
+                      <p className="text-[11px] font-black text-[#2c2218] truncate">{prod.nameTh}</p>
+                      <p className="text-[10px] font-bold text-emerald-700 tabular-nums">
                         มี {farmState.goods?.[prod.id] || 0} · {prod.sellPrice}🪙
                       </p>
                     </div>
                   </div>
                 ))}
                 {totalBarnItems === 0 && totalGoodsItems === 0 && (
-                  <p className="col-span-full text-center text-xs text-[#7c5c3e] py-4">
+                  <p className="col-span-full text-center text-xs text-[#6e5c46] py-4">
                     ยังไม่มีผลผลิตในคลัง ลองเก็บเกี่ยวพืชผลในสวนก่อนนะ!
                   </p>
                 )}
@@ -1121,7 +1107,7 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
 
         {tradeTab === 'roadside' && (
           <div className="space-y-3">
-            <div className="rounded-2xl border border-[#d6b37c] bg-white/90 dark:bg-stone-900/85 p-2.5 grid grid-cols-1 sm:grid-cols-5 gap-2">
+            <div className="game-card rounded-2xl p-2.5 grid grid-cols-1 sm:grid-cols-5 gap-2">
               <select
                 value={roadsideItemKey}
                 onChange={(e) => {
@@ -1134,7 +1120,7 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                       : CROP_MAP[id as CropId]?.sellPrice || 25;
                   setRoadsidePrice(Math.round(unitPrice * roadsideQty * 1.15));
                 }}
-                className="sm:col-span-2 min-h-[36px] px-2 rounded-xl border border-[#d6b37c] bg-[#fcf7ec] dark:bg-stone-800 text-xs text-[#45270f] dark:text-amber-50"
+                className="sm:col-span-2 min-h-[36px] px-2 rounded-xl border-2 border-[#dec99e] bg-white text-xs font-bold text-[#2c2218]"
               >
                 {CROP_CATALOG.map((c) => (
                   <option key={`crop:${c.id}`} value={`crop:${c.id}`}>
@@ -1154,7 +1140,7 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                 value={roadsideQty}
                 onChange={(e) => setRoadsideQty(Math.max(1, Number(e.target.value) || 1))}
                 aria-label="จำนวน"
-                className="min-h-[36px] px-2 rounded-xl border border-[#d6b37c] bg-[#fcf7ec] dark:bg-stone-800 text-xs tabular-nums"
+                className="min-h-[36px] px-2 rounded-xl border-2 border-[#dec99e] bg-white text-xs font-bold text-[#2c2218] tabular-nums"
               />
               <input
                 type="number"
@@ -1163,12 +1149,12 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                 value={roadsidePrice}
                 onChange={(e) => setRoadsidePrice(Math.max(1, Number(e.target.value) || 1))}
                 aria-label="ราคาเหรียญ"
-                className="min-h-[36px] px-2 rounded-xl border border-[#d6b37c] bg-[#fcf7ec] dark:bg-stone-800 text-xs tabular-nums"
+                className="min-h-[36px] px-2 rounded-xl border-2 border-[#dec99e] bg-white text-xs font-bold text-[#2c2218] tabular-nums"
               />
               <button
                 type="button"
                 onClick={onListRoadside}
-                className="min-h-[36px] px-3 rounded-xl bg-[#15803d] hover:bg-[#166534] text-white text-xs font-black inline-flex items-center justify-center gap-1 cursor-pointer"
+                className="game-btn-emerald min-h-[36px] px-3 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1 cursor-pointer"
               >
                 <ShoppingBag className="w-3.5 h-3.5" />
                 <span>วางขาย</span>
@@ -1177,7 +1163,7 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {farmState.roadsideShop.length === 0 ? (
-                <p className="col-span-full text-center text-xs text-[#7c5c3e] py-5">
+                <p className="col-span-full text-center text-xs text-[#6e5c46] py-5">
                   ซุ้มหน้าสวนยังว่างอยู่ เลือกสินค้าด้านบนเพื่อวางขายให้เพื่อนร่วมโรงเรียน
                 </p>
               ) : (
@@ -1187,16 +1173,13 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                       ? CROP_MAP[item.itemId as CropId]?.nameTh
                       : PRODUCT_MAP[item.itemId as ProductId]?.nameTh;
                   return (
-                    <div
-                      key={item.id}
-                      className="rounded-xl border border-[#d6b37c] bg-[#fffbeb] dark:bg-stone-900 p-2.5 flex items-center gap-2"
-                    >
+                    <div key={item.id} className="game-slot rounded-xl p-2.5 flex items-center gap-2">
                       <GardenItemIcon kind={item.itemKind} id={item.itemId} className="w-7 h-7 shrink-0" />
                       <div className="min-w-0">
-                        <p className="text-[11px] font-black text-[#45270f] dark:text-amber-50 truncate">
+                        <p className="text-[11px] font-black text-[#2c2218] truncate">
                           {label} ×{item.quantity}
                         </p>
-                        <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300 tabular-nums">
+                        <p className="text-[11px] font-bold text-amber-700 tabular-nums">
                           {item.priceCoins}🪙 · {item.sold ? 'ขายแล้ว ✓' : 'วางขายอยู่'}
                         </p>
                       </div>
@@ -1210,14 +1193,14 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
 
         {tradeTab === 'rewards' && (
           <div className="space-y-3">
-            <div className="rounded-2xl border border-cyan-400/60 bg-cyan-50/75 dark:bg-cyan-950/35 p-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="rounded-2xl border-2 border-sky-300 bg-gradient-to-r from-sky-50 to-cyan-50 p-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <GardenGemCrest className="w-7 h-7 shrink-0" />
                 <div>
-                  <p className="text-xs font-black text-[#45270f] dark:text-cyan-100">
+                  <p className="text-xs font-black text-[#2c2218]">
                     แลกเหรียญสวนเป็นเพชร ({playerGems} 💎)
                   </p>
-                  <p className="text-[10px] text-[#7c5c3e] dark:text-cyan-200/80">
+                  <p className="text-[10px] font-semibold text-[#6e5c46]">
                     สะสมเพชรเพื่อแลกไอเทมรางวัลของคุณครู
                   </p>
                 </div>
@@ -1226,35 +1209,32 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                 type="button"
                 disabled={farmState.coins < 50}
                 onClick={onExchangeGems}
-                className="min-h-[36px] px-3 rounded-xl bg-cyan-600 hover:bg-cyan-700 disabled:opacity-45 text-white text-xs font-black cursor-pointer tabular-nums"
+                className="game-btn-sky min-h-[36px] px-3 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed text-xs font-black cursor-pointer tabular-nums"
               >
                 50🪙 → +10💎
               </button>
             </div>
 
             {rewardItems.length === 0 ? (
-              <p className="text-center text-xs text-[#7c5c3e] py-5">ยังไม่มีของรางวัลจากคุณครูในขณะนี้</p>
+              <p className="text-center text-xs text-[#6e5c46] py-5">ยังไม่มีของรางวัลจากคุณครูในขณะนี้</p>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {rewardItems.map((item) => {
                   const canAfford = playerGems >= item.costGems && item.stock > 0;
                   return (
-                    <div
-                      key={item.id}
-                      className="rounded-2xl border border-[#d6b37c] bg-white/90 dark:bg-stone-900/85 p-3 flex flex-col justify-between gap-2"
-                    >
+                    <div key={item.id} className="game-card rounded-2xl p-3 flex flex-col justify-between gap-2">
                       <div className="flex items-start justify-between gap-2">
-                        <p className="text-xs font-black text-[#45270f] dark:text-amber-50">{item.titleTh}</p>
-                        <span className="text-xs font-black text-cyan-600 dark:text-cyan-300 tabular-nums shrink-0">
+                        <p className="text-xs font-black text-[#2c2218]">{item.titleTh}</p>
+                        <span className="text-xs font-black text-sky-700 tabular-nums shrink-0">
                           {item.costGems}💎
                         </span>
                       </div>
-                      <p className="text-[11px] text-[#7c5c3e] dark:text-stone-400 line-clamp-2">{item.descriptionTh}</p>
+                      <p className="text-[11px] text-[#6e5c46] line-clamp-2">{item.descriptionTh}</p>
                       <button
                         type="button"
                         disabled={!canAfford}
                         onClick={() => onRedeemReward(item)}
-                        className="w-full min-h-[34px] rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-45 text-white text-xs font-black cursor-pointer"
+                        className="game-btn-amber w-full min-h-[34px] rounded-xl disabled:opacity-45 disabled:cursor-not-allowed text-xs font-black cursor-pointer"
                       >
                         {item.stock <= 0 ? 'หมดสต็อก' : canAfford ? `แลกรางวัล (${item.stock} ชิ้น)` : `ต้องการ ${item.costGems}💎`}
                       </button>
@@ -1275,7 +1255,7 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
         subtitle="บูรณาการ 8 กลุ่มสาระ · วงล้อนำโชค · ภารกิจสวน"
         icon={<GardenEventsIcon className="w-6 h-6" />}
       >
-        <div className="flex items-center gap-1.5">
+        <div className="game-tab-tray p-1 rounded-2xl flex items-center gap-1.5">
           {[
             { id: 'subjects' as const, label: 'วิชาชีวิต (8 แขนง)' },
             { id: 'wheel' as const, label: spinAvailable ? 'วงล้อ (ฟรี!)' : 'วงล้อนำโชค' },
@@ -1290,8 +1270,8 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
               onClick={() => setEventsTab(t.id)}
               className={`flex-1 min-h-[38px] px-2 rounded-xl text-xs font-black whitespace-nowrap cursor-pointer transition ${
                 eventsTab === t.id || (t.id === 'subjects' && eventsTab === 'quiz')
-                  ? 'bg-[#b45309] text-white shadow'
-                  : 'bg-[#f1e4c9] dark:bg-stone-800 text-[#45270f] dark:text-amber-100'
+                  ? 'game-btn-amber'
+                  : 'text-[#5b4935] hover:bg-white/60'
               }`}
             >
               {t.label}
@@ -1317,22 +1297,25 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
               return (
                 <div
                   key={ach.id}
-                  className="rounded-2xl border border-[#d6b37c] bg-white/90 dark:bg-stone-900/85 p-3 flex flex-col justify-between gap-2"
+                  className="game-card rounded-2xl p-3 flex flex-col justify-between gap-2"
                 >
                   <div className="space-y-1">
                     <div className="flex items-center justify-between gap-1">
-                      <p className="text-xs font-black text-[#45270f] dark:text-amber-50 truncate">{ach.titleTh}</p>
-                      <span className="text-[11px] font-bold text-[#7c5c3e] tabular-nums">
+                      <p className="text-xs font-black text-[#2c2218] truncate">{ach.titleTh}</p>
+                      <span className="text-[11px] font-bold text-[#6e5c46] tabular-nums">
                         {Math.min(ach.current, ach.target)}/{ach.target}
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#7c5c3e] dark:text-stone-400">{ach.descTh}</p>
-                    <div className="w-full h-1.5 rounded-full bg-amber-900/15 overflow-hidden">
-                      <div className="h-full bg-amber-500" style={{ width: `${pct}%` }} />
+                    <p className="text-[11px] text-[#6e5c46]">{ach.descTh}</p>
+                    <div className="game-slot w-full h-2 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-gradient-to-r from-amber-400 to-emerald-500 transition-all"
+                        style={{ width: `${pct}%` }}
+                      />
                     </div>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-black text-amber-700 dark:text-amber-300 tabular-nums">
+                    <span className="text-[10px] font-black text-amber-700 tabular-nums">
                       +{ach.rewardCoins}🪙 +{ach.rewardStars}★
                     </span>
                     <button
@@ -1341,10 +1324,10 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                       onClick={() => onClaimAchievement(ach.id)}
                       className={`min-h-[30px] px-3 rounded-lg text-[11px] font-black cursor-pointer ${
                         ach.claimed
-                          ? 'bg-stone-200 dark:bg-stone-800 text-stone-500'
+                          ? 'game-btn-cream opacity-60 cursor-default'
                           : ach.completed
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-amber-100 text-amber-800 opacity-50'
+                            ? 'game-btn-emerald'
+                            : 'game-btn-cream opacity-50 cursor-not-allowed'
                       }`}
                     >
                       {ach.claimed ? 'รับแล้ว ✓' : ach.completed ? 'รับรางวัล' : 'ยังไม่ครบ'}
@@ -1367,21 +1350,21 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
 
         {eventsTab === 'quiz' && activeQuestion && (
           <div className="space-y-3">
-            <div className="rounded-2xl border border-[#d6b37c] bg-white/90 dark:bg-stone-900/85 p-3 space-y-2">
-              <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+            <div className="game-card rounded-2xl p-3.5 space-y-2.5">
+              <p className="text-[11px] font-bold text-emerald-700">
                 คลังควิซจากครู · {activeQuestion.subject} · โควตาวันนี้ {quizUsedToday}/3 (ตอบถูก +2💧 +1✨ +18🪙)
               </p>
-              <p className="text-xs sm:text-sm font-black text-[#45270f] dark:text-amber-50">
+              <p className="text-xs sm:text-sm font-black text-[#2c2218]">
                 {activeQuestion.questionTh}
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {activeQuestion.options.map((opt, idx) => {
                   const isSelected = quizPicked === idx;
                   const isCorrect = idx === activeQuestion.correctIndex;
-                  let cls = 'border-[#d6b37c] bg-white dark:bg-stone-900 text-[#45270f] dark:text-amber-50 hover:bg-amber-50';
+                  let cls = 'game-btn-cream';
                   if (quizPicked !== null) {
-                    if (isCorrect) cls = 'border-emerald-500 bg-emerald-50 text-emerald-900';
-                    else if (isSelected) cls = 'border-rose-500 bg-rose-50 text-rose-900';
+                    if (isCorrect) cls = 'border-2 border-emerald-500 bg-gradient-to-b from-emerald-50 to-emerald-100 text-emerald-900';
+                    else if (isSelected) cls = 'border-2 border-rose-500 bg-gradient-to-b from-rose-50 to-rose-100 text-rose-900';
                   }
                   return (
                     <button
@@ -1389,7 +1372,7 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                       type="button"
                       disabled={quizPicked !== null}
                       onClick={() => onAnswerQuiz(idx)}
-                      className={`min-h-[42px] px-3 py-2 rounded-xl border text-left text-xs font-bold cursor-pointer transition ${cls}`}
+                      className={`min-h-[42px] px-3 py-2 rounded-xl text-left text-xs font-bold cursor-pointer transition ${cls}`}
                     >
                       {idx + 1}. {opt}
                     </button>
@@ -1398,11 +1381,11 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
               </div>
               {quizPicked !== null && (
                 <div className="flex items-center justify-between gap-2 pt-1">
-                  <p className="text-[11px] text-[#7c5c3e] dark:text-stone-300 flex-1">{activeQuestion.explanationTh}</p>
+                  <p className="text-[11px] text-[#6e5c46] flex-1">{activeQuestion.explanationTh}</p>
                   <button
                     type="button"
                     onClick={onNextQuiz}
-                    className="min-h-[36px] px-4 rounded-xl bg-sky-600 text-white text-xs font-black cursor-pointer shrink-0"
+                    className="game-btn-sky min-h-[36px] px-4 rounded-xl text-xs font-black cursor-pointer shrink-0"
                   >
                     ข้อถัดไป
                   </button>
@@ -1435,7 +1418,7 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
               <button
                 type="button"
                 onClick={() => setVisitingNeighbor(null)}
-                className="min-h-[34px] px-3 rounded-xl border border-[#d6b37c] bg-white/90 text-xs font-bold cursor-pointer"
+                className="game-btn-cream min-h-[34px] px-3 rounded-xl text-xs font-bold cursor-pointer"
               >
                 ← รายชื่อเพื่อน
               </button>
@@ -1443,7 +1426,7 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                 <button
                   type="button"
                   onClick={() => onHelpNeighbor(visitingNeighbor)}
-                  className="min-h-[34px] px-3 rounded-xl bg-sky-600 text-white text-xs font-black cursor-pointer"
+                  className="game-btn-sky min-h-[34px] px-3 rounded-xl text-xs font-black cursor-pointer"
                 >
                   ช่วยรดน้ำสวนเพื่อน 💧
                 </button>
@@ -1451,7 +1434,7 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                   <button
                     type="button"
                     onClick={() => onTeacherGift(visitingNeighbor)}
-                    className="min-h-[34px] px-3 rounded-xl bg-amber-500 text-white text-xs font-black cursor-pointer"
+                    className="game-btn-amber min-h-[34px] px-3 rounded-xl text-xs font-black cursor-pointer"
                   >
                     ครูส่งกล่องกำลังใจ 🎁
                   </button>
@@ -1486,11 +1469,11 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                     return (
                       <div
                         key={listing.id}
-                        className="rounded-xl border border-[#d6b37c] bg-white/90 p-2.5 flex items-center justify-between gap-2"
+                        className="game-card rounded-xl p-2.5 flex items-center justify-between gap-2"
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <GardenItemIcon kind={listing.itemKind} id={listing.itemId} className="w-6 h-6 shrink-0" />
-                          <span className="text-xs font-black truncate">
+                          <span className="text-xs font-black text-[#2c2218] truncate">
                             {label} ×{listing.quantity}
                           </span>
                         </div>
@@ -1498,7 +1481,7 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                           type="button"
                           disabled={farmState.coins < listing.priceCoins}
                           onClick={() => onBuyFromNeighbor(visitingNeighbor, listing.id)}
-                          className="min-h-[32px] px-3 rounded-lg bg-emerald-600 disabled:opacity-45 text-white text-xs font-black cursor-pointer"
+                          className="game-btn-emerald min-h-[32px] px-3 rounded-lg disabled:opacity-45 disabled:cursor-not-allowed text-xs font-black cursor-pointer"
                         >
                           ซื้อ {listing.priceCoins}🪙
                         </button>
@@ -1509,7 +1492,7 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
             )}
           </div>
         ) : neighbors.length === 0 ? (
-          <p className="text-center text-xs text-[#7c5c3e] py-6">ยังไม่มีสวนของเพื่อนในโรงเรียนนี้</p>
+          <p className="text-center text-xs text-[#6e5c46] py-6">ยังไม่มีสวนของเพื่อนในโรงเรียนนี้</p>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {neighbors.map((n) => {
@@ -1520,13 +1503,13 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
               return (
                 <div
                   key={n.userId}
-                  className="rounded-2xl border border-[#d6b37c] bg-white/90 dark:bg-stone-900/85 p-3 flex items-center justify-between gap-2"
+                  className="game-card rounded-2xl p-3 flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
-                    <p className="text-xs font-black text-[#45270f] dark:text-amber-50 truncate">
+                    <p className="text-xs font-black text-[#2c2218] truncate">
                       {n.farmName} {isMe ? '(สวนของฉัน)' : ''}
                     </p>
-                    <p className="text-[11px] text-[#7c5c3e] dark:text-stone-400 truncate tabular-nums">
+                    <p className="text-[11px] text-[#6e5c46] truncate tabular-nums">
                       {n.ownerName} · Lv.{nLv} · คะแนน {nScore}
                       {shopActive > 0 ? ` · ร้าน (${shopActive})` : ''}
                     </p>
@@ -1535,7 +1518,7 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                     <button
                       type="button"
                       onClick={() => setVisitingNeighbor(n)}
-                      className="min-h-[34px] px-3 rounded-xl bg-[#15803d] hover:bg-[#166534] text-white text-xs font-black inline-flex items-center gap-1 cursor-pointer shrink-0"
+                      className="game-btn-emerald min-h-[34px] px-3 rounded-xl text-xs font-black inline-flex items-center gap-1 cursor-pointer shrink-0"
                     >
                       <Users className="w-3.5 h-3.5" />
                       <span>เยี่ยมชม</span>
@@ -1558,17 +1541,17 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
         maxWidth="max-w-lg"
       >
         {hasGoldenStreakBuff && (
-          <div className="rounded-xl border border-amber-400 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 flex items-center gap-2">
+          <div className="rounded-2xl border-2 border-amber-400 bg-gradient-to-r from-amber-100 via-yellow-50 to-orange-50 px-3 py-2 flex items-center gap-2 shadow-xs">
             <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
-            <p className="text-xs font-black text-amber-900 dark:text-amber-200">
+            <p className="text-xs font-black text-[#3b2608]">
               ปุ๋ยทองคำโตไว ×2 เปิดใช้งานอยู่ ({disciplineSummary.attendanceStreakDays} วันติด)
             </p>
           </div>
         )}
-        <div className="space-y-2 text-xs">
-          <div className="rounded-xl bg-white/85 dark:bg-stone-900/80 border border-[#d6b37c]/60 px-3 py-2 flex items-center justify-between">
-            <span>เช็กชื่อเข้าเรียนวันนี้</span>
-            <span className="font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
+        <div className="space-y-2 text-xs text-[#2c2218]">
+          <div className="game-slot rounded-xl px-3 py-2.5 flex items-center justify-between">
+            <span className="font-bold">เช็กชื่อเข้าเรียนวันนี้</span>
+            <span className="font-black text-emerald-700 tabular-nums">
               {disciplineSummary.attendanceStatusToday === 'present'
                 ? `ตรงเวลา (${disciplineSummary.attendanceStreakDays} วันติด)`
                 : disciplineSummary.attendanceStatusToday === 'late'
@@ -1578,14 +1561,14 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                     : 'ยังไม่มีข้อมูลวันนี้'}
             </span>
           </div>
-          <div className="rounded-xl bg-white/85 dark:bg-stone-900/80 border border-[#d6b37c]/60 px-3 py-2 flex items-center justify-between">
-            <span>การบ้าน & ความดี</span>
-            <span className="font-black text-amber-800 dark:text-amber-300 tabular-nums">
+          <div className="game-slot rounded-xl px-3 py-2.5 flex items-center justify-between">
+            <span className="font-bold">การบ้าน & ความดี</span>
+            <span className="font-black text-amber-800 tabular-nums">
               ส่งงาน {disciplineSummary.submittedHomeworkCount} · ความดี +{disciplineSummary.totalMeritPoints}
             </span>
           </div>
           {disciplineSummary.homeworkBonusLocked && (
-            <p className="text-[11px] text-amber-700 flex items-center gap-1">
+            <p className="text-[11px] text-amber-700 font-semibold flex items-center gap-1">
               <Lock className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">งานค้าง: {disciplineSummary.pendingHomeworkTitles.join(', ')}</span>
             </p>
@@ -1596,8 +1579,8 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
           onClick={onClaimChest}
           className={`w-full min-h-[42px] rounded-xl text-xs font-black inline-flex items-center justify-center gap-2 cursor-pointer transition ${
             disciplineSummary.hasAnythingToClaim
-              ? 'bg-[#15803d] hover:bg-[#166534] text-white shadow'
-              : 'bg-[#f1e4c9] dark:bg-stone-800 text-[#7c5c3e]'
+              ? 'game-btn-emerald'
+              : 'game-btn-cream opacity-65'
           }`}
         >
           <Gift className="w-4 h-4" />
@@ -1609,19 +1592,19 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
         </button>
 
         {!farmState.claimedBeginnerPack && onClaimBeginnerPack && (
-          <div className="rounded-2xl border border-emerald-400/75 bg-emerald-50/90 dark:bg-emerald-950/40 p-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="rounded-2xl border-2 border-emerald-400 bg-gradient-to-r from-emerald-50 to-teal-50 p-3 flex flex-wrap items-center justify-between gap-2 shadow-xs">
             <div className="min-w-0">
-              <p className="text-xs font-black text-emerald-900 dark:text-emerald-200">
+              <p className="text-xs font-black text-emerald-900">
                 ของขวัญต้อนรับผู้เล่นฝึกหัดมือใหม่ 🎁
               </p>
-              <p className="text-[11px] text-emerald-800 dark:text-emerald-300 tabular-nums">
+              <p className="text-[11px] text-emerald-800 tabular-nums">
                 +12💧 น้ำ · +200🪙 · +4🌱 ปุ๋ย · +3★ · เมล็ดข้าว-อัญชัน-ใบเตย-มะพร้าว-มะม่วง +16 ถุง
               </p>
             </div>
             <button
               type="button"
               onClick={onClaimBeginnerPack}
-              className="min-h-[36px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black cursor-pointer shrink-0 shadow"
+              className="game-btn-emerald min-h-[36px] px-3.5 rounded-xl text-xs font-black cursor-pointer shrink-0"
             >
               รับชุดมือใหม่ฟรี
             </button>
@@ -1637,14 +1620,14 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
         subtitle="สินค้าลดราคาจากสวนเพื่อนบ้านและพ่อค้าชุมชน"
         icon={<GardenGazetteIcon className="w-6 h-6" />}
       >
-        <div className="rounded-2xl border border-emerald-500/40 bg-emerald-50/75 dark:bg-emerald-950/35 px-3 py-2 flex items-center justify-between gap-2">
-          <span className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
+        <div className="rounded-2xl border-2 border-emerald-400 bg-gradient-to-r from-emerald-50 via-teal-50 to-sky-50 px-3 py-2.5 flex items-center justify-between gap-2">
+          <span className="text-xs font-black text-emerald-900">
             {disciplineSummary.hasAnythingToClaim ? 'กล่องเสบียงวินัยพร้อมเปิดรับ!' : 'ดูสินค้าราคาพิเศษประจำวัน'}
           </span>
           <button
             type="button"
             onClick={onOpenChest}
-            className="min-h-[32px] px-3 rounded-lg bg-[#15803d] text-white text-[11px] font-black cursor-pointer"
+            className="game-btn-emerald min-h-[32px] px-3 rounded-lg text-[11px] font-black cursor-pointer shrink-0"
           >
             กล่องเสบียง
           </button>
@@ -1658,15 +1641,15 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
             return (
               <div
                 key={ad.id}
-                className="rounded-2xl border border-dashed border-[#c8a165] bg-white/90 dark:bg-stone-900/85 p-2.5 flex items-center justify-between gap-2"
+                className="game-card rounded-2xl border-dashed border-[#c8a165] p-2.5 flex items-center justify-between gap-2"
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <GardenItemIcon kind={ad.itemKind} id={ad.itemId} className="w-7 h-7 shrink-0" />
                   <div className="min-w-0">
-                    <p className="text-xs font-black text-[#45270f] dark:text-amber-50 truncate">
+                    <p className="text-xs font-black text-[#2c2218] truncate">
                       {itemName} ×{ad.quantity}
                     </p>
-                    <p className="text-[10px] text-[#7c5c3e] dark:text-stone-400 truncate">
+                    <p className="text-[10px] text-[#6e5c46] truncate">
                       {ad.farmName} ({ad.sellerName})
                     </p>
                   </div>
@@ -1675,7 +1658,7 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                   type="button"
                   disabled={farmState.coins < ad.priceCoins}
                   onClick={() => onBuyDailyDirtAd(ad)}
-                  className="min-h-[34px] px-3 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-45 text-white text-xs font-black cursor-pointer tabular-nums shrink-0"
+                  className="game-btn-amber min-h-[34px] px-3 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed text-xs font-black cursor-pointer tabular-nums shrink-0"
                 >
                   {ad.priceCoins}🪙
                 </button>
@@ -1693,11 +1676,11 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
         subtitle="เลือกหมวกและชุดคู่ใจสำหรับเดินดูแลสวนคาเฟ่"
         maxWidth="max-w-lg"
       >
-        <div className="flex items-center gap-3 rounded-2xl border border-[#d6b37c] bg-white/85 dark:bg-stone-900/80 p-3">
+        <div className="game-card flex items-center gap-3 rounded-2xl p-3">
           <FarmOwnerPortraitSvg character={charDraft} className="w-16 h-16 rounded-full border-2 border-amber-400 shrink-0" />
           <div className="min-w-0">
-            <p className="text-sm font-black text-[#45270f] dark:text-amber-50 truncate">{farmState.ownerName}</p>
-            <p className="text-xs text-[#7c5c3e] dark:text-stone-400">
+            <p className="text-sm font-black text-[#2c2218] truncate">{farmState.ownerName}</p>
+            <p className="text-xs text-[#6e5c46]">
               {FARM_CHARACTER_PRESETS.find((p) => p.id === charDraft.styleId)?.nameTh}
             </p>
           </div>
@@ -1708,14 +1691,14 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
               key={preset.id}
               type="button"
               onClick={() => setCharDraft({ ...preset.defaultCharacter })}
-              className={`p-2 rounded-xl border-2 flex items-center gap-2 text-left cursor-pointer ${
+              className={`p-2 rounded-xl flex items-center gap-2 text-left cursor-pointer transition ${
                 charDraft.styleId === preset.id
-                  ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40'
-                  : 'border-[#d6b37c]/60 bg-white/85 dark:bg-stone-900/80'
+                  ? 'border-2 border-emerald-500 bg-gradient-to-b from-emerald-50 to-teal-50 shadow-xs'
+                  : 'game-btn-cream'
               }`}
             >
               <FarmOwnerPortraitSvg character={preset.defaultCharacter} className="w-9 h-9 rounded-full shrink-0" />
-              <span className="text-[11px] font-black text-[#45270f] dark:text-amber-50 leading-tight">{preset.nameTh}</span>
+              <span className="text-[11px] font-black text-[#2c2218] leading-tight">{preset.nameTh}</span>
             </button>
           ))}
         </div>
@@ -1727,7 +1710,7 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                 type="button"
                 aria-label={`หมวก ${hex}`}
                 onClick={() => setCharDraft((p) => ({ ...p, hatColor: hex }))}
-                className={`w-6 h-6 rounded-full border-2 cursor-pointer ${charDraft.hatColor === hex ? 'border-slate-900 scale-110' : 'border-white'}`}
+                className={`w-6 h-6 rounded-full border-2 cursor-pointer shadow-xs ${charDraft.hatColor === hex ? 'border-slate-900 scale-110' : 'border-white'}`}
                 style={{ backgroundColor: hex }}
               />
             ))}
@@ -1739,7 +1722,7 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                 type="button"
                 aria-label={`ชุด ${hex}`}
                 onClick={() => setCharDraft((p) => ({ ...p, outfitColor: hex }))}
-                className={`w-6 h-6 rounded-full border-2 cursor-pointer ${charDraft.outfitColor === hex ? 'border-slate-900 scale-110' : 'border-white'}`}
+                className={`w-6 h-6 rounded-full border-2 cursor-pointer shadow-xs ${charDraft.outfitColor === hex ? 'border-slate-900 scale-110' : 'border-white'}`}
                 style={{ backgroundColor: hex }}
               />
             ))}
@@ -1747,7 +1730,7 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
           <button
             type="button"
             onClick={onSaveCharacter}
-            className="min-h-[36px] px-4 rounded-xl bg-[#15803d] text-white text-xs font-black cursor-pointer"
+            className="game-btn-emerald min-h-[36px] px-4 rounded-xl text-xs font-black cursor-pointer"
           >
             บันทึก
           </button>
@@ -1762,27 +1745,27 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
         maxWidth="max-w-lg"
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-          <div className="rounded-xl border border-[#d6b37c]/70 bg-white/85 dark:bg-stone-900/80 p-3 space-y-1">
-            <p className="font-black text-emerald-700 dark:text-emerald-300">1. เกษตร · ประมง · แปรรูป</p>
-            <p className="text-[11px] text-[#7c5c3e] dark:text-stone-300">
+          <div className="game-card rounded-2xl p-3 space-y-1">
+            <p className="font-black text-emerald-700">1. เกษตร · ประมง · แปรรูป</p>
+            <p className="text-[11px] text-[#6e5c46]">
               ปลูกผักบุ้ง พริก กะเพรา กล้วย แตงโม สับปะรด เลี้ยงปลานิลและกุ้งแม่น้ำ ทำต้มยำกุ้ง ปลาย่าง และเครื่องดื่มคาเฟ่
             </p>
           </div>
-          <div className="rounded-xl border border-[#d6b37c]/70 bg-white/85 dark:bg-stone-900/80 p-3 space-y-1">
-            <p className="font-black text-amber-700 dark:text-amber-300">2. สายอาชีพ & ทุนสร้างกิจการ</p>
-            <p className="text-[11px] text-[#7c5c3e] dark:text-stone-300">
+          <div className="game-card rounded-2xl p-3 space-y-1">
+            <p className="font-black text-amber-700">2. สายอาชีพ & ทุนสร้างกิจการ</p>
+            <p className="text-[11px] text-[#6e5c46]">
               ใช้บัตรทุนสร้างกิจการรับเงินตั้งต้น พิมพ์เขียว และวัตถุดิบ เพื่อลองสลับทำอาชีพประมง เชฟ ช่างฝีมือ หรือค้าขายออนไลน์
             </p>
           </div>
-          <div className="rounded-xl border border-[#d6b37c]/70 bg-white/85 dark:bg-stone-900/80 p-3 space-y-1">
-            <p className="font-black text-sky-700 dark:text-sky-300">3. 8 วิชาชีวิต & วินัยการเรียน</p>
-            <p className="text-[11px] text-[#7c5c3e] dark:text-stone-300">
+          <div className="game-card rounded-2xl p-3 space-y-1">
+            <p className="font-black text-sky-700">3. 8 วิชาชีวิต & วินัยการเรียน</p>
+            <p className="text-[11px] text-[#6e5c46]">
               ตอบคำถาม 8 วิชาในชีวิตจริงเพื่อรับเหรียญ-น้ำ-XP และเปิดกล่องเสบียงรับปุ๋ยทองคำ ×2
             </p>
           </div>
-          <div className="rounded-xl border border-[#d6b37c]/70 bg-white/85 dark:bg-stone-900/80 p-3 space-y-1">
-            <p className="font-black text-indigo-700 dark:text-indigo-300">4. เล่นไวสไตล์เกม</p>
-            <p className="text-[11px] text-[#7c5c3e] dark:text-stone-300">
+          <div className="game-card rounded-2xl p-3 space-y-1">
+            <p className="font-black text-indigo-700">4. เล่นไวสไตล์เกม</p>
+            <p className="text-[11px] text-[#6e5c46]">
               แตะหรือลากนิ้วผ่านแปลงเพื่อรดน้ำ-เก็บเกี่ยวรวดเดียว และแตะบนอาคารผลิตเพื่อรับสินค้าที่เสร็จทันที
             </p>
           </div>
@@ -1798,14 +1781,14 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
         icon={<GardenCareerIcon className="w-6 h-6" />}
         maxWidth="max-w-3xl"
       >
-        <div className="rounded-2xl border border-[#d6b37c] bg-gradient-to-r from-emerald-50 via-amber-50 to-sky-50 dark:from-stone-900 dark:to-stone-800 p-3 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="rounded-2xl border-2 border-amber-300 bg-gradient-to-r from-emerald-50 via-amber-50 to-sky-50 p-3 flex flex-wrap items-center justify-between gap-2.5 shadow-xs">
           <div className="flex items-center gap-2.5 min-w-0">
             <GardenCapitalTokenIcon className="w-9 h-9 shrink-0" />
             <div className="min-w-0">
-              <p className="text-xs font-black text-[#45270f] dark:text-amber-50">
-                บัตรทุนสร้างกิจการ (Startup Capital): <span className="text-emerald-700 dark:text-emerald-300 tabular-nums">{capitalTokens} ใบ</span>
+              <p className="text-xs font-black text-[#2c2218]">
+                บัตรทุนสร้างกิจการ (Startup Capital): <span className="text-emerald-700 tabular-nums">{capitalTokens} ใบ</span>
               </p>
-              <p className="text-[11px] text-[#7c5c3e] dark:text-stone-300">
+              <p className="text-[11px] text-[#6e5c46]">
                 ใช้ 1 บัตรทุนเพื่อรับเงิน เสบียง พิมพ์เขียวอาคาร และวัตถุดิบตั้งต้นลองทำอาชีพใหม่!
               </p>
             </div>
@@ -1815,7 +1798,7 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
               type="button"
               disabled={farmState.coins < CAPITAL_TOKEN_BUY_COST}
               onClick={onBuyCapitalToken}
-              className="min-h-[36px] px-3 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-45 text-white text-xs font-black cursor-pointer shrink-0 shadow-sm tabular-nums"
+              className="game-btn-amber min-h-[36px] px-3 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed text-xs font-black cursor-pointer shrink-0 tabular-nums"
             >
               แลก +1 บัตรทุน ({CAPITAL_TOKEN_BUY_COST}🪙)
             </button>
@@ -1823,16 +1806,16 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
         </div>
 
         {careerAlignment && (
-          <div className="rounded-2xl border-2 border-violet-400/75 bg-gradient-to-r from-violet-50 via-indigo-50 to-emerald-50 dark:from-violet-950/50 dark:via-stone-900 dark:to-emerald-950/40 p-3 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="rounded-2xl border-2 border-violet-400 bg-gradient-to-r from-violet-50 via-sky-50 to-emerald-50 p-3 flex flex-wrap items-center justify-between gap-2.5 shadow-xs">
             <div className="min-w-0 space-y-0.5">
-              <p className="text-[11px] font-black text-violet-800 dark:text-violet-200 flex items-center gap-1.5">
+              <p className="text-[11px] font-black text-violet-800 flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-violet-600 shrink-0" />
                 <span>
                   เชื่อมโยง Career Quest AI: เป้าหมาย &ldquo;{careerAlignment.career.titleTh}&rdquo;
                 </span>
               </p>
-              <p className="text-[11px] text-[#5c4026] dark:text-stone-300">
-                สายตรงในฟาร์ม: <span className="font-black text-emerald-700 dark:text-emerald-300">{careerAlignment.farmCareerIds.map((id) => CAREER_MAP[id]?.nameTh).filter(Boolean).join(' / ')}</span> · รับรายได้ส่งออเดอร์และขายผลผลิต +{careerAlignment.farmOrderBonusPct}% และโบนัส XP!
+              <p className="text-[11px] text-[#5c4026]">
+                สายตรงในฟาร์ม: <span className="font-black text-emerald-700">{careerAlignment.farmCareerIds.map((id) => CAREER_MAP[id]?.nameTh).filter(Boolean).join(' / ')}</span> · รับรายได้ส่งออเดอร์และขายผลผลิต +{careerAlignment.farmOrderBonusPct}% และโบนัส XP!
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -1840,7 +1823,7 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                 <button
                   type="button"
                   onClick={() => onSwitchCareer(careerAlignment.farmCareerIds[0])}
-                  className="min-h-[34px] px-3 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-black cursor-pointer shadow-sm"
+                  className="game-btn-violet min-h-[34px] px-3 rounded-xl text-[11px] font-black cursor-pointer"
                 >
                   สลับเป็นสายตรงทันที
                 </button>
@@ -1849,7 +1832,7 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                   type="button"
                   disabled={farmState.claimedAiCareerFarmBonusDate === todayDate}
                   onClick={onClaimAiCareerFarmBonus}
-                  className="min-h-[34px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 disabled:cursor-not-allowed text-white text-[11px] font-black cursor-pointer shadow-sm tabular-nums"
+                  className="game-btn-emerald min-h-[34px] px-3 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed text-[11px] font-black cursor-pointer tabular-nums"
                 >
                   {farmState.claimedAiCareerFarmBonusDate === todayDate
                     ? 'รับโบนัสตรงสายวันนี้แล้ว ✓'
@@ -1871,18 +1854,18 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
             return (
               <div
                 key={career.id}
-                className={`rounded-2xl border-2 p-3 flex flex-col justify-between gap-2.5 transition ${
+                className={`rounded-2xl p-3 flex flex-col justify-between gap-2.5 transition ${
                   isCurrent
-                    ? 'border-emerald-600 bg-emerald-50/80 dark:bg-emerald-950/35'
+                    ? 'border-2 border-emerald-500 bg-gradient-to-b from-emerald-50 to-white shadow-sm'
                     : isAiAligned
-                      ? 'border-violet-500 bg-violet-50/60 dark:bg-violet-950/25'
-                      : 'border-[#d6b37c]/80 bg-white/90 dark:bg-stone-900/85'
+                      ? 'border-2 border-violet-400 bg-gradient-to-b from-violet-50 to-white shadow-sm'
+                      : 'game-card'
                 }`}
               >
                 <div className="space-y-1">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="text-xs sm:text-sm font-black text-[#45270f] dark:text-amber-50 truncate">
+                      <p className="text-xs sm:text-sm font-black text-[#2c2218] truncate">
                         {career.nameTh}
                       </p>
                       <p className="text-[10px] font-bold" style={{ color: career.accentColor }}>
@@ -1902,8 +1885,8 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                       )}
                     </div>
                   </div>
-                  <p className="text-[11px] text-[#7c5c3e] dark:text-stone-300">{career.descTh}</p>
-                  <div className="rounded-xl bg-amber-50/90 dark:bg-stone-800 border border-[#d6b37c]/50 px-2.5 py-1.5 text-[10px] font-bold text-[#5c4026] dark:text-amber-200 tabular-nums space-y-0.5">
+                  <p className="text-[11px] text-[#6e5c46]">{career.descTh}</p>
+                  <div className="game-slot rounded-xl px-2.5 py-1.5 text-[10px] font-bold text-[#5c4026] tabular-nums space-y-0.5">
                     <p>
                       ทุนตั้งต้น: +{career.grantCoins}🪙 · +{career.grantStars}★ · +{career.grantWater}💧 · +{career.grantFertilizer}✨
                     </p>
@@ -1922,8 +1905,8 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                       onClick={() => onSwitchCareer(career.id)}
                       className={`min-h-[34px] px-2.5 rounded-xl text-[11px] font-black cursor-pointer transition ${
                         isCurrent
-                          ? 'bg-emerald-100 text-emerald-800 cursor-default'
-                          : 'border border-[#d6b37c] bg-white hover:bg-amber-50 text-[#45270f]'
+                          ? 'border-2 border-emerald-300 bg-emerald-100 text-emerald-800 cursor-default'
+                          : 'game-btn-cream'
                       }`}
                     >
                       {isCurrent ? 'อาชีพหลัก' : 'สลับอาชีพ'}
@@ -1934,7 +1917,7 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
                       type="button"
                       disabled={isGranted || capitalTokens < 1}
                       onClick={() => onClaimCareerGrant(career.id)}
-                      className="flex-1 min-h-[34px] px-2.5 rounded-xl bg-[#15803d] hover:bg-[#166534] disabled:opacity-45 disabled:cursor-not-allowed text-white text-[11px] font-black cursor-pointer transition"
+                      className="game-btn-emerald flex-1 min-h-[34px] px-2.5 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed text-[11px] font-black cursor-pointer"
                     >
                       {isGranted
                         ? 'รับทุนตั้งต้นแล้ว ✓'
