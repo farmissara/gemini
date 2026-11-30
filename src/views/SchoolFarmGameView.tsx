@@ -3,6 +3,7 @@ import {
   ArrowUpCircle,
   Building2,
   ChefHat,
+  Clock,
   Grid2X2Plus,
   HelpCircle,
   LayoutGrid,
@@ -12,12 +13,14 @@ import {
   LogOut,
   Maximize2,
   Minimize2,
+  Moon,
   Music,
   Pencil,
   RotateCw,
   Settings,
   Smartphone,
   Sparkles,
+  Sun,
   Trash2,
   Volume2,
   VolumeX,
@@ -179,10 +182,17 @@ import { GeminIslandHubView } from '../components/games/geminisland/GeminIslandH
 import {
   applyForCityJob,
   CAREER_DEF_MAP,
+  CITY_TIME_OF_DAY_META,
+  cycleCityTimeOfDay,
+  getCurrentClockTimeOfDay,
+  loadAutoTimeOfDaySync,
   loadLifeCityState,
+  saveAutoTimeOfDaySync,
   saveLifeCityState,
+  syncCityStateToTimeOfDay,
   type CityActionResult,
   type CityDistrictId,
+  type CityTimeOfDay,
   type LifeCityCareerId,
   type LifeCityState,
 } from '../lib/lifeCityEngine';
@@ -212,6 +222,7 @@ interface SchoolFarmGameViewProps {
   initialCityDistrict?: CityDistrictId;
   launchNonce?: number;
   embeddedInIsland?: boolean;
+  externalTimeOfDay?: CityTimeOfDay;
 }
 
 const PRODUCTION_BUILDINGS = new Set<BuildingId>([
@@ -375,6 +386,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
   initialCityDistrict,
   launchNonce,
   embeddedInIsland = false,
+  externalTimeOfDay,
 }) => {
   const schoolId = activeSchool?.id || currentUser?.schoolId || 'default-school';
   const userId = currentUser?.id || 'guest-farmer';
@@ -405,14 +417,22 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
     embeddedInIsland ? 'farm' : initialWorldMode || 'city'
   );
   const [targetCityDistrict, setTargetCityDistrict] = useState<CityDistrictId | undefined>(initialCityDistrict);
+  const [autoTimeOfDay, setAutoTimeOfDay] = useState<boolean>(() => loadAutoTimeOfDaySync());
+  const autoTimeOfDayRef = useRef(autoTimeOfDay);
+  autoTimeOfDayRef.current = autoTimeOfDay;
   const [cityState, setCityState] = useState<LifeCityState>(() => {
     const loaded = loadLifeCityState(schoolId, userId, students);
-    return {
+    const enriched: LifeCityState = {
       ...loaded,
       studentId: loaded.studentId || matchedStudent?.id || currentUser?.studentRecordId,
       ownerNameTh: loaded.ownerNameTh || ownerName,
     };
+    return loadAutoTimeOfDaySync()
+      ? syncCityStateToTimeOfDay(enriched, getCurrentClockTimeOfDay())
+      : enriched;
   });
+  const cityStateRef = useRef(cityState);
+  cityStateRef.current = cityState;
   const [careerQuestTick, setCareerQuestTick] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(true);
   const [isPortraitMobile, setIsPortraitMobile] = useState(false);
@@ -588,6 +608,69 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
   };
 
   useEffect(() => {
+    if (embeddedInIsland || !autoTimeOfDay) return;
+    const syncClock = () => {
+      const clockPeriod = getCurrentClockTimeOfDay();
+      const latest = cityStateRef.current;
+      if (latest.timeOfDay === clockPeriod) return;
+      const synced = syncCityStateToTimeOfDay(latest, clockPeriod);
+      setCityState(synced);
+      saveLifeCityState(schoolId, userId, synced);
+    };
+    syncClock();
+    const timer = window.setInterval(syncClock, 30_000);
+    const onVisibilityOrFocus = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        syncClock();
+      }
+    };
+    window.addEventListener('focus', onVisibilityOrFocus);
+    document.addEventListener('visibilitychange', onVisibilityOrFocus);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', onVisibilityOrFocus);
+    };
+  }, [autoTimeOfDay, embeddedInIsland, schoolId, userId]);
+
+  const handleToggleAutoTimeOfDay = (enable?: boolean) => {
+    const next = typeof enable === 'boolean' ? enable : !autoTimeOfDay;
+    setAutoTimeOfDay(next);
+    saveAutoTimeOfDaySync(next);
+    farmAudio.playSfx('tap');
+    if (next) {
+      const clockPeriod = getCurrentClockTimeOfDay();
+      const synced = syncCityStateToTimeOfDay(cityStateRef.current, clockPeriod);
+      if (synced !== cityStateRef.current) {
+        setCityState(synced);
+        saveLifeCityState(schoolId, userId, synced);
+      }
+      if (typeof enable !== 'boolean') {
+        emitAppToast({
+          tone: 'info',
+          title: 'เปิดโหมดกลางวัน-กลางคืนตามเวลาจริง',
+          message: `ซิงค์เป็นช่วง "${CITY_TIME_OF_DAY_META[clockPeriod].nameTh}" ตามนาฬิกาเครื่องแล้ว`,
+        });
+      }
+    } else if (typeof enable !== 'boolean') {
+      emitAppToast({
+        tone: 'info',
+        title: 'สลับเป็นกำหนดช่วงเวลาเอง',
+        message: 'แตะไอคอนดวงอาทิตย์/พระจันทร์เพื่อสลับช่วงเวลาได้ตามใจ',
+      });
+    }
+  };
+
+  const handleCycleFarmTimeOfDay = () => {
+    if (autoTimeOfDay) {
+      setAutoTimeOfDay(false);
+      saveAutoTimeOfDaySync(false);
+    }
+    const cycled = cycleCityTimeOfDay(cityStateRef.current);
+    handleApplyCityResult(cycled);
+  };
+
+  useEffect(() => {
     void hydrateCampusDataFromSupabase(schoolId);
   }, [schoolId]);
 
@@ -638,11 +721,16 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
       });
       setFarmState(resetDailyWaterFlagsIfNeeded(normalized, getTodayBangkokDate()));
       const nextCity = loadLifeCityState(schoolId, userId, students);
-      setCityState({
+      const enrichedCity: LifeCityState = {
         ...nextCity,
         studentId: nextCity.studentId || matchedStudent?.id || currentUser?.studentRecordId,
         ownerNameTh: nextCity.ownerNameTh || ownerName,
-      });
+      };
+      setCityState(
+        autoTimeOfDayRef.current
+          ? syncCityStateToTimeOfDay(enrichedCity, getCurrentClockTimeOfDay())
+          : enrichedCity
+      );
       setNeighborSyncTick((t) => t + 1);
     };
     hydrateFromStore();
@@ -1920,6 +2008,8 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
           externalLandscapeActive={wantsLandscape}
           externalRotated90={useCssLandscape}
           onToggleLandscape={handleToggleLandscape}
+          externalAutoTimeOfDay={autoTimeOfDay}
+          onToggleAutoTimeOfDay={handleToggleAutoTimeOfDay}
         />
       ) : (
         <>
@@ -1935,6 +2025,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
         farmerTileIndex={farmerTileIndex}
         fullscreenLandscape
         rotated90={useCssLandscape}
+        timeOfDay={externalTimeOfDay || cityState.timeOfDay}
         hasGoldenStreakBuff={hasGoldenStreakBuff}
         feedbacks={feedbacks}
         lang={lang}
@@ -2307,6 +2398,53 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
+
+          {!embeddedInIsland && (() => {
+            const effectiveTime = externalTimeOfDay || cityState.timeOfDay || 'morning';
+            const timeMeta = CITY_TIME_OF_DAY_META[effectiveTime];
+            const isDarkPeriod = effectiveTime === 'evening' || effectiveTime === 'night';
+            return (
+              <div className="game-slot rounded-xl p-2 space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-[11px] font-black text-[#2c2218]">
+                  <span className="flex items-center gap-1.5 truncate">
+                    {isDarkPeriod ? (
+                      <Moon className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                    ) : (
+                      <Sun className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                    )}
+                    <span className="truncate">{timeMeta.nameTh}</span>
+                  </span>
+                  <span className="text-[10px] font-bold text-[#6e5c46] shrink-0">
+                    {autoTimeOfDay ? 'ตามเวลาจริง' : 'กำหนดเอง'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleAutoTimeOfDay()}
+                    className={`min-h-[32px] px-2 rounded-lg text-[10.5px] font-black flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
+                      autoTimeOfDay ? 'game-btn-sky' : 'game-btn-cream'
+                    }`}
+                  >
+                    <Clock className="w-3 h-3 shrink-0" />
+                    <span>{autoTimeOfDay ? 'เวลาจริง: เปิด' : 'เวลาจริง: ปิด'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCycleFarmTimeOfDay}
+                    className="game-btn-cream min-h-[32px] px-2 rounded-lg text-[10.5px] font-black flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+                  >
+                    {isDarkPeriod ? (
+                      <Moon className="w-3 h-3 text-indigo-600 shrink-0" />
+                    ) : (
+                      <Sun className="w-3 h-3 text-amber-500 shrink-0" />
+                    )}
+                    <span>สลับช่วงเวลา</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
 
           <button
             type="button"

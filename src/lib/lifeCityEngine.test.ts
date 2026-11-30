@@ -35,11 +35,15 @@ import {
   getCityDailyQuestProgress,
   getCityPrestigeRank,
   getCitySeasonForDay,
+  getCurrentClockTimeOfDay,
   getDailyBillBreakdown,
   getDailyLivingBill,
   getDailyRealEstateIncome,
   getMaxEnergyForState,
+  getTimeOfDayFromHour,
   getTownMetrics,
+  loadAutoTimeOfDaySync,
+  syncCityStateToTimeOfDay,
   getWorkEnergyCost,
   hireCompanyStaff,
   inspectClassmateCityHome,
@@ -1129,6 +1133,34 @@ describe('lifeCityEngine — complete city simulation', () => {
     const soloGovState = createInitialLifeCityState('school-gov-solo', 'mayor-solo');
     const runSolo = runForMayor(soloGovState, 'school-gov-solo', 'นายกโซโล', 'ภาษีคืน 28', 'tax_relief', 500);
     assert.equal(runSolo.res.ok, true);
+  });
+
+  it('maps real-world hours to morning, afternoon, evening, and night periods and syncs cleanly', () => {
+    assert.equal(getTimeOfDayFromHour(5), 'morning');
+    assert.equal(getTimeOfDayFromHour(11), 'morning');
+    assert.equal(getTimeOfDayFromHour(12), 'afternoon');
+    assert.equal(getTimeOfDayFromHour(16), 'afternoon');
+    assert.equal(getTimeOfDayFromHour(17), 'evening');
+    assert.equal(getTimeOfDayFromHour(18), 'evening');
+    assert.equal(getTimeOfDayFromHour(19), 'night');
+    assert.equal(getTimeOfDayFromHour(23), 'night');
+    assert.equal(getTimeOfDayFromHour(0), 'night');
+    assert.equal(getTimeOfDayFromHour(4), 'night');
+    assert.equal(getTimeOfDayFromHour(-2), 'night');
+
+    assert.equal(getCurrentClockTimeOfDay(new Date(2026, 10, 30, 8, 30)), 'morning');
+    assert.equal(getCurrentClockTimeOfDay(new Date(2026, 10, 30, 14, 15)), 'afternoon');
+    assert.equal(getCurrentClockTimeOfDay(new Date(2026, 10, 30, 18, 5)), 'evening');
+    assert.equal(getCurrentClockTimeOfDay(new Date(2026, 10, 30, 21, 45)), 'night');
+
+    assert.equal(loadAutoTimeOfDaySync(), true);
+
+    const base = createInitialLifeCityState('school-clock-1', 'user-clock');
+    assert.equal(syncCityStateToTimeOfDay(base, 'morning'), base);
+    const nightSynced = syncCityStateToTimeOfDay(base, 'night');
+    assert.equal(nightSynced.timeOfDay, 'night');
+    assert.equal(nightSynced.energy, base.energy);
+    assert.equal(nightSynced.stress, base.stress);
   });
 });
 

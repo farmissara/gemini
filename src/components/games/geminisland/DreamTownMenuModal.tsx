@@ -115,6 +115,8 @@ export interface DreamTownMenuModalProps {
   onToggleTouchPad: () => void;
   onToggleAmbience: () => void;
   onCycleTime: () => void;
+  autoTimeOfDay?: boolean;
+  onToggleAutoTime?: () => void;
   onAdvanceDay: () => void;
   onOpenSurvivalModal: () => void;
   onOpenSchoolLogin?: () => void;
@@ -164,6 +166,8 @@ export const DreamTownMenuModal: React.FC<DreamTownMenuModalProps> = ({
   onToggleTouchPad,
   onToggleAmbience,
   onCycleTime,
+  autoTimeOfDay = true,
+  onToggleAutoTime,
   onAdvanceDay,
   onOpenSurvivalModal,
   onOpenSchoolLogin,
@@ -1255,10 +1259,25 @@ export const DreamTownMenuModal: React.FC<DreamTownMenuModalProps> = ({
                     className="game-btn-cream h-10 px-3 rounded-xl text-xs font-black flex items-center gap-2 cursor-pointer"
                   >
                     <Clock className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span>
+                    <span className="truncate">
                       วันที่ {dayNumber} · {timeLabelTh}
                     </span>
                   </button>
+
+                  {onToggleAutoTime && (
+                    <button
+                      type="button"
+                      onClick={onToggleAutoTime}
+                      className={`h-10 px-3 rounded-xl text-xs font-black flex items-center gap-2 cursor-pointer ${
+                        autoTimeOfDay ? 'game-btn-sky' : 'game-btn-cream'
+                      }`}
+                    >
+                      <Clock className="w-4 h-4 shrink-0" />
+                      <span className="truncate">
+                        ตามเวลาจริง: {autoTimeOfDay ? 'เปิด' : 'ปิด'}
+                      </span>
+                    </button>
+                  )}
 
                   <button
                     type="button"

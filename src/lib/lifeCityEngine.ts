@@ -5400,6 +5400,51 @@ export const cycleCityTimeOfDay = (state: LifeCityState): CityActionResult => {
   };
 };
 
+export const AUTO_TIME_OF_DAY_STORAGE_KEY = 'lifetown_auto_time_of_day_v1';
+
+export const getTimeOfDayFromHour = (hour: number): CityTimeOfDay => {
+  const h = ((Math.floor(hour) % 24) + 24) % 24;
+  if (h >= 5 && h < 12) return 'morning';
+  if (h >= 12 && h < 17) return 'afternoon';
+  if (h >= 17 && h < 19) return 'evening';
+  return 'night';
+};
+
+export const getCurrentClockTimeOfDay = (now: Date = new Date()): CityTimeOfDay =>
+  getTimeOfDayFromHour(now.getHours());
+
+export const loadAutoTimeOfDaySync = (): boolean => {
+  if (typeof window === 'undefined') return true;
+  try {
+    const raw = window.localStorage.getItem(AUTO_TIME_OF_DAY_STORAGE_KEY);
+    if (raw === '0' || raw === 'false') return false;
+    return true;
+  } catch {
+    return true;
+  }
+};
+
+export const saveAutoTimeOfDaySync = (enabled: boolean): void => {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(AUTO_TIME_OF_DAY_STORAGE_KEY, enabled ? '1' : '0');
+  } catch {
+    // ignore storage failures
+  }
+};
+
+export const syncCityStateToTimeOfDay = (
+  state: LifeCityState,
+  timeOfDay: CityTimeOfDay
+): LifeCityState => {
+  if (state.timeOfDay === timeOfDay) return state;
+  return {
+    ...state,
+    timeOfDay,
+    updatedAt: new Date().toISOString(),
+  };
+};
+
 export const getActiveCityFestival = (day: number): CityFestivalDef | null => {
   if (day % 3 !== 0 && day % 5 !== 0) return null;
   const index = Math.floor(day / 3) % CITY_FESTIVALS_META.length;

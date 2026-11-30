@@ -114,11 +114,13 @@ import {
   getCareerRankTitle,
   getCityDailyQuestProgress,
   getCityPrestigeRank,
+  getCurrentClockTimeOfDay,
   getDailyBillBreakdown,
   getMaxEnergyForState,
   getTownMetrics,
   HOME_TIERS,
   ILLNESS_META,
+  loadAutoTimeOfDaySync,
   maybeTriggerRandomCityThreat,
   participateCityFestival,
   performTempleAction,
@@ -128,7 +130,9 @@ import {
   resolveCityEventChoice,
   restructureBankLoans,
   rotateTownBuilding,
+  saveAutoTimeOfDaySync,
   selectCityCareer,
+  syncCityStateToTimeOfDay,
   TOWN_BUILDING_BLUEPRINTS,
   triggerMultiStepScam,
   triggerScammerEncounter,
@@ -318,6 +322,8 @@ export interface GeminIslandHubViewProps {
   externalLandscapeActive?: boolean;
   externalRotated90?: boolean;
   onToggleLandscape?: (enable?: boolean) => void | Promise<void>;
+  externalAutoTimeOfDay?: boolean;
+  onToggleAutoTimeOfDay?: (enable?: boolean) => void;
 }
 
 type DrawerMode =
@@ -370,6 +376,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   externalLandscapeActive,
   externalRotated90,
   onToggleLandscape,
+  externalAutoTimeOfDay,
+  onToggleAutoTimeOfDay,
 }) => {
   const effectiveUserId = currentUser?.id || 'temp';
   const effectiveSchoolId = schoolId || currentUser?.schoolId || 'default-school';
@@ -414,8 +422,86 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
     externalCityState,
   ]);
 
+  const [internalAutoTimeOfDay, setInternalAutoTimeOfDay] = useState<boolean>(() => loadAutoTimeOfDaySync());
+  const effectiveAutoTimeOfDay =
+    typeof externalAutoTimeOfDay === 'boolean' ? externalAutoTimeOfDay : internalAutoTimeOfDay;
+
   const farmState = externalFarmState || internalBundle.farmState;
-  const cityState = externalCityState || internalBundle.cityState;
+  const rawCityState = externalCityState || internalBundle.cityState;
+  const cityState = useMemo(
+    () =>
+      !externalCityState && effectiveAutoTimeOfDay
+        ? syncCityStateToTimeOfDay(rawCityState, getCurrentClockTimeOfDay())
+        : rawCityState,
+    [externalCityState, effectiveAutoTimeOfDay, rawCityState]
+  );
+  const cityStateRef = useRef(cityState);
+  cityStateRef.current = cityState;
+
+  useEffect(() => {
+    if (externalCityState || !effectiveAutoTimeOfDay) return;
+    const syncClock = () => {
+      const clockPeriod = getCurrentClockTimeOfDay();
+      const latest = cityStateRef.current;
+      if (latest.timeOfDay === clockPeriod && rawCityState.timeOfDay === clockPeriod) return;
+      const synced = syncCityStateToTimeOfDay(latest, clockPeriod);
+      saveLifeCityStateToStore(effectiveSchoolId, effectiveUserId, synced, synced.studentId);
+      setInternalBundle((prev) => ({
+        ...prev,
+        cityState: syncCityStateToTimeOfDay(prev.cityState, clockPeriod),
+      }));
+    };
+    syncClock();
+    const timer = window.setInterval(syncClock, 30_000);
+    const onFocusOrVisibility = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        syncClock();
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisibility);
+    document.addEventListener('visibilitychange', onFocusOrVisibility);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onFocusOrVisibility);
+      document.removeEventListener('visibilitychange', onFocusOrVisibility);
+    };
+  }, [externalCityState, effectiveAutoTimeOfDay, effectiveSchoolId, effectiveUserId, rawCityState.timeOfDay]);
+
+  const handleToggleAutoTime = useCallback(
+    (enable?: boolean) => {
+      triggerHaptic('light');
+      if (onToggleAutoTimeOfDay) {
+        onToggleAutoTimeOfDay(enable);
+        return;
+      }
+      const next = typeof enable === 'boolean' ? enable : !internalAutoTimeOfDay;
+      setInternalAutoTimeOfDay(next);
+      saveAutoTimeOfDaySync(next);
+      if (next) {
+        const clockPeriod = getCurrentClockTimeOfDay();
+        const synced = syncCityStateToTimeOfDay(cityStateRef.current, clockPeriod);
+        saveLifeCityStateToStore(effectiveSchoolId, effectiveUserId, synced, synced.studentId);
+        setInternalBundle((prev) => ({
+          ...prev,
+          cityState: syncCityStateToTimeOfDay(prev.cityState, clockPeriod),
+        }));
+        if (typeof enable !== 'boolean') {
+          emitAppToast({
+            tone: 'info',
+            title: 'เปิดโหมดกลางวัน-กลางคืนตามเวลาจริง',
+            message: `ซิงค์เป็นช่วง "${CITY_TIME_OF_DAY_META[clockPeriod].nameTh}" ตามนาฬิกาเครื่องแล้ว`,
+          });
+        }
+      } else if (typeof enable !== 'boolean') {
+        emitAppToast({
+          tone: 'info',
+          title: 'สลับเป็นกำหนดช่วงเวลาเอง',
+          message: 'แตะไอคอนดวงอาทิตย์/พระจันทร์เพื่อสลับช่วงเวลาได้ตามใจ',
+        });
+      }
+    },
+    [onToggleAutoTimeOfDay, internalAutoTimeOfDay, effectiveSchoolId, effectiveUserId]
+  );
 
   const handleApplyCityResult = useCallback(
     (res: CityActionResult) => {
@@ -1529,6 +1615,9 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
 
   const handleCycleTime = () => {
     triggerHaptic('light');
+    if (effectiveAutoTimeOfDay) {
+      handleToggleAutoTime(false);
+    }
     const cycled = cycleCityTimeOfDay(cityState);
     if (!cycled.ok) {
       handleApplyCityResult(cycled);
@@ -2689,13 +2778,13 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           {builderMode === 'explore' && (
             <div className="pointer-events-none w-full flex items-end justify-between gap-3 px-0.5 sm:px-1">
               {/* Bottom-Left: Cohesive Time & Day Watch Dial */}
-              <div className="pointer-events-auto h-11 pl-1.5 pr-1 rounded-full bg-slate-950/65 border border-white/25 text-white flex items-center gap-2 shadow-lg">
+              <div className="pointer-events-auto h-11 pl-1.5 pr-1 rounded-full bg-slate-950/70 border border-white/25 text-white flex items-center gap-1.5 shadow-lg">
                 <button
                   type="button"
                   onClick={handleCycleTime}
-                  title={`ช่วงเวลา: ${currentTimeMeta.nameTh} · แตะเพื่อเปลี่ยนเวลา`}
+                  title={`ช่วงเวลา: ${currentTimeMeta.nameTh} · แตะเพื่อเปลี่ยนเวลาเอง`}
                   aria-label={`สลับช่วงเวลา (${currentTimeMeta.nameTh})`}
-                  className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center cursor-pointer transition"
+                  className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center cursor-pointer transition shrink-0"
                 >
                   {cityState.timeOfDay === 'night' || cityState.timeOfDay === 'evening' ? (
                     <Moon className="w-4 h-4 text-indigo-300" />
@@ -2703,18 +2792,46 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                     <Sun className="w-4 h-4 text-amber-300" />
                   )}
                 </button>
-                <div className="text-[11px] font-mono font-bold tabular-nums leading-tight pr-0.5">
-                  <span className="block">วันที่ {cityState.day}</span>
-                  <span className="block text-[9.5px] text-slate-300 font-sans">
+                <div className="text-[11px] font-mono font-bold tabular-nums leading-tight pr-0.5 min-w-0">
+                  <span className="flex items-center gap-1 whitespace-nowrap">
+                    <span>วันที่ {cityState.day}</span>
+                    {effectiveAutoTimeOfDay && (
+                      <span className="text-[9px] font-sans font-black text-sky-300">
+                        · เวลาจริง
+                      </span>
+                    )}
+                  </span>
+                  <span className="block text-[9.5px] text-slate-300 font-sans truncate">
                     {currentTimeMeta.nameTh}
                   </span>
                 </div>
                 <button
                   type="button"
+                  onClick={() => handleToggleAutoTime()}
+                  title={
+                    effectiveAutoTimeOfDay
+                      ? 'กำลังซิงค์กลางวัน-กลางคืนตามเวลาจริง — แตะเพื่อปิด'
+                      : 'กำหนดเวลาเองอยู่ — แตะเพื่อเปิดซิงค์ตามเวลาจริง'
+                  }
+                  aria-label={
+                    effectiveAutoTimeOfDay
+                      ? 'ปิดโหมดกลางวันกลางคืนตามเวลาจริง'
+                      : 'เปิดโหมดกลางวันกลางคืนตามเวลาจริง'
+                  }
+                  className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition shrink-0 ${
+                    effectiveAutoTimeOfDay
+                      ? 'bg-sky-400 hover:bg-sky-300 text-slate-950 shadow'
+                      : 'bg-white/15 hover:bg-white/25 text-slate-300'
+                  }`}
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
                   onClick={handleNewDay}
                   title="ขึ้นวันใหม่"
                   aria-label="ขึ้นวันใหม่ (+1 วัน)"
-                  className="w-8 h-8 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 flex items-center justify-center cursor-pointer shadow transition"
+                  className="w-8 h-8 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 flex items-center justify-center cursor-pointer shadow transition shrink-0"
                 >
                   <SkipForward className="w-4 h-4" />
                 </button>
@@ -2887,6 +3004,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                     <EmbeddedGardenWorkspace
                       embeddedInIsland={true}
                       initialWorldMode="farm"
+                      externalTimeOfDay={cityState.timeOfDay}
                       lang={lang}
                       currentUser={currentUser}
                       currentRole={currentUser?.role || 'student'}
@@ -3145,6 +3263,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           }}
           onToggleAmbience={() => setAmbienceOn((v) => !v)}
           onCycleTime={handleCycleTime}
+          autoTimeOfDay={effectiveAutoTimeOfDay}
+          onToggleAutoTime={() => handleToggleAutoTime()}
           onAdvanceDay={handleNewDay}
           onOpenSurvivalModal={() => setSurvivalModalOpen(true)}
           onOpenSchoolLogin={onOpenSchoolLogin}

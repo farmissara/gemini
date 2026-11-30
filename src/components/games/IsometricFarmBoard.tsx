@@ -19,6 +19,7 @@ import {
   type VisitorRequest,
 } from '../../lib/schoolFarmEngine';
 import { mapPointerDelta, mapPointerToNdc } from '../../lib/screenOrientation';
+import type { CityTimeOfDay } from '../../lib/lifeCityEngine';
 import { createFarm3DTextureBundle, type Farm3DTextureBundle } from './farm3d/farm3dTextures';
 import {
   Farm3DAssetFactory,
@@ -46,6 +47,7 @@ interface IsometricFarmBoardProps {
   allowNeighborCropWater?: boolean;
   fullscreenLandscape?: boolean;
   rotated90?: boolean;
+  timeOfDay?: CityTimeOfDay;
   hasGoldenStreakBuff?: boolean;
   feedbacks: FloatingFeedback[];
   lang: 'th' | 'en';
@@ -127,6 +129,109 @@ interface OverlayAnchor {
 }
 
 const _projVec = new THREE.Vector3();
+const _farmSkyTarget = new THREE.Color();
+const _farmSkyTintTarget = new THREE.Color();
+const _farmFogTarget = new THREE.Color();
+const _farmHemiSkyTarget = new THREE.Color();
+const _farmHemiGroundTarget = new THREE.Color();
+const _farmSunColorTarget = new THREE.Color();
+const _farmRimColorTarget = new THREE.Color();
+const _farmCloudColorTarget = new THREE.Color();
+
+const FARM_TIME_PALETTES: Record<
+  CityTimeOfDay,
+  {
+    skyBg: string;
+    skyDomeTint: string;
+    fogColor: string;
+    fogDensity: number;
+    hemiSky: string;
+    hemiGround: string;
+    hemiIntensity: number;
+    sunColor: string;
+    sunIntensity: number;
+    sunPos: [number, number, number];
+    rimColor: string;
+    rimIntensity: number;
+    exposure: number;
+    lanternEmissive: number;
+    starOpacity: number;
+    cloudColor: string;
+  }
+> = {
+  morning: {
+    skyBg: '#bce8f7',
+    skyDomeTint: '#ffffff',
+    fogColor: '#c4ebd8',
+    fogDensity: 0.0115,
+    hemiSky: '#c7ebff',
+    hemiGround: '#4d7c0f',
+    hemiIntensity: 0.92,
+    sunColor: '#fff1cf',
+    sunIntensity: 2.05,
+    sunPos: [12, 18, 10],
+    rimColor: '#dbeafe',
+    rimIntensity: 0.45,
+    exposure: 1.06,
+    lanternEmissive: 0.35,
+    starOpacity: 0,
+    cloudColor: '#ffffff',
+  },
+  afternoon: {
+    skyBg: '#8dd8fa',
+    skyDomeTint: '#f8fafc',
+    fogColor: '#bae6fd',
+    fogDensity: 0.0095,
+    hemiSky: '#e0f2fe',
+    hemiGround: '#3f6212',
+    hemiIntensity: 1.02,
+    sunColor: '#fffdf2',
+    sunIntensity: 2.25,
+    sunPos: [8, 22, 6],
+    rimColor: '#93c5fd',
+    rimIntensity: 0.42,
+    exposure: 1.08,
+    lanternEmissive: 0.2,
+    starOpacity: 0,
+    cloudColor: '#ffffff',
+  },
+  evening: {
+    skyBg: '#fb923c',
+    skyDomeTint: '#fdba74',
+    fogColor: '#f59e0b',
+    fogDensity: 0.013,
+    hemiSky: '#fed7aa',
+    hemiGround: '#432818',
+    hemiIntensity: 0.78,
+    sunColor: '#fb923c',
+    sunIntensity: 1.72,
+    sunPos: [-16, 7.5, 11],
+    rimColor: '#a78bfa',
+    rimIntensity: 0.58,
+    exposure: 0.98,
+    lanternEmissive: 1.4,
+    starOpacity: 0.36,
+    cloudColor: '#fed7aa',
+  },
+  night: {
+    skyBg: '#0b1426',
+    skyDomeTint: '#162042',
+    fogColor: '#0b1426',
+    fogDensity: 0.0145,
+    hemiSky: '#3b4a7a',
+    hemiGround: '#090d16',
+    hemiIntensity: 0.56,
+    sunColor: '#93c5fd',
+    sunIntensity: 0.86,
+    sunPos: [-11, 16, -12],
+    rimColor: '#6366f1',
+    rimIntensity: 0.48,
+    exposure: 0.94,
+    lanternEmissive: 1.95,
+    starOpacity: 0.9,
+    cloudColor: '#475569',
+  },
+};
 
 export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
   tiles,
@@ -141,6 +246,7 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
   allowNeighborCropWater = false,
   fullscreenLandscape = false,
   rotated90 = false,
+  timeOfDay = 'morning',
   hasGoldenStreakBuff = false,
   feedbacks,
   lang,
@@ -171,6 +277,8 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
   const [webglFailed, setWebglFailed] = useState(false);
   const rotated90Ref = useRef<boolean>(rotated90);
   rotated90Ref.current = rotated90;
+  const timeOfDayRef = useRef<CityTimeOfDay>(timeOfDay);
+  timeOfDayRef.current = timeOfDay;
   const triggerResizeRef = useRef<(() => void) | null>(null);
 
   // Refs for latest React props & callbacks so WebGL scene stays mounted cleanly
@@ -306,7 +414,8 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
       renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.06;
+      const initPalette = FARM_TIME_PALETTES[timeOfDayRef.current] || FARM_TIME_PALETTES.morning;
+      renderer.toneMappingExposure = initPalette.exposure;
       renderer.shadowMap.enabled = !isSoftwareGl;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -326,9 +435,9 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
       renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
 
       const scene = new THREE.Scene();
-      const skyHorizonColor = new THREE.Color(0xbce8f7);
+      const skyHorizonColor = new THREE.Color(initPalette.skyBg);
       scene.background = skyHorizonColor;
-      scene.fog = new THREE.FogExp2(0xc4ebd8, 0.0115);
+      scene.fog = new THREE.FogExp2(initPalette.fogColor, initPalette.fogDensity);
 
       const pmrem = new THREE.PMREMGenerator(renderer);
       const envScene = new RoomEnvironment();
@@ -337,13 +446,17 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
       envScene.dispose();
       pmrem.dispose();
 
-      // Sunlit Outdoor Lighting
-      const hemi = new THREE.HemisphereLight(0xc7ebff, 0x4d7c0f, 0.92);
+      // Dynamic Outdoor Lighting (Morning, Afternoon, Sunset Evening, Starry Night)
+      const hemi = new THREE.HemisphereLight(
+        initPalette.hemiSky,
+        initPalette.hemiGround,
+        initPalette.hemiIntensity
+      );
       hemi.position.set(0, 30, 0);
       scene.add(hemi);
 
-      const sun = new THREE.DirectionalLight(0xfff1cf, 2.05);
-      sun.position.set(12, 18, 10);
+      const sun = new THREE.DirectionalLight(initPalette.sunColor, initPalette.sunIntensity);
+      sun.position.set(...initPalette.sunPos);
       sun.castShadow = !isSoftwareGl;
       sun.shadow.mapSize.set(isSoftwareGl ? 512 : 2048, isSoftwareGl ? 512 : 2048);
       const frustum = gridSize === 8 ? 9.5 : 7.8;
@@ -357,7 +470,7 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
       sun.shadow.normalBias = 0.025;
       scene.add(sun);
 
-      const rimLight = new THREE.DirectionalLight(0xdbeafe, 0.45);
+      const rimLight = new THREE.DirectionalLight(initPalette.rimColor, initPalette.rimIntensity);
       rimLight.position.set(-10, 8, -12);
       scene.add(rimLight);
 
@@ -389,6 +502,47 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
         gridSize,
         readOnly
       );
+
+      // Night Starfield Dome for Evening & Night Farm Atmospheres
+      const starCount = 240;
+      const starPositions = new Float32Array(starCount * 3);
+      for (let i = 0; i < starCount; i += 1) {
+        const theta = ((i * 137.508) % 360) * (Math.PI / 180);
+        const yUnit = 0.14 + (((i * 29) % 100) / 100) * 0.82;
+        const rHoriz = Math.sqrt(Math.max(0, 1 - yUnit * yUnit));
+        const rad = 84;
+        starPositions[i * 3] = Math.cos(theta) * rHoriz * rad;
+        starPositions[i * 3 + 1] = yUnit * rad;
+        starPositions[i * 3 + 2] = Math.sin(theta) * rHoriz * rad;
+      }
+      const starGeo = factory.trackGeo(new THREE.BufferGeometry());
+      starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+      const starMat = new THREE.PointsMaterial({
+        color: 0xfef9c3,
+        size: 0.72,
+        transparent: true,
+        opacity: initPalette.starOpacity,
+        depthWrite: false,
+        fog: false,
+      });
+      const starPoints = new THREE.Points(starGeo, starMat);
+      starPoints.visible = initPalette.starOpacity > 0.02;
+      scene.add(starPoints);
+
+      const skyDomeMat = factory.getMat('valley-sky-dome', {}) as unknown as THREE.MeshBasicMaterial;
+      if (skyDomeMat?.color) {
+        skyDomeMat.color.set(initPalette.skyDomeTint);
+      }
+      const lanternGlowMat = factory.getMat('lantern-glow', {
+        color: 0xfef08a,
+        emissive: 0xf59e0b,
+        emissiveIntensity: initPalette.lanternEmissive,
+        roughness: 0.25,
+      });
+      const cloudMat = factory.getMat('sky-cloud', {
+        color: initPalette.cloudColor,
+        roughness: 0.95,
+      });
 
       // Shared Tile Materials with Paired PBR Bump Maps
       const tileMaterials = {
@@ -756,6 +910,44 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
         const nowPerf = performance.now();
         const ctx = sceneCtxRef.current;
 
+        // Smoothly sync Farm 3D Day/Night lighting palette
+        const dayPalette = FARM_TIME_PALETTES[timeOfDayRef.current] || FARM_TIME_PALETTES.morning;
+        const lerpAlpha = Math.min(1, dt * 3);
+        (scene.background as THREE.Color).lerp(_farmSkyTarget.set(dayPalette.skyBg), lerpAlpha);
+        if (skyDomeMat?.color) {
+          skyDomeMat.color.lerp(_farmSkyTintTarget.set(dayPalette.skyDomeTint), lerpAlpha);
+        }
+        if (scene.fog instanceof THREE.FogExp2) {
+          scene.fog.color.lerp(_farmFogTarget.set(dayPalette.fogColor), lerpAlpha);
+          scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, dayPalette.fogDensity, lerpAlpha);
+        }
+        hemi.color.lerp(_farmHemiSkyTarget.set(dayPalette.hemiSky), lerpAlpha);
+        hemi.groundColor.lerp(_farmHemiGroundTarget.set(dayPalette.hemiGround), lerpAlpha);
+        hemi.intensity = THREE.MathUtils.lerp(hemi.intensity, dayPalette.hemiIntensity, lerpAlpha);
+
+        sun.color.lerp(_farmSunColorTarget.set(dayPalette.sunColor), lerpAlpha);
+        sun.intensity = THREE.MathUtils.lerp(sun.intensity, dayPalette.sunIntensity, lerpAlpha);
+        sun.position.x = THREE.MathUtils.lerp(sun.position.x, dayPalette.sunPos[0], dt * 2.4);
+        sun.position.y = THREE.MathUtils.lerp(sun.position.y, dayPalette.sunPos[1], dt * 2.4);
+        sun.position.z = THREE.MathUtils.lerp(sun.position.z, dayPalette.sunPos[2], dt * 2.4);
+
+        rimLight.color.lerp(_farmRimColorTarget.set(dayPalette.rimColor), lerpAlpha);
+        rimLight.intensity = THREE.MathUtils.lerp(rimLight.intensity, dayPalette.rimIntensity, lerpAlpha);
+        renderer.toneMappingExposure = THREE.MathUtils.lerp(
+          renderer.toneMappingExposure,
+          dayPalette.exposure,
+          dt * 2.5
+        );
+        lanternGlowMat.emissiveIntensity = THREE.MathUtils.lerp(
+          lanternGlowMat.emissiveIntensity,
+          dayPalette.lanternEmissive,
+          lerpAlpha
+        );
+        cloudMat.color.lerp(_farmCloudColorTarget.set(dayPalette.cloudColor), lerpAlpha);
+        starMat.opacity = THREE.MathUtils.lerp(starMat.opacity, dayPalette.starOpacity, dt * 2.5);
+        starPoints.visible = starMat.opacity > 0.02;
+        starPoints.rotation.y = elapsed * 0.008;
+
         // Clamp camera pan target smoothly inside valley bounds
         controls.target.x = THREE.MathUtils.clamp(controls.target.x, -6.5, 6.5);
         controls.target.z = THREE.MathUtils.clamp(controls.target.z, -6.5, 6.5);
@@ -886,6 +1078,7 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
         window.removeEventListener('pointerup', onPointerUp);
         window.removeEventListener('pointercancel', onPointerUp);
         controls.dispose();
+        starMat.dispose();
         Object.values(tileMaterials).forEach((m) => m.dispose());
         factory.dispose();
         textures.dispose();
