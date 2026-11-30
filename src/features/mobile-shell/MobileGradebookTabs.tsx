@@ -238,7 +238,7 @@ export const MobileTeacherGradebookTab: React.FC<MobileTeacherGradebookTabProps>
   );
 
   return (
-    <div className="space-y-3 pb-6 animate-in fade-in duration-150">
+    <div className="space-y-2.5 pb-3 animate-in fade-in duration-150">
       <MobileSubPageHeader
         title={lang === 'th' ? 'สมุดคะแนน ปพ.5' : 'Gradebook (PP.5)'}
         iconTab="gradebook"
@@ -640,7 +640,7 @@ export const MobileStudentGradesTab: React.FC<MobileStudentGradesTabProps> = ({
   }, [ownStudent, activeSchool.id, activeSchool.academicYear, activeSchool.currentSemester]);
 
   return (
-    <div className="space-y-4 pb-6 animate-in fade-in duration-200">
+    <div className="space-y-2.5 pb-3 animate-in fade-in duration-200">
       <MobileSubPageHeader
         title={lang === 'th' ? 'ผลการเรียนของฉัน' : 'My Grades'}
         subtitle={

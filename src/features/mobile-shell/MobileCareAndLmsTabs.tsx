@@ -174,9 +174,9 @@ export const MobileAttendanceHistoryTab: React.FC<MobileAttendanceHistoryTabProp
   }, [scopedPeriodAttendance, statusFilter]);
 
   return (
-    <div className="space-y-4 pb-6 animate-in fade-in duration-150">
+    <div className="space-y-2.5 pb-3 animate-in fade-in duration-150">
       <MobileSubPageHeader
-        title={lang === 'th' ? 'ประวัติการลงเวลาและมาเรียน' : 'Attendance History'}
+        title={lang === 'th' ? 'ประวัติมาเรียน' : 'Attendance'}
         iconTab="attendance"
         backLabel={lang === 'th' ? 'กลับหน้าหลัก' : 'Back'}
         onBack={onBackHome}
@@ -573,9 +573,9 @@ export const MobileBehaviorSdqTab: React.FC<MobileBehaviorSdqTabProps> = ({
   const activePresetList = recordType === 'merit' ? presets.behaviorMeritPresets : presets.behaviorDemeritPresets;
 
   return (
-    <div className="space-y-4 pb-6 animate-in fade-in duration-150">
+    <div className="space-y-2.5 pb-3 animate-in fade-in duration-150">
       <MobileSubPageHeader
-        title={lang === 'th' ? 'พฤติกรรม & คัดกรอง SDQ' : 'Behavior & SDQ'}
+        title={lang === 'th' ? 'พฤติกรรม & SDQ' : 'Behavior & SDQ'}
         iconTab="behavior_sdq"
         backLabel={lang === 'th' ? 'กลับหน้าหลัก' : 'Back'}
         onBack={onBackHome}
@@ -917,9 +917,9 @@ export const MobileInfirmaryTab: React.FC<MobileInfirmaryTabProps> = ({
   };
 
   return (
-    <div className="space-y-4 pb-6 animate-in fade-in duration-150">
+    <div className="space-y-2.5 pb-3 animate-in fade-in duration-150">
       <MobileSubPageHeader
-        title={lang === 'th' ? 'ห้องพยาบาล & เวชระเบียน' : 'Infirmary'}
+        title={lang === 'th' ? 'ห้องพยาบาล' : 'Infirmary'}
         iconTab="infirmary"
         backLabel={lang === 'th' ? 'กลับหน้าหลัก' : 'Back'}
         onBack={onBackHome}
@@ -1238,9 +1238,9 @@ export const MobileLmsTab: React.FC<MobileLmsTabProps> = ({
   };
 
   return (
-    <div className="space-y-4 pb-6 animate-in fade-in duration-150">
+    <div className="space-y-2.5 pb-3 animate-in fade-in duration-150">
       <MobileSubPageHeader
-        title={lang === 'th' ? 'ห้องเรียน & บทเรียน LMS' : 'LMS Classroom'}
+        title={lang === 'th' ? 'บทเรียน LMS' : 'LMS'}
         iconTab="lms_classroom"
         backLabel={selectedLesson ? 'กลับรายการบทเรียน' : lang === 'th' ? 'กลับหน้าหลัก' : 'Back'}
         onBack={() => (selectedLesson ? setSelectedLessonId(null) : onBackHome())}

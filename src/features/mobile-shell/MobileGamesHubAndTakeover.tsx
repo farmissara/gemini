@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import {
   ChevronRight,
   Coins,
@@ -29,14 +29,18 @@ import { isGameEnabledByFeatureFlags } from '../../lib/schoolFeatureFlags';
 import arcadeBannerImg from '../../assets/images/edu_arcade_hero_1795925992529.jpg';
 import type { NavTab } from '../../components/layout/Sidebar';
 import { ViewErrorBoundary } from '../../components/common/ViewErrorBoundary';
-import { EduBattleGameView, type EduGameSubTab } from '../../views/EduBattleGameView';
-import { EduBattleRoyale3DView } from '../../views/EduBattleRoyale3DView';
-import { CoopBossRaidView } from '../../views/CoopBossRaidView';
-import { SubjectLabSimulationView } from '../../views/SubjectLabSimulationView';
-import { HallOfFame3DView } from '../../views/HallOfFame3DView';
-import { SchoolFarmGameView } from '../../views/SchoolFarmGameView';
+import { PageSkeleton } from '../../components/common/PageSkeleton';
+import { lazyNamedWithRetry } from '../../lib/lazyWithRetry';
+import type { EduGameSubTab } from '../../views/EduBattleGameView';
 import type { CityDistrictId } from '../../lib/lifeCityEngine';
 import type { ActiveGameView, MobileTab } from './types';
+
+const EduBattleGameView = lazyNamedWithRetry(() => import('../../views/EduBattleGameView'), 'EduBattleGameView');
+const EduBattleRoyale3DView = lazyNamedWithRetry(() => import('../../views/EduBattleRoyale3DView'), 'EduBattleRoyale3DView');
+const CoopBossRaidView = lazyNamedWithRetry(() => import('../../views/CoopBossRaidView'), 'CoopBossRaidView');
+const SubjectLabSimulationView = lazyNamedWithRetry(() => import('../../views/SubjectLabSimulationView'), 'SubjectLabSimulationView');
+const HallOfFame3DView = lazyNamedWithRetry(() => import('../../views/HallOfFame3DView'), 'HallOfFame3DView');
+const SchoolFarmGameView = lazyNamedWithRetry(() => import('../../views/SchoolFarmGameView'), 'SchoolFarmGameView');
 
 interface MobileGamesHubTabProps {
   schoolId: string;
@@ -267,6 +271,7 @@ export const MobileFullscreenGameOverlay: React.FC<MobileFullscreenGameOverlayPr
         viewName={`mobile-game:${activeGameView}`}
         onBackHome={onExitGame}
       >
+        <Suspense fallback={<div className="p-4"><PageSkeleton /></div>}>
         {activeGameView === 'school_farm' && (
           <div className="h-full w-full overflow-hidden flex flex-col bg-[var(--color-bg)]">
             <SchoolFarmGameView
@@ -405,6 +410,7 @@ export const MobileFullscreenGameOverlay: React.FC<MobileFullscreenGameOverlayPr
             />
           </div>
         )}
+        </Suspense>
       </ViewErrorBoundary>
       </div>
     </div>

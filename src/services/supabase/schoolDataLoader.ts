@@ -19,6 +19,7 @@ import { loadSchoolSnapshot, saveSchoolSnapshot } from '../../lib/offlineSchoolC
 import { loadCachedSchoolPeriods } from '../../lib/schoolCustomPresets';
 import { sanitizeSchoolCampusGates } from '../../lib/schoolGps';
 import { DEFAULT_SCHOOL_PERIODS } from '../../lib/schoolPeriods';
+import { enrichAttendanceRecordsFromRosters } from '../../lib/schoolAttendanceMonitor';
 import { parseSlotTeachersFromRaw } from '../../lib/timetableTeachers';
 import { getSupabaseClient, isMissingTableError } from './client';
 import {
@@ -458,7 +459,11 @@ async function loadSchoolDataFromSupabase(schoolId: string): Promise<SchoolData>
     letterGrade: row.letter_grade,
     gradePoint: Number(row.grade_point || 0),
   }));
-  const attendance: AttendanceRecord[] = attendanceRows.map(mapAttendanceDbRow);
+  const attendance: AttendanceRecord[] = enrichAttendanceRecordsFromRosters(
+    attendanceRows.map(mapAttendanceDbRow),
+    students,
+    teachers,
+  );
   const announcements: Announcement[] = announcementRows.map((row) => ({
     id: row.id,
     schoolId: row.school_id,

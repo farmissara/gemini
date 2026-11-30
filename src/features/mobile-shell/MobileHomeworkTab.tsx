@@ -258,13 +258,13 @@ export const MobileHomeworkTab: React.FC<MobileHomeworkTabProps> = ({
   };
 
   return (
-    <div className="space-y-4 pb-6 animate-in fade-in duration-150">
+    <div className="space-y-2.5 pb-3 animate-in fade-in duration-150">
       <MobileSubPageHeader
         title={
           isStaff
             ? lang === 'th'
-              ? 'การบ้าน & ตรวจงานนักเรียน'
-              : 'Homework Manager'
+              ? 'จัดการการบ้าน'
+              : 'Homework'
             : lang === 'th'
               ? 'การบ้านของฉัน'
               : 'My Homework'

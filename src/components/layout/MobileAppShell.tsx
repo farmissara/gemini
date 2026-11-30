@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import {
   Award,
   BarChart3,
@@ -52,45 +52,110 @@ import {
   type HolidaySyncStatus,
 } from '../../lib/thaiHolidays';
 import { exitLandscapeGameMode } from '../../lib/screenOrientation';
-import { GoogleCalendarSyncModal } from '../GoogleCalendarSyncModal';
-import { TimetablePeriodAttendanceModal } from '../modals/TimetablePeriodAttendanceModal';
+import { lazyNamedWithRetry } from '../../lib/lazyWithRetry';
+import { PageSkeleton } from '../common/PageSkeleton';
 import type { CorrectionPrefillSeed } from '../attendance/AttendanceCorrectionHub';
-import { MobileAttendanceView } from '../../views/MobileAttendanceView';
 import type { EduGameSubTab } from '../../views/EduBattleGameView';
 import type { CityDistrictId } from '../../lib/lifeCityEngine';
 import { StudentMobileHome } from '../student/StudentMobileHome';
 import { ViewErrorBoundary } from '../common/ViewErrorBoundary';
 import { MobileAdminQuickHub, MobileSuperAdminHub } from './MobileRoleWorkspace';
-import { AdminDailyDashboardView } from '../../views/AdminDailyDashboardView';
 import type { NavTab } from './Sidebar';
 import type { QuickWarpTarget } from './QuickWarpHud';
 import {
-  MOBILE_TONE_TARGET,
-  MobileAnnouncementsTab,
-  MobileAttendanceHistoryTab,
-  MobileBehaviorSdqTab,
   MobileBottomNav,
-  MobileCareerQuestTab,
-  MobileExecutiveTab,
-  MobileFullscreenGameOverlay,
-  MobileGamesHubTab,
   MobileHeader,
-  MobileHomeworkTab,
-  MobileInfirmaryTab,
-  MobileLmsTab,
-  MobilePortfolioTab,
-  MobileProfileTab,
-  MobileSchoolMonitorTab,
-  MobileStudentGradesTab,
-  MobileTeacherGradebookTab,
-  MobileTeacherParentHome,
-  MobileTimetableTab,
   type MobileQuickMenuItem,
+} from '../../features/mobile-shell/MobileHeaderAndNav';
+import { MobileTeacherParentHome } from '../../features/mobile-shell/MobileTeacherParentHome';
+import {
+  MOBILE_TONE_TARGET,
   type ActiveGameView,
   type ExecMetrics,
   type MobileAppShellProps,
   type MobileTab,
-} from '../../features/mobile-shell';
+} from '../../features/mobile-shell/types';
+
+const GoogleCalendarSyncModal = lazyNamedWithRetry(
+  () => import('../GoogleCalendarSyncModal'),
+  'GoogleCalendarSyncModal'
+);
+const TimetablePeriodAttendanceModal = lazyNamedWithRetry(
+  () => import('../modals/TimetablePeriodAttendanceModal'),
+  'TimetablePeriodAttendanceModal'
+);
+const MobileAttendanceView = lazyNamedWithRetry(
+  () => import('../../views/MobileAttendanceView'),
+  'MobileAttendanceView'
+);
+const AdminDailyDashboardView = lazyNamedWithRetry(
+  () => import('../../views/AdminDailyDashboardView'),
+  'AdminDailyDashboardView'
+);
+const MobileExecutiveTab = lazyNamedWithRetry(
+  () => import('../../features/mobile-shell/MobileExecutiveTab'),
+  'MobileExecutiveTab'
+);
+const MobileTeacherGradebookTab = lazyNamedWithRetry(
+  () => import('../../features/mobile-shell/MobileGradebookTabs'),
+  'MobileTeacherGradebookTab'
+);
+const MobileStudentGradesTab = lazyNamedWithRetry(
+  () => import('../../features/mobile-shell/MobileGradebookTabs'),
+  'MobileStudentGradesTab'
+);
+const MobileTimetableTab = lazyNamedWithRetry(
+  () => import('../../features/mobile-shell/MobileTimetableTab'),
+  'MobileTimetableTab'
+);
+const MobileGamesHubTab = lazyNamedWithRetry(
+  () => import('../../features/mobile-shell/MobileGamesHubAndTakeover'),
+  'MobileGamesHubTab'
+);
+const MobileFullscreenGameOverlay = lazyNamedWithRetry(
+  () => import('../../features/mobile-shell/MobileGamesHubAndTakeover'),
+  'MobileFullscreenGameOverlay'
+);
+const MobileProfileTab = lazyNamedWithRetry(
+  () => import('../../features/mobile-shell/MobileContentTabs'),
+  'MobileProfileTab'
+);
+const MobileAnnouncementsTab = lazyNamedWithRetry(
+  () => import('../../features/mobile-shell/MobileContentTabs'),
+  'MobileAnnouncementsTab'
+);
+const MobilePortfolioTab = lazyNamedWithRetry(
+  () => import('../../features/mobile-shell/MobileContentTabs'),
+  'MobilePortfolioTab'
+);
+const MobileCareerQuestTab = lazyNamedWithRetry(
+  () => import('../../features/mobile-shell/MobileContentTabs'),
+  'MobileCareerQuestTab'
+);
+const MobileHomeworkTab = lazyNamedWithRetry(
+  () => import('../../features/mobile-shell/MobileHomeworkTab'),
+  'MobileHomeworkTab'
+);
+const MobileAttendanceHistoryTab = lazyNamedWithRetry(
+  () => import('../../features/mobile-shell/MobileCareAndLmsTabs'),
+  'MobileAttendanceHistoryTab'
+);
+const MobileBehaviorSdqTab = lazyNamedWithRetry(
+  () => import('../../features/mobile-shell/MobileCareAndLmsTabs'),
+  'MobileBehaviorSdqTab'
+);
+const MobileInfirmaryTab = lazyNamedWithRetry(
+  () => import('../../features/mobile-shell/MobileCareAndLmsTabs'),
+  'MobileInfirmaryTab'
+);
+const MobileLmsTab = lazyNamedWithRetry(
+  () => import('../../features/mobile-shell/MobileCareAndLmsTabs'),
+  'MobileLmsTab'
+);
+const MobileSchoolMonitorTab = lazyNamedWithRetry(
+  () => import('../../features/mobile-shell/MobileSchoolMonitorTab'),
+  'MobileSchoolMonitorTab'
+);
 
 export type { MobileTab, MobileAppShellProps };
 
@@ -1097,6 +1162,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
             setActiveTab('home');
           }}
         >
+          <Suspense fallback={<PageSkeleton />}>
           {/* TAB A: ROLE-FIRST HOME */}
           {activeTab === 'home' && (
             <div className="flex flex-col gap-3 animate-in fade-in duration-150">
@@ -1700,6 +1766,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
               onJumpToDesktopTab={onJumpToDesktopTab}
             />
           )}
+          </Suspense>
         </ViewErrorBoundary>
       </main>
 
@@ -1729,93 +1796,101 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
 
       {/* IMMERSIVE FULLSCREEN GAME TAKEOVER */}
       {activeGameView !== 'hub' && (
-        <MobileFullscreenGameOverlay
-          activeGameView={activeGameView}
-          arcadeInitialSubTab={arcadeInitialSubTab}
-          farmLaunchTarget={farmLaunchTarget}
-          lang={lang}
-          currentRole={currentRole}
-          currentUser={currentUser}
-          activeSchool={activeSchool}
-          featureFlags={featureFlags}
-          linkedStudents={linkedStudents}
-          students={students}
-          attendance={attendance}
-          periodAttendance={periodAttendance}
-          homeworkSubmissions={homeworkSubmissions}
-          assignments={assignments}
-          behaviorRecords={behaviorRecords}
-          portfolioItems={portfolioItems}
-          questions={questions}
-          playerScores={playerScores}
-          rewardItems={rewardItems}
-          rewardRedemptions={rewardRedemptions}
-          onAddQuestion={onAddQuestion}
-          onImportQuestions={onImportQuestions}
-          onEarnRewards={onEarnRewards}
-          onRedeemReward={onRedeemReward}
-          onEquipCosmetic={onEquipCosmetic}
-          onReviewRedemption={onReviewRedemption}
-          onCreateCustomReward={onCreateCustomReward}
-          onOpenLifeCityDistrict={openLifeCityDistrict}
-          onOpenArcadeOverlay={(view) => {
-            setFarmLaunchTarget(view === 'school_farm' ? { mode: 'farm', nonce: Date.now() } : null);
-            setActiveGameView(view);
-          }}
-          onExitGame={() => {
-            setFarmLaunchTarget(null);
-            setActiveGameView('hub');
-          }}
-          onOpenPortfolio={() => {
-            setActiveGameView('hub');
-            setActiveTab('portfolio');
-          }}
-          isSubGamePlaying={isMobileSubGamePlaying}
-          onSubGamePlayingChange={setIsMobileSubGamePlaying}
-          islandHudHeader={renderSharedMobileHeader(true)}
-        />
+        <Suspense fallback={<PageSkeleton />}>
+          <MobileFullscreenGameOverlay
+            activeGameView={activeGameView}
+            arcadeInitialSubTab={arcadeInitialSubTab}
+            farmLaunchTarget={farmLaunchTarget}
+            lang={lang}
+            currentRole={currentRole}
+            currentUser={currentUser}
+            activeSchool={activeSchool}
+            featureFlags={featureFlags}
+            linkedStudents={linkedStudents}
+            students={students}
+            attendance={attendance}
+            periodAttendance={periodAttendance}
+            homeworkSubmissions={homeworkSubmissions}
+            assignments={assignments}
+            behaviorRecords={behaviorRecords}
+            portfolioItems={portfolioItems}
+            questions={questions}
+            playerScores={playerScores}
+            rewardItems={rewardItems}
+            rewardRedemptions={rewardRedemptions}
+            onAddQuestion={onAddQuestion}
+            onImportQuestions={onImportQuestions}
+            onEarnRewards={onEarnRewards}
+            onRedeemReward={onRedeemReward}
+            onEquipCosmetic={onEquipCosmetic}
+            onReviewRedemption={onReviewRedemption}
+            onCreateCustomReward={onCreateCustomReward}
+            onOpenLifeCityDistrict={openLifeCityDistrict}
+            onOpenArcadeOverlay={(view) => {
+              setFarmLaunchTarget(view === 'school_farm' ? { mode: 'farm', nonce: Date.now() } : null);
+              setActiveGameView(view);
+            }}
+            onExitGame={() => {
+              setFarmLaunchTarget(null);
+              setActiveGameView('hub');
+            }}
+            onOpenPortfolio={() => {
+              setActiveGameView('hub');
+              setActiveTab('portfolio');
+            }}
+            isSubGamePlaying={isMobileSubGamePlaying}
+            onSubGamePlayingChange={setIsMobileSubGamePlaying}
+            islandHudHeader={renderSharedMobileHeader(true)}
+          />
+        </Suspense>
       )}
 
       {showMobileCalendarSync && (
-        <GoogleCalendarSyncModal
-          slots={scopedTimetableSlots}
-          assignments={scopedAssignments}
-          courses={scopedCourses}
-          schoolId={activeSchool.id}
-          schoolName={activeSchool.nameTh || activeSchool.nameEn}
-          academicYear={activeSchool.academicYear || '2569'}
-          semester={activeSchool.currentSemester || '1'}
-          filterLabel={
-            currentRole === 'student' && ownStudent
-              ? `${ownStudent.gradeLevel} ${ownStudent.room}`
-              : currentRole === 'teacher'
-                ? teacherFullName || 'ตารางสอนของฉัน'
-                : 'ตารางเรียนโรงเรียน'
-          }
-          defaultStartDate={todayBangkokStr}
-          defaultEndDate={addCalendarDays(todayBangkokStr, 120)}
-          calendarWeekStart={getCalendarWeekStart(todayBangkokStr)}
-          onClose={() => setShowMobileCalendarSync(false)}
-        />
+        <Suspense fallback={null}>
+          <GoogleCalendarSyncModal
+            slots={scopedTimetableSlots}
+            assignments={scopedAssignments}
+            courses={scopedCourses}
+            schoolId={activeSchool.id}
+            schoolName={activeSchool.nameTh || activeSchool.nameEn}
+            academicYear={activeSchool.academicYear || '2569'}
+            semester={activeSchool.currentSemester || '1'}
+            filterLabel={
+              currentRole === 'student' && ownStudent
+                ? `${ownStudent.gradeLevel} ${ownStudent.room}`
+                : currentRole === 'teacher'
+                  ? teacherFullName || 'ตารางสอนของฉัน'
+                  : 'ตารางเรียนโรงเรียน'
+            }
+            defaultStartDate={todayBangkokStr}
+            defaultEndDate={addCalendarDays(todayBangkokStr, 120)}
+            calendarWeekStart={getCalendarWeekStart(todayBangkokStr)}
+            onClose={() => setShowMobileCalendarSync(false)}
+          />
+        </Suspense>
       )}
 
-      <TimetablePeriodAttendanceModal
-        isOpen={Boolean(mobilePeriodRosterTarget)}
-        onClose={() => setMobilePeriodRosterTarget(null)}
-        slot={mobilePeriodRosterTarget?.slot || null}
-        initialDate={mobilePeriodRosterTarget?.date || todayBangkokStr}
-        schoolId={activeSchool.id}
-        courses={scopedCourses}
-        students={students}
-        teachers={teachers}
-        schoolPeriods={schoolPeriods}
-        attendance={attendance}
-        periodAttendance={periodAttendance}
-        leaveRequests={leaveRequests}
-        currentUser={currentUser}
-        lang={lang}
-        onRecordPeriodAttendance={onRecordPeriodAttendance}
-      />
+      {mobilePeriodRosterTarget && (
+        <Suspense fallback={null}>
+          <TimetablePeriodAttendanceModal
+            isOpen={Boolean(mobilePeriodRosterTarget)}
+            onClose={() => setMobilePeriodRosterTarget(null)}
+            slot={mobilePeriodRosterTarget?.slot || null}
+            initialDate={mobilePeriodRosterTarget?.date || todayBangkokStr}
+            schoolId={activeSchool.id}
+            courses={scopedCourses}
+            students={students}
+            teachers={teachers}
+            schoolPeriods={schoolPeriods}
+            attendance={attendance}
+            periodAttendance={periodAttendance}
+            leaveRequests={leaveRequests}
+            currentUser={currentUser}
+            lang={lang}
+            onRecordPeriodAttendance={onRecordPeriodAttendance}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

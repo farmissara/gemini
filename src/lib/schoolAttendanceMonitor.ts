@@ -95,8 +95,146 @@ function normalizeText(value?: string | null): string {
   return (value || '').trim().toLowerCase();
 }
 
-function isTeacherAttendanceRecord(rec: AttendanceRecord): boolean {
-  return rec.userType === 'teacher' || Boolean(rec.teacherId);
+const TEACHER_ROLE_PREFIX_RE =
+  /^(ครู|อาจารย์|ผู้บริหาร|ผู้ดูแลระบบ|บุคลากร|รองผู้อำนวยการ|ผู้อำนวยการ|staff|teacher|admin|super_admin)/i;
+const TEACHER_REMARKS_RE =
+  /^(ครู|อาจารย์|ผู้บริหาร|ผู้ดูแลระบบ|บุคลากร|รองผู้อำนวยการ|ผู้อำนวยการ)|บันทึกเช็คชื่อแทนครู/;
+
+interface RosterLookup {
+  studentById: Map<string, Student>;
+  studentByCode: Map<string, Student>;
+  studentByName: Map<string, Student>;
+  teacherByToken: Map<string, Teacher>;
+  teacherByName: Map<string, Teacher>;
+}
+
+function buildRosterLookup(students: Student[], teachers: Teacher[]): RosterLookup {
+  const studentById = new Map<string, Student>();
+  const studentByCode = new Map<string, Student>();
+  const studentByName = new Map<string, Student>();
+
+  for (const stu of students) {
+    studentById.set(stu.id, stu);
+    if (stu.studentIdNumber) studentByCode.set(normalizeText(stu.studentIdNumber), stu);
+    const fullTh = normalizeTeacherName(`${stu.firstNameTh} ${stu.lastNameTh}`);
+    if (fullTh && !studentByName.has(fullTh)) studentByName.set(fullTh, stu);
+  }
+
+  const teacherByToken = new Map<string, Teacher>();
+  const teacherByName = new Map<string, Teacher>();
+
+  for (const teacher of teachers) {
+    if (teacher.id) teacherByToken.set(normalizeText(teacher.id), teacher);
+    if (teacher.teacherIdNumber) teacherByToken.set(normalizeText(teacher.teacherIdNumber), teacher);
+    const fullTh = normalizeTeacherName(teacher.fullNameTh || '');
+    if (fullTh && !teacherByName.has(fullTh)) teacherByName.set(fullTh, teacher);
+    const fullEn = normalizeTeacherName(teacher.fullNameEn || '');
+    if (fullEn && !teacherByName.has(fullEn)) teacherByName.set(fullEn, teacher);
+  }
+
+  return { studentById, studentByCode, studentByName, teacherByToken, teacherByName };
+}
+
+function resolveRecordPerson(
+  rec: AttendanceRecord,
+  lookup: RosterLookup
+): { isTeacher: boolean; matchedTeacher?: Teacher; matchedStudent?: Student } {
+  const recNameNorm = normalizeTeacherName(rec.userName || '');
+  const recStudentNorm = normalizeText(rec.studentId);
+  const recTeacherNorm = normalizeText(rec.teacherId);
+
+  if (rec.userType === 'teacher' || Boolean(rec.teacherId)) {
+    const matchedTeacher =
+      lookup.teacherByToken.get(recTeacherNorm) ||
+      lookup.teacherByToken.get(recStudentNorm) ||
+      (recNameNorm ? lookup.teacherByName.get(recNameNorm) : undefined);
+    return { isTeacher: true, matchedTeacher };
+  }
+
+  if (rec.userType === 'student') {
+    const matchedStudent =
+      lookup.studentById.get(rec.studentId) ||
+      lookup.studentByCode.get(recStudentNorm) ||
+      (recNameNorm ? lookup.studentByName.get(recNameNorm) : undefined);
+    return { isTeacher: false, matchedStudent };
+  }
+
+  // userType omitted (e.g., hydrated from Supabase `attendance` table)
+  const directStudent =
+    lookup.studentById.get(rec.studentId) ||
+    lookup.studentByCode.get(recStudentNorm);
+  if (directStudent) {
+    return { isTeacher: false, matchedStudent: directStudent };
+  }
+
+  const directTeacher =
+    lookup.teacherByToken.get(recStudentNorm) ||
+    (recNameNorm && !lookup.studentByName.has(recNameNorm) ? lookup.teacherByName.get(recNameNorm) : undefined);
+  if (directTeacher) {
+    return { isTeacher: true, matchedTeacher: directTeacher };
+  }
+
+  if (
+    TEACHER_ROLE_PREFIX_RE.test((rec.userRole || '').trim()) ||
+    TEACHER_REMARKS_RE.test((rec.remarks || '').trim())
+  ) {
+    const fallbackTeacher = recNameNorm ? lookup.teacherByName.get(recNameNorm) : undefined;
+    return { isTeacher: true, matchedTeacher: fallbackTeacher };
+  }
+
+  const nameStudent = recNameNorm ? lookup.studentByName.get(recNameNorm) : undefined;
+  return { isTeacher: false, matchedStudent: nameStudent };
+}
+
+export function enrichAttendanceRecordsFromRosters(
+  records: AttendanceRecord[],
+  students: Student[],
+  teachers: Teacher[]
+): AttendanceRecord[] {
+  if (records.length === 0) return records;
+  const lookup = buildRosterLookup(students, teachers);
+  return records.map((rec) => {
+    const { isTeacher, matchedTeacher, matchedStudent } = resolveRecordPerson(rec, lookup);
+    if (isTeacher) {
+      const nextTeacherId = rec.teacherId || matchedTeacher?.id;
+      const nextDept = rec.userDepartmentOrRoom || matchedTeacher?.department || undefined;
+      const nextRole = rec.userRole || matchedTeacher?.academicStanding || 'ครู/บุคลากร';
+      const nextAvatar = rec.userAvatar || matchedTeacher?.avatarUrl;
+      if (
+        rec.userType === 'teacher' &&
+        rec.teacherId === nextTeacherId &&
+        rec.userDepartmentOrRoom === nextDept &&
+        rec.userRole === nextRole &&
+        rec.userAvatar === nextAvatar
+      ) {
+        return rec;
+      }
+      return {
+        ...rec,
+        userType: 'teacher',
+        ...(nextTeacherId ? { teacherId: nextTeacherId } : {}),
+        ...(nextDept ? { userDepartmentOrRoom: nextDept } : {}),
+        ...(nextRole ? { userRole: nextRole } : {}),
+        ...(nextAvatar ? { userAvatar: nextAvatar } : {}),
+      };
+    }
+
+    if (matchedStudent && !rec.userType) {
+      const nextDept =
+        rec.userDepartmentOrRoom ||
+        [matchedStudent.gradeLevel, matchedStudent.room].filter(Boolean).join(' · ') ||
+        undefined;
+      const nextAvatar = rec.userAvatar || matchedStudent.avatarUrl;
+      return {
+        ...rec,
+        userType: 'student',
+        ...(nextDept ? { userDepartmentOrRoom: nextDept } : {}),
+        ...(nextAvatar ? { userAvatar: nextAvatar } : {}),
+      };
+    }
+
+    return rec;
+  });
 }
 
 function findLatestRecord(records: AttendanceRecord[]): AttendanceRecord | undefined {
@@ -194,20 +332,21 @@ export function buildSchoolAttendanceMonitorSnapshot(params: {
   const activeStudents = students.filter((s) => s.status === 'active');
   const studentList = activeStudents.length > 0 ? activeStudents : students;
 
-  const studentById = new Map<string, Student>();
-  const studentByCode = new Map<string, Student>();
-  for (const stu of students) {
-    studentById.set(stu.id, stu);
-    if (stu.studentIdNumber) studentByCode.set(normalizeText(stu.studentIdNumber), stu);
-  }
-
-  const teacherByToken = new Map<string, Teacher>();
-  for (const teacher of teachers) {
-    if (teacher.id) teacherByToken.set(normalizeText(teacher.id), teacher);
-    if (teacher.teacherIdNumber) teacherByToken.set(normalizeText(teacher.teacherIdNumber), teacher);
-  }
-
-  const dateAttendance = attendance.filter((rec) => rec.date === date);
+  const lookup = buildRosterLookup(students, teachers);
+  const dateAttendanceRaw = attendance.filter((rec) => rec.date === date);
+  const resolvedByRecord = new Map<AttendanceRecord, ReturnType<typeof resolveRecordPerson>>();
+  const dateAttendance = dateAttendanceRaw.map((rec) => {
+    const resolved = resolveRecordPerson(rec, lookup);
+    const enriched = resolved.isTeacher
+      ? {
+          ...rec,
+          userType: 'teacher' as const,
+          teacherId: rec.teacherId || resolved.matchedTeacher?.id,
+        }
+      : rec;
+    resolvedByRecord.set(enriched, resolved);
+    return enriched;
+  });
 
   // 1. Build Student Person Summary
   const studentPeople: MonitorPersonSummaryItem[] = studentList.map((stu) => {
@@ -257,9 +396,10 @@ export function buildSchoolAttendanceMonitorSnapshot(params: {
   const matchedTeacherRecordIds = new Set<string>();
   const teacherPeople: MonitorPersonSummaryItem[] = teachers.map((teacher) => {
     const idTokens = collectTeacherIdTokens(teacher);
-    const teacherRecords = dateAttendance.filter(
-      (rec) => isTeacherAttendanceRecord(rec) && recordMatchesTeacher(rec, teacher, idTokens)
-    );
+    const teacherRecords = dateAttendance.filter((rec) => {
+      const resolved = resolvedByRecord.get(rec);
+      return Boolean(resolved?.isTeacher) && recordMatchesTeacher(rec, teacher, idTokens);
+    });
     teacherRecords.forEach((rec) => matchedTeacherRecordIds.add(rec.id));
 
     const checkIns = teacherRecords.filter((rec) => (rec.recordType || 'check_in') === 'check_in');
@@ -317,7 +457,8 @@ export function buildSchoolAttendanceMonitorSnapshot(params: {
   // Include admin / unlinked staff check-ins on that date if they aren't in the teachers roster
   const extraStaffByKey = new Map<string, AttendanceRecord[]>();
   for (const rec of dateAttendance) {
-    if (!isTeacherAttendanceRecord(rec) || matchedTeacherRecordIds.has(rec.id)) continue;
+    const resolved = resolvedByRecord.get(rec);
+    if (!resolved?.isTeacher || matchedTeacherRecordIds.has(rec.id)) continue;
     const key = rec.teacherId || rec.studentId || rec.userName || rec.id;
     const existing = extraStaffByKey.get(key) || [];
     existing.push(rec);
@@ -365,14 +506,10 @@ export function buildSchoolAttendanceMonitorSnapshot(params: {
     .slice()
     .sort((a, b) => (b.time || '').localeCompare(a.time || ''))
     .map((rec) => {
-      const isTeacher = isTeacherAttendanceRecord(rec);
-      const matchedTeacher = isTeacher
-        ? teacherByToken.get(normalizeText(rec.teacherId)) ||
-          teacherByToken.get(normalizeText(rec.studentId))
-        : undefined;
-      const matchedStudent = !isTeacher
-        ? studentById.get(rec.studentId) || studentByCode.get(normalizeText(rec.studentId))
-        : undefined;
+      const resolved = resolvedByRecord.get(rec) || resolveRecordPerson(rec, lookup);
+      const isTeacher = resolved.isTeacher;
+      const matchedTeacher = resolved.matchedTeacher;
+      const matchedStudent = resolved.matchedStudent;
 
       const personName =
         rec.userName ||

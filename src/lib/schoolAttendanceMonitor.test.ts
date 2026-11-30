@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { AttendanceRecord, LeaveRequest, Student, Teacher } from '../types';
-import { buildSchoolAttendanceMonitorSnapshot } from './schoolAttendanceMonitor.ts';
+import {
+  buildSchoolAttendanceMonitorSnapshot,
+  enrichAttendanceRecordsFromRosters,
+} from './schoolAttendanceMonitor.ts';
 
 const baseStudents: Student[] = [
   {
@@ -298,3 +301,64 @@ test('buildSchoolAttendanceMonitorSnapshot includes unlinked admin/staff check-i
   assert.equal(snapshot.counts.teachers.present, 1);
   assert.equal(snapshot.people[0].name, 'ผู้อำนวยการโรงเรียน');
 });
+
+test('buildSchoolAttendanceMonitorSnapshot classifies Supabase teacher check-ins without userType or teacherId as teacher', () => {
+  // Mirrors rows returned from Supabase `mapAttendanceDbRow` where userType/teacherId are omitted
+  // and `studentId` may hold the teacher's auth UUID instead of `teacher.id`.
+  const hydratedFromSupabase: AttendanceRecord[] = [
+    {
+      id: 'att-sup-1',
+      studentId: 'auth-uuid-teacher-1',
+      date: '2026-11-30',
+      time: '07:58:00',
+      status: 'present',
+      checkinMethod: 'selfie_geofence',
+      recordType: 'check_in',
+      userName: 'นางสาวผุสรัตน์ บำรุงนา',
+      remarks: 'ครูชำนาญการพิเศษ (คศ.3) (นางสาวผุสรัตน์ บำรุงนา) ถ่ายรูปเซลฟี่เช็คชื่อเข้าผ่านมือถือ',
+    },
+    {
+      id: 'att-sup-2',
+      studentId: 'auth-uuid-teacher-1',
+      date: '2026-11-30',
+      time: '08:47:00',
+      status: 'late',
+      checkinMethod: 'selfie_geofence',
+      recordType: 'check_in',
+      userName: 'นางสาวผุสรัตน์ บำรุงนา',
+    },
+    {
+      id: 'att-sup-3',
+      studentId: 'auth-uuid-unlinked-director',
+      date: '2026-11-30',
+      time: '07:40:00',
+      status: 'present',
+      checkinMethod: 'selfie_geofence',
+      recordType: 'check_in',
+      userName: 'ผู้อำนวยการโรงเรียน',
+      remarks: 'ผู้บริหาร / ผู้ดูแลระบบ (Admin) (ผู้อำนวยการโรงเรียน) ถ่ายรูปเซลฟี่เช็คชื่อเข้าผ่านมือถือ',
+    },
+  ];
+
+  const snapshot = buildSchoolAttendanceMonitorSnapshot({
+    date: '2026-11-30',
+    students: baseStudents,
+    teachers: baseTeachers,
+    attendance: hydratedFromSupabase,
+    leaveRequests: [],
+  });
+
+  // Both teachers/staff should be classified as teacher and counted in attended/present
+  assert.equal(snapshot.events.every((ev) => ev.personType === 'teacher'), true);
+  assert.equal(snapshot.events[0].departmentOrRoom, 'กลุ่มสาระคณิตศาสตร์');
+  assert.equal(snapshot.counts.teachers.present, 2);
+  assert.equal(snapshot.counts.teachers.attended, 2);
+  assert.equal(snapshot.counts.all.attended, 2);
+
+  const enriched = enrichAttendanceRecordsFromRosters(hydratedFromSupabase, baseStudents, baseTeachers);
+  assert.equal(enriched[0].userType, 'teacher');
+  assert.equal(enriched[0].teacherId, 'tch-1');
+  assert.equal(enriched[1].userType, 'teacher');
+  assert.equal(enriched[2].userType, 'teacher');
+});
+

@@ -64,6 +64,7 @@ import {
 } from '../../lib/superAdminSettings';
 import { getAvailableOperationalRoles } from '../../lib/operationalRoles';
 import { clearSavedNavState, readSavedNavState } from '../navigation/navPersistence';
+import { enrichAttendanceRecordsFromRosters } from '../../lib/schoolAttendanceMonitor';
 import { belongsToSchool } from '../../lib/schoolDataScope';
 import {
   isPasswordRecoveryRedirect,
@@ -552,10 +553,17 @@ export function useSchoolDataManager({
         const ranges = attendanceLoadedRangesRef.current.get(rangeScopeKey) || [];
         ranges.push({ start: startDate || null, end: endDate || null, ...(studentId ? { studentId } : {}) });
         attendanceLoadedRangesRef.current.set(rangeScopeKey, ranges);
+        const schoolStudentsForEnrich = students.filter((s) => belongsToSchool(s, schoolId));
+        const schoolTeachersForEnrich = teachers.filter((t) => belongsToSchool(t, schoolId));
+        const enrichedLoadedRows = enrichAttendanceRecordsFromRosters(
+          loadedRows,
+          schoolStudentsForEnrich,
+          schoolTeachersForEnrich,
+        );
         const syncBaseline = lastSyncedRowsBySchoolRef.current.get(schoolId);
         if (syncBaseline) {
           const baselineById = new Map(syncBaseline.attendance.map((record) => [record.id, record]));
-          loadedRows.forEach((record) => {
+          enrichedLoadedRows.forEach((record) => {
             if (!baselineById.has(record.id)) baselineById.set(record.id, record);
           });
           lastSyncedRowsBySchoolRef.current.set(schoolId, {
@@ -565,7 +573,7 @@ export function useSchoolDataManager({
         }
         setAttendance((previous) => {
           const recordsById = new Map(previous.map((record) => [record.id, record]));
-          loadedRows.forEach((record) => {
+          enrichedLoadedRows.forEach((record) => {
             if (!recordsById.has(record.id)) recordsById.set(record.id, record);
           });
           return [...recordsById.values()].sort((a, b) => (`${b.date} ${b.time}`).localeCompare(`${a.date} ${a.time}`));

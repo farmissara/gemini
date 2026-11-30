@@ -1,12 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import {
   Award,
+  ChevronDown,
   ChevronRight,
   Fingerprint,
   KeyRound,
   Lock,
   Pin,
   Search,
+  SlidersHorizontal,
   Trash2,
   User,
   X,
@@ -40,13 +42,16 @@ import {
   type EnrolledBiometricPasskey,
   type WebAuthnSupportInfo,
 } from '../../lib/webAuthn';
-import { DigitalIdCardView } from '../../views/DigitalIdCardView';
-import { PortfolioView } from '../../views/PortfolioView';
-import { CareerQuestView } from '../../views/CareerQuestView';
+import { PageSkeleton } from '../../components/common/PageSkeleton';
+import { lazyNamedWithRetry } from '../../lib/lazyWithRetry';
 import { PagedList } from '../../components/PagedList';
 import type { NavTab } from '../../components/layout/Sidebar';
 import { MobileSubPageHeader } from './MobileHeaderAndNav';
 import { splitAnnouncementIntoPages, type ActiveGameView, type MobileTab } from './types';
+
+const DigitalIdCardView = lazyNamedWithRetry(() => import('../../views/DigitalIdCardView'), 'DigitalIdCardView');
+const PortfolioView = lazyNamedWithRetry(() => import('../../views/PortfolioView'), 'PortfolioView');
+const CareerQuestView = lazyNamedWithRetry(() => import('../../views/CareerQuestView'), 'CareerQuestView');
 
 interface MobileProfileTabProps {
   currentUser: AuthUser | null;
@@ -236,28 +241,30 @@ export const MobileProfileTab: React.FC<MobileProfileTabProps> = ({
       </div>
 
       {effectiveProfileSection === 'id' && canViewDigitalId && (
-        <DigitalIdCardView
-          students={
-            currentRole === 'student'
-              ? ownStudent
-                ? [ownStudent]
-                : []
-              : isRestrictedViewer
-                ? linkedStudents
-                : students
-          }
-          teachers={teachers}
-          school={activeSchool}
-          lang={lang}
-          currentRole={currentRole}
-          currentUser={currentUser}
-          timetableSlots={timetableSlots}
-          courses={courses}
-          schoolPeriods={schoolPeriods}
-          onUpdateStudent={onUpdateStudent}
-          onUpdateTeacher={onUpdateTeacher}
-          onUpdateOwnAvatar={onUpdateOwnAvatar}
-        />
+        <Suspense fallback={<PageSkeleton />}>
+          <DigitalIdCardView
+            students={
+              currentRole === 'student'
+                ? ownStudent
+                  ? [ownStudent]
+                  : []
+                : isRestrictedViewer
+                  ? linkedStudents
+                  : students
+            }
+            teachers={teachers}
+            school={activeSchool}
+            lang={lang}
+            currentRole={currentRole}
+            currentUser={currentUser}
+            timetableSlots={timetableSlots}
+            courses={courses}
+            schoolPeriods={schoolPeriods}
+            onUpdateStudent={onUpdateStudent}
+            onUpdateTeacher={onUpdateTeacher}
+            onUpdateOwnAvatar={onUpdateOwnAvatar}
+          />
+        </Suspense>
       )}
 
       {/* TAB: ACCOUNT IDENTITY (Deduplicated from header menus) */}
@@ -491,6 +498,7 @@ export const MobileAnnouncementsTab: React.FC<MobileAnnouncementsTabProps> = ({
   const [showForm, setShowForm] = useState(false);
   const [feedTab, setFeedTab] = useState<'all' | 'important'>('all');
   const [audienceFilter, setAudienceFilter] = useState<'all' | 'students' | 'parents' | 'teachers'>('all');
+  const [isAudienceFilterOpen, setIsAudienceFilterOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
@@ -498,6 +506,13 @@ export const MobileAnnouncementsTab: React.FC<MobileAnnouncementsTabProps> = ({
   const [targetAudience, setTargetAudience] = useState<Announcement['targetAudience']>('all');
   const [pinned, setPinned] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+
+  const audienceLabelMap = {
+    all: lang === 'th' ? 'กรอง' : 'Filter',
+    students: lang === 'th' ? 'นักเรียน' : 'Students',
+    parents: lang === 'th' ? 'ผู้ปกครอง' : 'Parents',
+    teachers: lang === 'th' ? 'ครู' : 'Teachers',
+  } as const;
 
   const audienceScopedAnnouncements = scopedAnnouncements.filter((a) =>
     audienceFilter === 'all' ? true : a.targetAudience === audienceFilter || a.targetAudience === 'all'
@@ -544,7 +559,7 @@ export const MobileAnnouncementsTab: React.FC<MobileAnnouncementsTabProps> = ({
   };
 
   return (
-    <div className="space-y-3 animate-in fade-in duration-200 pb-4">
+    <div className="space-y-2 animate-in fade-in duration-200 pb-3">
       {selectedAnnouncement ? (
         <>
           <MobileSubPageHeader
@@ -683,18 +698,18 @@ export const MobileAnnouncementsTab: React.FC<MobileAnnouncementsTabProps> = ({
             </form>
           )}
 
-          {/* Clean 2-tab feed switcher */}
+          {/* Compact 2-tab feed switcher */}
           <div
             role="tablist"
             aria-label={lang === 'th' ? 'ประเภทประกาศ' : 'Announcement feed'}
-            className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]"
+            className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]"
           >
             <button
               type="button"
               role="tab"
               aria-selected={feedTab === 'all'}
               onClick={() => setFeedTab('all')}
-              className={`min-h-[44px] px-3 rounded-xl text-xs font-semibold transition cursor-pointer whitespace-nowrap tabular-nums ${
+              className={`h-8 px-2 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap tabular-nums ${
                 feedTab === 'all'
                   ? 'bg-[var(--color-card)] text-[var(--color-primary-text)] shadow-xs border border-[var(--color-border)]'
                   : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)] border border-transparent'
@@ -709,7 +724,7 @@ export const MobileAnnouncementsTab: React.FC<MobileAnnouncementsTabProps> = ({
               role="tab"
               aria-selected={feedTab === 'important'}
               onClick={() => setFeedTab('important')}
-              className={`min-h-[44px] px-3 rounded-xl text-xs font-semibold transition cursor-pointer whitespace-nowrap tabular-nums flex items-center justify-center gap-1.5 ${
+              className={`h-8 px-2 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap tabular-nums flex items-center justify-center gap-1 ${
                 feedTab === 'important'
                   ? 'bg-[var(--color-card)] text-[var(--color-primary-text)] shadow-xs border border-[var(--color-border)]'
                   : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)] border border-transparent'
@@ -722,55 +737,77 @@ export const MobileAnnouncementsTab: React.FC<MobileAnnouncementsTabProps> = ({
             </button>
           </div>
 
-          {/* Search input */}
-          <div className="relative">
-            <Search
-              className="w-4 h-4 text-[var(--color-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={lang === 'th' ? 'ค้นหาหัวข้อ หรือเนื้อหาประกาศ...' : 'Search announcements...'}
-              aria-label={lang === 'th' ? 'ค้นหาประกาศ' : 'Search announcements'}
-              className="w-full min-h-[44px] pl-10 pr-10 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] text-xs text-[var(--color-text-title)] placeholder:text-[var(--color-text-muted)] focus:outline-none focus:border-[var(--color-primary)]"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label={lang === 'th' ? 'ล้างคำค้นหา' : 'Clear search'}
-                className="min-h-[44px] min-w-[44px] absolute right-0 top-1/2 -translate-y-1/2 flex items-center justify-center text-[var(--color-text-muted)] hover:text-[var(--color-text-title)] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
+          {/* Single-row Search + Audience Filter Toggle */}
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-1.5">
+              <div className="relative flex-1 min-w-0">
+                <Search
+                  className="w-3.5 h-3.5 text-[var(--color-text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={lang === 'th' ? 'ค้นหาประกาศ...' : 'Search announcements...'}
+                  aria-label={lang === 'th' ? 'ค้นหาประกาศ' : 'Search announcements'}
+                  className="w-full h-9 pl-8 pr-8 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] text-xs text-[var(--color-text-title)] placeholder:text-[var(--color-text-muted)] focus:outline-none focus:border-[var(--color-primary)]"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label={lang === 'th' ? 'ล้างคำค้นหา' : 'Clear search'}
+                    className="h-9 w-8 absolute right-0 top-1/2 -translate-y-1/2 flex items-center justify-center text-[var(--color-text-muted)] hover:text-[var(--color-text-title)] cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
 
-          {/* Audience filter */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            {(
-              [
-                { id: 'all', label: lang === 'th' ? 'ทุกกลุ่ม' : 'All' },
-                { id: 'students', label: lang === 'th' ? 'นักเรียน' : 'Students' },
-                { id: 'parents', label: lang === 'th' ? 'ผู้ปกครอง' : 'Parents' },
-                { id: 'teachers', label: lang === 'th' ? 'ครู' : 'Teachers' },
-              ] as const
-            ).map((f) => (
               <button
-                key={f.id}
                 type="button"
-                onClick={() => setAudienceFilter(f.id)}
-                className={`min-h-[44px] px-3 rounded-xl text-xs font-semibold shrink-0 cursor-pointer whitespace-nowrap transition ${
-                  audienceFilter === f.id
-                    ? 'bg-[var(--color-primary)] text-white'
-                    : 'bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-body)] hover:bg-[var(--color-card-subtle)]'
+                aria-expanded={isAudienceFilterOpen}
+                onClick={() => setIsAudienceFilterOpen((v) => !v)}
+                className={`h-9 px-2.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer transition ${
+                  isAudienceFilterOpen || audienceFilter !== 'all'
+                    ? 'border-[var(--color-primary)] bg-[var(--color-primary-light)] text-[var(--color-primary-text)]'
+                    : 'border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-title)]'
                 }`}
               >
-                {f.label}
+                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                <span className="whitespace-nowrap">{audienceLabelMap[audienceFilter]}</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 shrink-0 transition-transform ${isAudienceFilterOpen ? 'rotate-180' : ''}`}
+                />
               </button>
-            ))}
+            </div>
+
+            {isAudienceFilterOpen && (
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+                {(
+                  [
+                    { id: 'all', label: lang === 'th' ? 'ทุกกลุ่ม' : 'All' },
+                    { id: 'students', label: lang === 'th' ? 'นักเรียน' : 'Students' },
+                    { id: 'parents', label: lang === 'th' ? 'ผู้ปกครอง' : 'Parents' },
+                    { id: 'teachers', label: lang === 'th' ? 'ครู' : 'Teachers' },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setAudienceFilter(f.id)}
+                    className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-semibold border shrink-0 cursor-pointer whitespace-nowrap transition ${
+                      audienceFilter === f.id
+                        ? 'bg-[var(--color-primary)] text-white border-[var(--color-primary)]'
+                        : 'bg-[var(--color-card)] border-[var(--color-border)] text-[var(--color-text-body)] hover:bg-[var(--color-card-subtle)]'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <PagedList
@@ -876,30 +913,32 @@ export const MobilePortfolioTab: React.FC<MobilePortfolioTabProps> = ({
   onBackHome,
 }) => {
   return (
-    <div className="space-y-3 animate-in fade-in duration-200">
+    <div className="space-y-2.5 animate-in fade-in duration-200 pb-3">
       <MobileSubPageHeader
-        title={lang === 'th' ? 'แฟ้มผลงานของฉัน' : 'My Portfolio'}
+        title={lang === 'th' ? 'แฟ้มผลงาน' : 'Portfolio'}
         iconTab="portfolio"
         onBack={onBackHome}
         backLabel={lang === 'th' ? 'หน้าหลัก' : 'Home'}
       />
-      <PortfolioView
-        portfolioItems={portfolioItems}
-        students={linkedStudents}
-        teachers={teachers}
-        courses={scopedCourses}
-        grades={grades}
-        playerScores={playerScores}
-        school={activeSchool}
-        gradingSystem={gradingSystem}
-        currentUser={currentUser}
-        lang={lang}
-        onAddPortfolioItem={(item) => onAddPortfolioItem?.(item)}
-        onDeletePortfolioItem={onDeletePortfolioItem}
-        onOpenProfile={onOpenProfileModal}
-        academicYear={activeSchool.academicYear}
-        embeddedMobile
-      />
+      <Suspense fallback={<PageSkeleton />}>
+        <PortfolioView
+          portfolioItems={portfolioItems}
+          students={linkedStudents}
+          teachers={teachers}
+          courses={scopedCourses}
+          grades={grades}
+          playerScores={playerScores}
+          school={activeSchool}
+          gradingSystem={gradingSystem}
+          currentUser={currentUser}
+          lang={lang}
+          onAddPortfolioItem={(item) => onAddPortfolioItem?.(item)}
+          onDeletePortfolioItem={onDeletePortfolioItem}
+          onOpenProfile={onOpenProfileModal}
+          academicYear={activeSchool.academicYear}
+          embeddedMobile
+        />
+      </Suspense>
     </div>
   );
 };
@@ -944,53 +983,55 @@ export const MobileCareerQuestTab: React.FC<MobileCareerQuestTabProps> = ({
   setActiveGameView,
 }) => {
   return (
-    <div className="space-y-3 pb-4 animate-in fade-in duration-150">
+    <div className="space-y-2.5 pb-3 animate-in fade-in duration-150">
       <MobileSubPageHeader
         title="Career Quest AI"
         iconTab="career_quest"
         onBack={() => setActiveTab('home')}
         backLabel={lang === 'th' ? 'หน้าหลัก' : 'Home'}
       />
-      <CareerQuestView
-        currentUser={currentUser}
-        school={activeSchool}
-        students={students}
-        courses={scopedCourses}
-        grades={grades}
-        attendance={attendance}
-        portfolioItems={portfolioItems}
-        playerScores={playerScores}
-        gradingSystem={gradingSystem}
-        lang={lang}
-        embeddedMobile
-        onEarnRewards={onEarnRewards}
-        onEquipCosmetic={onEquipCosmetic}
-        onAddPortfolioItem={onAddPortfolioItem}
-        onNavigate={(tab) => {
-          if (tab === 'games') {
-            setActiveTab('games');
-            setActiveGameView('hub');
-          } else if (tab === 'subject_labs') {
-            setActiveTab('games');
-            setActiveGameView('subject_labs');
-          } else if (tab === 'boss_raid') {
-            setActiveTab('games');
-            setActiveGameView('boss_raid');
-          } else if (tab === 'mobile_checkin') {
-            setActiveTab('checkin');
-          } else if (tab === 'homework') {
-            setActiveTab('homework');
-          } else if (tab === 'portfolio') {
-            setActiveTab('portfolio');
-          } else if (tab === 'gradebook') {
-            setActiveTab(currentRole === 'student' ? 'student_grades' : 'gradebook');
-          } else if (tab === 'timetable') {
-            setActiveTab('timetable');
-          } else if (onJumpToDesktopTab) {
-            onJumpToDesktopTab(tab);
-          }
-        }}
-      />
+      <Suspense fallback={<PageSkeleton />}>
+        <CareerQuestView
+          currentUser={currentUser}
+          school={activeSchool}
+          students={students}
+          courses={scopedCourses}
+          grades={grades}
+          attendance={attendance}
+          portfolioItems={portfolioItems}
+          playerScores={playerScores}
+          gradingSystem={gradingSystem}
+          lang={lang}
+          embeddedMobile
+          onEarnRewards={onEarnRewards}
+          onEquipCosmetic={onEquipCosmetic}
+          onAddPortfolioItem={onAddPortfolioItem}
+          onNavigate={(tab) => {
+            if (tab === 'games') {
+              setActiveTab('games');
+              setActiveGameView('hub');
+            } else if (tab === 'subject_labs') {
+              setActiveTab('games');
+              setActiveGameView('subject_labs');
+            } else if (tab === 'boss_raid') {
+              setActiveTab('games');
+              setActiveGameView('boss_raid');
+            } else if (tab === 'mobile_checkin') {
+              setActiveTab('checkin');
+            } else if (tab === 'homework') {
+              setActiveTab('homework');
+            } else if (tab === 'portfolio') {
+              setActiveTab('portfolio');
+            } else if (tab === 'gradebook') {
+              setActiveTab(currentRole === 'student' ? 'student_grades' : 'gradebook');
+            } else if (tab === 'timetable') {
+              setActiveTab('timetable');
+            } else if (onJumpToDesktopTab) {
+              onJumpToDesktopTab(tab);
+            }
+          }}
+        />
+      </Suspense>
     </div>
   );
 };

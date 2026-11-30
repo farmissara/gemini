@@ -30,9 +30,9 @@ export const MobileExecutiveTab: React.FC<MobileExecutiveTabProps> = ({
   onSelectTab,
 }) => {
   return (
-    <div className="flex flex-col gap-3 py-1 animate-in fade-in duration-200">
+    <div className="flex flex-col gap-2 pb-3 animate-in fade-in duration-200">
       <MobileSubPageHeader
-        title={lang === 'th' ? 'ภาพรวมผู้บริหาร (MIS)' : 'Executive Overview'}
+        title={lang === 'th' ? 'ภาพรวมผู้บริหาร' : 'Executive'}
         iconTab="executive_monitor"
         onBack={() => onSelectTab('home')}
         backLabel={lang === 'th' ? 'หน้าหลัก' : 'Home'}
