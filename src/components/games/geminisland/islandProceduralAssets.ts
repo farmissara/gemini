@@ -171,7 +171,7 @@ export const ISLAND_LANDMARKS: IslandLandmarkDef[] = [
     zone: 'business',
     nameTh: 'ศูนย์จัดหางาน & ศาลากลาง',
     shortNameTh: 'กระดานงาน',
-    subtitleTh: 'สมัครงานอาชีพ 10 สายงาน & รับรายได้ประจำวัน',
+    subtitleTh: 'สมัครงานอาชีพ 16 สายงาน & รับรายได้ประจำวัน',
     accentHex: '#4f46e5',
     x: 13,
     z: -10,

@@ -6,6 +6,7 @@ import {
   ArrowUpCircle,
   Award,
   Backpack,
+  Briefcase,
   Building2,
   Check,
   CheckCircle2,
@@ -157,6 +158,7 @@ import {
   computeNextBestAction,
   computeStarterStepsProgress,
   countReadyFarmCrops,
+  isFarmFocusedCityCareer,
   LifePathStarterModal,
   StarterQuestStrip,
 } from './StarterGuideAndHints';
@@ -1060,6 +1062,28 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             </button>
           )}
 
+          {!zenHud && (
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('light');
+                const targetLm =
+                  activeCareer.specialtyDistrict && activeCareer.specialtyDistrict !== 'overview'
+                    ? districtToLandmarkId(activeCareer.specialtyDistrict)
+                    : 'job_board';
+                handleSelectLandmark(targetLm, true);
+              }}
+              title={`อาชีพปัจจุบัน: ${activeCareer.nameTh} · แตะเพื่อเข้ากะทำงานหรือเปลี่ยนสาย`}
+              className="game-btn-sky h-9 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap min-w-0 max-w-[175px] sm:max-w-[235px]"
+            >
+              <Briefcase className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{activeCareer.nameTh}</span>
+              <span className="text-[10px] font-mono opacity-90 shrink-0 tabular-nums">
+                Lv.{cityState.careerLevel}
+              </span>
+            </button>
+          )}
+
           {!zenHud && onSwitchToFarmPlots && (
             <button
               type="button"
@@ -1072,8 +1096,10 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             >
               <Sprout className="w-3.5 h-3.5 shrink-0" />
               <span className="sm:hidden">ฟาร์ม</span>
-              <span className="hidden sm:inline">ไปฟาร์มเกษตร</span>
-              {readyCropsCount > 0 && (
+              <span className="hidden sm:inline">
+                {isFarmFocusedCityCareer(cityState.careerId) ? 'ไปฟาร์มเกษตร' : 'ฟาร์มเสริม'}
+              </span>
+              {readyCropsCount > 0 && isFarmFocusedCityCareer(cityState.careerId) && (
                 <span className="px-1.5 py-0.5 rounded-md bg-gradient-to-b from-amber-200 to-amber-400 border border-amber-500 text-[#3B2608] font-mono text-[10px] font-black tabular-nums leading-none">
                   สุก {readyCropsCount}
                 </span>
@@ -2932,7 +2958,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             career.specialtyDistrict && career.specialtyDistrict !== 'overview'
               ? districtToLandmarkId(career.specialtyDistrict)
               : 'job_board';
-          handleSelectLandmark(targetLm, false);
+          handleSelectLandmark(targetLm, true);
         }}
         onSkip={() => {
           setShowLifePathModal(false);

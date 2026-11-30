@@ -167,10 +167,13 @@ import {
 } from '../lib/farmLifeSubjects';
 import { GeminIslandHubView } from '../components/games/geminisland/GeminIslandHubView';
 import {
+  applyForCityJob,
+  CAREER_DEF_MAP,
   loadLifeCityState,
   saveLifeCityState,
   type CityActionResult,
   type CityDistrictId,
+  type LifeCityCareerId,
   type LifeCityState,
 } from '../lib/lifeCityEngine';
 
@@ -391,6 +394,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
   const [worldMode, setWorldMode] = useState<'farm' | 'city'>(() =>
     embeddedInIsland ? 'farm' : initialWorldMode || 'city'
   );
+  const [targetCityDistrict, setTargetCityDistrict] = useState<CityDistrictId | undefined>(initialCityDistrict);
   const [cityState, setCityState] = useState<LifeCityState>(() => {
     const loaded = loadLifeCityState(schoolId, userId, students);
     return {
@@ -489,6 +493,28 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
       setWorldMode(initialWorldMode);
     }
   }, [initialWorldMode, launchNonce]);
+
+  useEffect(() => {
+    if (initialCityDistrict) {
+      setTargetCityDistrict(initialCityDistrict);
+    }
+  }, [initialCityDistrict, launchNonce]);
+
+  const handleSwitchToCityCareer = (careerId?: LifeCityCareerId) => {
+    let nextDistrict: CityDistrictId = 'job_board';
+    if (careerId) {
+      const res = applyForCityJob(cityState, careerId);
+      handleApplyCityResult(res);
+      const specDist = CAREER_DEF_MAP[careerId]?.specialtyDistrict;
+      if (specDist && specDist !== 'overview') {
+        nextDistrict = specDist === 'company' ? 'job_board' : specDist;
+      }
+    }
+    setTargetCityDistrict(nextDistrict);
+    setActiveBoard(null);
+    setOpenMenu('none');
+    changeWorldMode('city');
+  };
 
   useEffect(() => {
     return () => {
@@ -1846,7 +1872,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
           onSwitchToFarmPlots={() => changeWorldMode('farm')}
           onExit={onExit}
           onOpenSchoolLogin={onOpenSchoolLogin}
-          initialDistrict={initialCityDistrict}
+          initialDistrict={targetCityDistrict}
           externalFarmState={farmState}
           externalCityState={cityState}
           externalPlayerGems={playerGems}
@@ -1968,6 +1994,12 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
             const sellableFarmCount =
               Object.values(farmState.barn || {}).reduce((s, n) => s + (Number(n) || 0), 0) +
               Object.values(farmState.goods || {}).reduce((s, n) => s + (Number(n) || 0), 0);
+            const activeCityCareer = CAREER_DEF_MAP[cityState.careerId];
+            const isFarmCareer =
+              cityState.careerId === 'smart_farmer' ||
+              cityState.careerId === 'chef_cafe' ||
+              cityState.careerId === 'fishery_captain' ||
+              cityState.careerId === 'ecommerce_merchant';
             return (
               <button
                 type="button"
@@ -1980,8 +2012,12 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
               >
                 <Building2 className="w-3.5 h-3.5 shrink-0" />
                 <span className="sm:hidden truncate">Dream Town</span>
-                <span className="hidden sm:inline">เมืองจำลอง Dream Town</span>
-                {sellableFarmCount > 0 && (
+                <span className="hidden sm:inline truncate max-w-[200px]">
+                  {!isFarmCareer && activeCityCareer
+                    ? `กลับเมือง (${activeCityCareer.nameTh})`
+                    : 'เมืองจำลอง Dream Town'}
+                </span>
+                {isFarmCareer && sellableFarmCount > 0 && (
                   <span className="px-1.5 py-0.5 rounded-md bg-amber-300 text-[#3b2608] font-mono text-[10px] font-black tabular-nums leading-none shrink-0 border border-amber-500/60">
                     ขายได้ {sellableFarmCount}
                   </span>
@@ -3139,6 +3175,8 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
         onBuyCapitalToken={handleBuyCapitalToken}
         careerAlignment={careerAlignment}
         onClaimAiCareerFarmBonus={handleClaimAiCareerFarmBonus}
+        cityCareerId={cityState.careerId}
+        onSwitchToCityCareer={handleSwitchToCityCareer}
       />
 
       {/* REAL-LIFE 8-SUBJECT CONTEXTUAL CHALLENGE POP-UP */}

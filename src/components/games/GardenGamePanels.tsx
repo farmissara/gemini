@@ -59,6 +59,10 @@ import {
 } from './GardenFarmIcons';
 import { FarmOwnerPortraitSvg } from './HayDayHudIcons';
 import type { CareerGameAlignment } from '../../lib/careerGameBridge';
+import {
+  CAREER_DEF_MAP,
+  type LifeCityCareerId,
+} from '../../lib/lifeCityEngine';
 import { IsometricFarmBoard } from './IsometricFarmBoard';
 import { LifeSubjectsMatrixPanel } from './GardenLifeSubjectOverlay';
 import type { LifeSubjectId } from '../../lib/farmLifeSubjects';
@@ -280,6 +284,8 @@ interface GardenBoardSetProps {
   onBuyCapitalToken?: () => void;
   careerAlignment?: CareerGameAlignment | null;
   onClaimAiCareerFarmBonus?: () => void;
+  cityCareerId?: LifeCityCareerId;
+  onSwitchToCityCareer?: (careerId?: LifeCityCareerId) => void;
 }
 
 const PRODUCTION_FILTER_BUILDINGS: BuildingId[] = [
@@ -535,6 +541,8 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
   onBuyCapitalToken,
   careerAlignment,
   onClaimAiCareerFarmBonus,
+  cityCareerId,
+  onSwitchToCityCareer,
 }) => {
   const queue = farmState.productionQueue || [];
   const activeRoadsideCount = (farmState.roadsideShop || []).filter((l) => !l.sold).length;
@@ -1777,10 +1785,62 @@ export const GardenBoardSet: React.FC<GardenBoardSetProps> = ({
         isOpen={activeBoard === 'careers'}
         onClose={onClose}
         title={lang === 'th' ? 'สายอาชีพ & ทุนสร้างกิจการ' : 'Careers & Startup Business Capital'}
-        subtitle={`อาชีพปัจจุบัน: ${activeCareer.nameTh} · บัตรทุนสร้างกิจการ ${capitalTokens} ใบ`}
+        subtitle={`อาชีพในฟาร์ม: ${activeCareer.nameTh}${cityCareerId && CAREER_DEF_MAP[cityCareerId] ? ` · อาชีพในเมือง: ${CAREER_DEF_MAP[cityCareerId].nameTh}` : ''}`}
         icon={<GardenCareerIcon className="w-6 h-6" />}
         maxWidth="max-w-3xl"
       >
+        {onSwitchToCityCareer && (
+          <div className="rounded-2xl border-2 border-sky-400 bg-gradient-to-r from-[#E0F2FE] via-[#F0F9FF] to-[#ECFDF5] p-3.5 space-y-2.5 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-black text-[#2c2218]">
+                  ไม่อยากปลูกผัก? เลือกอาชีพในเมืองจำลอง 3D ได้เลย
+                </p>
+                <p className="text-[11px] font-semibold text-[#475569]">
+                  สมัครเป็นหมอ ตำรวจ CEO สถาปนิก วิศวกร หรือนายธนาคาร แล้วทำงานรับเงินเดือนในเมือง 3D ทันที
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onSwitchToCityCareer()}
+                className="game-btn-sky min-h-[34px] px-3 rounded-xl text-[11px] font-black cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                เปิดกระดาน 16 อาชีพในเมือง 3D →
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  'doctor_medic',
+                  'police_officer',
+                  'business_ceo',
+                  'software_dev',
+                  'architect_builder',
+                  'banker_finance',
+                  'teacher_mentor',
+                  'digital_creator',
+                ] as LifeCityCareerId[]
+              ).map((cid) => {
+                const c = CAREER_DEF_MAP[cid];
+                if (!c) return null;
+                const activeCity = cityCareerId === cid;
+                return (
+                  <button
+                    key={cid}
+                    type="button"
+                    onClick={() => onSwitchToCityCareer(cid)}
+                    className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-black cursor-pointer whitespace-nowrap ${
+                      activeCity ? 'game-btn-emerald' : 'game-btn-cream'
+                    }`}
+                  >
+                    {c.nameTh} (+{c.baseSalary}/กะ){activeCity ? ' ✓' : ''}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         <div className="rounded-2xl border-2 border-amber-300 bg-gradient-to-r from-emerald-50 via-amber-50 to-sky-50 p-3 flex flex-wrap items-center justify-between gap-2.5 shadow-xs">
           <div className="flex items-center gap-2.5 min-w-0">
             <GardenCapitalTokenIcon className="w-9 h-9 shrink-0" />

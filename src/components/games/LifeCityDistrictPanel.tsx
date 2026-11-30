@@ -2255,7 +2255,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
           <div className="p-3.5 rounded-xl bg-gradient-to-r from-[#EEF7FF] to-white border-2 border-sky-300 flex flex-wrap items-center justify-between gap-3 shadow-xs">
             <div className="min-w-0">
               <p className="text-[11px] font-bold text-sky-700">
-                ตำแหน่งงานปัจจุบันของคุณ · {activeCareer.workplaceNameTh}
+                ตำแหน่งงานปัจจุบันของคุณ · {activeCareer.workplaceNameTh} (ทำงานสร้างรายได้ตรง ไม่ต้องทำฟาร์ม)
               </p>
               <h3 className="text-sm font-black text-[#2C2218]">
                 {activeCareer.nameTh} · Lv.{cityState.careerLevel} ({cityState.careerXp} XP)
@@ -2282,7 +2282,13 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => onSelectDistrict(activeCareer.specialtyDistrict)}
+                onClick={() =>
+                  onSelectDistrict(
+                    activeCareer.specialtyDistrict === 'overview'
+                      ? 'community'
+                      : activeCareer.specialtyDistrict
+                  )
+                }
                 className="game-btn-cream min-h-[38px] px-3.5 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
               >
                 ไปสถานที่ทำงาน

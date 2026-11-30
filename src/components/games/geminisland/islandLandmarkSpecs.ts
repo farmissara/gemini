@@ -295,8 +295,8 @@ export function buildLandmarkInspectorSpec(params: BuildLandmarkSpecParams): Lan
           },
           {
             id: 'apply-jobs',
-            titleTh: 'สมัครเปลี่ยนสายงาน 10 อาชีพในเมือง',
-            effectTh: 'รับโบนัสเซ็นสัญญาครั้งแรก (+60 ถึง +120 เหรียญ) และปลดล็อกสิทธิ์เฉพาะย่าน',
+            titleTh: 'สมัครเปลี่ยนสายงาน 16 อาชีพในเมือง',
+            effectTh: 'รับโบนัสเซ็นสัญญาครั้งแรก (+60 ถึง +120 เหรียญ) และทำงานสายนั้นได้ทันทีโดยไม่ต้องทำฟาร์ม',
             conditionTh:
               'เงื่อนไข: ตำรวจต้องไม่มีหมายจับ · นายธนาคารต้องมี Credit ≥ 550 · สายอื่นสมัครฟรีทันที',
             met: !inJail,
@@ -309,7 +309,7 @@ export function buildLandmarkInspectorSpec(params: BuildLandmarkSpecParams): Lan
             met: !inJail && cityState.energy >= 12,
           },
         ],
-        deepActionLabelTh: 'เลือกสมัคร 10 อาชีพ & เล่นมินิเกมเข้ากะ',
+        deepActionLabelTh: 'เลือกสมัคร 16 อาชีพ & เล่นมินิเกมเข้ากะ',
       };
     }
 

@@ -50,6 +50,16 @@ export interface StarterProgressSpec {
   activeStep: StarterProgressStep;
 }
 
+export const FARM_FOCUSED_CITY_CAREERS = new Set<LifeCityCareerId>([
+  'smart_farmer',
+  'chef_cafe',
+  'fishery_captain',
+  'ecommerce_merchant',
+]);
+
+export const isFarmFocusedCityCareer = (careerId: LifeCityCareerId): boolean =>
+  FARM_FOCUSED_CITY_CAREERS.has(careerId);
+
 export const countReadyFarmCrops = (farmState: SchoolFarmState): number => {
   if (!farmState?.tiles) return 0;
   let ready = 0;
@@ -103,43 +113,50 @@ export const computeNextBestAction = (
     };
   }
 
-  const readyCrops = countReadyFarmCrops(farmState);
-  if (readyCrops > 0) {
-    return {
-      id: 'harvest_farm',
-      shortLabelTh: `เก็บผักฟาร์ม (${readyCrops})`,
-      detailTh: `มีผักสุกพร้อมเก็บ ${readyCrops} แปลงในโซนฟาร์ม`,
-      tone: 'farm',
-      switchToFarm: true,
-    };
-  }
+  const career = CAREER_DEF_MAP[cityState.careerId];
+  const isFarmCareer = isFarmFocusedCityCareer(cityState.careerId);
+  const careerTargetLandmark: IslandLandmarkId =
+    career?.specialtyDistrict && career.specialtyDistrict !== 'overview'
+      ? (career.specialtyDistrict as IslandLandmarkId)
+      : 'job_board';
 
-  const sellableItems = countSellableFarmItems(farmState);
-  if (sellableItems > 0) {
-    return {
-      id: 'sell_market',
-      shortLabelTh: `ขายผลผลิต (${sellableItems})`,
-      detailTh: `นำของจากฟาร์ม ${sellableItems} ชิ้นไปขายที่ตลาดเมือง`,
-      tone: 'income',
-      targetLandmarkId: 'market',
-    };
-  }
-
+  // Prioritize the player's chosen career work shift BEFORE any optional farm tasks
   if (cityState.dailyStats.workedToday === 0) {
-    const career = CAREER_DEF_MAP[cityState.careerId];
-    const targetLandmarkId: IslandLandmarkId =
-      career?.specialtyDistrict && career.specialtyDistrict !== 'overview'
-        ? (career.specialtyDistrict as IslandLandmarkId)
-        : 'job_board';
     return {
       id: 'work_shift',
-      shortLabelTh: 'เข้ากะรับเงินเดือน',
-      detailTh: `ทำงานสาย "${career?.nameTh || 'อาชีพเมือง'}" รับเงินเข้ากระเป๋า`,
+      shortLabelTh: `เข้ากะ: ${career?.nameTh || 'ทำงานเมือง'}`,
+      detailTh: `ไปทำงานสาย "${career?.nameTh || 'อาชีพเมือง'}" รับเงินเดือนเข้ากระเป๋าทันที`,
       tone: 'income',
-      targetLandmarkId: targetLandmarkId === 'company' || targetLandmarkId === 'job_board'
-        ? 'job_board'
-        : targetLandmarkId,
+      targetLandmarkId:
+        careerTargetLandmark === 'company' || careerTargetLandmark === 'job_board'
+          ? 'job_board'
+          : careerTargetLandmark,
     };
+  }
+
+  // Only suggest farm harvest/selling proactively for farm/food/trade careers
+  if (isFarmCareer) {
+    const readyCrops = countReadyFarmCrops(farmState);
+    if (readyCrops > 0) {
+      return {
+        id: 'harvest_farm',
+        shortLabelTh: `เก็บผักฟาร์ม (${readyCrops})`,
+        detailTh: `มีผักสุกพร้อมเก็บ ${readyCrops} แปลงในโซนฟาร์ม`,
+        tone: 'farm',
+        switchToFarm: true,
+      };
+    }
+
+    const sellableItems = countSellableFarmItems(farmState);
+    if (sellableItems > 0) {
+      return {
+        id: 'sell_market',
+        shortLabelTh: `ขายผลผลิต (${sellableItems})`,
+        detailTh: `นำของจากฟาร์ม ${sellableItems} ชิ้นไปขายที่ตลาดเมือง`,
+        tone: 'income',
+        targetLandmarkId: 'market',
+      };
+    }
   }
 
   if (farmState.coins >= 450 && !cityState.company.founded) {
@@ -175,10 +192,16 @@ export const computeStarterStepsProgress = (
   cityState: LifeCityState,
   farmState: SchoolFarmState
 ): StarterProgressSpec => {
+  const career = CAREER_DEF_MAP[cityState.careerId];
+  const isFarmCareer = isFarmFocusedCityCareer(cityState.careerId);
+  const careerLandmark: IslandLandmarkId =
+    career?.specialtyDistrict && career.specialtyDistrict !== 'overview'
+      ? (career.specialtyDistrict as IslandLandmarkId)
+      : 'job_board';
+
   const step1Done =
     cityState.dailyStats.workedToday >= 1 ||
-    cityState.careerXp > 0 ||
-    (cityState.appliedCareers?.length || 0) > 1;
+    cityState.careerXp > 0;
   const step2Done =
     cityState.bankSavings > 200 ||
     (cityState.townLayout?.placedItems?.length || 0) > 2 ||
@@ -195,10 +218,10 @@ export const computeStarterStepsProgress = (
   const steps: StarterProgressStep[] = [
     {
       stepNumber: 1,
-      titleTh: 'เลือกสายอาชีพ & เข้าทำงานกะแรก',
-      ctaTh: 'ไปศูนย์งาน',
+      titleTh: `เข้าทำงานกะแรก (${career?.nameTh || 'อาชีพเมือง'})`,
+      ctaTh: 'ไปทำงานเลย',
       done: step1Done,
-      targetLandmarkId: 'job_board',
+      targetLandmarkId: careerLandmark === 'company' ? 'job_board' : careerLandmark,
     },
     {
       stepNumber: 2,
@@ -209,10 +232,12 @@ export const computeStarterStepsProgress = (
     },
     {
       stepNumber: 3,
-      titleTh: 'แวะตลาด / โรงพยาบาล / วัด หรือลองปลูกผัก',
-      ctaTh: 'ไปตลาดเมือง',
+      titleTh: isFarmCareer
+        ? 'แวะตลาดกลางเมือง / โรงพยาบาล / วัด'
+        : 'แวะโรงพยาบาล / วัด / ย่านไลฟ์สไตล์ดูแลสมดุลชีวิต',
+      ctaTh: isFarmCareer ? 'ไปตลาดเมือง' : 'ไปโรงพยาบาล',
       done: step3Done,
-      targetLandmarkId: 'market',
+      targetLandmarkId: isFarmCareer ? 'market' : 'hospital',
     },
   ];
 
