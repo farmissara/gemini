@@ -15,7 +15,12 @@ import type {
   CheckedInStudentProfile,
   StudentLifeAnimation,
 } from '../../../lib/voxelLifeSim';
-import type { AvatarWardrobeConfig } from '../../../lib/dreamTownEngine';
+import {
+  RESIDENTIAL_LOT_SLOTS,
+  type AvatarWardrobeConfig,
+  type ExteriorDecorId,
+  type TownResidentHouse,
+} from '../../../lib/dreamTownEngine';
 
 export type IslandZoneId = 'home' | 'business' | 'civic' | 'arcade';
 
@@ -2082,6 +2087,14 @@ export function buildGeminIslandWorld(
       }
     }
     if (!tooClose) {
+      for (let j = 0; j < RESIDENTIAL_LOT_SLOTS.length; j++) {
+        if (Math.hypot(tx - RESIDENTIAL_LOT_SLOTS[j].x, tz - RESIDENTIAL_LOT_SLOTS[j].z) < 4.8) {
+          tooClose = true;
+          break;
+        }
+      }
+    }
+    if (!tooClose) {
       const kind = i % 5 === 0 ? 'sakura' : i % 3 === 0 ? 'cypress' : 'oak';
       treePositions.push({ x: tx, z: tz, kind, scale: 0.9 + (i % 4) * 0.17 });
     }
@@ -3437,5 +3450,364 @@ export function applyStudentLifeAnimation(
   rig.leftArm.rotation.z = THREE.MathUtils.lerp(rig.leftArm.rotation.z, targetLArmZ, blend);
   rig.rightArm.rotation.z = THREE.MathUtils.lerp(rig.rightArm.rotation.z, targetRArmZ, blend);
 }
+
+function createHouseSignpostMesh(
+  tracker: IslandAssetTracker,
+  labelText: string,
+  accentHex: string
+): THREE.Group {
+  const signGroup = new THREE.Group();
+  const postMat = tracker.mat({ color: '#78350f', roughness: 0.78 });
+  const frameMat = tracker.mat({ color: accentHex || '#f59e0b', roughness: 0.45 });
+
+  // Double wooden posts + angled nameplate plaque
+  addCyl(tracker, signGroup, 0.06, 0.075, 1.15, 8, -0.68, 0.58, 0, postMat);
+  addCyl(tracker, signGroup, 0.06, 0.075, 1.15, 8, 0.68, 0.58, 0, postMat);
+  addRoundedBox(tracker, signGroup, 1.62, 0.62, 0.12, 0.05, 0, 1.05, 0, frameMat, 0.02);
+
+  if (typeof document !== 'undefined') {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 192;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#fffbeb';
+      ctx.fillRect(0, 0, 512, 192);
+      ctx.strokeStyle = accentHex || '#d97706';
+      ctx.lineWidth = 12;
+      ctx.strokeRect(10, 10, 492, 172);
+      ctx.fillStyle = '#2c2218';
+      ctx.font = 'bold 48px "Noto Sans Thai", "Prompt", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(labelText.slice(0, 22), 256, 98);
+    }
+    const tex = tracker.trackTex(new THREE.CanvasTexture(canvas));
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    const plaqueMat = tracker.mat({ map: tex, roughness: 0.42 });
+    addBox(tracker, signGroup, 1.48, 0.5, 0.04, 0, 1.05, 0.075, plaqueMat, false, false);
+    addBox(tracker, signGroup, 1.48, 0.5, 0.04, 0, 1.05, -0.075, plaqueMat, false, false);
+  }
+
+  return signGroup;
+}
+
+function buildHouseExteriorDecorMeshes(
+  tracker: IslandAssetTracker,
+  decorIds: ExteriorDecorId[],
+  options?: {
+    lampCollector?: THREE.MeshStandardMaterial[];
+    roofY?: number;
+    houseCenterOffsetX?: number;
+    houseCenterOffsetZ?: number;
+    yardScale?: number;
+  }
+): THREE.Group {
+  const g = new THREE.Group();
+  const s = options?.yardScale ?? 1;
+  const cx = options?.houseCenterOffsetX ?? 0;
+  const cz = options?.houseCenterOffsetZ ?? 0;
+  const roofY = options?.roofY ?? 2.85;
+  const set = new Set<ExteriorDecorId>(decorIds);
+
+  const whiteFenceMat = tracker.mat({ color: '#f8fafc', roughness: 0.62 });
+  const warmWoodMat = tracker.mat({ color: '#a16207', roughness: 0.76 });
+  const terraMat = tracker.mat({ color: '#c2410c', roughness: 0.74 });
+  const leafMat = tracker.mat({ color: '#16a34a', roughness: 0.72 });
+  const flowerPink = tracker.mat({ color: '#ec4899', roughness: 0.55 });
+  const flowerGold = tracker.mat({ color: '#facc15', roughness: 0.55 });
+  const ironMat = tracker.mat({ color: '#1e293b', roughness: 0.45, metalness: 0.4 });
+  const lanternGlow = tracker.mat({
+    color: '#fef08a',
+    emissive: '#f59e0b',
+    emissiveIntensity: 0.68,
+    roughness: 0.25,
+  });
+  options?.lampCollector?.push(lanternGlow);
+
+  if (set.has('wooden_fence')) {
+    const fw = 3.2 * s;
+    const fz = 2.85 * s;
+    for (let x = -fw; x <= fw + 0.05; x += 0.95 * s) {
+      if (Math.abs(x) < 0.85 * s) continue; // front gate opening
+      addRoundedBox(tracker, g, 0.14, 0.68, 0.12, 0.03, x, 0.36, fz, whiteFenceMat, 0.02);
+    }
+    addBox(tracker, g, fw - 0.85 * s, 0.1, 0.08, -fw * 0.5 - 0.42 * s, 0.48, fz, whiteFenceMat);
+    addBox(tracker, g, fw - 0.85 * s, 0.1, 0.08, fw * 0.5 + 0.42 * s, 0.48, fz, whiteFenceMat);
+    for (const sx of [-fw, fw]) {
+      for (let z = -fz + 0.6; z <= fz - 0.4; z += 1.05 * s) {
+        addRoundedBox(tracker, g, 0.12, 0.68, 0.14, 0.03, sx, 0.36, z, whiteFenceMat, 0.02);
+      }
+      addBox(tracker, g, 0.08, 0.1, fz * 1.9, sx, 0.48, 0, whiteFenceMat);
+    }
+  }
+
+  if (set.has('flower_garden')) {
+    for (const fx of [-1.55 * s, 1.55 * s]) {
+      const fz = 2.15 * s;
+      addRoundedBox(tracker, g, 1.18, 0.28, 0.52, 0.06, fx, 0.16, fz, terraMat, 0.02);
+      for (let b = -1; b <= 1; b++) {
+        const bush = new THREE.Mesh(
+          tracker.trackGeo(new THREE.SphereGeometry(0.18, 8, 6)),
+          leafMat
+        );
+        bush.position.set(fx + b * 0.32, 0.36, fz);
+        g.add(bush);
+        const petal = new THREE.Mesh(
+          tracker.trackGeo(new THREE.SphereGeometry(0.11, 7, 6)),
+          b % 2 === 0 ? flowerPink : flowerGold
+        );
+        petal.position.set(fx + b * 0.32, 0.5, fz);
+        g.add(petal);
+      }
+    }
+  }
+
+  if (set.has('garden_lantern')) {
+    for (const lx of [-2.45 * s, 2.45 * s]) {
+      const lz = 2.35 * s;
+      addCyl(tracker, g, 0.08, 0.12, 1.55, 10, lx, 0.78, lz, ironMat);
+      const orb = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.22, 10, 8)), lanternGlow);
+      orb.position.set(lx, 1.68, lz);
+      g.add(orb);
+      addCone(tracker, g, 0.28, 0.2, 10, lx, 1.88, lz, ironMat);
+    }
+  }
+
+  if (set.has('pet_kennel')) {
+    const kx = -2.25 * s;
+    const kz = 0.85 * s;
+    const roofCoral = tracker.mat({ color: '#ea580c', roughness: 0.55 });
+    const darkDoor = tracker.mat({ color: '#1e293b', roughness: 0.85 });
+    addRoundedBox(tracker, g, 0.92, 0.72, 1.0, 0.08, kx, 0.38, kz, warmWoodMat, 0.02);
+    addGablePrism(tracker, g, 1.08, 0.45, 1.12, kx, 0.72, kz, roofCoral, 0.03);
+    addRoundedBox(tracker, g, 0.36, 0.42, 0.08, 0.06, kx, 0.28, kz + 0.49, darkDoor, 0.01);
+  }
+
+  if (set.has('swing_bench')) {
+    const sx = 2.4 * s;
+    const sz = 0.35 * s;
+    addCyl(tracker, g, 0.07, 0.08, 1.72, 8, sx - 0.68, 0.86, sz, warmWoodMat);
+    addCyl(tracker, g, 0.07, 0.08, 1.72, 8, sx + 0.68, 0.86, sz, warmWoodMat);
+    addBox(tracker, g, 1.58, 0.12, 0.14, sx, 1.7, sz, warmWoodMat);
+    addRoundedBox(tracker, g, 1.08, 0.12, 0.48, 0.04, sx, 0.58, sz, flowerGold, 0.02);
+    addRoundedBox(tracker, g, 1.08, 0.38, 0.1, 0.04, sx, 0.82, sz - 0.2, flowerGold, 0.02);
+  }
+
+  if (set.has('arch_gate')) {
+    const gz = 3.05 * s;
+    addCyl(tracker, g, 0.1, 0.12, 2.05, 8, -1.05 * s, 1.02, gz, warmWoodMat);
+    addCyl(tracker, g, 0.1, 0.12, 2.05, 8, 1.05 * s, 1.02, gz, warmWoodMat);
+    const arch = new THREE.Mesh(
+      tracker.trackGeo(new THREE.TorusGeometry(1.05 * s, 0.14, 10, 22, Math.PI)),
+      leafMat
+    );
+    arch.position.set(0, 2.02, gz);
+    g.add(arch);
+    for (const bx of [-0.7 * s, 0, 0.7 * s]) {
+      const bloom = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.14, 8, 6)), flowerPink);
+      bloom.position.set(bx, 2.02 + Math.sqrt(Math.max(0, 1.05 * s * (1.05 * s) - bx * bx)), gz);
+      g.add(bloom);
+    }
+  }
+
+  if (set.has('front_fountain')) {
+    const fx = 0.0;
+    const fz = 3.45 * s;
+    const marbleMat = tracker.mat({ color: '#f1f5f9', roughness: 0.34, metalness: 0.08 });
+    const waterMat = tracker.mat({
+      color: '#38bdf8',
+      roughness: 0.12,
+      emissive: '#0ea5e9',
+      emissiveIntensity: 0.3,
+    });
+    addCyl(tracker, g, 0.92, 1.0, 0.28, 20, fx, 0.16, fz, marbleMat);
+    addCyl(tracker, g, 0.78, 0.78, 0.08, 18, fx, 0.3, fz, waterMat, false);
+    addCyl(tracker, g, 0.18, 0.24, 0.65, 12, fx, 0.52, fz, marbleMat);
+    const sprayOrb = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.15, 10, 8)), waterMat);
+    sprayOrb.position.set(fx, 0.94, fz);
+    g.add(sprayOrb);
+  }
+
+  if (set.has('solar_roof')) {
+    const solarGlass = tracker.mat({
+      color: '#1e3a8a',
+      metalness: 0.72,
+      roughness: 0.16,
+      emissive: '#1d4ed8',
+      emissiveIntensity: 0.22,
+    });
+    const frameMat = tracker.mat({ color: '#cbd5e1', metalness: 0.6, roughness: 0.32 });
+    for (const px of [-0.75, 0.75]) {
+      const panel = addRoundedBox(tracker, g, 1.15, 0.08, 1.35, 0.03, cx + px, roofY + 0.16, cz, solarGlass, 0.02);
+      panel.rotation.x = 0.24;
+      const trim = addRoundedBox(tracker, g, 1.22, 0.05, 1.42, 0.02, cx + px, roofY + 0.13, cz, frameMat, 0.01);
+      trim.rotation.x = 0.24;
+    }
+  }
+
+  return g;
+}
+
+export function buildPlayerLifestyleExteriorLayer(
+  tracker: IslandAssetTracker,
+  params: {
+    ownerNameTh: string;
+    houseColorHex: string;
+    homeId: CityHomeId;
+    exteriorDecorIds: ExteriorDecorId[];
+    lampCollector?: THREE.MeshStandardMaterial[];
+  }
+): THREE.Group {
+  const lm = LANDMARK_MAP.lifestyle;
+  const g = new THREE.Group();
+  g.position.set(lm.x, groundHeightAt(lm.x, lm.z), lm.z);
+
+  const tierScale: Record<CityHomeId, number> = {
+    dorm: 1,
+    condo: 1.32,
+    garden_villa: 1.62,
+    penthouse: 1.95,
+  };
+  const hScale = tierScale[params.homeId || 'dorm'];
+  const hTotal = 2.4 * hScale;
+
+  // Color banner trim wrapping around player's villa roof matching their chosen paint
+  const accentMat = tracker.mat({ color: params.houseColorHex || '#7c3aed', roughness: 0.36 });
+  addRoundedBox(tracker, g, 4.72, 0.22, 4.12, 0.45, -0.9, hTotal + 0.42, -0.6, accentMat, 0.05);
+
+  // Explicit 3D wooden nameplate signpost reading "บ้านของ [ชื่อ]"
+  const shortOwner = params.ownerNameTh.split(' ')[0] || params.ownerNameTh || 'ฉัน';
+  const sign = createHouseSignpostMesh(tracker, `บ้านของ ${shortOwner}`, params.houseColorHex);
+  sign.position.set(-3.0, 0.18, 3.35);
+  sign.rotation.y = 0.22;
+  g.add(sign);
+
+  // Purchased 3D exterior house decorations
+  const decorGroup = buildHouseExteriorDecorMeshes(tracker, params.exteriorDecorIds, {
+    lampCollector: params.lampCollector,
+    roofY: hTotal + 0.56,
+    houseCenterOffsetX: -0.9,
+    houseCenterOffsetZ: -0.6,
+    yardScale: 1.12,
+  });
+  g.add(decorGroup);
+
+  return g;
+}
+
+export function buildResidentialHouseMesh(
+  tracker: IslandAssetTracker,
+  house: TownResidentHouse,
+  options?: {
+    lampCollector?: THREE.MeshStandardMaterial[];
+    selected?: boolean;
+  }
+): THREE.Group {
+  const g = new THREE.Group();
+  g.position.set(house.plotX, groundHeightAt(house.plotX, house.plotZ), house.plotZ);
+  g.rotation.y = house.plotRotY || 0;
+
+  const shadowTex = createIslandContactShadowTexture(tracker);
+  const contact = new THREE.Mesh(
+    tracker.trackGeo(new THREE.PlaneGeometry(5.2, 5.2)),
+    tracker.mat({ map: shadowTex, transparent: true, opacity: 0.38, depthWrite: false })
+  );
+  contact.rotation.x = -Math.PI / 2;
+  contact.position.y = 0.025;
+  g.add(contact);
+
+  const stoneMat = tracker.mat({ color: '#cbd5e1', roughness: 0.82 });
+  const wallMat = tracker.mat({ color: '#fffbeb', roughness: 0.64 });
+  const trimMat = tracker.mat({ color: '#f8fafc', roughness: 0.56 });
+  const roofMat = tracker.mat({ color: house.houseColorHex || '#0ea5e9', roughness: 0.45 });
+  const doorMat = tracker.mat({ color: '#78350f', roughness: 0.72 });
+  const windowGlow = tracker.mat({
+    color: '#fde68a',
+    emissive: '#f59e0b',
+    emissiveIntensity: 0.28,
+    roughness: 0.2,
+  });
+  options?.lampCollector?.push(windowGlow);
+
+  const tierLevels: Record<CityHomeId, number> = {
+    dorm: 1,
+    condo: 1.35,
+    garden_villa: 1.65,
+    penthouse: 2.0,
+  };
+  const tierMult = tierLevels[house.homeId || 'dorm'];
+  const bodyH = 1.65 * tierMult;
+
+  // Cobblestone foundation terrace + front steps
+  addRoundedBox(tracker, g, 4.1, 0.22, 3.8, 0.25, 0, 0.11, 0, stoneMat, 0.03);
+  addRoundedBox(tracker, g, 1.35, 0.14, 0.65, 0.08, 0, 0.07, 1.95, stoneMat, 0.02);
+
+  if (options?.selected) {
+    const selRing = new THREE.Mesh(
+      tracker.trackGeo(new THREE.RingGeometry(2.6, 2.95, 32)),
+      tracker.mat({ color: '#facc15', side: THREE.DoubleSide })
+    );
+    selRing.rotation.x = -Math.PI / 2;
+    selRing.position.y = 0.23;
+    g.add(selRing);
+  }
+
+  // Main residential villa body
+  addRoundedBox(tracker, g, 3.1, bodyH, 2.7, 0.22, 0, 0.22 + bodyH * 0.5, -0.1, wallMat, 0.04);
+
+  // Mid-floor trim for multi-story homes
+  if (tierMult > 1.25) {
+    addRoundedBox(tracker, g, 3.32, 0.14, 2.92, 0.18, 0, 0.22 + bodyH * 0.52, -0.1, trimMat, 0.02);
+    for (const wx of [-0.82, 0.82]) {
+      addRoundedBox(tracker, g, 0.56, 0.52, 0.12, 0.06, wx, 0.22 + bodyH * 0.76, 1.26, windowGlow, 0.02, false);
+    }
+  }
+
+  // Front doorway & warm ground-floor windows
+  addRoundedBox(tracker, g, 0.7, 1.12, 0.14, 0.06, 0, 0.78, 1.26, doorMat, 0.02);
+  addRoundedBox(tracker, g, 0.56, 0.56, 0.12, 0.06, -0.88, 1.02, 1.26, windowGlow, 0.02, false);
+  addRoundedBox(tracker, g, 0.56, 0.56, 0.12, 0.06, 0.88, 1.02, 1.26, windowGlow, 0.02, false);
+
+  // Pitched colorful roof + chimney
+  const roofBaseY = 0.22 + bodyH;
+  addGablePrism(tracker, g, 3.65, 1.22, 3.2, 0, roofBaseY - 0.04, -0.1, roofMat, 0.05);
+  addRoundedBox(tracker, g, 0.42, 0.95, 0.42, 0.05, 0.92, roofBaseY + 0.65, -0.62, stoneMat, 0.02);
+
+  // Explicit 3D wooden nameplate signboard in front yard: "บ้านของ [ชื่อ]"
+  const sign = createHouseSignpostMesh(
+    tracker,
+    `บ้านของ ${house.shortNameTh}`,
+    house.houseColorHex
+  );
+  sign.position.set(1.48, 0.18, 2.05);
+  sign.rotation.y = -0.18;
+  g.add(sign);
+
+  // Exterior yard decorations owned & equipped by this resident
+  if (house.equippedExteriorDecorIds.length > 0) {
+    const ext = buildHouseExteriorDecorMeshes(tracker, house.equippedExteriorDecorIds, {
+      lampCollector: options?.lampCollector,
+      roofY: roofBaseY + 0.62,
+      houseCenterOffsetX: 0,
+      houseCenterOffsetZ: -0.1,
+      yardScale: 0.88,
+    });
+    g.add(ext);
+  }
+
+  // Clickable raycast hitbox for resident house
+  const hitbox = new THREE.Mesh(
+    tracker.trackGeo(new THREE.CylinderGeometry(2.6, 2.6, 5.2, 12)),
+    tracker.trackMat(new THREE.MeshBasicMaterial({ visible: false }))
+  );
+  hitbox.position.y = 2.5;
+  hitbox.userData.residentHouseId = house.userId;
+  g.add(hitbox);
+
+  return g;
+}
+
 
 

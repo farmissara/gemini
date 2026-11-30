@@ -78,6 +78,8 @@ export interface DreamTownMenuModalProps {
   onUpdateWardrobe: (patch: Partial<AvatarWardrobeConfig>) => void;
   onRenameTown: (townNameTh: string, mottoTh: string) => void;
   onVisitNeighborPlot: (neighbor: DreamNeighborCard) => void;
+  onFocusNeighborHouse?: (neighbor: DreamNeighborCard) => void;
+  onVisitNeighborRoom?: (neighbor: DreamNeighborCard) => void;
   onToggleHeartNeighbor: (neighborId: string) => void;
   onHelpNeighbor: (neighborId: string) => void;
   onAddShopListing: (input: {
@@ -123,6 +125,8 @@ export const DreamTownMenuModal: React.FC<DreamTownMenuModalProps> = ({
   onUpdateWardrobe,
   onRenameTown,
   onVisitNeighborPlot,
+  onFocusNeighborHouse,
+  onVisitNeighborRoom,
   onToggleHeartNeighbor,
   onHelpNeighbor,
   onAddShopListing,
@@ -495,15 +499,41 @@ export const DreamTownMenuModal: React.FC<DreamTownMenuModalProps> = ({
                             </button>
                           )}
 
+                          {onFocusNeighborHouse && n.plotX !== undefined && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                onFocusNeighborHouse(n);
+                              }}
+                              className="game-btn-cream h-8 px-2.5 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
+                            >
+                              หน้าบ้าน 3D
+                            </button>
+                          )}
+
+                          {onVisitNeighborRoom && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                onVisitNeighborRoom(n);
+                              }}
+                              className="game-btn-violet h-8 px-2.5 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
+                            >
+                              ชมห้อง 3D
+                            </button>
+                          )}
+
                           <button
                             type="button"
                             onClick={() => {
                               onClose();
                               onVisitNeighborPlot(n);
                             }}
-                            className="game-btn-sky h-8 px-3 rounded-xl text-xs font-black cursor-pointer"
+                            className="game-btn-sky h-8 px-3 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
                           >
-                            เยี่ยมที่ดิน 3D
+                            ลาน Voxel 3D
                           </button>
                         </div>
                       </div>

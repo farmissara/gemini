@@ -4,11 +4,14 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   Armchair,
+  Check,
   Coins,
   Home,
   MousePointerClick,
+  Package,
   Palette,
   RotateCw,
+  ShoppingBag,
   SlidersHorizontal,
   Sparkles,
   Trash2,
@@ -17,6 +20,7 @@ import {
 import {
   calculateDreamRoomComfort,
   DREAM_ROOM_GRID_SIZE,
+  getRoomFurnitureStorageCounts,
   ROOM_FLOOR_THEMES,
   ROOM_FURNITURE_CATALOG,
   ROOM_WALL_THEMES,
@@ -37,9 +41,11 @@ export interface DreamRoom3DModalProps {
   coins: number;
   readOnly?: boolean;
   onPlaceFurniture: (type: RoomFurnitureType, gx: number, gz: number) => void;
+  onBuyFurnitureToBag?: (type: RoomFurnitureType) => void;
   onRotateFurniture: (id: string) => void;
   onRemoveFurniture: (id: string) => void;
   onUpdateThemes: (patch: { wallTheme?: RoomWallTheme; floorTheme?: RoomFloorTheme }) => void;
+  onUnlockOrSelectTheme?: (kind: 'wall' | 'floor', themeId: RoomWallTheme | RoomFloorTheme) => void;
   onClose: () => void;
 }
 
@@ -97,13 +103,29 @@ function createRoomFloorTexture(
           ctx.fillStyle = even ? '#c27d43' : '#b26f37';
         } else if (theme === 'birch_light') {
           ctx.fillStyle = even ? '#ebd5b8' : '#dfc6a4';
+        } else if (theme === 'herringbone_walnut') {
+          ctx.fillStyle = even ? '#78350f' : '#5c280b';
+        } else if (theme === 'marble_cream') {
+          ctx.fillStyle = even ? '#f8fafc' : '#e2e8f0';
         } else {
           ctx.fillStyle = even ? '#e2e8f0' : '#cbd5e1';
         }
         ctx.fillRect(gx * step, gz * step, step, step);
-        // Subtle plank or terrazzo detail
-        ctx.fillStyle = 'rgba(0,0,0,0.06)';
-        ctx.fillRect(gx * step, gz * step + step * 0.48, step, 2);
+        // Subtle plank, herringbone or marble vein detail
+        if (theme === 'herringbone_walnut') {
+          ctx.fillStyle = 'rgba(255,215,170,0.12)';
+          ctx.fillRect(gx * step + step * 0.25, gz * step, 3, step);
+        } else if (theme === 'marble_cream') {
+          ctx.strokeStyle = 'rgba(148,163,184,0.35)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(gx * step + 6, gz * step + 10);
+          ctx.lineTo((gx + 1) * step - 8, (gz + 1) * step - 8);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = 'rgba(0,0,0,0.06)';
+          ctx.fillRect(gx * step, gz * step + step * 0.48, step, 2);
+        }
         ctx.strokeStyle = 'rgba(255,255,255,0.22)';
         ctx.lineWidth = 1;
         ctx.strokeRect(gx * step + 0.5, gz * step + 0.5, step - 1, step - 1);
@@ -289,6 +311,80 @@ function buildFurnitureMesh(
       addBoxMesh(tracker, g, 0.4, 0.52, 0.09, 0, 0.64, 0.53, rgbMat);
       break;
     }
+    case 'dining_table': {
+      const clothMat = tracker.mat({ color: '#fef3c7', roughness: 0.72 });
+      const plateMat = tracker.mat({ color: '#ffffff', roughness: 0.35 });
+      const foodMat = tracker.mat({ color: '#f97316', roughness: 0.55 });
+      addBoxMesh(tracker, g, 0.98, 0.08, 0.78, 0, 0.56, 0, oakMat);
+      addBoxMesh(tracker, g, 0.46, 0.02, 0.78, 0, 0.61, 0, clothMat, false);
+      for (const lx of [-0.4, 0.4]) {
+        for (const lz of [-0.3, 0.3]) {
+          addBoxMesh(tracker, g, 0.07, 0.54, 0.07, lx, 0.27, lz, darkWoodMat);
+        }
+      }
+      // 2 stools + centerpiece dish
+      for (const sz of [-0.48, 0.48]) {
+        addBoxMesh(tracker, g, 0.34, 0.06, 0.28, 0, 0.34, sz, creamMat);
+        addBoxMesh(tracker, g, 0.14, 0.32, 0.14, 0, 0.16, sz, darkWoodMat);
+      }
+      const dish = new THREE.Mesh(tracker.trackGeo(new THREE.CylinderGeometry(0.14, 0.12, 0.04, 12)), plateMat);
+      dish.position.set(0, 0.63, 0);
+      g.add(dish);
+      const cake = new THREE.Mesh(tracker.trackGeo(new THREE.CylinderGeometry(0.08, 0.09, 0.08, 10)), foodMat);
+      cake.position.set(0, 0.68, 0);
+      g.add(cake);
+      break;
+    }
+    case 'tv_console': {
+      const darkSlate = tracker.mat({ color: '#0f172a', roughness: 0.35 });
+      const screenGlow = tracker.mat({
+        color: '#38bdf8',
+        emissive: '#0284c7',
+        emissiveIntensity: 0.55,
+        roughness: 0.2,
+      });
+      // Console cabinet
+      addBoxMesh(tracker, g, 1.06, 0.36, 0.42, 0, 0.22, -0.1, oakMat);
+      addBoxMesh(tracker, g, 0.44, 0.26, 0.05, -0.25, 0.22, 0.11, creamMat);
+      addBoxMesh(tracker, g, 0.44, 0.26, 0.05, 0.25, 0.22, 0.11, creamMat);
+      // Stand & Flat Screen TV
+      addBoxMesh(tracker, g, 0.18, 0.14, 0.12, 0, 0.47, -0.1, darkSlate);
+      addBoxMesh(tracker, g, 0.96, 0.56, 0.05, 0, 0.78, -0.12, darkSlate);
+      addBoxMesh(tracker, g, 0.88, 0.48, 0.02, 0, 0.78, -0.09, screenGlow, false);
+      break;
+    }
+    case 'wardrobe_cabinet': {
+      const teakMat = tracker.mat({ color: '#92400e', roughness: 0.62 });
+      const goldKnob = tracker.mat({ color: '#fbbf24', metalness: 0.65, roughness: 0.25 });
+      addBoxMesh(tracker, g, 0.98, 1.48, 0.52, 0, 0.76, -0.12, teakMat);
+      addBoxMesh(tracker, g, 1.04, 0.08, 0.56, 0, 1.52, -0.12, darkWoodMat);
+      // Double doors & handles
+      addBoxMesh(tracker, g, 0.44, 1.32, 0.04, -0.24, 0.76, 0.15, creamMat);
+      addBoxMesh(tracker, g, 0.44, 1.32, 0.04, 0.24, 0.76, 0.15, creamMat);
+      addBoxMesh(tracker, g, 0.04, 0.18, 0.04, -0.06, 0.76, 0.19, goldKnob);
+      addBoxMesh(tracker, g, 0.04, 0.18, 0.04, 0.06, 0.76, 0.19, goldKnob);
+      break;
+    }
+    case 'piano_corner': {
+      const bodyMat = tracker.mat({ color: '#1e1b4b', roughness: 0.4 });
+      const keysWhite = tracker.mat({ color: '#ffffff', roughness: 0.35 });
+      const keysBlack = tracker.mat({ color: '#0f172a', roughness: 0.4 });
+      addBoxMesh(tracker, g, 1.08, 0.16, 0.48, 0, 0.62, -0.1, bodyMat);
+      addBoxMesh(tracker, g, 1.04, 0.34, 0.12, 0, 0.86, -0.28, bodyMat);
+      addBoxMesh(tracker, g, 0.08, 0.58, 0.42, -0.48, 0.3, -0.1, bodyMat);
+      addBoxMesh(tracker, g, 0.08, 0.58, 0.42, 0.48, 0.3, -0.1, bodyMat);
+      // Keybed
+      addBoxMesh(tracker, g, 0.96, 0.06, 0.24, 0, 0.72, 0.05, keysWhite);
+      for (let k = -4; k <= 4; k++) {
+        if (k === 0 || k === 3) continue;
+        addBoxMesh(tracker, g, 0.05, 0.04, 0.14, k * 0.095, 0.76, 0.01, keysBlack);
+      }
+      // Piano bench
+      addBoxMesh(tracker, g, 0.56, 0.08, 0.3, 0, 0.38, 0.38, darkWoodMat);
+      addBoxMesh(tracker, g, 0.06, 0.34, 0.24, -0.22, 0.18, 0.38, bodyMat);
+      addBoxMesh(tracker, g, 0.06, 0.34, 0.24, 0.22, 0.18, 0.38, bodyMat);
+      break;
+    }
     case 'potted_monstera':
     default: {
       const potMat = tracker.mat({ color: '#ea580c', roughness: 0.72 });
@@ -328,9 +424,11 @@ export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
   coins,
   readOnly = false,
   onPlaceFurniture,
+  onBuyFurnitureToBag,
   onRotateFurniture,
   onRemoveFurniture,
   onUpdateThemes,
+  onUnlockOrSelectTheme,
   onClose,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -343,8 +441,12 @@ export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
   const [cameraQuadrant, setCameraQuadrant] = useState(0);
 
   const comfortScore = useMemo(
-    () => calculateDreamRoomComfort(dreamState.roomDecor),
-    [dreamState.roomDecor]
+    () =>
+      calculateDreamRoomComfort(
+        dreamState.roomDecor,
+        dreamState.equippedExteriorDecorIds || []
+      ),
+    [dreamState.roomDecor, dreamState.equippedExteriorDecorIds]
   );
 
   const selectedPlacedItem = useMemo(
@@ -891,10 +993,10 @@ export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
           </div>
           <div>
             <h2 className="text-xs sm:text-sm font-black text-[#2C2218] leading-tight whitespace-nowrap">
-              {readOnly ? `เยี่ยมชมห้องในฝัน · ${dreamState.ownerNameTh}` : 'ห้องในฝัน 3D ของฉัน'}
+              {readOnly ? `เยี่ยมชมห้องในฝัน · บ้านของ ${dreamState.ownerNameTh}` : `ห้องในฝัน 3D · บ้านของ ${dreamState.ownerNameTh}`}
             </h2>
             <p className="text-[10px] text-[#5B4935] font-mono font-bold tabular-nums">
-              ความอบอุ่น <span className="text-emerald-700 font-black">{comfortScore}</span>/200 · เฟอร์นิเจอร์{' '}
+              ความอบอุ่น <span className="text-emerald-700 font-black">{comfortScore}</span>/350 · เฟอร์นิเจอร์{' '}
               {dreamState.roomDecor.placedFurniture.length} ชิ้น
             </p>
           </div>
@@ -945,10 +1047,10 @@ export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
               onRemoveFurniture(selectedPlacedItem.id);
               setSelectedItemId(null);
             }}
-            className="game-btn-rose h-8 px-2.5 rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer"
+            className="game-btn-rose h-8 px-2.5 rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer whitespace-nowrap"
           >
             <Trash2 className="w-3.5 h-3.5" />
-            <span>เก็บออก</span>
+            <span>เก็บเข้าคลัง</span>
           </button>
         </div>
       )}
@@ -974,8 +1076,16 @@ export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
             <SlidersHorizontal className="w-4 h-4" />
             <span>
               {roomToolMode === 'place'
-                ? `กำลังวาง: ${selectedFurnitureDef.nameTh} (แตะเปลี่ยน)`
-                : 'แต่งห้อง 3D · เลือกเฟอร์นิเจอร์ & สีผนัง'}
+                ? (() => {
+                    const bagCount = getRoomFurnitureStorageCounts(
+                      dreamState.roomDecor,
+                      selectedFurnitureType
+                    ).availableInBag;
+                    return bagCount > 0
+                      ? `วางจากคลัง (${bagCount}): ${selectedFurnitureDef.nameTh}`
+                      : `ซื้อวาง: ${selectedFurnitureDef.nameTh} (${selectedFurnitureDef.costCoins}🪙)`;
+                  })()
+                : 'ร้านแต่งห้อง 3D · เฟอร์นิเจอร์ & สีผนัง'}
             </span>
           </button>
         </div>
@@ -1044,41 +1154,70 @@ export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
               {catalogTab === 'furniture' ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {ROOM_FURNITURE_CATALOG.map((item) => {
-                    const canAfford = coins >= item.costCoins;
+                    const counts = getRoomFurnitureStorageCounts(dreamState.roomDecor, item.type);
+                    const hasBag = counts.availableInBag > 0;
+                    const canAfford = hasBag || coins >= item.costCoins;
                     const active = roomToolMode === 'place' && selectedFurnitureType === item.type;
                     return (
-                      <button
+                      <div
                         key={item.type}
-                        type="button"
-                        onClick={() => {
-                          setSelectedFurnitureType(item.type);
-                          setRoomToolMode('place');
-                          setSelectedItemId(null);
-                          setCatalogPopupOpen(false);
-                        }}
-                        className={`p-3 rounded-2xl text-left transition cursor-pointer flex items-center justify-between gap-2 ${
-                          active ? 'game-btn-amber' : 'game-card hover:-translate-y-0.5 text-[#2C2218]'
+                        className={`p-3 rounded-2xl transition flex flex-col justify-between gap-2 ${
+                          active ? 'game-btn-amber' : 'game-card text-[#2C2218]'
                         }`}
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span
-                            className="w-5 h-5 rounded-md shrink-0 border-2 border-white shadow-sm"
-                            style={{ backgroundColor: item.accentHex }}
-                          />
-                          <div className="min-w-0">
-                            <p className="text-xs font-black truncate">{item.nameTh}</p>
-                            <p className={`text-[11px] truncate ${active ? 'text-[#5B4935]' : 'text-[#6E5C46]'}`}>
-                              {item.descTh}
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span
+                              className="w-5 h-5 rounded-md shrink-0 border-2 border-white shadow-sm"
+                              style={{ backgroundColor: item.accentHex }}
+                            />
+                            <div className="min-w-0">
+                              <p className="text-xs font-black truncate">{item.nameTh}</p>
+                              <p className={`text-[11px] truncate ${active ? 'text-[#5B4935]' : 'text-[#6E5C46]'}`}>
+                                {item.descTh}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0 font-mono tabular-nums">
+                            <p className={`text-xs font-black ${hasBag ? 'text-emerald-700' : canAfford ? 'text-amber-800' : 'text-rose-600'}`}>
+                              {hasBag ? `คลัง ${counts.availableInBag} (ฟรี)` : `${item.costCoins} 🪙`}
                             </p>
+                            <p className="text-[10px] font-bold text-emerald-700">+{item.comfortPoints} อบอุ่น</p>
                           </div>
                         </div>
-                        <div className="text-right shrink-0 font-mono tabular-nums">
-                          <p className={`text-xs font-black ${canAfford ? 'text-amber-800' : 'text-rose-600'}`}>
-                            {item.costCoins} 🪙
-                          </p>
-                          <p className="text-[10px] font-bold text-emerald-700">+{item.comfortPoints} อบอุ่น</p>
+
+                        <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-black/10">
+                          <span className="text-[10px] font-bold text-[#6E5C46] inline-flex items-center gap-1 tabular-nums">
+                            <Package className="w-3 h-3 text-amber-600" />
+                            <span>มี {counts.owned} · วาง {counts.placed}</span>
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            {onBuyFurnitureToBag && (
+                              <button
+                                type="button"
+                                disabled={coins < item.costCoins}
+                                onClick={() => onBuyFurnitureToBag(item.type)}
+                                className="game-btn-cream h-7 px-2 rounded-lg text-[10px] font-black disabled:opacity-45 cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
+                              >
+                                <ShoppingBag className="w-3 h-3 text-amber-600" />
+                                <span>ซื้อเข้าคลัง</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedFurnitureType(item.type);
+                                setRoomToolMode('place');
+                                setSelectedItemId(null);
+                                setCatalogPopupOpen(false);
+                              }}
+                              className="game-btn-sky h-7 px-2.5 rounded-lg text-[10px] font-black cursor-pointer whitespace-nowrap"
+                            >
+                              {hasBag ? 'วางจากคลัง' : 'ซื้อ & วาง'}
+                            </button>
+                          </div>
                         </div>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -1086,23 +1225,43 @@ export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
                 <div className="space-y-4">
                   <div>
                     <p className="text-xs font-black text-[#2C2218] mb-2">วอลเปเปอร์ผนังห้อง</p>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {ROOM_WALL_THEMES.map((w) => {
                         const active = dreamState.roomDecor.wallTheme === w.id;
+                        const unlocked =
+                          w.costCoins === 0 ||
+                          (dreamState.roomDecor.unlockedWallThemes || []).includes(w.id);
                         return (
                           <button
                             key={w.id}
                             type="button"
-                            onClick={() => onUpdateThemes({ wallTheme: w.id })}
-                            className={`p-2.5 rounded-2xl text-left flex items-center gap-2 cursor-pointer transition ${
+                            onClick={() => {
+                              if (onUnlockOrSelectTheme) {
+                                onUnlockOrSelectTheme('wall', w.id);
+                              } else {
+                                onUpdateThemes({ wallTheme: w.id });
+                              }
+                            }}
+                            className={`p-2.5 rounded-2xl text-left flex items-center justify-between gap-2 cursor-pointer transition ${
                               active ? 'game-btn-violet' : 'game-card hover:-translate-y-0.5 text-[#2C2218]'
                             }`}
                           >
-                            <span
-                              className="w-5 h-5 rounded-md border-2 border-white shadow-sm shrink-0"
-                              style={{ backgroundColor: w.colorHex }}
-                            />
-                            <span className="text-xs font-bold truncate">{w.nameTh}</span>
+                            <span className="flex items-center gap-2 min-w-0">
+                              <span
+                                className="w-5 h-5 rounded-md border-2 border-white shadow-sm shrink-0"
+                                style={{ backgroundColor: w.colorHex }}
+                              />
+                              <span className="text-xs font-bold truncate">{w.nameTh}</span>
+                            </span>
+                            <span className="text-[10px] font-mono font-black shrink-0 tabular-nums">
+                              {active ? (
+                                <Check className="w-3.5 h-3.5" />
+                              ) : unlocked ? (
+                                'ใช้ฟรี'
+                              ) : (
+                                `${w.costCoins}🪙`
+                              )}
+                            </span>
                           </button>
                         );
                       })}
@@ -1114,20 +1273,40 @@ export const DreamRoom3DModal: React.FC<DreamRoom3DModalProps> = ({
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       {ROOM_FLOOR_THEMES.map((f) => {
                         const active = dreamState.roomDecor.floorTheme === f.id;
+                        const unlocked =
+                          f.costCoins === 0 ||
+                          (dreamState.roomDecor.unlockedFloorThemes || []).includes(f.id);
                         return (
                           <button
                             key={f.id}
                             type="button"
-                            onClick={() => onUpdateThemes({ floorTheme: f.id })}
-                            className={`p-2.5 rounded-2xl text-left flex items-center gap-2 cursor-pointer transition ${
+                            onClick={() => {
+                              if (onUnlockOrSelectTheme) {
+                                onUnlockOrSelectTheme('floor', f.id);
+                              } else {
+                                onUpdateThemes({ floorTheme: f.id });
+                              }
+                            }}
+                            className={`p-2.5 rounded-2xl text-left flex items-center justify-between gap-2 cursor-pointer transition ${
                               active ? 'game-btn-amber' : 'game-card hover:-translate-y-0.5 text-[#2C2218]'
                             }`}
                           >
-                            <span
-                              className="w-5 h-5 rounded-md border-2 border-white shadow-sm shrink-0"
-                              style={{ backgroundColor: f.colorHex }}
-                            />
-                            <span className="text-xs font-bold truncate">{f.nameTh}</span>
+                            <span className="flex items-center gap-2 min-w-0">
+                              <span
+                                className="w-5 h-5 rounded-md border-2 border-white shadow-sm shrink-0"
+                                style={{ backgroundColor: f.colorHex }}
+                              />
+                              <span className="text-xs font-bold truncate">{f.nameTh}</span>
+                            </span>
+                            <span className="text-[10px] font-mono font-black shrink-0 tabular-nums">
+                              {active ? (
+                                <Check className="w-3.5 h-3.5" />
+                              ) : unlocked ? (
+                                'ใช้ฟรี'
+                              ) : (
+                                `${f.costCoins}🪙`
+                              )}
+                            </span>
                           </button>
                         );
                       })}

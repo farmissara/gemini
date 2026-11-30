@@ -10,7 +10,11 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Home, Sprout } from 'lucide-react';
 import type { AttendanceRecord, Student } from '../../../types';
-import type { AvatarWardrobeConfig } from '../../../lib/dreamTownEngine';
+import type {
+  AvatarWardrobeConfig,
+  ExteriorDecorId,
+  TownResidentHouse,
+} from '../../../lib/dreamTownEngine';
 import type {
   CityTimeOfDay,
   CityWeatherId,
@@ -36,6 +40,8 @@ import {
   buildLifeTownWorld,
   buildPlacedTownItemMesh,
   buildPlayerAvatarRig,
+  buildPlayerLifestyleExteriorLayer,
+  buildResidentialHouseMesh,
   buildTownRoadStrokeMesh,
   canalCenterZAtX,
   clampToIsland,
@@ -76,10 +82,15 @@ interface GeminIsland3DCanvasProps {
   students?: Student[];
   attendance?: AttendanceRecord[];
   wardrobe?: AvatarWardrobeConfig;
+  residentHouses?: TownResidentHouse[];
+  selectedResidentId?: string | null;
+  playerHouseColorHex?: string;
+  playerExteriorDecorIds?: ExteriorDecorId[];
   inspectorOpen?: boolean;
   hideHudControls?: boolean;
   qualityMode?: 'high' | 'eco';
   onSelectLandmark: (id: IslandLandmarkId) => void;
+  onSelectResidentHouse?: (residentUserId: string) => void;
   onNearbyLandmarkChange: (id: IslandLandmarkId | null) => void;
   onPaintRoadStroke?: (points: Array<{ x: number; z: number }>) => void;
   onPlaceTownProp?: (x: number, z: number, rotationY: number) => void;
@@ -248,10 +259,15 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   students = [],
   attendance = [],
   wardrobe,
+  residentHouses = [],
+  selectedResidentId = null,
+  playerHouseColorHex = '#7c3aed',
+  playerExteriorDecorIds = [],
   inspectorOpen = false,
   hideHudControls = false,
   qualityMode: externalQualityMode,
   onSelectLandmark,
+  onSelectResidentHouse,
   onNearbyLandmarkChange,
   onPaintRoadStroke,
   onPlaceTownProp,
@@ -260,6 +276,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const labelRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const residentTagRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const playerTagRef = useRef<HTMLDivElement | null>(null);
   const studentTagRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const studentActivityRefs = useRef<Record<string, HTMLSpanElement | null>>({});
@@ -278,11 +295,18 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   hideHudControlsRef.current = hideHudControls;
   const selectedLandmarkIdRef = useRef<IslandLandmarkId | null>(selectedLandmarkId);
   selectedLandmarkIdRef.current = selectedLandmarkId;
+  const selectedResidentIdRef = useRef<string | null>(selectedResidentId);
+  selectedResidentIdRef.current = selectedResidentId;
+  const residentHousesRef = useRef<TownResidentHouse[]>(residentHouses);
+  residentHousesRef.current = residentHouses;
   const resumeTickRef = useRef<(() => void) | null>(null);
+
+  const shortOwnerName = playerName.split(' ')[0] || playerName || 'ฉัน';
 
   // Latest callbacks & mutable states read directly inside RAF without re-creating scene
   const callbacksRef = useRef({
     onSelectLandmark,
+    onSelectResidentHouse,
     onNearbyLandmarkChange,
     onPaintRoadStroke,
     onPlaceTownProp,
@@ -291,6 +315,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   });
   callbacksRef.current = {
     onSelectLandmark,
+    onSelectResidentHouse,
     onNearbyLandmarkChange,
     onPaintRoadStroke,
     onPlaceTownProp,
@@ -465,6 +490,13 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       nextWardrobe?: AvatarWardrobeConfig
     ) => void;
     rebuildTownCustomLayer: (layout: TownLayoutState | undefined) => void;
+    rebuildPlayerHouseDecor: (
+      ownerName: string,
+      houseColor: string,
+      homeId: LifeCityState['homeId'],
+      exteriorIds: ExteriorDecorId[]
+    ) => void;
+    rebuildResidentHouses: (houses: TownResidentHouse[], selectedId: string | null) => void;
     rebuildCheckedInStudents: (profiles: CheckedInStudentProfile[], wps: BuildingWaypoint[]) => void;
     clearPreview: () => void;
   } | null>(null);
@@ -483,6 +515,19 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   useEffect(() => {
     dynamicRigRef.current?.rebuildTownCustomLayer(effectiveTownLayout);
   }, [effectiveTownLayout]);
+
+  useEffect(() => {
+    dynamicRigRef.current?.rebuildPlayerHouseDecor(
+      playerName,
+      playerHouseColorHex,
+      cityState.homeId,
+      playerExteriorDecorIds
+    );
+  }, [playerName, playerHouseColorHex, cityState.homeId, playerExteriorDecorIds]);
+
+  useEffect(() => {
+    dynamicRigRef.current?.rebuildResidentHouses(residentHouses, selectedResidentId);
+  }, [residentHouses, selectedResidentId]);
 
   useEffect(() => {
     dynamicRigRef.current?.rebuildCheckedInStudents(checkedInStudents, cityWaypoints);
@@ -717,6 +762,62 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     };
     rebuildTownCustomLayer(effectiveTownLayout);
 
+    // Player Main House Exterior Decor & "บ้านของ [ชื่อ]" Signpost Layer
+    const playerHouseDecorGroup = new THREE.Group();
+    scene.add(playerHouseDecorGroup);
+    let playerHouseDecorTracker = new IslandAssetTracker();
+    let playerHouseLampMaterials: THREE.MeshStandardMaterial[] = [];
+
+    const rebuildPlayerHouseDecor = (
+      ownerName: string,
+      houseColor: string,
+      homeId: LifeCityState['homeId'],
+      exteriorIds: ExteriorDecorId[]
+    ) => {
+      playerHouseDecorGroup.clear();
+      playerHouseDecorTracker.dispose();
+      playerHouseDecorTracker = new IslandAssetTracker();
+      playerHouseLampMaterials = [];
+      const layer = buildPlayerLifestyleExteriorLayer(playerHouseDecorTracker, {
+        ownerNameTh: ownerName,
+        houseColorHex: houseColor,
+        homeId,
+        exteriorDecorIds: exteriorIds,
+        lampCollector: playerHouseLampMaterials,
+      });
+      playerHouseDecorGroup.add(layer);
+    };
+    rebuildPlayerHouseDecor(playerName, playerHouseColorHex, cityState.homeId, playerExteriorDecorIds);
+
+    // Town Residential Neighborhood Layer (1 Named House per Resident/Player)
+    const residentHousesGroup = new THREE.Group();
+    scene.add(residentHousesGroup);
+    let residentHousesTracker = new IslandAssetTracker();
+    let residentHitboxes: THREE.Object3D[] = [];
+    let residentLampMaterials: THREE.MeshStandardMaterial[] = [];
+
+    const rebuildResidentHouses = (houses: TownResidentHouse[], selId: string | null) => {
+      residentHousesGroup.clear();
+      residentHousesTracker.dispose();
+      residentHousesTracker = new IslandAssetTracker();
+      residentHitboxes = [];
+      residentLampMaterials = [];
+
+      houses.forEach((h) => {
+        const mesh = buildResidentialHouseMesh(residentHousesTracker, h, {
+          lampCollector: residentLampMaterials,
+          selected: selId === h.userId,
+        });
+        residentHousesGroup.add(mesh);
+        mesh.traverse((child) => {
+          if (child.userData?.residentHouseId) {
+            residentHitboxes.push(child);
+          }
+        });
+      });
+    };
+    rebuildResidentHouses(residentHousesRef.current, selectedResidentIdRef.current);
+
     // Build Citizen NPCs
     const npcTracker = new IslandAssetTracker();
     const npcHandles = buildCitizenNpcMeshes(npcTracker, cityState.citizens || []);
@@ -794,6 +895,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         scene.add(playerRig.root);
       },
       rebuildTownCustomLayer,
+      rebuildPlayerHouseDecor,
+      rebuildResidentHouses,
       rebuildCheckedInStudents,
       clearPreview: clearBuilderPreview,
     };
@@ -1006,6 +1109,12 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
           return `ชิดอาคารหลัก "${lm.shortNameTh}" เกินไป ขยับออกอีกนิดนะ`;
         }
       }
+      for (let i = 0; i < residentHousesRef.current.length; i++) {
+        const rh = residentHousesRef.current[i];
+        if (Math.hypot(x - rh.plotX, z - rh.plotZ) < 4.5) {
+          return `ชิดบ้านของ ${rh.shortNameTh} เกินไป ขยับออกอีกนิดนะ`;
+        }
+      }
       const activeBp = TOWN_BUILDING_BLUEPRINTS.find(
         (b) => b.id === builderConfigRef.current.activeBlueprintId
       );
@@ -1095,11 +1204,13 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       raycaster.setFromCamera(pointerNdc, camera);
       const hits = raycaster.intersectObjects(built.landmarkHitboxes, false);
       const hitId = (hits[0]?.object?.userData?.landmarkId as IslandLandmarkId | undefined) || null;
-      const propHits = !hitId ? raycaster.intersectObjects(customHitboxes, false) : [];
+      const residentHits = !hitId ? raycaster.intersectObjects(residentHitboxes, false) : [];
+      const propHits = !hitId && residentHits.length === 0 ? raycaster.intersectObjects(customHitboxes, false) : [];
       if (hitId !== hoveredLandmark) {
         hoveredLandmark = hitId;
       }
-      renderer.domElement.style.cursor = hitId || propHits.length > 0 ? 'pointer' : 'grab';
+      renderer.domElement.style.cursor =
+        hitId || residentHits.length > 0 || propHits.length > 0 ? 'pointer' : 'grab';
     };
 
     const finishRoadStroke = () => {
@@ -1167,6 +1278,26 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
             nonce: Date.now(),
           };
           callbacksRef.current.onSelectLandmark(hitId);
+          return;
+        }
+      }
+
+      const residentHits = raycaster.intersectObjects(residentHitboxes, false);
+      if (residentHits.length > 0) {
+        const residentId = residentHits[0].object.userData.residentHouseId as string | undefined;
+        const house = residentId
+          ? residentHousesRef.current.find((h) => h.userId === residentId)
+          : undefined;
+        if (house && callbacksRef.current.onSelectResidentHouse) {
+          walkToRef.current = { x: house.plotX, z: house.plotZ + 3.6 };
+          warpCommandRef.current = {
+            x: house.plotX,
+            z: house.plotZ + 3.6,
+            focusX: house.plotX,
+            focusZ: house.plotZ,
+            nonce: Date.now(),
+          };
+          callbacksRef.current.onSelectResidentHouse(house.userId);
           return;
         }
       }
@@ -1376,6 +1507,20 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       for (let i = 0; i < customLampMaterials.length; i++) {
         customLampMaterials[i].emissiveIntensity = THREE.MathUtils.lerp(
           customLampMaterials[i].emissiveIntensity,
+          palette.emissive,
+          dt * 3
+        );
+      }
+      for (let i = 0; i < playerHouseLampMaterials.length; i++) {
+        playerHouseLampMaterials[i].emissiveIntensity = THREE.MathUtils.lerp(
+          playerHouseLampMaterials[i].emissiveIntensity,
+          palette.emissive,
+          dt * 3
+        );
+      }
+      for (let i = 0; i < residentLampMaterials.length; i++) {
+        residentLampMaterials[i].emissiveIntensity = THREE.MathUtils.lerp(
+          residentLampMaterials[i].emissiveIntensity,
           palette.emissive,
           dt * 3
         );
@@ -1752,6 +1897,40 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         }
       }
 
+      // Project 3D Resident House "บ้านของ [ชื่อ]" Labels
+      const rHouses = residentHousesRef.current;
+      for (let i = 0; i < rHouses.length; i++) {
+        const house = rHouses[i];
+        const el = residentTagRefs.current[house.userId];
+        if (!el) continue;
+        if (labelsHidden) {
+          el.style.opacity = '0';
+          el.style.pointerEvents = 'none';
+          continue;
+        }
+        const isSelected = selectedResidentIdRef.current === house.userId;
+        const distToFocus = Math.hypot(house.plotX - controls.target.x, house.plotZ - controls.target.z);
+        if (!isSelected && distToFocus > 38) {
+          el.style.opacity = '0';
+          el.style.pointerEvents = 'none';
+          continue;
+        }
+        const hy = groundHeightAt(house.plotX, house.plotZ);
+        _projVec.set(house.plotX, hy + 4.3, house.plotZ);
+        _projVec.project(camera);
+        if (_projVec.z < -1 || _projVec.z > 1) {
+          el.style.opacity = '0';
+          el.style.pointerEvents = 'none';
+          continue;
+        }
+        const sx = (_projVec.x * 0.5 + 0.5) * w;
+        const sy = (-_projVec.y * 0.5 + 0.5) * h;
+        const outOfFrame = sx < 32 || sx > rightReserveX || sy < 62 || sy > h - 76;
+        el.style.opacity = outOfFrame ? '0' : isSelected ? '1' : '0.92';
+        el.style.pointerEvents = outOfFrame ? 'none' : 'auto';
+        el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+      }
+
       afterDraw(tick);
     };
 
@@ -1797,6 +1976,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       composer?.dispose();
       built.dispose();
       customTownTracker.dispose();
+      playerHouseDecorTracker.dispose();
+      residentHousesTracker.dispose();
       builderPreviewTracker.dispose();
       checkedInTracker.dispose();
       livingEventsTracker.dispose();
@@ -1831,7 +2012,9 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
                   className="inline-block w-3 h-3 rounded-full mb-1.5 border border-white shadow-xs"
                   style={{ backgroundColor: lm.accentHex }}
                 />
-                <p className="text-xs font-black text-[#2C2218] truncate">{lm.shortNameTh}</p>
+                <p className="text-xs font-black text-[#2C2218] truncate">
+                  {lm.id === 'lifestyle' ? `บ้านของ ${shortOwnerName}` : lm.shortNameTh}
+                </p>
                 <p className="text-[11px] text-[#6E5C46] line-clamp-1">{lm.subtitleTh}</p>
               </button>
             ))}
@@ -1854,6 +2037,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
           const isSelected = selectedLandmarkId === lm.id;
           const isNearby = nearbyLandmarkId === lm.id;
           const showCaption = isHome || isSelected || isNearby;
+          const captionText = isHome ? `บ้านของ ${shortOwnerName}` : lm.shortNameTh;
           return (
             <button
               key={lm.id}
@@ -1862,8 +2046,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
               }}
               type="button"
               onClick={() => onSelectLandmark(lm.id)}
-              title={lm.nameTh}
-              aria-label={lm.nameTh}
+              title={isHome ? `บ้านของ ${playerName}` : lm.nameTh}
+              aria-label={isHome ? `บ้านของ ${playerName}` : lm.nameTh}
               style={{
                 opacity: 0,
                 willChange: 'transform, opacity',
@@ -1878,7 +2062,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
                       ? 'w-7 h-7 scale-110'
                       : 'w-5 h-5'
                 }`}
-                style={{ backgroundColor: lm.accentHex }}
+                style={{ backgroundColor: isHome ? playerHouseColorHex : lm.accentHex }}
               >
                 {isHome ? (
                   <Home className="w-4 h-4 text-white drop-shadow-xs" />
@@ -1893,7 +2077,38 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
                   showCaption ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
                 }`}
               >
-                {lm.shortNameTh}
+                {captionText}
+              </span>
+            </button>
+          );
+        })}
+
+        {/* Projected Resident / Player House Name Labels ("บ้านของ [ชื่อ]") */}
+        {residentHouses.map((house) => {
+          const isSelected = selectedResidentId === house.userId;
+          return (
+            <button
+              key={`res-house-${house.userId}`}
+              ref={(el) => {
+                residentTagRefs.current[house.userId] = el;
+              }}
+              type="button"
+              onClick={() => onSelectResidentHouse?.(house.userId)}
+              title={`บ้านของ ${house.ownerNameTh} (${house.homeNameTh})`}
+              aria-label={`บ้านของ ${house.ownerNameTh}`}
+              style={{ opacity: 0, willChange: 'transform, opacity' }}
+              className="group absolute top-0 left-0 flex flex-col items-center gap-0.5 cursor-pointer focus:outline-none"
+            >
+              <span
+                className={`flex items-center justify-center rounded-full border-2 border-white shadow-md transition-transform group-hover:scale-115 ${
+                  isSelected ? 'w-7 h-7 ring-2 ring-amber-300 scale-110' : 'w-5 h-5'
+                }`}
+                style={{ backgroundColor: house.houseColorHex || '#0ea5e9' }}
+              >
+                <Home className="w-3 h-3 text-white" />
+              </span>
+              <span className="text-[10.5px] font-black text-white whitespace-nowrap [text-shadow:0_1.5px_4px_rgba(15,23,42,0.95)]">
+                บ้านของ {house.shortNameTh}
               </span>
             </button>
           );

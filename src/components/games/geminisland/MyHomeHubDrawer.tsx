@@ -3,11 +3,15 @@ import {
   ArrowUpRight,
   Blocks,
   Car,
+  Check,
+  Coins,
   Heart,
   Home,
+  Paintbrush,
   Palette,
   PawPrint,
   Shirt,
+  Sparkles,
   Sprout,
   X,
 } from 'lucide-react';
@@ -19,12 +23,20 @@ import {
   type CityActionResult,
   type LifeCityState,
 } from '../../../lib/lifeCityEngine';
+import {
+  EXTERIOR_DECOR_CATALOG,
+  HOUSE_EXTERIOR_COLORS,
+  type DreamTownState,
+  type ExteriorDecorId,
+} from '../../../lib/dreamTownEngine';
 import type { SchoolFarmState } from '../../../lib/schoolFarmEngine';
 
 interface MyHomeHubDrawerProps {
   ownerName: string;
   cityState: LifeCityState;
   farmState: SchoolFarmState;
+  dreamTownState?: DreamTownState;
+  coins?: number;
   roomComfortScore: number;
   readyCropsCount: number;
   onClose: () => void;
@@ -33,6 +45,8 @@ interface MyHomeHubDrawerProps {
   onOpenVoxelYard: () => void;
   onOpenWardrobe: () => void;
   onOpenHomeUpgrades: () => void;
+  onBuyOrToggleExteriorDecor?: (decorId: ExteriorDecorId) => void;
+  onBuyOrSelectHouseColor?: (colorHex: string) => void;
   onRunCityAction: (result: CityActionResult) => void;
 }
 
@@ -40,6 +54,8 @@ export const MyHomeHubDrawer: React.FC<MyHomeHubDrawerProps> = ({
   ownerName,
   cityState,
   farmState,
+  dreamTownState,
+  coins = farmState.coins,
   roomComfortScore,
   readyCropsCount,
   onClose,
@@ -48,6 +64,8 @@ export const MyHomeHubDrawer: React.FC<MyHomeHubDrawerProps> = ({
   onOpenVoxelYard,
   onOpenWardrobe,
   onOpenHomeUpgrades,
+  onBuyOrToggleExteriorDecor,
+  onBuyOrSelectHouseColor,
   onRunCityAction,
 }) => {
   const currentHome = HOME_TIERS.find((h) => h.id === cityState.homeId) || HOME_TIERS[0];
@@ -200,6 +218,104 @@ export const MyHomeHubDrawer: React.FC<MyHomeHubDrawerProps> = ({
               </div>
             </button>
           </div>
+
+          {/* Exterior House Decor & Paint 3D Shop */}
+          {dreamTownState && onBuyOrToggleExteriorDecor && onBuyOrSelectHouseColor && (
+            <div className="game-slot rounded-2xl p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-black text-[#2C2218] flex items-center gap-1.5">
+                  <Paintbrush className="w-4 h-4 text-amber-600" />
+                  <span>แต่งภายนอกบ้าน 3D & ทาสีบ้าน ({ownerName.split(' ')[0]})</span>
+                </p>
+                <span className="text-[11px] font-mono font-black text-amber-800 inline-flex items-center gap-1 tabular-nums">
+                  <Coins className="w-3.5 h-3.5 text-amber-500" />
+                  {coins.toLocaleString()}
+                </span>
+              </div>
+
+              {/* House Exterior Paint Colors */}
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-bold text-[#6E5C46]">สีหลังคา & ผนังหน้าบ้านบนแผนที่ 3D</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {HOUSE_EXTERIOR_COLORS.map((col) => {
+                    const isSelected = dreamTownState.houseColorHex === col.hex;
+                    const isUnlocked =
+                      col.costCoins === 0 || (dreamTownState.unlockedHouseColors || []).includes(col.hex);
+                    return (
+                      <button
+                        key={col.hex}
+                        type="button"
+                        title={col.nameTh}
+                        onClick={() => onBuyOrSelectHouseColor(col.hex)}
+                        className={`h-8 px-2 rounded-xl flex items-center gap-1.5 text-[10px] font-black cursor-pointer transition ${
+                          isSelected ? 'game-btn-amber' : 'game-btn-cream'
+                        }`}
+                      >
+                        <span
+                          className="w-3.5 h-3.5 rounded-full border border-white shadow-sm shrink-0"
+                          style={{ backgroundColor: col.hex }}
+                        />
+                        <span className="truncate max-w-[82px]">{col.nameTh.replace(/\s*\(เริ่มต้น\)/, '')}</span>
+                        {isSelected ? (
+                          <Check className="w-3 h-3 shrink-0" />
+                        ) : !isUnlocked ? (
+                          <span className="font-mono text-amber-700">{col.costCoins}🪙</span>
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Exterior 3D Yard Items */}
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-bold text-[#6E5C46] flex items-center gap-1">
+                  <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>ของแต่งหน้าบ้าน 3D (โชว์ให้ทุกคนเห็นบนแผนที่เมือง)</span>
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {EXTERIOR_DECOR_CATALOG.map((item) => {
+                    const owned = (dreamTownState.ownedExteriorDecorIds || []).includes(item.id);
+                    const equipped = (dreamTownState.equippedExteriorDecorIds || []).includes(item.id);
+                    const canAfford = owned || coins >= item.costCoins;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        disabled={!canAfford}
+                        onClick={() => onBuyOrToggleExteriorDecor(item.id)}
+                        className={`p-2.5 rounded-xl text-left flex items-center justify-between gap-2 transition cursor-pointer disabled:opacity-50 ${
+                          equipped
+                            ? 'game-btn-emerald'
+                            : owned
+                              ? 'game-btn-cream'
+                              : 'game-card hover:-translate-y-0.5 text-[#2C2218]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className="w-4 h-4 rounded shrink-0 border border-white shadow-sm"
+                            style={{ backgroundColor: item.accentHex }}
+                          />
+                          <div className="min-w-0">
+                            <p className="text-[11px] font-black truncate">{item.nameTh}</p>
+                            <p className={`text-[10px] truncate ${equipped ? 'text-emerald-50' : 'text-[#6E5C46]'}`}>
+                              +{item.comfortPoints} อบอุ่น · {owned ? (equipped ? 'กำลังติดหน้าบ้าน' : 'มีแล้ว (ซ่อนอยู่)') : item.descTh}
+                            </p>
+                          </div>
+                        </div>
+                        <span className={`text-[10px] font-mono font-black shrink-0 tabular-nums whitespace-nowrap ${
+                          equipped ? 'text-white' : owned ? 'text-emerald-700' : canAfford ? 'text-amber-800' : 'text-rose-600'
+                        }`}>
+                          {equipped ? 'แสดง 3D ✓' : owned ? 'ติดตั้งฟรี' : `${item.costCoins} 🪙`}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Pet Quick Interaction & Home/EV Upgrade Row */}
           <div className="space-y-2.5 pt-1">
