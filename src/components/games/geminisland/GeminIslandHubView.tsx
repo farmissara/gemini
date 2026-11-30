@@ -202,6 +202,11 @@ import {
   countReadyFarmCrops,
   LifePathStarterModal,
 } from './StarterGuideAndHints';
+import {
+  isCompactLandscapeViewport,
+  isMobileViewport,
+  subscribeViewportOrientationChange,
+} from '../../../lib/screenOrientation';
 
 const EmbeddedGardenWorkspace = lazy(() =>
   import('../../../views/SchoolFarmGameView').then((m) => ({
@@ -520,7 +525,14 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const [shopNotice, setShopNotice] = useState<string | null>(null);
   const [zenHud, setZenHud] = useState(false);
   const [ambienceOn, setAmbienceOn] = useState(false);
-  const [showTouchPad, setShowTouchPad] = useState(false);
+  const [showTouchPad, setShowTouchPad] = useState(() => isMobileViewport());
+  const [isCompactLandscape, setIsCompactLandscape] = useState(() => isCompactLandscapeViewport());
+
+  useEffect(() => {
+    return subscribeViewportOrientationChange(() => {
+      setIsCompactLandscape(isCompactLandscapeViewport());
+    });
+  }, []);
 
   // Town-to-City Builder HUD State (3D Walk World)
   const [builderMode, setBuilderMode] = useState<TownInteractionMode>('explore');
@@ -1574,15 +1586,25 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
 
       {/* OPTIONAL TOUCH D-PAD & NEARBY PROMPT (3D Walk Mode) */}
       {!zenHud && drawerMode === 'none' && (showTouchPad || (nearbyMeta && !inspectedLandmarkId && !selectedPlacedItemId)) && (
-        <div className="pointer-events-none absolute bottom-16 left-3 right-3 z-20 flex items-end justify-between gap-3">
+        <div
+          className={`pointer-events-none absolute left-3 right-3 z-20 flex items-end justify-between gap-3 ${
+            isCompactLandscape ? 'bottom-13' : 'bottom-16'
+          }`}
+        >
           <div>
             {showTouchPad && (
-              <div className="pointer-events-auto game-panel p-2 rounded-2xl grid grid-cols-3 gap-1 w-28">
+              <div
+                className={`pointer-events-auto game-panel rounded-2xl grid grid-cols-3 gap-1 ${
+                  isCompactLandscape ? 'p-1.5 w-24' : 'p-2 w-28'
+                }`}
+              >
                 <div />
                 <button
                   type="button"
                   {...bindTouchDir(0, -1)}
-                  className="game-btn-cream h-8 rounded-lg text-xs font-black flex items-center justify-center cursor-pointer"
+                  className={`game-btn-cream rounded-lg text-xs font-black flex items-center justify-center cursor-pointer ${
+                    isCompactLandscape ? 'h-7' : 'h-8'
+                  }`}
                 >
                   ▲
                 </button>
@@ -1590,17 +1612,25 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 <button
                   type="button"
                   {...bindTouchDir(-1, 0)}
-                  className="game-btn-cream h-8 rounded-lg text-xs font-black flex items-center justify-center cursor-pointer"
+                  className={`game-btn-cream rounded-lg text-xs font-black flex items-center justify-center cursor-pointer ${
+                    isCompactLandscape ? 'h-7' : 'h-8'
+                  }`}
                 >
                   ◀
                 </button>
-                <div className="game-slot h-8 rounded-lg flex items-center justify-center text-[9px] font-black text-[#6E5C46]">
+                <div
+                  className={`game-slot rounded-lg flex items-center justify-center text-[9px] font-black text-[#6E5C46] ${
+                    isCompactLandscape ? 'h-7' : 'h-8'
+                  }`}
+                >
                   เดิน
                 </div>
                 <button
                   type="button"
                   {...bindTouchDir(1, 0)}
-                  className="game-btn-cream h-8 rounded-lg text-xs font-black flex items-center justify-center cursor-pointer"
+                  className={`game-btn-cream rounded-lg text-xs font-black flex items-center justify-center cursor-pointer ${
+                    isCompactLandscape ? 'h-7' : 'h-8'
+                  }`}
                 >
                   ▶
                 </button>
@@ -1608,7 +1638,9 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 <button
                   type="button"
                   {...bindTouchDir(0, 1)}
-                  className="game-btn-cream h-8 rounded-lg text-xs font-black flex items-center justify-center cursor-pointer"
+                  className={`game-btn-cream rounded-lg text-xs font-black flex items-center justify-center cursor-pointer ${
+                    isCompactLandscape ? 'h-7' : 'h-8'
+                  }`}
                 >
                   ▼
                 </button>
@@ -1633,7 +1665,11 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
 
       {/* FLOATING PLACED BUILDING INSPECTOR CARD */}
       {!zenHud && drawerMode === 'none' && selectedPlacedItem && selectedPlacedBlueprint && (
-        <div className="pointer-events-auto game-panel absolute bottom-20 right-3 z-30 w-80 max-w-[calc(100vw-1.5rem)] rounded-3xl overflow-hidden text-[#2C2218]">
+        <div
+          className={`pointer-events-auto game-panel absolute right-3 z-30 w-80 max-w-[calc(100vw-1.5rem)] max-h-[calc(100dvh-5rem)] flex flex-col rounded-3xl overflow-hidden text-[#2C2218] ${
+            isCompactLandscape ? 'bottom-14' : 'bottom-20'
+          }`}
+        >
           <div className="game-header-bar px-4 py-3 flex items-start justify-between gap-2">
             <div>
               <p className="text-[10px] font-mono font-black text-emerald-700 uppercase">
@@ -1718,7 +1754,11 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
 
       {/* FLOATING RESIDENT HOUSE INSPECTOR CARD (Click any 3D neighbor house) */}
       {!zenHud && drawerMode === 'none' && inspectedResident && (
-        <div className="pointer-events-auto game-panel absolute bottom-20 right-3 z-30 w-80 max-w-[calc(100vw-1.5rem)] rounded-3xl overflow-hidden text-[#2C2218]">
+        <div
+          className={`pointer-events-auto game-panel absolute right-3 z-30 w-80 max-w-[calc(100vw-1.5rem)] max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-3xl text-[#2C2218] ${
+            isCompactLandscape ? 'bottom-14' : 'bottom-20'
+          }`}
+        >
           <div className="game-header-bar px-4 py-3 flex items-start justify-between gap-2">
             <div className="min-w-0">
               <p className="text-[10px] font-mono font-black text-emerald-700 uppercase">
@@ -1872,8 +1912,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
 
       {/* REAL-LIFE SURVIVAL, BUDGET BREAKDOWN & BURNOUT MODAL */}
       {survivalModalOpen && (
-        <div className="fixed inset-0 z-50 bg-[#1E293B]/45 flex items-center justify-center p-4">
-          <div className="max-w-xl w-full max-h-[90vh] overflow-hidden rounded-3xl game-panel flex flex-col text-[#2C2218]">
+        <div className="fixed inset-0 z-50 bg-[#1E293B]/45 flex items-center justify-center p-2.5 sm:p-4">
+          <div className="max-w-xl w-full max-h-[92dvh] overflow-hidden rounded-3xl game-panel flex flex-col text-[#2C2218]">
             <div className="game-header-bar px-5 py-3.5 flex items-start justify-between gap-2 shrink-0">
               <div>
                 <p className="text-[11px] font-mono font-black text-emerald-700 uppercase">

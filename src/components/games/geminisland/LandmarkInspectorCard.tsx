@@ -24,18 +24,18 @@ export const LandmarkInspectorCard: React.FC<LandmarkInspectorCardProps> = ({
   return (
     <aside
       aria-label={spec.nameTh}
-      className="pointer-events-auto game-panel fixed z-30 inset-x-2.5 bottom-3 sm:inset-x-auto sm:right-4 sm:top-16 sm:bottom-auto sm:w-[368px] max-h-[64dvh] sm:max-h-[calc(100dvh-6rem)] flex flex-col rounded-3xl overflow-hidden text-[#2C2218]"
+      className="pointer-events-auto game-panel fixed z-30 inset-x-2.5 bottom-2.5 sm:inset-x-auto sm:right-3 sm:top-13 sm:bottom-auto sm:w-[348px] md:w-[368px] max-h-[66dvh] sm:max-h-[calc(100dvh-4.25rem)] flex flex-col rounded-3xl overflow-hidden text-[#2C2218]"
     >
       {/* Top Playful Multi-Stop Gradient Accent Strip */}
       <div
-        className="h-2 w-full shrink-0"
+        className="h-1.5 sm:h-2 w-full shrink-0"
         style={{
           background: `linear-gradient(90deg, ${spec.accentHex}, #FBBF24 55%, #38BDF8)`,
         }}
       />
 
       {/* Compact Illustrated Building Header */}
-      <header className="relative shrink-0 h-24 border-b-2 border-[#E1CCA3] bg-gradient-to-br from-[#FFF0B8] via-[#DFF5FF] to-[#D8FBE8] overflow-hidden flex items-end justify-between gap-2.5 px-4 py-2.5">
+      <header className="relative shrink-0 h-16 sm:h-20 md:h-24 border-b-2 border-[#E1CCA3] bg-gradient-to-br from-[#FFF0B8] via-[#DFF5FF] to-[#D8FBE8] overflow-hidden flex items-end justify-between gap-2.5 px-3.5 py-2 sm:px-4 sm:py-2.5">
         {spec.bannerImageUrl ? (
           <img
             src={spec.bannerImageUrl}

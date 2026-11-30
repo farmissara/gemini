@@ -98,7 +98,7 @@ export const CityGameWheelOverlay: React.FC<CityGameWheelOverlayProps> = ({
       onClick={onClose}
     >
       <div
-        className="game-panel w-full sm:max-w-lg max-h-[86dvh] rounded-t-3xl sm:rounded-3xl overflow-hidden flex flex-col text-[#2C2218]"
+        className="game-panel w-full sm:max-w-lg max-h-[92dvh] rounded-t-3xl sm:rounded-3xl overflow-hidden flex flex-col text-[#2C2218]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sm:hidden flex justify-center pt-2 pb-1 bg-[#FFF7DF]">

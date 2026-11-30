@@ -22,115 +22,121 @@ export type FarmSfxType =
   | 'gift'
   | 'siren';
 
-// Joyful Celebratory Harvest Festival Progression in Bright G Major
-// 64 eighth-note steps (8 bars of 4/4 at ~136 BPM, 220ms/step)
-// Features 8+ layered instruments: Banjo, Upright Bass, Strummed Acoustic Guitar,
-// Country Fiddle Double-Stops, Sparkling Marimba/Bells, Reedy Accordion/Harmonica,
-// Tin-Whistle Trills, Kick Drum, Tambourine Shakes, and Woodblock/Clap accents.
-interface FestivalStep {
-  banjo?: number;
-  slideFrom?: number;
-  rollFreq?: number; // crisp 16th-note bluegrass pickup/roll inside the step
+// ============================================================================
+// LifeTown 3D — Brand-New Cozy Sunlit Lo-Fi Rhodes & Kalimba Town Soundtrack
+// Key: F Major / D Minor7 (~113 BPM, 64 eighth-note steps across 8 full bars)
+// Warm electric Rhodes chords, wooden Kalimba melody, Nylon acoustic arpeggios,
+// Celesta bell countermelody, Fretless sub-bass, and Soft Lo-Fi Bossa percussion.
+// ============================================================================
+
+interface TownMusicStep {
+  kalimba?: number;
+  kalimbaEcho?: number;
+  nylon?: number;
   bass?: number;
-  chord?: [number, number, number]; // bright strummed acoustic guitar chord
-  fiddle?: number;
-  fiddleHarmony?: number; // celebratory 3rd/5th double-stop harmony
-  marimba?: number; // bright wooden bell / xylophone sparkle
-  marimbaRoll?: number; // 16th-note upbeat marimba sparkle
-  harmonica?: [number, number, number]; // warm joyful accordion/harmonica swell
-  whistle?: number; // breezy high tin-whistle ornamental note
+  rhodes?: readonly number[];
+  pad?: readonly number[];
+  celesta?: number;
   kick?: boolean;
-  tambourine?: 'accent' | 'shake' | 'double';
-  woodblock?: boolean;
+  rim?: boolean;
+  shaker?: 'soft' | 'accent' | 'double';
 }
 
-const G_CHORD: [number, number, number] = [196.0, 246.94, 293.66];
-const D_CHORD: [number, number, number] = [293.66, 369.99, 440.0];
-const D7_CHORD: [number, number, number] = [261.63, 369.99, 440.0];
-const C_CHORD: [number, number, number] = [261.63, 329.63, 392.0];
-const EM_CHORD: [number, number, number] = [164.81, 246.94, 329.63];
-const G_HIGH_CHORD: [number, number, number] = [392.0, 493.88, 587.33];
+// Rich Neo-Cozy Town Sim Chord Voicings (Fmaj9 -> Dm9 -> Bbmaj9 -> C13sus4 -> Am7 -> Dm9 -> Gm9 -> C9sus4)
+const CHORD_FMAJ9 = [174.61, 220.0, 261.63, 329.63, 392.0] as const;
+const CHORD_DM9 = [146.83, 220.0, 261.63, 329.63, 349.23] as const;
+const CHORD_BBMAJ9 = [233.08, 293.66, 349.23, 440.0, 523.25] as const;
+const CHORD_C13SUS = [261.63, 349.23, 392.0, 466.16, 587.33] as const;
+const CHORD_AM7 = [220.0, 261.63, 329.63, 392.0, 493.88] as const;
+const CHORD_GM9 = [196.0, 233.08, 293.66, 349.23, 440.0] as const;
 
-const FESTIVAL_FARM_SEQUENCE: FestivalStep[] = [
-  // === BAR 1 (G Major): Sunny Morning Harvest Groove ===
-  { banjo: 392.0, bass: 98.0, marimba: 783.99, kick: true, harmonica: G_HIGH_CHORD },
-  { banjo: 440.0, chord: G_CHORD, tambourine: 'shake' },
-  { banjo: 493.88, slideFrom: 466.16, bass: 123.47, tambourine: 'accent', marimba: 987.77 },
-  { banjo: 587.33, rollFreq: 493.88, chord: G_CHORD, woodblock: true },
-  { banjo: 659.25, bass: 146.83, kick: true, fiddle: 587.33 },
-  { banjo: 587.33, chord: G_CHORD, tambourine: 'shake', marimba: 1174.66 },
-  { banjo: 493.88, bass: 164.81, tambourine: 'accent' },
-  { banjo: 392.0, rollFreq: 440.0, chord: G_CHORD, woodblock: true },
+const PAD_F = [174.61, 261.63, 329.63] as const;
+const PAD_DM = [146.83, 220.0, 329.63] as const;
+const PAD_BB = [116.54, 233.08, 293.66] as const;
+const PAD_C = [130.81, 261.63, 349.23] as const;
+const PAD_AM = [110.0, 220.0, 329.63] as const;
+const PAD_GM = [196.0, 293.66, 349.23] as const;
 
-  // === BAR 2 (C Major -> G Major): Bouncy Garden Celebration ===
-  { banjo: 523.25, bass: 130.81, fiddle: 659.25, marimba: 1046.5, kick: true, harmonica: C_CHORD },
-  { banjo: 587.33, chord: C_CHORD, tambourine: 'shake' },
-  { banjo: 659.25, bass: 164.81, tambourine: 'accent', marimbaRoll: 1318.5 },
-  { banjo: 783.99, rollFreq: 659.25, chord: C_CHORD, woodblock: true },
-  { banjo: 587.33, bass: 98.0, fiddle: 493.88, fiddleHarmony: 587.33, kick: true },
-  { banjo: 493.88, chord: G_CHORD, tambourine: 'shake', marimba: 987.77 },
-  { banjo: 440.0, bass: 146.83, tambourine: 'accent' },
-  { banjo: 392.0, rollFreq: 493.88, chord: G_CHORD, tambourine: 'double' },
+const LIFETOWN_THEME_SEQUENCE: TownMusicStep[] = [
+  // === BAR 1 (Fmaj9): Sunlit Morning Stroll ===
+  { bass: 87.31, rhodes: CHORD_FMAJ9, pad: PAD_F, kalimba: 523.25, kick: true, shaker: 'soft' },
+  { nylon: 329.63, shaker: 'soft' },
+  { kalimba: 659.25, nylon: 392.0, shaker: 'accent' },
+  { bass: 130.81, kalimba: 587.33, rim: true, shaker: 'soft' },
+  { kalimba: 523.25, bass: 87.31, nylon: 440.0, kick: true, shaker: 'soft' },
+  { kalimbaEcho: 659.25, rhodes: CHORD_FMAJ9, shaker: 'double' },
+  { kalimba: 440.0, bass: 109.99, nylon: 392.0, shaker: 'accent' },
+  { kalimba: 523.25, rim: true, shaker: 'soft' },
 
-  // === BAR 3 (G Major -> D Major): Lively Tractor & Wagon Bounce ===
-  { banjo: 587.33, bass: 98.0, marimba: 783.99, kick: true },
-  { banjo: 493.88, chord: G_CHORD, tambourine: 'shake' },
-  { banjo: 587.33, bass: 123.47, tambourine: 'accent', whistle: 1174.66 },
-  { banjo: 783.99, rollFreq: 659.25, chord: G_CHORD, woodblock: true },
-  { banjo: 739.99, bass: 146.83, fiddle: 587.33, fiddleHarmony: 739.99, kick: true, harmonica: D_CHORD },
-  { banjo: 659.25, chord: D_CHORD, tambourine: 'shake', marimba: 1174.66 },
-  { banjo: 587.33, bass: 110.0, tambourine: 'accent' },
-  { banjo: 493.88, rollFreq: 587.33, chord: D7_CHORD, woodblock: true },
+  // === BAR 2 (Dm9): Cozy Coffee & Garden Corner ===
+  { bass: 73.42, rhodes: CHORD_DM9, pad: PAD_DM, kalimba: 587.33, kick: true, shaker: 'soft' },
+  { nylon: 349.23, shaker: 'soft' },
+  { kalimba: 659.25, nylon: 440.0, shaker: 'accent' },
+  { bass: 110.0, kalimba: 698.46, rim: true, shaker: 'soft' },
+  { kalimba: 659.25, bass: 73.42, nylon: 329.63, kick: true, shaker: 'soft' },
+  { rhodes: CHORD_DM9, kalimbaEcho: 587.33, shaker: 'double' },
+  { kalimba: 523.25, bass: 98.0, nylon: 440.0, shaker: 'accent' },
+  { kalimba: 440.0, rim: true, shaker: 'soft' },
 
-  // === BAR 4 (D7 -> G Major): Joyful Fanfare Turnaround ===
-  { banjo: 440.0, bass: 146.83, marimba: 880.0, kick: true },
-  { banjo: 493.88, chord: D7_CHORD, tambourine: 'shake', marimbaRoll: 1046.5 },
-  { banjo: 587.33, bass: 110.0, tambourine: 'accent', fiddle: 739.99 },
-  { banjo: 659.25, rollFreq: 739.99, chord: D7_CHORD, woodblock: true },
-  { banjo: 783.99, slideFrom: 739.99, bass: 98.0, fiddle: 783.99, fiddleHarmony: 987.77, marimba: 1567.98, kick: true, harmonica: G_HIGH_CHORD },
-  { chord: G_CHORD, tambourine: 'double', marimba: 1174.66 },
-  { banjo: 587.33, bass: 146.83, tambourine: 'accent', whistle: 1567.98 },
-  { rollFreq: 493.88, chord: G_CHORD, woodblock: true, tambourine: 'shake' },
+  // === BAR 3 (Bbmaj9): Breezy Town Square Walk ===
+  { bass: 116.54, rhodes: CHORD_BBMAJ9, pad: PAD_BB, kalimba: 466.16, kick: true, shaker: 'soft' },
+  { nylon: 349.23, shaker: 'soft' },
+  { kalimba: 523.25, nylon: 440.0, shaker: 'accent' },
+  { bass: 174.61, kalimba: 587.33, rim: true, shaker: 'soft' },
+  { kalimba: 698.46, bass: 116.54, nylon: 523.25, kick: true, shaker: 'soft' },
+  { rhodes: CHORD_BBMAJ9, kalimbaEcho: 587.33, shaker: 'double' },
+  { kalimba: 659.25, bass: 146.83, nylon: 440.0, shaker: 'accent' },
+  { kalimba: 587.33, rim: true, shaker: 'soft' },
 
-  // === BAR 5 (G Major Chorus): Bright Festival Ensemble Peak ===
-  { banjo: 783.99, bass: 98.0, fiddle: 783.99, fiddleHarmony: 987.77, marimba: 1567.98, kick: true, harmonica: G_HIGH_CHORD },
-  { banjo: 659.25, chord: G_CHORD, tambourine: 'shake', marimbaRoll: 1318.5 },
-  { banjo: 587.33, bass: 123.47, tambourine: 'accent', marimba: 1174.66 },
-  { banjo: 659.25, rollFreq: 783.99, chord: G_CHORD, woodblock: true },
-  { banjo: 783.99, bass: 146.83, fiddle: 659.25, fiddleHarmony: 783.99, kick: true },
-  { banjo: 587.33, chord: G_CHORD, tambourine: 'shake', whistle: 1975.53 },
-  { banjo: 493.88, bass: 164.81, tambourine: 'accent', marimba: 987.77 },
-  { banjo: 587.33, rollFreq: 659.25, chord: G_CHORD, tambourine: 'double' },
+  // === BAR 4 (C13sus4): Warm Smile Turnaround ===
+  { bass: 130.81, rhodes: CHORD_C13SUS, pad: PAD_C, kalimba: 523.25, kick: true, shaker: 'soft' },
+  { nylon: 392.0, shaker: 'soft' },
+  { kalimba: 587.33, celesta: 1174.66, shaker: 'accent' },
+  { bass: 98.0, kalimba: 659.25, rim: true, shaker: 'soft' },
+  { kalimba: 783.99, bass: 130.81, nylon: 466.16, kick: true, shaker: 'soft' },
+  { rhodes: CHORD_C13SUS, celesta: 1046.5, shaker: 'double' },
+  { kalimba: 659.25, bass: 146.83, shaker: 'accent' },
+  { kalimba: 587.33, rim: true, shaker: 'double' },
 
-  // === BAR 6 (E Minor -> C Major): Uplifting Market Square Dance ===
-  { banjo: 659.25, bass: 164.81, fiddle: 659.25, fiddleHarmony: 783.99, marimba: 1318.5, kick: true, harmonica: EM_CHORD },
-  { banjo: 587.33, chord: EM_CHORD, tambourine: 'shake' },
-  { banjo: 493.88, bass: 196.0, tambourine: 'accent', marimba: 987.77 },
-  { banjo: 587.33, rollFreq: 659.25, chord: EM_CHORD, woodblock: true },
-  { banjo: 523.25, bass: 130.81, fiddle: 523.25, fiddleHarmony: 659.25, marimba: 1046.5, kick: true, harmonica: C_CHORD },
-  { banjo: 659.25, chord: C_CHORD, tambourine: 'shake', marimbaRoll: 1318.5 },
-  { banjo: 783.99, bass: 164.81, tambourine: 'accent', whistle: 1567.98 },
-  { banjo: 659.25, rollFreq: 523.25, chord: C_CHORD, woodblock: true },
+  // === BAR 5 (Am7): Bright Afternoon Community Chorus ===
+  { bass: 110.0, rhodes: CHORD_AM7, pad: PAD_AM, kalimba: 659.25, celesta: 1318.51, kick: true, shaker: 'soft' },
+  { nylon: 392.0, shaker: 'soft' },
+  { kalimba: 783.99, nylon: 493.88, shaker: 'accent' },
+  { bass: 164.81, kalimba: 880.0, rim: true, shaker: 'soft' },
+  { kalimba: 783.99, bass: 110.0, celesta: 1567.98, kick: true, shaker: 'soft' },
+  { rhodes: CHORD_AM7, kalimbaEcho: 659.25, shaker: 'double' },
+  { kalimba: 659.25, bass: 130.81, nylon: 440.0, shaker: 'accent' },
+  { kalimba: 587.33, rim: true, shaker: 'soft' },
 
-  // === BAR 7 (C Major -> D7): Cheerful Harvest Parade ===
-  { banjo: 523.25, bass: 130.81, marimba: 1046.5, kick: true },
-  { banjo: 587.33, chord: C_CHORD, tambourine: 'shake', marimbaRoll: 1174.66 },
-  { banjo: 659.25, bass: 164.81, tambourine: 'accent', fiddle: 659.25 },
-  { banjo: 783.99, rollFreq: 659.25, chord: C_CHORD, woodblock: true },
-  { banjo: 739.99, bass: 146.83, fiddle: 587.33, fiddleHarmony: 880.0, marimba: 1479.98, kick: true, harmonica: D7_CHORD },
-  { banjo: 659.25, chord: D7_CHORD, tambourine: 'shake' },
-  { banjo: 587.33, bass: 110.0, tambourine: 'accent', marimba: 1174.66 },
-  { banjo: 659.25, rollFreq: 739.99, chord: D7_CHORD, tambourine: 'double', woodblock: true },
+  // === BAR 6 (Dm9): Friendly Neighborhood Groove ===
+  { bass: 73.42, rhodes: CHORD_DM9, pad: PAD_DM, kalimba: 587.33, celesta: 1174.66, kick: true, shaker: 'soft' },
+  { nylon: 329.63, shaker: 'soft' },
+  { kalimba: 698.46, nylon: 440.0, shaker: 'accent' },
+  { bass: 110.0, kalimba: 880.0, rim: true, shaker: 'soft' },
+  { kalimba: 783.99, bass: 73.42, celesta: 1318.51, kick: true, shaker: 'soft' },
+  { rhodes: CHORD_DM9, kalimbaEcho: 698.46, shaker: 'double' },
+  { kalimba: 659.25, bass: 98.0, nylon: 440.0, shaker: 'accent' },
+  { kalimba: 523.25, rim: true, shaker: 'soft' },
 
-  // === BAR 8 (G Major Grand Finale): Triumphant Cheerful Resolution ===
-  { banjo: 783.99, slideFrom: 739.99, bass: 98.0, fiddle: 783.99, fiddleHarmony: 987.77, marimba: 1567.98, kick: true, harmonica: G_HIGH_CHORD },
-  { banjo: 587.33, chord: G_CHORD, tambourine: 'shake', marimbaRoll: 1174.66 },
-  { banjo: 493.88, bass: 123.47, tambourine: 'accent', whistle: 1567.98 },
-  { banjo: 587.33, rollFreq: 783.99, chord: G_CHORD, woodblock: true, whistle: 1975.53 },
-  { banjo: 392.0, bass: 146.83, marimba: 783.99, kick: true },
-  { banjo: 493.88, chord: G_CHORD, tambourine: 'double', marimbaRoll: 987.77 },
-  { banjo: 587.33, bass: 196.0, tambourine: 'accent', marimba: 1174.66 },
-  { rollFreq: 392.0, chord: G_CHORD, woodblock: true, tambourine: 'shake' },
+  // === BAR 7 (Gm9): Golden Sunset Garden ===
+  { bass: 98.0, rhodes: CHORD_GM9, pad: PAD_GM, kalimba: 587.33, celesta: 1174.66, kick: true, shaker: 'soft' },
+  { nylon: 349.23, shaker: 'soft' },
+  { kalimba: 659.25, nylon: 440.0, shaker: 'accent' },
+  { bass: 146.83, kalimba: 698.46, rim: true, shaker: 'soft' },
+  { kalimba: 587.33, bass: 98.0, nylon: 466.16, kick: true, shaker: 'soft' },
+  { rhodes: CHORD_GM9, kalimbaEcho: 523.25, shaker: 'double' },
+  { kalimba: 466.16, bass: 116.54, celesta: 932.33, shaker: 'accent' },
+  { kalimba: 523.25, rim: true, shaker: 'soft' },
+
+  // === BAR 8 (C9sus4 -> F Resolution): Gentle Uplifting Loop Back ===
+  { bass: 130.81, rhodes: CHORD_C13SUS, pad: PAD_C, kalimba: 587.33, celesta: 1174.66, kick: true, shaker: 'soft' },
+  { nylon: 392.0, shaker: 'soft' },
+  { kalimba: 659.25, nylon: 466.16, shaker: 'accent' },
+  { bass: 98.0, kalimba: 783.99, rim: true, shaker: 'soft' },
+  { kalimba: 698.46, bass: 130.81, celesta: 1396.91, kick: true, shaker: 'soft' },
+  { rhodes: CHORD_C13SUS, kalimbaEcho: 659.25, shaker: 'double' },
+  { kalimba: 587.33, bass: 146.83, celesta: 1046.5, shaker: 'accent' },
+  { kalimba: 523.25, rim: true, shaker: 'double' },
 ];
 
 class FarmAudioEngine {
@@ -143,6 +149,7 @@ class FarmAudioEngine {
   private timerId: number | null = null;
   private cityAmbienceTimerId: number | null = null;
   private cityAmbienceEnabled = false;
+  private ambienceStep = 0;
   private currentCityDistrict = 'overview';
   private currentCityWeather = 'clear';
   private currentCityTime = 'morning';
@@ -168,16 +175,22 @@ class FarmAudioEngine {
   private getMusicBus(ctx: AudioContext): AudioNode {
     if (this.masterMusicBus) return this.masterMusicBus;
     const masterGain = ctx.createGain();
-    masterGain.gain.setValueAtTime(0.88, ctx.currentTime);
+    masterGain.gain.setValueAtTime(0.84, ctx.currentTime);
+
+    const warmthFilter = ctx.createBiquadFilter();
+    warmthFilter.type = 'lowshelf';
+    warmthFilter.frequency.setValueAtTime(160, ctx.currentTime);
+    warmthFilter.gain.setValueAtTime(2.2, ctx.currentTime);
 
     const compressor = ctx.createDynamicsCompressor();
-    compressor.threshold.setValueAtTime(-16, ctx.currentTime);
-    compressor.knee.setValueAtTime(18, ctx.currentTime);
-    compressor.ratio.setValueAtTime(3.2, ctx.currentTime);
-    compressor.attack.setValueAtTime(0.006, ctx.currentTime);
-    compressor.release.setValueAtTime(0.14, ctx.currentTime);
+    compressor.threshold.setValueAtTime(-18, ctx.currentTime);
+    compressor.knee.setValueAtTime(20, ctx.currentTime);
+    compressor.ratio.setValueAtTime(2.8, ctx.currentTime);
+    compressor.attack.setValueAtTime(0.008, ctx.currentTime);
+    compressor.release.setValueAtTime(0.18, ctx.currentTime);
 
-    masterGain.connect(compressor);
+    masterGain.connect(warmthFilter);
+    warmthFilter.connect(compressor);
     compressor.connect(ctx.destination);
     this.masterMusicBus = masterGain;
     return masterGain;
@@ -185,11 +198,19 @@ class FarmAudioEngine {
 
   private getNoiseBuffer(ctx: AudioContext): AudioBuffer {
     if (this.noiseBuffer) return this.noiseBuffer;
-    const len = Math.floor(ctx.sampleRate * 0.4);
+    const len = Math.floor(ctx.sampleRate * 0.6);
     const buf = ctx.createBuffer(1, len, ctx.sampleRate);
     const data = buf.getChannelData(0);
+    // Soft pink-ish filtered random noise for warmer shakers, wind & rain
+    let b0 = 0;
+    let b1 = 0;
+    let b2 = 0;
     for (let i = 0; i < len; i += 1) {
-      data[i] = Math.random() * 2 - 1;
+      const white = Math.random() * 2 - 1;
+      b0 = 0.99765 * b0 + white * 0.099046;
+      b1 = 0.963 * b1 + white * 0.2965164;
+      b2 = 0.57 * b2 + white * 1.0526913;
+      data[i] = (b0 + b1 + b2 + white * 0.1848) * 0.16;
     }
     this.noiseBuffer = buf;
     return buf;
@@ -213,195 +234,130 @@ class FarmAudioEngine {
       osc.frequency.exponentialRampToValueAtTime(endFreq, startTime + duration);
     }
     gain.gain.setValueAtTime(0.0001, startTime);
-    gain.gain.linearRampToValueAtTime(peakGain, startTime + Math.min(0.015, duration * 0.25));
+    gain.gain.linearRampToValueAtTime(peakGain, startTime + Math.min(0.014, duration * 0.22));
     gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
     osc.connect(gain);
     gain.connect(destination ?? ctx.destination);
     osc.start(startTime);
-    osc.stop(startTime + duration + 0.02);
+    osc.stop(startTime + duration + 0.025);
   }
 
-  // 1. Bright Plucky Banjo / Ukulele lead & bluegrass 16th-note rolls
-  private playBanjoPluck(
-    ctx: AudioContext,
-    freq: number,
-    startTime: number,
-    duration: number,
-    peakGain: number,
-    slideFromFreq?: number
-  ) {
-    const oscSaw = ctx.createOscillator();
-    const oscTri = ctx.createOscillator();
-    oscSaw.type = 'sawtooth';
-    oscTri.type = 'triangle';
-
-    if (slideFromFreq && slideFromFreq > 0) {
-      oscSaw.frequency.setValueAtTime(slideFromFreq, startTime);
-      oscSaw.frequency.exponentialRampToValueAtTime(freq, startTime + 0.042);
-      oscTri.frequency.setValueAtTime(slideFromFreq, startTime);
-      oscTri.frequency.exponentialRampToValueAtTime(freq, startTime + 0.042);
-    } else {
-      oscSaw.frequency.setValueAtTime(freq, startTime);
-      oscTri.frequency.setValueAtTime(freq, startTime);
-    }
-
+  // 1. Warm Rhodes Electric Piano Chords with gentle tine bell attack
+  private playRhodesChord(ctx: AudioContext, chord: readonly number[], startTime: number, duration = 0.65) {
+    const bus = this.getMusicBus(ctx);
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.Q.setValueAtTime(3.0, startTime);
-    filter.frequency.setValueAtTime(Math.min(5400, freq * 5.6), startTime);
-    filter.frequency.exponentialRampToValueAtTime(Math.max(420, freq * 1.65), startTime + Math.min(0.15, duration));
+    filter.frequency.setValueAtTime(1950, startTime);
+    filter.frequency.exponentialRampToValueAtTime(980, startTime + duration);
+    filter.connect(bus);
 
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.0001, startTime);
-    gain.gain.linearRampToValueAtTime(peakGain, startTime + 0.006);
-    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
-
-    oscSaw.connect(filter);
-    oscTri.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.getMusicBus(ctx));
-
-    oscSaw.start(startTime);
-    oscTri.start(startTime);
-    oscSaw.stop(startTime + duration + 0.02);
-    oscTri.stop(startTime + duration + 0.02);
+    chord.forEach((f, idx) => {
+      const voiceTime = startTime + idx * 0.012;
+      this.playTone(ctx, f, voiceTime, duration, 'sine', 0.015, undefined, filter);
+      this.playTone(ctx, f * 1.003, voiceTime, duration * 0.9, 'triangle', 0.007, undefined, filter);
+      // Soft Rhodes tine bell attack on upper voices
+      if (idx >= 2) {
+        this.playTone(ctx, f * 2, voiceTime, 0.09, 'sine', 0.004, undefined, filter);
+      }
+    });
   }
 
-  // 2. Bouncy Walking Upright Country Bass
-  private playCountryBass(ctx: AudioContext, freq: number, startTime: number) {
+  // 2. Cozy Wooden Kalimba / Marimba Lead Melody
+  private playKalimbaLead(ctx: AudioContext, freq: number, startTime: number, duration = 0.34, peakGain = 0.036) {
+    const bus = this.getMusicBus(ctx);
+    // Warm woody sine fundamental
+    this.playTone(ctx, freq, startTime, duration, 'sine', peakGain, undefined, bus);
+    // Subtle soft triangle body
+    this.playTone(ctx, freq, startTime, duration * 0.55, 'triangle', peakGain * 0.32, undefined, bus);
+    // Crisp percussive kalimba tine transient
+    this.playTone(ctx, freq * 2.95, startTime, 0.042, 'sine', peakGain * 0.22, freq * 2.8, bus);
+  }
+
+  // 3. Soft Nylon Acoustic Pluck Arpeggio
+  private playNylonPluck(ctx: AudioContext, freq: number, startTime: number, peakGain = 0.022) {
+    const bus = this.getMusicBus(ctx);
     const osc = ctx.createOscillator();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(freq * 1.03, startTime);
-    osc.frequency.exponentialRampToValueAtTime(freq, startTime + 0.032);
+    osc.frequency.setValueAtTime(freq, startTime);
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(420, startTime);
+    filter.frequency.setValueAtTime(freq * 4.2, startTime);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(380, freq * 1.3), startTime + 0.18);
 
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.0001, startTime);
-    gain.gain.linearRampToValueAtTime(0.068, startTime + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.21);
+    gain.gain.linearRampToValueAtTime(peakGain, startTime + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.28);
 
     osc.connect(filter);
     filter.connect(gain);
-    gain.connect(this.getMusicBus(ctx));
+    gain.connect(bus);
     osc.start(startTime);
-    osc.stop(startTime + 0.23);
+    osc.stop(startTime + 0.3);
   }
 
-  // 3. Bright Acoustic Guitar Strum & Brisk Pick Brush
-  private playGuitarStrum(ctx: AudioContext, chord: [number, number, number], startTime: number) {
+  // 4. Smooth Fretless / Upright Sub-Bass
+  private playWarmBass(ctx: AudioContext, freq: number, startTime: number) {
     const bus = this.getMusicBus(ctx);
-    this.playFilteredNoise(ctx, startTime, 0.048, 'bandpass', 2800, 1900, 0.015, bus);
-    chord.forEach((f, idx) => {
-      this.playTone(ctx, f, startTime + idx * 0.007, 0.11, 'triangle', 0.013, undefined, bus);
-    });
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(340, startTime);
+    filter.connect(bus);
+
+    this.playTone(ctx, freq, startTime, 0.38, 'sine', 0.085, undefined, filter);
+    this.playTone(ctx, freq * 2, startTime, 0.18, 'triangle', 0.022, undefined, filter);
   }
 
-  // 4. Expressive Celebratory Country Fiddle (+ optional 3rd/5th double-stop harmony)
-  private playFiddleHarmony(
-    ctx: AudioContext,
-    freq: number,
-    startTime: number,
-    duration: number,
-    harmonyFreq?: number
-  ) {
+  // 5. Lush Warm Pad Swell
+  private playAtmospherePad(ctx: AudioContext, notes: readonly number[], startTime: number) {
     const bus = this.getMusicBus(ctx);
-    const playVoice = (voiceFreq: number, peak: number) => {
+    notes.forEach((f) => {
       const osc = ctx.createOscillator();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(voiceFreq * 0.992, startTime);
-      osc.frequency.linearRampToValueAtTime(voiceFreq, startTime + 0.055);
-
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.Q.setValueAtTime(1.4, startTime);
-      filter.frequency.setValueAtTime(Math.min(3600, voiceFreq * 2.4), startTime);
-
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.0001, startTime);
-      gain.gain.linearRampToValueAtTime(peak, startTime + 0.06);
-      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
-
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(bus);
-      osc.start(startTime);
-      osc.stop(startTime + duration + 0.02);
-    };
-
-    playVoice(freq, 0.02);
-    if (harmonyFreq) {
-      playVoice(harmonyFreq, 0.014);
-    }
-  }
-
-  // 5. Sparkling Marimba / Festival Xylophone Bells
-  private playFestivalMarimba(ctx: AudioContext, freq: number, startTime: number, peakGain = 0.022) {
-    const bus = this.getMusicBus(ctx);
-    this.playTone(ctx, freq, startTime, 0.18, 'sine', peakGain, undefined, bus);
-    this.playTone(ctx, freq * 2, startTime, 0.075, 'sine', peakGain * 0.42, undefined, bus);
-  }
-
-  // 6. Joyful Reedy Accordion / Harmonica Swell
-  private playHarmonicaLift(ctx: AudioContext, chord: [number, number, number], startTime: number) {
-    const bus = this.getMusicBus(ctx);
-    chord.forEach((f) => {
-      const osc = ctx.createOscillator();
-      osc.type = 'sawtooth';
+      osc.type = 'sine';
       osc.frequency.setValueAtTime(f, startTime);
 
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(1650, startTime);
-
       const gain = ctx.createGain();
       gain.gain.setValueAtTime(0.0001, startTime);
-      gain.gain.linearRampToValueAtTime(0.0085, startTime + 0.08);
-      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.44);
+      gain.gain.linearRampToValueAtTime(0.011, startTime + 0.28);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 1.85);
 
-      osc.connect(filter);
-      filter.connect(gain);
+      osc.connect(gain);
       gain.connect(bus);
       osc.start(startTime);
-      osc.stop(startTime + 0.46);
+      osc.stop(startTime + 1.9);
     });
   }
 
-  // 7. Breezy Tin-Whistle / Flute Festival Ornament
-  private playWhistleNote(ctx: AudioContext, freq: number, startTime: number) {
+  // 6. Airy Music-Box Celesta Countermelody
+  private playCelestaSparkle(ctx: AudioContext, freq: number, startTime: number) {
     const bus = this.getMusicBus(ctx);
-    this.playTone(ctx, freq * 0.94, startTime, 0.14, 'sine', 0.013, freq, bus);
+    this.playTone(ctx, freq, startTime, 0.36, 'sine', 0.014, undefined, bus);
+    this.playTone(ctx, freq * 2, startTime, 0.12, 'sine', 0.005, undefined, bus);
   }
 
-  // 8. Festive Percussion Trio: Kick, Tambourine/Sleigh-Bells, & Woodblock/Clap
-  private playKickDrum(ctx: AudioContext, startTime: number) {
+  // 7. Cozy Lo-Fi Bossa Rhythm Section
+  private playSoftKick(ctx: AudioContext, startTime: number) {
     const bus = this.getMusicBus(ctx);
-    this.playTone(ctx, 115, startTime, 0.11, 'sine', 0.085, 48, bus);
+    this.playTone(ctx, 102, startTime, 0.12, 'sine', 0.075, 44, bus);
   }
 
-  private playTambourine(ctx: AudioContext, startTime: number, mode: 'accent' | 'shake' | 'double') {
+  private playWoodRim(ctx: AudioContext, startTime: number) {
     const bus = this.getMusicBus(ctx);
-    const hit = (t: number, level: number, dur: number) => {
-      this.playFilteredNoise(ctx, t, dur, 'highpass', 5800, 4200, level, bus);
-      this.playTone(ctx, 6400, t, dur * 0.7, 'sine', level * 0.16, undefined, bus);
-    };
+    this.playTone(ctx, 1180, startTime, 0.036, 'triangle', 0.018, 860, bus);
+    this.playFilteredNoise(ctx, startTime, 0.032, 'bandpass', 2100, 1400, 0.012, bus);
+  }
 
+  private playBrushedShaker(ctx: AudioContext, startTime: number, mode: 'soft' | 'accent' | 'double') {
+    const bus = this.getMusicBus(ctx);
     if (mode === 'accent') {
-      hit(startTime, 0.022, 0.075);
-    } else if (mode === 'shake') {
-      hit(startTime, 0.011, 0.04);
+      this.playFilteredNoise(ctx, startTime, 0.055, 'highpass', 4800, 6200, 0.016, bus);
+    } else if (mode === 'double') {
+      this.playFilteredNoise(ctx, startTime, 0.038, 'highpass', 5200, 6400, 0.012, bus);
+      this.playFilteredNoise(ctx, startTime + 0.132, 0.042, 'highpass', 4800, 6000, 0.01, bus);
     } else {
-      hit(startTime, 0.017, 0.045);
-      hit(startTime + 0.11, 0.019, 0.055);
+      this.playFilteredNoise(ctx, startTime, 0.035, 'highpass', 5400, 6800, 0.009, bus);
     }
-  }
-
-  private playWoodblockClap(ctx: AudioContext, startTime: number) {
-    const bus = this.getMusicBus(ctx);
-    this.playTone(ctx, 980, startTime, 0.045, 'triangle', 0.022, 760, bus);
-    this.playFilteredNoise(ctx, startTime, 0.04, 'bandpass', 2200, 1400, 0.014, bus);
   }
 
   private playFilteredNoise(
@@ -428,7 +384,7 @@ class FarmAudioEngine {
     filter.connect(gain);
     gain.connect(destination ?? ctx.destination);
     src.start(startTime);
-    src.stop(startTime + duration + 0.02);
+    src.stop(startTime + duration + 0.025);
   }
 
   public unlockAndStartMusic(sfxMuted: boolean, musicMuted: boolean) {
@@ -460,70 +416,26 @@ class FarmAudioEngine {
     if (!ctx) return;
     this.musicRunning = true;
 
-    const stepMs = 220; // ~136 BPM bright, upbeat festival harvest groove
+    const stepMs = 265; // ~113 BPM relaxed, sunlit cozy-modern LifeTown groove
     const tick = () => {
       if (!this.musicRunning || this.musicMuted) return;
       const audio = this.ensureContext();
       if (!audio || audio.state !== 'running') return;
 
-      const idx = this.stepIndex % FESTIVAL_FARM_SEQUENCE.length;
-      const step = FESTIVAL_FARM_SEQUENCE[idx];
+      const idx = this.stepIndex % LIFETOWN_THEME_SEQUENCE.length;
+      const step = LIFETOWN_THEME_SEQUENCE[idx];
       const now = audio.currentTime + 0.02;
 
-      if (step.kick) {
-        this.playKickDrum(audio, now);
-      }
-
-      if (step.tambourine) {
-        this.playTambourine(audio, now, step.tambourine);
-      }
-
-      if (step.woodblock) {
-        this.playWoodblockClap(audio, now);
-      }
-
-      if (step.bass) {
-        this.playCountryBass(audio, step.bass, now);
-      }
-
-      if (step.chord) {
-        this.playGuitarStrum(audio, step.chord, now);
-      }
-
-      if (step.harmonica) {
-        this.playHarmonicaLift(audio, step.harmonica, now);
-      }
-
-      if (step.banjo) {
-        this.playBanjoPluck(audio, step.banjo, now, 0.19, 0.026, step.slideFrom);
-      }
-
-      if (step.rollFreq) {
-        this.playBanjoPluck(audio, step.rollFreq, now + 0.11, 0.14, 0.02);
-      }
-
-      if (step.fiddle) {
-        this.playFiddleHarmony(audio, step.fiddle, now, 0.42, step.fiddleHarmony);
-      }
-
-      if (step.marimba) {
-        this.playFestivalMarimba(audio, step.marimba, now, 0.02);
-      }
-
-      if (step.marimbaRoll) {
-        this.playFestivalMarimba(audio, step.marimbaRoll, now + 0.11, 0.016);
-      }
-
-      if (step.whistle) {
-        this.playWhistleNote(audio, step.whistle, now);
-      }
-
-      // Cheerful morning songbird chirp on bar 4 & bar 8 turnarounds
-      if (idx === 31 || idx === 63) {
-        const bus = this.getMusicBus(audio);
-        this.playTone(audio, 1760, now + 0.04, 0.055, 'sine', 0.008, 2240, bus);
-        this.playTone(audio, 2093, now + 0.11, 0.065, 'sine', 0.007, 2637, bus);
-      }
+      if (step.kick) this.playSoftKick(audio, now);
+      if (step.rim) this.playWoodRim(audio, now);
+      if (step.shaker) this.playBrushedShaker(audio, now, step.shaker);
+      if (step.bass) this.playWarmBass(audio, step.bass, now);
+      if (step.pad) this.playAtmospherePad(audio, step.pad, now);
+      if (step.rhodes) this.playRhodesChord(audio, step.rhodes, now, 0.72);
+      if (step.nylon) this.playNylonPluck(audio, step.nylon, now, 0.02);
+      if (step.kalimba) this.playKalimbaLead(audio, step.kalimba, now, 0.34, 0.036);
+      if (step.kalimbaEcho) this.playKalimbaLead(audio, step.kalimbaEcho, now + 0.132, 0.24, 0.02);
+      if (step.celesta) this.playCelestaSparkle(audio, step.celesta, now);
 
       this.stepIndex += 1;
     };
@@ -549,102 +461,133 @@ class FarmAudioEngine {
     try {
       switch (type) {
         case 'tap':
-          this.playTone(ctx, 540, now, 0.06, 'triangle', 0.05, 680);
+          // Crisp tactile wooden marimba bubble tap
+          this.playTone(ctx, 640, now, 0.048, 'sine', 0.055, 790);
+          this.playTone(ctx, 1280, now, 0.024, 'triangle', 0.018);
           break;
         case 'open':
-          this.playTone(ctx, 420, now, 0.08, 'triangle', 0.055, 640);
-          this.playTone(ctx, 640, now + 0.05, 0.09, 'sine', 0.045, 780);
+          // Breezy welcoming two-note F-major sparkle chime
+          this.playTone(ctx, 523.25, now, 0.085, 'sine', 0.052, 587.33);
+          this.playTone(ctx, 698.46, now + 0.052, 0.12, 'sine', 0.055, 783.99);
           break;
         case 'close':
-          this.playTone(ctx, 520, now, 0.08, 'triangle', 0.045, 340);
+          // Soft descending cushion marimba tap
+          this.playTone(ctx, 587.33, now, 0.065, 'sine', 0.045, 440);
+          this.playTone(ctx, 392.0, now + 0.045, 0.08, 'sine', 0.035, 329.63);
           break;
         case 'till':
-          this.playFilteredNoise(ctx, now, 0.13, 'lowpass', 650, 180, 0.09);
-          this.playTone(ctx, 180, now, 0.11, 'triangle', 0.07, 95);
+          // Warm earthy soil thud + soft shovel crunch
+          this.playFilteredNoise(ctx, now, 0.14, 'lowpass', 540, 150, 0.085);
+          this.playTone(ctx, 155, now, 0.11, 'sine', 0.075, 82);
           break;
         case 'plant':
-          this.playTone(ctx, 392, now, 0.07, 'sine', 0.06, 520);
-          this.playTone(ctx, 523, now + 0.06, 0.08, 'sine', 0.06, 659);
-          this.playTone(ctx, 659, now + 0.12, 0.09, 'sine', 0.05, 784);
+          // Botanical upward seed pop trio (F5 -> G5 -> A5 -> C6)
+          this.playTone(ctx, 440.0, now, 0.065, 'sine', 0.052, 523.25);
+          this.playTone(ctx, 587.33, now + 0.055, 0.075, 'sine', 0.055, 698.46);
+          this.playTone(ctx, 783.99, now + 0.11, 0.11, 'sine', 0.05, 880.0);
           break;
         case 'water':
-          this.playFilteredNoise(ctx, now, 0.24, 'bandpass', 900, 1800, 0.07);
-          this.playTone(ctx, 480, now + 0.03, 0.1, 'sine', 0.05, 860);
-          this.playTone(ctx, 620, now + 0.11, 0.11, 'sine', 0.05, 1080);
+          // Refreshing water pour + sparkling droplet bubbles
+          this.playFilteredNoise(ctx, now, 0.25, 'bandpass', 850, 1750, 0.065);
+          this.playTone(ctx, 540, now + 0.025, 0.08, 'sine', 0.045, 920);
+          this.playTone(ctx, 680, now + 0.095, 0.09, 'sine', 0.048, 1180);
+          this.playTone(ctx, 880, now + 0.165, 0.09, 'sine', 0.035, 1420);
           break;
         case 'fertilize':
-          this.playTone(ctx, 523, now, 0.09, 'triangle', 0.06);
-          this.playTone(ctx, 659, now + 0.06, 0.09, 'triangle', 0.06);
-          this.playTone(ctx, 784, now + 0.12, 0.12, 'sine', 0.06);
+          // Warm nutrient shimmer triad (F5 -> A5 -> C6 -> E6)
+          [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+            this.playTone(ctx, f, now + i * 0.048, 0.16, 'sine', 0.048);
+          });
           break;
         case 'golden':
-          [587.33, 739.99, 880, 1174.66, 1479.98].forEach((f, i) => {
-            this.playTone(ctx, f, now + i * 0.045, 0.2, 'sine', 0.055);
+          // Radiant golden harp glissando
+          [587.33, 698.46, 880.0, 1046.5, 1318.51, 1567.98].forEach((f, i) => {
+            this.playTone(ctx, f, now + i * 0.042, 0.24, 'sine', 0.052);
+            this.playTone(ctx, f * 2, now + i * 0.042, 0.11, 'sine', 0.015);
           });
           break;
         case 'harvest':
-          this.playFilteredNoise(ctx, now, 0.09, 'highpass', 1800, 3200, 0.05);
-          this.playTone(ctx, 587.33, now + 0.02, 0.09, 'triangle', 0.07);
-          this.playTone(ctx, 783.99, now + 0.08, 0.11, 'triangle', 0.07);
-          this.playTone(ctx, 987.77, now + 0.14, 0.14, 'sine', 0.06);
+          // Crisp leaf pluck + cheerful harvest triad
+          this.playFilteredNoise(ctx, now, 0.08, 'highpass', 2000, 3600, 0.042);
+          this.playTone(ctx, 587.33, now + 0.015, 0.09, 'sine', 0.065);
+          this.playTone(ctx, 783.99, now + 0.075, 0.11, 'sine', 0.065);
+          this.playTone(ctx, 1046.5, now + 0.135, 0.16, 'sine', 0.06);
           break;
         case 'coin':
-          this.playTone(ctx, 1318.5, now, 0.12, 'sine', 0.07);
-          this.playTone(ctx, 1760, now + 0.06, 0.24, 'sine', 0.075);
-          this.playTone(ctx, 2637, now + 0.06, 0.18, 'sine', 0.025);
+          // Crisp warm metallic bell double-clink (F6 -> A6)
+          this.playTone(ctx, 1396.91, now, 0.11, 'sine', 0.062);
+          this.playTone(ctx, 1760.0, now + 0.058, 0.24, 'sine', 0.068);
+          this.playTone(ctx, 2793.83, now + 0.058, 0.15, 'sine', 0.018);
           break;
         case 'gem':
-          [987.77, 1318.5, 1567.98, 1975.5].forEach((f, i) => {
-            this.playTone(ctx, f, now + i * 0.04, 0.22, 'sine', 0.05);
+          // Crystalline diamond celesta cascade
+          [1046.5, 1396.91, 1760.0, 2093.0].forEach((f, i) => {
+            this.playTone(ctx, f, now + i * 0.038, 0.22, 'sine', 0.048);
+            this.playTone(ctx, f * 1.5, now + i * 0.038, 0.12, 'sine', 0.015);
           });
           break;
         case 'build':
-          this.playTone(ctx, 220, now, 0.06, 'square', 0.04, 140);
-          this.playTone(ctx, 260, now + 0.09, 0.06, 'square', 0.04, 160);
-          this.playTone(ctx, 523.25, now + 0.17, 0.12, 'triangle', 0.065);
-          this.playTone(ctx, 783.99, now + 0.25, 0.18, 'triangle', 0.07);
+          // Warm wooden mallet taps + cozy completed home chord (no harsh square waves)
+          this.playTone(ctx, 210, now, 0.055, 'triangle', 0.06, 130);
+          this.playTone(ctx, 260, now + 0.09, 0.055, 'triangle', 0.06, 155);
+          this.playTone(ctx, 523.25, now + 0.17, 0.14, 'sine', 0.058);
+          this.playTone(ctx, 698.46, now + 0.23, 0.2, 'sine', 0.062);
+          this.playTone(ctx, 880.0, now + 0.28, 0.24, 'sine', 0.05);
           break;
         case 'weed':
-          this.playFilteredNoise(ctx, now, 0.12, 'bandpass', 1400, 500, 0.07);
-          this.playTone(ctx, 440, now + 0.06, 0.1, 'sine', 0.05, 660);
+          // Clean garden snip + breezy chime
+          this.playFilteredNoise(ctx, now, 0.11, 'bandpass', 1500, 620, 0.06);
+          this.playTone(ctx, 493.88, now + 0.055, 0.095, 'sine', 0.048, 698.46);
           break;
         case 'truck':
-          // Playful delivery truck horn beep-beep + engine purr
-          this.playTone(ctx, 110, now, 0.35, 'sawtooth', 0.028, 145);
-          this.playTone(ctx, 493.88, now + 0.08, 0.1, 'triangle', 0.07);
-          this.playTone(ctx, 587.33, now + 0.21, 0.16, 'triangle', 0.075);
+          // Friendly EV city delivery chime + warm two-tone horn
+          this.playTone(ctx, 164.81, now, 0.28, 'sine', 0.032, 220);
+          this.playTone(ctx, 523.25, now + 0.07, 0.095, 'triangle', 0.052);
+          this.playTone(ctx, 659.25, now + 0.18, 0.16, 'triangle', 0.058);
           break;
         case 'levelUp':
         case 'gift':
-          [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
-            this.playTone(ctx, f, now + i * 0.075, 0.28, 'triangle', 0.07);
+          // Warm celebratory Fmaj9 celesta fanfare
+          [523.25, 659.25, 783.99, 1046.5, 1396.91].forEach((f, i) => {
+            this.playTone(ctx, f, now + i * 0.07, 0.3, 'sine', 0.06);
+            this.playTone(ctx, f * 0.5, now + i * 0.07, 0.24, 'triangle', 0.022);
           });
           break;
         case 'chicken':
-          this.playTone(ctx, 880, now, 0.06, 'triangle', 0.05, 1180);
-          this.playTone(ctx, 920, now + 0.08, 0.06, 'triangle', 0.05, 1240);
-          this.playTone(ctx, 820, now + 0.16, 0.09, 'triangle', 0.045, 620);
+          this.playTone(ctx, 840, now, 0.055, 'triangle', 0.045, 1120);
+          this.playTone(ctx, 900, now + 0.075, 0.055, 'triangle', 0.045, 1180);
+          this.playTone(ctx, 790, now + 0.15, 0.085, 'sine', 0.04, 610);
           break;
-        case 'cow':
-          this.playTone(ctx, 155, now, 0.38, 'sawtooth', 0.04, 125);
-          this.playTone(ctx, 310, now, 0.38, 'triangle', 0.025, 250);
+        case 'cow': {
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(520, now);
+          filter.connect(ctx.destination);
+          this.playTone(ctx, 152, now, 0.36, 'triangle', 0.055, 128, filter);
+          this.playTone(ctx, 304, now, 0.32, 'sine', 0.028, 256, filter);
           break;
+        }
         case 'sheep':
           for (let i = 0; i < 4; i += 1) {
-            this.playTone(ctx, i % 2 === 0 ? 440 : 415, now + i * 0.065, 0.06, 'triangle', 0.045);
+            this.playTone(ctx, i % 2 === 0 ? 440 : 418, now + i * 0.06, 0.058, 'sine', 0.045);
           }
           break;
-        case 'duck':
-          this.playTone(ctx, 640, now, 0.08, 'sawtooth', 0.04, 480);
-          this.playTone(ctx, 620, now + 0.11, 0.09, 'sawtooth', 0.04, 460);
+        case 'duck': {
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(980, now);
+          filter.connect(ctx.destination);
+          this.playTone(ctx, 610, now, 0.075, 'triangle', 0.055, 470, filter);
+          this.playTone(ctx, 590, now + 0.1, 0.085, 'triangle', 0.055, 450, filter);
           break;
+        }
         case 'wheelTick':
-          this.playTone(ctx, 960, now, 0.035, 'triangle', 0.055, 720);
+          this.playTone(ctx, 980, now, 0.032, 'sine', 0.048, 760);
           break;
         case 'siren':
-          this.playTone(ctx, 760, now, 0.16, 'triangle', 0.06, 980);
-          this.playTone(ctx, 980, now + 0.16, 0.16, 'triangle', 0.055, 720);
-          this.playTone(ctx, 760, now + 0.34, 0.16, 'triangle', 0.05, 980);
+          this.playTone(ctx, 698.46, now, 0.15, 'sine', 0.05, 880);
+          this.playTone(ctx, 880, now + 0.15, 0.15, 'sine', 0.045, 698.46);
+          this.playTone(ctx, 698.46, now + 0.31, 0.15, 'sine', 0.042, 880);
           break;
       }
     } catch {
@@ -665,28 +608,40 @@ class FarmAudioEngine {
       if (!ctx || ctx.state !== 'running') return;
       const bus = this.getMusicBus(ctx);
       const now = ctx.currentTime;
+      const step = this.ambienceStep;
+      this.ambienceStep += 1;
 
       try {
         if (this.currentCityWeather === 'rain') {
-          this.playFilteredNoise(ctx, now, 0.48, 'bandpass', 1100, 1400, 0.012, bus);
+          this.playFilteredNoise(ctx, now, 0.85, 'bandpass', 950, 1250, 0.011, bus);
+          if (step % 2 === 0) {
+            this.playTone(ctx, 1174.66, now + 0.22, 0.11, 'sine', 0.006, 987.77, bus);
+          }
         }
         if (this.currentCityDistrict === 'temple') {
-          this.playTone(ctx, 528, now, 1.35, 'sine', 0.014, 526, bus);
-          this.playTone(ctx, 1056, now, 0.9, 'sine', 0.005, undefined, bus);
-        } else if (this.currentCityDistrict === 'gardens' || (this.currentCityDistrict === 'overview' && this.currentCityTime !== 'night')) {
-          const chirpFreq = 1650 + Math.random() * 450;
-          this.playTone(ctx, chirpFreq, now + 0.05, 0.07, 'sine', 0.009, chirpFreq * 1.24, bus);
-          this.playTone(ctx, chirpFreq * 1.15, now + 0.16, 0.08, 'sine', 0.008, chirpFreq * 1.4, bus);
+          // Serene singing bowl harmonic bloom
+          this.playTone(ctx, 293.66, now, 1.8, 'sine', 0.012, 292.5, bus);
+          this.playTone(ctx, 587.33, now + 0.08, 1.3, 'sine', 0.005, undefined, bus);
+        } else if (
+          this.currentCityDistrict === 'gardens' ||
+          (this.currentCityDistrict === 'overview' && this.currentCityTime !== 'night')
+        ) {
+          // Soft musical sunlit garden breeze + gentle flute bird motif
+          const birdNotes = [1396.91, 1567.98, 1760.0];
+          const root = birdNotes[step % birdNotes.length];
+          this.playTone(ctx, root, now + 0.08, 0.075, 'sine', 0.007, root * 1.18, bus);
+          this.playTone(ctx, root * 1.12, now + 0.19, 0.09, 'sine', 0.006, root * 1.33, bus);
         } else if (this.currentCityDistrict === 'market' || this.currentCityDistrict === 'shops') {
-          const pentatonic = [523.25, 587.33, 659.25, 783.99, 880];
-          const note = pentatonic[Math.floor(Math.random() * pentatonic.length)];
-          this.playTone(ctx, note, now, 0.22, 'triangle', 0.011, undefined, bus);
-        } else if (this.currentCityDistrict === 'police' || this.currentCityDistrict === 'hospital') {
-          this.playTone(ctx, 392, now, 0.3, 'sine', 0.007, undefined, bus);
+          const cafeArp = [523.25, 587.33, 698.46, 880.0];
+          const note = cafeArp[step % cafeArp.length];
+          this.playTone(ctx, note, now, 0.28, 'sine', 0.01, undefined, bus);
         } else {
-          const chord = this.currentCityTime === 'night' ? [329.63, 392.0, 493.88] : [392.0, 493.88, 587.33];
-          const note = chord[Math.floor(Math.random() * chord.length)];
-          this.playTone(ctx, note, now, 0.45, 'sine', 0.008, undefined, bus);
+          // Calm city twilight / night Rhodes dyad shimmer
+          const dyad =
+            this.currentCityTime === 'night'
+              ? ([293.66, 349.23, 440.0] as const)
+              : ([349.23, 440.0, 523.25] as const);
+          this.playTone(ctx, dyad[step % dyad.length], now, 0.72, 'sine', 0.008, undefined, bus);
         }
       } catch {
         // Ignore ambient Web Audio glitches
@@ -694,7 +649,7 @@ class FarmAudioEngine {
     };
 
     pulse();
-    this.cityAmbienceTimerId = window.setInterval(pulse, 2400);
+    this.cityAmbienceTimerId = window.setInterval(pulse, 2600);
   }
 
   public stopCityAmbience() {

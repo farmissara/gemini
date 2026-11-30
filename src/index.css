@@ -2464,6 +2464,12 @@ textarea::placeholder {
 }
 
 @media (orientation: landscape) and (max-height: 600px) {
+  .game-immersive-root {
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
   .game-immersive-root .max-w-2xl,
   .game-immersive-root .max-w-3xl,
   .game-immersive-root .max-w-4xl,
@@ -2481,6 +2487,11 @@ textarea::placeholder {
 
   .game-immersive-root .p-6 {
     padding: 0.65rem;
+  }
+
+  .game-immersive-root .game-header-bar {
+    padding-top: 0.45rem;
+    padding-bottom: 0.45rem;
   }
 
   .game-arena-landscape {

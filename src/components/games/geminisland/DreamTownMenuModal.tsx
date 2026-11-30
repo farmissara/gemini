@@ -177,7 +177,7 @@ export const DreamTownMenuModal: React.FC<DreamTownMenuModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl max-h-[90vh] rounded-3xl game-panel flex flex-col overflow-hidden text-[#2C2218]"
+        className="w-full max-w-4xl max-h-[92dvh] rounded-3xl game-panel flex flex-col overflow-hidden text-[#2C2218]"
       >
         {/* Modal Header */}
         <header className="game-header-bar shrink-0 px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">

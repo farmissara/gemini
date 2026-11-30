@@ -1326,20 +1326,35 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     renderer.domElement.addEventListener('pointerup', onPointerUp);
     renderer.domElement.addEventListener('pointercancel', finishRoadStroke);
 
-    // ResizeObserver for crisp responsive viewport & composer fit
+    // ResizeObserver + Orientation listeners for crisp responsive mobile landscape adaptation
+    let resizeSettleTimer: number | null = null;
     const handleResize = () => {
       if (!container) return;
       const w = container.clientWidth || 800;
       const h = container.clientHeight || 600;
-      camera.aspect = w / Math.max(1, h);
+      const aspect = w / Math.max(1, h);
+      const isCompactLand = w > h && h <= 560;
+      const targetFov = isCompactLand && aspect > 1.7 ? 51 : 46;
+      if (camera.fov !== targetFov) {
+        camera.fov = targetFov;
+      }
+      camera.aspect = aspect;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       composer?.setSize(w, h);
       gtaoPass?.setSize(w, h);
       bloomPass?.setSize(w, h);
     };
+    const handleOrientationResize = () => {
+      handleResize();
+      if (resizeSettleTimer !== null) window.clearTimeout(resizeSettleTimer);
+      resizeSettleTimer = window.setTimeout(handleResize, 140);
+    };
+    handleResize();
     const resizeObserver = new ResizeObserver(handleResize);
     resizeObserver.observe(container);
+    window.addEventListener('orientationchange', handleOrientationResize, { passive: true });
+    window.visualViewport?.addEventListener('resize', handleOrientationResize, { passive: true });
 
     // WebGL Context Loss handling
     const onContextLost = (e: Event) => {
@@ -1815,7 +1830,9 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       const w = container.clientWidth || 800;
       const h = container.clientHeight || 600;
       const labelsHidden = hideHudControlsRef.current;
-      const rightReserveX = inspectorOpenRef.current && w >= 640 ? w - 388 : w - 28;
+      const rightReserveX = inspectorOpenRef.current && w >= 640 ? w - Math.min(388, Math.round(w * 0.44)) : w - 28;
+      const topSafeY = h <= 520 ? 48 : 62;
+      const bottomSafeY = h <= 520 ? h - 54 : h - 76;
       for (let i = 0; i < ISLAND_LANDMARKS.length; i++) {
         const lm = ISLAND_LANDMARKS[i];
         const el = labelRefs.current[lm.id];
@@ -1841,7 +1858,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         } else {
           const sx = (_projVec.x * 0.5 + 0.5) * w;
           const sy = (-_projVec.y * 0.5 + 0.5) * h;
-          const outOfFrame = sx < 32 || sx > rightReserveX || sy < 62 || sy > h - 76;
+          const outOfFrame = sx < 32 || sx > rightReserveX || sy < topSafeY || sy > bottomSafeY;
           el.style.opacity = outOfFrame ? '0' : isPriority ? '1' : '0.86';
           el.style.pointerEvents = outOfFrame ? 'none' : 'auto';
           el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
@@ -1951,7 +1968,10 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       disposed = true;
       resumeTickRef.current = null;
       cancelAnimationFrame(rafId);
+      if (resizeSettleTimer !== null) window.clearTimeout(resizeSettleTimer);
       resizeObserver.disconnect();
+      window.removeEventListener('orientationchange', handleOrientationResize);
+      window.visualViewport?.removeEventListener('resize', handleOrientationResize);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       controls.removeEventListener('start', onControlStart);

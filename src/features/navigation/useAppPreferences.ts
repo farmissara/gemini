@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { AppLanguage, AppTheme, ThemePalette } from '../../types';
-import { isMobileViewport } from '../../lib/screenOrientation';
+import { isMobileViewport, subscribeViewportOrientationChange } from '../../lib/screenOrientation';
 import {
   STORAGE_KEYS,
   safeGetStorageItem,
@@ -124,12 +124,8 @@ export function useAppPreferences() {
       setIsMobileScreen(isMobileViewport());
       setIsPortraitScreen(window.innerHeight > window.innerWidth);
     };
-    window.addEventListener('resize', handleResize);
-    window.addEventListener('orientationchange', handleResize);
-    return () => {
-      window.removeEventListener('resize', handleResize);
-      window.removeEventListener('orientationchange', handleResize);
-    };
+    handleResize();
+    return subscribeViewportOrientationChange(handleResize);
   }, []);
 
   const shouldShowMobileView =

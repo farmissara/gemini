@@ -128,6 +128,12 @@ import {
   type SchoolFarmState,
 } from '../lib/schoolFarmEngine';
 import { farmAudio, type FarmSfxType } from '../lib/farmAudioEngine';
+import {
+  enterLandscapeGameMode,
+  isCompactLandscapeViewport,
+  isMobileViewport,
+  subscribeViewportOrientationChange,
+} from '../lib/screenOrientation';
 import { IsometricFarmBoard, type FloatingFeedback } from '../components/games/IsometricFarmBoard';
 import { FarmOwnerPortraitSvg } from '../components/games/HayDayHudIcons';
 import {
@@ -406,6 +412,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
   const [careerQuestTick, setCareerQuestTick] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(true);
   const [isPortraitMobile, setIsPortraitMobile] = useState(false);
+  const [isCompactLandscape, setIsCompactLandscape] = useState(() => isCompactLandscapeViewport());
   const [dismissedPortraitHint, setDismissedPortraitHint] = useState(false);
   const [dismissedMissionGuide, setDismissedMissionGuide] = useState(false);
 
@@ -525,31 +532,19 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
   useEffect(() => {
     const checkOrientation = () => {
       if (typeof window === 'undefined') return;
-      setIsPortraitMobile(window.innerWidth < 768 && window.innerHeight > window.innerWidth);
+      const mobile = isMobileViewport();
+      const portrait = window.innerHeight > window.innerWidth;
+      const compactLand = isCompactLandscapeViewport();
+      setIsPortraitMobile(mobile && portrait);
+      setIsCompactLandscape(compactLand);
     };
     checkOrientation();
-    window.addEventListener('resize', checkOrientation);
-    window.addEventListener('orientationchange', checkOrientation);
-    return () => {
-      window.removeEventListener('resize', checkOrientation);
-      window.removeEventListener('orientationchange', checkOrientation);
-    };
+    return subscribeViewportOrientationChange(checkOrientation);
   }, []);
 
   const requestLandscapeFullscreen = async () => {
     setIsFullscreen(true);
-    try {
-      const targetEl = rootContainerRef.current || document.documentElement;
-      if (!document.fullscreenElement && targetEl.requestFullscreen) {
-        await targetEl.requestFullscreen();
-      }
-      const orientationObj = screen.orientation as unknown as { lock?: (mode: string) => Promise<void> } | undefined;
-      if (orientationObj?.lock) {
-        await orientationObj.lock('landscape').catch(() => undefined);
-      }
-    } catch {
-      // Ignore fullscreen / orientation lock restrictions in embedded browsers
-    }
+    await enterLandscapeGameMode(rootContainerRef.current);
   };
 
   useEffect(() => {
@@ -1833,12 +1828,14 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
   );
 
   const wrapperClass = embeddedInIsland
-    ? `relative w-full h-full min-h-[480px] overflow-hidden select-none rounded-2xl border border-white/10 ${getModuleTone('school_farm')}`
-    : isFullscreen
+    ? `game-immersive-root relative w-full h-full min-h-[340px] sm:min-h-[480px] overflow-hidden select-none rounded-2xl border border-white/10 ${getModuleTone('school_farm')}`
+    : isFullscreen || isCompactLandscape
       ? onExit
-        ? `relative w-full h-full overflow-hidden select-none ${getModuleTone('school_farm')}`
-        : `fixed inset-0 z-50 h-dvh w-full overflow-hidden select-none ${getModuleTone('school_farm')}`
-      : `relative w-full h-[640px] rounded-2xl border border-[var(--color-border)] overflow-hidden select-none ${getModuleTone('school_farm')}`;
+        ? `game-immersive-root relative w-full h-full overflow-hidden select-none ${getModuleTone('school_farm')}`
+        : `game-immersive-root fixed inset-0 z-50 h-dvh w-full overflow-hidden select-none ${getModuleTone('school_farm')}`
+      : onExit
+        ? `game-immersive-root relative w-full h-full overflow-hidden select-none ${getModuleTone('school_farm')}`
+        : `game-immersive-root relative w-full h-[min(640px,calc(100dvh-1rem))] rounded-2xl border border-[var(--color-border)] overflow-hidden select-none ${getModuleTone('school_farm')}`;
 
   const xpProgressPct = Math.min(
     100,
@@ -2251,7 +2248,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
           >
             <span className="flex items-center gap-2">
               <Music className="w-4 h-4 text-emerald-600" />
-              <span>เพลงแนวคันทรี</span>
+              <span>ดนตรีประกอบเกม</span>
             </span>
             <span className={`text-[11px] font-black ${farmState.musicMuted ? 'text-stone-400' : 'text-emerald-700'}`}>
               {farmState.musicMuted ? 'ปิดอยู่' : 'เปิดอยู่'}
