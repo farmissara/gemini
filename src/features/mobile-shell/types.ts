@@ -175,8 +175,9 @@ export interface MobileAppShellProps {
       photoStoragePath?: string;
       recordedBy?: string;
       recordedByRole?: string;
+      skipRemoteSync?: boolean;
     }
-  ) => void;
+  ) => void | Promise<boolean>;
   onRecordPeriodAttendance: (records: PeriodAttendanceRecord[]) => void;
   onAddLeaveRequest: (req: LeaveRequest) => void;
   onUpdateLeaveStatus: (reqId: string, status: LeaveStatus, remarks?: string) => void;

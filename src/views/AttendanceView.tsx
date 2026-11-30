@@ -96,7 +96,7 @@ interface AttendanceViewProps {
     remarks: string,
     method?: AttendanceRecord['checkinMethod'],
     extra?: any
-  ) => void;
+  ) => void | Promise<boolean>;
   onBulkImportAttendance?: (records: AttendanceRecord[]) => void;
   onUpdateLeaveStatus?: (reqId: string, status: LeaveStatus, remarks?: string) => void;
   onUpdateCampusGates?: (gates: CampusGateGeofence[]) => void;

@@ -86,8 +86,9 @@ interface AttendanceCorrectionHubProps {
       confirmedByHomeroom?: boolean;
       confirmedByTeacherName?: string;
       correctionRequestId?: string;
+      skipRemoteSync?: boolean;
     }
-  ) => void;
+  ) => void | Promise<boolean>;
   onRecordPeriodAttendance?: (records: PeriodAttendanceRecord[]) => void;
   prefillSeed?: CorrectionPrefillSeed | null;
   onClearPrefill?: () => void;

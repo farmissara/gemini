@@ -77,8 +77,9 @@ interface AttendanceModalsAndSheetsProps {
       confirmedByHomeroom?: boolean;
       confirmedByTeacherName?: string;
       correctionRequestId?: string;
+      skipRemoteSync?: boolean;
     }
-  ) => void;
+  ) => void | Promise<boolean>;
   // Success feedback modal
   checkinSuccessFeedback: CheckinSuccessFeedback | null;
   setCheckinSuccessFeedback: (val: CheckinSuccessFeedback | null) => void;

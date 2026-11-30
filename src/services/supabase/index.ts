@@ -20,7 +20,11 @@ export { syncDataToSupabase } from './syncRepo';
 export {
   saveStudentSelfAttendance,
   uploadAttendanceSelfiePhoto,
+  removeAttendanceSelfiePhoto,
   saveQueuedAttendanceToDb,
+  formatAttendanceSyncErrorMessage,
+  isNetworkAttendanceSyncError,
+  isNonRetryableAttendanceSyncError,
   saveLeaveRequestToDb,
   updateLeaveRequestStatusInDb,
   savePeriodAttendanceBatchToDb,

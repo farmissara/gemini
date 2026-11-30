@@ -6,7 +6,18 @@ import type {
   LeaveStatus,
   PeriodAttendanceRecord,
 } from '../../types';
+import {
+  formatAttendanceSyncErrorMessage,
+  isNetworkAttendanceSyncError,
+  isNonRetryableAttendanceSyncError,
+} from '../../lib/attendanceSyncError';
 import { getSupabaseClient, isMissingTableError } from './client';
+
+export {
+  formatAttendanceSyncErrorMessage,
+  isNetworkAttendanceSyncError,
+  isNonRetryableAttendanceSyncError,
+};
 
 export async function saveStudentSelfAttendance(record: AttendanceRecord, userId: string): Promise<string> {
   const client = getSupabaseClient();
@@ -96,11 +107,34 @@ export async function uploadAttendanceSelfiePhoto(params: {
     const { error } = await client.storage
       .from('attendance-selfies')
       .upload(photoStoragePath, photoBlob, { contentType: 'image/jpeg', upsert: false });
-    if (error) return undefined;
+    if (error) {
+      console.warn('[Attendance] Selfie upload failed:', error.message);
+      return undefined;
+    }
     return photoStoragePath;
   } catch {
     return undefined;
   }
+}
+
+export async function removeAttendanceSelfiePhoto(photoStoragePath?: string): Promise<void> {
+  if (!photoStoragePath) return;
+  const client = getSupabaseClient();
+  if (!client) return;
+  try {
+    await client.storage.from('attendance-selfies').remove([photoStoragePath]);
+  } catch {
+    // Ignore storage cleanup errors when rolling back failed attendance attempts.
+  }
+}
+
+function createAttendanceSyncError(prefix: string, dbError: { code?: string; message: string }): Error {
+  const err = new Error(formatAttendanceSyncErrorMessage({
+    code: dbError.code,
+    message: `${prefix}: ${dbError.message}`,
+  })) as Error & { code?: string };
+  if (dbError.code) err.code = dbError.code;
+  return err;
 }
 
 export async function saveQueuedAttendanceToDb(record: {
@@ -143,9 +177,9 @@ export async function saveQueuedAttendanceToDb(record: {
   ) {
     const fallback = await client.from('attendance').upsert(baseRow);
     if (!fallback.error) return;
-    throw new Error(`Attendance sync failed: ${fallback.error.message}`);
+    throw createAttendanceSyncError('Attendance sync failed', fallback.error);
   }
-  throw new Error(`Attendance sync failed: ${error.message}`);
+  throw createAttendanceSyncError('Attendance sync failed', error);
 }
 
 export async function saveLeaveRequestToDb(schoolId: string, req: LeaveRequest): Promise<boolean> {

@@ -76,8 +76,9 @@ export interface MobileAttendanceViewProps {
       confirmedByHomeroom?: boolean;
       confirmedByTeacherName?: string;
       correctionRequestId?: string;
+      skipRemoteSync?: boolean;
     }
-  ) => void;
+  ) => void | Promise<boolean>;
   onRecordPeriodAttendance: (records: PeriodAttendanceRecord[]) => void;
   onAddLeaveRequest?: (req: LeaveRequest) => void;
   onUpdateLeaveStatus?: (

@@ -81,9 +81,14 @@ import {
   deleteStudentFromDb,
   deleteTeacherFromDb,
   deleteTimetableSlotFromDb,
+  formatAttendanceSyncErrorMessage,
+  getSupabaseClient,
+  isNetworkAttendanceSyncError,
+  isNonRetryableAttendanceSyncError,
   loadAttendanceRangeFromSupabase,
   loadSchoolData,
   persistAvatarChangeToSupabase,
+  removeAttendanceSelfiePhoto,
   saveHomeworkGradeToDb,
   saveHomeworkSubmissionToDb,
   saveLeaveRequestToDb,
@@ -2175,7 +2180,7 @@ export function useSchoolDataManager({
   };
 
   // Attendance, Leave & Campus Gates
-  const handleRecordAttendance = (
+  const handleRecordAttendance = async (
     studentId: string,
     status: AttendanceStatus,
     remarks: string,
@@ -2199,14 +2204,17 @@ export function useSchoolDataManager({
       confirmedByHomeroom?: boolean;
       confirmedByTeacherName?: string;
       correctionRequestId?: string;
+      skipRemoteSync?: boolean;
     }
-  ) => {
+  ): Promise<boolean> => {
     const todayStr = extra?.date || getLocalDateString();
     const nowTime = extra?.time
       ? (extra.time.length === 5 ? `${extra.time}:00` : extra.time)
       : new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     const attendanceRecordId = extra?.recordId || `att-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     skipNextOfflineRowSyncRef.current = ['super_admin', 'admin', 'teacher'].includes(currentUser?.role || '');
+
+    let rolledBackCheckInSnapshot: { id: string; checkOutTime?: string } | null = null;
     setAttendance((prev) => {
       const isCheckOut = extra?.recordType === 'check_out';
       const isCurrentUser = currentUser && (currentUser.id === studentId || currentUser.studentRecordId === studentId);
@@ -2250,6 +2258,10 @@ export function useSchoolDataManager({
       if (isCheckOut) {
         const checkInIdx = prev.findIndex((a) => a.studentId === studentId && a.date === todayStr && a.recordType !== 'check_out');
         if (checkInIdx >= 0) {
+          rolledBackCheckInSnapshot = {
+            id: prev[checkInIdx].id,
+            checkOutTime: prev[checkInIdx].checkOutTime,
+          };
           const updated = [...prev];
           updated[checkInIdx] = { ...updated[checkInIdx], checkOutTime: nowTime };
           return [newRecord, ...updated];
@@ -2276,22 +2288,62 @@ export function useSchoolDataManager({
       userName: personName,
       photoUrl: extra?.photoStoragePath || undefined,
     };
-    void saveQueuedAttendanceToDb(queuedRecord).catch((error: unknown) => {
-      enqueueOfflineAction({
-        actionType: 'attendance',
-        userId: currentUser?.id || '',
-        schoolId: activeSchool.id,
-        description: `เช็คชื่อรอซิงค์: ${personName}`,
-        payload: {
-          studentId,
-          status,
-          remarks,
-          method: queuedRecord.checkinMethod,
-          extra: { ...extra, date: todayStr, recordId: attendanceRecordId, userName: personName },
-        },
-      });
-      setDataSyncError(error instanceof Error ? error.message : String(error));
-    });
+
+    const supabaseClient = getSupabaseClient();
+    if (supabaseClient && !extra?.skipRemoteSync) {
+      if (!isOnlineNow()) {
+        enqueueOfflineAction({
+          actionType: 'attendance',
+          userId: currentUser?.id || '',
+          schoolId: activeSchool.id,
+          description: `เช็คชื่อรอซิงค์: ${personName}`,
+          payload: {
+            studentId,
+            status,
+            remarks,
+            method: queuedRecord.checkinMethod,
+            extra: { ...extra, date: todayStr, recordId: attendanceRecordId, userName: personName },
+          },
+        });
+      } else {
+        try {
+          await saveQueuedAttendanceToDb(queuedRecord);
+        } catch (error: unknown) {
+          const online = isOnlineNow();
+          if (isNetworkAttendanceSyncError(error, online)) {
+            enqueueOfflineAction({
+              actionType: 'attendance',
+              userId: currentUser?.id || '',
+              schoolId: activeSchool.id,
+              description: `เช็คชื่อรอซิงค์: ${personName}`,
+              payload: {
+                studentId,
+                status,
+                remarks,
+                method: queuedRecord.checkinMethod,
+                extra: { ...extra, date: todayStr, recordId: attendanceRecordId, userName: personName },
+              },
+            });
+            setDataSyncError(error instanceof Error ? error.message : String(error));
+          } else {
+            // Roll back optimistic state and avoid fake success notifications when server/RLS rejects the record.
+            setAttendance((prev) =>
+              prev
+                .filter((record) => record.id !== attendanceRecordId)
+                .map((record) =>
+                  rolledBackCheckInSnapshot && record.id === rolledBackCheckInSnapshot.id
+                    ? { ...record, checkOutTime: rolledBackCheckInSnapshot.checkOutTime }
+                    : record
+                )
+            );
+            void removeAttendanceSelfiePhoto(extra?.photoStoragePath);
+            setDataSyncError(formatAttendanceSyncErrorMessage(error));
+            return false;
+          }
+        }
+      }
+    }
+
     const statusLabel = status === 'present' ? 'มาเรียน (ตรงเวลา)' : status === 'late' ? 'มาสาย' : 'ลา';
 
     const isCurrentActor = currentUser && (currentUser.id === studentId || currentUser.studentRecordId === studentId);
@@ -2405,6 +2457,7 @@ export function useSchoolDataManager({
         }
       }
     }
+    return true;
   };
 
   const handleBulkImportAttendance = (records: AttendanceRecord[]) => {
@@ -3903,8 +3956,12 @@ export function useSchoolDataManager({
       }
       setDataSyncError('ชนิดข้อมูลออฟไลน์นี้ยังไม่สามารถซิงค์อัตโนมัติได้');
       return false;
-    } catch {
-      setDataSyncError('เกิดข้อผิดพลาดระหว่างส่งข้อมูลคิวออฟไลน์ขึ้นระบบ');
+    } catch (error: unknown) {
+      if (isNonRetryableAttendanceSyncError(error)) {
+        setDataSyncError(formatAttendanceSyncErrorMessage(error));
+      } else {
+        setDataSyncError('เกิดข้อผิดพลาดระหว่างส่งข้อมูลคิวออฟไลน์ขึ้นระบบ');
+      }
       return false;
     }
   };

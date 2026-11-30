@@ -1599,47 +1599,58 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       recordedByRole: isSelfCheckin ? undefined : currentUser?.role || 'staff',
     };
 
+    const isStudentSelfAttendance = Boolean(currentUser?.role === 'student' && currentUser.studentRecordId);
     let photoStoragePath: string | undefined;
-    if (currentUser?.role === 'student' && currentUser.studentRecordId) {
-      setIsSavingAttendance(true);
-      try {
-        photoStoragePath = await saveStudentSelfAttendance(attendanceRecord, currentUser.id);
-      } catch (error) {
-        setSelfieActionError(error instanceof Error ? error.message : 'บันทึกการเช็คอินไม่สำเร็จ');
-        setIsSavingAttendance(false);
+    setIsSavingAttendance(true);
+    try {
+      if (isStudentSelfAttendance && currentUser) {
+        try {
+          photoStoragePath = await saveStudentSelfAttendance(attendanceRecord, currentUser.id);
+        } catch (error) {
+          setSelfieActionError(error instanceof Error ? error.message : 'บันทึกการเช็คอินไม่สำเร็จ');
+          return false;
+        }
+      } else if (currentUser?.id && photoToSave.startsWith('data:image/') && _school?.id) {
+        photoStoragePath = await uploadAttendanceSelfiePhoto({
+          schoolId: _school.id,
+          userId: currentUser.id,
+          recordId,
+          photoDataUrl: photoToSave,
+        });
+      }
+
+      const saved = await onRecordAttendance(targetId, status, remarks, 'selfie_geofence', {
+        recordType: checkType,
+        photoUrl: photoToSave,
+        userType: effectiveUserType,
+        teacherId: effectiveUserType === 'teacher' ? targetId : undefined,
+        userName: activePersonName,
+        userRole: activePersonRole,
+        userAvatar: photoToSave,
+        userDepartmentOrRoom: activeDepartmentOrRoom,
+        recordId,
+        photoStoragePath,
+        recordedBy: isSelfCheckin ? undefined : currentUser?.fullNameTh || 'เจ้าหน้าที่',
+        recordedByRole: isSelfCheckin ? undefined : currentUser?.role || 'staff',
+        skipRemoteSync: isStudentSelfAttendance,
+        location: {
+          lat: realGpsCoords.lat,
+          lng: realGpsCoords.lng,
+          distanceMeters: currentGpsDistance,
+          inGeofence: true,
+          geofenceZoneName: selectedGate.nameTh,
+        },
+      });
+
+      if (saved === false) {
+        setSelfieActionError(
+          'ไม่สามารถบันทึกข้อมูลการเช็คชื่อลงฐานข้อมูลได้ กรุณาตรวจสอบสิทธิ์หรือติดต่อผู้ดูแลระบบให้รันอัปเดต SQL Migration Patch'
+        );
         return false;
       }
+    } finally {
       setIsSavingAttendance(false);
-    } else if (currentUser?.id && photoToSave.startsWith('data:image/') && _school?.id) {
-      photoStoragePath = await uploadAttendanceSelfiePhoto({
-        schoolId: _school.id,
-        userId: currentUser.id,
-        recordId,
-        photoDataUrl: photoToSave,
-      });
     }
-
-    onRecordAttendance(targetId, status, remarks, 'selfie_geofence', {
-      recordType: checkType,
-      photoUrl: photoToSave,
-      userType: effectiveUserType,
-      teacherId: effectiveUserType === 'teacher' ? targetId : undefined,
-      userName: activePersonName,
-      userRole: activePersonRole,
-      userAvatar: photoToSave,
-      userDepartmentOrRoom: activeDepartmentOrRoom,
-      recordId,
-      photoStoragePath,
-      recordedBy: isSelfCheckin ? undefined : currentUser?.fullNameTh || 'เจ้าหน้าที่',
-      recordedByRole: isSelfCheckin ? undefined : currentUser?.role || 'staff',
-      location: {
-        lat: realGpsCoords.lat,
-        lng: realGpsCoords.lng,
-        distanceMeters: currentGpsDistance,
-        inGeofence: true,
-        geofenceZoneName: selectedGate.nameTh,
-      },
-    });
 
     playChime();
 
@@ -1845,11 +1856,11 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
     [trimmedProxyStudentId, gateRosterStudents, proxyRoomFilter, teacherHomeroomStudentIds]
   );
 
-  const handleConfirmProxySingleCheckin = () => {
+  const handleConfirmProxySingleCheckin = async () => {
     if (!matchedProxyStudent) return;
     if (!gateRosterStudents.some((student) => student.id === matchedProxyStudent.id)) return;
     const actionLabel = proxyCheckType === 'check_in' ? 'เช็คชื่อเข้า' : 'เช็คชื่อออก';
-    onRecordAttendance(
+    const saved = await onRecordAttendance(
       matchedProxyStudent.id,
       proxySingleStatus,
       `ครู${actionLabel}แทนโดยระบุรหัสนักเรียน ${matchedProxyStudent.studentIdNumber} (${currentUser?.fullNameTh || currentUser?.fullNameEn || 'อาจารย์'})`,
@@ -1865,6 +1876,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
         userDepartmentOrRoom: matchedProxyStudent.room,
       }
     );
+    if (saved === false) return;
     playChime();
     setProxySavedNotification(
       `บันทึก${actionLabel}ให้นักเรียน ${matchedProxyStudent.firstNameTh} ${matchedProxyStudent.lastNameTh} (รหัส ${matchedProxyStudent.studentIdNumber}) สำเร็จ`
@@ -2363,9 +2375,9 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
 
   const handleQuickRosterCheckin = (st: Student, status: AttendanceStatus = 'present') => {
     if (!quickRosterStudents.some((student) => student.id === st.id)) return;
-    runWithBiometricGuard(() => {
+    runWithBiometricGuard(async () => {
       const statusLabel = status === 'present' ? 'มาเรียน' : status === 'late' ? 'มาสาย' : 'ลา';
-      onRecordAttendance(
+      const saved = await onRecordAttendance(
         st.id,
         status,
         `เช็คชื่อด่วน (${statusLabel}) โดย ${currentUser?.fullNameTh || currentUser?.fullNameEn || 'ครู/ผู้ดูแล'}`,
@@ -2382,6 +2394,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
           recordedByRole: currentUser?.role || 'staff',
         }
       );
+      if (saved === false) return;
       playChime();
       setRosterToast(
         lang === 'th'

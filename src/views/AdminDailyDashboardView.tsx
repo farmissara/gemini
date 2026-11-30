@@ -63,8 +63,9 @@ interface AdminDailyDashboardViewProps {
       photoStoragePath?: string;
       recordedBy?: string;
       recordedByRole?: string;
+      skipRemoteSync?: boolean;
     }
-  ) => void;
+  ) => void | Promise<boolean>;
   onUpdateLeaveStatus: (reqId: string, status: LeaveStatus, remarks?: string) => void;
   onOpenQuickHub?: () => void;
   onOpenCheckin?: () => void;

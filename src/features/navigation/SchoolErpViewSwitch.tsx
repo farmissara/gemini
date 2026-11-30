@@ -288,8 +288,9 @@ export interface SchoolErpViewSwitchProps {
       photoStoragePath?: string;
       recordedBy?: string;
       recordedByRole?: string;
+      skipRemoteSync?: boolean;
     }
-  ) => void;
+  ) => void | Promise<boolean>;
   onBulkImportAttendance: (records: AttendanceRecord[]) => void;
   onAddLeaveRequest: (req: LeaveRequest) => void;
   onUpdateLeaveStatus: (reqId: string, status: LeaveStatus, remarks?: string) => void;

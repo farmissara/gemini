@@ -56,7 +56,7 @@ interface ContinuousRapidScannerModalProps {
       recordedBy?: string;
       recordedByRole?: string;
     }
-  ) => void;
+  ) => void | Promise<boolean>;
   lang?: AppLanguage;
   mode?: AttendanceCheckType;
 }
