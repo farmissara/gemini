@@ -163,7 +163,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           <span className={`flex h-7 w-11 items-center justify-center rounded-xl transition-all ${isGamesActive ? 'tone-chip-solid' : ''}`}>
             <FutureNavIcon tab={gamesTarget} fallback={Gamepad2} size={18} active={isGamesActive} />
           </span>
-          <span>เกมส์</span>
+          <span>LifeTown</span>
         </button>
       )}
 

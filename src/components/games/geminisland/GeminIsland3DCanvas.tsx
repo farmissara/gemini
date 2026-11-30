@@ -8,7 +8,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { Sparkles, Zap } from 'lucide-react';
+import { Home, Sprout } from 'lucide-react';
 import type { AttendanceRecord, Student } from '../../../types';
 import type { AvatarWardrobeConfig } from '../../../lib/dreamTownEngine';
 import type {
@@ -78,6 +78,7 @@ interface GeminIsland3DCanvasProps {
   wardrobe?: AvatarWardrobeConfig;
   inspectorOpen?: boolean;
   hideHudControls?: boolean;
+  qualityMode?: 'high' | 'eco';
   onSelectLandmark: (id: IslandLandmarkId) => void;
   onNearbyLandmarkChange: (id: IslandLandmarkId | null) => void;
   onPaintRoadStroke?: (points: Array<{ x: number; z: number }>) => void;
@@ -249,6 +250,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   wardrobe,
   inspectorOpen = false,
   hideHudControls = false,
+  qualityMode: externalQualityMode,
   onSelectLandmark,
   onNearbyLandmarkChange,
   onPaintRoadStroke,
@@ -262,10 +264,10 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   const studentTagRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const studentActivityRefs = useRef<Record<string, HTMLSpanElement | null>>({});
   const [webglUnavailable, setWebglUnavailable] = useState(false);
-  const [isSoftwareRenderer, setIsSoftwareRenderer] = useState(false);
-  const [qualityMode, setQualityMode] = useState<'high' | 'eco'>(() =>
+  const [internalQualityMode] = useState<'high' | 'eco'>(() =>
     detectSoftwareWebGL() ? 'eco' : 'high'
   );
+  const qualityMode = externalQualityMode || internalQualityMode;
   const qualityModeRef = useRef<'high' | 'eco'>(qualityMode);
   qualityModeRef.current = qualityMode;
   const pausedRef = useRef<boolean>(paused);
@@ -503,7 +505,6 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     if (!container) return;
 
     const isSoftwareGl = detectSoftwareWebGL();
-    setIsSoftwareRenderer(isSoftwareGl);
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
@@ -1680,21 +1681,23 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
           continue;
         }
         const distToFocus = Math.hypot(lm.x - controls.target.x, lm.z - controls.target.z);
+        const isHome = lm.id === 'lifestyle';
         const isPriority =
+          isHome ||
           selectedLandmarkIdRef.current === lm.id ||
           closestId === lm.id ||
           hoveredLandmark === lm.id;
         _projVec.set(lm.x, groundHeightAt(lm.x, lm.z) + 6.4, lm.z);
         _projVec.project(camera);
         const visible = _projVec.z >= -1 && _projVec.z <= 1;
-        if (!visible || (!isPriority && distToFocus > 48)) {
+        if (!visible || (!isPriority && distToFocus > 34)) {
           el.style.opacity = '0';
           el.style.pointerEvents = 'none';
         } else {
           const sx = (_projVec.x * 0.5 + 0.5) * w;
           const sy = (-_projVec.y * 0.5 + 0.5) * h;
-          const outOfFrame = sx < 44 || sx > rightReserveX || sy < 72 || sy > h - 76;
-          el.style.opacity = outOfFrame ? '0' : isPriority ? '1' : '0.82';
+          const outOfFrame = sx < 32 || sx > rightReserveX || sy < 62 || sy > h - 76;
+          el.style.opacity = outOfFrame ? '0' : isPriority ? '1' : '0.86';
           el.style.pointerEvents = outOfFrame ? 'none' : 'auto';
           el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
         }
@@ -1843,12 +1846,14 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       {/* WebGL Canvas Host */}
       <div ref={hostRef} className="w-full h-full touch-none" />
 
-      {/* Projected 3D Landmark Labels (Tactile beveled signpost markers, NO backdrop-blur) */}
+      {/* Projected 3D Spatial Map Pin Markers (Uncluttered circular beacons, NO pill walls) */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
         {ISLAND_LANDMARKS.map((lm) => {
+          const isHome = lm.id === 'lifestyle';
+          const isGarden = lm.id === 'gardens';
           const isSelected = selectedLandmarkId === lm.id;
           const isNearby = nearbyLandmarkId === lm.id;
-          const emphasized = isSelected || isNearby;
+          const showCaption = isHome || isSelected || isNearby;
           return (
             <button
               key={lm.id}
@@ -1857,22 +1862,39 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
               }}
               type="button"
               onClick={() => onSelectLandmark(lm.id)}
+              title={lm.nameTh}
+              aria-label={lm.nameTh}
               style={{
                 opacity: 0,
                 willChange: 'transform, opacity',
-                ...(emphasized ? { borderBottomColor: lm.accentHex } : {}),
               }}
-              className={`group absolute top-0 left-0 px-2.5 py-1 rounded-xl text-[11px] font-black flex items-center gap-1.5 whitespace-nowrap transition-transform cursor-pointer ${
-                emphasized
-                  ? 'game-hud-bar text-[#2C2218] scale-105 shadow-xl'
-                  : 'game-card text-[#2C2218] hover:scale-105'
-              }`}
+              className="group absolute top-0 left-0 flex flex-col items-center gap-0.5 cursor-pointer focus:outline-none"
             >
               <span
-                className="w-2.5 h-2.5 rounded-full shrink-0 border border-white shadow-xs transition-transform group-hover:scale-125"
+                className={`flex items-center justify-center rounded-full border-2 border-white shadow-lg transition-transform group-hover:scale-115 ${
+                  isHome
+                    ? 'w-8 h-8 ring-2 ring-amber-300/80'
+                    : isSelected || isNearby
+                      ? 'w-7 h-7 scale-110'
+                      : 'w-5 h-5'
+                }`}
                 style={{ backgroundColor: lm.accentHex }}
-              />
-              <span>{lm.shortNameTh}</span>
+              >
+                {isHome ? (
+                  <Home className="w-4 h-4 text-white drop-shadow-xs" />
+                ) : isGarden ? (
+                  <Sprout className="w-3 h-3 text-white" />
+                ) : (
+                  <span className="w-1.5 h-1.5 rounded-full bg-white/95" />
+                )}
+              </span>
+              <span
+                className={`text-[11px] font-black text-white whitespace-nowrap [text-shadow:0_1.5px_4px_rgba(15,23,42,0.95)] transition-opacity ${
+                  showCaption ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                }`}
+              >
+                {lm.shortNameTh}
+              </span>
             </button>
           );
         })}
@@ -1899,42 +1921,16 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
           </div>
         ))}
 
-        {/* Projected Player Name Tag */}
+        {/* Projected Player Name Tag (Clean unboxed floating label) */}
         <div
           ref={playerTagRef}
           style={{ opacity: 0, willChange: 'transform, opacity' }}
-          className="game-card absolute top-0 left-0 px-2.5 py-0.5 rounded-lg text-[#1E293B] text-[10px] font-black whitespace-nowrap flex items-center gap-1"
+          className="absolute top-0 left-0 px-1.5 py-0.5 text-white text-[11px] font-black whitespace-nowrap flex items-center gap-1 [text-shadow:0_1.5px_4px_rgba(15,23,42,0.95)]"
         >
-          <span className="w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0" />
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-300 shrink-0 shadow" />
           <span>{playerName}</span>
         </div>
       </div>
-
-      {/* Tactile Beveled Graphics Quality Switcher */}
-      {!isSoftwareRenderer && !hideHudControls && (
-        <button
-          type="button"
-          onClick={() => setQualityMode((prev) => (prev === 'high' ? 'eco' : 'high'))}
-          title={
-            qualityMode === 'high'
-              ? 'กำลังใช้กราฟิกสมจริง HD (สะท้อนน้ำ + แสงเงา AO + Bloom) — แตะเพื่อสลับเป็นโหมดประหยัด'
-              : 'กำลังใช้โหมดประหยัดพลังงาน — แตะเพื่อเปิดกราฟิกสมจริง HD'
-          }
-          className="game-btn-cream absolute bottom-16 left-3 z-20 px-3 py-1.5 rounded-xl text-[11px] font-black flex items-center gap-1.5 cursor-pointer"
-        >
-          {qualityMode === 'high' ? (
-            <>
-              <Sparkles className="w-3.5 h-3.5 text-sky-600" />
-              <span>ภาพสมจริง HD</span>
-            </>
-          ) : (
-            <>
-              <Zap className="w-3.5 h-3.5 text-amber-600" />
-              <span>โหมดประหยัด</span>
-            </>
-          )}
-        </button>
-      )}
     </div>
   );
 };

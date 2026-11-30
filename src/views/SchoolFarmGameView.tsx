@@ -2012,11 +2012,11 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
                 className="game-btn-sky h-9 px-2.5 sm:px-3.5 rounded-full text-[11px] sm:text-xs font-black inline-flex items-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap min-w-0"
               >
                 <Building2 className="w-3.5 h-3.5 shrink-0" />
-                <span className="sm:hidden truncate">Dream Town</span>
+                <span className="sm:hidden truncate">LifeTown 3D</span>
                 <span className="hidden sm:inline truncate max-w-[200px]">
                   {!isFarmCareer && activeCityCareer
                     ? `กลับเมือง (${activeCityCareer.nameTh})`
-                    : 'เมืองจำลอง Dream Town'}
+                    : 'เมืองหลัก LifeTown 3D'}
                 </span>
                 {isFarmCareer && sellableFarmCount > 0 && (
                   <span className="px-1.5 py-0.5 rounded-md bg-amber-300 text-[#3b2608] font-mono text-[10px] font-black tabular-nums leading-none shrink-0 border border-amber-500/60">
@@ -2807,7 +2807,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
         {openMenu === 'hub' && (
           <div className="game-panel pointer-events-auto w-[334px] max-w-[94vw] rounded-2xl p-2.5 space-y-1.5">
             <div className="flex items-center justify-between px-1">
-              <p className="text-xs font-black text-[#2c2218]">เมืองอาชีพแสนสนุก · เมนูกิจการ</p>
+              <p className="text-xs font-black text-[#2c2218]">สวนหลังบ้าน LifeTown 3D · เมนูบ้านและฟาร์ม</p>
               <button
                 type="button"
                 onClick={() => setOpenMenu('none')}
@@ -2826,8 +2826,8 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
                       {
                         id: 'life_city' as const,
                         icon: <Building2 className="w-5 h-5 text-sky-600" />,
-                        title: 'สลับไปเมืองจำลอง Dream Town 3D',
-                        desc: 'สร้างเมือง ทำงานสายอาชีพ เยี่ยมบ้านเพื่อน และมินิเกมการเรียนรู้',
+                        title: 'กลับเข้าเมืองหลัก LifeTown 3D',
+                        desc: 'เดินชมเมือง แวะบ้านของเรา ทำงานสายอาชีพ และมินิเกมการเรียนรู้',
                         badge: cityState.illness !== 'none' || (!isStaff && cityState.wantedLevel > 0) ? 1 : undefined,
                         onClick: () => {
                           farmAudio.playSfx('open');

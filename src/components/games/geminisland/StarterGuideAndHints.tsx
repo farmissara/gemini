@@ -351,7 +351,7 @@ export const LifePathStarterModal: React.FC<LifePathStarterModalProps> = ({
         <header className="game-header-bar px-4 sm:px-6 py-4 flex items-start justify-between gap-3 shrink-0">
           <div>
             <p className="text-[11px] font-black text-sky-700 tracking-wide">
-              Dream Town 3D · เลือกสายชีวิตเริ่มต้น
+              LifeTown 3D · เลือกสายชีวิตเริ่มต้น
             </p>
             <h2 className="text-base sm:text-xl font-black text-[#2C2218] mt-0.5">
               อยากใช้ชีวิตแบบไหนในเมืองจำลอง?

@@ -2812,12 +2812,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           const hubItems = [
             {
               id: 'games',
-              title: lang === 'th' ? 'เมืองจำลองชีวิต LifeTown 3D' : 'LifeTown 3D',
-              desc: lang === 'th' ? 'สร้างเมือง Town-to-City ลากถนน ทดลองใช้ชีวิตจริง จัดการบิล-ความเครียด และฟาร์ม 3D' : 'Cozy Voxel Town-to-City simulation with real-life bills, burnout, careers & 3D farm',
+              title: 'LifeTown 3D',
+              desc: lang === 'th' ? 'เมืองจำลองชีวิต 3D ที่มีบ้านของคุณอยู่ใจกลางย่าน ทำฟาร์มหลังบ้าน ทำงานอาชีพ และสร้างเมือง' : 'Cozy Voxel 3D city where your home and backyard farm live alongside 16 careers',
               icon: Swords,
               color: 'bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-200 border-purple-300 dark:border-purple-700',
               badge: 'LifeTown 3D',
-              actionLabel: lang === 'th' ? 'เข้าเมือง 3D' : 'Enter LifeTown 3D',
+              actionLabel: lang === 'th' ? 'เข้าสู่ LifeTown 3D' : 'Enter LifeTown 3D',
             },
             {
               id: 'socratic_tutor',
@@ -2841,12 +2841,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   },
                   {
                     id: 'school_farm',
-                    title: lang === 'th' ? 'ฟาร์ม 3D & เมืองอาชีพ' : '3D Career Farm & Valley',
-                    desc: lang === 'th' ? 'ทำฟาร์ม ประมง คาเฟ่ และเชื่อมโยงกับเมืองจำลองชีวิต LifeTown 3D โดยตรง' : 'Farm, fishery, craft studios & career valley synced with LifeTown 3D',
+                    title: lang === 'th' ? 'สวนหลังบ้าน LifeTown 3D' : 'LifeTown 3D Backyard',
+                    desc: lang === 'th' ? 'ทำฟาร์ม คาเฟ่ และเชื่อมโยงกับบ้านของคุณในเมือง LifeTown 3D โดยตรง' : 'Backyard farm & cafe synced directly with your home in LifeTown 3D',
                     icon: Sparkles,
                     color: 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700',
-                    badge: 'Career & Farm',
-                    actionLabel: lang === 'th' ? 'เข้าสู่ฟาร์ม 3D' : 'Enter 3D Farm',
+                    badge: 'LifeTown 3D',
+                    actionLabel: lang === 'th' ? 'เข้าสู่เมือง 3D' : 'Enter LifeTown 3D',
                   },
                   {
                     id: 'boss_raid',

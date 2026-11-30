@@ -765,7 +765,7 @@ export const CityGovernanceAndSeasonsModal: React.FC<CityGovernanceAndSeasonsMod
                 <div className="space-y-2 max-h-48 overflow-y-auto">
                   {classmateSnapshots.length === 0 ? (
                     <div className="game-slot rounded-xl p-3 text-xs text-[#6E5C46]">
-                      ยังไม่มีเพื่อนร่วมโรงเรียนในห้องเข้าเล่น Dream Town (เมื่อเพื่อนเข้าเมือง ข้อมูลจะซิงก์มาให้สืบสวนที่นี่อัตโนมัติ)
+                      ยังไม่มีเพื่อนร่วมโรงเรียนในห้องเข้าเล่น LifeTown 3D (เมื่อเพื่อนเข้าเมือง ข้อมูลจะซิงก์มาให้สืบสวนที่นี่อัตโนมัติ)
                     </div>
                   ) : (
                     classmateSnapshots.map((snap) => (

@@ -147,7 +147,7 @@ export const DreamTownMenuModal: React.FC<DreamTownMenuModalProps> = ({
   const [openNeighborShopId, setOpenNeighborShopId] = useState<string | null>(null);
 
   const tabs: Array<{ id: DreamMenuTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
-    { id: 'dream', label: 'Dream Town', icon: Sparkles },
+    { id: 'dream', label: 'LifeTown 3D', icon: Sparkles },
     { id: 'neighbors', label: `เพื่อนบ้าน (${neighbors.length})`, icon: Users },
     { id: 'wardrobe', label: 'แต่งตัวอวาตาร์', icon: Shirt },
     { id: 'build', label: 'สร้างเมือง & เครื่องมือ', icon: Hammer },
@@ -359,13 +359,13 @@ export const DreamTownMenuModal: React.FC<DreamTownMenuModalProps> = ({
 
               {/* Town Branding Customization */}
               <div className="game-slot p-4 rounded-2xl space-y-3">
-                <p className="text-xs font-black text-[#2C2218]">ตั้งชื่อ Dream Town & คำขวัญเมือง</p>
+                <p className="text-xs font-black text-[#2C2218]">ตั้งชื่อบ้าน & คำขวัญเมือง LifeTown 3D</p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <input
                     type="text"
                     value={editingTownName}
                     onChange={(e) => setEditingTownName(e.target.value)}
-                    placeholder="ชื่อ Dream Town ของคุณ"
+                    placeholder="ชื่อเมืองของคุณใน LifeTown 3D"
                     className="h-9 px-3 rounded-xl bg-white border-2 border-[#DEC99E] text-xs font-semibold text-[#2C2218] focus:outline-none focus:border-sky-500"
                   />
                   <input
@@ -840,7 +840,7 @@ export const DreamTownMenuModal: React.FC<DreamTownMenuModalProps> = ({
                 onSubmit={handleCreateListing}
                 className="game-slot p-4 rounded-2xl space-y-3"
               >
-                <p className="text-xs font-black text-[#2C2218]">เปิดหน้าร้านใน Dream Town ของฉัน</p>
+                <p className="text-xs font-black text-[#2C2218]">เปิดหน้าร้านใน LifeTown 3D ของฉัน</p>
                 <p className="text-[11px] text-[#6E5C46]">
                   เพื่อนร่วมโรงเรียนสามารถเข้ามาเลือกซื้อสินค้าของคุณได้จากแท็บ “เพื่อนบ้าน”
                 </p>
