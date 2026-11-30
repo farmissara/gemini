@@ -123,6 +123,7 @@ import {
   servePrisonLabor,
   takeBankLoan,
   tradeMarketCommodity,
+  triggerMultiStepScam,
   triggerScammerEncounter,
   triggerThiefEncounter,
   useInventoryItem,
@@ -1959,6 +1960,22 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                 แลก 1 เพชร
               </button>
             </div>
+            <div className="pt-2 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setUnderworldTab('court')}
+                className="game-btn-emerald h-8 px-3 rounded-xl text-xs font-black cursor-pointer"
+              >
+                ศาลจำลอง &amp; เครดิตบูโร
+              </button>
+              <button
+                type="button"
+                onClick={() => setUnderworldTab('blackmarket')}
+                className="game-btn-amber h-8 px-3 rounded-xl text-xs font-black cursor-pointer"
+              >
+                โรงรับจำนำ &amp; ตลาดมืด
+              </button>
+            </div>
           </div>
 
           <div className="lg:col-span-7 game-panel rounded-2xl p-4 space-y-4">
@@ -2199,7 +2216,15 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                 className="game-btn-cream min-h-[38px] px-3.5 rounded-xl text-rose-700 text-xs font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Dices className="w-3.5 h-3.5" />
-                <span>ซอยมืดบ่อนลับ / แจ้งเบาะแส</span>
+                <span>ซอยมืดบ่อนลับ / สายลับ</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setUnderworldTab('court')}
+                className="game-btn-emerald min-h-[38px] px-3.5 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Scale className="w-3.5 h-3.5" />
+                <span>ศาลจำลอง / ฟ้อง Scam / ล้างประวัติ</span>
               </button>
             </div>
           </div>
@@ -2699,6 +2724,18 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
               state: next,
               coinDelta: 0,
               messageTh: 'ตรวจพบสาย/ข้อความมิจฉาชีพเข้าสู่เครื่อง!',
+            },
+            'weed'
+          );
+        }}
+        onTriggerMultiStepScam={() => {
+          const next = triggerMultiStepScam(cityState);
+          onRunAction(
+            {
+              ok: true,
+              state: next,
+              coinDelta: 0,
+              messageTh: 'มีแชทชวนลงทุนหลายขั้นตอนทักเข้ามา! (ระวังกับดัก 3 ขั้น)',
             },
             'weed'
           );

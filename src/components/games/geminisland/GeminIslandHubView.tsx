@@ -112,6 +112,7 @@ import {
   rotateTownBuilding,
   selectCityCareer,
   TOWN_BUILDING_BLUEPRINTS,
+  triggerMultiStepScam,
   triggerScammerEncounter,
   triggerThiefEncounter,
   upgradeTownBuilding,
@@ -3250,6 +3251,15 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             state: next,
             coinDelta: 0,
             messageTh: 'ตรวจพบสาย/ข้อความมิจฉาชีพเข้าสู่เครื่อง!',
+          });
+        }}
+        onTriggerMultiStepScam={() => {
+          const next = triggerMultiStepScam(cityState);
+          handleApplyCityResult({
+            ok: true,
+            state: next,
+            coinDelta: 0,
+            messageTh: 'มีแชทชวนลงทุนหลายขั้นตอนทักเข้ามา! (ระวังกับดัก 3 ขั้น)',
           });
         }}
         onTriggerThief={() => {

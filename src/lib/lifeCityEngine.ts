@@ -466,6 +466,18 @@ export interface LifeCityState {
   denHeat?: number;
   illegalGainsTotal?: number;
   totalFinesPaid?: number;
+  underworldFaction?: UnderworldFactionId;
+  factionXp?: number;
+  mafiaProtectionUntilDay?: number;
+  scannerUntilDay?: number;
+  securityUpgrades?: CitySecurityUpgradeId[];
+  fraudInsuranceUntilDay?: number;
+  pawnedItems?: PawnedAssetRecord[];
+  blackMarketBag?: Partial<Record<BlackMarketItemId, number>>;
+  suspicionLevel?: number;
+  activeMultiStepScam?: ActiveMultiStepScam | null;
+  scamCasesWonCount?: number;
+  creditRepairedDay?: number;
   cityLog: CityLogEntry[];
   townLayout?: TownLayoutState;
   unpaidBillDays?: number;
@@ -558,6 +570,93 @@ export type UndergroundGameId =
   | 'pok_deng_21'
   | 'underground_wheel'
   | 'underground_lotto_2d';
+
+export type UnderworldFactionId = 'none' | 'mafia_boss' | 'undercover_agent';
+
+export type CitySecurityUpgradeId =
+  | 'scam_shield_app'
+  | 'smart_door_lock'
+  | 'cctv_network'
+  | 'cyber_fraud_insurance';
+
+export interface CitySecurityUpgradeDef {
+  id: CitySecurityUpgradeId;
+  nameTh: string;
+  priceCoins: number;
+  durationDays?: number;
+  perkTh: string;
+  descTh: string;
+}
+
+export type BlackMarketItemId =
+  | 'burner_phone'
+  | 'insider_lotto_tip'
+  | 'luxury_smuggled_watch'
+  | 'fake_alibi_pass'
+  | 'police_scanner';
+
+export interface BlackMarketItemDef {
+  id: BlackMarketItemId;
+  nameTh: string;
+  priceCoins: number;
+  suspicionGain: number;
+  effectTh: string;
+  descTh: string;
+}
+
+export interface PawnedAssetRecord {
+  id: string;
+  sourceType: 'bag_item' | 'furniture' | 'commodity';
+  itemId: string;
+  labelTh: string;
+  pawnLoanCoins: number;
+  redeemCostCoins: number;
+  dueDay: number;
+}
+
+export type MultiStepScamId =
+  | 'romance_crypto_vip'
+  | 'ponzi_guild_3day'
+  | 'fake_officer_audit';
+
+export interface MultiStepScamDef {
+  id: MultiStepScamId;
+  titleTh: string;
+  personaTh: string;
+  channelTh: string;
+  accentHex: string;
+  steps: [
+    {
+      headlineTh: string;
+      messageTh: string;
+      baitInvestCoins: number;
+      baitReturnCoins: number;
+      redFlagTh: string;
+    },
+    {
+      headlineTh: string;
+      messageTh: string;
+      demandCoins: number;
+      redFlagTh: string;
+    },
+    {
+      headlineTh: string;
+      messageTh: string;
+      finalDemandCoins: number;
+      reportBountyCoins: number;
+      redFlagTh: string;
+    },
+  ];
+}
+
+export interface ActiveMultiStepScam {
+  sagaId: MultiStepScamId;
+  step: 1 | 2 | 3;
+  investedTotal: number;
+  baitReturnedTotal: number;
+  startedDay: number;
+  lastActionDay: number;
+}
 
 export type TownBuildingBlueprintId =
   | 'cozy_cottage'
@@ -1580,6 +1679,171 @@ export const UNDERGROUND_GAMES: Array<{
   },
 ];
 
+export const CITY_SECURITY_UPGRADES: CitySecurityUpgradeDef[] = [
+  {
+    id: 'scam_shield_app',
+    nameTh: 'แอป ScamShield AI กันสายหลอก',
+    priceCoins: 220,
+    perkTh: 'สแกนพิรุธอัตโนมัติ + ลดเสียหายโดนหลอก 65% + โบนัสแจ้งจับ +25%',
+    descTh: 'ระบบตรวจสอบเบอร์มิจฉาชีพและลิงก์ปลอมบนมือถือแบบเรียลไทม์',
+  },
+  {
+    id: 'smart_door_lock',
+    nameTh: 'กลอนประตูดิจิทัล & สัญญาณกันขโมย',
+    priceCoins: 340,
+    perkTh: 'ลดเงินสดที่ถูกโจรฉก -55% และเพิ่มโอกาสสกัดโจร +15%',
+    descTh: 'ปกป้องบ้านพักและกระเป๋าเงินจากโจรย่องเบาและแก๊งงัดตู้เซฟ',
+  },
+  {
+    id: 'cctv_network',
+    nameTh: 'กล้องวงจรปิด AI เชื่อมตรงสายตรวจ',
+    priceCoins: 460,
+    perkTh: 'โอกาสสายตรวจจับโจรพุ่ง ≥ 92% และลดความเสี่ยงในเมือง',
+    descTh: 'บันทึกหลักฐานภาพชัดระดับ 4K ส่งตรงถึงสถานีตำรวจทันทีเมื่อมีโจรบุก',
+  },
+  {
+    id: 'cyber_fraud_insurance',
+    nameTh: 'ประกันภัยไซเบอร์ & ทรัพย์สินถูกโจรกรรม (7 วัน)',
+    priceCoins: 320,
+    durationDays: 7,
+    perkTh: 'ชดเชยเงินคืนทันที 75% หากถูก Scammer หลอกหรือถูกโจรปล้น!',
+    descTh: 'คุ้มครองเงินสดและบัญชีจากการหลอกลวงหรือโจรกรรมนาน 7 วันในเกม',
+  },
+];
+
+export const BLACK_MARKET_ITEMS: BlackMarketItemDef[] = [
+  {
+    id: 'burner_phone',
+    nameTh: 'ซิมม้า & มือถือเครื่องสำรอง',
+    priceCoins: 140,
+    suspicionGain: 22,
+    effectTh: 'กดใช้เพื่อลดความร้อนบ่อน (Heat) -25 หน่วยทันที',
+    descTh: 'ช่วยกลบร่องรอยการติดต่อในซอยมืด แต่เพิ่มความน่าสงสัยเมื่อถูกตรวจค้น',
+  },
+  {
+    id: 'police_scanner',
+    nameTh: 'วิทยุดักฟังคลื่นสายตรวจ (1 วัน)',
+    priceCoins: 220,
+    suspicionGain: 28,
+    effectTh: 'ลดโอกาสตำรวจบุกบ่อนลง -10% ตลอดทั้งวัน',
+    descTh: 'คอยฟังจังหวะตำรวจตั้งด่านเพื่อหลบการบุกจับในบ่อนเถื่อน',
+  },
+  {
+    id: 'fake_alibi_pass',
+    nameTh: 'บัตรผ่าน & ข้ออ้างพยานเท็จ',
+    priceCoins: 260,
+    suspicionGain: 32,
+    effectTh: 'กดใช้เพื่อลบดาวหมายจับ 1 ★ หรือใช้ลดโทษ',
+    descTh: 'ของเถื่อนจากนายหน้าใต้ดิน ใช้กลบเกลื่อนร่องรอยคดีเล็กน้อย',
+  },
+  {
+    id: 'luxury_smuggled_watch',
+    nameTh: 'นาฬิกาหรูหนีภาษี (ของร้อน)',
+    priceCoins: 190,
+    suspicionGain: 30,
+    effectTh: 'กดใช้เพิ่มความสุข +24 และเอาไปจำนำหมุนเงินได้ราคาสูง',
+    descTh: 'สินค้าหลุดจำนำราคาถูกผิดปกติ ระวังสายตรวจสุ่มตรวจเจอของโจร!',
+  },
+  {
+    id: 'insider_lotto_tip',
+    nameTh: 'โพยเลขวงในเจ้ามือเถื่อน',
+    priceCoins: 180,
+    suspicionGain: 18,
+    effectTh: 'กดใช้เพื่อรับตั๋วลอตเตอรี่ VIP ลุ้นแจ็กพอตฟรี 1 ใบทันที',
+    descTh: 'เบาะแสจากวงในโต๊ะพนันที่ลักลอบปล่อยเลขเด็ดเข้าระบบสลาก',
+  },
+];
+
+export const MULTI_STEP_SCAMS: MultiStepScamDef[] = [
+  {
+    id: 'romance_crypto_vip',
+    titleTh: 'สแกมเมอร์สายหวานชวนเทรดคริปโต (แก๊งหมูอ้วน)',
+    personaTh: 'คุณอลิซ · เทรดเดอร์อิสระ VIP',
+    channelTh: 'แชทส่วนตัว 3 วันติด',
+    accentHex: '#db2777',
+    steps: [
+      {
+        headlineTh: 'ขั้นที่ 1/3: ตีสนิท & ป้อนกำไรล่อใจให้ตายใจ',
+        messageTh: 'ทักมาคุยหวานซึ้งชวนลองลงพอร์ตเริ่มต้นแค่ 150 เหรียญ บอกว่าจะช่วยสอนเทรดให้ได้กำไรชัวร์ๆ',
+        baitInvestCoins: 150,
+        baitReturnCoins: 225,
+        redFlagTh: 'มิจฉาชีพมักยอมจ่ายกำไรเล็กๆ ในรอบแรกเพื่อให้เหยื่อเชื่อใจและทุ่มเงินก้อนใหญ่ในรอบถัดไป!',
+      },
+      {
+        headlineTh: 'ขั้นที่ 2/3: เร่งให้โอนอัปเกรดพอร์ต VIP',
+        messageTh: 'รอบนี้มีจังหวะทอง! อลิซชวนโอนเข้าพอร์ตใหญ่ 450 เหรียญ เพื่อปั้นยอดขึ้นหลักพันด้วยกัน',
+        demandCoins: 450,
+        redFlagTh: 'เร่งรัดให้โอนเงินก้อนใหญ่ขึ้นเข้าบัญชีคนอื่น และอ้างโอกาสทองแบบจำกัดเวลา',
+      },
+      {
+        headlineTh: 'ขั้นที่ 3/3: ปิดประตูเชิดเงิน & เรียกค่าปลดล็อก',
+        messageTh: 'หน้าแอปโชว์กำไรปลอมมหาศาล แต่ระบบล็อกถอน! อ้างว่าต้องโอนค่าภาษี/ปลดล็อกอีก 780 เหรียญถึงจะถอนออกได้',
+        finalDemandCoins: 780,
+        reportBountyCoins: 460,
+        redFlagTh: 'บังคับโอนเงินเพิ่มเพื่อ "ปลดล็อกการถอน" คือสัญญาณชัดเจน 100% ของแก๊งหลอกลงทุน!',
+      },
+    ],
+  },
+  {
+    id: 'ponzi_guild_3day',
+    titleTh: 'แชร์ลูกโซ่ออมทอง & ปันผลรายวัน 30%',
+    personaTh: 'แม่ทีมทองคำ · ชมรมมั่งคั่ง',
+    channelTh: 'กลุ่มลับ VIP หลายขั้นตอน',
+    accentHex: '#d97706',
+    steps: [
+      {
+        headlineTh: 'ขั้นที่ 1/3: แจกปันผลล่อเหยื่อรอบแรก',
+        messageTh: 'ชวนฝากออมทอง 200 เหรียญ ครบกำหนดวันเดียวโอนปันผลคืนให้จริง 280 เหรียญเพื่อเรียกความเชื่อมั่น',
+        baitInvestCoins: 200,
+        baitReturnCoins: 280,
+        redFlagTh: 'เอาเงินสมาชิกใหม่มาจ่ายคนเก่าเพื่ออวดสลิปปันผลสูงเกินจริง',
+      },
+      {
+        headlineTh: 'ขั้นที่ 2/3: ชวนเปิดบิลก้อนโตปิดรอบโบนัส',
+        messageTh: 'เปิดโควตาพอร์ตผู้บริหาร 520 เหรียญ การันตีปันผลทวีคูณภายใน 24 ชั่วโมง!',
+        demandCoins: 520,
+        redFlagTh: 'ชักชวนลงก้อนใหญ่ขึ้นเรื่อยๆ โดยไม่มีสินทรัพย์จริงรองรับ',
+      },
+      {
+        headlineTh: 'ขั้นที่ 3/3: บ้านแชร์เตรียมปิดหนี เรียกเงินค้ำประกัน',
+        messageTh: 'แม่ทีมอ้างบัญชีถูกอายัดชั่วคราว ขอให้สมาชิกโอนค้ำประกันเพิ่ม 850 เหรียญก่อนถึงจะคืนทุนทั้งหมดได้',
+        finalDemandCoins: 850,
+        reportBountyCoins: 500,
+        redFlagTh: 'วงแชร์กำลังล้ม! โอนเพิ่มมีแต่เสียซ้ำซ้อน รีบเก็บหลักฐานแจ้งตำรวจและฟ้องศาลทันที',
+      },
+    ],
+  },
+  {
+    id: 'fake_officer_audit',
+    titleTh: 'แก๊งคอลเซ็นเตอร์สวมรอยเจ้าหน้าที่ขู่ต่อเนื่อง',
+    personaTh: 'ผู้กองปลอม · ศูนย์ตรวจสอบการเงิน',
+    channelTh: 'วิดีโอคอลข่มขู่ต่อเนื่อง',
+    accentHex: '#dc2626',
+    steps: [
+      {
+        headlineTh: 'ขั้นที่ 1/3: ขู่ให้โอนยอดเล็กพิสูจน์ความบริสุทธิ์',
+        messageTh: 'อ้างว่าชื่อคุณติดคดีฟอกเงิน ขอให้โอนเงินทดลองตรวจสอบเส้นทาง 120 เหรียญ แล้วจะโอนคืนให้ดูเพื่อสร้างความน่าเชื่อถือ',
+        baitInvestCoins: 120,
+        baitReturnCoins: 140,
+        redFlagTh: 'เจ้าหน้าที่จริงไม่มีนโยบายให้โอนเงินไปตรวจสอบเพื่อพิสูจน์ความบริสุทธิ์!',
+      },
+      {
+        headlineTh: 'ขั้นที่ 2/3: ส่งเอกสารหมายจับปลอมขู่โอนเพิ่ม',
+        messageTh: 'ส่งไฟล์หมายศาลปลอมที่มีชื่อคุณ แล้วสั่งห้ามวางสายเด็ดขาด ให้โอนยอดปิดบัญชี 400 เหรียญเข้าบัญชีปลอม',
+        demandCoins: 400,
+        redFlagTh: 'ห้ามบอกใคร-ห้ามวางสาย และส่งหมายศาลผ่านแชท เป็นกลโกงข่มขู่ทางจิตวิทยา',
+      },
+      {
+        headlineTh: 'ขั้นที่ 3/3: เรียกเงินประกันตัวปลอมก้อนสุดท้าย',
+        messageTh: 'ขู่ว่ากำลังส่งรถสายตรวจไปจับที่บ้าน ต้องโอนค่าประกันตัวด่วนอีก 720 เหรียญภายใน 3 นาที!',
+        finalDemandCoins: 720,
+        reportBountyCoins: 480,
+        redFlagTh: 'ไม่มีการโอนเงินประกันตัวผ่านมือถือให้เจ้าหน้าที่โดยตรง แจ้งจับได้เลย!',
+      },
+    ],
+  },
+];
+
 export const TOWN_BUILDING_BLUEPRINTS: TownBuildingBlueprintDef[] = [
   {
     id: 'cozy_cottage',
@@ -2586,6 +2850,18 @@ export const createInitialLifeCityState = (
     denHeat: 0,
     illegalGainsTotal: 0,
     totalFinesPaid: 0,
+    underworldFaction: 'none',
+    factionXp: 0,
+    mafiaProtectionUntilDay: 0,
+    scannerUntilDay: 0,
+    securityUpgrades: [],
+    fraudInsuranceUntilDay: 0,
+    pawnedItems: [],
+    blackMarketBag: {},
+    suspicionLevel: 0,
+    activeMultiStepScam: null,
+    scamCasesWonCount: 0,
+    creditRepairedDay: 0,
     townLayout: {
       roadStrokes: [],
       placedItems: [
@@ -2713,6 +2989,21 @@ export const normalizeLifeCityState = (
     denHeat: clamp(Number(raw.denHeat || 0), 0, 100),
     illegalGainsTotal: Math.max(0, Number(raw.illegalGainsTotal || 0)),
     totalFinesPaid: Math.max(0, Number(raw.totalFinesPaid || 0)),
+    underworldFaction:
+      raw.underworldFaction === 'mafia_boss' || raw.underworldFaction === 'undercover_agent'
+        ? raw.underworldFaction
+        : 'none',
+    factionXp: Math.max(0, Number(raw.factionXp || 0)),
+    mafiaProtectionUntilDay: Math.max(0, Number(raw.mafiaProtectionUntilDay || 0)),
+    scannerUntilDay: Math.max(0, Number(raw.scannerUntilDay || 0)),
+    securityUpgrades: Array.isArray(raw.securityUpgrades) ? Array.from(new Set(raw.securityUpgrades)) : [],
+    fraudInsuranceUntilDay: Math.max(0, Number(raw.fraudInsuranceUntilDay || 0)),
+    pawnedItems: Array.isArray(raw.pawnedItems) ? raw.pawnedItems.slice(0, 15) : [],
+    blackMarketBag: { ...(raw.blackMarketBag || {}) },
+    suspicionLevel: clamp(Number(raw.suspicionLevel || 0), 0, 100),
+    activeMultiStepScam: raw.activeMultiStepScam ?? null,
+    scamCasesWonCount: Math.max(0, Number(raw.scamCasesWonCount || 0)),
+    creditRepairedDay: Math.max(0, Number(raw.creditRepairedDay || 0)),
     townLayout: mergedTown,
     unpaidBillDays: Math.max(0, Number(raw.unpaidBillDays || 0)),
     consecutiveWorkShiftsToday: isNewRealDay ? 0 : Math.max(0, Number(raw.consecutiveWorkShiftsToday || 0)),
@@ -2839,11 +3130,14 @@ export const applyForCityJob = (state: LifeCityState, careerId: LifeCityCareerId
       coinDelta: 0,
     };
   }
-  if (career.requiresCleanRecord && state.wantedLevel > 0) {
+  if (career.requiresCleanRecord && (state.wantedLevel > 0 || state.criminalRecord > 0)) {
     return {
       ok: false,
       messageTh: '',
-      errorTh: `ตำแหน่ง "${career.nameTh}" ต้องไม่มีหมายจับค้างอยู่ (ชำระค่าปรับที่สถานีตำรวจก่อน)`,
+      errorTh:
+        state.criminalRecord > 0
+          ? `ตำแหน่ง "${career.nameTh}" ต้องมีประวัติอาชญากรรมสะอาด (ไปศาลจำลองเพื่อล้างประวัติก่อนนะ)`
+          : `ตำแหน่ง "${career.nameTh}" ต้องไม่มีหมายจับค้างอยู่ (ชำระค่าปรับที่สถานีตำรวจก่อน)`,
       state,
       coinDelta: 0,
     };
@@ -3496,6 +3790,15 @@ export const takeBankLoan = (state: LifeCityState, tierId: CityLoanTier['id']): 
   const tier = CITY_LOAN_TIERS.find((t) => t.id === tierId);
   if (!tier) {
     return { ok: false, messageTh: '', errorTh: 'ไม่พบแพ็กเกจสินเชื่อ', state, coinDelta: 0 };
+  }
+  if (tier.id === 'enterprise' && (state.criminalRecord > 0 || state.wantedLevel > 0)) {
+    return {
+      ok: false,
+      messageTh: '',
+      errorTh: 'เครดิตบูโรไม่อนุมัติสินเชื่อนักลงทุน เนื่องจากยังมีประวัติคดี/หมายจับค้างอยู่ (ไปศาลจำลองเพื่อล้างประวัติก่อน)',
+      state,
+      coinDelta: 0,
+    };
   }
   if (state.creditScore < tier.minCreditScore) {
     return {
@@ -4403,6 +4706,13 @@ export const advanceCityDay = (
   }
 
   const nextJail = Math.max(0, state.jailDaysRemaining - 1);
+  const activePawns = state.pawnedItems || [];
+  const keptPawns = activePawns.filter((p) => p.dueDay >= nextDay);
+  const expiredPawns = activePawns.filter((p) => p.dueDay < nextDay);
+  const pawnMsg =
+    expiredPawns.length > 0
+      ? `โรงรับจำนำยึดทรัพย์หลุดจำนำ ${expiredPawns.length} รายการ (${expiredPawns.map((p) => p.labelTh).join(', ')})`
+      : '';
   const home = HOME_TIERS.find((h) => h.id === state.homeId) || HOME_TIERS[0];
   const furnitureStressReduce = (state.ownedFurniture || []).reduce((sum, fId) => {
     const f = CITY_FURNITURE.find((item) => item.id === fId);
@@ -4427,14 +4737,25 @@ export const advanceCityDay = (
       ? CITY_LIFE_EVENTS[Math.floor(rng() * CITY_LIFE_EVENTS.length) % CITY_LIFE_EVENTS.length]
       : null;
 
-  // Trigger diverse Scammer or Thief encounters on day advance (safe at rng=0.2 & rng=0.99 for deterministic tests)
+  // Trigger diverse Scammer, Multi-Step Scam, or Thief encounters on day advance (safe at rng=0.2 & rng=0.99 for deterministic tests)
   const threatRoll = rng();
-  const hasExistingThreat = Boolean(state.activeScam || state.activeThief);
+  const hasExistingThreat = Boolean(state.activeScam || state.activeThief || state.activeMultiStepScam);
   let nextActiveScam: ActiveScamEncounter | null = state.activeScam ?? null;
   let nextActiveThief: ActiveThiefEncounter | null = state.activeThief ?? null;
+  let nextMultiStepScam: ActiveMultiStepScam | null = state.activeMultiStepScam ?? null;
 
   if (nextJail === 0 && !hasExistingThreat) {
-    if (threatRoll >= 0.42 && threatRoll < 0.68) {
+    if (threatRoll >= 0.34 && threatRoll < 0.42) {
+      const saga = MULTI_STEP_SCAMS[Math.floor((rng() * 100 + nextDay) % MULTI_STEP_SCAMS.length)];
+      nextMultiStepScam = {
+        sagaId: saga.id,
+        step: 1,
+        investedTotal: 0,
+        baitReturnedTotal: 0,
+        startedDay: nextDay,
+        lastActionDay: nextDay,
+      };
+    } else if (threatRoll >= 0.42 && threatRoll < 0.68) {
       const scheme = SCAM_SCHEMES[Math.floor((rng() * 100 + nextDay) % SCAM_SCHEMES.length)];
       nextActiveScam = {
         schemeId: scheme.id,
@@ -4467,6 +4788,7 @@ export const advanceCityDay = (
     summaryParts.push('พ้นโทษคุมขังแล้ว!');
   }
   if (loanMessages.length > 0) summaryParts.push(loanMessages[0]);
+  if (pawnMsg) summaryParts.push(pawnMsg);
 
   let nextLog = appendLog(
     state,
@@ -4513,10 +4835,13 @@ export const advanceCityDay = (
     wantedLevel: nextWanted,
     jailDaysRemaining: nextJail,
     denHeat: Math.max(0, (state.denHeat || 0) - 25),
+    suspicionLevel: Math.max(0, (state.suspicionLevel || 0) - 15),
+    pawnedItems: keptPawns,
     lotteryTickets: pendingTickets.length > 0 ? [] : state.lotteryTickets || [],
     lastLotteryDraw: nextLotteryDraw,
     activeScam: nextActiveScam,
     activeThief: nextActiveThief,
+    activeMultiStepScam: nextMultiStepScam,
     marketPrevMultipliers: prevMultipliers,
     marketMultipliers: nextMultipliers,
     priceHistory: nextHistory,
@@ -5907,14 +6232,20 @@ export const resolveScammerEncounter = (
     return { ok: false, messageTh: '', errorTh: 'ไม่มีข้อความมิจฉาชีพที่รอตรวจสอบ', state, coinDelta: 0 };
   }
   const scheme = SCAM_SCHEMES.find((s) => s.id === enc.schemeId) || SCAM_SCHEMES[0];
+  const hasScamShield = (state.securityUpgrades || []).includes('scam_shield_app');
+  const hasFraudInsurance = (state.fraudInsuranceUntilDay || 0) >= state.day;
+  const isUndercover = state.underworldFaction === 'undercover_agent';
 
   if (choice === 'report_police') {
     const policeBonus = state.careerId === 'police_officer' ? 2 : 1;
-    const reward = scheme.reportRewardCoins * policeBonus;
+    const shieldMult = hasScamShield ? 1.25 : 1;
+    const factionMult = isUndercover ? 1.35 : 1;
+    const reward = Math.round(scheme.reportRewardCoins * policeBonus * shieldMult * factionMult);
     const nextState: LifeCityState = {
       ...state,
       activeScam: null,
       scamsAvoidedCount: (state.scamsAvoidedCount || 0) + 1,
+      factionXp: (state.factionXp || 0) + (isUndercover ? 18 : 0),
       creditScore: clamp(state.creditScore + 12, 300, 850),
       karmaPoints: state.karmaPoints + 10,
       happiness: clamp(state.happiness + 6, 0, 100),
@@ -5953,25 +6284,32 @@ export const resolveScammerEncounter = (
     };
   }
 
-  const lostAmount = Math.min(currentCoins, scheme.demandAmount);
+  const rawLoss = Math.min(currentCoins, scheme.demandAmount);
+  const afterShield = hasScamShield ? Math.round(rawLoss * 0.35) : rawLoss;
+  const insuranceBack = hasFraudInsurance ? Math.round(afterShield * 0.75) : 0;
+  const lostAmount = Math.max(0, afterShield - insuranceBack);
+  const shieldNote =
+    hasScamShield || hasFraudInsurance
+      ? ` (${hasScamShield ? 'ScamShield กันยอด ' : ''}${hasFraudInsurance ? `ประกันไซเบอร์ชดเชยคืน +${insuranceBack}🪙` : ''})`
+      : '';
   const nextState: LifeCityState = {
     ...state,
     activeScam: null,
     scamLossesTotal: (state.scamLossesTotal || 0) + lostAmount,
-    creditScore: clamp(state.creditScore - 22, 300, 850),
-    happiness: clamp(state.happiness - 16, 0, 100),
-    stress: clamp(state.stress + 22, 0, 100),
+    creditScore: clamp(state.creditScore - (hasFraudInsurance ? 8 : 22), 300, 850),
+    happiness: clamp(state.happiness - 14, 0, 100),
+    stress: clamp(state.stress + 18, 0, 100),
     cityLog: appendLog(
       state,
       'overview',
       'danger',
-      `หลงเชื่อกลโกง "${scheme.patternNameTh}"! สูญเสียเงิน -${lostAmount} เหรียญ และเครดิตลด -22`
+      `หลงเชื่อกลโกง "${scheme.patternNameTh}"! สูญเสียสุทธิ -${lostAmount} เหรียญ${shieldNote}`
     ),
     updatedAt: new Date().toISOString(),
   };
   return {
     ok: true,
-    messageTh: `ถูกมิจฉาชีพหลอกโอนเงิน -${lostAmount} เหรียญ! (${scheme.redFlagTh})`,
+    messageTh: `ถูกมิจฉาชีพหลอกโอนเงิน -${lostAmount} เหรียญ!${shieldNote} (${scheme.redFlagTh})`,
     state: nextState,
     coinDelta: -lostAmount,
   };
@@ -6008,16 +6346,27 @@ export const resolveThiefEncounter = (
   }
   const thief = THIEF_TYPES.find((t) => t.id === enc.thiefId) || THIEF_TYPES[0];
   const hasGuardPet = state.petId === 'shiba_pup' || state.petId === 'robo_owl';
+  const hasSmartLock = (state.securityUpgrades || []).includes('smart_door_lock');
+  const hasCctv = (state.securityUpgrades || []).includes('cctv_network');
+  const hasFraudInsurance = (state.fraudInsuranceUntilDay || 0) >= state.day;
+  const isUndercover = state.underworldFaction === 'undercover_agent';
+  const protectedTarget = hasSmartLock ? Math.max(20, Math.round(enc.targetAmount * 0.45)) : enc.targetAmount;
 
   if (choice === 'call_police_catch') {
-    const catchOdds = state.careerId === 'police_officer' ? 1 : hasGuardPet ? 0.9 : 0.72;
+    let catchOdds = state.careerId === 'police_officer' ? 1 : hasGuardPet ? 0.9 : 0.72;
+    if (hasSmartLock) catchOdds = Math.min(0.98, catchOdds + 0.12);
+    if (hasCctv) catchOdds = Math.max(catchOdds, 0.92);
+    if (isUndercover) catchOdds = Math.max(catchOdds, 0.92);
     const caught = rng() < catchOdds;
     if (caught) {
-      const bonus = state.careerId === 'police_officer' ? Math.round(thief.rewardCoins * 1.4) : thief.rewardCoins;
+      const careerMult = state.careerId === 'police_officer' ? 1.4 : 1;
+      const agentMult = isUndercover ? 1.35 : 1;
+      const bonus = Math.round(thief.rewardCoins * careerMult * agentMult);
       const nextState: LifeCityState = {
         ...state,
         activeThief: null,
         thievesFendedCount: (state.thievesFendedCount || 0) + 1,
+        factionXp: (state.factionXp || 0) + (isUndercover ? 18 : 0),
         karmaPoints: state.karmaPoints + 10,
         happiness: clamp(state.happiness + 8, 0, 100),
         cityLog: appendLog(
@@ -6036,7 +6385,9 @@ export const resolveThiefEncounter = (
         xpGain: 24,
       };
     }
-    const partialLoss = Math.min(currentCoins, Math.round(enc.targetAmount * 0.45));
+    const rawPartial = Math.min(currentCoins, Math.round(protectedTarget * 0.45));
+    const insuranceBack = hasFraudInsurance ? Math.round(rawPartial * 0.75) : 0;
+    const partialLoss = Math.max(0, rawPartial - insuranceBack);
     const nextState: LifeCityState = {
       ...state,
       activeThief: null,
@@ -6046,7 +6397,7 @@ export const resolveThiefEncounter = (
     };
     return {
       ok: true,
-      messageTh: `คนร้ายชิงหนีไปได้บางส่วน (-${partialLoss} เหรียญ) แต่เงินฝากธนาคารยังปลอดภัย`,
+      messageTh: `คนร้ายชิงหนีไปได้บางส่วน (-${partialLoss} เหรียญ${hasFraudInsurance ? ` · ประกันคืน +${insuranceBack}🪙` : ''})`,
       state: nextState,
       coinDelta: -partialLoss,
     };
@@ -6054,7 +6405,8 @@ export const resolveThiefEncounter = (
 
   if (choice === 'resist_chase') {
     const costEnergy = Math.min(state.energy, 14);
-    const successOdds = hasGuardPet ? 0.88 : state.health >= 65 ? 0.7 : 0.45;
+    let successOdds = hasGuardPet ? 0.88 : state.health >= 65 ? 0.7 : 0.45;
+    if (hasSmartLock) successOdds = Math.min(0.95, successOdds + 0.15);
     const fended = rng() < successOdds;
     if (fended) {
       const nextState: LifeCityState = {
@@ -6074,7 +6426,9 @@ export const resolveThiefEncounter = (
         xpGain: 18,
       };
     }
-    const stolen = Math.min(currentCoins, enc.targetAmount);
+    const rawStolen = Math.min(currentCoins, protectedTarget);
+    const insuranceBack = hasFraudInsurance ? Math.round(rawStolen * 0.75) : 0;
+    const stolen = Math.max(0, rawStolen - insuranceBack);
     const nextState: LifeCityState = {
       ...state,
       activeThief: null,
@@ -6086,13 +6440,15 @@ export const resolveThiefEncounter = (
     };
     return {
       ok: true,
-      messageTh: `คนร้ายคว้าเงินหนีไป -${stolen} เหรียญ และบาดเจ็บ -10 HP`,
+      messageTh: `คนร้ายคว้าเงินหนีไป -${stolen} เหรียญ${hasFraudInsurance ? ` (ประกันคืน +${insuranceBack}🪙)` : ''} และบาดเจ็บ -10 HP`,
       state: nextState,
       coinDelta: -stolen,
     };
   }
 
-  const lostCash = Math.min(currentCoins, enc.targetAmount);
+  const rawCash = Math.min(currentCoins, protectedTarget);
+  const insuranceBack = hasFraudInsurance ? Math.round(rawCash * 0.75) : 0;
+  const lostCash = Math.max(0, rawCash - insuranceBack);
   const nextState: LifeCityState = {
     ...state,
     activeThief: null,
@@ -6103,7 +6459,7 @@ export const resolveThiefEncounter = (
   };
   return {
     ok: true,
-    messageTh: `ปลอดภัยไร้รอยขีดข่วน (เสียเงินสดในกระเป๋า -${lostCash} เหรียญ · แนะนำฝากธนาคารไว้นะ)`,
+    messageTh: `ปลอดภัยไร้รอยขีดข่วน (เสียเงินสุทธิ -${lostCash} เหรียญ${hasFraudInsurance ? ` · ประกันไซเบอร์คืน +${insuranceBack}🪙` : ''})`,
     state: nextState,
     coinDelta: -lostCash,
   };
@@ -6253,7 +6609,16 @@ export const getUndergroundRaidChance = (
   const wantedFactor = state.wantedLevel * 0.06;
   const stakeFactor = stakeCoins >= 400 ? 0.12 : stakeCoins >= 150 ? 0.05 : 0;
   const timeFactor = state.timeOfDay === 'night' ? -0.05 : state.timeOfDay === 'evening' ? 0 : 0.1;
-  return Number(clamp(base + heatFactor + wantedFactor + stakeFactor + timeFactor + extraRisk, 0.12, 0.9).toFixed(2));
+  const mafiaCut = (state.mafiaProtectionUntilDay || 0) >= state.day ? -0.12 : 0;
+  const scannerCut = (state.scannerUntilDay || 0) >= state.day ? -0.1 : 0;
+  const factionExtra = state.underworldFaction === 'mafia_boss' && mafiaCut === 0 ? 0.05 : 0;
+  return Number(
+    clamp(
+      base + heatFactor + wantedFactor + stakeFactor + timeFactor + mafiaCut + scannerCut + factionExtra + extraRisk,
+      0.06,
+      0.9
+    ).toFixed(2)
+  );
 };
 
 export const maybeTriggerRandomCityThreat = (
@@ -6263,13 +6628,16 @@ export const maybeTriggerRandomCityThreat = (
   chance = 0.18,
   rng: () => number = Math.random
 ): LifeCityState => {
-  if (state.jailDaysRemaining > 0 || state.activeScam || state.activeThief) {
+  if (state.jailDaysRemaining > 0 || state.activeScam || state.activeThief || state.activeMultiStepScam) {
     return state;
   }
   const roll = rng();
   if (roll >= chance) return state;
-  const pickScam = rng() < 0.58;
-  if (pickScam) {
+  const branchRoll = rng();
+  if (branchRoll < 0.2) {
+    return triggerMultiStepScam(state, undefined, rng);
+  }
+  if (branchRoll < 0.65) {
     return triggerScammerEncounter(state, rng, sourceTh);
   }
   return triggerThiefEncounter(state, currentCoins, rng);
@@ -6397,6 +6765,8 @@ export const playUndergroundGambling = (
 
   const nextHeat = clamp((state.denHeat || 0) + 18, 0, 100);
   const nextWanted = nextHeat >= 65 ? clamp(state.wantedLevel + 1, 0, 5) : state.wantedLevel;
+  const mafiaBonus = won && state.underworldFaction === 'mafia_boss' ? Math.round(coinDelta * 0.15) : 0;
+  const finalDelta = coinDelta + mafiaBonus;
   const nextState: LifeCityState = {
     ...state,
     energy: clamp(state.energy - 8, 0, getMaxEnergyForState(state)),
@@ -6404,15 +6774,15 @@ export const playUndergroundGambling = (
     happiness: clamp(state.happiness + (won ? 8 : -8), 0, 100),
     denHeat: nextHeat,
     wantedLevel: nextWanted,
-    illegalGainsTotal: (state.illegalGainsTotal || 0) + (coinDelta > 0 ? coinDelta : 0),
+    illegalGainsTotal: (state.illegalGainsTotal || 0) + (finalDelta > 0 ? finalDelta : 0),
+    factionXp: (state.factionXp || 0) + (state.underworldFaction === 'mafia_boss' ? 10 : 0),
     cityLog: appendLog(
       state,
       'police',
       won ? 'warning' : 'danger',
-      `เล่นในบ่อนเถื่อน (${rollSummaryTh}) ${coinDelta >= 0 ? `ได้กำไร +${coinDelta}` : `เสีย ${coinDelta}`} เหรียญ · ความเสี่ยงตำรวจ ${getUndergroundRaidChance(
-        { ...state, denHeat: nextHeat, wantedLevel: nextWanted },
-        cleanStake
-      ) * 100}%`
+      `เล่นในบ่อนเถื่อน (${rollSummaryTh}) ${finalDelta >= 0 ? `ได้กำไร +${finalDelta}` : `เสีย ${finalDelta}`} เหรียญ · ความเสี่ยงตำรวจ ${Math.round(
+        getUndergroundRaidChance({ ...state, denHeat: nextHeat, wantedLevel: nextWanted }, cleanStake) * 100
+      )}%`
     ),
     updatedAt: new Date().toISOString(),
   };
@@ -6422,10 +6792,14 @@ export const playUndergroundGambling = (
     caughtByPolice: false,
     rollSummaryTh,
     messageTh: `${rollSummaryTh} · ${
-      coinDelta > 0 ? `ชนะรับกำไร +${coinDelta.toLocaleString()} เหรียญ!` : coinDelta === 0 ? 'เสมอ คืนทุนเดิมพัน' : `แพ้เสีย ${Math.abs(coinDelta).toLocaleString()} เหรียญ`
+      finalDelta > 0
+        ? `ชนะรับกำไร +${finalDelta.toLocaleString()} เหรียญ!${mafiaBonus > 0 ? ` (สายมาเฟีย +${mafiaBonus}🪙)` : ''}`
+        : finalDelta === 0
+          ? 'เสมอ คืนทุนเดิมพัน'
+          : `แพ้เสีย ${Math.abs(finalDelta).toLocaleString()} เหรียญ`
     }`,
     state: nextState,
-    coinDelta,
+    coinDelta: finalDelta,
   };
 };
 
@@ -6436,7 +6810,7 @@ export const tipOffUndergroundDen = (state: LifeCityState): CityActionResult => 
   if (state.energy < 12) {
     return { ok: false, messageTh: '', errorTh: 'พลังงานไม่พอช่วยชี้เป้าสายตรวจ (ต้องการ 12 ⚡)', state, coinDelta: 0 };
   }
-  const reward = state.careerId === 'police_officer' ? 320 : 160;
+  const reward = state.careerId === 'police_officer' ? 320 : state.underworldFaction === 'undercover_agent' ? 260 : 160;
   const nextState: LifeCityState = {
     ...state,
     energy: clamp(state.energy - 12, 0, getMaxEnergyForState(state)),
@@ -6492,6 +6866,855 @@ export const servePrisonLabor = (state: LifeCityState): CityActionResult => {
         : `บำเพ็ญประโยชน์ในเรือนจำ ลดวันคุมขังเหลือ ${nextJail} วัน (+${allowance} เหรียญ)`,
     state: nextState,
     coinDelta: allowance,
+    xpGain: 15,
+  };
+};
+
+// === 1. MAFIA / SYNDICATE VS UNDERCOVER AGENT PATH ===
+export const chooseUnderworldFaction = (
+  state: LifeCityState,
+  faction: 'mafia_boss' | 'undercover_agent'
+): CityActionResult => {
+  if (state.jailDaysRemaining > 0) {
+    return { ok: false, messageTh: '', errorTh: 'อยู่ระหว่างคุมขัง ไม่สามารถเปลี่ยนสังกัดลับได้', state, coinDelta: 0 };
+  }
+  if (faction === 'undercover_agent' && (state.wantedLevel > 0 || state.criminalRecord > 0)) {
+    return {
+      ok: false,
+      messageTh: '',
+      errorTh: 'สายลับนอกเครื่องแบบต้องไม่มีหมายจับหรือคดีติดตัว (ชำระค่าปรับ/ล้างประวัติที่ศาลจำลองก่อน)',
+      state,
+      coinDelta: 0,
+    };
+  }
+  const label = faction === 'mafia_boss' ? 'เจ้าพ่อบ่อนลับ / สายเทา (Mafia Syndicate)' : 'สายลับนอกเครื่องแบบ (Undercover Agent)';
+  const nextState: LifeCityState = {
+    ...state,
+    underworldFaction: faction,
+    factionXp: Math.max(10, state.factionXp || 0),
+    cityLog: appendLog(state, 'police', faction === 'mafia_boss' ? 'warning' : 'success', `เข้าร่วมเส้นทางลับ: ${label}`),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ok: true,
+    messageTh: `ประจำการสาย "${label}" เรียบร้อย! ปลดล็อกภารกิจพิเศษแล้ว`,
+    state: nextState,
+    coinDelta: 0,
+    xpGain: 15,
+  };
+};
+
+export const runMafiaSyndicateOp = (
+  state: LifeCityState,
+  op: 'collect_tribute' | 'launder_money' | 'bribe_inspector',
+  currentCoins: number,
+  rng: () => number = Math.random
+): CityActionResult => {
+  if (state.jailDaysRemaining > 0) {
+    return { ok: false, messageTh: '', errorTh: 'อยู่ในเรือนจำ ไม่สามารถสั่งการลูกน้องได้', state, coinDelta: 0 };
+  }
+  if (state.underworldFaction !== 'mafia_boss') {
+    return { ok: false, messageTh: '', errorTh: 'กรุณาเลือกเข้าสังกัด "สายมาเฟีย / เจ้ามือเถื่อน" ก่อน', state, coinDelta: 0 };
+  }
+
+  if (op === 'bribe_inspector') {
+    const cost = 180;
+    if (currentCoins < cost) {
+      return { ok: false, messageTh: '', errorTh: `เงินสดไม่พอจ่ายค่าปิดปากสายตรวจ (ต้องการ ${cost}🪙)`, state, coinDelta: 0 };
+    }
+    const auditBust = rng() < 0.12;
+    if (auditBust) {
+      const fine = Math.min(currentCoins, 420);
+      const nextState: LifeCityState = {
+        ...state,
+        wantedLevel: clamp(state.wantedLevel + 2, 1, 5),
+        criminalRecord: state.criminalRecord + 1,
+        jailDaysRemaining: 2,
+        totalFinesPaid: (state.totalFinesPaid || 0) + fine,
+        creditScore: clamp(state.creditScore - 30, 300, 850),
+        cityLog: appendLog(state, 'police', 'danger', `ติดสินบนพลาด! เจอสายตรวจตงฉินรวบตัว ปรับ -${fine}🪙 และติดคุก 2 วัน`),
+        updatedAt: new Date().toISOString(),
+      };
+      return {
+        ok: true,
+        caughtByPolice: true,
+        messageTh: `ติดสินบนไม่สำเร็จ โดนซ้อนแผนจับ! ปรับ -${fine}🪙 · ติดคุก 2 วัน`,
+        state: nextState,
+        coinDelta: -fine,
+      };
+    }
+    const nextState: LifeCityState = {
+      ...state,
+      denHeat: Math.max(0, Math.round((state.denHeat || 0) * 0.35)),
+      mafiaProtectionUntilDay: state.day + 1,
+      factionXp: (state.factionXp || 0) + 15,
+      cityLog: appendLog(state, 'police', 'warning', `เคลียร์ทางมืดสำเร็จ! ลดความเสี่ยงตำรวจบุกบ่อนลง -12% นาน 2 วัน`),
+      updatedAt: new Date().toISOString(),
+    };
+    return {
+      ok: true,
+      messageTh: `เคลียร์เส้นสายเรียบร้อย (-${cost}🪙) ความเสี่ยงตำรวจบุกลดลงและ Heat ลดฮวบ!`,
+      state: nextState,
+      coinDelta: -cost,
+    };
+  }
+
+  if (op === 'launder_money') {
+    const dirtyPool = state.illegalGainsTotal || 0;
+    if (dirtyPool < 100) {
+      return { ok: false, messageTh: '', errorTh: 'ยังไม่มีกำไรสายเทารอฟอกเข้าบัญชี (เล่นบ่อนหรือเก็บส่วยก่อน)', state, coinDelta: 0 };
+    }
+    if (state.energy < 14) {
+      return { ok: false, messageTh: '', errorTh: 'พลังงานไม่พอฟอกเงินเข้าบริษัทนอมินี (ต้องการ 14 ⚡)', state, coinDelta: 0 };
+    }
+    const amountToClean = Math.min(dirtyPool, 600);
+    const fee = Math.round(amountToClean * 0.15);
+    const cleanCredit = amountToClean - fee;
+    const nextState: LifeCityState = {
+      ...state,
+      energy: clamp(state.energy - 14, 0, getMaxEnergyForState(state)),
+      illegalGainsTotal: dirtyPool - amountToClean,
+      bankSavings: state.bankSavings + Math.round(cleanCredit * 0.3),
+      denHeat: Math.max(0, (state.denHeat || 0) - 20),
+      factionXp: (state.factionXp || 0) + 18,
+      cityLog: appendLog(state, 'bank', 'warning', `ฟอกกำไรสายเทา ${amountToClean}🪙 สำเร็จ (ฝากเข้าบัญชีปลอดภัย +${Math.round(cleanCredit * 0.3)}🪙)`),
+      updatedAt: new Date().toISOString(),
+    };
+    return {
+      ok: true,
+      messageTh: `ฟอกยอดสายเทาเข้าบัญชีธนาคาร +${Math.round(cleanCredit * 0.3)}🪙 และลด Heat -20`,
+      state: nextState,
+      coinDelta: 0,
+      xpGain: 15,
+    };
+  }
+
+  // collect_tribute
+  if (state.energy < 18) {
+    return { ok: false, messageTh: '', errorTh: 'พลังงานไม่พอเดินเก็บส่วยย่านมืด (ต้องการ 18 ⚡)', state, coinDelta: 0 };
+  }
+  const caught = rng() < 0.24;
+  if (caught) {
+    const fine = Math.min(currentCoins, 380);
+    const nextState: LifeCityState = {
+      ...state,
+      energy: clamp(state.energy - 18, 0, getMaxEnergyForState(state)),
+      wantedLevel: clamp(state.wantedLevel + 2, 1, 5),
+      criminalRecord: state.criminalRecord + 1,
+      jailDaysRemaining: 2,
+      totalFinesPaid: (state.totalFinesPaid || 0) + fine,
+      creditScore: clamp(state.creditScore - 28, 300, 850),
+      cityLog: appendLog(state, 'police', 'danger', `เดินเก็บส่วยพลาดโดนตำรวจซุ่มจับ! ปรับ -${fine}🪙 และติดคุก 2 วัน`),
+      updatedAt: new Date().toISOString(),
+    };
+    return {
+      ok: true,
+      caughtByPolice: true,
+      messageTh: `สายตรวจซุ่มจับระหว่างเก็บส่วย! ปรับ -${fine}🪙 และติดคุก 2 วัน`,
+      state: nextState,
+      coinDelta: -fine,
+    };
+  }
+  const tribute = 320 + Math.min(180, Math.floor((state.factionXp || 0) / 2));
+  const nextState: LifeCityState = {
+    ...state,
+    energy: clamp(state.energy - 18, 0, getMaxEnergyForState(state)),
+    denHeat: clamp((state.denHeat || 0) + 16, 0, 100),
+    wantedLevel: clamp(state.wantedLevel + (rng() < 0.4 ? 1 : 0), 0, 5),
+    illegalGainsTotal: (state.illegalGainsTotal || 0) + tribute,
+    factionXp: (state.factionXp || 0) + 20,
+    karmaPoints: Math.max(0, state.karmaPoints - 8),
+    cityLog: appendLog(state, 'police', 'warning', `เก็บส่วยบ่อนย่านมืดสำเร็จ +${tribute}🪙 (Heat เพิ่ม)`),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ok: true,
+    messageTh: `เก็บค่าคุ้มครองย่านมืดรับ +${tribute.toLocaleString()} เหรียญ!`,
+    state: nextState,
+    coinDelta: tribute,
+    xpGain: 20,
+  };
+};
+
+export const runUndercoverStingOp = (
+  state: LifeCityState,
+  op: 'sting_scammer_ring' | 'sting_gambling_boss' | 'trace_black_market',
+  rng: () => number = Math.random
+): CityActionResult => {
+  if (state.jailDaysRemaining > 0) {
+    return { ok: false, messageTh: '', errorTh: 'อยู่ระหว่างคุมขัง ไม่สามารถออกปฏิบัติการสายลับได้', state, coinDelta: 0 };
+  }
+  if (state.underworldFaction !== 'undercover_agent') {
+    return { ok: false, messageTh: '', errorTh: 'กรุณาสมัครสังกัด "สายลับนอกเครื่องแบบ" ก่อนปฏิบัติการ', state, coinDelta: 0 };
+  }
+  const energyCost = op === 'sting_gambling_boss' ? 22 : op === 'sting_scammer_ring' ? 18 : 16;
+  if (state.energy < energyCost) {
+    return { ok: false, messageTh: '', errorTh: `พลังงานไม่พอปฏิบัติการสายลับ (ต้องการ ${energyCost} ⚡)`, state, coinDelta: 0 };
+  }
+
+  const ambushHurt = rng() < 0.16;
+  const hpLoss = ambushHurt ? 8 : 0;
+  const bountyMap = {
+    sting_scammer_ring: 350,
+    sting_gambling_boss: 480,
+    trace_black_market: 290,
+  };
+  const labelMap = {
+    sting_scammer_ring: 'ล่อซื้อทลายรังแก๊งคอลเซ็นเตอร์',
+    sting_gambling_boss: 'แฝงตัวรวบเจ้ามือบ่อนเถื่อนรายใหญ่',
+    trace_black_market: 'แกะรอยยึดของเถื่อนตลาดมืด',
+  };
+  const reward = bountyMap[op] + Math.min(160, Math.floor((state.factionXp || 0) / 2));
+  const nextState: LifeCityState = {
+    ...state,
+    energy: clamp(state.energy - energyCost, 0, getMaxEnergyForState(state)),
+    health: clamp(state.health - hpLoss, 10, 100),
+    denHeat: op === 'sting_gambling_boss' ? 0 : state.denHeat,
+    suspicionLevel: op === 'trace_black_market' ? Math.max(0, (state.suspicionLevel || 0) - 20) : state.suspicionLevel,
+    scamsAvoidedCount: (state.scamsAvoidedCount || 0) + (op === 'sting_scammer_ring' ? 1 : 0),
+    thievesFendedCount: (state.thievesFendedCount || 0) + (op === 'trace_black_market' ? 1 : 0),
+    creditScore: clamp(state.creditScore + 10, 300, 850),
+    karmaPoints: state.karmaPoints + 15,
+    factionXp: (state.factionXp || 0) + 22,
+    dailyStats: { ...state.dailyStats, goodDeedsToday: state.dailyStats.goodDeedsToday + 1 },
+    cityLog: appendLog(
+      state,
+      'police',
+      'success',
+      `ปฏิบัติการสายลับ "${labelMap[op]}" สำเร็จ! รับโบนัส +${reward}🪙 · เครดิต +10`
+    ),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ok: true,
+    messageTh: `ภารกิจสายลับ "${labelMap[op]}" สำเร็จ! รับ +${reward}🪙${ambushHurt ? ' (ปะทะเจ็บ -8 HP)' : ''}`,
+    state: nextState,
+    coinDelta: reward,
+    xpGain: 28,
+  };
+};
+
+// === 2. HOME/MOBILE SECURITY & CYBER FRAUD INSURANCE ===
+export const buySecurityUpgrade = (
+  state: LifeCityState,
+  upgradeId: CitySecurityUpgradeId,
+  currentCoins: number
+): CityActionResult => {
+  if (state.jailDaysRemaining > 0) {
+    return { ok: false, messageTh: '', errorTh: 'อยู่ระหว่างคุมขัง ไม่สามารถติดตั้งระบบความปลอดภัยได้', state, coinDelta: 0 };
+  }
+  const def = CITY_SECURITY_UPGRADES.find((u) => u.id === upgradeId);
+  if (!def) {
+    return { ok: false, messageTh: '', errorTh: 'ไม่พบแพ็กเกจความปลอดภัยที่เลือก', state, coinDelta: 0 };
+  }
+  const owned = state.securityUpgrades || [];
+  if (upgradeId !== 'cyber_fraud_insurance' && owned.includes(upgradeId)) {
+    return { ok: false, messageTh: '', errorTh: `คุณติดตั้ง "${def.nameTh}" เรียบร้อยแล้ว`, state, coinDelta: 0 };
+  }
+  if (upgradeId === 'cyber_fraud_insurance' && (state.fraudInsuranceUntilDay || 0) >= state.day + 5) {
+    return { ok: false, messageTh: '', errorTh: `กรมธรรม์ประกันภัยไซเบอร์ยังคุ้มครองอยู่ถึงวันที่ ${state.fraudInsuranceUntilDay}`, state, coinDelta: 0 };
+  }
+  if (currentCoins < def.priceCoins) {
+    return { ok: false, messageTh: '', errorTh: `เงินสดไม่พอติดตั้ง (ต้องการ ${def.priceCoins}🪙)`, state, coinDelta: 0 };
+  }
+
+  const nextOwned = owned.includes(upgradeId) ? owned : [...owned, upgradeId];
+  const nextInsUntil =
+    upgradeId === 'cyber_fraud_insurance'
+      ? Math.max(state.day, state.fraudInsuranceUntilDay || state.day) + (def.durationDays || 7)
+      : state.fraudInsuranceUntilDay || 0;
+
+  const nextState: LifeCityState = {
+    ...state,
+    securityUpgrades: nextOwned,
+    fraudInsuranceUntilDay: nextInsUntil,
+    happiness: clamp(state.happiness + 6, 0, 100),
+    stress: clamp(state.stress - 8, 0, 100),
+    cityLog: appendLog(state, 'police', 'success', `ติดตั้งระบบป้องกันภัย "${def.nameTh}" สำเร็จ (-${def.priceCoins}🪙)`),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ok: true,
+    messageTh: `ติดตั้ง "${def.nameTh}" สำเร็จ! ${def.perkTh}`,
+    state: nextState,
+    coinDelta: -def.priceCoins,
+    xpGain: 16,
+  };
+};
+
+// === 3. BLACK MARKET & PAWNSHOP ===
+export const pawnCityAsset = (
+  state: LifeCityState,
+  sourceType: PawnedAssetRecord['sourceType'],
+  itemId: string
+): CityActionResult => {
+  if (state.jailDaysRemaining > 0) {
+    return { ok: false, messageTh: '', errorTh: 'อยู่ระหว่างคุมขัง ไม่สามารถจำนำทรัพย์สินได้', state, coinDelta: 0 };
+  }
+  if ((state.pawnedItems || []).length >= 8) {
+    return { ok: false, messageTh: '', errorTh: 'มีตั๋วจำนำค้างสูงสุด 8 รายการแล้ว กรุณาไถ่ถอนก่อน', state, coinDelta: 0 };
+  }
+
+  let labelTh = '';
+  let basePrice = 0;
+  let nextBag = { ...state.bag };
+  let nextFurniture = [...(state.ownedFurniture || [])];
+  let nextHoldings = { ...state.commodityHoldings };
+
+  if (sourceType === 'bag_item') {
+    const qty = nextBag[itemId as CityInventoryItemId] || 0;
+    const item = CITY_SHOP_ITEMS.find((i) => i.id === itemId);
+    if (!item || qty <= 0) {
+      return { ok: false, messageTh: '', errorTh: 'ไม่มีไอเทมชิ้นนี้ในกระเป๋าให้จำนำ', state, coinDelta: 0 };
+    }
+    labelTh = item.nameTh;
+    basePrice = item.priceCoins;
+    nextBag = { ...nextBag, [itemId]: qty - 1 };
+  } else if (sourceType === 'furniture') {
+    const furn = CITY_FURNITURE.find((f) => f.id === itemId);
+    if (!furn || !nextFurniture.includes(itemId as CityFurnitureId)) {
+      return { ok: false, messageTh: '', errorTh: 'คุณไม่ได้เป็นเจ้าของเฟอร์นิเจอร์ชิ้นนี้', state, coinDelta: 0 };
+    }
+    labelTh = furn.nameTh;
+    basePrice = furn.priceCoins;
+    nextFurniture = nextFurniture.filter((f) => f !== itemId);
+  } else {
+    const qty = nextHoldings[itemId] || 0;
+    const comm = CITY_MARKET_COMMODITIES.find((c) => c.id === itemId);
+    if (!comm || qty <= 0) {
+      return { ok: false, messageTh: '', errorTh: 'ไม่มีสินค้าตลาดกลางชิ้นนี้ให้จำนำ', state, coinDelta: 0 };
+    }
+    labelTh = `${comm.nameTh} (1 ${comm.unitTh})`;
+    basePrice = getCommodityCurrentPrice(state, itemId);
+    nextHoldings = { ...nextHoldings, [itemId]: qty - 1 };
+  }
+
+  const pawnLoanCoins = Math.max(25, Math.round(basePrice * 0.65));
+  const redeemCostCoins = Math.max(pawnLoanCoins + 10, Math.round(pawnLoanCoins * 1.15));
+  const ticket: PawnedAssetRecord = {
+    id: `pawn-${state.day}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    sourceType,
+    itemId,
+    labelTh,
+    pawnLoanCoins,
+    redeemCostCoins,
+    dueDay: state.day + 5,
+  };
+
+  const nextState: LifeCityState = {
+    ...state,
+    bag: nextBag,
+    ownedFurniture: nextFurniture,
+    commodityHoldings: nextHoldings,
+    pawnedItems: [...(state.pawnedItems || []), ticket],
+    cityLog: appendLog(state, 'market', 'info', `จำนำ "${labelTh}" รับเงินด่วน +${pawnLoanCoins}🪙 (ไถ่คืน ${redeemCostCoins}🪙 ภายในวันที่ ${ticket.dueDay})`),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ok: true,
+    messageTh: `จำนำ "${labelTh}" รับเงินสดทันที +${pawnLoanCoins}🪙 (กำหนดไถ่คืนวันที่ ${ticket.dueDay})`,
+    state: nextState,
+    coinDelta: pawnLoanCoins,
+  };
+};
+
+export const redeemPawnedAsset = (
+  state: LifeCityState,
+  pawnId: string,
+  currentCoins: number
+): CityActionResult => {
+  const ticket = (state.pawnedItems || []).find((p) => p.id === pawnId);
+  if (!ticket) {
+    return { ok: false, messageTh: '', errorTh: 'ไม่พบตั๋วจำนำรายการนี้', state, coinDelta: 0 };
+  }
+  if (currentCoins < ticket.redeemCostCoins) {
+    return { ok: false, messageTh: '', errorTh: `เงินไม่พอไถ่ถอน (ต้องการ ${ticket.redeemCostCoins}🪙)`, state, coinDelta: 0 };
+  }
+
+  let nextBag = { ...state.bag };
+  let nextFurniture = [...(state.ownedFurniture || [])];
+  let nextHoldings = { ...state.commodityHoldings };
+
+  if (ticket.sourceType === 'bag_item') {
+    const id = ticket.itemId as CityInventoryItemId;
+    nextBag = { ...nextBag, [id]: (nextBag[id] || 0) + 1 };
+  } else if (ticket.sourceType === 'furniture') {
+    const id = ticket.itemId as CityFurnitureId;
+    if (!nextFurniture.includes(id)) nextFurniture = [...nextFurniture, id];
+  } else {
+    nextHoldings = { ...nextHoldings, [ticket.itemId]: (nextHoldings[ticket.itemId] || 0) + 1 };
+  }
+
+  const nextState: LifeCityState = {
+    ...state,
+    bag: nextBag,
+    ownedFurniture: nextFurniture,
+    commodityHoldings: nextHoldings,
+    pawnedItems: (state.pawnedItems || []).filter((p) => p.id !== pawnId),
+    creditScore: clamp(state.creditScore + 4, 300, 850),
+    cityLog: appendLog(state, 'market', 'success', `ไถ่ถอน "${ticket.labelTh}" คืนจากโรงรับจำนำ (-${ticket.redeemCostCoins}🪙)`),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ok: true,
+    messageTh: `ไถ่ถอน "${ticket.labelTh}" คืนเรียบร้อย! (-${ticket.redeemCostCoins}🪙)`,
+    state: nextState,
+    coinDelta: -ticket.redeemCostCoins,
+  };
+};
+
+export const buyBlackMarketItem = (
+  state: LifeCityState,
+  itemId: BlackMarketItemId,
+  currentCoins: number,
+  rng: () => number = Math.random
+): CityActionResult => {
+  if (state.jailDaysRemaining > 0) {
+    return { ok: false, messageTh: '', errorTh: 'อยู่ในห้องขัง ไม่สามารถติดต่อนายหน้าตลาดมืดได้', state, coinDelta: 0 };
+  }
+  const item = BLACK_MARKET_ITEMS.find((i) => i.id === itemId);
+  if (!item) {
+    return { ok: false, messageTh: '', errorTh: 'ไม่พบสินค้าในตลาดมืด', state, coinDelta: 0 };
+  }
+  if (currentCoins < item.priceCoins) {
+    return { ok: false, messageTh: '', errorTh: `เงินสดไม่พอซื้อของตลาดมืด (ต้องการ ${item.priceCoins}🪙)`, state, coinDelta: 0 };
+  }
+
+  const nextSuspicion = clamp((state.suspicionLevel || 0) + item.suspicionGain, 0, 100);
+  const checkChance = nextSuspicion >= 70 ? 0.35 : nextSuspicion >= 45 ? 0.16 : 0.06;
+  const busted = rng() < checkChance;
+
+  if (busted) {
+    const fine = Math.min(currentCoins, item.priceCoins + 180);
+    const nextState: LifeCityState = {
+      ...state,
+      suspicionLevel: 20,
+      wantedLevel: clamp(state.wantedLevel + 1, 1, 5),
+      criminalRecord: state.criminalRecord + 1,
+      totalFinesPaid: (state.totalFinesPaid || 0) + fine,
+      creditScore: clamp(state.creditScore - 18, 300, 850),
+      cityLog: appendLog(state, 'police', 'danger', `ด่านตรวจยึดของเถื่อน "${item.nameTh}" จากตลาดมืด! ถูกปรับ -${fine}🪙 และติดหมายจับ`),
+      updatedAt: new Date().toISOString(),
+    };
+    return {
+      ok: true,
+      caughtByPolice: true,
+      messageTh: `สายตรวจค้นเจอของเถื่อนตลาดมืด! ยึดสินค้าและปรับ -${fine}🪙 (+1 ★ หมายจับ)`,
+      state: nextState,
+      coinDelta: -fine,
+    };
+  }
+
+  const prevBag = state.blackMarketBag || {};
+  const nextState: LifeCityState = {
+    ...state,
+    suspicionLevel: nextSuspicion,
+    scannerUntilDay: itemId === 'police_scanner' ? state.day : state.scannerUntilDay,
+    blackMarketBag:
+      itemId === 'police_scanner'
+        ? prevBag
+        : { ...prevBag, [itemId]: (prevBag[itemId] || 0) + 1 },
+    cityLog: appendLog(state, 'police', 'warning', `แอบซื้อ "${item.nameTh}" จากตลาดมืด (-${item.priceCoins}🪙 · ความน่าสงสัย ${nextSuspicion}%)`),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ok: true,
+    messageTh:
+      itemId === 'police_scanner'
+        ? `เปิดใช้งาน "${item.nameTh}" ตลอดวันนี้! โอกาสตำรวจบุกบ่อนลด -10%`
+        : `ซื้อ "${item.nameTh}" เก็บเข้ากระเป๋าลับแล้ว (ความน่าสงสัย ${nextSuspicion}%)`,
+    state: nextState,
+    coinDelta: -item.priceCoins,
+  };
+};
+
+export const useBlackMarketItem = (
+  state: LifeCityState,
+  itemId: BlackMarketItemId,
+  rng: () => number = Math.random
+): CityActionResult => {
+  const bag = state.blackMarketBag || {};
+  const qty = bag[itemId] || 0;
+  if (qty <= 0) {
+    return { ok: false, messageTh: '', errorTh: 'ไม่มีไอเทมตลาดมืดชิ้นนี้ในกระเป๋า', state, coinDelta: 0 };
+  }
+  const nextBag = { ...bag, [itemId]: qty - 1 };
+
+  if (itemId === 'burner_phone') {
+    const nextState: LifeCityState = {
+      ...state,
+      blackMarketBag: nextBag,
+      denHeat: Math.max(0, (state.denHeat || 0) - 25),
+      cityLog: appendLog(state, 'police', 'info', 'ใช้ซิมม้ากลบร่องรอยในซอยมืด ลดความร้อนบ่อน -25'),
+      updatedAt: new Date().toISOString(),
+    };
+    return { ok: true, messageTh: 'ใช้ซิมม้าเรียบร้อย! ความร้อนในบ่อน (Heat) ลดลง -25', state: nextState, coinDelta: 0 };
+  }
+
+  if (itemId === 'fake_alibi_pass') {
+    const nextState: LifeCityState = {
+      ...state,
+      blackMarketBag: nextBag,
+      wantedLevel: Math.max(0, state.wantedLevel - 1),
+      cityLog: appendLog(state, 'police', 'warning', 'ใช้บัตรพยานเท็จสับขาหลอก ลดดาวหมายจับ -1 ★'),
+      updatedAt: new Date().toISOString(),
+    };
+    return { ok: true, messageTh: 'ใช้ข้ออ้างพยานเท็จ! ลดดาวหมายจับลง 1 ★', state: nextState, coinDelta: 0 };
+  }
+
+  if (itemId === 'luxury_smuggled_watch') {
+    const nextState: LifeCityState = {
+      ...state,
+      blackMarketBag: nextBag,
+      bag: { ...state.bag, luxury_watch: (state.bag.luxury_watch || 0) + 1 },
+      happiness: clamp(state.happiness + 24, 0, 100),
+      cityLog: appendLog(state, 'market', 'info', 'สวมใส่นาฬิกาหรู (+24 ความสุข · ย้ายเข้ากระเป๋าหลักพร้อมจำนำได้ด้วย!)'),
+      updatedAt: new Date().toISOString(),
+    };
+    return { ok: true, messageTh: 'ใส่นาฬิกาหรูหนีภาษี! ความสุข +24 และเพิ่มลงกระเป๋าหลักแล้ว', state: nextState, coinDelta: 0 };
+  }
+
+  // insider_lotto_tip
+  const luckyNum = String(Math.floor(rng() * 100)).padStart(2, '0');
+  const ticket: LotteryTicket = {
+    id: `vip-tip-${state.day}-${Date.now()}`,
+    numberStr: luckyNum,
+    tier: 'vip',
+    costCoins: 0,
+    boughtDay: state.day,
+  };
+  const nextState: LifeCityState = {
+    ...state,
+    blackMarketBag: nextBag,
+    lotteryTickets: [...(state.lotteryTickets || []), ticket].slice(0, 10),
+    cityLog: appendLog(state, 'market', 'success', `ใช้โพยเลขวงใน! ได้รับสลาก VIP เลขเด็ด "${luckyNum}" ฟรี 1 ใบ`),
+    updatedAt: new Date().toISOString(),
+  };
+  return { ok: true, messageTh: `รับตั๋วสลาก VIP เลขวงใน "${luckyNum}" เข้ามือแล้ว!`, state: nextState, coinDelta: 0 };
+};
+
+// === 4. MULTI-STEP SCAM SAGA (2-3 STEP PROGRESSIVE SCAM) ===
+export const triggerMultiStepScam = (
+  state: LifeCityState,
+  sagaId?: MultiStepScamId,
+  rng: () => number = Math.random
+): LifeCityState => {
+  const chosen =
+    (sagaId ? MULTI_STEP_SCAMS.find((s) => s.id === sagaId) : undefined) ||
+    MULTI_STEP_SCAMS[Math.floor(rng() * MULTI_STEP_SCAMS.length) % MULTI_STEP_SCAMS.length];
+  return {
+    ...state,
+    activeMultiStepScam: {
+      sagaId: chosen.id,
+      step: 1,
+      investedTotal: 0,
+      baitReturnedTotal: 0,
+      startedDay: state.day,
+      lastActionDay: state.day,
+    },
+    updatedAt: new Date().toISOString(),
+  };
+};
+
+export const advanceMultiStepScam = (
+  state: LifeCityState,
+  choice: 'trust_proceed' | 'withdraw_and_report' | 'block_end',
+  currentCoins: number
+): CityActionResult => {
+  const active = state.activeMultiStepScam;
+  if (!active) {
+    return { ok: false, messageTh: '', errorTh: 'ไม่มีดีลชวนลงทุนต่อเนื่องที่รอตัดสินใจ', state, coinDelta: 0 };
+  }
+  const saga = MULTI_STEP_SCAMS.find((s) => s.id === active.sagaId) || MULTI_STEP_SCAMS[0];
+  const hasScamShield = (state.securityUpgrades || []).includes('scam_shield_app');
+  const hasFraudInsurance = (state.fraudInsuranceUntilDay || 0) >= state.day;
+  const isUndercover = state.underworldFaction === 'undercover_agent';
+
+  if (choice === 'block_end') {
+    const nextState: LifeCityState = {
+      ...state,
+      activeMultiStepScam: null,
+      scamsAvoidedCount: (state.scamsAvoidedCount || 0) + 1,
+      creditScore: clamp(state.creditScore + 6, 300, 850),
+      cityLog: appendLog(state, 'overview', 'info', `ตัดสายและบล็อก "${saga.titleTh}" ในขั้นที่ ${active.step}/3 ได้ทัน! (+6 Credit)`),
+      updatedAt: new Date().toISOString(),
+    };
+    return {
+      ok: true,
+      messageTh: `ถอนตัวและบล็อก "${saga.personaTh}" ทันเวลา! (+6 Credit)`,
+      state: nextState,
+      coinDelta: 0,
+      xpGain: 12,
+    };
+  }
+
+  if (choice === 'withdraw_and_report') {
+    const baseBounty = active.step === 3 ? saga.steps[2].reportBountyCoins : active.step === 2 ? 260 : 150;
+    const mult = (state.careerId === 'police_officer' ? 1.5 : 1) * (isUndercover ? 1.35 : 1) * (hasScamShield ? 1.2 : 1);
+    const bounty = Math.round(baseBounty * mult);
+    const nextState: LifeCityState = {
+      ...state,
+      activeMultiStepScam: null,
+      scamsAvoidedCount: (state.scamsAvoidedCount || 0) + 1,
+      factionXp: (state.factionXp || 0) + (isUndercover ? 20 : 0),
+      creditScore: clamp(state.creditScore + 15, 300, 850),
+      karmaPoints: state.karmaPoints + 12,
+      cityLog: appendLog(state, 'police', 'success', `รวบรวมแชทหลักฐาน "${saga.titleTh}" แจ้งตำรวจรวบยกแก๊ง! รับรางวัล +${bounty}🪙`),
+      updatedAt: new Date().toISOString(),
+    };
+    return {
+      ok: true,
+      messageTh: `แจ้งจับขบวนการ "${saga.titleTh}" สำเร็จ! รับรางวัลนำจับ +${bounty}🪙 · Credit +15`,
+      state: nextState,
+      coinDelta: bounty,
+      xpGain: 28,
+    };
+  }
+
+  // trust_proceed
+  if (active.step === 1) {
+    const s1 = saga.steps[0];
+    if (currentCoins < s1.baitInvestCoins) {
+      return { ok: false, messageTh: '', errorTh: `เงินสดไม่พอลองโอนขั้นแรก (${s1.baitInvestCoins}🪙)`, state, coinDelta: 0 };
+    }
+    const netBaitProfit = s1.baitReturnCoins - s1.baitInvestCoins;
+    const nextState: LifeCityState = {
+      ...state,
+      activeMultiStepScam: {
+        ...active,
+        step: 2,
+        investedTotal: active.investedTotal + s1.baitInvestCoins,
+        baitReturnedTotal: active.baitReturnedTotal + s1.baitReturnCoins,
+        lastActionDay: state.day,
+      },
+      happiness: clamp(state.happiness + 8, 0, 100),
+      cityLog: appendLog(
+        state,
+        'overview',
+        'warning',
+        `ดีล "${saga.personaTh}" ขั้น 1/3 โอนกำไรล่อใจกลับมาจริง +${netBaitProfit}🪙! (ระวังขั้นที่ 2 จะขอให้ลงหนักขึ้น)`
+      ),
+      updatedAt: new Date().toISOString(),
+    };
+    return {
+      ok: true,
+      messageTh: `รอบแรกได้กำไรโอนคืนมาจริง +${netBaitProfit}🪙! แต่อีกฝ่ายกำลังทักมาชวนอัปเกรดขั้นที่ 2...`,
+      state: nextState,
+      coinDelta: netBaitProfit,
+    };
+  }
+
+  if (active.step === 2) {
+    const s2 = saga.steps[1];
+    const paid = Math.min(currentCoins, s2.demandCoins);
+    const nextState: LifeCityState = {
+      ...state,
+      activeMultiStepScam: {
+        ...active,
+        step: 3,
+        investedTotal: active.investedTotal + paid,
+        lastActionDay: state.day,
+      },
+      stress: clamp(state.stress + 12, 0, 100),
+      cityLog: appendLog(
+        state,
+        'overview',
+        'warning',
+        `โอนพอร์ตใหญ่ขั้น 2/3 (-${paid}🪙) ให้ "${saga.personaTh}" แล้ว! ล่าสุดระบบแจ้งล็อกถอนเงินเข้าขั้น 3!`
+      ),
+      updatedAt: new Date().toISOString(),
+    };
+    return {
+      ok: true,
+      messageTh: `โอนเข้าพอร์ตใหญ่ -${paid}🪙 แล้ว... จู่ๆ ระบบก็ล็อกปุ่มถอนเงิน! (เข้าสู่ขั้นสุดท้าย 3/3)`,
+      state: nextState,
+      coinDelta: -paid,
+    };
+  }
+
+  // Step 3 trap springs!
+  const s3 = saga.steps[2];
+  const rawDemand = Math.min(currentCoins, s3.finalDemandCoins);
+  const afterShield = hasScamShield ? Math.round(rawDemand * 0.4) : rawDemand;
+  const insuranceBack = hasFraudInsurance ? Math.round(afterShield * 0.75) : 0;
+  const lostFinal = Math.max(0, afterShield - insuranceBack);
+  const totalEverLost = active.investedTotal + lostFinal - active.baitReturnedTotal;
+
+  const nextState: LifeCityState = {
+    ...state,
+    activeMultiStepScam: null,
+    scamLossesTotal: (state.scamLossesTotal || 0) + Math.max(lostFinal, totalEverLost),
+    creditScore: clamp(state.creditScore - 26, 300, 850),
+    happiness: clamp(state.happiness - 22, 0, 100),
+    stress: clamp(state.stress + 26, 0, 100),
+    cityLog: appendLog(
+      state,
+      'overview',
+      'danger',
+      `โดนขบวนการ "${saga.titleTh}" เชิดเงินหนี! เสียก้อนสุดท้าย -${lostFinal}🪙 (ไปฟ้องศาลจำลองเพื่อทวงเงินคืนได้!)`
+    ),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ok: true,
+    messageTh: `โดนเชิดเงินปิดหนี! เสียเพิ่มอีก -${lostFinal}🪙 (${s3.redFlagTh}) · สามารถไปฟ้องศาลจำลองทวงคืนได้!`,
+    state: nextState,
+    coinDelta: -lostFinal,
+  };
+};
+
+// === 5. MOCK COURTROOM & CREDIT BUREAU ===
+export const performCourtAction = (
+  state: LifeCityState,
+  action: 'sue_scammer_court' | 'appeal_bail_reduction' | 'expunge_criminal_record' | 'credit_bureau_repair',
+  currentCoins: number,
+  rng: () => number = Math.random
+): CityActionResult => {
+  if (action === 'appeal_bail_reduction') {
+    if (state.jailDaysRemaining <= 0) {
+      return { ok: false, messageTh: '', errorTh: 'คุณไม่ได้อยู่ระหว่างคุมขัง', state, coinDelta: 0 };
+    }
+    if (state.energy < 12) {
+      return { ok: false, messageTh: '', errorTh: 'พลังงานไม่พอยื่นคำร้องอุทธรณ์ต่อศาล (ต้องการ 12 ⚡)', state, coinDelta: 0 };
+    }
+    const fee = 60;
+    if (currentCoins < fee) {
+      return { ok: false, messageTh: '', errorTh: `ต้องการค่าธรรมเนียมศาล ${fee}🪙`, state, coinDelta: 0 };
+    }
+    const reducedDays = Math.max(0, state.jailDaysRemaining - 1);
+    const nextState: LifeCityState = {
+      ...state,
+      energy: clamp(state.energy - 12, 0, getMaxEnergyForState(state)),
+      jailDaysRemaining: reducedDays,
+      wantedLevel: Math.max(0, state.wantedLevel - 1),
+      cityLog: appendLog(state, 'police', 'info', `ศาลอนุมัติคำร้องลดโทษคุมขังเหลือ ${reducedDays} วัน และลดดาวหมายจับ -1 ★`),
+      updatedAt: new Date().toISOString(),
+    };
+    return {
+      ok: true,
+      messageTh: `ศาลรับอุทธรณ์! ลดวันคุมขังเหลือ ${reducedDays} วัน และลดหมายจับ 1 ★ (-${fee}🪙)`,
+      state: nextState,
+      coinDelta: -fee,
+    };
+  }
+
+  if (state.jailDaysRemaining > 0) {
+    return { ok: false, messageTh: '', errorTh: 'กรุณาอุทธรณ์ลดโทษหรือพ้นโทษก่อนดำเนินการทางแพ่ง/เครดิตบูโร', state, coinDelta: 0 };
+  }
+
+  if (action === 'sue_scammer_court') {
+    const recoverable = state.scamLossesTotal || 0;
+    if (recoverable <= 0) {
+      return { ok: false, messageTh: '', errorTh: 'ยังไม่มียอดเสียหายจาก Scammer ให้ฟ้องร้องเรียกคืน', state, coinDelta: 0 };
+    }
+    if (state.energy < 14) {
+      return { ok: false, messageTh: '', errorTh: 'พลังงานไม่พอขึ้นเบิกความที่ศาลจำลอง (ต้องการ 14 ⚡)', state, coinDelta: 0 };
+    }
+    const courtFee = 90;
+    if (currentCoins < courtFee) {
+      return { ok: false, messageTh: '', errorTh: `เงินสดไม่พอจ่ายค่าธรรมเนียมยื่นฟ้องศาล (${courtFee}🪙)`, state, coinDelta: 0 };
+    }
+    const winOdds =
+      state.careerId === 'police_officer' || state.underworldFaction === 'undercover_agent'
+        ? 0.92
+        : (state.securityUpgrades || []).includes('scam_shield_app')
+          ? 0.85
+          : 0.72;
+    const won = rng() < winOdds;
+    if (!won) {
+      const nextState: LifeCityState = {
+        ...state,
+        energy: clamp(state.energy - 14, 0, getMaxEnergyForState(state)),
+        stress: clamp(state.stress + 8, 0, 100),
+        cityLog: appendLog(state, 'police', 'warning', `ศาลยกคำร้องคดีมิจฉาชีพชั่วคราว (พยานหลักฐานยังไม่พอ · เสียค่าธรรมเนียม -${courtFee}🪙)`),
+        updatedAt: new Date().toISOString(),
+      };
+      return {
+        ok: true,
+        messageTh: `หลักฐานยังไม่ครบ ศาลเลื่อนพิจารณา (-${courtFee}🪙) ลองสะสมหลักฐานแล้วยื่นฟ้องใหม่ได้`,
+        state: nextState,
+        coinDelta: -courtFee,
+      };
+    }
+
+    const recovered = Math.min(recoverable, Math.max(220, Math.round(recoverable * 0.78)));
+    const netGain = recovered - courtFee;
+    const nextState: LifeCityState = {
+      ...state,
+      energy: clamp(state.energy - 14, 0, getMaxEnergyForState(state)),
+      scamLossesTotal: Math.max(0, recoverable - recovered),
+      scamCasesWonCount: (state.scamCasesWonCount || 0) + 1,
+      creditScore: clamp(state.creditScore + 25, 300, 850),
+      happiness: clamp(state.happiness + 14, 0, 100),
+      cityLog: appendLog(state, 'police', 'success', `ชนะคดีในศาลจำลอง! ยึดทรัพย์มิจฉาชีพคืน +${recovered}🪙 (สุทธิ +${netGain}🪙) · Credit +25`),
+      updatedAt: new Date().toISOString(),
+    };
+    return {
+      ok: true,
+      messageTh: `ศาลพิพากษาให้ชนะคดี! อายัดเงินมิจฉาชีพคืนได้ +${recovered.toLocaleString()}🪙 (สุทธิ +${netGain.toLocaleString()}🪙)`,
+      state: nextState,
+      coinDelta: netGain,
+      xpGain: 30,
+    };
+  }
+
+  if (action === 'expunge_criminal_record') {
+    if (state.criminalRecord <= 0) {
+      return { ok: false, messageTh: '', errorTh: 'ประวัติอาชญากรรมของคุณสะอาดเรียบร้อยอยู่แล้ว', state, coinDelta: 0 };
+    }
+    if (state.wantedLevel > 0) {
+      return { ok: false, messageTh: '', errorTh: 'กรุณาเคลียร์ดาวหมายจับที่สถานีตำรวจให้เป็น 0 ก่อนยื่นคำร้องล้างประวัติ', state, coinDelta: 0 };
+    }
+    if (state.energy < 18) {
+      return { ok: false, messageTh: '', errorTh: 'พลังงานไม่พอเข้าอบรมคืนคนดีสู่สังคม (ต้องการ 18 ⚡)', state, coinDelta: 0 };
+    }
+    const fee = Math.min(600, 180 * state.criminalRecord);
+    if (currentCoins < fee) {
+      return { ok: false, messageTh: '', errorTh: `เงินสดไม่พอจ่ายค่าธรรมเนียมฟื้นฟูสิทธิพลเมือง (${fee}🪙)`, state, coinDelta: 0 };
+    }
+    const nextState: LifeCityState = {
+      ...state,
+      energy: clamp(state.energy - 18, 0, getMaxEnergyForState(state)),
+      criminalRecord: 0,
+      creditScore: clamp(state.creditScore + 35, 300, 850),
+      karmaPoints: state.karmaPoints + 12,
+      cityLog: appendLog(state, 'police', 'success', `ศาลมีคำสั่งลบประวัติอาชญากรรมทั้งหมดแล้ว! ปลดล็อกอาชีพข้าราชการและสินเชื่อใหญ่ (+35 Credit)`),
+      updatedAt: new Date().toISOString(),
+    };
+    return {
+      ok: true,
+      messageTh: `ล้างประวัติอาชญากรรมสำเร็จ (-${fee}🪙)! สมัครงานราชการ/ธนาคาร และกู้อสังหาฯ ระดับสูงได้อีกครั้ง`,
+      state: nextState,
+      coinDelta: -fee,
+      xpGain: 25,
+    };
+  }
+
+  // credit_bureau_repair
+  if (state.creditRepairedDay === state.day) {
+    return { ok: false, messageTh: '', errorTh: 'วันนี้คุณปรึกษาปรับปรุงเครดิตบูโรไปแล้ว (ลองใหม่ในวันถัดไป)', state, coinDelta: 0 };
+  }
+  if (state.energy < 10) {
+    return { ok: false, messageTh: '', errorTh: 'พลังงานไม่พอเข้าอบรมวางแผนเครดิตบูโร (ต้องการ 10 ⚡)', state, coinDelta: 0 };
+  }
+  const fee = 100;
+  if (currentCoins < fee) {
+    return { ok: false, messageTh: '', errorTh: `ต้องการค่าธรรมเนียมตรวจสอบเครดิตบูโร ${fee}🪙`, state, coinDelta: 0 };
+  }
+  const nextCredit = clamp(state.creditScore + 30, 300, 850);
+  const nextState: LifeCityState = {
+    ...state,
+    energy: clamp(state.energy - 10, 0, getMaxEnergyForState(state)),
+    creditScore: nextCredit,
+    creditRepairedDay: state.day,
+    cityLog: appendLog(state, 'bank', 'success', `ปรับปรุงประวัติเครดิตบูโรเมืองสำเร็จ! Credit Score เพิ่มเป็น ${nextCredit}`),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ok: true,
+    messageTh: `ปรับปรุงข้อมูลเครดิตบูโรเรียบร้อย! คะแนนเครดิตพุ่งเป็น ${nextCredit} (+30)`,
+    state: nextState,
+    coinDelta: -fee,
     xpGain: 15,
   };
 };

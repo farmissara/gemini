@@ -58,13 +58,22 @@ import {
   resolveCityEventChoice,
   restructureBankLoans,
   rotateTownBuilding,
+  advanceMultiStepScam,
+  buyBlackMarketItem,
   buyLotteryTicket,
+  buySecurityUpgrade,
+  chooseUnderworldFaction,
   drawCityLottery,
   getUndergroundRaidChance,
   maybeTriggerRandomCityThreat,
+  pawnCityAsset,
+  performCourtAction,
   playUndergroundGambling,
+  redeemPawnedAsset,
   resolveScammerEncounter,
   resolveThiefEncounter,
+  runMafiaSyndicateOp,
+  runUndercoverStingOp,
   SCAM_SCHEMES,
   selectCityCareer,
   selectCompanySector,
@@ -74,7 +83,9 @@ import {
   takeBankLoan,
   THIEF_TYPES,
   tradeMarketCommodity,
+  triggerMultiStepScam,
   upgradeTownBuilding,
+  useBlackMarketItem,
   useInventoryItem,
   visitCityGardenAction,
   visitHospitalAction,
@@ -766,7 +777,7 @@ describe('lifeCityEngine — complete city simulation', () => {
     let coins = 2500;
 
     // 1. Scammer encounter: trigger + fall_victim + report_police
-    const scamTriggered = maybeTriggerRandomCityThreat(state, coins, 'โทรศัพท์แปลก', 0.99, () => 0.1);
+    const scamTriggered = maybeTriggerRandomCityThreat(state, coins, 'โทรศัพท์แปลก', 0.99, () => 0.3);
     assert.ok(scamTriggered.activeScam);
     const victimRes = resolveScammerEncounter(scamTriggered, 'fall_victim', coins);
     assert.equal(victimRes.ok, true);
@@ -863,5 +874,112 @@ describe('lifeCityEngine — complete city simulation', () => {
     assert.equal(bailRes.state.jailDaysRemaining, 0);
     assert.equal(bailRes.state.wantedLevel, 0);
   });
+
+  it('supports Mafia vs Undercover path, security & insurance, black market & pawnshop, multi-step scams, and courtroom', () => {
+    let state = createInitialLifeCityState('school-1', 'user-5features');
+    let coins = 4000;
+
+    // 1. Mafia Boss path: collect tribute & bribe inspector
+    const joinMafia = chooseUnderworldFaction(state, 'mafia_boss');
+    assert.equal(joinMafia.ok, true);
+    state = joinMafia.state;
+    const tribRes = runMafiaSyndicateOp(state, 'collect_tribute', coins, () => 0.9);
+    assert.equal(tribRes.ok, true);
+    assert.ok(tribRes.coinDelta >= 320);
+    coins += tribRes.coinDelta;
+    state = tribRes.state;
+    const bribeRes = runMafiaSyndicateOp(state, 'bribe_inspector', coins, () => 0.9);
+    assert.equal(bribeRes.ok, true);
+    assert.ok((bribeRes.state.mafiaProtectionUntilDay || 0) >= state.day);
+    coins += bribeRes.coinDelta;
+    state = bribeRes.state;
+
+    // Undercover Agent blocked while wanted > 0, works once clean
+    state = { ...state, wantedLevel: 0, criminalRecord: 0 };
+    const joinAgent = chooseUnderworldFaction(state, 'undercover_agent');
+    assert.equal(joinAgent.ok, true);
+    const stingRes = runUndercoverStingOp(joinAgent.state, 'sting_scammer_ring', () => 0.9);
+    assert.equal(stingRes.ok, true);
+    assert.ok(stingRes.coinDelta >= 350);
+    coins += stingRes.coinDelta;
+    state = stingRes.state;
+
+    // 2. Home & Mobile Security + Cyber Fraud Insurance
+    const shieldBuy = buySecurityUpgrade(state, 'scam_shield_app', coins);
+    assert.equal(shieldBuy.ok, true);
+    coins += shieldBuy.coinDelta;
+    const insBuy = buySecurityUpgrade(shieldBuy.state, 'cyber_fraud_insurance', coins);
+    assert.equal(insBuy.ok, true);
+    assert.ok((insBuy.state.fraudInsuranceUntilDay || 0) >= state.day + 7);
+    coins += insBuy.coinDelta;
+    state = insBuy.state;
+
+    // 3. Pawnshop & Black Market
+    const pawnRes = pawnCityAsset(state, 'bag_item', 'herbal_coffee');
+    assert.equal(pawnRes.ok, true);
+    assert.ok(pawnRes.coinDelta > 0);
+    assert.equal((pawnRes.state.pawnedItems || []).length, 1);
+    coins += pawnRes.coinDelta;
+    const pawnId = pawnRes.state.pawnedItems![0].id;
+    const redeemRes = redeemPawnedAsset(pawnRes.state, pawnId, coins);
+    assert.equal(redeemRes.ok, true);
+    assert.equal((redeemRes.state.pawnedItems || []).length, 0);
+    coins += redeemRes.coinDelta;
+
+    const bmBuy = buyBlackMarketItem(redeemRes.state, 'burner_phone', coins, () => 0.99);
+    assert.equal(bmBuy.ok, true);
+    assert.equal(bmBuy.caughtByPolice, undefined);
+    coins += bmBuy.coinDelta;
+    const bmUse = useBlackMarketItem({ ...bmBuy.state, denHeat: 40 }, 'burner_phone');
+    assert.equal(bmUse.ok, true);
+    assert.equal(bmUse.state.denHeat, 15);
+    state = bmUse.state;
+
+    // 4. Multi-step progressive scam saga (step 1 bait profit -> step 2 deposit -> step 3 trap)
+    const sagaStart = triggerMultiStepScam(state, 'romance_crypto_vip');
+    assert.equal(sagaStart.activeMultiStepScam?.step, 1);
+    const step1 = advanceMultiStepScam(sagaStart, 'trust_proceed', coins);
+    assert.equal(step1.ok, true);
+    assert.ok(step1.coinDelta > 0); // bait return profit
+    assert.equal(step1.state.activeMultiStepScam?.step, 2);
+    coins += step1.coinDelta;
+
+    const step2 = advanceMultiStepScam(step1.state, 'trust_proceed', coins);
+    assert.equal(step2.ok, true);
+    assert.ok(step2.coinDelta < 0);
+    assert.equal(step2.state.activeMultiStepScam?.step, 3);
+    coins += step2.coinDelta;
+
+    const step3 = advanceMultiStepScam(step2.state, 'trust_proceed', coins);
+    assert.equal(step3.ok, true);
+    assert.equal(step3.state.activeMultiStepScam, null);
+    assert.ok((step3.state.scamLossesTotal || 0) > 0);
+    coins += step3.coinDelta;
+    state = step3.state;
+
+    // 5. Mock Courtroom & Credit Bureau: sue scammer, enforce criminal record gates, expunge record, repair credit
+    const sueRes = performCourtAction(state, 'sue_scammer_court', coins, () => 0.1);
+    assert.equal(sueRes.ok, true);
+    assert.ok(sueRes.coinDelta > 0);
+    assert.equal(sueRes.state.scamCasesWonCount, 1);
+    coins += sueRes.coinDelta;
+    state = sueRes.state;
+
+    // Criminal record blocks police_officer & enterprise loan until expunged
+    const recordedState = { ...state, criminalRecord: 1, wantedLevel: 0, creditScore: 720 };
+    assert.equal(applyForCityJob(recordedState, 'police_officer').ok, false);
+    assert.equal(takeBankLoan(recordedState, 'enterprise').ok, false);
+
+    const expungeRes = performCourtAction(recordedState, 'expunge_criminal_record', coins);
+    assert.equal(expungeRes.ok, true);
+    assert.equal(expungeRes.state.criminalRecord, 0);
+    assert.equal(applyForCityJob(expungeRes.state, 'police_officer').ok, true);
+    assert.equal(takeBankLoan(expungeRes.state, 'enterprise').ok, true);
+
+    const repairRes = performCourtAction(expungeRes.state, 'credit_bureau_repair', coins);
+    assert.equal(repairRes.ok, true);
+    assert.ok(repairRes.state.creditScore > expungeRes.state.creditScore);
+  });
 });
+
 
