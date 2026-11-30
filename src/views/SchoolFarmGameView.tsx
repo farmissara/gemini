@@ -2010,6 +2010,27 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
           onToggleLandscape={handleToggleLandscape}
           externalAutoTimeOfDay={autoTimeOfDay}
           onToggleAutoTimeOfDay={handleToggleAutoTimeOfDay}
+          externalSoundMuted={farmState.soundMuted}
+          externalMusicMuted={farmState.musicMuted}
+          onToggleSoundMuted={() => {
+            const latest = latestFarmStateRef.current;
+            const nextMuted = !latest.soundMuted;
+            persistFarm({ ...latest, soundMuted: nextMuted });
+            farmAudio.setMutedState(nextMuted, latest.musicMuted);
+            if (!nextMuted) {
+              farmAudio.unlockAndStartMusic(false, latest.musicMuted);
+              farmAudio.playSfx('tap');
+            }
+          }}
+          onToggleMusicMuted={() => {
+            const latest = latestFarmStateRef.current;
+            const nextMuted = !latest.musicMuted;
+            persistFarm({ ...latest, musicMuted: nextMuted });
+            farmAudio.setMutedState(latest.soundMuted, nextMuted);
+            if (!nextMuted) {
+              farmAudio.unlockAndStartMusic(latest.soundMuted, false);
+            }
+          }}
         />
       ) : (
         <>
@@ -2214,6 +2235,33 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
               <span>{useCssLandscape || wantsLandscape ? 'แนวตั้ง' : 'แนวนอน'}</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => {
+              const bothMuted = farmState.soundMuted && farmState.musicMuted;
+              const targetMuted = !bothMuted;
+              persistFarm({
+                ...farmState,
+                soundMuted: targetMuted,
+                musicMuted: targetMuted,
+              });
+              farmAudio.setMutedState(targetMuted, targetMuted);
+              if (!targetMuted) {
+                farmAudio.unlockAndStartMusic(false, false);
+                farmAudio.playSfx('tap');
+              }
+            }}
+            aria-label={farmState.soundMuted && farmState.musicMuted ? 'เปิดเสียงเกม' : 'ปิดเสียงเกม'}
+            title={farmState.soundMuted && farmState.musicMuted ? 'เปิดเสียงเกม' : 'ปิดเสียงเกม'}
+            className="game-btn-cream w-9 h-9 rounded-full flex items-center justify-center cursor-pointer shrink-0"
+          >
+            {farmState.soundMuted && farmState.musicMuted ? (
+              <VolumeX className="w-4 h-4 text-rose-500" />
+            ) : (
+              <Volume2 className="w-4 h-4 text-emerald-600" />
+            )}
+          </button>
 
           <button
             type="button"

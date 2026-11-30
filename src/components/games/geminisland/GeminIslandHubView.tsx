@@ -32,6 +32,8 @@ import {
   LogOut,
   MapPin,
   Moon,
+  MoreVertical,
+  Music,
   Palette,
   PartyPopper,
   Plus,
@@ -50,6 +52,8 @@ import {
   Trash2,
   Trophy,
   Undo2,
+  Volume2,
+  VolumeX,
   X,
   Zap,
 } from 'lucide-react';
@@ -328,6 +332,10 @@ export interface GeminIslandHubViewProps {
   onToggleLandscape?: (enable?: boolean) => void | Promise<void>;
   externalAutoTimeOfDay?: boolean;
   onToggleAutoTimeOfDay?: (enable?: boolean) => void;
+  externalSoundMuted?: boolean;
+  externalMusicMuted?: boolean;
+  onToggleSoundMuted?: () => void;
+  onToggleMusicMuted?: () => void;
 }
 
 type DrawerMode =
@@ -382,6 +390,10 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   onToggleLandscape,
   externalAutoTimeOfDay,
   onToggleAutoTimeOfDay,
+  externalSoundMuted,
+  externalMusicMuted,
+  onToggleSoundMuted,
+  onToggleMusicMuted,
 }) => {
   const effectiveUserId = currentUser?.id || 'temp';
   const effectiveSchoolId = schoolId || currentUser?.schoolId || 'default-school';
@@ -638,7 +650,110 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const [newRewardStock, setNewRewardStock] = useState(20);
   const [shopNotice, setShopNotice] = useState<string | null>(null);
   const [zenHud, setZenHud] = useState(false);
-  const [ambienceOn, setAmbienceOn] = useState(false);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [ambienceOn, setAmbienceOn] = useState(true);
+  const [audioVolumes, setAudioVolumes] = useState(() => farmAudio.getAudioSettings());
+  const [internalAudioMuted, setInternalAudioMuted] = useState<{
+    soundMuted: boolean;
+    musicMuted: boolean;
+  }>(() => {
+    if (typeof window === 'undefined') return { soundMuted: false, musicMuted: false };
+    try {
+      const raw = window.localStorage.getItem('lifetown_audio_muted_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<{
+          soundMuted: boolean;
+          musicMuted: boolean;
+        }>;
+        return {
+          soundMuted: Boolean(parsed.soundMuted),
+          musicMuted: Boolean(parsed.musicMuted),
+        };
+      }
+    } catch {
+      // Ignore localStorage errors
+    }
+    return { soundMuted: false, musicMuted: false };
+  });
+
+  const effectiveSoundMuted =
+    typeof externalSoundMuted === 'boolean' ? externalSoundMuted : internalAudioMuted.soundMuted;
+  const effectiveMusicMuted =
+    typeof externalMusicMuted === 'boolean' ? externalMusicMuted : internalAudioMuted.musicMuted;
+  const isAllAudioMuted = effectiveSoundMuted && effectiveMusicMuted;
+
+  const updateInternalAudioMuted = useCallback(
+    (updater: (prev: { soundMuted: boolean; musicMuted: boolean }) => { soundMuted: boolean; musicMuted: boolean }) => {
+      setInternalAudioMuted((prev) => {
+        const next = updater(prev);
+        if (typeof window !== 'undefined') {
+          try {
+            window.localStorage.setItem('lifetown_audio_muted_v1', JSON.stringify(next));
+          } catch {
+            // Ignore localStorage errors
+          }
+        }
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleToggleSoundMuted = useCallback(() => {
+    const nextMuted = !effectiveSoundMuted;
+    if (onToggleSoundMuted) {
+      onToggleSoundMuted();
+    } else {
+      updateInternalAudioMuted((p) => ({ ...p, soundMuted: nextMuted }));
+    }
+    farmAudio.setMutedState(nextMuted, effectiveMusicMuted);
+    if (!nextMuted) {
+      farmAudio.unlockAndStartMusic(false, effectiveMusicMuted);
+      farmAudio.playSfx('tap');
+    }
+  }, [effectiveSoundMuted, effectiveMusicMuted, onToggleSoundMuted, updateInternalAudioMuted]);
+
+  const handleToggleMusicMuted = useCallback(() => {
+    const nextMuted = !effectiveMusicMuted;
+    if (onToggleMusicMuted) {
+      onToggleMusicMuted();
+    } else {
+      updateInternalAudioMuted((p) => ({ ...p, musicMuted: nextMuted }));
+    }
+    farmAudio.setMutedState(effectiveSoundMuted, nextMuted);
+    if (!nextMuted) {
+      farmAudio.unlockAndStartMusic(effectiveSoundMuted, false);
+    }
+  }, [effectiveSoundMuted, effectiveMusicMuted, onToggleMusicMuted, updateInternalAudioMuted]);
+
+  const handleToggleAllGameAudio = useCallback(() => {
+    triggerHaptic('light');
+    const targetMuted = !isAllAudioMuted;
+    if (onToggleSoundMuted || onToggleMusicMuted) {
+      if (effectiveSoundMuted !== targetMuted) onToggleSoundMuted?.();
+      if (effectiveMusicMuted !== targetMuted) onToggleMusicMuted?.();
+    } else {
+      updateInternalAudioMuted(() => ({ soundMuted: targetMuted, musicMuted: targetMuted }));
+    }
+    farmAudio.setMutedState(targetMuted, targetMuted);
+    if (!targetMuted) {
+      setAmbienceOn(true);
+      farmAudio.unlockAndStartMusic(false, false);
+      farmAudio.playSfx('tap');
+    }
+  }, [
+    isAllAudioMuted,
+    effectiveSoundMuted,
+    effectiveMusicMuted,
+    onToggleSoundMuted,
+    onToggleMusicMuted,
+    updateInternalAudioMuted,
+  ]);
+
+  useEffect(() => {
+    farmAudio.setMutedState(effectiveSoundMuted, effectiveMusicMuted);
+  }, [effectiveSoundMuted, effectiveMusicMuted]);
+
   const [isRidingVehicle, setIsRidingVehicle] = useState(true);
   const playerRadarRef = useRef<PlayerRadarTelemetry>({
     x: 0,
@@ -814,7 +929,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   }, [initialDistrict]);
 
   useEffect(() => {
-    if (!ambienceOn) {
+    if (!ambienceOn || effectiveMusicMuted) {
       farmAudio.stopCityAmbience();
       return;
     }
@@ -826,7 +941,15 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
     farmAudio.setMusicMood(mood);
     const audioDistrict = drawerMode === 'district' ? activeDistrict : 'overview';
     farmAudio.startCityAmbience(audioDistrict, cityState.weather, cityState.timeOfDay);
-  }, [ambienceOn, drawerMode, activeDistrict, cityState.weather, cityState.timeOfDay, deliveryMission]);
+  }, [
+    ambienceOn,
+    effectiveMusicMuted,
+    drawerMode,
+    activeDistrict,
+    cityState.weather,
+    cityState.timeOfDay,
+    deliveryMission,
+  ]);
 
   useEffect(() => {
     if (!deliveryMission) {
@@ -1784,6 +1907,9 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   return (
     <div
       ref={hubRootRef}
+      onPointerDownCapture={() => {
+        farmAudio.unlockAndStartMusic(effectiveSoundMuted, effectiveMusicMuted);
+      }}
       className={
         !hasExternalLandscapeCtrl && useCssLandscape
           ? 'fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rotate-90 w-[100dvh] h-[100vw] z-[60] overflow-hidden bg-[#BAE6FD] text-[#2C2218] select-none font-sans'
@@ -1877,9 +2003,9 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         />
       </div>
 
-      {/* MINIMAL, UNCLUTTERED TOP GAME HUD (Zero overlapping badges, clean single-row fit on 360px+ portrait & landscape) */}
-      <div className="pointer-events-none absolute top-0 left-0 right-0 z-20 px-2 py-2 sm:px-4 sm:py-2.5 flex items-center justify-between gap-1.5 min-w-0">
-        {/* Top-Left: Exit Game + Player Crest + Wardrobe */}
+      {/* CONSOLIDATED TOP GAME HUD (Zero overlapping badges — secondary controls grouped in ⋮ menu) */}
+      <div className="pointer-events-none absolute top-0 left-0 right-0 z-30 px-2 py-2 sm:px-4 sm:py-2.5 flex items-center justify-between gap-1.5 min-w-0">
+        {/* Top-Left: Exit Game + Player Crest */}
         <div className="pointer-events-auto flex items-center gap-1.5 min-w-0">
           {(!hasExternalHud || useCssLandscape) && canExitGame && (
             <button
@@ -1887,7 +2013,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               onClick={handleExitGame}
               aria-label="ออกจากเกม"
               title="ออกจากเกม"
-              className="h-9 px-2.5 rounded-full bg-slate-950/75 hover:bg-slate-950/90 border border-white/30 text-white inline-flex items-center gap-1 text-[11px] font-black cursor-pointer shrink-0 whitespace-nowrap shadow-md transition"
+              className="h-9 px-2.5 rounded-full bg-slate-950/55 hover:bg-slate-950/75 backdrop-blur-sm border border-white/25 text-white inline-flex items-center gap-1 text-[11px] font-black cursor-pointer shrink-0 whitespace-nowrap shadow-md transition"
             >
               <LogOut className="w-3.5 h-3.5 shrink-0 text-rose-300" />
               <span>ออกเกม</span>
@@ -1895,67 +2021,48 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           )}
 
           {!zenHud && (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  setProfileSubTab('overview');
-                  setDrawerMode('profile');
-                }}
-                aria-label={`ข้อมูลเมือง LifeTown 3D เลเวล ${playerLevel}`}
-                className="h-9 pl-1 pr-2.5 rounded-full bg-slate-950/65 hover:bg-slate-950/80 border border-white/25 text-white flex items-center gap-1.5 cursor-pointer transition min-w-0 shadow-md shrink-0"
-              >
-                {currentPlayerStats.avatarUrl ? (
-                  <img
-                    src={currentPlayerStats.avatarUrl}
-                    alt={currentPlayerStats.name}
-                    className={`w-7 h-7 rounded-full object-cover shrink-0 ${currentFrame.ringClass}`}
-                  />
-                ) : (
-                  <div
-                    className={`w-7 h-7 rounded-full bg-amber-500 text-slate-950 font-black text-[11px] flex items-center justify-center shrink-0 ${currentFrame.ringClass}`}
-                  >
-                    {playerLevel}
-                  </div>
-                )}
-                <div className="flex items-center gap-1.5 min-w-0">
-                  {showWideTopControls && (
-                    <span className="text-xs font-black whitespace-nowrap">
-                      LifeTown 3D
-                    </span>
-                  )}
-                  <span className="text-[11px] font-mono font-bold text-amber-300 shrink-0 tabular-nums whitespace-nowrap">
-                    Lv.{playerLevel}
-                  </span>
-                </div>
-              </button>
-              {showWideTopControls && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic('light');
-                    setDreamMenuInitialTab('wardrobe');
-                    setDrawerMode('dream_menu');
-                  }}
-                  title="เปลี่ยนตัวละคร แยกเพศ และชุดแต่งกาย"
-                  aria-label="เปลี่ยนตัวละคร"
-                  className="w-9 h-9 rounded-full bg-slate-950/65 hover:bg-slate-950/80 border border-white/25 text-white flex items-center justify-center cursor-pointer shrink-0 shadow-md transition"
+            <button
+              type="button"
+              onClick={() => {
+                setProfileSubTab('overview');
+                setDrawerMode('profile');
+              }}
+              aria-label={`ข้อมูลเมือง LifeTown 3D เลเวล ${playerLevel}`}
+              className="h-9 pl-1 pr-2.5 rounded-full bg-slate-950/55 hover:bg-slate-950/75 backdrop-blur-sm border border-white/25 text-white flex items-center gap-1.5 cursor-pointer transition min-w-0 shadow-md shrink-0"
+            >
+              {currentPlayerStats.avatarUrl ? (
+                <img
+                  src={currentPlayerStats.avatarUrl}
+                  alt={currentPlayerStats.name}
+                  className={`w-7 h-7 rounded-full object-cover shrink-0 ${currentFrame.ringClass}`}
+                />
+              ) : (
+                <div
+                  className={`w-7 h-7 rounded-full bg-amber-500 text-slate-950 font-black text-[11px] flex items-center justify-center shrink-0 ${currentFrame.ringClass}`}
                 >
-                  <Shirt className="w-4 h-4 text-emerald-300" />
-                </button>
+                  {playerLevel}
+                </div>
               )}
-            </>
+              <div className="flex items-center gap-1.5 min-w-0">
+                {showWideTopControls && (
+                  <span className="text-xs font-black whitespace-nowrap">LifeTown 3D</span>
+                )}
+                <span className="text-[11px] font-mono font-bold text-amber-300 shrink-0 tabular-nums whitespace-nowrap">
+                  Lv.{playerLevel}
+                </span>
+              </div>
+            </button>
           )}
         </div>
 
-        {/* Top-Right: Resource Strip + Mobile Landscape Toggle + Rotate Camera + Hide HUD Eye */}
+        {/* Top-Right: Resource Strip + Sound On/Off Button + Three-Dot Menu (⋮) */}
         <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
           {!zenHud && (
             <button
               type="button"
               onClick={() => setSurvivalModalOpen(true)}
               title={`พลังชีวิต ${cityState.health}% · ความเครียด ${cityState.stress}% — แตะเพื่อดูงบประมาณและสุขภาพ`}
-              className="relative h-9 px-2.5 sm:px-3 rounded-full bg-slate-950/65 hover:bg-slate-950/80 border border-white/25 text-white flex items-center gap-1.5 sm:gap-2.5 text-[11px] sm:text-xs font-mono font-bold tabular-nums cursor-pointer shadow-md transition whitespace-nowrap"
+              className="relative h-9 px-2.5 sm:px-3 rounded-full bg-slate-950/55 hover:bg-slate-950/75 backdrop-blur-sm border border-white/25 text-white flex items-center gap-1.5 sm:gap-2.5 text-[11px] sm:text-xs font-mono font-bold tabular-nums cursor-pointer shadow-md transition whitespace-nowrap"
             >
               {!hasExternalHud && (
                 <>
@@ -1973,7 +2080,9 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               )}
               <span className="inline-flex items-center gap-1 text-sky-300">
                 <Zap className="w-3.5 h-3.5 shrink-0" />
-                <span>{cityState.energy}/{maxEnergy}</span>
+                <span>
+                  {cityState.energy}/{maxEnergy}
+                </span>
               </span>
               {(cityState.health < 60 || burnoutStatus.score >= 56) && (
                 <span className="w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white shrink-0" />
@@ -1981,53 +2090,252 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             </button>
           )}
 
-          {(isMobileOrTouch || useCssLandscape || isLandscapeActive) && (!zenHud || useCssLandscape || isLandscapeActive) && (
+          {!zenHud && (
             <button
               type="button"
-              onClick={() => void handleToggleLandscape()}
-              title={useCssLandscape || isLandscapeActive ? 'ปรับกลับแนวตั้ง / ปกติ' : 'ปรับหน้าจอเป็นแนวนอน'}
-              aria-label={useCssLandscape || isLandscapeActive ? 'ปรับกลับแนวตั้ง' : 'ปรับเป็นแนวนอน'}
-              className={`h-9 px-2.5 rounded-full border inline-flex items-center gap-1 text-[11px] font-black cursor-pointer shrink-0 whitespace-nowrap shadow-md transition ${
-                useCssLandscape || isLandscapeActive
-                  ? 'bg-amber-400 hover:bg-amber-300 border-amber-100 text-slate-950'
-                  : 'bg-slate-950/70 hover:bg-slate-950/85 border-white/25 text-white'
+              onClick={handleToggleAllGameAudio}
+              title={isAllAudioMuted ? 'เปิดเสียงเกม' : 'ปิดเสียงเกม'}
+              aria-label={isAllAudioMuted ? 'เปิดเสียงเกม' : 'ปิดเสียงเกม'}
+              className={`h-9 px-2.5 rounded-full backdrop-blur-sm border inline-flex items-center gap-1 text-[11px] font-black cursor-pointer shrink-0 shadow-md transition whitespace-nowrap ${
+                isAllAudioMuted
+                  ? 'bg-slate-950/55 hover:bg-slate-950/75 border-rose-300/45 text-rose-200'
+                  : 'bg-slate-950/55 hover:bg-slate-950/75 border-emerald-300/45 text-emerald-200'
               }`}
             >
-              <Smartphone
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  useCssLandscape || !isPortraitViewport ? '' : 'rotate-90'
-                }`}
-              />
-              <span>{useCssLandscape || isLandscapeActive ? 'แนวตั้ง' : 'แนวนอน'}</span>
-            </button>
-          )}
-
-          {!zenHud && showWideTopControls && (
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic('light');
-                setCameraRotateCommand({ dir: 1, nonce: Date.now() });
-              }}
-              title="หมุนมุมมองเมือง 45 องศา"
-              aria-label="หมุนมุมมอง"
-              className="w-9 h-9 rounded-full bg-slate-950/65 hover:bg-slate-950/80 border border-white/25 text-white flex items-center justify-center cursor-pointer shrink-0 shadow-md transition"
-            >
-              <RotateCw className="w-4 h-4 text-sky-300" />
+              {isAllAudioMuted ? (
+                <VolumeX className="w-4 h-4 text-rose-300 shrink-0" />
+              ) : (
+                <Volume2 className="w-4 h-4 text-emerald-300 shrink-0" />
+              )}
+              <span className="hidden sm:inline">{isAllAudioMuted ? 'ปิดเสียง' : 'เสียง'}</span>
             </button>
           )}
 
           <button
             type="button"
-            onClick={() => setZenHud((v) => !v)}
-            title={zenHud ? 'แสดง HUD' : 'ซ่อน HUD ชมเมือง'}
-            aria-label={zenHud ? 'แสดง HUD' : 'ซ่อน HUD ชมเมือง'}
-            className="w-9 h-9 rounded-full bg-slate-950/65 hover:bg-slate-950/80 border border-white/25 text-white flex items-center justify-center cursor-pointer shrink-0 shadow-md transition"
+            onClick={() => {
+              triggerHaptic('light');
+              setAudioVolumes(farmAudio.getAudioSettings());
+              setShowMoreMenu((v) => !v);
+            }}
+            title="เมนูเพิ่มเติม"
+            aria-label="เปิดเมนูเพิ่มเติม"
+            aria-expanded={showMoreMenu}
+            className={`w-9 h-9 rounded-full backdrop-blur-sm border flex items-center justify-center cursor-pointer shrink-0 shadow-md transition ${
+              showMoreMenu
+                ? 'bg-amber-400 border-amber-100 text-slate-950'
+                : 'bg-slate-950/55 hover:bg-slate-950/75 border-white/25 text-white'
+            }`}
           >
-            {zenHud ? <Eye className="w-4 h-4 text-sky-300" /> : <EyeOff className="w-4 h-4" />}
+            <MoreVertical className="w-4 h-4" />
           </button>
         </div>
       </div>
+
+      {/* CONSOLIDATED THREE-DOT DROPDOWN MENU (⋮) */}
+      {showMoreMenu && (
+        <>
+          <div
+            aria-hidden="true"
+            onClick={() => setShowMoreMenu(false)}
+            className="fixed inset-0 z-30"
+          />
+          <div
+            role="menu"
+            aria-label="เมนูตัวเลือกเกม LifeTown 3D"
+            className="pointer-events-auto absolute top-13 right-2 sm:right-4 z-40 w-72 max-w-[calc(100%-1rem)] max-h-[calc(100%-4.5rem)] overflow-y-auto rounded-2xl bg-slate-950/82 backdrop-blur-md border border-white/25 text-white shadow-2xl p-2.5 space-y-2"
+          >
+            <div className="flex items-center justify-between px-1.5 pt-0.5 pb-1 border-b border-white/15">
+              <span className="text-xs font-black text-amber-200">เมนูตั้งค่า & เครื่องมือ</span>
+              <button
+                type="button"
+                onClick={() => setShowMoreMenu(false)}
+                aria-label="ปิดเมนูเพิ่มเติม"
+                className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {/* Audio Controls inside ⋮ menu */}
+            <div className="rounded-xl bg-white/10 border border-white/15 p-2 space-y-2">
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleToggleMusicMuted}
+                  className={`h-8 px-2 rounded-lg text-[11px] font-black flex items-center justify-between gap-1 cursor-pointer transition ${
+                    effectiveMusicMuted
+                      ? 'bg-white/10 text-slate-300'
+                      : 'bg-emerald-400/25 border border-emerald-300/40 text-emerald-100'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1 truncate">
+                    <Music className="w-3.5 h-3.5 shrink-0" />
+                    <span>ดนตรี</span>
+                  </span>
+                  <span>{effectiveMusicMuted ? 'ปิด' : 'เปิด'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleToggleSoundMuted}
+                  className={`h-8 px-2 rounded-lg text-[11px] font-black flex items-center justify-between gap-1 cursor-pointer transition ${
+                    effectiveSoundMuted
+                      ? 'bg-white/10 text-slate-300'
+                      : 'bg-sky-400/25 border border-sky-300/40 text-sky-100'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1 truncate">
+                    {effectiveSoundMuted ? (
+                      <VolumeX className="w-3.5 h-3.5 shrink-0" />
+                    ) : (
+                      <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <span>เอฟเฟกต์</span>
+                  </span>
+                  <span>{effectiveSoundMuted ? 'ปิด' : 'เปิด'}</span>
+                </button>
+              </div>
+
+              <div className="space-y-1.5 pt-0.5">
+                <label className="block">
+                  <span className="flex items-center justify-between text-[10px] text-slate-200 font-bold">
+                    <span>ความดังเสียงบรรยากาศ</span>
+                    <span className="font-mono">{Math.round(audioVolumes.musicVolume * 100)}%</span>
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={Math.round(audioVolumes.musicVolume * 100)}
+                    onChange={(e) => {
+                      const m = Number(e.target.value) / 100;
+                      farmAudio.setVolumeLevels(m, audioVolumes.sfxVolume);
+                      setAudioVolumes(farmAudio.getAudioSettings());
+                    }}
+                    className="w-full accent-emerald-400 h-1.5 cursor-pointer"
+                  />
+                </label>
+                <label className="block">
+                  <span className="flex items-center justify-between text-[10px] text-slate-200 font-bold">
+                    <span>ความดังเสียงเอฟเฟกต์</span>
+                    <span className="font-mono">{Math.round(audioVolumes.sfxVolume * 100)}%</span>
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={Math.round(audioVolumes.sfxVolume * 100)}
+                    onChange={(e) => {
+                      const s = Number(e.target.value) / 100;
+                      farmAudio.setVolumeLevels(audioVolumes.musicVolume, s);
+                      setAudioVolumes(farmAudio.getAudioSettings());
+                    }}
+                    className="w-full accent-amber-400 h-1.5 cursor-pointer"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Consolidated HUD & View Actions */}
+            <div className="space-y-1">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('light');
+                  setShowMoreMenu(false);
+                  setDreamMenuInitialTab('wardrobe');
+                  setDrawerMode('dream_menu');
+                }}
+                className="w-full h-9 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-between text-xs font-bold cursor-pointer transition"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Shirt className="w-4 h-4 text-emerald-300" />
+                  <span>แต่งตัวละคร & ชุดแฟชั่น</span>
+                </span>
+                <ArrowRight className="w-3.5 h-3.5 text-white/60" />
+              </button>
+
+              {(isMobileOrTouch || useCssLandscape || isLandscapeActive) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    void handleToggleLandscape();
+                  }}
+                  className="w-full h-9 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-between text-xs font-bold cursor-pointer transition"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Smartphone
+                      className={`w-4 h-4 text-amber-300 ${
+                        useCssLandscape || !isPortraitViewport ? '' : 'rotate-90'
+                      }`}
+                    />
+                    <span>
+                      {useCssLandscape || isLandscapeActive
+                        ? 'ปรับหน้าจอเป็นแนวตั้ง'
+                        : 'ปรับหน้าจอเป็นแนวนอน'}
+                    </span>
+                  </span>
+                  <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-200">
+                    {useCssLandscape || isLandscapeActive ? 'แนวนอน' : 'แนวตั้ง'}
+                  </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('light');
+                  setCameraRotateCommand({ dir: 1, nonce: Date.now() });
+                }}
+                className="w-full h-9 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-between text-xs font-bold cursor-pointer transition"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <RotateCw className="w-4 h-4 text-sky-300" />
+                  <span>หมุนมุมมองเมือง 45°</span>
+                </span>
+                <span className="text-[10px] text-white/60">หมุน</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('light');
+                  setShowMoreMenu(false);
+                  setShowGameWheel(true);
+                }}
+                className="w-full h-9 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-between text-xs font-bold cursor-pointer transition"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Compass className="w-4 h-4 text-sky-300" />
+                  <span>เปิดศูนย์คำสั่งเมือง</span>
+                </span>
+                <ArrowRight className="w-3.5 h-3.5 text-white/60" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('light');
+                  setShowMoreMenu(false);
+                  setZenHud((v) => !v);
+                }}
+                className="w-full h-9 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-between text-xs font-bold cursor-pointer transition"
+              >
+                <span className="inline-flex items-center gap-2">
+                  {zenHud ? (
+                    <Eye className="w-4 h-4 text-sky-300" />
+                  ) : (
+                    <EyeOff className="w-4 h-4 text-slate-300" />
+                  )}
+                  <span>{zenHud ? 'แสดงเมนูหน้าจอ (HUD)' : 'ซ่อน HUD ชมเมืองเต็มตา'}</span>
+                </span>
+                <span className="text-[10px] text-white/60">{zenHud ? 'ซ่อนอยู่' : 'แสดง'}</span>
+              </button>
+            </div>
+          </div>
+        </>
+      )}
 
       {/* LIVE INTERACTIVE TOWN MINIMAP RADAR (Top-Left below header) */}
       {!zenHud &&
@@ -2136,15 +2444,15 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             )}
 
             {deliveryMission && (
-              <div className="pointer-events-auto game-panel rounded-2xl px-3.5 py-2 flex items-center gap-3 shadow-lg border-2 border-amber-400">
-                <div className="w-8 h-8 rounded-xl bg-amber-400 text-[#3B2608] flex items-center justify-center shrink-0">
+              <div className="pointer-events-auto rounded-2xl px-3.5 py-2 flex items-center gap-3 shadow-lg bg-slate-950/48 backdrop-blur-md border border-amber-300/45 text-white">
+                <div className="w-8 h-8 rounded-xl bg-amber-400/90 text-slate-950 flex items-center justify-center shrink-0">
                   <Clock className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[11px] font-black text-[#2C2218] truncate max-w-[200px] sm:max-w-xs">
+                  <p className="text-[11px] font-black text-white truncate max-w-[200px] sm:max-w-xs">
                     ส่งด่วน 3D: {deliveryMission.targetLabelTh}
                   </p>
-                  <p className="text-[10px] font-mono font-bold text-amber-700 tabular-nums">
+                  <p className="text-[10px] font-mono font-bold text-amber-200 tabular-nums">
                     เหลือ {deliverySecondsLeft}s · รางวัล +{deliveryMission.rewardCoins}🪙 (+{deliveryMission.rewardXp} XP)
                   </p>
                 </div>
@@ -2152,7 +2460,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   type="button"
                   onClick={() => setDeliveryMission(null)}
                   aria-label="ยกเลิกภารกิจส่งด่วน"
-                  className="w-7 h-7 rounded-lg bg-[#FAF3E1] hover:bg-rose-100 text-[#5B4935] hover:text-rose-700 flex items-center justify-center cursor-pointer shrink-0"
+                  className="w-7 h-7 rounded-lg bg-white/15 hover:bg-rose-500/40 text-white flex items-center justify-center cursor-pointer shrink-0"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -2210,21 +2518,21 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         </div>
       )}
 
-      {/* RIGHT-THUMB CONTEXT ACTION (3D Walk Mode) */}
+      {/* RIGHT-THUMB CONTEXT ACTION (Positioned cleanly above bottom-right circular orbs) */}
       {!zenHud &&
         drawerMode === 'none' &&
         ((nearbyMeta && !inspectedLandmarkId && !selectedPlacedItemId) ||
           (nearbyResident && !inspectedResidentId && !inspectedLandmarkId)) && (
           <div
             className={`pointer-events-none absolute right-3 z-20 flex flex-col items-end gap-2 ${
-              effectiveCompactLandscape ? 'bottom-13' : 'bottom-16'
+              effectiveCompactLandscape ? 'bottom-[88px]' : 'bottom-24'
             }`}
           >
             {nearbyMeta && !inspectedLandmarkId && !selectedPlacedItemId ? (
               <button
                 type="button"
                 onClick={() => handleSelectLandmark(nearbyMeta.id, true)}
-                className="pointer-events-auto game-btn-emerald px-4 py-2.5 rounded-2xl flex items-center gap-2 cursor-pointer shadow-lg"
+                className="pointer-events-auto h-10 px-4 rounded-2xl bg-emerald-500/85 hover:bg-emerald-400/95 backdrop-blur-md border border-white/40 text-white flex items-center gap-2 cursor-pointer shadow-lg transition"
               >
                 <MapPin className="w-4 h-4 shrink-0" />
                 <span className="text-xs font-black whitespace-nowrap">
@@ -2239,52 +2547,50 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   triggerHaptic('light');
                   setInspectedResidentId(nearbyResident.userId);
                 }}
-                className="pointer-events-auto game-btn-cream px-4 py-2.5 rounded-2xl flex items-center gap-2 cursor-pointer shadow-lg"
+                className="pointer-events-auto h-10 px-4 rounded-2xl bg-slate-950/55 hover:bg-slate-950/75 backdrop-blur-md border border-white/35 text-white flex items-center gap-2 cursor-pointer shadow-lg transition"
               >
-                <Home className="w-4 h-4 text-violet-600 shrink-0" />
+                <Home className="w-4 h-4 text-amber-300 shrink-0" />
                 <span className="text-xs font-black whitespace-nowrap">
                   หน้าบ้านของ {nearbyResident.shortNameTh}
                 </span>
-                <ArrowRight className="w-3.5 h-3.5 text-violet-600 shrink-0" />
+                <ArrowRight className="w-3.5 h-3.5 text-amber-300 shrink-0" />
               </button>
             ) : null}
           </div>
         )}
 
-      {/* FLOATING PLACED BUILDING INSPECTOR CARD */}
+      {/* FLOATING PLACED BUILDING INSPECTOR CARD (Translucent Glass) */}
       {!zenHud && drawerMode === 'none' && selectedPlacedItem && selectedPlacedBlueprint && (
         <div
-          className={`pointer-events-auto game-panel absolute right-3 z-30 w-80 max-w-[calc(100%-1.5rem)] max-h-[calc(100%-5rem)] flex flex-col rounded-3xl overflow-hidden text-[#2C2218] ${
-            effectiveCompactLandscape ? 'bottom-14' : 'bottom-20'
-          }`}
+          className="pointer-events-auto fixed z-30 inset-x-2.5 bottom-2.5 sm:inset-x-auto sm:right-3 sm:top-14 sm:bottom-auto sm:w-80 max-h-[60%] sm:max-h-[calc(100%-5.25rem)] flex flex-col rounded-3xl overflow-hidden bg-slate-950/45 backdrop-blur-md border border-white/25 shadow-xl text-white"
         >
-          <div className="game-header-bar px-4 py-3 flex items-start justify-between gap-2">
+          <div className="px-4 py-3 border-b border-white/15 bg-white/5 flex items-start justify-between gap-2">
             <div>
-              <p className="text-[10px] font-mono font-black text-emerald-700 uppercase">
+              <p className="text-[10px] font-mono font-black text-emerald-300 uppercase">
                 สิ่งปลูกสร้างในเมือง · Lv.{selectedPlacedItem.level}/3
               </p>
-              <h4 className="text-sm font-black text-[#2C2218]">{selectedPlacedBlueprint.nameTh}</h4>
+              <h4 className="text-sm font-black text-white">{selectedPlacedBlueprint.nameTh}</h4>
             </div>
             <button
               type="button"
               onClick={() => setSelectedPlacedItemId(null)}
-              className="game-btn-cream w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer"
+              className="w-7 h-7 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 text-white flex items-center justify-center cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
-          <div className="p-4 space-y-3">
-            <p className="text-xs text-[#5B4935] leading-relaxed">{selectedPlacedBlueprint.descTh}</p>
+          <div className="p-4 space-y-3 overflow-y-auto">
+            <p className="text-xs text-white/90 leading-relaxed">{selectedPlacedBlueprint.descTh}</p>
             <div className="grid grid-cols-2 gap-2 text-[11px] font-mono tabular-nums">
-              <div className="game-slot p-2 rounded-xl">
-                <p className="text-[#6E5C46] font-bold">ประชากรที่เพิ่ม</p>
-                <p className="font-black text-sky-700">
+              <div className="p-2 rounded-xl bg-white/10 border border-white/15">
+                <p className="text-slate-200/85 font-bold">ประชากรที่เพิ่ม</p>
+                <p className="font-black text-sky-300">
                   +{Math.round(selectedPlacedBlueprint.populationGain * (1 + (selectedPlacedItem.level - 1) * 0.55))} คน
                 </p>
               </div>
-              <div className="game-slot p-2 rounded-xl">
-                <p className="text-[#6E5C46] font-bold">ภาษีชุมชน/วัน</p>
-                <p className="font-black text-amber-700">
+              <div className="p-2 rounded-xl bg-white/10 border border-white/15">
+                <p className="text-slate-200/85 font-bold">ภาษีชุมชน/วัน</p>
+                <p className="font-black text-amber-300">
                   +{Math.round(selectedPlacedBlueprint.dailyTaxIncome * (1 + (selectedPlacedItem.level - 1) * 0.55))} เหรียญ
                 </p>
               </div>
@@ -2297,7 +2603,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                     const res = upgradeTownBuilding(cityState, selectedPlacedItem.id, farmState.coins);
                     handleApplyCityResult(res);
                   }}
-                  className="game-btn-emerald flex-1 h-9 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="flex-1 h-9 px-3 rounded-xl bg-emerald-400/85 hover:bg-emerald-300/95 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <ArrowUpCircle className="w-4 h-4 shrink-0" />
                   <span>
@@ -2309,7 +2615,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   </span>
                 </button>
               ) : (
-                <div className="game-slot flex-1 h-9 px-3 rounded-xl text-emerald-700 text-xs font-black flex items-center justify-center whitespace-nowrap">
+                <div className="flex-1 h-9 px-3 rounded-xl bg-white/10 border border-white/15 text-emerald-300 text-xs font-black flex items-center justify-center whitespace-nowrap">
                   อัปเกรดสูงสุด (Lv.3)
                 </div>
               )}
@@ -2317,7 +2623,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 type="button"
                 onClick={() => handleApplyCityResult(rotateTownBuilding(cityState, selectedPlacedItem.id))}
                 title="หมุนทิศทาง 90 องศา"
-                className="game-btn-cream h-9 px-2.5 rounded-xl text-sky-700 text-xs font-black flex items-center gap-1 cursor-pointer shrink-0"
+                className="h-9 px-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-sky-200 text-xs font-black flex items-center gap-1 cursor-pointer shrink-0"
               >
                 <RotateCw className="w-3.5 h-3.5" />
                 <span>90°</span>
@@ -2330,7 +2636,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   if (res.ok) setSelectedPlacedItemId(null);
                 }}
                 title="รื้อถอนและรับคืนทุน 50%"
-                className="game-btn-rose h-9 px-2.5 rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer shrink-0"
+                className="h-9 px-2.5 rounded-xl bg-rose-400/80 hover:bg-rose-300 text-slate-950 text-xs font-black flex items-center gap-1 cursor-pointer shrink-0"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>รื้อ</span>
@@ -2340,42 +2646,40 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         </div>
       )}
 
-      {/* FLOATING RESIDENT HOUSE INSPECTOR CARD (Click any 3D neighbor house) */}
+      {/* FLOATING RESIDENT HOUSE INSPECTOR CARD (Translucent Glass) */}
       {!zenHud && drawerMode === 'none' && inspectedResident && (
         <div
-          className={`pointer-events-auto game-panel absolute right-3 z-30 w-80 max-w-[calc(100%-1.5rem)] max-h-[calc(100%-5rem)] overflow-y-auto rounded-3xl text-[#2C2218] ${
-            effectiveCompactLandscape ? 'bottom-14' : 'bottom-20'
-          }`}
+          className="pointer-events-auto fixed z-30 inset-x-2.5 bottom-2.5 sm:inset-x-auto sm:right-3 sm:top-14 sm:bottom-auto sm:w-80 max-h-[60%] sm:max-h-[calc(100%-5.25rem)] overflow-y-auto rounded-3xl bg-slate-950/45 backdrop-blur-md border border-white/25 shadow-xl text-white"
         >
-          <div className="game-header-bar px-4 py-3 flex items-start justify-between gap-2">
+          <div className="px-4 py-3 border-b border-white/15 bg-white/5 flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <p className="text-[10px] font-mono font-black text-emerald-700 uppercase">
+              <p className="text-[10px] font-mono font-black text-emerald-300 uppercase">
                 แปลงที่ {inspectedResident.lotNumber} · {inspectedResident.zoneLabelTh}
               </p>
-              <h4 className="text-sm font-black text-[#2C2218] truncate">
+              <h4 className="text-sm font-black text-white truncate">
                 บ้านของ {inspectedResident.ownerNameTh}
               </h4>
-              <p className="text-[11px] font-semibold text-[#6E5C46] truncate">
+              <p className="text-[11px] font-semibold text-amber-100/90 truncate">
                 {inspectedResident.homeNameTh} · {inspectedResident.careerNameTh}
               </p>
             </div>
             <button
               type="button"
               onClick={() => setInspectedResidentId(null)}
-              className="game-btn-cream w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer shrink-0"
+              className="w-7 h-7 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 text-white flex items-center justify-center cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
           <div className="p-4 space-y-3">
             <div className="grid grid-cols-2 gap-2 text-[11px] font-mono tabular-nums">
-              <div className="game-slot p-2 rounded-xl">
-                <p className="text-[#6E5C46] font-bold">ความอบอุ่นบ้าน</p>
-                <p className="font-black text-emerald-700">{inspectedResident.comfortScore}/350</p>
+              <div className="p-2 rounded-xl bg-white/10 border border-white/15">
+                <p className="text-slate-200/85 font-bold">ความอบอุ่นบ้าน</p>
+                <p className="font-black text-emerald-300">{inspectedResident.comfortScore}/350</p>
               </div>
-              <div className="game-slot p-2 rounded-xl">
-                <p className="text-[#6E5C46] font-bold">ยอดถูกใจเพื่อน</p>
-                <p className="font-black text-rose-600">{inspectedResident.heartsCount} ❤️</p>
+              <div className="p-2 rounded-xl bg-white/10 border border-white/15">
+                <p className="text-slate-200/85 font-bold">ยอดถูกใจเพื่อน</p>
+                <p className="font-black text-rose-300">{inspectedResident.heartsCount} ❤️</p>
               </div>
             </div>
 
@@ -2386,7 +2690,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   setVisitingRoomNeighbor(inspectedResident);
                   setDrawerMode('dream_room');
                 }}
-                className="game-btn-amber h-9 px-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+                className="h-9 px-2.5 rounded-xl bg-amber-300/85 hover:bg-amber-200 text-slate-950 text-xs font-black flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
               >
                 <Home className="w-3.5 h-3.5 shrink-0" />
                 <span>เข้าชมห้อง 3D</span>
@@ -2400,7 +2704,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                     setDrawerMode('dream_plot');
                   }
                 }}
-                className="game-btn-sky h-9 px-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+                className="h-9 px-2.5 rounded-xl bg-sky-400/85 hover:bg-sky-300 text-slate-950 text-xs font-black flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
               >
                 <Blocks className="w-3.5 h-3.5 shrink-0" />
                 <span>ลาน Voxel 3D</span>
@@ -2412,17 +2716,19 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 type="button"
                 onClick={() => handleToggleHeartNeighbor(inspectedResident.userId)}
                 className={`h-8 px-3 rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer tabular-nums ${
-                  inspectedResident.likedByMe ? 'game-btn-rose' : 'game-btn-cream text-rose-600'
+                  inspectedResident.likedByMe
+                    ? 'bg-rose-400/90 text-slate-950'
+                    : 'bg-white/15 hover:bg-white/25 border border-white/20 text-rose-200'
                 }`}
               >
-                <Heart className={`w-3.5 h-3.5 ${inspectedResident.likedByMe ? 'fill-white' : 'text-rose-500'}`} />
+                <Heart className={`w-3.5 h-3.5 ${inspectedResident.likedByMe ? 'fill-slate-950' : 'text-rose-300'}`} />
                 <span>{inspectedResident.likedByMe ? 'ถูกใจแล้ว' : 'ถูกใจ'}</span>
               </button>
               <button
                 type="button"
                 disabled={inspectedResident.helpedToday}
                 onClick={() => handleHelpNeighbor(inspectedResident.userId)}
-                className="game-btn-emerald flex-1 h-8 px-2.5 rounded-xl disabled:opacity-45 text-xs font-black flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+                className="flex-1 h-8 px-2.5 rounded-xl bg-emerald-400/85 hover:bg-emerald-300 text-slate-950 disabled:opacity-45 text-xs font-black flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
               >
                 <HandHeart className="w-3.5 h-3.5 shrink-0" />
                 <span>{inspectedResident.helpedToday ? 'ช่วยแล้ววันนี้' : 'ช่วยดูแลบ้าน (+15🪙)'}</span>
@@ -2430,9 +2736,9 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             </div>
 
             {inspectedResident.shopItems.length > 0 && (
-              <div className="pt-2 border-t border-[#EFE6D2] space-y-1.5">
-                <p className="text-[11px] font-black text-[#2C2218] flex items-center gap-1">
-                  <Store className="w-3.5 h-3.5 text-amber-600" />
+              <div className="pt-2 border-t border-white/15 space-y-1.5">
+                <p className="text-[11px] font-black text-white flex items-center gap-1">
+                  <Store className="w-3.5 h-3.5 text-amber-300" />
                   <span>แผงขายของหน้าบ้าน</span>
                 </p>
                 {inspectedResident.shopItems.slice(0, 2).map((item) => {
@@ -2440,14 +2746,14 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   return (
                     <div
                       key={item.id}
-                      className="game-slot px-2.5 py-1.5 rounded-xl flex items-center justify-between gap-2"
+                      className="bg-white/10 border border-white/15 px-2.5 py-1.5 rounded-xl flex items-center justify-between gap-2"
                     >
-                      <span className="text-[11px] font-bold text-[#2C2218] truncate">{item.titleTh}</span>
+                      <span className="text-[11px] font-bold text-white truncate">{item.titleTh}</span>
                       <button
                         type="button"
                         disabled={!matchedCard || farmState.coins < item.priceCoins}
                         onClick={() => matchedCard && handleBuyNeighborShopItem(matchedCard, item)}
-                        className="game-btn-amber h-6 px-2 rounded-lg text-[10px] font-black cursor-pointer disabled:opacity-45 shrink-0 tabular-nums"
+                        className="bg-amber-300/90 hover:bg-amber-200 text-slate-950 h-6 px-2 rounded-lg text-[10px] font-black cursor-pointer disabled:opacity-45 shrink-0 tabular-nums"
                       >
                         ซื้อ {item.priceCoins}🪙
                       </button>
@@ -3296,7 +3602,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           builderMode={builderMode}
           cameraPreset={cameraPreset}
           showTouchPad={showTouchPad}
-          ambienceOn={ambienceOn}
+          ambienceOn={ambienceOn && !effectiveMusicMuted}
           timeLabelTh={currentTimeMeta.nameTh}
           dayNumber={cityState.day}
           totalReadyQuests={totalReadyQuests}
@@ -3393,7 +3699,14 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           onToggleTouchPad={() => {
             setShowTouchPad((v) => !v);
           }}
-          onToggleAmbience={() => setAmbienceOn((v) => !v)}
+          onToggleAmbience={() => {
+            if (effectiveMusicMuted) {
+              handleToggleMusicMuted();
+              setAmbienceOn(true);
+            } else {
+              setAmbienceOn((v) => !v);
+            }
+          }}
           onCycleTime={handleCycleTime}
           autoTimeOfDay={effectiveAutoTimeOfDay}
           onToggleAutoTime={() => handleToggleAutoTime()}
@@ -4365,7 +4678,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           cameraPreset={cameraPreset}
           showTouchPad={showTouchPad}
           qualityMode={qualityMode}
-          ambienceOn={ambienceOn}
+          ambienceOn={ambienceOn && !effectiveMusicMuted}
           totalReadyQuests={totalReadyQuests}
           hasActiveThiefOrScam={Boolean(
             cityState.activeThief || cityState.activeScam || cityState.activeMultiStepScam
@@ -4413,7 +4726,14 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           }
           onToggleTouchPad={() => setShowTouchPad((v) => !v)}
           onToggleQualityMode={() => setQualityMode((q) => (q === 'high' ? 'eco' : 'high'))}
-          onToggleAmbience={() => setAmbienceOn((v) => !v)}
+          onToggleAmbience={() => {
+            if (effectiveMusicMuted) {
+              handleToggleMusicMuted();
+              setAmbienceOn(true);
+            } else {
+              setAmbienceOn((v) => !v);
+            }
+          }}
           onChangeSeasonTheme={handleChangeSeasonTheme}
           onStartDeliveryMission={handleStartDeliveryMission}
         />

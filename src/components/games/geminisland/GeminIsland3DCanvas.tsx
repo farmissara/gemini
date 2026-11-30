@@ -2236,17 +2236,17 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
           selectedLandmarkIdRef.current === lm.id ||
           closestId === lm.id ||
           hoveredLandmark === lm.id;
-        _projVec.set(lm.x, groundHeightAt(lm.x, lm.z) + 6.4, lm.z);
+        _projVec.set(lm.x, groundHeightAt(lm.x, lm.z) + 6.9, lm.z);
         _projVec.project(camera);
         const visible = _projVec.z >= -1 && _projVec.z <= 1;
-        if (!visible || (!isPriority && distToFocus > 34)) {
+        if (!visible || (!isPriority && distToFocus > 30)) {
           el.style.opacity = '0';
           el.style.pointerEvents = 'none';
         } else {
           const sx = (_projVec.x * 0.5 + 0.5) * w;
           const sy = (-_projVec.y * 0.5 + 0.5) * h;
-          const outOfFrame = sx < 32 || sx > rightReserveX || sy < topSafeY || sy > bottomSafeY;
-          el.style.opacity = outOfFrame ? '0' : isPriority ? '1' : '0.86';
+          const outOfFrame = sx < 44 || sx > rightReserveX - 24 || sy < topSafeY + 24 || sy > bottomSafeY;
+          el.style.opacity = outOfFrame ? '0' : isPriority ? '0.96' : '0.82';
           el.style.pointerEvents = outOfFrame ? 'none' : 'auto';
           el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
         }
@@ -2439,14 +2439,14 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       {/* WebGL Canvas Host */}
       <div ref={hostRef} className="w-full h-full touch-none" />
 
-      {/* Projected 3D Spatial Map Pin Markers (Uncluttered circular beacons, NO pill walls) */}
+      {/* Projected 3D Overhead Place Popups (Faint translucent glass above buildings with name & capabilities) */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
         {ISLAND_LANDMARKS.map((lm) => {
           const isHome = lm.id === 'lifestyle';
           const isGarden = lm.id === 'gardens';
           const isSelected = selectedLandmarkId === lm.id;
           const isNearby = nearbyLandmarkId === lm.id;
-          const showCaption = isHome || isSelected || isNearby;
+          const isHighlighted = isHome || isSelected || isNearby;
           const captionText = isHome ? `บ้านของ ${shortOwnerName}` : lm.shortNameTh;
           return (
             <button
@@ -2456,38 +2456,56 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
               }}
               type="button"
               onClick={() => onSelectLandmark(lm.id)}
-              title={isHome ? `บ้านของ ${playerName}` : lm.nameTh}
-              aria-label={isHome ? `บ้านของ ${playerName}` : lm.nameTh}
+              title={`${captionText} — ${lm.subtitleTh}`}
+              aria-label={`${captionText}: ${lm.subtitleTh}`}
               style={{
                 opacity: 0,
                 willChange: 'transform, opacity',
               }}
-              className="group absolute top-0 left-0 flex flex-col items-center gap-0.5 cursor-pointer focus:outline-none"
+              className="group absolute top-0 left-0 flex flex-col items-center gap-1 cursor-pointer focus:outline-none"
             >
-              <span
-                className={`flex items-center justify-center rounded-full border-2 border-white shadow-lg transition-transform group-hover:scale-115 ${
-                  isHome
-                    ? 'w-8 h-8 ring-2 ring-amber-300/80'
-                    : isSelected || isNearby
-                      ? 'w-7 h-7 scale-110'
-                      : 'w-5 h-5'
+              <div
+                className={`px-2.5 py-1.5 rounded-2xl backdrop-blur-[4px] border text-left transition-all max-w-[168px] ${
+                  isHighlighted
+                    ? 'bg-slate-900/36 hover:bg-slate-900/48 border-amber-200/55 shadow-md'
+                    : 'bg-slate-900/24 hover:bg-slate-900/38 border-white/30 shadow-sm'
                 }`}
-                style={{ backgroundColor: isHome ? playerHouseColorHex : lm.accentHex }}
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full border border-white/80 shrink-0"
+                    style={{
+                      backgroundColor: isHome ? playerHouseColorHex : lm.accentHex,
+                      opacity: 0.9,
+                    }}
+                  />
+                  <span className="text-[11px] font-black text-white leading-tight truncate [text-shadow:0_1px_2px_rgba(15,23,42,0.85)]">
+                    {captionText}
+                  </span>
+                </div>
+                <p className="text-[9.5px] font-semibold text-white/90 leading-snug mt-0.5 line-clamp-2 [text-shadow:0_1px_2px_rgba(15,23,42,0.8)]">
+                  {lm.subtitleTh}
+                </p>
+              </div>
+              <span
+                className={`flex items-center justify-center rounded-full border border-white/75 backdrop-blur-[2px] transition-transform group-hover:scale-110 ${
+                  isHome
+                    ? 'w-6 h-6 ring-2 ring-amber-200/55'
+                    : isSelected || isNearby
+                      ? 'w-5 h-5 scale-105'
+                      : 'w-4 h-4'
+                }`}
+                style={{
+                  backgroundColor: isHome ? `${playerHouseColorHex}aa` : `${lm.accentHex}aa`,
+                }}
               >
                 {isHome ? (
-                  <Home className="w-4 h-4 text-white drop-shadow-xs" />
+                  <Home className="w-3 h-3 text-white" />
                 ) : isGarden ? (
-                  <Sprout className="w-3 h-3 text-white" />
+                  <Sprout className="w-2.5 h-2.5 text-white" />
                 ) : (
-                  <span className="w-1.5 h-1.5 rounded-full bg-white/95" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-white/90" />
                 )}
-              </span>
-              <span
-                className={`text-[11px] font-black text-white whitespace-nowrap [text-shadow:0_1.5px_4px_rgba(15,23,42,0.95)] transition-opacity ${
-                  showCaption ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-                }`}
-              >
-                {captionText}
               </span>
             </button>
           );
@@ -2509,16 +2527,27 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
               style={{ opacity: 0, willChange: 'transform, opacity' }}
               className="group absolute top-0 left-0 flex flex-col items-center gap-0.5 cursor-pointer focus:outline-none"
             >
-              <span
-                className={`flex items-center justify-center rounded-full border-2 border-white shadow-md transition-transform group-hover:scale-115 ${
-                  isSelected ? 'w-7 h-7 ring-2 ring-amber-300 scale-110' : 'w-5 h-5'
+              <div
+                className={`px-2 py-0.5 rounded-xl backdrop-blur-[3px] border text-white transition ${
+                  isSelected
+                    ? 'bg-slate-900/38 border-amber-200/60'
+                    : 'bg-slate-900/24 hover:bg-slate-900/36 border-white/25'
                 }`}
-                style={{ backgroundColor: house.houseColorHex || '#0ea5e9' }}
               >
-                <Home className="w-3 h-3 text-white" />
-              </span>
-              <span className="text-[10.5px] font-black text-white whitespace-nowrap [text-shadow:0_1.5px_4px_rgba(15,23,42,0.95)]">
-                บ้านของ {house.shortNameTh}
+                <span className="text-[10px] font-black whitespace-nowrap [text-shadow:0_1px_2px_rgba(15,23,42,0.85)]">
+                  บ้านของ {house.shortNameTh}
+                </span>
+                <p className="text-[8.5px] font-semibold text-white/85 whitespace-nowrap">
+                  เข้าชมห้อง · ช่วยดูแลบ้าน
+                </p>
+              </div>
+              <span
+                className={`flex items-center justify-center rounded-full border border-white/75 transition-transform group-hover:scale-110 ${
+                  isSelected ? 'w-5 h-5 ring-2 ring-amber-200/60 scale-105' : 'w-4 h-4'
+                }`}
+                style={{ backgroundColor: `${house.houseColorHex || '#0ea5e9'}aa` }}
+              >
+                <Home className="w-2.5 h-2.5 text-white" />
               </span>
             </button>
           );
