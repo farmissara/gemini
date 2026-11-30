@@ -11,6 +11,7 @@ import {
   Dices,
   Eye,
   Gift,
+  GraduationCap,
   Handshake,
   Heart,
   HeartPulse,
@@ -61,6 +62,7 @@ import {
 import {
   adoptCityPet,
   applyForCityJob,
+  attendSchoolClassAction,
   bankDeposit,
   bankWithdraw,
   buildCityLeaderboard,
@@ -152,6 +154,8 @@ export const DistrictIcon: React.FC<{ district: Exclude<CityDistrictId, 'overvie
       return <Sprout className={className} />;
     case 'library':
       return <BookOpen className={className} />;
+    case 'school':
+      return <GraduationCap className={className} />;
     case 'shops':
       return <ShoppingBag className={className} />;
     case 'company':
@@ -239,6 +243,9 @@ export interface LifeCityDistrictPanelProps {
   backButtonLabel?: string;
   initialCommunitySubTab?: 'leaderboard' | 'p2p' | 'achievements' | 'feed';
   onOpenGovernanceModal?: (tab: GovernanceModalTab) => void;
+  onOpenCentralExamHub?: () => void;
+  onOpenCareerQuest?: () => void;
+  onOpenSchoolLandPlot?: () => void;
   academicLoanDiscountPct?: number;
 }
 
@@ -260,6 +267,9 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
   backButtonLabel = 'กลับเมือง 3D',
   initialCommunitySubTab,
   onOpenGovernanceModal,
+  onOpenCentralExamHub,
+  onOpenCareerQuest,
+  onOpenSchoolLandPlot,
   academicLoanDiscountPct = 0,
 }) => {
   const [companyNameDraft, setCompanyNameDraft] = useState(cityState.company.name);
@@ -2418,6 +2428,141 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
               </button>
             </div>
           </div>
+        </section>
+      )}
+
+      {/* 10B. CITY SCHOOL & LEARNING CAMPUS */}
+      {district === 'school' && (
+        <section className="game-panel rounded-2xl p-4 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-black text-[#2C2218]">
+                โรงเรียน & อาคารเรียนชุมชน · เติมความรู้และปลดล็อกสายอาชีพ
+              </h3>
+              <p className="text-xs text-[#6E5C46]">
+                เข้าเรียนรับเบี้ยเลี้ยงประจำวัน ติวข้อสอบกลาง หรือทำกิจกรรมชมรมกับเพื่อนร่วมชั้น
+              </p>
+            </div>
+            <span className="text-xs font-bold text-blue-700 tabular-nums">
+              Career Lv.{cityState.careerLevel} ·{' '}
+              {(cityState.attendedSchoolDay || 0) === cityState.day
+                ? 'เข้าเรียนวันนี้แล้ว'
+                : 'ยังไม่เช็คชื่อวันนี้'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="game-card p-3.5 rounded-xl space-y-2.5 flex flex-col justify-between">
+              <div>
+                <p className="text-xs font-black text-[#2C2218]">
+                  {(cityState.attendedSchoolDay || 0) === cityState.day
+                    ? 'ทบทวนบทเรียนหลังเลิกคาบ (ฟรี)'
+                    : 'เช็คชื่อเข้าเรียนประจำวัน'}
+                </p>
+                <p className="text-[11px] text-[#6E5C46] mt-1">
+                  {(cityState.attendedSchoolDay || 0) === cityState.day
+                    ? 'ทบทวนความรู้ซ้ำฟรี +18 Career XP, +16 Account XP และความสุข +4'
+                    : 'เข้าเรียนครั้งแรกของวันรับเบี้ยเลี้ยง +80 เหรียญ, +35 Career XP และแต้มบุญ +4'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  onRunAction(
+                    attendSchoolClassAction(cityState, 'attend_class', farmState.coins, cityCareerAlignmentOpts),
+                    'coin'
+                  )
+                }
+                className="game-btn-sky w-full min-h-[38px] rounded-lg text-xs font-black cursor-pointer"
+              >
+                {(cityState.attendedSchoolDay || 0) === cityState.day
+                  ? 'ทบทวนบทเรียน (+18 XP)'
+                  : 'เข้าเรียนประจำวัน (+80 🪙)'}
+              </button>
+            </div>
+
+            <div className="game-card p-3.5 rounded-xl space-y-2.5 flex flex-col justify-between">
+              <div>
+                <p className="text-xs font-black text-[#2C2218]">ติวเข้มเตรียมสอบกลาง</p>
+                <p className="text-[11px] text-[#6E5C46] mt-1 tabular-nums">
+                  ใช้ {getWorkEnergyCost(cityState, 16)} พลังงาน · รับ +65 Career XP, +40 Account XP
+                  และลดความเครียด -4
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  onRunAction(
+                    attendSchoolClassAction(cityState, 'exam_prep', farmState.coins, cityCareerAlignmentOpts),
+                    'tap'
+                  )
+                }
+                className="game-btn-violet w-full min-h-[38px] rounded-lg text-xs font-black cursor-pointer"
+              >
+                ติวเข้มเตรียมสอบ (-{getWorkEnergyCost(cityState, 16)} ⚡)
+              </button>
+            </div>
+
+            <div className="game-card p-3.5 rounded-xl space-y-2.5 flex flex-col justify-between">
+              <div>
+                <p className="text-xs font-black text-[#2C2218]">ชมรม & จิตอาสาโรงเรียน</p>
+                <p className="text-[11px] text-[#6E5C46] mt-1 tabular-nums">
+                  ใช้ {getWorkEnergyCost(cityState, 14)} พลังงาน · รับ{' '}
+                  {cityState.careerId === 'teacher_mentor' ? '+145' : '+95'} เหรียญ · แต้มบุญ +8 ·
+                  ความสุข +10%
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  onRunAction(
+                    attendSchoolClassAction(cityState, 'club_activity', farmState.coins, cityCareerAlignmentOpts),
+                    'coin'
+                  )
+                }
+                className="game-btn-emerald w-full min-h-[38px] rounded-lg text-xs font-black cursor-pointer"
+              >
+                ทำกิจกรรมชมรม (+{cityState.careerId === 'teacher_mentor' ? 145 : 95} 🪙)
+              </button>
+            </div>
+          </div>
+
+          {(onOpenCentralExamHub || onOpenCareerQuest || onOpenSchoolLandPlot) && (
+            <div className="game-slot rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-bold text-[#5B4935]">
+                เชื่อมระบบการเรียนของโรงเรียนจริง:
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                {onOpenCentralExamHub && (
+                  <button
+                    type="button"
+                    onClick={onOpenCentralExamHub}
+                    className="game-btn-amber h-9 px-3 rounded-xl text-xs font-black cursor-pointer"
+                  >
+                    คลังข้อสอบกลาง
+                  </button>
+                )}
+                {onOpenCareerQuest && (
+                  <button
+                    type="button"
+                    onClick={onOpenCareerQuest}
+                    className="game-btn-sky h-9 px-3 rounded-xl text-xs font-black cursor-pointer"
+                  >
+                    ภารกิจสายอาชีพ AI
+                  </button>
+                )}
+                {onOpenSchoolLandPlot && (
+                  <button
+                    type="button"
+                    onClick={onOpenSchoolLandPlot}
+                    className="game-btn-cream h-9 px-3 rounded-xl text-xs font-black cursor-pointer"
+                  >
+                    ลานโรงเรียน Voxel 3D
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </section>
       )}
 

@@ -27,7 +27,11 @@ import type {
   TownLayoutState,
   TownPlacedItem,
 } from '../../../lib/lifeCityEngine';
-import { CAREER_DEF_MAP, TOWN_BUILDING_BLUEPRINTS } from '../../../lib/lifeCityEngine';
+import {
+  CAREER_DEF_MAP,
+  getVehicleSpeedMultiplier,
+  TOWN_BUILDING_BLUEPRINTS,
+} from '../../../lib/lifeCityEngine';
 import {
   createStudentLifeSimAgents,
   deriveCheckedInStudentProfiles,
@@ -57,6 +61,7 @@ import {
   type IslandLandmarkId,
   LANDMARK_MAP,
 } from './islandProceduralAssets';
+import type { PlayerRadarTelemetry } from './TownMinimapRadar';
 
 export type TownInteractionMode = 'explore' | 'paint_road' | 'place_prop' | 'upgrade_prop';
 
@@ -100,6 +105,9 @@ interface GeminIsland3DCanvasProps {
   hideHudControls?: boolean;
   qualityMode?: 'high' | 'eco';
   rotated90?: boolean;
+  ridingVehicle?: boolean;
+  playerRadarRef?: React.MutableRefObject<PlayerRadarTelemetry>;
+  onToggleVehicleRide?: () => void;
   onSelectLandmark: (id: IslandLandmarkId) => void;
   onSelectResidentHouse?: (residentUserId: string) => void;
   onNearbyLandmarkChange: (id: IslandLandmarkId | null) => void;
@@ -289,6 +297,9 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   hideHudControls = false,
   qualityMode: externalQualityMode,
   rotated90 = false,
+  ridingVehicle = true,
+  playerRadarRef,
+  onToggleVehicleRide,
   onSelectLandmark,
   onSelectResidentHouse,
   onNearbyLandmarkChange,
@@ -342,6 +353,11 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
 
   const shortOwnerName = playerName.split(' ')[0] || playerName || 'ฉัน';
 
+  const playerRadarPropRef = useRef<React.MutableRefObject<PlayerRadarTelemetry> | undefined>(
+    playerRadarRef
+  );
+  playerRadarPropRef.current = playerRadarRef;
+
   // Latest callbacks & mutable states read directly inside RAF without re-creating scene
   const callbacksRef = useRef({
     onSelectLandmark,
@@ -353,6 +369,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     onPlaceTownProp,
     onInvalidPlacement,
     onSelectPlacedItem,
+    onToggleVehicleRide,
   });
   callbacksRef.current = {
     onSelectLandmark,
@@ -364,6 +381,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     onPlaceTownProp,
     onInvalidPlacement,
     onSelectPlacedItem,
+    onToggleVehicleRide,
   };
 
   const effectiveTownLayout = townLayout || cityState.townLayout;
@@ -408,25 +426,17 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     timeOfDay: cityState.timeOfDay || 'morning',
     weather: cityState.weather || 'clear',
     speedMult:
-      cityState.vehicleId === 'ev_sports'
-        ? 1.55
-        : cityState.vehicleId === 'ev_scooter'
-          ? 1.32
-          : cityState.vehicleId === 'ebike'
-            ? 1.18
-            : 1.0,
+      ridingVehicle && cityState.vehicleId !== 'walk'
+        ? getVehicleSpeedMultiplier(cityState.vehicleId)
+        : 1.0,
   });
   simEnvRef.current = {
     timeOfDay: cityState.timeOfDay || 'morning',
     weather: cityState.weather || 'clear',
     speedMult:
-      cityState.vehicleId === 'ev_sports'
-        ? 1.55
-        : cityState.vehicleId === 'ev_scooter'
-          ? 1.32
-          : cityState.vehicleId === 'ebike'
-            ? 1.18
-            : 1.0,
+      ridingVehicle && cityState.vehicleId !== 'walk'
+        ? getVehicleSpeedMultiplier(cityState.vehicleId)
+        : 1.0,
   };
 
   // Camera glide + walk-to-point state shared cleanly with Scene effect
@@ -542,7 +552,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       shirtHex: string,
       vehicleId: LifeCityState['vehicleId'],
       petId: LifeCityState['petId'],
-      nextWardrobe?: AvatarWardrobeConfig
+      nextWardrobe?: AvatarWardrobeConfig,
+      isRiding?: boolean
     ) => void;
     rebuildTownCustomLayer: (layout: TownLayoutState | undefined) => void;
     rebuildPlayerHouseDecor: (
@@ -566,9 +577,10 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       careerHex,
       cityState.vehicleId,
       cityState.petId,
-      wardrobe
+      wardrobe,
+      ridingVehicle
     );
-  }, [careerHex, cityState.vehicleId, cityState.petId, wardrobe]);
+  }, [careerHex, cityState.vehicleId, cityState.petId, wardrobe, ridingVehicle]);
 
   useEffect(() => {
     dynamicRigRef.current?.rebuildTownCustomLayer(effectiveTownLayout);
@@ -982,7 +994,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       careerHex,
       cityState.vehicleId,
       cityState.petId,
-      wardrobe
+      wardrobe,
+      ridingVehicle
     );
     playerRig.root.position.set(
       playerPosRef.current.x,
@@ -992,7 +1005,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     scene.add(playerRig.root);
 
     dynamicRigRef.current = {
-      rebuildPlayer: (nextShirtHex, nextVehicleId, nextPetId, nextWardrobe) => {
+      rebuildPlayer: (nextShirtHex, nextVehicleId, nextPetId, nextWardrobe, nextIsRiding = true) => {
         scene.remove(playerRig.root);
         rigTracker.dispose();
         rigTracker = new IslandAssetTracker();
@@ -1001,7 +1014,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
           nextShirtHex,
           nextVehicleId,
           nextPetId,
-          nextWardrobe
+          nextWardrobe,
+          nextIsRiding
         );
         playerRig.root.position.set(
           playerPosRef.current.x,
@@ -1218,6 +1232,10 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'v' || e.key === 'V') {
+        callbacksRef.current.onToggleVehicleRide?.();
+        return;
+      }
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'W', 'a', 'A', 's', 'S', 'd', 'D'].includes(e.key)) {
         pressedKeys.add(e.key.toLowerCase());
         walkToRef.current = null;
@@ -1821,6 +1839,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       built.arcadeBeaconCone.rotation.y = tSec * 0.6;
       built.cloudsGroup.rotation.y = tSec * 0.015;
       built.fountainHandles.globe.rotation.y = tSec * 0.45;
+      built.schoolFlagGroup.rotation.y = Math.sin(tSec * 2.4) * 0.14;
+      built.schoolFlagGroup.rotation.z = Math.cos(tSec * 1.9) * 0.04;
 
       for (let i = 0; i < built.fountainHandles.droplets.length; i++) {
         const d = built.fountainHandles.droplets[i];
@@ -2038,7 +2058,23 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       playerRig.root.position.set(playerPosRef.current.x, py, playerPosRef.current.z);
       playerRig.root.rotation.y = playerPosRef.current.yaw;
 
-      if (isMoving) {
+      const radarTarget = playerRadarPropRef.current;
+      if (radarTarget?.current) {
+        radarTarget.current.x = playerPosRef.current.x;
+        radarTarget.current.z = playerPosRef.current.z;
+        radarTarget.current.yaw = playerPosRef.current.yaw;
+        radarTarget.current.riding = playerRig.isRiding;
+      }
+
+      if (playerRig.isRiding) {
+        if (isMoving) {
+          const wheelSpin = dt * 11 * simEnvRef.current.speedMult;
+          for (let w = 0; w < playerRig.vehicleWheels.length; w++) {
+            playerRig.vehicleWheels[w].rotation.x += wheelSpin;
+          }
+          playerRig.root.position.y = py + Math.abs(Math.sin(tSec * 18)) * 0.025;
+        }
+      } else if (isMoving) {
         const swing = Math.sin(tSec * 12) * 0.55;
         playerRig.leftLeg.rotation.x = swing;
         playerRig.rightLeg.rotation.x = -swing;

@@ -1,6 +1,7 @@
 import type { SchoolFarmState } from '../../../lib/schoolFarmEngine';
 import type { UserRole } from '../../../types';
 import {
+  attendSchoolClassAction,
   bankDeposit,
   bankWithdraw,
   buyShopItem,
@@ -83,6 +84,9 @@ export interface BuildLandmarkSpecParams {
   onOpenBossRaid?: () => void;
   onOpenJobMiniGame?: () => void;
   onOpenUnderworldLottery?: (tab: 'lottery' | 'underground' | 'security') => void;
+  onOpenCentralExamHub?: () => void;
+  onOpenCareerQuest?: () => void;
+  onOpenSchoolLandPlot?: () => void;
   isLiveRoomEnabled?: boolean;
   isBossRaidEnabled?: boolean;
   careerAlignment?: CareerAlignmentOptions;
@@ -103,6 +107,9 @@ export function buildLandmarkInspectorSpec(params: BuildLandmarkSpecParams): Lan
     onOpenBossRaid,
     onOpenJobMiniGame,
     onOpenUnderworldLottery,
+    onOpenCentralExamHub,
+    onOpenCareerQuest,
+    onOpenSchoolLandPlot,
     isLiveRoomEnabled,
     isBossRaidEnabled,
     careerAlignment,
@@ -658,6 +665,127 @@ export function buildLandmarkInspectorSpec(params: BuildLandmarkSpecParams): Lan
           },
         ],
         deepActionLabelTh: 'เปิดหอสมุด & มุมวิจัยเต็มรูปแบบ',
+      };
+    }
+
+    case 'school': {
+      const attendedToday = (cityState.attendedSchoolDay || 0) === cityState.day;
+      const prepEnergy = getWorkEnergyCost(cityState, 16);
+      const clubEnergy = getWorkEnergyCost(cityState, 14);
+      const clubCoin = cityState.careerId === 'teacher_mentor' ? 145 : 95;
+      return {
+        id: 'school',
+        nameTh: lm.nameTh,
+        subtitleTh: lm.subtitleTh,
+        accentHex: lm.accentHex,
+        summaryMetrics: [
+          { labelTh: 'ระดับอาชีพ', valueTh: `Lv.${cityState.careerLevel}` },
+          { labelTh: 'ความสุข', valueTh: `${cityState.happiness}%` },
+          { labelTh: 'เช็คชื่อวันนี้', valueTh: attendedToday ? 'เข้าเรียนแล้ว' : 'ยังไม่เข้า' },
+        ],
+        capabilities: [
+          {
+            id: 'school-attend',
+            titleTh: attendedToday
+              ? 'ทบทวนบทเรียนหลังเลิกคาบ (ฟรี)'
+              : 'เช็คชื่อเข้าเรียนประจำวัน (+เบี้ยเลี้ยง 80 🪙)',
+            effectTh: attendedToday
+              ? 'เพิ่ม +18 Career XP · +16 Account XP · ความสุข +4'
+              : 'รับเบี้ยเลี้ยง +80 เหรียญ · +35 Career XP · +25 Account XP · แต้มบุญ +4',
+            conditionTh: inJail
+              ? 'เงื่อนไข: ต้องไม่อยู่ในสถานะคุมขัง'
+              : attendedToday
+                ? 'เงื่อนไข: ทบทวนซ้ำได้ฟรีตลอดวัน'
+                : 'เงื่อนไข: เข้าเรียนครั้งแรกของวันรับเบี้ยเลี้ยงนักเรียนทันที',
+            met: !inJail,
+            quickActions: [
+              {
+                id: 'sch-attend',
+                labelTh: attendedToday ? 'ทบทวนฟรี (+18 XP)' : 'เข้าเรียน (+80 🪙)',
+                tone: 'primary',
+                disabled: inJail,
+                onTrigger: () =>
+                  onRunCityAction(
+                    attendSchoolClassAction(cityState, 'attend_class', coins, careerAlignment)
+                  ),
+              },
+            ],
+          },
+          {
+            id: 'school-prep',
+            titleTh: 'ติวเข้มเตรียมสอบ & ทำแบบฝึกหัดกลาง',
+            effectTh: 'รับ +65 Career XP · +40 Account XP · ลดความเครียด -4',
+            conditionTh: inJail
+              ? 'เงื่อนไข: ต้องไม่อยู่ในสถานะคุมขัง'
+              : `เงื่อนไข: ใช้พลังงาน ${prepEnergy} หน่วย (มี ${cityState.energy}/${maxEnergy})`,
+            met: !inJail && cityState.energy >= prepEnergy,
+            quickActions: [
+              {
+                id: 'sch-prep',
+                labelTh: `ติวสอบ (-${prepEnergy} ⚡)`,
+                tone: 'secondary',
+                disabled: inJail || cityState.energy < prepEnergy,
+                onTrigger: () =>
+                  onRunCityAction(
+                    attendSchoolClassAction(cityState, 'exam_prep', coins, careerAlignment)
+                  ),
+              },
+              ...(onOpenCentralExamHub
+                ? [
+                    {
+                      id: 'sch-exam-hub',
+                      labelTh: 'คลังข้อสอบกลาง',
+                      tone: 'amber' as const,
+                      onTrigger: onOpenCentralExamHub,
+                    },
+                  ]
+                : []),
+            ],
+          },
+          {
+            id: 'school-club',
+            titleTh: 'กิจกรรมชมรม & จิตอาสาโรงเรียน',
+            effectTh: `รับ +${clubCoin} เหรียญ · แต้มบุญ +8 · ความสุข +10%`,
+            conditionTh: inJail
+              ? 'เงื่อนไข: ต้องไม่อยู่ในสถานะคุมขัง'
+              : `เงื่อนไข: ใช้พลังงาน ${clubEnergy} หน่วย`,
+            met: !inJail && cityState.energy >= clubEnergy,
+            quickActions: [
+              {
+                id: 'sch-club',
+                labelTh: `ช่วยชมรม (+${clubCoin} 🪙)`,
+                tone: 'secondary',
+                disabled: inJail || cityState.energy < clubEnergy,
+                onTrigger: () =>
+                  onRunCityAction(
+                    attendSchoolClassAction(cityState, 'club_activity', coins, careerAlignment)
+                  ),
+              },
+              ...(onOpenCareerQuest
+                ? [
+                    {
+                      id: 'sch-career-quest',
+                      labelTh: 'ภารกิจอาชีพ AI',
+                      tone: 'secondary' as const,
+                      onTrigger: onOpenCareerQuest,
+                    },
+                  ]
+                : []),
+            ],
+          },
+        ],
+        deepActionLabelTh: 'เปิดอาคารเรียน & กิจกรรมโรงเรียน',
+        secondaryDeepAction: onOpenSchoolLandPlot
+          ? {
+              labelTh: 'ลานโรงเรียน Voxel 3D',
+              onTrigger: onOpenSchoolLandPlot,
+            }
+          : onOpenCentralExamHub
+            ? {
+                labelTh: 'เปิดคลังข้อสอบกลาง',
+                onTrigger: onOpenCentralExamHub,
+              }
+            : undefined,
       };
     }
 

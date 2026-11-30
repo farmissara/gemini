@@ -559,8 +559,8 @@ export const RESIDENTIAL_LOT_SLOTS: TownResidentialLotSlot[] = [
   { index: 10, x: 31, z: 7, rotY: -Math.PI / 2, zoneLabelTh: 'ซอยธนาคารตะวันออก' },
   { index: 11, x: 31, z: -10, rotY: -Math.PI / 2, zoneLabelTh: 'ย่านธุรกิจตะวันออก' },
   { index: 12, x: 20, z: -27, rotY: 0, zoneLabelTh: 'เนินเขาตะวันออกเฉียงเหนือ' },
-  { index: 13, x: 11, z: -26, rotY: 0, zoneLabelTh: 'ซอยใกล้วัดชุมชน' },
-  { index: 14, x: 9, z: -20, rotY: -Math.PI / 4, zoneLabelTh: 'หมู่บ้านปัญญาชน' },
+  { index: 13, x: -6, z: -31, rotY: 0, zoneLabelTh: 'ซอยซากุระตะวันตกวัด' },
+  { index: 14, x: 6, z: -31, rotY: 0, zoneLabelTh: 'หมู่บ้านปัญญาชนข้างโรงเรียน' },
   { index: 15, x: -22, z: -26, rotY: 0, zoneLabelTh: 'ย่านหอสมุดตะวันตก' },
   { index: 16, x: -16, z: -29, rotY: 0, zoneLabelTh: 'ซอยซากุระทิศเหนือ' },
 ];

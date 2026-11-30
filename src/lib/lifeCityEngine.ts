@@ -29,7 +29,8 @@ export type CityDistrictId =
   | 'job_board'
   | 'city_hall'
   | 'lifestyle'
-  | 'community';
+  | 'community'
+  | 'school';
 
 export type LifeCityCareerId =
   | 'smart_farmer'
@@ -498,6 +499,7 @@ export interface LifeCityState {
   spyLogs?: SpyIntelLogEntry[];
   claimedSeasonMilestones?: string[];
   lastScholarshipDay?: number;
+  attendedSchoolDay?: number;
   specialLicenseIds?: string[];
   wonAuctionIds?: string[];
   updatedAt: string;
@@ -933,15 +935,15 @@ export const LIFE_CITY_CAREERS: LifeCityCareerDef[] = [
     nameEn: 'Teacher & Learning Mentor',
     categoryTh: 'การศึกษา & อบรม',
     jobSector: 'public_service',
-    workplaceNameTh: 'ห้องสมุดกลาง & ศูนย์เรียนรู้',
+    workplaceNameTh: 'โรงเรียนชุมชน & ศูนย์เรียนรู้',
     baseSalary: 190,
     signingBonusCoins: 90,
     energyCost: 24,
     stressGain: 10,
-    specialtyDistrict: 'library',
+    specialtyDistrict: 'school',
     requirementTh: 'เปิดรับสมัครทั่วไป',
-    perkTh: 'เข้ากะงานได้ Career XP +35% และสอนพิเศษ/อ่านหนังสือห้องสมุดได้ผลตอบแทนสูง',
-    perkEn: '+35% career XP from shifts and boosted Library tutoring pay',
+    perkTh: 'เข้ากะงานได้ Career XP +35% และสอนพิเศษ/เข้าเรียนที่โรงเรียนได้ผลตอบแทนสูง',
+    perkEn: '+35% career XP from shifts and boosted School & Library tutoring pay',
     accentColor: '#0ea5e9',
   },
   {
@@ -1157,6 +1159,16 @@ export const CITY_DISTRICTS_META: CityDistrictMeta[] = [
     mapX: 58,
     mapY: 45,
   },
+  {
+    id: 'school',
+    nameTh: 'โรงเรียน & อาคารเรียน 3D',
+    nameEn: 'City School Campus',
+    subtitleTh: 'เข้าเรียนเสริมทักษะ ติวสอบ เปิดคลังข้อสอบกลาง & ภารกิจอาชีพ',
+    subtitleEn: 'Attend classes, study for exams, claim scholarships & career quests',
+    accentHex: '#0ea5e9',
+    mapX: 69,
+    mapY: 27,
+  },
 ];
 
 export const HOME_TIERS: CityHomeDef[] = [
@@ -1232,6 +1244,19 @@ export const VEHICLE_TIERS: CityVehicleDef[] = [
     descTh: 'ลดการใช้พลังงานทำงานลง 35% พร้อมเสริมบารมีนักธุรกิจ',
   },
 ];
+
+export const getVehicleSpeedMultiplier = (vehicleId: CityVehicleId): number => {
+  switch (vehicleId) {
+    case 'ev_sports':
+      return 2.0;
+    case 'ev_scooter':
+      return 1.65;
+    case 'ebike':
+      return 1.38;
+    default:
+      return 1.0;
+  }
+};
 
 export const CITY_DAILY_QUESTS: CityDailyQuestDef[] = [
   {
@@ -2654,6 +2679,7 @@ const CITIZEN_LOCATIONS: Array<Exclude<CityDistrictId, 'overview'>> = [
   'job_board',
   'lifestyle',
   'community',
+  'school',
 ];
 
 const CITIZEN_DIALOGUES: Record<Exclude<CityDistrictId, 'overview'>, string[]> = {
@@ -2670,6 +2696,7 @@ const CITIZEN_DIALOGUES: Record<Exclude<CityDistrictId, 'overview'>, string[]> =
   city_hall: ['กระดานสมัครงานเปิดรับหลายตำแหน่งเลย ลองดูสิ!', 'ทุกอาชีพมีโบนัสพิเศษเฉพาะย่านของตัวเองเลยนะ'],
   lifestyle: ['เพิ่งอัปเกรดเป็นสกู๊ตเตอร์ EV ประหยัดแรงทำงานขึ้นเยอะเลย!', 'ซื้ออสังหาฯ ปล่อยเช่ากับเลี้ยงสัตว์คู่ใจคุ้มมาก!'],
   community: ['มาเช็กอันดับเศรษฐีห้องเรียนและตลาดซื้อขาย P2P กัน!', 'ส่งของขวัญให้เพื่อนหรือเคลมเหรียญตราความสำเร็จได้ที่จัตุรัสนี้'],
+  school: ['วันนี้คาบเรียนในโรงเรียนสนุกมาก! อย่าลืมเข้าเรียนรับ Career XP นะ', 'แวะตรวจคลังข้อสอบกลางหรือทำภารกิจอาชีพได้ที่อาคารเรียน 3D เลย'],
 };
 
 const buildInitialCitizens = (students: Student[] = []): CityCitizen[] => {
@@ -3043,6 +3070,7 @@ export const normalizeLifeCityState = (
       ? Array.from(new Set(raw.claimedSeasonMilestones))
       : [],
     lastScholarshipDay: Math.max(0, Number(raw.lastScholarshipDay || 0)),
+    attendedSchoolDay: Math.max(0, Number(raw.attendedSchoolDay || 0)),
     specialLicenseIds: Array.isArray(raw.specialLicenseIds) ? Array.from(new Set(raw.specialLicenseIds)) : [],
     wonAuctionIds: Array.isArray(raw.wonAuctionIds) ? Array.from(new Set(raw.wonAuctionIds)) : [],
   };
@@ -4030,6 +4058,124 @@ export const visitLibraryAction = (
     state: nextState,
     coinDelta: tutorPay,
     xpGain: 20,
+  };
+};
+
+export const attendSchoolClassAction = (
+  state: LifeCityState,
+  action: 'attend_class' | 'exam_prep' | 'club_activity',
+  _currentCoins: number,
+  careerAlignment?: CareerAlignmentOptions
+): CityActionResult => {
+  const isTeacher = state.careerId === 'teacher_mentor';
+  const isAligned = Boolean(careerAlignment?.alignedCityCareerIds?.includes(state.careerId));
+
+  if (action === 'attend_class') {
+    const firstToday = (state.attendedSchoolDay || 0) < state.day;
+    const careerXpGain = isTeacher ? 35 : 25;
+    const nextXp = state.careerXp + careerXpGain;
+    const nextLevel = 1 + Math.floor(nextXp / 100);
+    const stipend = firstToday ? (isTeacher ? 90 : 65) : 0;
+    const nextState: LifeCityState = {
+      ...state,
+      careerXp: nextXp,
+      careerLevel: nextLevel,
+      happiness: clamp(state.happiness + 8, 0, 100),
+      stress: clamp(state.stress - 6, 0, 100),
+      karmaPoints: state.karmaPoints + (firstToday ? 6 : 2),
+      attendedSchoolDay: state.day,
+      visitedLocationsToday: markVisited(state, 'school'),
+      cityLog: appendLog(
+        state,
+        'school',
+        'success',
+        firstToday
+          ? `เช็คชื่อเข้าเรียนที่โรงเรียน (+${careerXpGain} Career XP, เบี้ยเลี้ยงขยันเรียน +${stipend}🪙)`
+          : `ทบทวนบทเรียนในห้องเรียน (+${careerXpGain} Career XP, ความสุข +8)`
+      ),
+      updatedAt: new Date().toISOString(),
+    };
+    return {
+      ok: true,
+      messageTh: firstToday
+        ? `เข้าเรียนประจำวันสำเร็จ! +${careerXpGain} Career XP และเบี้ยเลี้ยงขยันเรียน +${stipend}🪙`
+        : `เข้าเรียนเพิ่มเติมสำเร็จ! +${careerXpGain} Career XP`,
+      state: nextState,
+      coinDelta: stipend,
+      xpGain: firstToday ? 25 : 15,
+    };
+  }
+
+  if (state.jailDaysRemaining > 0) {
+    return { ok: false, messageTh: '', errorTh: 'ไม่สามารถเข้าร่วมกิจกรรมโรงเรียนระหว่างถูกคุมขัง', state, coinDelta: 0 };
+  }
+
+  const baseEnergy = action === 'exam_prep' ? 14 : 16;
+  const energyNeeded = getWorkEnergyCost(state, baseEnergy);
+  if (state.energy < energyNeeded) {
+    return {
+      ok: false,
+      messageTh: '',
+      errorTh: `พลังงานไม่พอ (ต้องการ ${energyNeeded} พลังงาน)`,
+      state,
+      coinDelta: 0,
+    };
+  }
+
+  if (action === 'exam_prep') {
+    const rewardCoins = isAligned || isTeacher ? 155 : 115;
+    const careerXpGain = isTeacher ? 55 : 42;
+    const nextXp = state.careerXp + careerXpGain;
+    const nextLevel = 1 + Math.floor(nextXp / 100);
+    const nextState: LifeCityState = {
+      ...state,
+      energy: clamp(state.energy - energyNeeded, 0, getMaxEnergyForState(state)),
+      careerXp: nextXp,
+      careerLevel: nextLevel,
+      stress: clamp(state.stress + 4, 0, 100),
+      visitedLocationsToday: markVisited(state, 'school'),
+      cityLog: appendLog(
+        state,
+        'school',
+        'success',
+        `ติวเข้มเตรียมสอบที่โรงเรียน รับทุนขยันเรียน +${rewardCoins}🪙 และ +${careerXpGain} Career XP`
+      ),
+      updatedAt: new Date().toISOString(),
+    };
+    return {
+      ok: true,
+      messageTh: `ติวสอบสำเร็จ! รับทุนขยัน +${rewardCoins}🪙 และ +${careerXpGain} Career XP`,
+      state: nextState,
+      coinDelta: rewardCoins,
+      xpGain: 25,
+    };
+  }
+
+  const clubGrant = isTeacher ? 165 : 130;
+  const nextCredit = clamp(state.creditScore + 4, 300, 850);
+  const nextState: LifeCityState = {
+    ...state,
+    energy: clamp(state.energy - energyNeeded, 0, getMaxEnergyForState(state)),
+    karmaPoints: state.karmaPoints + 14,
+    happiness: clamp(state.happiness + 12, 0, 100),
+    stress: clamp(state.stress - 5, 0, 100),
+    creditScore: nextCredit,
+    dailyStats: { ...state.dailyStats, goodDeedsToday: state.dailyStats.goodDeedsToday + 1 },
+    visitedLocationsToday: markVisited(state, 'school'),
+    cityLog: appendLog(
+      state,
+      'school',
+      'success',
+      `ร่วมกิจกรรมชมรม & จิตอาสาโรงเรียน (+${clubGrant}🪙, แต้มบุญ +14, Credit +4)`
+    ),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ok: true,
+    messageTh: `กิจกรรมชมรมสำเร็จ! รับ +${clubGrant}🪙, แต้มบุญ +14 และความสุข +12`,
+    state: nextState,
+    coinDelta: clubGrant,
+    xpGain: 25,
   };
 };
 

@@ -32,5 +32,6 @@ export const LANDMARK_BANNER_IMAGES: Record<
   library: librarySanctuaryImg,
   hospital: hospitalClinicImg,
   police: cityTownMapImg,
+  school: campusHeroImg,
   arcade: arcadeHeroImg,
 };

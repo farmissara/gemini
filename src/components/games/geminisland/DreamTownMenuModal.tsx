@@ -11,6 +11,7 @@ import {
   Crown,
   Gamepad2,
   Gavel,
+  GraduationCap,
   Hammer,
   HandHeart,
   Heart,
@@ -199,7 +200,7 @@ export const DreamTownMenuModal: React.FC<DreamTownMenuModalProps> = ({
     { id: 'neighbors', label: `ชุมชน & ตลาด (${neighbors.length})`, icon: Users },
     { id: 'wardrobe', label: 'แต่งตัวอวาตาร์', icon: Shirt },
     { id: 'build', label: 'สร้างเมือง & เครื่องมือ', icon: Hammer },
-    { id: 'districts', label: '13 สถานที่', icon: MapPin },
+    { id: 'districts', label: `${ISLAND_LANDMARKS.length} สถานที่`, icon: MapPin },
     { id: 'shop', label: `ร้านของฉัน (${dreamState.myShopItems.length})`, icon: Store },
   ];
 
@@ -1375,7 +1376,9 @@ export const DreamTownMenuModal: React.FC<DreamTownMenuModalProps> = ({
                             className="w-9 h-9 rounded-xl border-b-2 flex items-center justify-center shrink-0 shadow-xs"
                             style={{ backgroundColor: `${lm.accentHex}26`, color: lm.accentHex, borderColor: `${lm.accentHex}55` }}
                           >
-                            {zone.id === 'arcade' ? (
+                            {lm.id === 'school' ? (
+                              <GraduationCap className="w-4 h-4" />
+                            ) : zone.id === 'arcade' ? (
                               <Gamepad2 className="w-4 h-4" />
                             ) : zone.id === 'business' ? (
                               <Building2 className="w-4 h-4" />

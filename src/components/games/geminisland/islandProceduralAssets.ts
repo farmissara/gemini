@@ -217,6 +217,19 @@ export const ISLAND_LANDMARKS: IslandLandmarkDef[] = [
     triggerRadius: 7.5,
   },
   {
+    id: 'school',
+    zone: 'civic',
+    nameTh: 'โรงเรียน & อาคารเรียน 3D',
+    shortNameTh: 'โรงเรียน',
+    subtitleTh: 'เข้าเรียนพัฒนาทักษะ ติวสอบ เปิดคลังข้อสอบ & ภารกิจอาชีพ',
+    accentHex: '#0ea5e9',
+    x: 12,
+    z: -23,
+    enterX: 8,
+    enterZ: -17,
+    triggerRadius: 7.4,
+  },
+  {
     id: 'police',
     zone: 'civic',
     nameTh: 'ศูนย์ดูแลความปลอดภัยชุมชน',
@@ -343,6 +356,8 @@ export interface PlayerRigHandles {
   leftArm: THREE.Object3D;
   rightArm: THREE.Object3D;
   vehicleGroup: THREE.Group;
+  vehicleWheels: THREE.Object3D[];
+  isRiding: boolean;
   petGroup: THREE.Group;
 }
 
@@ -383,6 +398,7 @@ export interface BuiltIslandWorld {
   waterNormalTex: THREE.CanvasTexture;
   arcadeHoloRing: THREE.Mesh;
   arcadeBeaconCone: THREE.Mesh;
+  schoolFlagGroup: THREE.Group;
   fountainHandles: FountainHandles;
   sailboats: SailboatHandle[];
   steamPuffs: THREE.Mesh[];
@@ -2057,6 +2073,90 @@ export function buildGeminIslandWorld(
     g.add(arcadeBeaconCone);
   }
 
+  // --- LANDMARK 14: THAI SCHOOL CAMPUS (2-STORY CLASSROOM BUILDING & NATIONAL FLAGPOLE) ---
+  let schoolFlagGroup = new THREE.Group();
+  {
+    const g = registerLandmark('school', '#0ea5e9', 5.8);
+    const schoolRoofMat = tracker.mat({
+      color: '#dc2626',
+      map: texBundle.terracottaRoof,
+      bumpMap: texBundle.terracottaBump,
+      bumpScale: 0.055,
+      roughness: 0.48,
+    });
+    const schoolTrimBlue = tracker.mat({ color: '#0284c7', roughness: 0.42 });
+    const flagRedMat = tracker.mat({ color: '#dc2626', roughness: 0.65, side: THREE.DoubleSide });
+    const flagWhiteMat = tracker.mat({ color: '#f8fafc', roughness: 0.65, side: THREE.DoubleSide });
+    const flagNavyMat = tracker.mat({ color: '#1e3a8a', roughness: 0.65, side: THREE.DoubleSide });
+    const poleSilverMat = tracker.mat({ color: '#e2e8f0', roughness: 0.25, metalness: 0.8 });
+
+    // Raised concrete courtyard step & front entrance stairs
+    addRoundedBox(tracker, g, 6.4, 0.36, 4.4, 0.25, 0, 0.36, -0.45, whiteStucco, 0.05);
+    addRoundedBox(tracker, g, 2.2, 0.22, 0.9, 0.08, 0, 0.32, 1.95, marbleMat, 0.03);
+
+    // 2-Story Main Classroom Building
+    addRoundedBox(tracker, g, 5.7, 3.25, 3.15, 0.22, 0, 2.08, -0.55, creamWall, 0.06);
+
+    // Front Open Verandah Columns & 2nd-floor Balcony Rail
+    for (const cx of [-2.4, -1.2, 1.2, 2.4]) {
+      addCyl(tracker, g, 0.11, 0.13, 3.2, 10, cx, 2.08, 1.22, whiteStucco);
+    }
+    addRoundedBox(tracker, g, 5.4, 0.14, 0.85, 0.06, 0, 2.05, 1.15, schoolTrimBlue, 0.02);
+    addRoundedBox(tracker, g, 5.3, 0.42, 0.1, 0.03, 0, 2.34, 1.5, warmWood, 0.01);
+
+    // Classroom Windows (Front 1st & 2nd floor + Side windows — glowing at night via skyScraperGlass)
+    for (const wx of [-1.75, -0.6, 0.6, 1.75]) {
+      addRoundedBox(tracker, g, 0.72, 0.76, 0.14, 0.04, wx, 2.95, 1.02, skyScraperGlass, 0.015);
+      if (Math.abs(wx) > 1.0) {
+        addRoundedBox(tracker, g, 0.72, 0.78, 0.14, 0.04, wx, 1.32, 1.02, skyScraperGlass, 0.015);
+      }
+    }
+    // Main Entrance Door + Blue & Gold School Signboard
+    addRoundedBox(tracker, g, 1.08, 1.32, 0.16, 0.04, 0, 1.15, 1.02, warmWood, 0.02);
+    addRoundedBox(tracker, g, 2.1, 0.46, 0.16, 0.06, 0, 2.22, 1.56, schoolTrimBlue, 0.02);
+    addRoundedBox(tracker, g, 1.88, 0.28, 0.18, 0.04, 0, 2.22, 1.57, goldMat, 0.01);
+
+    // Pitched Thai Terracotta Gable Roof + Front Pediment Clock Medallion
+    addGablePrism(tracker, g, 6.25, 1.75, 4.15, 0, 3.68, -0.35, schoolRoofMat, 0.06);
+    addGablePrism(tracker, g, 2.4, 1.05, 1.1, 0, 3.68, 1.45, schoolRoofMat, 0.04);
+    const schoolClock = addCyl(tracker, g, 0.36, 0.36, 0.12, 16, 0, 4.12, 2.02, whiteStucco);
+    schoolClock.rotation.x = Math.PI / 2;
+    const schoolClockRim = addCyl(tracker, g, 0.4, 0.4, 0.08, 16, 0, 4.12, 1.98, goldMat);
+    schoolClockRim.rotation.x = Math.PI / 2;
+
+    // Courtyard Flagpole + Thai Tricolor Flag (animated in RAF)
+    const poleX = -2.7;
+    const poleZ = 2.65;
+    addCyl(tracker, g, 0.48, 0.56, 0.28, 12, poleX, 0.36, poleZ, marbleMat);
+    addCyl(tracker, g, 0.055, 0.085, 4.65, 10, poleX, 2.68, poleZ, poleSilverMat);
+    const finial = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.11, 10, 8)), goldMat);
+    finial.position.set(poleX, 5.05, poleZ);
+    g.add(finial);
+
+    schoolFlagGroup = new THREE.Group();
+    schoolFlagGroup.position.set(poleX, 4.55, poleZ);
+    const flagStripes: Array<{ h: number; y: number; mat: THREE.Material }> = [
+      { h: 0.14, y: 0.28, mat: flagRedMat },
+      { h: 0.14, y: 0.14, mat: flagWhiteMat },
+      { h: 0.26, y: -0.06, mat: flagNavyMat },
+      { h: 0.14, y: -0.26, mat: flagWhiteMat },
+      { h: 0.14, y: -0.4, mat: flagRedMat },
+    ];
+    flagStripes.forEach((st) => {
+      const strip = new THREE.Mesh(tracker.trackGeo(new THREE.BoxGeometry(1.18, st.h, 0.035)), st.mat);
+      strip.position.set(0.62, st.y, 0);
+      strip.castShadow = true;
+      schoolFlagGroup.add(strip);
+    });
+    g.add(schoolFlagGroup);
+
+    // Courtyard Wooden Benches & Shrubs
+    for (const bx of [2.1, 3.4]) {
+      addRoundedBox(tracker, g, 0.95, 0.14, 0.42, 0.03, bx, 0.52, 2.45, warmWood, 0.01);
+      addRoundedBox(tracker, g, 0.95, 0.18, 0.1, 0.02, bx, 0.72, 2.65, warmWood, 0.01);
+    }
+  }
+
   // 4. COZY RIVERBOATS GLIDING ON THE TOWN CANAL
   const hullMat = tracker.mat({ color: '#fef3c7', roughness: 0.52 });
   const sailMat = tracker.mat({ color: '#fb7185', roughness: 0.58, side: THREE.DoubleSide });
@@ -2375,6 +2475,7 @@ export function buildGeminIslandWorld(
     waterNormalTex,
     arcadeHoloRing,
     arcadeBeaconCone,
+    schoolFlagGroup,
     fountainHandles,
     sailboats,
     steamPuffs,
@@ -2750,7 +2851,8 @@ export function buildPlayerAvatarRig(
   shirtHex: string,
   vehicleId: CityVehicleId,
   petId: CityPetId,
-  wardrobe?: AvatarWardrobeConfig
+  wardrobe?: AvatarWardrobeConfig,
+  isRiding = true
 ): PlayerRigHandles {
   const root = new THREE.Group();
   const bodyGroup = new THREE.Group();
@@ -2948,64 +3050,102 @@ export function buildPlayerAvatarRig(
     }
   }
 
-  // Detailed Vehicles with metallic clearcoat paint, chrome wheel rims, headlights & taillights
+  // Detailed Vehicles with metallic clearcoat paint, chrome wheel rims, rotating wheel pivots & riding poses
   const vehicleGroup = new THREE.Group();
   root.add(vehicleGroup);
+  const vehicleWheels: THREE.Object3D[] = [];
+  const actuallyRiding = Boolean(isRiding && vehicleId !== 'walk');
   const darkTire = tracker.mat({ color: '#0f172a', roughness: 0.85 });
   const rimSilver = tracker.mat({ color: '#e2e8f0', roughness: 0.22, metalness: 0.78 });
   const headLamp = tracker.mat({ color: '#fef08a', emissive: '#fef08a', emissiveIntensity: 0.9 });
 
-  if (vehicleId === 'ebike' || vehicleId === 'ev_scooter') {
-    const frameHex = vehicleId === 'ev_scooter' ? '#06b6d4' : '#10b981';
-    const frameMat = tracker.mat({ color: frameHex, roughness: 0.26, metalness: 0.48 });
-    for (const wz of [0.62, -0.62]) {
-      const w = addCyl(tracker, vehicleGroup, 0.28, 0.28, 0.14, 16, 0, 0.28, wz, darkTire);
-      w.rotation.z = Math.PI / 2;
-      const rim = addCyl(tracker, vehicleGroup, 0.16, 0.16, 0.16, 12, 0, 0.28, wz, rimSilver);
-      rim.rotation.z = Math.PI / 2;
-    }
-    addRoundedBox(tracker, vehicleGroup, 0.24, 0.18, 1.25, 0.08, 0, 0.42, 0, frameMat, 0.02);
-    addCyl(tracker, vehicleGroup, 0.045, 0.055, 0.72, 8, 0, 0.75, 0.5, frameMat);
-    addRoundedBox(tracker, vehicleGroup, 0.56, 0.08, 0.12, 0.04, 0, 1.08, 0.52, darkTire, 0.01);
+  const addWheelPivot = (wx: number, wy: number, wz: number, radius: number, width: number) => {
+    const wp = new THREE.Group();
+    wp.position.set(wx, wy, wz);
+    const tire = addCyl(tracker, wp, radius, radius, width, 16, 0, 0, 0, darkTire);
+    tire.rotation.z = Math.PI / 2;
+    const rim = addCyl(tracker, wp, radius * 0.58, radius * 0.58, width + 0.02, 12, 0, 0, 0, rimSilver);
+    rim.rotation.z = Math.PI / 2;
+    // Spoke cross-bar so wheel spin is clearly visible when rolling
+    addRoundedBox(tracker, wp, width + 0.03, radius * 1.12, 0.055, 0.01, 0, 0, 0, rimSilver, 0.005);
+    vehicleGroup.add(wp);
+    vehicleWheels.push(wp);
+  };
+
+  if (actuallyRiding && vehicleId === 'ebike') {
+    const frameMat = tracker.mat({ color: '#10b981', roughness: 0.26, metalness: 0.48 });
+    addWheelPivot(0, 0.28, 0.65, 0.28, 0.14);
+    addWheelPivot(0, 0.28, -0.65, 0.28, 0.14);
+    addRoundedBox(tracker, vehicleGroup, 0.2, 0.16, 1.18, 0.07, 0, 0.48, 0, frameMat, 0.02);
+    // Saddle & handlebar + front basket
+    addRoundedBox(tracker, vehicleGroup, 0.26, 0.08, 0.32, 0.04, 0, 0.74, -0.22, darkTire, 0.01);
+    addCyl(tracker, vehicleGroup, 0.045, 0.055, 0.72, 8, 0, 0.76, 0.52, frameMat);
+    addRoundedBox(tracker, vehicleGroup, 0.62, 0.08, 0.12, 0.04, 0, 1.09, 0.54, darkTire, 0.01);
+    addRoundedBox(tracker, vehicleGroup, 0.34, 0.2, 0.26, 0.04, 0, 0.9, 0.66, packMat, 0.015);
     const hl = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.08, 8, 6)), headLamp);
-    hl.position.set(0, 0.88, 0.59);
+    hl.position.set(0, 0.78, 0.72);
     vehicleGroup.add(hl);
-    bodyGroup.position.y = 0.35;
-  } else if (vehicleId === 'ev_sports') {
+    bodyGroup.position.set(0, 0.36, -0.08);
+    leftLeg.rotation.x = -0.42;
+    rightLeg.rotation.x = -0.42;
+    leftArm.rotation.x = -0.68;
+    rightArm.rotation.x = -0.68;
+  } else if (actuallyRiding && vehicleId === 'ev_scooter') {
+    const frameMat = tracker.mat({ color: '#06b6d4', roughness: 0.24, metalness: 0.52 });
+    addWheelPivot(0, 0.22, 0.62, 0.22, 0.14);
+    addWheelPivot(0, 0.22, -0.6, 0.22, 0.14);
+    addRoundedBox(tracker, vehicleGroup, 0.36, 0.11, 1.15, 0.06, 0, 0.28, 0, frameMat, 0.02);
+    addCyl(tracker, vehicleGroup, 0.048, 0.06, 0.94, 8, 0, 0.78, 0.52, frameMat);
+    addRoundedBox(tracker, vehicleGroup, 0.62, 0.08, 0.12, 0.04, 0, 1.24, 0.52, darkTire, 0.01);
+    const hl = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.085, 8, 6)), headLamp);
+    hl.position.set(0, 1.04, 0.6);
+    vehicleGroup.add(hl);
+    bodyGroup.position.set(0, 0.22, -0.05);
+    leftArm.rotation.x = -0.62;
+    rightArm.rotation.x = -0.62;
+  } else if (actuallyRiding && vehicleId === 'ev_sports') {
     const carBodyMat = tracker.mat({ color: '#8b5cf6', roughness: 0.18, metalness: 0.65 });
-    const cabinGlass = tracker.mat({ color: '#7dd3fc', roughness: 0.08, metalness: 0.35, transparent: true, opacity: 0.8 });
+    const cabinGlass = tracker.mat({ color: '#7dd3fc', roughness: 0.08, metalness: 0.35, transparent: true, opacity: 0.78 });
     addExtrudedVehicleHull(
       tracker,
       vehicleGroup,
       [
-        [-1.3, 0.16],
-        [1.3, 0.16],
-        [1.32, 0.42],
-        [0.8, 0.58],
-        [0.2, 0.92],
-        [-0.7, 0.88],
-        [-1.18, 0.54],
+        [-1.32, 0.16],
+        [1.34, 0.16],
+        [1.36, 0.44],
+        [0.82, 0.62],
+        [0.34, 0.68],
+        [-0.55, 0.68],
+        [-1.18, 0.58],
       ],
-      1.38,
+      1.42,
       0,
       0.16,
       0,
       carBodyMat,
       0.05
     );
-    addRoundedBox(tracker, vehicleGroup, 1.18, 0.3, 1.05, 0.14, 0, 0.84, -0.08, cabinGlass, 0.02);
-    for (const hx of [-0.46, 0.46]) {
-      addRoundedBox(tracker, vehicleGroup, 0.2, 0.09, 0.08, 0.03, hx, 0.42, 1.32, headLamp, 0.01);
+    // Windshield & steering wheel for open-top EV roadster
+    const windshield = addRoundedBox(tracker, vehicleGroup, 1.22, 0.32, 0.08, 0.03, 0, 0.84, 0.58, cabinGlass, 0.01);
+    windshield.rotation.x = -0.45;
+    addRoundedBox(tracker, vehicleGroup, 0.82, 0.14, 0.68, 0.04, 0, 0.48, -0.25, darkTire, 0.01);
+    const wheelRing = new THREE.Mesh(tracker.trackGeo(new THREE.TorusGeometry(0.16, 0.03, 8, 16)), darkTire);
+    wheelRing.position.set(0, 0.88, 0.36);
+    wheelRing.rotation.x = 0.55;
+    vehicleGroup.add(wheelRing);
+    for (const hx of [-0.48, 0.48]) {
+      addRoundedBox(tracker, vehicleGroup, 0.22, 0.1, 0.08, 0.03, hx, 0.42, 1.36, headLamp, 0.01);
     }
-    for (const wz of [-0.82, 0.82]) {
-      for (const wx of [-0.72, 0.72]) {
-        const w = addCyl(tracker, vehicleGroup, 0.24, 0.24, 0.16, 14, wx, 0.24, wz, darkTire);
-        w.rotation.z = Math.PI / 2;
-        const r = addCyl(tracker, vehicleGroup, 0.14, 0.14, 0.18, 12, wx, 0.24, wz, rimSilver);
-        r.rotation.z = Math.PI / 2;
+    for (const wz of [-0.84, 0.84]) {
+      for (const wx of [-0.74, 0.74]) {
+        addWheelPivot(wx, 0.25, wz, 0.25, 0.17);
       }
     }
-    bodyGroup.position.y = 0.24;
+    bodyGroup.position.set(0, 0.06, -0.14);
+    leftLeg.rotation.x = -0.95;
+    rightLeg.rotation.x = -0.95;
+    leftArm.rotation.x = -0.78;
+    rightArm.rotation.x = -0.78;
   }
 
   // Lifelike Multi-Part Companion Pets
@@ -3182,6 +3322,8 @@ export function buildPlayerAvatarRig(
     leftArm,
     rightArm,
     vehicleGroup,
+    vehicleWheels,
+    isRiding: actuallyRiding,
     petGroup,
   };
 }

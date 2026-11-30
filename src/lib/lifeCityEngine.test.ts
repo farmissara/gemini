@@ -5,6 +5,7 @@ import {
   adoptCityPet,
   advanceCityDay,
   applyForCityJob,
+  attendSchoolClassAction,
   bankDeposit,
   bankWithdraw,
   buildTownSocialFeed,
@@ -42,6 +43,7 @@ import {
   getMaxEnergyForState,
   getTimeOfDayFromHour,
   getTownMetrics,
+  getVehicleSpeedMultiplier,
   loadAutoTimeOfDaySync,
   syncCityStateToTimeOfDay,
   getWorkEnergyCost,
@@ -1161,6 +1163,42 @@ describe('lifeCityEngine — complete city simulation', () => {
     assert.equal(nightSynced.timeOfDay, 'night');
     assert.equal(nightSynced.energy, base.energy);
     assert.equal(nightSynced.stress, base.stress);
+  });
+
+  it('supports School Campus attendance/study actions and drivable vehicle speed multipliers', () => {
+    assert.equal(getVehicleSpeedMultiplier('walk'), 1.0);
+    assert.ok(getVehicleSpeedMultiplier('ebike') > 1.2);
+    assert.ok(getVehicleSpeedMultiplier('ev_scooter') > getVehicleSpeedMultiplier('ebike'));
+    assert.ok(getVehicleSpeedMultiplier('ev_sports') >= 2.0);
+
+    let state = createInitialLifeCityState('school-campus-1', 'user-campus');
+    let coins = 400;
+
+    const firstAttend = attendSchoolClassAction(state, 'attend_class', coins);
+    assert.equal(firstAttend.ok, true);
+    assert.ok(firstAttend.coinDelta >= 65);
+    assert.ok(firstAttend.state.careerXp >= 25);
+    assert.equal(firstAttend.state.attendedSchoolDay, state.day);
+    assert.equal(firstAttend.state.visitedLocationsToday.school, true);
+    coins += firstAttend.coinDelta;
+    state = firstAttend.state;
+
+    // Second attend same day still grants Career XP without duplicate daily stipend
+    const secondAttend = attendSchoolClassAction(state, 'attend_class', coins);
+    assert.equal(secondAttend.ok, true);
+    assert.equal(secondAttend.coinDelta, 0);
+    assert.ok(secondAttend.state.careerXp > state.careerXp);
+    state = secondAttend.state;
+
+    const prep = attendSchoolClassAction(state, 'exam_prep', coins);
+    assert.equal(prep.ok, true);
+    assert.ok(prep.coinDelta >= 100);
+    state = prep.state;
+
+    const club = attendSchoolClassAction(state, 'club_activity', coins);
+    assert.equal(club.ok, true);
+    assert.ok(club.coinDelta >= 120);
+    assert.ok(club.state.karmaPoints > state.karmaPoints);
   });
 });
 

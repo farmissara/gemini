@@ -8,6 +8,7 @@ import {
   Blocks,
   Briefcase,
   Building2,
+  Car,
   Check,
   CheckCircle2,
   ClipboardCheck,
@@ -18,6 +19,7 @@ import {
   Eye,
   EyeOff,
   Flame,
+  Footprints,
   Gamepad2,
   Gift,
   HandHeart,
@@ -118,6 +120,7 @@ import {
   getDailyBillBreakdown,
   getMaxEnergyForState,
   getTownMetrics,
+  getVehicleSpeedMultiplier,
   HOME_TIERS,
   ILLNESS_META,
   loadAutoTimeOfDaySync,
@@ -208,6 +211,7 @@ import { LandmarkInspectorCard } from './LandmarkInspectorCard';
 import { DreamTownMenuModal, type DreamMenuTab } from './DreamTownMenuModal';
 import { MyHomeHubDrawer } from './MyHomeHubDrawer';
 import { CityGameWheelOverlay } from './CityGameWheelOverlay';
+import { TownMinimapRadar, type PlayerRadarTelemetry } from './TownMinimapRadar';
 import { VirtualThumbstick } from './VirtualThumbstick';
 import type { DreamRoomGuestProfile } from '../voxel/DreamRoom3DModal';
 import { CityJobMiniGameModal } from '../CityJobMiniGameModal';
@@ -635,6 +639,13 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const [shopNotice, setShopNotice] = useState<string | null>(null);
   const [zenHud, setZenHud] = useState(false);
   const [ambienceOn, setAmbienceOn] = useState(false);
+  const [isRidingVehicle, setIsRidingVehicle] = useState(true);
+  const playerRadarRef = useRef<PlayerRadarTelemetry>({
+    x: 0,
+    z: 8,
+    yaw: 0,
+    riding: false,
+  });
   const [showTouchPad, setShowTouchPad] = useState(() => isMobileViewport() || isTouchDevice());
   const [isCompactLandscape, setIsCompactLandscape] = useState(() => isCompactLandscapeViewport());
   const [isPortraitViewport, setIsPortraitViewport] = useState(() => !isLandscapeViewport());
@@ -885,6 +896,39 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const currentHome = HOME_TIERS.find((h) => h.id === cityState.homeId) || HOME_TIERS[0];
   const currentVehicle =
     VEHICLE_TIERS.find((v) => v.id === cityState.vehicleId) || VEHICLE_TIERS[0];
+  const prevVehicleIdRef = useRef(cityState.vehicleId);
+  useEffect(() => {
+    if (prevVehicleIdRef.current !== cityState.vehicleId) {
+      prevVehicleIdRef.current = cityState.vehicleId;
+      if (cityState.vehicleId !== 'walk') {
+        setIsRidingVehicle(true);
+      }
+    }
+  }, [cityState.vehicleId]);
+  const effectiveRidingVehicle = isRidingVehicle && cityState.vehicleId !== 'walk';
+  const activeSpeedMult = effectiveRidingVehicle
+    ? getVehicleSpeedMultiplier(cityState.vehicleId)
+    : 1.0;
+  const handleToggleVehicleRide = useCallback(() => {
+    triggerHaptic('light');
+    if (cityState.vehicleId === 'walk') {
+      setActiveDistrict('lifestyle');
+      setDrawerMode('my_home');
+      return;
+    }
+    setIsRidingVehicle((prev) => {
+      const next = !prev;
+      farmAudio.playSfx('tap');
+      emitAppToast({
+        tone: 'info',
+        title: next ? `ขึ้นขี่ ${currentVehicle.nameTh}` : 'ลงเดินเท้าสำรวจเมือง',
+        message: next
+          ? `ความเร็วเดินทาง ×${getVehicleSpeedMultiplier(cityState.vehicleId)}`
+          : 'กดปุ่มยานพาหนะหรือปุ่ม V เพื่อขึ้นรถอีกครั้ง',
+      });
+      return next;
+    });
+  }, [cityState.vehicleId, currentVehicle.nameTh]);
   const townMetrics = useMemo(() => getTownMetrics(cityState), [cityState]);
   const billBreakdown = useMemo(() => getDailyBillBreakdown(cityState), [cityState]);
   const burnoutStatus = useMemo(() => getBurnoutStatus(cityState), [cityState]);
@@ -1781,6 +1825,9 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           hideHudControls={zenHud || showTouchPad || drawerMode !== 'none' || showGameWheel}
           qualityMode={qualityMode}
           rotated90={useCssLandscape}
+          ridingVehicle={effectiveRidingVehicle}
+          playerRadarRef={playerRadarRef}
+          onToggleVehicleRide={handleToggleVehicleRide}
           onSelectLandmark={(id) => {
             setSelectedPlacedItemId(null);
             setInspectedResidentId(null);
@@ -1982,6 +2029,39 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         </div>
       </div>
 
+      {/* LIVE INTERACTIVE TOWN MINIMAP RADAR (Top-Left below header) */}
+      {!zenHud &&
+        drawerMode === 'none' &&
+        builderMode === 'explore' &&
+        !inspectedLandmarkId &&
+        !selectedPlacedItemId &&
+        !inspectedResidentId && (
+          <div className="pointer-events-none absolute top-13 left-2.5 sm:left-4 z-20">
+            <TownMinimapRadar
+              playerRadarRef={playerRadarRef}
+              selectedLandmarkId={selectedLandmarkId}
+              nearbyLandmarkId={nearbyLandmarkId}
+              deliveryTarget={
+                deliveryMission
+                  ? {
+                      x: deliveryMission.targetX,
+                      z: deliveryMission.targetZ,
+                      labelTh: deliveryMission.targetLabelTh,
+                    }
+                  : null
+              }
+              hasThreatAlert={Boolean(
+                cityState.activeThief ||
+                  cityState.activeScam ||
+                  cityState.activeMultiStepScam ||
+                  cityState.jailDaysRemaining > 0
+              )}
+              compact={isPortraitViewport || effectiveCompactLandscape}
+              onWarpLandmark={(id) => handleSelectLandmark(id, true)}
+            />
+          </div>
+        )}
+
       {/* STACKED TOP SUB-BANNERS: Portrait Landscape Prompt + Alerts + Delivery Mission */}
       {!zenHud &&
         drawerMode === 'none' &&
@@ -1990,7 +2070,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           cityState.illness !== 'none' ||
           cityState.jailDaysRemaining > 0 ||
           deliveryMission) && (
-          <div className="pointer-events-none absolute top-13 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 px-2.5 w-full max-w-[min(96%,34rem)]">
+          <div className="pointer-events-none absolute top-13 right-2.5 sm:right-auto sm:left-1/2 sm:-translate-x-1/2 z-20 flex flex-col items-end sm:items-center gap-1.5 px-1 sm:px-2.5 max-w-[calc(100%-132px)] sm:max-w-[34rem] w-auto sm:w-full">
             {isMobileOrTouch &&
               isPortraitViewport &&
               !isLandscapeActive &&
@@ -2399,6 +2479,12 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             onOpenUnderworldLottery: (tab) => {
               setInspectedLandmarkId(null);
               setUnderworldModalTab(tab);
+            },
+            onOpenCentralExamHub,
+            onOpenCareerQuest,
+            onOpenSchoolLandPlot: () => {
+              setInspectedLandmarkId(null);
+              setDrawerMode('school_land');
             },
             isLiveRoomEnabled,
             isBossRaidEnabled,
@@ -2861,6 +2947,49 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
 
                 <button
                   type="button"
+                  onClick={handleToggleVehicleRide}
+                  title={
+                    cityState.vehicleId === 'walk'
+                      ? 'เลือกซื้อยานพาหนะเพื่อขับขี่ในเมือง 3D'
+                      : effectiveRidingVehicle
+                        ? `กำลังขับ ${currentVehicle.nameTh} (×${activeSpeedMult}) · แตะเพื่อลงเดิน`
+                        : `จอด ${currentVehicle.nameTh} · แตะเพื่อขึ้นขับ (×${getVehicleSpeedMultiplier(cityState.vehicleId)})`
+                  }
+                  aria-label={
+                    cityState.vehicleId === 'walk'
+                      ? 'ซื้อพาหนะ'
+                      : effectiveRidingVehicle
+                        ? 'ลงเดินเท้า'
+                        : 'ขึ้นขับพาหนะ'
+                  }
+                  className="group relative flex flex-col items-center gap-0.5 cursor-pointer focus:outline-none"
+                >
+                  <span
+                    className={`w-11 h-11 rounded-full border-2 border-white text-white flex items-center justify-center shadow-xl group-hover:scale-105 transition ${
+                      cityState.vehicleId === 'walk'
+                        ? 'bg-slate-700/90 hover:bg-slate-600'
+                        : effectiveRidingVehicle
+                          ? 'bg-gradient-to-b from-cyan-400 to-sky-600'
+                          : 'bg-gradient-to-b from-emerald-500 to-teal-600'
+                    }`}
+                  >
+                    {effectiveRidingVehicle ? (
+                      <Footprints className="w-5 h-5" />
+                    ) : (
+                      <Car className="w-5 h-5" />
+                    )}
+                  </span>
+                  <span className="text-[10px] font-black text-white [text-shadow:0_1px_3px_rgba(15,23,42,0.95)] whitespace-nowrap">
+                    {cityState.vehicleId === 'walk'
+                      ? 'พาหนะ'
+                      : effectiveRidingVehicle
+                        ? `ลงเดิน ×${activeSpeedMult}`
+                        : 'ขึ้นรถ'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => handleSelectLandmark('lifestyle', true)}
                   title={`บ้านของ ${currentPlayerStats.name}`}
                   aria-label={`ไปที่บ้านของ ${currentPlayerStats.name}`}
@@ -3033,6 +3162,9 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   onRedeemReward={onRedeemReward}
                   onBuySeed={handleBuySeedInCity}
                   onOpenGovernanceModal={(tab) => setGovernanceModalTab(tab)}
+                  onOpenCentralExamHub={onOpenCentralExamHub}
+                  onOpenCareerQuest={onOpenCareerQuest}
+                  onOpenSchoolLandPlot={() => setDrawerMode('school_land')}
                   academicLoanDiscountPct={academicPerks.loanInterestDiscountPct}
                   onRunAction={(res) => handleApplyCityResult(res)}
                   onSwitchToFarm={() => setGardenSubTab('plots')}
