@@ -279,7 +279,7 @@ export const TownMinimapRadar: React.FC<TownMinimapRadarProps> = ({
         onClick={() => setCollapsed(false)}
         title="แสดงมินิแมปแผนที่เมือง"
         aria-label="แสดงมินิแมป"
-        className="pointer-events-auto h-9 px-2.5 rounded-full bg-slate-950/75 hover:bg-slate-950/90 border border-white/25 text-white inline-flex items-center gap-1.5 text-[11px] font-black cursor-pointer shadow-lg transition"
+        className="pointer-events-auto h-9 px-2.5 rounded-full bg-slate-950/55 hover:bg-slate-950/75 backdrop-blur-md border border-cyan-300/35 text-white inline-flex items-center gap-1.5 text-[11px] font-black cursor-pointer shadow-lg transition"
       >
         <Compass className="w-4 h-4 text-sky-300 shrink-0" />
         <span>แผนที่</span>
@@ -288,7 +288,7 @@ export const TownMinimapRadar: React.FC<TownMinimapRadarProps> = ({
   }
 
   return (
-    <div className="pointer-events-auto rounded-2xl bg-slate-950/78 border border-white/25 p-1.5 shadow-xl text-white select-none">
+    <div className="pointer-events-auto rounded-2xl bg-slate-950/55 backdrop-blur-md border border-cyan-300/35 p-1.5 shadow-xl text-white select-none">
       <div className="flex items-center justify-between gap-1 pb-1 px-0.5">
         <span className="text-[10px] font-black text-sky-200 truncate max-w-[78px]">
           {activeLm ? activeLm.shortNameTh : 'เรดาร์เมือง'}

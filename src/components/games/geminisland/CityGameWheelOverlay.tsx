@@ -22,7 +22,6 @@ import {
   Ticket,
   Volume2,
   VolumeX,
-  X,
   Zap,
 } from 'lucide-react';
 import { TOWN_SEASON_THEMES, type TownSeasonTheme } from '../../../lib/dreamTownEngine';
@@ -34,6 +33,7 @@ import type {
   StarterProgressSpec,
   StarterProgressStep,
 } from './StarterGuideAndHints';
+import { SystemPopupShell } from './SystemPopupShell';
 
 interface CityGameWheelOverlayProps {
   nextBestAction: NextBestActionSpec;
@@ -102,54 +102,33 @@ export const CityGameWheelOverlay: React.FC<CityGameWheelOverlayProps> = ({
   const [audioVols, setAudioVols] = useState(() => farmAudio.getAudioSettings());
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="ศูนย์ควบคุมเกม LifeTown 3D"
-      className="fixed inset-0 z-40 bg-slate-950/50 flex items-end sm:items-center justify-center p-0 sm:p-4"
-      onClick={onClose}
+    <SystemPopupShell
+      zIndexClass="z-40"
+      maxWidthClass="max-w-lg"
+      eyebrow="หน้าต่างระบบ · ศูนย์คำสั่งเมือง LifeTown 3D"
+      title={
+        subView === 'build'
+          ? 'สร้าง & ตกแต่งเมือง 3D'
+          : subView === 'map'
+            ? 'แผนที่สถานที่ในเมือง'
+            : 'LifeTown 3D · ศูนย์คำสั่งเมือง'
+      }
+      icon={<Compass className="w-4 h-4 text-cyan-300" />}
+      headerRight={
+        subView !== 'main' ? (
+          <button
+            type="button"
+            onClick={() => setSubView('main')}
+            className="game-btn-cream h-8 px-2.5 rounded-xl text-xs font-black cursor-pointer"
+          >
+            ย้อนกลับ
+          </button>
+        ) : undefined
+      }
+      onClose={onClose}
+      ariaLabel="ศูนย์ควบคุมเกม LifeTown 3D"
+      bodyClassName="p-3.5 sm:p-4 space-y-3"
     >
-      <div
-        className="game-panel w-full sm:max-w-lg max-h-[92%] rounded-t-3xl sm:rounded-3xl overflow-hidden flex flex-col text-[#2C2218]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="sm:hidden flex justify-center pt-2 pb-1 bg-[#FFF7DF]">
-          <span className="w-10 h-1 rounded-full bg-[#D7C19A]" />
-        </div>
-
-        <header className="game-header-bar px-4 py-3 flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <Compass className="w-5 h-5 text-sky-600 shrink-0" />
-            <h3 className="text-sm sm:text-base font-black text-[#2C2218] truncate">
-              {subView === 'build'
-                ? 'สร้าง & ตกแต่งเมือง 3D'
-                : subView === 'map'
-                  ? 'แผนที่สถานที่ในเมือง'
-                  : 'LifeTown 3D · ศูนย์คำสั่งเมือง'}
-            </h3>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            {subView !== 'main' && (
-              <button
-                type="button"
-                onClick={() => setSubView('main')}
-                className="game-btn-cream h-8 px-2.5 rounded-xl text-xs font-black cursor-pointer"
-              >
-                ย้อนกลับ
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="ปิด"
-              className="game-btn-cream w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </header>
-
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
           {subView === 'main' && (
             <>
               {/* Clean Objective & Starter Quest Strip (Tucked cleanly inside menu) */}
@@ -570,8 +549,6 @@ export const CityGameWheelOverlay: React.FC<CityGameWheelOverlayProps> = ({
               ))}
             </div>
           )}
-        </div>
-      </div>
-    </div>
+    </SystemPopupShell>
   );
 };

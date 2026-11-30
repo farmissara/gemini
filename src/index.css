@@ -2846,5 +2846,227 @@ textarea::placeholder {
   }
 }
 
+/* ========================================================
+   LIFETOWN 3D · TRANSLUCENT CHINESE-DRAMA SYSTEM POP-UP THEME
+   Scoped strictly under .lifetown-system-surface so external farm views keep cozy theme.
+   ======================================================== */
+.lifetown-system-surface {
+  color: #f8fafc;
+}
+
+.lifetown-system-surface .game-panel {
+  background: rgba(15, 23, 42, 0.42);
+  border: 1px solid rgba(103, 232, 249, 0.28);
+  border-bottom-width: 1px;
+  border-bottom-color: rgba(103, 232, 249, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 10px 28px rgba(2, 6, 23, 0.24);
+  color: #f8fafc;
+}
+
+.lifetown-system-surface .game-header-bar {
+  background: linear-gradient(120deg, rgba(6, 182, 212, 0.16) 0%, rgba(15, 23, 42, 0.34) 55%, rgba(251, 191, 36, 0.14) 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.lifetown-system-surface .game-hud-bar {
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(103, 232, 249, 0.35);
+  border-bottom-width: 1px;
+  box-shadow: 0 8px 24px rgba(2, 6, 23, 0.28);
+  color: #f8fafc;
+}
+
+.lifetown-system-surface .game-card {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-bottom-width: 1px;
+  border-bottom-color: rgba(103, 232, 249, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  color: #f8fafc;
+}
+
+.lifetown-system-surface .game-slot {
+  background: rgba(2, 6, 23, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.24);
+  color: #f1f5f9;
+}
+
+.lifetown-system-surface .game-tab-tray {
+  background: rgba(2, 6, 23, 0.34);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: none;
+}
+
+.lifetown-system-surface .game-btn-cream {
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-bottom-width: 1px;
+  color: #f8fafc;
+  box-shadow: none;
+}
+.lifetown-system-surface .game-btn-cream:hover:not(:disabled) {
+  background: rgba(34, 211, 238, 0.20);
+  border-color: rgba(103, 232, 249, 0.55);
+  color: #ffffff;
+}
+
+.lifetown-system-surface .game-btn-sky,
+.lifetown-system-surface .game-btn-emerald,
+.lifetown-system-surface .game-btn-amber,
+.lifetown-system-surface .game-btn-rose,
+.lifetown-system-surface .game-btn-violet {
+  border-bottom-width: 2px;
+}
+
+/* Ensure legacy warm brown text stays crisp and legible on translucent dark glass */
+.lifetown-system-surface [class*="text-[#2C2218]"],
+.lifetown-system-surface [class*="text-[#2c2218]"] {
+  color: #ffffff !important;
+}
+.lifetown-system-surface [class*="text-[#5B4935]"],
+.lifetown-system-surface [class*="text-[#334155]"],
+.lifetown-system-surface [class*="text-[#365B4B]"],
+.lifetown-system-surface [class*="text-[#475569]"] {
+  color: #e2e8f0 !important;
+}
+.lifetown-system-surface [class*="text-[#6E5C46]"],
+.lifetown-system-surface [class*="text-[#7A664E]"],
+.lifetown-system-surface [class*="text-[#8B775E]"],
+.lifetown-system-surface [class*="text-[#9A8972]"] {
+  color: #cbd5e1 !important;
+}
+
+/* Convert hardcoded opaque cream/pastel boxes into faint tinted glass */
+.lifetown-system-surface :is(
+  [class*="bg-[#FFF"],
+  [class*="bg-[#FAF"],
+  [class*="bg-[#EFE"],
+  [class*="bg-[#ead"],
+  [class*="bg-[#F3E"]
+):not([class*="game-btn-"]) {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  color: #f8fafc;
+}
+
+.lifetown-system-surface :is(
+  [class*="from-[#FFF"],
+  [class*="from-[#FAF"],
+  [class*="from-[#FEF"],
+  [class*="from-[#E0F"],
+  [class*="from-[#D1F"],
+  [class*="from-[#FFE"],
+  [class*="from-[#EDE"],
+  [class*="from-[#DCF"],
+  [class*="from-emerald-50"],
+  [class*="from-emerald-100"],
+  [class*="from-amber-50"],
+  [class*="from-amber-100"],
+  [class*="from-yellow-50"],
+  [class*="from-orange-50"],
+  [class*="from-rose-50"],
+  [class*="from-rose-100"],
+  [class*="from-sky-50"],
+  [class*="from-sky-100"],
+  [class*="from-cyan-50"],
+  [class*="from-teal-50"],
+  [class*="from-violet-50"],
+  [class*="from-indigo-50"]
+):not([class*="game-btn-"]) {
+  background-image: none !important;
+  background-color: rgba(255, 255, 255, 0.09) !important;
+  border-color: rgba(103, 232, 249, 0.25) !important;
+  color: #f8fafc !important;
+}
+
+.lifetown-system-surface :is(.bg-white, .bg-white\/80, .bg-white\/90):not([class*="game-btn-"]) {
+  background-color: rgba(255, 255, 255, 0.11) !important;
+  color: #f8fafc !important;
+}
+
+.lifetown-system-surface :is(.bg-emerald-50, .bg-emerald-100):not([class*="game-btn-"]) {
+  background-color: rgba(16, 185, 129, 0.16) !important;
+  border-color: rgba(52, 211, 153, 0.35) !important;
+}
+.lifetown-system-surface :is(.bg-sky-50, .bg-sky-100):not([class*="game-btn-"]) {
+  background-color: rgba(14, 165, 233, 0.16) !important;
+  border-color: rgba(56, 189, 248, 0.35) !important;
+}
+.lifetown-system-surface :is(.bg-amber-50, .bg-amber-100, .bg-amber-200\/80):not([class*="game-btn-"]) {
+  background-color: rgba(245, 158, 11, 0.18) !important;
+  border-color: rgba(251, 191, 36, 0.35) !important;
+}
+.lifetown-system-surface :is(.bg-rose-50, .bg-rose-100):not([class*="game-btn-"]) {
+  background-color: rgba(244, 63, 94, 0.18) !important;
+  border-color: rgba(251, 113, 133, 0.38) !important;
+}
+.lifetown-system-surface :is(.bg-indigo-50, .bg-indigo-100, .bg-violet-50, .bg-violet-100):not([class*="game-btn-"]) {
+  background-color: rgba(139, 92, 246, 0.18) !important;
+  border-color: rgba(167, 139, 250, 0.35) !important;
+}
+
+/* Brighten dark semantic accent text so it glows cleanly against translucent slate */
+.lifetown-system-surface .text-sky-700,
+.lifetown-system-surface .text-sky-800,
+.lifetown-system-surface .text-sky-900 {
+  color: #7dd3fc !important;
+}
+.lifetown-system-surface .text-emerald-700,
+.lifetown-system-surface .text-emerald-800,
+.lifetown-system-surface .text-emerald-900,
+.lifetown-system-surface .text-emerald-950 {
+  color: #6ee7b7 !important;
+}
+.lifetown-system-surface .text-amber-700,
+.lifetown-system-surface .text-amber-800,
+.lifetown-system-surface .text-amber-900,
+.lifetown-system-surface .text-amber-950 {
+  color: #fde68a !important;
+}
+.lifetown-system-surface .text-rose-600,
+.lifetown-system-surface .text-rose-700,
+.lifetown-system-surface .text-rose-800,
+.lifetown-system-surface .text-rose-900,
+.lifetown-system-surface .text-rose-950 {
+  color: #fda4af !important;
+}
+.lifetown-system-surface .text-violet-700,
+.lifetown-system-surface .text-indigo-700,
+.lifetown-system-surface .text-orange-700 {
+  color: #c4b5fd !important;
+}
+.lifetown-system-surface .text-cyan-700,
+.lifetown-system-surface .text-teal-700 {
+  color: #67e8f9 !important;
+}
+
+/* Keep inputs & selects readable inside translucent system panels */
+.lifetown-system-surface :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) {
+  background-color: rgba(2, 6, 23, 0.45) !important;
+  border-color: rgba(103, 232, 249, 0.32) !important;
+  color: #f8fafc !important;
+}
+.lifetown-system-surface :is(input, textarea)::placeholder {
+  color: #94a3b8 !important;
+}
+.lifetown-system-surface select option {
+  background-color: #0f172a;
+  color: #f8fafc;
+}
+.lifetown-system-surface [class*="border-[#"] {
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+.lifetown-system-surface [class*="divide-[#"] > :not(:first-child) {
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+
 
 

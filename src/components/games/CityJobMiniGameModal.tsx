@@ -19,13 +19,13 @@ import {
   Sprout,
   Utensils,
   Video,
-  X,
   XCircle,
   Zap,
 } from 'lucide-react';
 import type { LifeCityCareerId } from '../../lib/lifeCityEngine';
 import { CAREER_DEF_MAP } from '../../lib/lifeCityEngine';
 import { farmAudio } from '../../lib/farmAudioEngine';
+import { SystemPopupShell } from './geminisland/SystemPopupShell';
 
 type GamePhase = 'READY' | 'PLAYING' | 'RESULT';
 
@@ -851,231 +851,219 @@ export const CityJobMiniGameModal: React.FC<CityJobMiniGameModalProps> = ({
   const multiplierPreview = (1.0 + (correctCount / Math.max(1, totalRounds)) * 0.8).toFixed(2);
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-3 sm:p-5"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`มินิเกมเข้ากะอาชีพ ${career.nameTh}`}
+    <SystemPopupShell
+      eyebrow={`หน้าต่างระบบ · มินิเกมเข้ากะ · ${career.workplaceNameTh}`}
+      title={`ภารกิจเข้ากะ: ${career.nameTh}`}
+      subtitle={`โบนัสสูงสุด ×1.80 เงินเดือน · พื้นฐาน ${career.baseSalary} เหรียญ`}
+      icon={<RoleIcon className="w-4 h-4 text-cyan-200" />}
+      maxWidthClass="max-w-xl"
+      accentTopGradient="from-cyan-300/85 via-emerald-300/85 to-amber-300/85"
+      onClose={onClose}
+      ariaLabel={`มินิเกมเข้ากะอาชีพ ${career.nameTh}`}
     >
-      <div className="game-panel w-full max-w-2xl rounded-3xl overflow-hidden text-[#2C2218]">
-        {/* Top HUD Header */}
-        <header className="game-header-bar px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div
-              className="w-10 h-10 rounded-xl border-2 border-white/80 flex items-center justify-center text-white shrink-0 shadow-sm"
-              style={{ backgroundColor: career.accentColor }}
-            >
-              <RoleIcon className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <h3 className="text-sm font-black text-[#2C2218] truncate">
-                ภารกิจเข้ากะ: {career.nameTh}
-              </h3>
-              <p className="text-[11px] font-bold text-[#6E5C46] truncate">
-                {career.workplaceNameTh} · โบนัสสูงสุด ×1.80 เงินเดือน
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="ปิดมินิเกม"
-            className="game-btn-cream min-h-[36px] min-w-[36px] rounded-xl flex items-center justify-center cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </header>
-
-        {/* READY MENU */}
-        {phase === 'READY' && (
-          <div className="p-5 sm:p-6 space-y-5">
-            <div className="space-y-2">
-              <p className="text-xs font-black text-amber-700">พร้อมปฏิบัติหน้าที่ประจำกะ</p>
-              <h4 className="text-lg font-black text-[#2C2218]">
-                ทำภารกิจตัดสินใจ {totalRounds} สถานการณ์เพื่อรับโบนัสเหรียญเพิ่ม
-              </h4>
-              <p className="text-xs text-[#5B4935] leading-relaxed">
-                เลือกคำตอบที่ถูกต้องภายใน {ROUND_SECONDS} วินาทีต่อข้อ ยิ่งตอบถูกมาก ตัวคูณรายได้ประจำกะยิ่งสูง (สูงสุด ×1.80 ของเงินเดือนพื้นฐาน {career.baseSalary} เหรียญ)
-              </p>
-            </div>
-
-            <div className="grid grid-cols-3 gap-3 text-xs tabular-nums">
-              <div className="game-slot p-3 rounded-xl">
-                <p className="font-bold text-[#6E5C46]">จำนวนรอบ</p>
-                <p className="text-sm font-black text-[#2C2218] mt-0.5">{totalRounds} ด่าน</p>
-              </div>
-              <div className="game-slot p-3 rounded-xl">
-                <p className="font-bold text-[#6E5C46]">เวลาต่อข้อ</p>
-                <p className="text-sm font-black text-sky-700 mt-0.5">{ROUND_SECONDS} วินาที</p>
-              </div>
-              <div className="game-slot p-3 rounded-xl">
-                <p className="font-bold text-[#6E5C46]">รางวัลสูงสุด</p>
-                <p className="text-sm font-black text-emerald-700 mt-0.5">
-                  ~{Math.round(career.baseSalary * 1.8)}+ เหรียญ
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2.5 pt-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="game-btn-cream min-h-[40px] px-4 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
-              >
-                ยกเลิก
-              </button>
-              <button
-                type="button"
-                onClick={startGame}
-                className="game-btn-emerald min-h-[40px] px-5 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
-              >
-                เริ่มปฏิบัติหน้าที่
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* ACTIVE PLAYING */}
-        {phase === 'PLAYING' && (
-          <div className="p-5 sm:p-6 space-y-4">
-            {/* Compact Status Bar */}
-            <div className="game-slot rounded-xl px-3 py-2 flex items-center justify-between gap-3 text-xs tabular-nums">
-              <span className="font-black text-[#2C2218]">
-                ด่านที่ {roundIndex + 1}/{totalRounds} · {currentScenario.contextTh}
-              </span>
-              <div className="flex items-center gap-3">
-                <span className="font-black text-emerald-700">ถูก {correctCount} ข้อ</span>
-                <span
-                  className={`font-black inline-flex items-center gap-1 ${
-                    secondsLeft <= 5 ? 'text-rose-600' : 'text-sky-700'
-                  }`}
-                >
-                  <Clock className="w-3.5 h-3.5" />
-                  {secondsLeft}s
-                </span>
-              </div>
-            </div>
-
-            <div className="w-full h-2.5 rounded-full bg-[#eadbbd] border border-[#d5bf94] overflow-hidden">
-              <div
-                className={`h-full transition-all duration-300 ${
-                  secondsLeft <= 5 ? 'bg-gradient-to-r from-rose-400 to-rose-600' : 'bg-gradient-to-r from-sky-400 to-emerald-400'
-                }`}
-                style={{ width: `${Math.round((secondsLeft / ROUND_SECONDS) * 100)}%` }}
-              />
-            </div>
-
-            <h4 className="text-sm sm:text-base font-black text-[#2C2218] leading-relaxed">
-              {currentScenario.promptTh}
+      {/* READY MENU */}
+      {phase === 'READY' && (
+        <div className="space-y-4">
+          <div className="rounded-2xl bg-white/10 border border-white/15 p-3.5 space-y-1.5">
+            <p className="text-[11px] font-black text-amber-300">พร้อมปฏิบัติหน้าที่ประจำกะ</p>
+            <h4 className="text-sm sm:text-base font-black text-white">
+              ทำภารกิจตัดสินใจ {totalRounds} สถานการณ์เพื่อรับโบนัสเหรียญเพิ่ม
             </h4>
+            <p className="text-xs text-slate-200/90 leading-relaxed">
+              เลือกคำตอบที่ถูกต้องภายใน {ROUND_SECONDS} วินาทีต่อข้อ ยิ่งตอบถูกมาก ตัวคูณรายได้ประจำกะยิ่งสูง (สูงสุด ×1.80 ของเงินเดือนพื้นฐาน {career.baseSalary} เหรียญ)
+            </p>
+          </div>
 
-            <div className="space-y-2.5">
-              {currentScenario.options.map((opt, idx) => {
-                const isPicked = selectedOption === idx;
-                const isCorrect = idx === currentScenario.correctIndex;
-                const reveal = selectedOption !== null;
-                let styleClass =
-                  'game-card hover:brightness-105 text-[#2C2218]';
-                if (reveal) {
-                  if (isCorrect) {
-                    styleClass = 'game-btn-emerald';
-                  } else if (isPicked) {
-                    styleClass = 'game-btn-rose';
-                  } else {
-                    styleClass = 'game-slot text-[#8b775e] opacity-70';
-                  }
+          <div className="grid grid-cols-3 gap-2.5 text-xs tabular-nums">
+            <div className="rounded-xl bg-white/10 border border-white/15 p-2.5">
+              <p className="font-bold text-slate-300 text-[11px]">จำนวนรอบ</p>
+              <p className="text-sm font-black text-white mt-0.5">{totalRounds} ด่าน</p>
+            </div>
+            <div className="rounded-xl bg-white/10 border border-white/15 p-2.5">
+              <p className="font-bold text-slate-300 text-[11px]">เวลาต่อข้อ</p>
+              <p className="text-sm font-black text-cyan-200 mt-0.5">{ROUND_SECONDS} วินาที</p>
+            </div>
+            <div className="rounded-xl bg-white/10 border border-white/15 p-2.5">
+              <p className="font-bold text-slate-300 text-[11px]">รางวัลสูงสุด</p>
+              <p className="text-sm font-black text-emerald-300 mt-0.5">
+                ~{Math.round(career.baseSalary * 1.8)}+ 🪙
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              className="game-btn-cream min-h-[38px] px-4 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
+            >
+              ยกเลิก
+            </button>
+            <button
+              type="button"
+              onClick={startGame}
+              className="game-btn-emerald min-h-[38px] px-5 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
+            >
+              เริ่มปฏิบัติหน้าที่
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ACTIVE PLAYING */}
+      {phase === 'PLAYING' && (
+        <div className="space-y-3">
+          {/* Compact Status Bar */}
+          <div className="rounded-xl bg-white/10 border border-white/15 px-3 py-2 flex items-center justify-between gap-3 text-xs tabular-nums">
+            <span className="font-black text-white truncate">
+              ด่านที่ {roundIndex + 1}/{totalRounds} · {currentScenario.contextTh}
+            </span>
+            <div className="flex items-center gap-3 shrink-0">
+              <span className="font-black text-emerald-300">ถูก {correctCount} ข้อ</span>
+              <span
+                className={`font-black inline-flex items-center gap-1 ${
+                  secondsLeft <= 5 ? 'text-rose-300 animate-pulse' : 'text-cyan-200'
+                }`}
+              >
+                <Clock className="w-3.5 h-3.5" />
+                {secondsLeft}s
+              </span>
+            </div>
+          </div>
+
+          <div className="w-full h-2 rounded-full bg-white/15 overflow-hidden">
+            <div
+              className={`h-full transition-all duration-300 ${
+                secondsLeft <= 5
+                  ? 'bg-gradient-to-r from-rose-400 to-rose-500'
+                  : 'bg-gradient-to-r from-cyan-300 to-emerald-400'
+              }`}
+              style={{ width: `${Math.round((secondsLeft / ROUND_SECONDS) * 100)}%` }}
+            />
+          </div>
+
+          <h4 className="text-sm sm:text-base font-black text-white leading-relaxed">
+            {currentScenario.promptTh}
+          </h4>
+
+          <div className="space-y-2">
+            {currentScenario.options.map((opt, idx) => {
+              const letter = String.fromCharCode(65 + idx);
+              const isPicked = selectedOption === idx;
+              const isCorrect = idx === currentScenario.correctIndex;
+              const reveal = selectedOption !== null;
+              let styleClass =
+                'bg-white/10 hover:bg-cyan-400/20 border-white/20 hover:border-cyan-300/60 text-white';
+              let badgeClass =
+                'bg-cyan-400/20 border-cyan-300/45 text-cyan-200';
+              if (reveal) {
+                if (isCorrect) {
+                  styleClass = 'bg-emerald-500/25 border-emerald-300/75 text-white';
+                  badgeClass = 'bg-emerald-400 text-slate-950 border-emerald-200';
+                } else if (isPicked) {
+                  styleClass = 'bg-rose-500/25 border-rose-300/75 text-white';
+                  badgeClass = 'bg-rose-400 text-slate-950 border-rose-200';
+                } else {
+                  styleClass = 'bg-white/5 border-white/10 text-slate-300 opacity-60';
+                  badgeClass = 'bg-white/10 border-white/15 text-white/50';
                 }
-                return (
-                  <button
-                    key={opt}
-                    type="button"
-                    disabled={reveal}
-                    onClick={() => handlePickOption(idx)}
-                    className={`w-full min-h-[46px] px-4 py-3 rounded-xl text-left text-xs sm:text-sm font-bold flex items-center justify-between gap-3 cursor-pointer ${styleClass}`}
-                  >
-                    <span>{opt}</span>
-                    {reveal && isCorrect && (
-                      <CheckCircle2 className="w-4 h-4 text-white shrink-0" />
-                    )}
-                    {reveal && isPicked && !isCorrect && (
-                      <XCircle className="w-4 h-4 text-white shrink-0" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            {selectedOption !== null && (
-              <div className="pt-2 space-y-3">
-                <p className="game-slot text-xs font-semibold text-[#5B4935] rounded-xl p-3">
-                  {selectedOption === -1 ? 'หมดเวลา! ' : ''}
-                  {currentScenario.explanationTh}
-                </p>
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={handleNextRound}
-                    className="game-btn-sky min-h-[40px] px-5 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
-                  >
-                    {roundIndex + 1 >= totalRounds ? 'สรุปผลงานเข้ากะ' : 'ด่านถัดไป'}
-                  </button>
-                </div>
-              </div>
-            )}
+              }
+              return (
+                <button
+                  key={opt}
+                  type="button"
+                  disabled={reveal}
+                  onClick={() => handlePickOption(idx)}
+                  className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl border text-left text-xs sm:text-sm font-bold flex items-center justify-between gap-3 cursor-pointer transition ${styleClass}`}
+                >
+                  <span className="flex items-start gap-2.5 min-w-0">
+                    <span
+                      className={`w-6 h-6 rounded-lg border font-mono font-black text-xs flex items-center justify-center shrink-0 mt-0.5 ${badgeClass}`}
+                    >
+                      {letter}
+                    </span>
+                    <span className="leading-snug">{opt}</span>
+                  </span>
+                  {reveal && isCorrect && (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
+                  )}
+                  {reveal && isPicked && !isCorrect && (
+                    <XCircle className="w-4 h-4 text-rose-300 shrink-0" />
+                  )}
+                </button>
+              );
+            })}
           </div>
-        )}
 
-        {/* RESULT SUMMARY */}
-        {phase === 'RESULT' && (
-          <div className="p-5 sm:p-6 space-y-5">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-500 border-2 border-white text-white flex items-center justify-center shrink-0 shadow-md">
-                <Sparkles className="w-6 h-6" />
-              </div>
-              <div>
-                <p className="text-xs font-black text-emerald-700">สรุปผลปฏิบัติหน้าที่</p>
-                <h4 className="text-lg font-black text-[#2C2218] tabular-nums">
-                  ทำสำเร็จ {correctCount}/{totalRounds} ด่าน ({accuracyPct}%)
-                </h4>
+          {selectedOption !== null && (
+            <div className="pt-1 space-y-2.5">
+              <p className="rounded-xl bg-white/10 border border-white/15 text-xs font-semibold text-slate-100 p-3">
+                {selectedOption === -1 ? 'หมดเวลา! ' : ''}
+                {currentScenario.explanationTh}
+              </p>
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={handleNextRound}
+                  className="game-btn-sky min-h-[38px] px-5 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
+                >
+                  {roundIndex + 1 >= totalRounds ? 'สรุปผลงานเข้ากะ' : 'ด่านถัดไป'}
+                </button>
               </div>
             </div>
+          )}
+        </div>
+      )}
 
-            <div className="grid grid-cols-2 gap-3 text-xs tabular-nums">
-              <div className="game-slot p-3.5 rounded-xl">
-                <p className="font-bold text-[#6E5C46]">ตัวคูณรายได้มินิเกม</p>
-                <p className="text-base font-black text-amber-700 mt-0.5">×{multiplierPreview}</p>
-              </div>
-              <div className="game-slot p-3.5 rounded-xl">
-                <p className="font-bold text-[#6E5C46]">Career XP ที่ได้รับ</p>
-                <p className="text-base font-black text-sky-700 mt-0.5">
-                  +{24 + Math.round((correctCount / totalRounds) * 30)} XP
-                </p>
-              </div>
+      {/* RESULT SUMMARY */}
+      {phase === 'RESULT' && (
+        <div className="space-y-4">
+          <div className="flex items-center gap-3 rounded-2xl bg-emerald-500/15 border border-emerald-300/35 p-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-emerald-400/25 border border-emerald-300/50 text-emerald-200 flex items-center justify-center shrink-0">
+              <Sparkles className="w-5 h-5" />
             </div>
-
-            <div className="flex flex-wrap items-center justify-end gap-2.5">
-              <button
-                type="button"
-                onClick={startGame}
-                className="game-btn-cream min-h-[40px] px-4 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
-              >
-                เล่นอีกครั้ง
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onComplete(correctCount, totalRounds);
-                  onClose();
-                }}
-                className="game-btn-emerald min-h-[40px] px-5 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
-              >
-                รับเหรียญรางวัลเข้าบัญชี
-              </button>
+            <div>
+              <p className="text-xs font-black text-emerald-300">สรุปผลปฏิบัติหน้าที่</p>
+              <h4 className="text-base sm:text-lg font-black text-white tabular-nums">
+                ทำสำเร็จ {correctCount}/{totalRounds} ด่าน ({accuracyPct}%)
+              </h4>
             </div>
           </div>
-        )}
-      </div>
-    </div>
+
+          <div className="grid grid-cols-2 gap-3 text-xs tabular-nums">
+            <div className="rounded-xl bg-white/10 border border-white/15 p-3">
+              <p className="font-bold text-slate-300">ตัวคูณรายได้มินิเกม</p>
+              <p className="text-base font-black text-amber-300 mt-0.5">×{multiplierPreview}</p>
+            </div>
+            <div className="rounded-xl bg-white/10 border border-white/15 p-3">
+              <p className="font-bold text-slate-300">Career XP ที่ได้รับ</p>
+              <p className="text-base font-black text-cyan-200 mt-0.5">
+                +{24 + Math.round((correctCount / totalRounds) * 30)} XP
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={startGame}
+              className="game-btn-cream min-h-[38px] px-4 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
+            >
+              เล่นอีกครั้ง
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onComplete(correctCount, totalRounds);
+                onClose();
+              }}
+              className="game-btn-emerald min-h-[38px] px-5 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
+            >
+              รับเหรียญรางวัลเข้าบัญชี
+            </button>
+          </div>
+        </div>
+      )}
+    </SystemPopupShell>
   );
 };

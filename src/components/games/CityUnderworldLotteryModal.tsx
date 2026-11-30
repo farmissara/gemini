@@ -18,8 +18,8 @@ import {
   Ticket,
   UserCheck,
   UserX,
-  X,
 } from 'lucide-react';
+import { SystemPopupShell } from './geminisland/SystemPopupShell';
 import {
   BLACK_MARKET_ITEMS,
   buyBlackMarketItem,
@@ -153,35 +153,20 @@ export const CityUnderworldLotteryModal: React.FC<CityUnderworldLotteryModalProp
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#1E293B]/55 flex items-center justify-center p-3 sm:p-4">
-      <div className="game-panel max-w-3xl w-full max-h-[92vh] rounded-3xl overflow-hidden flex flex-col text-[#2C2218]">
-        {/* Header */}
-        <div className="game-header-bar px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 shrink-0">
-          <div className="min-w-0">
-            <p className="text-[11px] font-mono font-black text-amber-700">
-              เสี่ยงโชค · ซอยมืด · เรดาร์จับโจร & Scammer
-            </p>
-            <h3 className="text-base sm:text-lg font-black text-[#2C2218] truncate">
-              แผงสลากกินแบ่ง, บ่อนเถื่อนใต้ดิน & ศูนย์ต้านมิจฉาชีพ
-            </h3>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="game-slot px-2.5 py-1 rounded-xl text-xs font-mono font-black text-amber-800 tabular-nums whitespace-nowrap">
-              เงินสด {coins.toLocaleString()}
-            </span>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="ปิดหน้าต่าง"
-              className="game-btn-cream w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Navigation Tabs */}
-        <div className="px-4 sm:px-5 pt-3 shrink-0">
+    <SystemPopupShell
+      zIndexClass="z-50"
+      maxWidthClass="max-w-3xl"
+      eyebrow="หน้าต่างระบบ · เสี่ยงโชค · ซอยมืด · เรดาร์จับโจร & Scammer"
+      title="แผงสลากกินแบ่ง, บ่อนเถื่อนใต้ดิน & ศูนย์ต้านมิจฉาชีพ"
+      icon={<ShieldAlert className="w-4 h-4 text-amber-300" />}
+      accentTopGradient="from-amber-300/85 via-rose-400/85 to-cyan-300/85"
+      headerRight={
+        <span className="px-2.5 py-1 rounded-xl bg-amber-400/18 border border-amber-300/40 text-xs font-mono font-black text-amber-200 tabular-nums whitespace-nowrap">
+          เงินสด {coins.toLocaleString()}
+        </span>
+      }
+      topBar={
+        <div className="px-3 sm:px-5 py-2 border-b border-white/10 bg-slate-950/25">
           <div className="game-tab-tray p-1 rounded-2xl grid grid-cols-2 sm:grid-cols-5 gap-1">
             <button
               type="button"
@@ -189,8 +174,8 @@ export const CityUnderworldLotteryModal: React.FC<CityUnderworldLotteryModalProp
                 setActiveTab('lottery');
                 setLastOutcome(null);
               }}
-              className={`h-9 px-2 rounded-xl text-[11.5px] font-black flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
-                activeTab === 'lottery' ? 'game-btn-amber' : 'text-[#5B4935] hover:bg-white/60'
+              className={`h-8 sm:h-9 px-2 rounded-xl text-[11px] font-black flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
+                activeTab === 'lottery' ? 'game-btn-amber' : 'text-slate-200 hover:bg-white/10'
               }`}
             >
               <Ticket className="w-3.5 h-3.5 shrink-0" />
@@ -202,8 +187,8 @@ export const CityUnderworldLotteryModal: React.FC<CityUnderworldLotteryModalProp
                 setActiveTab('underground');
                 setLastOutcome(null);
               }}
-              className={`h-9 px-2 rounded-xl text-[11.5px] font-black flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
-                activeTab === 'underground' ? 'game-btn-rose' : 'text-[#5B4935] hover:bg-white/60'
+              className={`h-8 sm:h-9 px-2 rounded-xl text-[11px] font-black flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
+                activeTab === 'underground' ? 'game-btn-rose' : 'text-slate-200 hover:bg-white/10'
               }`}
             >
               <Dices className="w-3.5 h-3.5 shrink-0" />
@@ -215,8 +200,8 @@ export const CityUnderworldLotteryModal: React.FC<CityUnderworldLotteryModalProp
                 setActiveTab('blackmarket');
                 setLastOutcome(null);
               }}
-              className={`h-9 px-2 rounded-xl text-[11.5px] font-black flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
-                activeTab === 'blackmarket' ? 'game-btn-violet' : 'text-[#5B4935] hover:bg-white/60'
+              className={`h-8 sm:h-9 px-2 rounded-xl text-[11px] font-black flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
+                activeTab === 'blackmarket' ? 'game-btn-violet' : 'text-slate-200 hover:bg-white/10'
               }`}
             >
               <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
@@ -228,8 +213,8 @@ export const CityUnderworldLotteryModal: React.FC<CityUnderworldLotteryModalProp
                 setActiveTab('court');
                 setLastOutcome(null);
               }}
-              className={`h-9 px-2 rounded-xl text-[11.5px] font-black flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
-                activeTab === 'court' ? 'game-btn-emerald' : 'text-[#5B4935] hover:bg-white/60'
+              className={`h-8 sm:h-9 px-2 rounded-xl text-[11px] font-black flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
+                activeTab === 'court' ? 'game-btn-emerald' : 'text-slate-200 hover:bg-white/10'
               }`}
             >
               <Scale className="w-3.5 h-3.5 shrink-0" />
@@ -241,8 +226,8 @@ export const CityUnderworldLotteryModal: React.FC<CityUnderworldLotteryModalProp
                 setActiveTab('security');
                 setLastOutcome(null);
               }}
-              className={`col-span-2 sm:col-span-1 h-9 px-2 rounded-xl text-[11.5px] font-black flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
-                activeTab === 'security' ? 'game-btn-sky' : 'text-[#5B4935] hover:bg-white/60'
+              className={`col-span-2 sm:col-span-1 h-8 sm:h-9 px-2 rounded-xl text-[11px] font-black flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
+                activeTab === 'security' ? 'game-btn-sky' : 'text-slate-200 hover:bg-white/10'
               }`}
             >
               <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
@@ -250,22 +235,25 @@ export const CityUnderworldLotteryModal: React.FC<CityUnderworldLotteryModalProp
             </button>
           </div>
         </div>
-
-        {/* Content Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4">
+      }
+      onClose={onClose}
+      closeOnBackdrop={false}
+      ariaLabel="แผงสลาก บ่อนใต้ดิน และศูนย์ต้านมิจฉาชีพ"
+      bodyClassName="p-3.5 sm:p-5 space-y-4"
+    >
           {/* ACTIVE IN-JAIL ALERT */}
           {inJail && (
-            <div className="rounded-2xl bg-gradient-to-br from-rose-50 via-[#FFF4F2] to-amber-50 border-2 border-rose-400 p-4 space-y-3">
+            <div className="rounded-2xl bg-rose-500/18 border border-rose-400/55 p-4 space-y-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="flex items-start gap-2.5">
                   <div className="w-10 h-10 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0">
                     <Lock className="w-5 h-5" />
                   </div>
                   <div>
-                    <h4 className="text-sm font-black text-rose-900">
+                    <h4 className="text-sm font-black text-rose-200">
                       คุณกำลังถูกคุมขังในเรือนจำเมือง (เหลืออีก {cityState.jailDaysRemaining} วัน)
                     </h4>
-                    <p className="text-xs text-rose-800 mt-0.5 tabular-nums">
+                    <p className="text-xs text-rose-100/90 mt-0.5 tabular-nums">
                       หมายจับ {cityState.wantedLevel}★ · ประวัติคดี {cityState.criminalRecord} ครั้ง · ระหว่างติดคุกจะทำงานและเสี่ยงโชคไม่ได้
                     </p>
                   </div>
@@ -303,14 +291,14 @@ export const CityUnderworldLotteryModal: React.FC<CityUnderworldLotteryModalProp
           {/* LIVE RESULT FEEDBACK */}
           {lastOutcome && (
             <div
-              className={`rounded-2xl border-2 p-3.5 flex items-start gap-3 ${
+              className={`rounded-2xl border p-3.5 flex items-start gap-3 ${
                 lastOutcome.tone === 'raid'
-                  ? 'bg-rose-100 border-rose-500 text-rose-950'
+                  ? 'bg-rose-500/22 border-rose-400/60 text-rose-100'
                   : lastOutcome.tone === 'win'
-                    ? 'bg-emerald-50 border-emerald-400 text-emerald-950'
+                    ? 'bg-emerald-500/18 border-emerald-400/55 text-emerald-100'
                     : lastOutcome.tone === 'loss'
-                      ? 'bg-amber-50 border-amber-400 text-amber-950'
-                      : 'bg-[#FFFDF5] border-[#DEC99E] text-[#2C2218]'
+                      ? 'bg-amber-500/18 border-amber-400/55 text-amber-100'
+                      : 'bg-white/10 border-white/25 text-slate-100'
               }`}
             >
               {lastOutcome.tone === 'raid' ? (
@@ -1340,9 +1328,7 @@ export const CityUnderworldLotteryModal: React.FC<CityUnderworldLotteryModalProp
               </div>
             </div>
           )}
-        </div>
-      </div>
-    </div>
+    </SystemPopupShell>
   );
 };
 

@@ -36,8 +36,8 @@ import {
   Volume2,
   VolumeX,
   Wind,
-  X,
 } from 'lucide-react';
+import { SystemPopupShell } from './SystemPopupShell';
 import {
   MARKET_PRICE_CAPS,
   TOWN_SUPPLY_CONTRACTS,
@@ -217,42 +217,15 @@ export const DreamTownMenuModal: React.FC<DreamTownMenuModalProps> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-40 bg-[#1E293B]/40 flex items-center justify-center p-2.5 sm:p-5"
-      onClick={onClose}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl max-h-[92%] rounded-3xl game-panel flex flex-col overflow-hidden text-[#2C2218]"
-      >
-        {/* Modal Header */}
-        <header className="game-header-bar shrink-0 px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-b from-sky-400 to-indigo-600 border-b-[3px] border-indigo-800 text-white flex items-center justify-center shrink-0 shadow-md">
-              <Sparkles className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-sm sm:text-base font-black text-[#2C2218] truncate">
-                {dreamState.townNameTh}
-              </h2>
-              <p className="text-[11px] font-bold text-[#5B4935] truncate font-mono tabular-nums">
-                {townTierTitleTh} ({townPopulation}/{townNextPopulation} คน) · ความอบอุ่นห้อง {comfortScore}/200 · {coins.toLocaleString()} เหรียญ
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="game-btn-cream h-9 px-3.5 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-            <span>ปิดเมนู</span>
-          </button>
-        </header>
-
-        {/* Tactile Segmented Tab Bar */}
-        <nav className="shrink-0 px-3 py-2 bg-[#FAF3E1]/90 border-b border-[#E7DCC4]">
+    <SystemPopupShell
+      zIndexClass="z-40"
+      maxWidthClass="max-w-4xl"
+      eyebrow="หน้าต่างระบบ · เมนูหลักเมือง LifeTown 3D"
+      title={dreamState.townNameTh}
+      subtitle={`${townTierTitleTh} (${townPopulation}/${townNextPopulation} คน) · ความอบอุ่นห้อง ${comfortScore}/200 · ${coins.toLocaleString()} เหรียญ`}
+      icon={<Sparkles className="w-4 h-4 text-cyan-300" />}
+      topBar={
+        <nav className="px-3 py-2 border-b border-white/10 bg-slate-950/25">
           <div className="game-tab-tray p-1 rounded-2xl flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             {tabs.map(({ id, label, icon: Icon }) => {
               const active = activeTab === id;
@@ -261,7 +234,7 @@ export const DreamTownMenuModal: React.FC<DreamTownMenuModalProps> = ({
                   key={id}
                   type="button"
                   onClick={() => setActiveTab(id)}
-                  className={`h-9 px-3 rounded-xl text-xs font-black flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer ${
+                  className={`h-8 sm:h-9 px-3 rounded-xl text-xs font-black flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer ${
                     active ? 'game-btn-sky' : 'game-btn-cream'
                   }`}
                 >
@@ -272,9 +245,11 @@ export const DreamTownMenuModal: React.FC<DreamTownMenuModalProps> = ({
             })}
           </div>
         </nav>
-
-        {/* Tab Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4">
+      }
+      onClose={onClose}
+      ariaLabel="เมนูหลัก LifeTown 3D"
+      bodyClassName="p-3.5 sm:p-5 space-y-4"
+    >
           {/* TAB 1: DREAM TOWN HUB */}
           {activeTab === 'dream' && (
             <div className="space-y-4">
@@ -285,14 +260,14 @@ export const DreamTownMenuModal: React.FC<DreamTownMenuModalProps> = ({
                     onClose();
                     onOpenMyRoom3D();
                   }}
-                  className="p-4 rounded-2xl bg-gradient-to-br from-[#FEF3C7] via-[#FFFBEB] to-[#FDE68A] hover:brightness-[1.02] border-2 border-amber-300 border-b-4 border-b-amber-500 text-left flex items-center gap-3.5 transition cursor-pointer shadow-sm"
+                  className="p-3.5 sm:p-4 rounded-2xl bg-amber-400/14 hover:bg-amber-400/22 border border-amber-300/40 text-left flex items-center gap-3.5 transition cursor-pointer"
                 >
-                  <div className="w-11 h-11 rounded-xl bg-gradient-to-b from-amber-300 to-amber-500 text-[#3B2608] border-b-[3px] border-amber-700 flex items-center justify-center shrink-0 shadow">
+                  <div className="w-11 h-11 rounded-xl bg-amber-400/25 border border-amber-300/45 text-amber-200 flex items-center justify-center shrink-0">
                     <Home className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-sm font-black text-[#2C2218]">ตกแต่งห้องในฝัน 3D</p>
-                    <p className="text-xs text-[#6E5C46] font-semibold">
+                    <p className="text-sm font-black text-white">ตกแต่งห้องในฝัน 3D</p>
+                    <p className="text-xs text-slate-200 font-semibold">
                       จัดวางเฟอร์นิเจอร์ 6×6 · ความอบอุ่น {comfortScore}/200
                     </p>
                   </div>
@@ -304,14 +279,14 @@ export const DreamTownMenuModal: React.FC<DreamTownMenuModalProps> = ({
                     onClose();
                     onOpenMyDreamPlot();
                   }}
-                  className="p-4 rounded-2xl bg-gradient-to-br from-[#D1FAE5] via-[#ECFDF5] to-[#A7F3D0] hover:brightness-[1.02] border-2 border-emerald-300 border-b-4 border-b-emerald-500 text-left flex items-center gap-3.5 transition cursor-pointer shadow-sm"
+                  className="p-3.5 sm:p-4 rounded-2xl bg-emerald-400/14 hover:bg-emerald-400/22 border border-emerald-300/40 text-left flex items-center gap-3.5 transition cursor-pointer"
                 >
-                  <div className="w-11 h-11 rounded-xl bg-gradient-to-b from-emerald-400 to-emerald-600 text-white border-b-[3px] border-emerald-800 flex items-center justify-center shrink-0 shadow">
+                  <div className="w-11 h-11 rounded-xl bg-emerald-400/25 border border-emerald-300/45 text-emerald-200 flex items-center justify-center shrink-0">
                     <Blocks className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-sm font-black text-[#2C2218]">ที่ดินในฝันของฉัน (Voxel 3D)</p>
-                    <p className="text-xs text-[#365B4B] font-semibold">
+                    <p className="text-sm font-black text-white">ที่ดินในฝันของฉัน (Voxel 3D)</p>
+                    <p className="text-xs text-slate-200 font-semibold">
                       แปลง 16×16 ส่วนตัว ให้เพื่อนในโรงเรียนมาเยี่ยมชม
                     </p>
                   </div>
@@ -320,14 +295,14 @@ export const DreamTownMenuModal: React.FC<DreamTownMenuModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setActiveTab('wardrobe')}
-                  className="p-4 rounded-2xl bg-gradient-to-br from-[#E0F2FE] via-[#F0F9FF] to-[#BAE6FD] hover:brightness-[1.02] border-2 border-sky-300 border-b-4 border-b-sky-500 text-left flex items-center gap-3.5 transition cursor-pointer shadow-sm"
+                  className="p-3.5 sm:p-4 rounded-2xl bg-sky-400/14 hover:bg-sky-400/22 border border-sky-300/40 text-left flex items-center gap-3.5 transition cursor-pointer"
                 >
-                  <div className="w-11 h-11 rounded-xl bg-gradient-to-b from-sky-400 to-sky-600 text-white border-b-[3px] border-sky-800 flex items-center justify-center shrink-0 shadow">
+                  <div className="w-11 h-11 rounded-xl bg-sky-400/25 border border-sky-300/45 text-sky-200 flex items-center justify-center shrink-0">
                     <Palette className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-sm font-black text-[#2C2218]">แต่งตัวอวาตาร์ 3D</p>
-                    <p className="text-xs text-[#475569] font-semibold">
+                    <p className="text-sm font-black text-white">แต่งตัวอวาตาร์ 3D</p>
+                    <p className="text-xs text-slate-200 font-semibold">
                       เปลี่ยนทรงผม สีชุด หมวก3D และเป้สะพายหลัง
                     </p>
                   </div>
@@ -336,14 +311,14 @@ export const DreamTownMenuModal: React.FC<DreamTownMenuModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setActiveTab('neighbors')}
-                  className="p-4 rounded-2xl bg-gradient-to-br from-[#FFE4E6] via-[#FFF1F2] to-[#FECDD3] hover:brightness-[1.02] border-2 border-rose-300 border-b-4 border-b-rose-500 text-left flex items-center gap-3.5 transition cursor-pointer shadow-sm"
+                  className="p-3.5 sm:p-4 rounded-2xl bg-rose-400/14 hover:bg-rose-400/22 border border-rose-300/40 text-left flex items-center gap-3.5 transition cursor-pointer"
                 >
-                  <div className="w-11 h-11 rounded-xl bg-gradient-to-b from-rose-400 to-rose-600 text-white border-b-[3px] border-rose-800 flex items-center justify-center shrink-0 shadow">
+                  <div className="w-11 h-11 rounded-xl bg-rose-400/25 border border-rose-300/45 text-rose-200 flex items-center justify-center shrink-0">
                     <Users className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-sm font-black text-[#2C2218]">เยี่ยมเพื่อนบ้าน & กดหัวใจ</p>
-                    <p className="text-xs text-[#6E5C46] font-semibold">
+                    <p className="text-sm font-black text-white">เยี่ยมเพื่อนบ้าน & กดหัวใจ</p>
+                    <p className="text-xs text-slate-200 font-semibold">
                       เพื่อนบ้าน {neighbors.length} คน · ช่วยงานรับ +15 เหรียญ/คน
                     </p>
                   </div>
@@ -1501,8 +1476,6 @@ export const DreamTownMenuModal: React.FC<DreamTownMenuModalProps> = ({
               </div>
             </div>
           )}
-        </div>
-      </div>
-    </div>
+    </SystemPopupShell>
   );
 };

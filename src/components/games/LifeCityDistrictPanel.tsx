@@ -31,7 +31,6 @@ import {
   Ticket,
   Trophy,
   Users,
-  X,
 } from 'lucide-react';
 import type { AppLanguage, RewardItem, Student } from '../../types';
 import { emitAppToast } from '../common/ToastProvider';
@@ -42,6 +41,7 @@ import { CityJobMiniGameModal } from './CityJobMiniGameModal';
 import { CityUnderworldLotteryModal, type UnderworldLotteryTab } from './CityUnderworldLotteryModal';
 import { CityCrimeEncounterModal } from './CityCrimeEncounterModal';
 import type { GovernanceModalTab } from './CityGovernanceAndSeasonsModal';
+import { SystemPopupShell } from './geminisland/SystemPopupShell';
 import {
   CROP_CATALOG,
   getTownLevelFromXp,
@@ -2793,109 +2793,93 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
         }}
       />
 
-      {/* Home Showcase Visiting Modal (No backdrop-blur over WebGL) */}
+      {/* Home Showcase Visiting Modal (Translucent System UI + Scroll-Safe) */}
       {inspectedHome && (
-        <div
-          className="fixed inset-0 z-50 bg-[#1E293B]/45 flex items-center justify-center p-4"
-          onClick={() => setInspectedHome(null)}
+        <SystemPopupShell
+          zIndexClass="z-50"
+          maxWidthClass="max-w-md"
+          eyebrow={`หน้าต่างระบบ · เยี่ยมชมบ้านพัก (${inspectedHome.rankTitleTh})`}
+          title={inspectedHome.nameTh}
+          subtitle={`${inspectedHome.careerNameTh} · ความมั่งคั่งสุทธิ ${inspectedHome.netWorth.toLocaleString()} เหรียญ`}
+          icon={<Home className="w-4 h-4 text-sky-300" />}
+          onClose={() => setInspectedHome(null)}
+          ariaLabel="เยี่ยมชมบ้านพักและทรัพย์สิน"
+          bodyClassName="p-0"
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="game-panel w-full max-w-md rounded-3xl overflow-hidden text-[#2C2218]"
-          >
-            <div className="relative h-28 bg-[#FAF3E1]">
-              <img
-                src={villaBannerImg}
-                alt={inspectedHome.homeNameTh}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#FFFDF5] via-[#FFFDF5]/20 to-transparent" />
-              <button
-                type="button"
-                onClick={() => setInspectedHome(null)}
-                aria-label="ปิดหน้าต่างเยี่ยมชมบ้าน"
-                className="game-btn-cream absolute top-3 right-3 w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-5 space-y-3.5">
-              <div>
-                <p className="text-[11px] font-bold text-sky-700">
-                  เยี่ยมชมบ้านพักและทรัพย์สิน · {inspectedHome.rankTitleTh}
-                </p>
-                <h3 className="text-base font-black text-[#2C2218]">{inspectedHome.nameTh}</h3>
-                <p className="text-xs text-[#6E5C46]">
-                  {inspectedHome.careerNameTh} · ความมั่งคั่งสุทธิ {inspectedHome.netWorth.toLocaleString()} เหรียญ
-                </p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5 text-xs">
-                <div className="game-slot p-2.5 rounded-xl">
-                  <p className="text-[11px] text-[#6E5C46]">ที่อยู่อาศัย</p>
-                  <p className="font-bold text-[#2C2218] mt-0.5 truncate">{inspectedHome.homeNameTh}</p>
-                </div>
-                <div className="game-slot p-2.5 rounded-xl">
-                  <p className="text-[11px] text-[#6E5C46]">ยานพาหนะ</p>
-                  <p className="font-bold text-sky-700 mt-0.5 truncate">{inspectedHome.vehicleNameTh}</p>
-                </div>
-                <div className="game-slot p-2.5 rounded-xl">
-                  <p className="text-[11px] text-[#6E5C46]">สัตว์เลี้ยงคู่ใจ</p>
-                  <p className="font-bold text-amber-700 mt-0.5 truncate">
-                    {inspectedHome.petNameTh || 'ยังไม่ได้เลี้ยง'}
-                  </p>
-                </div>
-                <div className="game-slot p-2.5 rounded-xl">
-                  <p className="text-[11px] text-[#6E5C46]">อสังหาฯ ปล่อยเช่า</p>
-                  <p className="font-bold text-emerald-700 mt-0.5 tabular-nums">
-                    {inspectedHome.realEstateCount} แห่ง
-                  </p>
-                </div>
-              </div>
-
-              <div className="game-slot p-3 rounded-xl text-xs">
-                <p className="text-[11px] text-[#6E5C46] mb-1">เฟอร์นิเจอร์ภายในบ้าน</p>
-                <p className="text-[#2C2218]">
-                  {inspectedHome.furnitureNamesTh.length > 0
-                    ? inspectedHome.furnitureNamesTh.join(' · ')
-                    : 'ยังไม่มีเฟอร์นิเจอร์ตกแต่งเพิ่มเติม'}
-                </p>
-              </div>
-
-              {inspectedHome.id !== cityState.userId && (
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onRunAction(sendCoinGiftToClassmate(cityState, inspectedHome.nameTh, 50, farmState.coins), 'gift');
-                      setInspectedHome(null);
-                    }}
-                    className="game-btn-emerald flex-1 min-h-[36px] px-3 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-                  >
-                    <Gift className="w-3.5 h-3.5" />
-                    <span>ส่งของขวัญ 50 เหรียญ</span>
-                  </button>
-                  {!inspectedHome.isRealClassmate &&
-                    inspectedHome.friendship >= 55 &&
-                    cityState.roommateId !== inspectedHome.id && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onRunAction(partnerWithCitizen(cityState, inspectedHome.id), 'gift');
-                          setInspectedHome(null);
-                        }}
-                        className="game-btn-sky flex-1 min-h-[36px] px-3 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-                      >
-                        <Handshake className="w-3.5 h-3.5" />
-                        <span>ชวนเป็นรูมเมท</span>
-                      </button>
-                    )}
-                </div>
-              )}
-            </div>
+          <div className="relative h-24 sm:h-28 overflow-hidden border-b border-white/15">
+            <img
+              src={villaBannerImg}
+              alt={inspectedHome.homeNameTh}
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover opacity-80"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/35 to-transparent" />
           </div>
-        </div>
+          <div className="p-4 sm:p-5 space-y-3">
+            <div className="grid grid-cols-2 gap-2.5 text-xs">
+              <div className="game-slot p-2.5 rounded-xl">
+                <p className="text-[11px] text-slate-300">ที่อยู่อาศัย</p>
+                <p className="font-bold text-white mt-0.5 truncate">{inspectedHome.homeNameTh}</p>
+              </div>
+              <div className="game-slot p-2.5 rounded-xl">
+                <p className="text-[11px] text-slate-300">ยานพาหนะ</p>
+                <p className="font-bold text-sky-300 mt-0.5 truncate">{inspectedHome.vehicleNameTh}</p>
+              </div>
+              <div className="game-slot p-2.5 rounded-xl">
+                <p className="text-[11px] text-slate-300">สัตว์เลี้ยงคู่ใจ</p>
+                <p className="font-bold text-amber-300 mt-0.5 truncate">
+                  {inspectedHome.petNameTh || 'ยังไม่ได้เลี้ยง'}
+                </p>
+              </div>
+              <div className="game-slot p-2.5 rounded-xl">
+                <p className="text-[11px] text-slate-300">อสังหาฯ ปล่อยเช่า</p>
+                <p className="font-bold text-emerald-300 mt-0.5 tabular-nums">
+                  {inspectedHome.realEstateCount} แห่ง
+                </p>
+              </div>
+            </div>
+
+            <div className="game-slot p-3 rounded-xl text-xs">
+              <p className="text-[11px] text-slate-300 mb-1">เฟอร์นิเจอร์ภายในบ้าน</p>
+              <p className="text-white">
+                {inspectedHome.furnitureNamesTh.length > 0
+                  ? inspectedHome.furnitureNamesTh.join(' · ')
+                  : 'ยังไม่มีเฟอร์นิเจอร์ตกแต่งเพิ่มเติม'}
+              </p>
+            </div>
+
+            {inspectedHome.id !== cityState.userId && (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onRunAction(sendCoinGiftToClassmate(cityState, inspectedHome.nameTh, 50, farmState.coins), 'gift');
+                    setInspectedHome(null);
+                  }}
+                  className="game-btn-emerald flex-1 min-h-[36px] px-3 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Gift className="w-3.5 h-3.5" />
+                  <span>ส่งของขวัญ 50 เหรียญ</span>
+                </button>
+                {!inspectedHome.isRealClassmate &&
+                  inspectedHome.friendship >= 55 &&
+                  cityState.roommateId !== inspectedHome.id && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onRunAction(partnerWithCitizen(cityState, inspectedHome.id), 'gift');
+                        setInspectedHome(null);
+                      }}
+                      className="game-btn-sky flex-1 min-h-[36px] px-3 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    >
+                      <Handshake className="w-3.5 h-3.5" />
+                      <span>ชวนเป็นรูมเมท</span>
+                    </button>
+                  )}
+              </div>
+            )}
+          </div>
+        </SystemPopupShell>
       )}
 
       <CityUnderworldLotteryModal

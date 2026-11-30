@@ -15,8 +15,8 @@ import {
   Trophy,
   Users,
   Vote,
-  X,
 } from 'lucide-react';
+import { SystemPopupShell } from './geminisland/SystemPopupShell';
 import { sendCityAiScamChatTurn, type CityAiScamScenarioId, type CityAiScamTurnResponse } from '../../lib/cityAiClient';
 import { listLifeCitySnapshotsFromStore } from '../../lib/campusDataStore';
 import {
@@ -317,35 +317,16 @@ export const CityGovernanceAndSeasonsModal: React.FC<CityGovernanceAndSeasonsMod
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-2 sm:p-4">
-      <div className="game-panel w-full max-w-4xl max-h-[92vh] rounded-3xl flex flex-col overflow-hidden text-[#2C2218]">
-        {/* Header */}
-        <div className="px-4 sm:px-5 py-3.5 border-b border-[#E7D8BE] bg-gradient-to-r from-[#FFF7E6] via-[#FFFDF7] to-[#E0F2FE] flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-amber-500 text-white flex items-center justify-center shadow-sm shrink-0">
-              <Crown className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-sm sm:text-base font-black text-[#2C2218] truncate">
-                สภาเมือง การเมือง ศาลจำลอง & ศูนย์ AI ต้านภัยไซเบอร์
-              </h2>
-              <p className="text-[11px] font-bold text-[#6E5C46] truncate">
-                นายกฯ: {governance.mayorNameTh || 'ยังไม่มีนายกฯ'} · นโยบาย: {currentPolicyObj.nameTh} · Cyber XP: {cityState.cyberLiteracyXp || 0}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="ปิดหน้าต่าง"
-            className="game-btn-cream w-9 h-9 rounded-full flex items-center justify-center shrink-0 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Navigation Tabs */}
-        <div className="px-3 sm:px-5 py-2.5 bg-[#FFF9ED] border-b border-[#E7D8BE] flex flex-wrap gap-1.5">
+    <SystemPopupShell
+      zIndexClass="z-50"
+      maxWidthClass="max-w-4xl"
+      eyebrow="หน้าต่างระบบ · สภาเมืองและการปกครอง"
+      title="สภาเมือง การเมือง ศาลจำลอง & ศูนย์ AI ต้านภัยไซเบอร์"
+      subtitle={`นายกฯ: ${governance.mayorNameTh || 'ยังไม่มีนายกฯ'} · นโยบาย: ${currentPolicyObj.nameTh} · Cyber XP: ${cityState.cyberLiteracyXp || 0}`}
+      icon={<Crown className="w-4 h-4 text-amber-300" />}
+      accentTopGradient="from-amber-300/85 via-cyan-300/90 to-emerald-300/80"
+      topBar={
+        <div className="px-3 sm:px-5 py-2 border-b border-white/10 bg-slate-950/25 flex flex-wrap gap-1.5">
           {[
             { id: 'politics' as GovernanceModalTab, label: 'การเมือง & ประมูลที่ดิน', icon: Vote },
             { id: 'court' as GovernanceModalTab, label: 'ศาลหลายยก & คดี P2P', icon: Gavel },
@@ -360,7 +341,7 @@ export const CityGovernanceAndSeasonsModal: React.FC<CityGovernanceAndSeasonsMod
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer transition ${
-                  active ? 'game-btn-amber' : 'game-btn-cream text-[#5B4935]'
+                  active ? 'game-btn-amber' : 'game-btn-cream'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -369,9 +350,12 @@ export const CityGovernanceAndSeasonsModal: React.FC<CityGovernanceAndSeasonsMod
             );
           })}
         </div>
-
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto p-3 sm:p-5 space-y-4 bg-[#FFFDF9]">
+      }
+      onClose={onClose}
+      closeOnBackdrop={false}
+      ariaLabel="สภาเมืองและการปกครอง LifeTown 3D"
+      bodyClassName="p-3 sm:p-5 space-y-4"
+    >
           {activeTab === 'politics' && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               {/* Mayor Election & Policy */}
@@ -1102,8 +1086,6 @@ export const CityGovernanceAndSeasonsModal: React.FC<CityGovernanceAndSeasonsMod
               )}
             </div>
           )}
-        </div>
-      </div>
-    </div>
+    </SystemPopupShell>
   );
 };

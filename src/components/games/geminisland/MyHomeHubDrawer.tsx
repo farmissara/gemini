@@ -13,7 +13,6 @@ import {
   Shirt,
   Sparkles,
   Sprout,
-  X,
 } from 'lucide-react';
 import {
   CITY_PETS,
@@ -30,6 +29,7 @@ import {
   type ExteriorDecorId,
 } from '../../../lib/dreamTownEngine';
 import type { SchoolFarmState } from '../../../lib/schoolFarmEngine';
+import { SystemPopupShell } from './SystemPopupShell';
 
 interface MyHomeHubDrawerProps {
   ownerName: string;
@@ -75,49 +75,18 @@ export const MyHomeHubDrawer: React.FC<MyHomeHubDrawerProps> = ({
   const plantedCount = farmState.tiles.filter((t) => t.kind === 'crop').length;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="ส่วนบ้านของเรา"
-      className="fixed inset-0 z-40 bg-slate-950/55 flex items-end sm:items-center justify-center p-0 sm:p-4"
-      onClick={onClose}
+    <SystemPopupShell
+      zIndexClass="z-40"
+      maxWidthClass="max-w-xl"
+      eyebrow="หน้าต่างระบบ · ที่พักส่วนตัว"
+      title={`บ้านของ ${ownerName}`}
+      subtitle={`${currentHome.nameTh} · ${currentVehicle.nameTh} · อบอุ่น ${roomComfortScore}`}
+      icon={<Home className="w-4 h-4 text-amber-300" />}
+      accentTopGradient="from-amber-300/85 via-cyan-300/90 to-emerald-300/80"
+      onClose={onClose}
+      ariaLabel="ส่วนบ้านของเรา"
+      bodyClassName="p-3.5 sm:p-5 space-y-3.5"
     >
-      <div
-        className="game-panel w-full sm:max-w-xl max-h-[88%] rounded-t-3xl sm:rounded-3xl overflow-hidden flex flex-col text-[#2C2218]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Drag Handle (Mobile) */}
-        <div className="sm:hidden flex justify-center pt-2 pb-1 bg-[#FFF7DF]">
-          <span className="w-10 h-1 rounded-full bg-[#D7C19A]" />
-        </div>
-
-        {/* Clean Home Header */}
-        <header className="game-header-bar px-5 py-3.5 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-b from-amber-400 to-amber-600 border-b-[3px] border-amber-800 text-white flex items-center justify-center shrink-0 shadow">
-              <Home className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-base sm:text-lg font-black text-[#2C2218] truncate">
-                บ้านของ {ownerName}
-              </h2>
-              <p className="text-xs font-semibold text-[#6E5C46] truncate">
-                {currentHome.nameTh} · {currentVehicle.nameTh} · อบอุ่น {roomComfortScore}
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="กลับหน้าเมือง"
-            className="game-btn-cream w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </header>
-
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4">
           {/* Unboxed Home Metrics Strip */}
           <div className="game-slot rounded-2xl px-3 py-2.5 grid grid-cols-3 divide-x divide-[#DEC99E] text-center">
             <div className="px-2">
@@ -356,8 +325,6 @@ export const MyHomeHubDrawer: React.FC<MyHomeHubDrawerProps> = ({
               <ArrowUpRight className="w-4 h-4 shrink-0" />
             </button>
           </div>
-        </div>
-      </div>
-    </div>
+    </SystemPopupShell>
   );
 };
