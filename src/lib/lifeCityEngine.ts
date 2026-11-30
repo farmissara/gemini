@@ -216,6 +216,7 @@ export interface CityCitizen {
   helpedToday: boolean;
   avatarColor: string;
   hairColor?: string;
+  gender?: 'male' | 'female' | 'other';
 }
 
 export interface CityLogEntry {
@@ -402,6 +403,15 @@ export interface CityHomeShowcase {
   netWorth: number;
   friendship: number;
   isRealClassmate: boolean;
+  homeId?: CityHomeId;
+  gender?: 'male' | 'female' | 'other';
+}
+
+export interface ForcedEngagementRecord {
+  targetUserId: string;
+  targetNameTh: string;
+  amountCoins: number;
+  day: number;
 }
 
 export interface LifeCityState {
@@ -507,6 +517,10 @@ export interface LifeCityState {
   treasureQuizzesWon?: number;
   volunteerCleanupCount?: number;
   volunteerPoints?: number;
+  ladylikeScore?: number;
+  forcedEngagementCount?: number;
+  forcedEngagementTotalCoins?: number;
+  forcedEngagementHistory?: ForcedEngagementRecord[];
   updatedAt: string;
 }
 
@@ -2715,6 +2729,7 @@ const buildInitialCitizens = (students: Student[] = []): CityCitizen[] => {
     specialtyCrop: string;
     avatarColor: string;
     hairColor: string;
+    gender: 'male' | 'female';
   }> = [
     {
       id: 'npc-somchai',
@@ -2726,6 +2741,7 @@ const buildInitialCitizens = (students: Student[] = []): CityCitizen[] => {
       specialtyCrop: 'ข้าวหอมมะลิ',
       avatarColor: '#16a34a',
       hairColor: '#94a3b8',
+      gender: 'male',
     },
     {
       id: 'npc-malee',
@@ -2737,6 +2753,7 @@ const buildInitialCitizens = (students: Student[] = []): CityCitizen[] => {
       specialtyCrop: 'ดอกอัญชัน & ใบเตย',
       avatarColor: '#ea580c',
       hairColor: '#78350f',
+      gender: 'female',
     },
     {
       id: 'npc-drnat',
@@ -2748,6 +2765,7 @@ const buildInitialCitizens = (students: Student[] = []): CityCitizen[] => {
       specialtyCrop: 'สมุนไพรฟ้าทะลายโจร',
       avatarColor: '#e11d48',
       hairColor: '#1e293b',
+      gender: 'male',
     },
     {
       id: 'npc-ton',
@@ -2759,12 +2777,17 @@ const buildInitialCitizens = (students: Student[] = []): CityCitizen[] => {
       specialtyCrop: 'มะม่วงน้ำดอกไม้',
       avatarColor: '#1d4ed8',
       hairColor: '#0f172a',
+      gender: 'male',
     },
   ];
 
   const classmateCitizens: CityCitizen[] = students.slice(0, 4).map((st, idx) => {
     const career = LIFE_CITY_CAREERS[(idx + 2) % LIFE_CITY_CAREERS.length];
     const loc = CITIZEN_LOCATIONS[(idx + 2) % CITIZEN_LOCATIONS.length];
+    const inferredGender =
+      st.gender === 'male' || st.gender === 'female'
+        ? st.gender
+        : inferGenderFromThaiName(`${st.firstNameTh} ${st.lastNameTh}`, st.prefixTh);
     return {
       id: `citizen-st-${st.id}`,
       nameTh: `${st.firstNameTh} ${st.lastNameTh}`,
@@ -2779,6 +2802,7 @@ const buildInitialCitizens = (students: Student[] = []): CityCitizen[] => {
       helpedToday: false,
       avatarColor: career.accentColor,
       hairColor: '#1e293b',
+      gender: inferredGender,
     };
   });
 
@@ -3096,6 +3120,12 @@ export const normalizeLifeCityState = (
     treasureQuizzesWon: Math.max(0, Number(raw.treasureQuizzesWon || 0)),
     volunteerCleanupCount: Math.max(0, Number(raw.volunteerCleanupCount || 0)),
     volunteerPoints: Math.max(0, Number(raw.volunteerPoints || 0)),
+    ladylikeScore: Number.isFinite(Number(raw.ladylikeScore)) ? Number(raw.ladylikeScore) : 0,
+    forcedEngagementCount: Math.max(0, Number(raw.forcedEngagementCount || 0)),
+    forcedEngagementTotalCoins: Math.max(0, Number(raw.forcedEngagementTotalCoins || 0)),
+    forcedEngagementHistory: Array.isArray(raw.forcedEngagementHistory)
+      ? raw.forcedEngagementHistory.slice(0, 20)
+      : [],
   };
   return {
     ...merged,
@@ -6183,16 +6213,22 @@ export const inspectClassmateCityHome = (params: {
           ? snap.lastKnownCoins
           : 450;
     const worth = calculateCityNetWorth(snap, classmateCoins);
+    const resolvedName =
+      snap.ownerNameTh ||
+      farmSnap?.ownerName ||
+      (matched
+        ? `${matched.firstNameTh} ${matched.lastNameTh}`
+        : `เพื่อนร่วมโรงเรียน (${snap.userId.slice(-4)})`);
+    const resolvedGender =
+      matched?.gender === 'male' || matched?.gender === 'female'
+        ? matched.gender
+        : inferGenderFromThaiName(resolvedName, matched?.prefixTh);
     return {
       id: snap.userId,
-      nameTh:
-        snap.ownerNameTh ||
-        farmSnap?.ownerName ||
-        (matched
-          ? `${matched.firstNameTh} ${matched.lastNameTh}`
-          : `เพื่อนร่วมโรงเรียน (${snap.userId.slice(-4)})`),
+      nameTh: resolvedName,
       careerNameTh: CAREER_DEF_MAP[snap.careerId]?.nameTh || 'พลเมือง',
       rankTitleTh: getCityPrestigeRank(worth).titleTh,
+      homeId: snap.homeId,
       homeNameTh: HOME_TIERS.find((h) => h.id === snap.homeId)?.nameTh || HOME_TIERS[0].nameTh,
       vehicleNameTh: VEHICLE_TIERS.find((v) => v.id === snap.vehicleId)?.nameTh || VEHICLE_TIERS[0].nameTh,
       petNameTh:
@@ -6206,6 +6242,7 @@ export const inspectClassmateCityHome = (params: {
       netWorth: worth,
       friendship: 60,
       isRealClassmate: true,
+      gender: resolvedGender,
     };
   }
 
@@ -6216,11 +6253,21 @@ export const inspectClassmateCityHome = (params: {
     const npcVeh = VEHICLE_TIERS[(npcIdx + 1) % VEHICLE_TIERS.length];
     const npcPet = CITY_PETS[npcIdx % CITY_PETS.length];
     const npcWorth = 950 + c.gardenLevel * 320 + c.friendship * 14 + npcIdx * 140;
+    const matchedCitizenStudent = c.id.startsWith('citizen-st-')
+      ? params.students.find((s) => `citizen-st-${s.id}` === c.id)
+      : undefined;
+    const resolvedGender =
+      c.gender === 'male' || c.gender === 'female'
+        ? c.gender
+        : matchedCitizenStudent?.gender === 'male' || matchedCitizenStudent?.gender === 'female'
+          ? matchedCitizenStudent.gender
+          : inferGenderFromThaiName(c.nameTh, matchedCitizenStudent?.prefixTh);
     return {
       id: c.id,
       nameTh: c.nameTh,
       careerNameTh: CAREER_DEF_MAP[c.careerId]?.nameTh || c.roleTh,
       rankTitleTh: getCityPrestigeRank(npcWorth).titleTh,
+      homeId: npcHome.id,
       homeNameTh: npcHome.nameTh,
       vehicleNameTh: npcVeh.nameTh,
       petNameTh: npcPet.nameTh,
@@ -6229,6 +6276,7 @@ export const inspectClassmateCityHome = (params: {
       netWorth: npcWorth,
       friendship: c.friendship,
       isRealClassmate: false,
+      gender: resolvedGender,
     };
   }
 
@@ -9355,6 +9403,203 @@ export const recordAiCyberLiteracyResult = (
     xpGain: xpAwarded,
   };
 };
+
+// ============================================================================
+// Thai Tradition Etiquette: Cross-Gender House Entry Rules
+// ============================================================================
+
+export function inferGenderFromThaiName(
+  nameTh?: string,
+  prefixTh?: string
+): 'male' | 'female' | 'other' {
+  const combined = `${prefixTh || ''} ${nameTh || ''}`.trim().toLowerCase();
+  if (!combined) return 'other';
+  const femaleHints = [
+    'นางสาว',
+    'น.ส.',
+    'เด็กหญิง',
+    'ด.ญ.',
+    'นาง ',
+    'นาง',
+    'ป้า',
+    'ยาย',
+    'ย่า',
+    'พี่สาว',
+    'น้องสาว',
+    'miss ',
+    'mrs.',
+    'ms.',
+  ];
+  for (const hint of femaleHints) {
+    if (combined.startsWith(hint) || combined.includes(` ${hint}`)) {
+      return 'female';
+    }
+  }
+  const maleHints = [
+    'นาย',
+    'เด็กชาย',
+    'ด.ช.',
+    'ลุง',
+    'ตา',
+    'ปู่',
+    'พี่ชาย',
+    'น้องชาย',
+    'ผู้กอง',
+    'mr.',
+  ];
+  for (const hint of maleHints) {
+    if (combined.startsWith(hint) || combined.includes(` ${hint}`)) {
+      return 'male';
+    }
+  }
+  return 'other';
+}
+
+export function resolvePlayerGender(params: {
+  wardrobeGender?: 'male' | 'female' | 'neutral';
+  userGender?: 'male' | 'female' | 'other';
+  studentGender?: 'male' | 'female' | 'other';
+  nameTh?: string;
+  prefixTh?: string;
+}): 'male' | 'female' | 'other' {
+  if (params.wardrobeGender === 'male' || params.wardrobeGender === 'female') {
+    return params.wardrobeGender;
+  }
+  if (params.userGender === 'male' || params.userGender === 'female') {
+    return params.userGender;
+  }
+  if (params.studentGender === 'male' || params.studentGender === 'female') {
+    return params.studentGender;
+  }
+  return inferGenderFromThaiName(params.nameTh, params.prefixTh);
+}
+
+export function getEngagementFeeForHomeTier(homeId?: CityHomeId): number {
+  switch (homeId) {
+    case 'penthouse':
+      return 450;
+    case 'garden_villa':
+      return 300;
+    case 'condo':
+      return 180;
+    case 'dorm':
+    default:
+      return 100;
+  }
+}
+
+export type ThaiHouseTraditionCase = 'male_entering_female' | 'female_entering_male';
+
+export function checkCrossGenderHouseEntry(params: {
+  playerGender?: 'male' | 'female' | 'other' | 'neutral';
+  targetGender?: 'male' | 'female' | 'other' | 'neutral';
+}): ThaiHouseTraditionCase | null {
+  if (params.playerGender === 'male' && params.targetGender === 'female') {
+    return 'male_entering_female';
+  }
+  if (params.playerGender === 'female' && params.targetGender === 'male') {
+    return 'female_entering_male';
+  }
+  return null;
+}
+
+export const applyMaleEnterFemaleHouseEngagement = (
+  state: LifeCityState,
+  params: {
+    targetUserId: string;
+    targetNameTh: string;
+    feeCoins: number;
+    currentCoins: number;
+  }
+): CityActionResult => {
+  const fee = Math.max(50, Math.round(params.feeCoins));
+  const cashAvailable = Math.max(0, Math.round(params.currentCoins));
+  const cashPaid = Math.min(cashAvailable, fee);
+  const remainingNeeded = fee - cashPaid;
+  const bankAvailable = Math.max(0, Math.round(state.bankSavings || 0));
+  const bankPaid = Math.min(bankAvailable, remainingNeeded);
+  const totalPaid = cashPaid + bankPaid;
+  const unpaidShortfall = fee - totalPaid;
+  const creditPenalty = unpaidShortfall > 0 ? 15 : 0;
+
+  const entryRecord: ForcedEngagementRecord = {
+    targetUserId: params.targetUserId,
+    targetNameTh: params.targetNameTh,
+    amountCoins: totalPaid > 0 ? totalPaid : fee,
+    day: state.day,
+  };
+
+  const nextHistory = [entryRecord, ...(state.forcedEngagementHistory || [])].slice(0, 20);
+  const nextCount = (state.forcedEngagementCount || 0) + 1;
+  const nextTotal = (state.forcedEngagementTotalCoins || 0) + entryRecord.amountCoins;
+
+  const payDetailTh =
+    bankPaid > 0 && cashPaid > 0
+      ? `หักเงินสด ${cashPaid.toLocaleString()} + ธนาคาร ${bankPaid.toLocaleString()} เหรียญ`
+      : bankPaid > 0
+        ? `หักเงินฝากธนาคาร ${bankPaid.toLocaleString()} เหรียญ`
+        : cashPaid > 0
+          ? `หักเงินสด ${cashPaid.toLocaleString()} เหรียญ`
+          : `ค้างค่าสินสอด ${fee.toLocaleString()} เหรียญ (เครดิต -${creditPenalty})`;
+
+  const nextState: LifeCityState = {
+    ...state,
+    bankSavings: bankAvailable - bankPaid,
+    creditScore: clamp(state.creditScore - creditPenalty, 300, 850),
+    forcedEngagementCount: nextCount,
+    forcedEngagementTotalCoins: nextTotal,
+    forcedEngagementHistory: nextHistory,
+    cityLog: appendLog(
+      state,
+      'community',
+      'warning',
+      `เข้าบ้านคุณ${params.targetNameTh} จึงถูกจับหมั้นหมายตามธรรมเนียมไทย (${payDetailTh})`
+    ),
+    updatedAt: new Date().toISOString(),
+  };
+
+  return {
+    ok: true,
+    messageTh: `ถูกจับหมั้นหมายกับคุณ${params.targetNameTh} (${payDetailTh}) ตามธรรมเนียมไทย!`,
+    state: nextState,
+    coinDelta: -cashPaid,
+  };
+};
+
+export const applyFemaleEnterMaleHousePenalty = (
+  state: LifeCityState,
+  params: {
+    targetUserId: string;
+    targetNameTh: string;
+    penaltyPoints?: number;
+  }
+): CityActionResult => {
+  const penalty = Math.max(5, Math.round(params.penaltyPoints ?? 15));
+  const currentScore = Number.isFinite(Number(state.ladylikeScore))
+    ? Number(state.ladylikeScore)
+    : 0;
+  const nextScore = currentScore - penalty;
+
+  const nextState: LifeCityState = {
+    ...state,
+    ladylikeScore: nextScore,
+    cityLog: appendLog(
+      state,
+      'community',
+      'warning',
+      `เข้าบ้านคุณ${params.targetNameTh} เสียคะแนนความเป็นกุลสตรี -${penalty} (คะแนนปัจจุบัน ${nextScore}) ตามธรรมเนียมไทย`
+    ),
+    updatedAt: new Date().toISOString(),
+  };
+
+  return {
+    ok: true,
+    messageTh: `เสียคะแนนความเป็นกุลสตรี -${penalty} คะแนน (คงเหลือ ${nextScore}) จากการเข้าบ้านคุณ${params.targetNameTh}`,
+    state: nextState,
+    coinDelta: 0,
+  };
+};
+
 
 
 

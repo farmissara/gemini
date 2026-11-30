@@ -113,6 +113,13 @@ import {
   runForMayor,
   spyOnClassmateBusiness,
   startCourtTrial,
+  inferGenderFromThaiName,
+  resolvePlayerGender,
+  getEngagementFeeForHomeTier,
+  checkCrossGenderHouseEntry,
+  applyMaleEnterFemaleHouseEngagement,
+  applyFemaleEnterMaleHousePenalty,
+  normalizeLifeCityState,
   voteMayorCandidate,
 } from './lifeCityEngine';
 import { LEARNING_STRANDS } from '../data/examQuestionBanks';
@@ -1304,6 +1311,102 @@ describe('lifeCityEngine — complete city simulation', () => {
     assert.equal(nextDayRes.state.volunteerPoints, litter.volunteerPoints);
     assert.equal(nextDayRes.state.volunteerCleanupCount, 1);
     assert.equal(nextDayRes.state.treasureQuizzesWon, 1);
+  });
+
+  it('enforces Thai tradition cross-gender house entry consequences, gender inference, and negative ladylike score', () => {
+    // 1. Thai prefix & name gender inference
+    assert.equal(inferGenderFromThaiName('นางสาวผุสดี ใจดี'), 'female');
+    assert.equal(inferGenderFromThaiName('ด.ญ.มานี รักเรียน'), 'female');
+    assert.equal(inferGenderFromThaiName('ป้ามาลี (แม่ค้าประจำเมือง)'), 'female');
+    assert.equal(inferGenderFromThaiName('นายสมชาย ใจกล้า'), 'male');
+    assert.equal(inferGenderFromThaiName('ด.ช.ปิติ ขยัน'), 'male');
+    assert.equal(inferGenderFromThaiName('ลุงสมชาย'), 'male');
+
+    // 2. Player gender resolution respects explicit wardrobe gender, then user/student gender, then Thai prefix
+    assert.equal(
+      resolvePlayerGender({
+        wardrobeGender: 'female',
+        userGender: 'male',
+        nameTh: 'นายทดสอบ',
+      }),
+      'female'
+    );
+    assert.equal(
+      resolvePlayerGender({
+        wardrobeGender: 'neutral',
+        userGender: 'male',
+        nameTh: 'ปิยะ',
+      }),
+      'male'
+    );
+    assert.equal(
+      resolvePlayerGender({
+        wardrobeGender: 'neutral',
+        nameTh: 'นางสาวสดใส',
+      }),
+      'female'
+    );
+
+    // 3. Cross-gender house entry check & tier fees
+    assert.equal(
+      checkCrossGenderHouseEntry({ playerGender: 'male', targetGender: 'female' }),
+      'male_entering_female'
+    );
+    assert.equal(
+      checkCrossGenderHouseEntry({ playerGender: 'female', targetGender: 'male' }),
+      'female_entering_male'
+    );
+    assert.equal(
+      checkCrossGenderHouseEntry({ playerGender: 'male', targetGender: 'male' }),
+      null
+    );
+    assert.equal(
+      checkCrossGenderHouseEntry({ playerGender: 'female', targetGender: 'female' }),
+      null
+    );
+    assert.equal(getEngagementFeeForHomeTier('dorm'), 100);
+    assert.equal(getEngagementFeeForHomeTier('condo'), 180);
+    assert.equal(getEngagementFeeForHomeTier('garden_villa'), 300);
+    assert.equal(getEngagementFeeForHomeTier('penthouse'), 450);
+
+    // 4. Male entering female house -> forced engagement deducts cash first, then bank savings
+    let maleState = {
+      ...createInitialLifeCityState('school-trad-1', 'boy-1'),
+      bankSavings: 200,
+    };
+    const engRes = applyMaleEnterFemaleHouseEngagement(maleState, {
+      targetUserId: 'girl-1',
+      targetNameTh: 'นางสาวผุสดี',
+      feeCoins: 180,
+      currentCoins: 100,
+    });
+    assert.equal(engRes.ok, true);
+    assert.equal(engRes.coinDelta, -100);
+    assert.equal(engRes.state.bankSavings, 120);
+    assert.equal(engRes.state.forcedEngagementCount, 1);
+    assert.equal(engRes.state.forcedEngagementTotalCoins, 180);
+    assert.equal(engRes.state.forcedEngagementHistory?.[0]?.targetNameTh, 'นางสาวผุสดี');
+
+    // 5. Female entering male house -> ladylikeScore goes negative & stays negative after normalizeLifeCityState
+    let femaleState = createInitialLifeCityState('school-trad-1', 'girl-1');
+    const pen1 = applyFemaleEnterMaleHousePenalty(femaleState, {
+      targetUserId: 'boy-1',
+      targetNameTh: 'นายสมชาย',
+      penaltyPoints: 15,
+    });
+    assert.equal(pen1.ok, true);
+    assert.equal(pen1.coinDelta, 0);
+    assert.equal(pen1.state.ladylikeScore, -15);
+
+    const pen2 = applyFemaleEnterMaleHousePenalty(pen1.state, {
+      targetUserId: 'boy-2',
+      targetNameTh: 'ลุงสมชาย',
+      penaltyPoints: 15,
+    });
+    assert.equal(pen2.state.ladylikeScore, -30);
+
+    const normalized = normalizeLifeCityState(pen2.state, 'school-trad-1', 'girl-1');
+    assert.equal(normalized.ladylikeScore, -30);
   });
 });
 

@@ -6,7 +6,7 @@ import {
   saveDreamTownToStore,
 } from './campusDataStore';
 import { getTodayBangkokDate } from './schoolFarmEngine';
-import { HOME_TIERS, type LifeCityState } from './lifeCityEngine';
+import { HOME_TIERS, inferGenderFromThaiName, type LifeCityState } from './lifeCityEngine';
 
 export const DREAM_ROOM_GRID_SIZE = 6;
 
@@ -643,6 +643,7 @@ export interface DreamNeighborCard {
   isRealClassmate: boolean;
   shopItems: DreamShopListing[];
   wardrobe: AvatarWardrobeConfig;
+  gender?: 'male' | 'female' | 'neutral';
   homeId: LifeCityState['homeId'];
   houseColorHex: string;
   equippedExteriorDecorIds: ExteriorDecorId[];
@@ -679,6 +680,7 @@ export interface TownResidentHouse {
   zoneLabelTh: string;
   roomDecor: DreamRoomDecorState;
   wardrobe: AvatarWardrobeConfig;
+  gender?: 'male' | 'female' | 'neutral';
   shopItems: DreamShopListing[];
 }
 
@@ -1399,6 +1401,17 @@ export const listDreamNeighborCards = (params: {
         }).tier
       : 'none';
 
+    const resolvedClassmateGender: 'male' | 'female' | 'neutral' =
+      dSnap?.wardrobe?.gender === 'male' || dSnap?.wardrobe?.gender === 'female'
+        ? dSnap.wardrobe.gender
+        : stu?.gender === 'male' || stu?.gender === 'female'
+          ? stu.gender
+          : (() => {
+              const inferred = inferGenderFromThaiName(nameTh, stu?.prefixTh);
+              return inferred === 'male' || inferred === 'female' ? inferred : 'neutral';
+            })();
+    const baseWardrobe = dSnap?.wardrobe || createDefaultWardrobe('#0ea5e9');
+
     cards.push({
       id: uid,
       nameTh,
@@ -1414,7 +1427,8 @@ export const listDreamNeighborCards = (params: {
       helpedToday: helpedTodaySet.has(uid),
       isRealClassmate: true,
       shopItems: dSnap?.myShopItems || [],
-      wardrobe: dSnap?.wardrobe || createDefaultWardrobe('#0ea5e9'),
+      wardrobe: { ...baseWardrobe, gender: resolvedClassmateGender },
+      gender: resolvedClassmateGender,
       homeId,
       houseColorHex: dSnap?.houseColorHex || '#0ea5e9',
       equippedExteriorDecorIds: equippedExt,
@@ -1441,6 +1455,13 @@ export const listDreamNeighborCards = (params: {
       meritPoints: Math.round((stu.behaviorScore || 80) * 0.25),
       demeritPoints: 0,
     }).tier;
+    const resolvedStudentGender: 'male' | 'female' | 'neutral' =
+      stu.gender === 'male' || stu.gender === 'female'
+        ? stu.gender
+        : (() => {
+            const inferred = inferGenderFromThaiName(fullName, stu.prefixTh);
+            return inferred === 'male' || inferred === 'female' ? inferred : 'neutral';
+          })();
     cards.push({
       id: stu.id,
       nameTh: fullName,
@@ -1456,7 +1477,11 @@ export const listDreamNeighborCards = (params: {
       helpedToday: helpedTodaySet.has(stu.id),
       isRealClassmate: true,
       shopItems: [],
-      wardrobe: createDefaultWardrobe(paletteCycle[idx % paletteCycle.length]),
+      wardrobe: {
+        ...createDefaultWardrobe(paletteCycle[idx % paletteCycle.length]),
+        gender: resolvedStudentGender,
+      },
+      gender: resolvedStudentGender,
       homeId: 'dorm',
       houseColorHex: paletteCycle[(idx + 1) % paletteCycle.length],
       equippedExteriorDecorIds: idx % 2 === 0 ? ['flower_garden'] : ['garden_lantern'],
@@ -1489,6 +1514,13 @@ export const listDreamNeighborCards = (params: {
       },
     ];
     const comfort = 55 + c.gardenLevel * 12;
+    const resolvedCitizenGender: 'male' | 'female' | 'neutral' =
+      c.gender === 'male' || c.gender === 'female'
+        ? c.gender
+        : (() => {
+            const inferred = inferGenderFromThaiName(c.nameTh);
+            return inferred === 'male' || inferred === 'female' ? inferred : 'neutral';
+          })();
     cards.push({
       id: c.id,
       nameTh: c.nameTh,
@@ -1505,12 +1537,14 @@ export const listDreamNeighborCards = (params: {
       isRealClassmate: false,
       shopItems: sampleShop,
       wardrobe: {
+        gender: resolvedCitizenGender,
         hairStyle: idx % 2 === 0 ? 'bob' : 'ponytail',
         hairColor: c.hairColor || '#1e293b',
         outfitColor: c.avatarColor || '#10b981',
         hatId: idx % 3 === 0 ? 'beret' : 'none',
         backpackColor: '#0ea5e9',
       },
+      gender: resolvedCitizenGender,
       homeId: npcHome.id,
       houseColorHex: c.avatarColor || '#10b981',
       equippedExteriorDecorIds:
@@ -1587,6 +1621,7 @@ export const listTownResidentHouses = (params: {
       zoneLabelTh: slot.zoneLabelTh,
       roomDecor: card.roomDecor,
       wardrobe: card.wardrobe,
+      gender: card.gender,
       shopItems: card.shopItems,
     });
   }

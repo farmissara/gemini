@@ -42,6 +42,7 @@ import { CityUnderworldLotteryModal, type UnderworldLotteryTab } from './CityUnd
 import { CityCrimeEncounterModal } from './CityCrimeEncounterModal';
 import type { GovernanceModalTab } from './CityGovernanceAndSeasonsModal';
 import { SystemPopupShell } from './geminisland/SystemPopupShell';
+import { ThaiHouseTraditionWarningModal } from './geminisland/ThaiHouseTraditionWarningModal';
 import {
   CROP_CATALOG,
   getTownLevelFromXp,
@@ -54,6 +55,7 @@ import {
 import {
   CAMPUS_DATA_UPDATED_EVENT,
   hydrateCampusDataFromSupabase,
+  loadDreamTownFromStore,
 } from '../../lib/campusDataStore';
 import {
   CAREER_QUEST_UPDATED_EVENT,
@@ -61,7 +63,9 @@ import {
 } from '../../lib/careerGameBridge';
 import {
   adoptCityPet,
+  applyFemaleEnterMaleHousePenalty,
   applyForCityJob,
+  applyMaleEnterFemaleHouseEngagement,
   attendSchoolClassAction,
   bankDeposit,
   bankWithdraw,
@@ -75,6 +79,7 @@ import {
   buyRealEstateProperty,
   buyShopItem,
   CAREER_DEF_MAP,
+  checkCrossGenderHouseEntry,
   CITY_ACHIEVEMENTS,
   CITY_DISTRICTS_META,
   CITY_FURNITURE,
@@ -103,6 +108,7 @@ import {
   getCommodityCurrentPrice,
   getDailyLivingBill,
   getDailyRealEstateIncome,
+  getEngagementFeeForHomeTier,
   getMaxEnergyForState,
   getTownMetrics,
   getWorkEnergyCost,
@@ -119,6 +125,7 @@ import {
   performTempleAction,
   postCityP2PListing,
   repayBankLoan,
+  resolvePlayerGender,
   restructureBankLoans,
   selectCompanySector,
   sellFarmItemToCityMarket,
@@ -247,6 +254,7 @@ export interface LifeCityDistrictPanelProps {
   onOpenCareerQuest?: () => void;
   onOpenSchoolLandPlot?: () => void;
   academicLoanDiscountPct?: number;
+  playerGender?: 'male' | 'female' | 'other';
 }
 
 export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
@@ -271,6 +279,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
   onOpenCareerQuest,
   onOpenSchoolLandPlot,
   academicLoanDiscountPct = 0,
+  playerGender,
 }) => {
   const [companyNameDraft, setCompanyNameDraft] = useState(cityState.company.name);
   const [bankAmountDraft, setBankAmountDraft] = useState<string>('200');
@@ -284,6 +293,55 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
   const [showJobMiniGame, setShowJobMiniGame] = useState(false);
   const [underworldTab, setUnderworldTab] = useState<UnderworldLotteryTab | null>(null);
   const [inspectedHome, setInspectedHome] = useState<CityHomeShowcase | null>(null);
+  const [pendingTraditionShowcase, setPendingTraditionShowcase] = useState<{
+    showcase: CityHomeShowcase;
+    traditionCase: 'male_entering_female' | 'female_entering_male';
+    feeCoins: number;
+  } | null>(null);
+
+  const effectivePlayerGender = useMemo(() => {
+    if (playerGender === 'male' || playerGender === 'female') return playerGender;
+    const savedDream = loadDreamTownFromStore<{
+      wardrobe?: { gender?: 'male' | 'female' | 'neutral' };
+    }>(cityState.schoolId, cityState.userId);
+    const matchedStu = students.find(
+      (s) => s.id === cityState.userId || (cityState.studentId && s.id === cityState.studentId)
+    );
+    return resolvePlayerGender({
+      wardrobeGender: savedDream?.wardrobe?.gender,
+      studentGender: matchedStu?.gender,
+      nameTh: cityState.ownerNameTh || farmState.ownerName,
+      prefixTh: matchedStu?.prefixTh,
+    });
+  }, [
+    playerGender,
+    cityState.schoolId,
+    cityState.userId,
+    cityState.studentId,
+    cityState.ownerNameTh,
+    students,
+    farmState.ownerName,
+  ]);
+
+  const handleRequestOpenHomeShowcase = (showcase: CityHomeShowcase) => {
+    if (showcase.id !== cityState.userId) {
+      const traditionCase = checkCrossGenderHouseEntry({
+        playerGender: effectivePlayerGender,
+        targetGender: showcase.gender,
+      });
+      if (traditionCase) {
+        farmAudio.playSfx('open');
+        setPendingTraditionShowcase({
+          showcase,
+          traditionCase,
+          feeCoins: getEngagementFeeForHomeTier(showcase.homeId),
+        });
+        return;
+      }
+    }
+    farmAudio.playSfx('open');
+    setInspectedHome(showcase);
+  };
   const [coopGoal, setCoopGoal] = useState<CityCoopGoalState>(() => getCityCoopGoal(cityState.schoolId));
   const [p2pListings, setP2pListings] = useState<CityP2PListing[]>(() =>
     listCityP2PListings(cityState.schoolId)
@@ -512,8 +570,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                         students,
                       });
                       if (showcase) {
-                        farmAudio.playSfx('open');
-                        setInspectedHome(showcase);
+                        handleRequestOpenHomeShowcase(showcase);
                       }
                     }}
                     className="game-btn-cream min-h-[32px] px-2 rounded-lg text-sky-700 text-xs font-black inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
@@ -1699,8 +1756,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                           students,
                         });
                         if (showcase) {
-                          farmAudio.playSfx('open');
-                          setInspectedHome(showcase);
+                          handleRequestOpenHomeShowcase(showcase);
                         }
                       }}
                       className="game-btn-cream min-h-[30px] px-2.5 rounded-lg text-sky-700 text-xs font-black inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
@@ -2880,6 +2936,44 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
             )}
           </div>
         </SystemPopupShell>
+      )}
+
+      {pendingTraditionShowcase && (
+        <ThaiHouseTraditionWarningModal
+          traditionCase={pendingTraditionShowcase.traditionCase}
+          targetNameTh={pendingTraditionShowcase.showcase.nameTh}
+          targetHomeNameTh={pendingTraditionShowcase.showcase.homeNameTh}
+          feeCoins={pendingTraditionShowcase.feeCoins}
+          currentCoins={farmState.coins}
+          currentBankSavings={cityState.bankSavings}
+          currentLadylikeScore={cityState.ladylikeScore ?? 0}
+          onCancel={() => setPendingTraditionShowcase(null)}
+          onConfirmEnter={() => {
+            const { showcase, traditionCase, feeCoins } = pendingTraditionShowcase;
+            if (traditionCase === 'male_entering_female') {
+              onRunAction(
+                applyMaleEnterFemaleHouseEngagement(cityState, {
+                  targetUserId: showcase.id,
+                  targetNameTh: showcase.nameTh,
+                  feeCoins,
+                  currentCoins: farmState.coins,
+                }),
+                'coin'
+              );
+            } else {
+              onRunAction(
+                applyFemaleEnterMaleHousePenalty(cityState, {
+                  targetUserId: showcase.id,
+                  targetNameTh: showcase.nameTh,
+                  penaltyPoints: 15,
+                }),
+                'weed'
+              );
+            }
+            setPendingTraditionShowcase(null);
+            setInspectedHome(showcase);
+          }}
+        />
       )}
 
       <CityUnderworldLotteryModal

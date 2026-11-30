@@ -103,9 +103,12 @@ import {
 import {
   addTownRoadStroke,
   advanceCityDay,
+  applyFemaleEnterMaleHousePenalty,
+  applyMaleEnterFemaleHouseEngagement,
   buildCityLeaderboard,
   calculateCityNetWorth,
   CAREER_DEF_MAP,
+  checkCrossGenderHouseEntry,
   CITY_DAILY_QUESTS,
   CITY_MARKET_COMMODITIES,
   CITY_POPULATION_MILESTONES,
@@ -123,6 +126,7 @@ import {
   getCityPrestigeRank,
   getCurrentClockTimeOfDay,
   getDailyBillBreakdown,
+  getEngagementFeeForHomeTier,
   getMaxEnergyForState,
   getTownMetrics,
   getVehicleSpeedMultiplier,
@@ -136,6 +140,7 @@ import {
   removeLastTownRoad,
   removeTownBuilding,
   resolveCityEventChoice,
+  resolvePlayerGender,
   resolveTreasureChestQuiz,
   restructureBankLoans,
   rotateTownBuilding,
@@ -155,6 +160,7 @@ import {
   type CityDistrictId,
   type CityLifeEvent,
   type LifeCityState,
+  type ThaiHouseTraditionCase,
   type TownBuildingBlueprintId,
 } from '../../../lib/lifeCityEngine';
 import {
@@ -227,6 +233,7 @@ import { LandmarkInspectorCard } from './LandmarkInspectorCard';
 import { SystemPopupShell } from './SystemPopupShell';
 import { SystemChoicePopup } from './SystemChoicePopup';
 import { TreasureQuizPopup } from './TreasureQuizPopup';
+import { ThaiHouseTraditionWarningModal } from './ThaiHouseTraditionWarningModal';
 import { DreamTownMenuModal, type DreamMenuTab } from './DreamTownMenuModal';
 import { MyHomeHubDrawer } from './MyHomeHubDrawer';
 import { CityGameWheelOverlay } from './CityGameWheelOverlay';
@@ -612,6 +619,13 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const [visitingNeighbor, setVisitingNeighbor] = useState<DreamNeighborCard | null>(null);
   const [visitingRoomNeighbor, setVisitingRoomNeighbor] = useState<TownResidentHouse | null>(null);
   const [inspectedResidentId, setInspectedResidentId] = useState<string | null>(null);
+  const [pendingTraditionEntry, setPendingTraditionEntry] = useState<{
+    mode: 'dream_room' | 'dream_plot';
+    resident: TownResidentHouse;
+    neighborCard?: DreamNeighborCard;
+    traditionCase: ThaiHouseTraditionCase;
+    feeCoins: number;
+  } | null>(null);
   const [communityTabOverride, setCommunityTabOverride] = useState<
     'leaderboard' | 'p2p' | 'achievements' | 'feed' | undefined
   >(undefined);
@@ -1224,6 +1238,96 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         wardrobe: h.wardrobe,
       })),
     [residentHouses]
+  );
+
+  const matchedPlayerStudent = useMemo(
+    () =>
+      students.find((s) => s.id === currentUser?.studentRecordId) ||
+      students.find(
+        (s) => `${s.firstNameTh} ${s.lastNameTh}`.trim() === (currentUser?.fullNameTh || '').trim()
+      ),
+    [students, currentUser?.studentRecordId, currentUser?.fullNameTh]
+  );
+
+  const playerGender = useMemo(
+    () =>
+      resolvePlayerGender({
+        wardrobeGender: dreamTownState.wardrobe.gender,
+        userGender: currentUser?.gender,
+        studentGender: matchedPlayerStudent?.gender,
+        nameTh: currentPlayerStats.name,
+        prefixTh: matchedPlayerStudent?.prefixTh,
+      }),
+    [
+      dreamTownState.wardrobe.gender,
+      currentUser?.gender,
+      matchedPlayerStudent?.gender,
+      matchedPlayerStudent?.prefixTh,
+      currentPlayerStats.name,
+    ]
+  );
+
+  const buildResidentHouseFromCard = useCallback(
+    (neighbor: DreamNeighborCard): TownResidentHouse => ({
+      userId: neighbor.id,
+      ownerNameTh: neighbor.nameTh,
+      shortNameTh: neighbor.nameTh.split(' ')[0] || neighbor.nameTh,
+      townNameTh: neighbor.townNameTh,
+      homeId: neighbor.homeId,
+      homeNameTh: neighbor.homeNameTh,
+      careerNameTh: neighbor.careerNameTh,
+      houseColorHex: neighbor.houseColorHex,
+      equippedExteriorDecorIds: neighbor.equippedExteriorDecorIds,
+      comfortScore: neighbor.comfortScore,
+      heartsCount: neighbor.heartsCount,
+      likedByMe: neighbor.likedByMe,
+      helpedToday: neighbor.helpedToday,
+      isRealPlayer: neighbor.isRealClassmate,
+      plotX: neighbor.plotX ?? 0,
+      plotZ: neighbor.plotZ ?? 0,
+      plotRotY: neighbor.plotRotY ?? 0,
+      lotNumber: neighbor.lotNumber ?? 1,
+      zoneLabelTh: 'ย่านเพื่อนบ้านในเมือง',
+      roomDecor: neighbor.roomDecor,
+      wardrobe: neighbor.wardrobe,
+      gender: neighbor.gender,
+      shopItems: neighbor.shopItems,
+    }),
+    []
+  );
+
+  const requestEnterNeighborHouse = useCallback(
+    (
+      mode: 'dream_room' | 'dream_plot',
+      resident: TownResidentHouse,
+      neighborCard?: DreamNeighborCard
+    ) => {
+      if (resident.userId !== effectiveUserId) {
+        const targetGender = resident.gender || neighborCard?.gender || resident.wardrobe?.gender;
+        const traditionCase = checkCrossGenderHouseEntry({
+          playerGender,
+          targetGender,
+        });
+        if (traditionCase) {
+          setPendingTraditionEntry({
+            mode,
+            resident,
+            neighborCard,
+            traditionCase,
+            feeCoins: getEngagementFeeForHomeTier(resident.homeId),
+          });
+          return;
+        }
+      }
+      if (mode === 'dream_room') {
+        setVisitingRoomNeighbor(resident);
+        setDrawerMode('dream_room');
+      } else if (neighborCard) {
+        setVisitingNeighbor(neighborCard);
+        setDrawerMode('dream_plot');
+      }
+    },
+    [effectiveUserId, playerGender]
   );
 
   const handleUpdateWardrobe = useCallback(
@@ -2901,12 +3005,33 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               </div>
             </div>
 
+            {(() => {
+              const traditionNotice = checkCrossGenderHouseEntry({
+                playerGender,
+                targetGender: inspectedResident.gender || inspectedResident.wardrobe?.gender,
+              });
+              if (!traditionNotice) return null;
+              return (
+                <div
+                  className={`rounded-xl px-2.5 py-2 border text-[11px] font-bold leading-snug ${
+                    traditionNotice === 'male_entering_female'
+                      ? 'bg-amber-400/15 border-amber-300/45 text-amber-100'
+                      : 'bg-rose-400/15 border-rose-300/45 text-rose-100'
+                  }`}
+                >
+                  {traditionNotice === 'male_entering_female'
+                    ? `ธรรมเนียมไทย: เข้าบ้านฝ่ายหญิงจะถูกจับหมั้นหมาย (${getEngagementFeeForHomeTier(inspectedResident.homeId).toLocaleString()}🪙)`
+                    : 'ธรรมเนียมไทย: เข้าบ้านฝ่ายชายจะเสียคะแนนความเป็นกุลสตรี (-15)'}
+                </div>
+              );
+            })()}
+
             <div className="grid grid-cols-2 gap-1.5">
               <button
                 type="button"
                 onClick={() => {
-                  setVisitingRoomNeighbor(inspectedResident);
-                  setDrawerMode('dream_room');
+                  const matchedCard = dreamNeighbors.find((n) => n.id === inspectedResident.userId);
+                  requestEnterNeighborHouse('dream_room', inspectedResident, matchedCard);
                 }}
                 className="h-9 px-2.5 rounded-xl bg-amber-300/85 hover:bg-amber-200 text-slate-950 text-xs font-black flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
               >
@@ -2918,8 +3043,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 onClick={() => {
                   const matchedCard = dreamNeighbors.find((n) => n.id === inspectedResident.userId);
                   if (matchedCard) {
-                    setVisitingNeighbor(matchedCard);
-                    setDrawerMode('dream_plot');
+                    requestEnterNeighborHouse('dream_plot', inspectedResident, matchedCard);
                   }
                 }}
                 className="h-9 px-2.5 rounded-xl bg-sky-400/85 hover:bg-sky-300 text-slate-950 text-xs font-black flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
@@ -3685,6 +3809,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   cityState={cityState}
                   playerGems={effectiveGems}
                   students={students}
+                  playerGender={playerGender}
                   showHeader={false}
                   hideFarmSwitchBanner={activeDistrict === 'gardens'}
                   initialCommunitySubTab={communityTabOverride}
@@ -3859,8 +3984,10 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           onUpdateWardrobe={handleUpdateWardrobe}
           onRenameTown={handleRenameDreamTown}
           onVisitNeighborPlot={(neighbor) => {
-            setVisitingNeighbor(neighbor);
-            setDrawerMode('dream_plot');
+            const target =
+              residentHouses.find((h) => h.userId === neighbor.id) ||
+              buildResidentHouseFromCard(neighbor);
+            requestEnterNeighborHouse('dream_plot', target, neighbor);
           }}
           onFocusNeighborHouse={(neighbor) => {
             const target = residentHouses.find((h) => h.userId === neighbor.id);
@@ -3877,36 +4004,10 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             });
           }}
           onVisitNeighborRoom={(neighbor) => {
-            const target = residentHouses.find((h) => h.userId === neighbor.id);
-            if (target) {
-              setVisitingRoomNeighbor(target);
-            } else {
-              setVisitingRoomNeighbor({
-                userId: neighbor.id,
-                ownerNameTh: neighbor.nameTh,
-                shortNameTh: neighbor.nameTh.split(' ')[0] || neighbor.nameTh,
-                townNameTh: neighbor.townNameTh,
-                homeId: neighbor.homeId,
-                homeNameTh: neighbor.homeNameTh,
-                careerNameTh: neighbor.careerNameTh,
-                houseColorHex: neighbor.houseColorHex,
-                equippedExteriorDecorIds: neighbor.equippedExteriorDecorIds,
-                comfortScore: neighbor.comfortScore,
-                heartsCount: neighbor.heartsCount,
-                likedByMe: neighbor.likedByMe,
-                helpedToday: neighbor.helpedToday,
-                isRealPlayer: neighbor.isRealClassmate,
-                plotX: neighbor.plotX ?? 0,
-                plotZ: neighbor.plotZ ?? 0,
-                plotRotY: neighbor.plotRotY ?? 0,
-                lotNumber: neighbor.lotNumber ?? 1,
-                zoneLabelTh: 'ย่านเพื่อนบ้านในเมือง',
-                roomDecor: neighbor.roomDecor,
-                wardrobe: neighbor.wardrobe,
-                shopItems: neighbor.shopItems,
-              });
-            }
-            setDrawerMode('dream_room');
+            const target =
+              residentHouses.find((h) => h.userId === neighbor.id) ||
+              buildResidentHouseFromCard(neighbor);
+            requestEnterNeighborHouse('dream_room', target, neighbor);
           }}
           onToggleHeartNeighbor={handleToggleHeartNeighbor}
           onHelpNeighbor={handleHelpNeighbor}
@@ -4276,6 +4377,16 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                       { label: 'สุขภาพ', val: `${cityState.health}%`, tone: 'text-rose-600' },
                       { label: 'ที่พักปัจจุบัน', val: currentHome.nameTh, tone: 'text-[#2C2218]' },
                       { label: 'พาหนะเดินทาง', val: currentVehicle.nameTh, tone: 'text-[#2C2218]' },
+                      {
+                        label: 'คะแนนความเป็นกุลสตรี',
+                        val: `${cityState.ladylikeScore ?? 0} คะแนน`,
+                        tone: (cityState.ladylikeScore ?? 0) < 0 ? 'text-rose-600' : 'text-emerald-700',
+                      },
+                      {
+                        label: 'ประวัติถูกจับหมั้นหมาย',
+                        val: `${cityState.forcedEngagementCount || 0} ครั้ง · -${(cityState.forcedEngagementTotalCoins || 0).toLocaleString()}🪙`,
+                        tone: (cityState.forcedEngagementCount || 0) > 0 ? 'text-amber-700' : 'text-[#6E5C46]',
+                      },
                     ].map((card) => (
                       <div
                         key={card.label}
@@ -4860,6 +4971,48 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           setShowGameWheel(true);
         }}
       />
+
+      {pendingTraditionEntry && (
+        <ThaiHouseTraditionWarningModal
+          traditionCase={pendingTraditionEntry.traditionCase}
+          targetNameTh={pendingTraditionEntry.resident.ownerNameTh}
+          targetHomeNameTh={pendingTraditionEntry.resident.homeNameTh}
+          feeCoins={pendingTraditionEntry.feeCoins}
+          currentCoins={farmState.coins}
+          currentBankSavings={cityState.bankSavings}
+          currentLadylikeScore={cityState.ladylikeScore ?? 0}
+          onCancel={() => setPendingTraditionEntry(null)}
+          onConfirmEnter={() => {
+            const { mode, resident, neighborCard, traditionCase, feeCoins } = pendingTraditionEntry;
+            if (traditionCase === 'male_entering_female') {
+              handleApplyCityResult(
+                applyMaleEnterFemaleHouseEngagement(cityState, {
+                  targetUserId: resident.userId,
+                  targetNameTh: resident.ownerNameTh,
+                  feeCoins,
+                  currentCoins: farmState.coins,
+                })
+              );
+            } else {
+              handleApplyCityResult(
+                applyFemaleEnterMaleHousePenalty(cityState, {
+                  targetUserId: resident.userId,
+                  targetNameTh: resident.ownerNameTh,
+                  penaltyPoints: 15,
+                })
+              );
+            }
+            setPendingTraditionEntry(null);
+            if (mode === 'dream_room') {
+              setVisitingRoomNeighbor(resident);
+              setDrawerMode('dream_room');
+            } else if (neighborCard) {
+              setVisitingNeighbor(neighborCard);
+              setDrawerMode('dream_plot');
+            }
+          }}
+        />
+      )}
 
       {drawerMode === 'my_home' && (
         <MyHomeHubDrawer
