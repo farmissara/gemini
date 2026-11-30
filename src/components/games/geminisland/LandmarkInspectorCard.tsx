@@ -24,13 +24,13 @@ export const LandmarkInspectorCard: React.FC<LandmarkInspectorCardProps> = ({
   return (
     <aside
       aria-label={spec.nameTh}
-      className="pointer-events-auto fixed z-30 inset-x-2.5 bottom-2.5 sm:inset-x-auto sm:right-3 sm:top-14 sm:bottom-auto sm:w-[348px] md:w-[368px] max-h-[64%] sm:max-h-[calc(100%-5.25rem)] flex flex-col rounded-3xl overflow-hidden bg-slate-950/45 backdrop-blur-md border border-white/25 shadow-xl text-white"
+      className="pointer-events-auto fixed z-30 inset-x-2.5 bottom-2.5 sm:inset-x-auto sm:right-3 sm:top-14 sm:bottom-auto sm:w-[348px] md:w-[368px] max-h-[64%] sm:max-h-[calc(100%-5.25rem)] flex flex-col rounded-3xl overflow-hidden bg-slate-950/42 backdrop-blur-md border border-cyan-300/35 shadow-[0_12px_36px_rgba(8,145,178,0.2)] text-white"
     >
-      {/* Top Translucent Accent Strip */}
+      {/* Top Translucent Holographic Hairline */}
       <div
-        className="h-1 w-full shrink-0 opacity-85"
+        className="h-0.5 w-full shrink-0 opacity-90"
         style={{
-          background: `linear-gradient(90deg, ${spec.accentHex}, #FBBF24 55%, #38BDF8)`,
+          background: `linear-gradient(90deg, #67E8F9, ${spec.accentHex}, #FCD34D)`,
         }}
       />
 
@@ -138,27 +138,33 @@ export const LandmarkInspectorCard: React.FC<LandmarkInspectorCardProps> = ({
         </span>
       </div>
 
-      {/* Scrollable Translucent Action Cards */}
+      {/* Scrollable Translucent System Choice Cards */}
       <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2">
-        {spec.capabilities.map((cap) => {
+        {spec.capabilities.map((cap, capIdx) => {
           const showFullCap = viewMode === 'details' || Boolean(expandedCapIds[cap.id]);
           const hasActions = Boolean(cap.quickActions && cap.quickActions.length > 0);
+          const choiceCode = String.fromCharCode(65 + (capIdx % 26));
 
           return (
             <div
               key={cap.id}
-              className="rounded-2xl p-3 space-y-2 bg-white/10 hover:bg-white/15 border border-white/15 transition"
+              className="rounded-2xl p-3 space-y-2 bg-white/10 hover:bg-cyan-400/12 border border-white/15 hover:border-cyan-300/40 transition"
             >
               <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0 flex-1">
-                  <p className="text-[12.5px] font-black text-white leading-snug">
-                    {cap.titleTh}
-                  </p>
-                  {!cap.met && !showFullCap && (
-                    <p className="text-[10.5px] font-bold text-amber-200 mt-0.5 truncate">
-                      {cap.conditionTh.replace(/^เงื่อนไข:\s*/, '')}
+                <div className="min-w-0 flex-1 flex items-start gap-2">
+                  <span className="w-5 h-5 rounded-lg bg-cyan-400/20 border border-cyan-300/45 text-cyan-200 font-mono font-black text-[10px] flex items-center justify-center shrink-0 mt-0.5">
+                    {choiceCode}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[12.5px] font-black text-white leading-snug">
+                      {cap.titleTh}
                     </p>
-                  )}
+                    {!cap.met && !showFullCap && (
+                      <p className="text-[10.5px] font-bold text-amber-200 mt-0.5 truncate">
+                        {cap.conditionTh.replace(/^เงื่อนไข:\s*/, '')}
+                      </p>
+                    )}
+                  </div>
                 </div>
 
                 {viewMode === 'actions' && (

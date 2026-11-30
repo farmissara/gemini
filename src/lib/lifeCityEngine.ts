@@ -4761,6 +4761,47 @@ export const resolveCityEventChoice = (
   };
 };
 
+const LANDMARK_SYSTEM_EVENT_HINTS: Partial<Record<string, string[]>> = {
+  temple: ['temple_fair'],
+  bank: ['ponzi_scam_check', 'tech_boom'],
+  hospital: ['health_campaign', 'monsoon_rain'],
+  school: ['career_upskill_workshop'],
+  job_board: ['career_upskill_workshop', 'tech_boom'],
+  company: ['tech_boom', 'inflation_food_spike'],
+  market: ['inflation_food_spike', 'temple_fair'],
+  shops: ['inflation_food_spike', 'emergency_repair_bill'],
+  lifestyle: ['emergency_repair_bill', 'monsoon_rain'],
+};
+
+export const triggerSystemChoiceEvent = (
+  state: LifeCityState,
+  contextLandmarkId?: string | null,
+  rng: () => number = Math.random
+): LifeCityState => {
+  const hintedIds = contextLandmarkId ? LANDMARK_SYSTEM_EVENT_HINTS[contextLandmarkId] : undefined;
+  const pool =
+    hintedIds && hintedIds.length > 0
+      ? CITY_LIFE_EVENTS.filter((e) => hintedIds.includes(e.id))
+      : CITY_LIFE_EVENTS;
+  const candidates = pool.filter((e) => e.id !== state.activeEvent?.id);
+  const finalPool = candidates.length > 0 ? candidates : CITY_LIFE_EVENTS;
+  const picked = finalPool[Math.floor(rng() * finalPool.length) % finalPool.length];
+  return {
+    ...state,
+    activeEvent: picked,
+    updatedAt: new Date().toISOString(),
+  };
+};
+
+export const dismissSystemChoiceEvent = (state: LifeCityState): LifeCityState => {
+  if (!state.activeEvent) return state;
+  return {
+    ...state,
+    activeEvent: null,
+    updatedAt: new Date().toISOString(),
+  };
+};
+
 export const advanceCityDay = (
   state: LifeCityState,
   currentCoins: number,

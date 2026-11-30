@@ -143,6 +143,7 @@ import {
   TOWN_BUILDING_BLUEPRINTS,
   triggerMultiStepScam,
   triggerScammerEncounter,
+  triggerSystemChoiceEvent,
   triggerThiefEncounter,
   upgradeTownBuilding,
   VEHICLE_TIERS,
@@ -150,6 +151,7 @@ import {
   type StudentAcademicInput,
   type CityActionResult,
   type CityDistrictId,
+  type CityLifeEvent,
   type LifeCityState,
   type TownBuildingBlueprintId,
 } from '../../../lib/lifeCityEngine';
@@ -212,6 +214,7 @@ import {
 } from './islandProceduralAssets';
 import { buildLandmarkInspectorSpec } from './islandLandmarkSpecs';
 import { LandmarkInspectorCard } from './LandmarkInspectorCard';
+import { SystemChoicePopup } from './SystemChoicePopup';
 import { DreamTownMenuModal, type DreamMenuTab } from './DreamTownMenuModal';
 import { MyHomeHubDrawer } from './MyHomeHubDrawer';
 import { CityGameWheelOverlay } from './CityGameWheelOverlay';
@@ -651,6 +654,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const [shopNotice, setShopNotice] = useState<string | null>(null);
   const [zenHud, setZenHud] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [localSystemChoiceEvent, setLocalSystemChoiceEvent] = useState<CityLifeEvent | null>(null);
+  const [hiddenCityEventId, setHiddenCityEventId] = useState<string | null>(null);
   const [ambienceOn, setAmbienceOn] = useState(true);
   const [audioVolumes, setAudioVolumes] = useState(() => farmAudio.getAudioSettings());
   const [internalAudioMuted, setInternalAudioMuted] = useState<{
@@ -2243,6 +2248,29 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 onClick={() => {
                   triggerHaptic('light');
                   setShowMoreMenu(false);
+                  const nextEvt = triggerSystemChoiceEvent(
+                    { ...cityState, activeEvent: localSystemChoiceEvent || cityState.activeEvent },
+                    nearbyLandmarkId || inspectedLandmarkId
+                  ).activeEvent;
+                  if (nextEvt) {
+                    setHiddenCityEventId(null);
+                    setLocalSystemChoiceEvent(nextEvt);
+                  }
+                }}
+                className="w-full h-9 px-2.5 rounded-xl bg-cyan-400/20 hover:bg-cyan-400/30 border border-cyan-300/40 flex items-center justify-between text-xs font-black text-cyan-100 cursor-pointer transition"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-amber-300" />
+                  <span>หน้าต่างระบบ · เลือกชะตา (A/B/C)</span>
+                </span>
+                <ArrowRight className="w-3.5 h-3.5 text-cyan-200" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('light');
+                  setShowMoreMenu(false);
                   setDreamMenuInitialTab('wardrobe');
                   setDrawerMode('dream_menu');
                 }}
@@ -2469,43 +2497,38 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           </div>
         )}
 
-      {/* ACTIVE CITY RANDOM EVENT DIALOG */}
-      {cityState.activeEvent && (
-        <div className="fixed inset-0 z-50 bg-[#1E293B]/45 flex items-center justify-center p-4">
-          <div className="max-w-lg w-full max-h-[90%] overflow-y-auto rounded-3xl game-panel text-[#2C2218]">
-            <div className="game-header-bar px-5 py-3.5">
-              <p className="text-[11px] font-mono font-black text-amber-700 uppercase">
-                {cityState.activeEvent.categoryTh} · วันที่ {cityState.day}
-              </p>
-              <h3 className="text-base sm:text-lg font-black text-[#2C2218] mt-0.5">
-                {cityState.activeEvent.titleTh}
-              </h3>
-            </div>
-            <div className="p-5 space-y-4">
-              <p className="text-xs sm:text-sm text-[#5B4935] leading-relaxed">
-                {cityState.activeEvent.descTh}
-              </p>
-              <div className="space-y-2">
-                {cityState.activeEvent.options.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() =>
-                      handleApplyCityResult(
-                        resolveCityEventChoice(cityState, opt.id, farmState.coins)
-                      )
-                    }
-                    className="game-card w-full p-3 rounded-2xl hover:-translate-y-0.5 text-left transition cursor-pointer"
-                  >
-                    <p className="text-xs sm:text-sm font-black text-[#2C2218]">{opt.labelTh}</p>
-                    <p className="text-[11px] text-[#6E5C46] mt-0.5">{opt.hintTh}</p>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* TRANSLUCENT CHINESE-DRAMA STYLE SYSTEM CHOICE POP-UP (A/B/C Choices) */}
+      {(localSystemChoiceEvent ||
+        (cityState.activeEvent && hiddenCityEventId !== `${cityState.day}:${cityState.activeEvent.id}`)) && (() => {
+        const activeSysEvt = localSystemChoiceEvent || cityState.activeEvent!;
+        const isLocal = Boolean(localSystemChoiceEvent);
+        return (
+          <SystemChoicePopup
+            event={activeSysEvt}
+            day={cityState.day}
+            currentCoins={farmState.coins}
+            onSelectOption={(optId) => {
+              const res = resolveCityEventChoice(
+                isLocal ? { ...cityState, activeEvent: activeSysEvt } : cityState,
+                optId,
+                farmState.coins
+              );
+              handleApplyCityResult(res);
+              if (res.ok) {
+                setLocalSystemChoiceEvent(null);
+                setHiddenCityEventId(null);
+              }
+            }}
+            onDismiss={() => {
+              if (isLocal) {
+                setLocalSystemChoiceEvent(null);
+              } else if (cityState.activeEvent) {
+                setHiddenCityEventId(`${cityState.day}:${cityState.activeEvent.id}`);
+              }
+            }}
+          />
+        );
+      })()}
 
       {/* INVISIBLE-AT-REST FLOATING TOUCH JOYSTICK ZONE (Flush Bottom-Left) */}
       {!zenHud && drawerMode === 'none' && showTouchPad && (
@@ -2518,7 +2541,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         </div>
       )}
 
-      {/* RIGHT-THUMB CONTEXT ACTION (Positioned cleanly above bottom-right circular orbs) */}
+      {/* RIGHT-THUMB CONTEXTUAL SYSTEM CHOICE CARD (Floats cleanly above bottom-right circular orbs) */}
       {!zenHud &&
         drawerMode === 'none' &&
         ((nearbyMeta && !inspectedLandmarkId && !selectedPlacedItemId) ||
@@ -2529,32 +2552,81 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             }`}
           >
             {nearbyMeta && !inspectedLandmarkId && !selectedPlacedItemId ? (
-              <button
-                type="button"
-                onClick={() => handleSelectLandmark(nearbyMeta.id, true)}
-                className="pointer-events-auto h-10 px-4 rounded-2xl bg-emerald-500/85 hover:bg-emerald-400/95 backdrop-blur-md border border-white/40 text-white flex items-center gap-2 cursor-pointer shadow-lg transition"
-              >
-                <MapPin className="w-4 h-4 shrink-0" />
-                <span className="text-xs font-black whitespace-nowrap">
-                  เข้า {nearbyMeta.shortNameTh}
-                </span>
-                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-              </button>
+              <div className="pointer-events-auto w-[256px] sm:w-[276px] rounded-2xl bg-slate-950/42 backdrop-blur-md border border-cyan-300/40 shadow-[0_8px_28px_rgba(8,145,178,0.22)] text-white p-2.5 space-y-2">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold text-cyan-200 flex items-center gap-1 truncate">
+                    <Sparkles className="w-3 h-3 text-amber-300 shrink-0" />
+                    <span className="truncate">ระบบ · {nearbyMeta.shortNameTh}</span>
+                  </p>
+                  <p className="text-[10.5px] text-white/85 truncate mt-0.5">
+                    {nearbyMeta.subtitleTh}
+                  </p>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectLandmark(nearbyMeta.id, true)}
+                    className="h-8 px-2 rounded-xl bg-emerald-400/85 hover:bg-emerald-300 text-slate-950 text-[11px] font-black flex items-center justify-center gap-1 cursor-pointer transition whitespace-nowrap"
+                  >
+                    <span className="font-mono text-[10px] opacity-80">A</span>
+                    <span className="truncate">เปิดตัวเลือก</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('light');
+                      const nextEvt = triggerSystemChoiceEvent(
+                        { ...cityState, activeEvent: localSystemChoiceEvent || cityState.activeEvent },
+                        nearbyMeta.id
+                      ).activeEvent;
+                      if (nextEvt) {
+                        setHiddenCityEventId(null);
+                        setLocalSystemChoiceEvent(nextEvt);
+                      }
+                    }}
+                    className="h-8 px-2 rounded-xl bg-cyan-400/20 hover:bg-cyan-400/35 border border-cyan-300/45 text-cyan-100 text-[11px] font-black flex items-center justify-center gap-1 cursor-pointer transition whitespace-nowrap"
+                  >
+                    <span className="font-mono text-[10px] text-amber-300">B</span>
+                    <span className="truncate">เลือกชะตา</span>
+                  </button>
+                </div>
+              </div>
             ) : nearbyResident && !inspectedResidentId && !inspectedLandmarkId ? (
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('light');
-                  setInspectedResidentId(nearbyResident.userId);
-                }}
-                className="pointer-events-auto h-10 px-4 rounded-2xl bg-slate-950/55 hover:bg-slate-950/75 backdrop-blur-md border border-white/35 text-white flex items-center gap-2 cursor-pointer shadow-lg transition"
-              >
-                <Home className="w-4 h-4 text-amber-300 shrink-0" />
-                <span className="text-xs font-black whitespace-nowrap">
-                  หน้าบ้านของ {nearbyResident.shortNameTh}
-                </span>
-                <ArrowRight className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-              </button>
+              <div className="pointer-events-auto w-[256px] sm:w-[276px] rounded-2xl bg-slate-950/42 backdrop-blur-md border border-cyan-300/40 shadow-[0_8px_28px_rgba(8,145,178,0.22)] text-white p-2.5 space-y-2">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold text-cyan-200 flex items-center gap-1 truncate">
+                    <Home className="w-3 h-3 text-amber-300 shrink-0" />
+                    <span className="truncate">ระบบ · บ้านของ {nearbyResident.shortNameTh}</span>
+                  </p>
+                  <p className="text-[10.5px] text-white/85 truncate mt-0.5">
+                    เข้าชมห้อง 3D · กดถูกใจ · ช่วยดูแลบ้าน
+                  </p>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('light');
+                      setInspectedResidentId(nearbyResident.userId);
+                    }}
+                    className="h-8 px-2 rounded-xl bg-amber-300/85 hover:bg-amber-200 text-slate-950 text-[11px] font-black flex items-center justify-center gap-1 cursor-pointer transition whitespace-nowrap"
+                  >
+                    <span className="font-mono text-[10px] opacity-80">A</span>
+                    <span className="truncate">เยี่ยมชมบ้าน</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={nearbyResident.helpedToday}
+                    onClick={() => handleHelpNeighbor(nearbyResident.userId)}
+                    className="h-8 px-2 rounded-xl bg-emerald-400/20 hover:bg-emerald-400/35 disabled:opacity-45 border border-emerald-300/45 text-emerald-100 text-[11px] font-black flex items-center justify-center gap-1 cursor-pointer disabled:cursor-not-allowed transition whitespace-nowrap"
+                  >
+                    <span className="font-mono text-[10px] text-amber-300">B</span>
+                    <span className="truncate">
+                      {nearbyResident.helpedToday ? 'ช่วยแล้ว' : 'ช่วยบ้าน (+15)'}
+                    </span>
+                  </button>
+                </div>
+              </div>
             ) : null}
           </div>
         )}

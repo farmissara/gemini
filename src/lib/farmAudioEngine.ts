@@ -20,7 +20,8 @@ export type FarmSfxType =
   | 'duck'
   | 'wheelTick'
   | 'gift'
-  | 'siren';
+  | 'siren'
+  | 'systemDing';
 
 export type MusicMoodMode = 'day' | 'evening_lofi' | 'rush';
 
@@ -591,6 +592,11 @@ class FarmAudioEngine {
         case 'siren':
           this.playTone(ctx, 587.33, now, 0.18, 'sine', 0.034, 698.46, sfxBus, 0.025);
           this.playTone(ctx, 698.46, now + 0.18, 0.18, 'sine', 0.032, 587.33, sfxBus, 0.025);
+          break;
+        case 'systemDing':
+          // Soft crystal glass "Ding!" (pure sine harmonics routed through safety limiter)
+          this.playTone(ctx, 1046.5, now, 0.36, 'sine', 0.032, undefined, sfxBus, 0.014);
+          this.playTone(ctx, 1567.98, now + 0.06, 0.44, 'sine', 0.026, undefined, sfxBus, 0.016);
           break;
       }
     } catch {
