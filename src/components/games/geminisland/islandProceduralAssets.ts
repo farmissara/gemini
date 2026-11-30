@@ -22,6 +22,10 @@ import {
   type SchoolHonorBadgeTier,
   type TownResidentHouse,
   type TownSeasonTheme,
+  type WardrobeFaceStyle,
+  type WardrobeGender,
+  type WardrobeHairStyle,
+  type WardrobeOutfitStyle,
 } from '../../../lib/dreamTownEngine';
 
 export type IslandZoneId = 'home' | 'business' | 'civic' | 'arcade';
@@ -2397,21 +2401,43 @@ function buildSculptedCharacterHead(
   radius: number,
   skinMat: THREE.Material,
   hairMat: THREE.Material,
-  style: 'short' | 'bob' | 'ponytail' | 'cap' = 'short'
+  style: WardrobeHairStyle = 'short',
+  options?: {
+    faceStyle?: WardrobeFaceStyle;
+    gender?: WardrobeGender;
+  }
 ) {
+  const faceStyle = options?.faceStyle || 'smile';
+  const gender = options?.gender || 'neutral';
   const scleraMat = tracker.mat({ color: '#ffffff', roughness: 0.2 });
   const irisMat = tracker.mat({ color: '#0f172a', roughness: 0.15 });
   const glintMat = tracker.mat({ color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 0.55 });
   const smileMat = tracker.mat({ color: '#9a3412', roughness: 0.55 });
-  const blushMat = tracker.mat({ color: '#fda4af', roughness: 0.7, transparent: true, opacity: 0.55 });
+  const blushMat = tracker.mat({
+    color: faceStyle === 'cheerful' ? '#fb7185' : '#fda4af',
+    roughness: 0.7,
+    transparent: true,
+    opacity: faceStyle === 'cheerful' ? 0.72 : 0.52,
+  });
   const noseMat = tracker.mat({ color: '#f4b592', roughness: 0.65 });
 
   // Neck
-  addCyl(tracker, parent, radius * 0.34, radius * 0.4, radius * 0.42, 10, 0, headY - radius * 0.95, 0, skinMat);
+  addCyl(
+    tracker,
+    parent,
+    radius * (gender === 'female' ? 0.31 : 0.35),
+    radius * (gender === 'female' ? 0.36 : 0.42),
+    radius * 0.42,
+    10,
+    0,
+    headY - radius * 0.95,
+    0,
+    skinMat
+  );
 
   // Main head
   const head = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius, 18, 16)), skinMat);
-  head.scale.set(1, 1.04, 0.96);
+  head.scale.set(gender === 'female' ? 0.97 : 1.01, 1.04, 0.96);
   head.position.set(0, headY, 0);
   head.castShadow = true;
   parent.add(head);
@@ -2442,9 +2468,20 @@ function buildSculptedCharacterHead(
     glint.position.set(ex - radius * 0.03, headY + radius * 0.08, faceZ + radius * 0.08);
     parent.add(glint);
 
+    // Eyelash wing accent for female preset/style
+    if (gender === 'female') {
+      const lash = new THREE.Mesh(
+        tracker.trackGeo(new THREE.BoxGeometry(radius * 0.12, radius * 0.035, radius * 0.04)),
+        irisMat
+      );
+      lash.position.set(ex + dir * radius * 0.12, headY + radius * 0.14, faceZ + radius * 0.04);
+      lash.rotation.z = dir * 0.28;
+      parent.add(lash);
+    }
+
     const brow = new THREE.Mesh(tracker.trackGeo(new THREE.BoxGeometry(radius * 0.22, radius * 0.05, radius * 0.05)), hairMat);
     brow.position.set(ex, headY + radius * 0.24, faceZ + radius * 0.02);
-    brow.rotation.z = dir * -0.1;
+    brow.rotation.z = faceStyle === 'cool' ? dir * 0.16 : dir * -0.1;
     parent.add(brow);
 
     const blush = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius * 0.12, 8, 6)), blushMat);
@@ -2453,44 +2490,217 @@ function buildSculptedCharacterHead(
     parent.add(blush);
   }
 
+  // Optional 3D Stylish Glasses
+  if (faceStyle === 'glasses') {
+    const frameMat = tracker.mat({ color: '#1e293b', metalness: 0.55, roughness: 0.25 });
+    const lensMat = tracker.mat({
+      color: '#e0f2fe',
+      roughness: 0.1,
+      metalness: 0.15,
+      transparent: true,
+      opacity: 0.35,
+    });
+    for (const dir of [-1, 1]) {
+      const rim = new THREE.Mesh(
+        tracker.trackGeo(new THREE.TorusGeometry(radius * 0.22, radius * 0.028, 8, 16)),
+        frameMat
+      );
+      rim.position.set(dir * radius * 0.35, headY + radius * 0.05, faceZ + radius * 0.1);
+      parent.add(rim);
+      const lens = new THREE.Mesh(
+        tracker.trackGeo(new THREE.CircleGeometry(radius * 0.2, 14)),
+        lensMat
+      );
+      lens.position.set(dir * radius * 0.35, headY + radius * 0.05, faceZ + radius * 0.095);
+      parent.add(lens);
+    }
+    const bridge = new THREE.Mesh(
+      tracker.trackGeo(new THREE.BoxGeometry(radius * 0.26, radius * 0.035, radius * 0.04)),
+      frameMat
+    );
+    bridge.position.set(0, headY + radius * 0.07, faceZ + radius * 0.11);
+    parent.add(bridge);
+  }
+
   const nose = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius * 0.1, 8, 6)), noseMat);
   nose.position.set(0, headY - radius * 0.08, faceZ + radius * 0.06);
   parent.add(nose);
 
-  const smile = new THREE.Mesh(tracker.trackGeo(new THREE.BoxGeometry(radius * 0.26, radius * 0.05, radius * 0.05)), smileMat);
-  smile.position.set(0, headY - radius * 0.28, faceZ + radius * 0.02);
+  const smile = new THREE.Mesh(
+    tracker.trackGeo(
+      new THREE.BoxGeometry(
+        radius * (faceStyle === 'cheerful' ? 0.34 : faceStyle === 'cool' ? 0.22 : 0.27),
+        radius * (faceStyle === 'cheerful' ? 0.075 : 0.05),
+        radius * 0.05
+      )
+    ),
+    smileMat
+  );
+  smile.position.set(faceStyle === 'cool' ? radius * 0.04 : 0, headY - radius * 0.28, faceZ + radius * 0.02);
+  if (faceStyle === 'cool') smile.rotation.z = 0.14;
   parent.add(smile);
 
   // Layered hair crown & bangs
   const hairCrown = new THREE.Mesh(
-    tracker.trackGeo(new THREE.SphereGeometry(radius * 1.06, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62)),
+    tracker.trackGeo(new THREE.SphereGeometry(radius * 1.07, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62)),
     hairMat
   );
   hairCrown.position.set(0, headY + radius * 0.12, -radius * 0.06);
   hairCrown.rotation.x = -0.18;
   parent.add(hairCrown);
 
-  const bangs = addRoundedBox(
-    tracker,
-    parent,
-    radius * 1.25,
-    radius * 0.28,
-    radius * 0.42,
-    0.06,
-    0,
-    headY + radius * 0.62,
-    radius * 0.65,
-    hairMat,
-    0.02,
-    false
-  );
-  bangs.rotation.x = 0.28;
+  if (style === 'side_part') {
+    const sweepLeft = addRoundedBox(
+      tracker,
+      parent,
+      radius * 0.92,
+      radius * 0.34,
+      radius * 0.48,
+      0.06,
+      -radius * 0.26,
+      headY + radius * 0.64,
+      radius * 0.62,
+      hairMat,
+      0.02,
+      false
+    );
+    sweepLeft.rotation.set(0.24, 0, 0.22);
+    const sweepRight = addRoundedBox(
+      tracker,
+      parent,
+      radius * 0.58,
+      radius * 0.26,
+      radius * 0.42,
+      0.05,
+      radius * 0.44,
+      headY + radius * 0.58,
+      radius * 0.56,
+      hairMat,
+      0.02,
+      false
+    );
+    sweepRight.rotation.set(0.22, 0, -0.32);
+  } else {
+    const bangs = addRoundedBox(
+      tracker,
+      parent,
+      radius * 1.25,
+      radius * 0.28,
+      radius * 0.42,
+      0.06,
+      0,
+      headY + radius * 0.62,
+      radius * 0.65,
+      hairMat,
+      0.02,
+      false
+    );
+    bangs.rotation.x = 0.28;
+  }
 
-  if (style === 'ponytail') {
+  if (style === 'spiky') {
+    const spikeCoords: Array<[number, number, number, number, number]> = [
+      [0, 0.98, 0.22, 0.25, 0],
+      [-0.42, 0.92, 0.15, 0.2, 0.42],
+      [0.42, 0.92, 0.15, 0.2, -0.42],
+      [-0.25, 1.0, -0.25, -0.2, 0.25],
+      [0.25, 1.0, -0.25, -0.2, -0.25],
+    ];
+    spikeCoords.forEach(([sx, sy, sz, rx, rz]) => {
+      const spike = new THREE.Mesh(
+        tracker.trackGeo(new THREE.ConeGeometry(radius * 0.24, radius * 0.68, 7)),
+        hairMat
+      );
+      spike.position.set(sx * radius, headY + sy * radius, sz * radius);
+      spike.rotation.set(rx, 0, rz);
+      parent.add(spike);
+    });
+  } else if (style === 'curly') {
+    const puffOffsets: Array<[number, number, number, number]> = [
+      [0, 0.96, 0.12, 0.42],
+      [-0.65, 0.72, 0.1, 0.38],
+      [0.65, 0.72, 0.1, 0.38],
+      [-0.78, 0.2, -0.15, 0.36],
+      [0.78, 0.2, -0.15, 0.36],
+      [-0.45, 0.76, -0.58, 0.42],
+      [0.45, 0.76, -0.58, 0.42],
+      [0, 0.46, -0.82, 0.44],
+    ];
+    puffOffsets.forEach(([px, py, pz, pr]) => {
+      const puff = new THREE.Mesh(
+        tracker.trackGeo(new THREE.SphereGeometry(radius * pr, 9, 7)),
+        hairMat
+      );
+      puff.position.set(px * radius, headY + py * radius, pz * radius);
+      parent.add(puff);
+    });
+  } else if (style === 'ponytail') {
+    const tieMat = tracker.mat({ color: '#f43f5e', roughness: 0.4 });
+    const band = new THREE.Mesh(tracker.trackGeo(new THREE.TorusGeometry(radius * 0.2, 0.025, 6, 12)), tieMat);
+    band.position.set(0, headY + radius * 0.26, -radius * 0.98);
+    band.rotation.x = 0.4;
+    parent.add(band);
     const tail = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius * 0.42, 10, 8)), hairMat);
-    tail.scale.set(0.8, 1.5, 0.85);
-    tail.position.set(0, headY + radius * 0.08, -radius * 1.15);
+    tail.scale.set(0.82, 1.55, 0.85);
+    tail.position.set(0, headY - radius * 0.04, -radius * 1.18);
+    tail.rotation.x = 0.22;
     parent.add(tail);
+  } else if (style === 'twin_tails') {
+    const ribbonMat = tracker.mat({ color: '#ec4899', roughness: 0.45 });
+    for (const dir of [-1, 1]) {
+      const bow = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius * 0.15, 8, 6)), ribbonMat);
+      bow.position.set(dir * radius * 0.92, headY + radius * 0.42, -radius * 0.24);
+      parent.add(bow);
+      const tail = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius * 0.34, 10, 8)), hairMat);
+      tail.scale.set(0.75, 1.85, 0.75);
+      tail.position.set(dir * radius * 1.12, headY - radius * 0.18, -radius * 0.28);
+      tail.rotation.z = dir * -0.18;
+      parent.add(tail);
+    }
+  } else if (style === 'long_wave') {
+    for (const dir of [-1, 1]) {
+      const lock = addRoundedBox(
+        tracker,
+        parent,
+        radius * 0.42,
+        radius * 1.48,
+        radius * 0.72,
+        0.1,
+        dir * radius * 0.86,
+        headY - radius * 0.42,
+        -radius * 0.22,
+        hairMat,
+        0.02,
+        false
+      );
+      lock.rotation.z = dir * -0.09;
+    }
+    const backCurtain = addRoundedBox(
+      tracker,
+      parent,
+      radius * 1.55,
+      radius * 1.52,
+      radius * 0.56,
+      0.12,
+      0,
+      headY - radius * 0.46,
+      -radius * 0.72,
+      hairMat,
+      0.02,
+      false
+    );
+    backCurtain.rotation.x = 0.08;
+  } else if (style === 'bun_double') {
+    const pinMat = tracker.mat({ color: '#fbbf24', metalness: 0.45, roughness: 0.35 });
+    for (const dir of [-1, 1]) {
+      const bun = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius * 0.42, 10, 8)), hairMat);
+      bun.position.set(dir * radius * 0.85, headY + radius * 0.85, -radius * 0.18);
+      parent.add(bun);
+      const band = new THREE.Mesh(tracker.trackGeo(new THREE.TorusGeometry(radius * 0.28, 0.03, 6, 12)), pinMat);
+      band.position.set(dir * radius * 0.76, headY + radius * 0.72, -radius * 0.16);
+      band.rotation.set(Math.PI / 2.2, dir * 0.4, 0);
+      parent.add(band);
+    }
   } else if (style === 'bob') {
     for (const dir of [-1, 1]) {
       const side = addRoundedBox(
@@ -2546,6 +2756,14 @@ export function buildPlayerAvatarRig(
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
 
+  const gender: WardrobeGender = wardrobe?.gender || 'neutral';
+  const outfitStyle: WardrobeOutfitStyle = wardrobe?.outfitStyle || 'casual_tee';
+  const faceStyle: WardrobeFaceStyle = wardrobe?.faceStyle || 'smile';
+  const primaryShirtHex =
+    outfitStyle === 'school_uniform'
+      ? '#f8fafc'
+      : wardrobe?.outfitColor || shirtHex || '#4f46e5';
+
   const shadowTex = createIslandContactShadowTexture(tracker);
   const shadowPlane = new THREE.Mesh(
     tracker.trackGeo(new THREE.PlaneGeometry(1.5, 1.5)),
@@ -2555,32 +2773,117 @@ export function buildPlayerAvatarRig(
   shadowPlane.position.y = 0.03;
   root.add(shadowPlane);
 
-  const skinMat = tracker.mat({ color: '#fbd3b6', roughness: 0.64 });
-  const shirtMat = tracker.mat({ color: wardrobe?.outfitColor || shirtHex || '#4f46e5', roughness: 0.54 });
+  const skinMat = tracker.mat({ color: wardrobe?.skinTone || '#fbd3b6', roughness: 0.64 });
+  const shirtMat = tracker.mat({ color: primaryShirtHex, roughness: 0.54 });
+  const accentOutfitMat = tracker.mat({
+    color: wardrobe?.outfitColor || shirtHex || '#e11d48',
+    roughness: 0.52,
+  });
   const jacketTrimMat = tracker.mat({ color: '#ffffff', roughness: 0.58 });
-  const pantsMat = tracker.mat({ color: '#1e293b', roughness: 0.72 });
+  const hasSkirt =
+    outfitStyle === 'pleated_skirt' ||
+    (outfitStyle === 'school_uniform' && gender === 'female');
+  const pantsColor =
+    outfitStyle === 'sport_jersey'
+      ? '#0f172a'
+      : outfitStyle === 'thai_chut'
+        ? wardrobe?.outfitColor || '#7e22ce'
+        : hasSkirt
+          ? '#e2e8f0'
+          : '#1e293b';
+  const pantsMat = tracker.mat({ color: pantsColor, roughness: 0.72 });
   const shoeMat = tracker.mat({ color: '#0f172a', roughness: 0.68 });
   const soleMat = tracker.mat({ color: '#f8fafc', roughness: 0.75 });
   const hairMat = tracker.mat({ color: wardrobe?.hairColor || '#1e293b', roughness: 0.78 });
   const packMat = tracker.mat({ color: wardrobe?.backpackColor || '#f59e0b', roughness: 0.58 });
 
-  // Hip-pivoted articulated legs + two-tone sneakers
+  // Hip-pivoted articulated legs + two-tone sneakers (skirts swap upper trouser leg for skin + knee socks)
   const buildLegPivot = (sideX: number) => {
     const pivot = new THREE.Group();
     pivot.position.set(sideX, 0.66, 0);
-    addCyl(tracker, pivot, 0.115, 0.095, 0.52, 10, 0, -0.26, 0, pantsMat);
+    if (hasSkirt) {
+      addCyl(tracker, pivot, 0.1, 0.088, 0.28, 10, 0, -0.14, 0, skinMat);
+      addCyl(tracker, pivot, 0.092, 0.082, 0.24, 10, 0, -0.4, 0, pantsMat);
+    } else {
+      addCyl(tracker, pivot, 0.115, 0.095, 0.52, 10, 0, -0.26, 0, pantsMat);
+    }
     addRoundedBox(tracker, pivot, 0.21, 0.11, 0.3, 0.06, 0, -0.55, 0.04, shoeMat, 0.02);
     addRoundedBox(tracker, pivot, 0.22, 0.05, 0.32, 0.06, 0, -0.62, 0.04, soleMat, 0.01);
     bodyGroup.add(pivot);
     return pivot;
   };
-  const leftLeg = buildLegPivot(-0.14);
-  const rightLeg = buildLegPivot(0.14);
+  const legSpread = gender === 'female' ? 0.125 : 0.145;
+  const leftLeg = buildLegPivot(-legSpread);
+  const rightLeg = buildLegPivot(legSpread);
 
-  // Tailored tapered torso + collar + belt + backpack
-  addCyl(tracker, bodyGroup, 0.27, 0.23, 0.72, 14, 0, 1.02, 0, shirtMat);
-  addCyl(tracker, bodyGroup, 0.24, 0.24, 0.07, 14, 0, 0.69, 0, shoeMat);
-  addRoundedBox(tracker, bodyGroup, 0.12, 0.09, 0.06, 0.02, 0, 0.69, 0.23, tracker.mat({ color: '#facc15', metalness: 0.6, roughness: 0.3 }), 0.01);
+  // Tailored tapered torso adjusted gently by gender silhouette
+  const topWidth = gender === 'female' ? 0.24 : gender === 'male' ? 0.29 : 0.27;
+  const waistWidth = gender === 'female' ? 0.2 : 0.235;
+  addCyl(tracker, bodyGroup, topWidth, waistWidth, 0.72, 14, 0, 1.02, 0, shirtMat);
+
+  if (hasSkirt) {
+    const skirtMat =
+      outfitStyle === 'school_uniform'
+        ? tracker.mat({ color: '#1e3a8a', roughness: 0.62 })
+        : accentOutfitMat;
+    addCyl(tracker, bodyGroup, 0.22, 0.36, 0.34, 14, 0, 0.58, 0, skirtMat);
+  }
+
+  // Outfit-specific 3D details
+  if (outfitStyle === 'school_uniform') {
+    const tieColor = gender === 'female' ? '#e11d48' : '#1d4ed8';
+    const tieMat = tracker.mat({ color: tieColor, roughness: 0.5 });
+    if (gender === 'female') {
+      const bow = addRoundedBox(tracker, bodyGroup, 0.18, 0.08, 0.05, 0.02, 0, 1.29, 0.22, tieMat, 0.01);
+      bow.rotation.x = -0.15;
+    } else {
+      addRoundedBox(tracker, bodyGroup, 0.075, 0.3, 0.04, 0.01, 0, 1.16, 0.23, tieMat, 0.01);
+    }
+  } else if (outfitStyle === 'hoodie_street') {
+    const hood = new THREE.Mesh(
+      tracker.trackGeo(new THREE.TorusGeometry(0.18, 0.065, 8, 14)),
+      shirtMat
+    );
+    hood.rotation.x = Math.PI * 0.44;
+    hood.position.set(0, 1.38, -0.05);
+    bodyGroup.add(hood);
+    addRoundedBox(tracker, bodyGroup, 0.28, 0.18, 0.07, 0.02, 0, 0.85, 0.22, jacketTrimMat, 0.01);
+  } else if (outfitStyle === 'sport_jersey') {
+    const stripeMat = tracker.mat({ color: '#facc15', roughness: 0.4 });
+    addRoundedBox(tracker, bodyGroup, 0.44, 0.09, 0.06, 0.02, 0, 1.12, 0.22, stripeMat, 0.01);
+    addRoundedBox(tracker, bodyGroup, 0.16, 0.14, 0.06, 0.02, 0, 1.08, -0.23, jacketTrimMat, 0.01);
+  } else if (outfitStyle === 'thai_chut') {
+    const goldSashMat = tracker.mat({ color: '#f59e0b', metalness: 0.45, roughness: 0.32 });
+    const sabai = addRoundedBox(
+      tracker,
+      bodyGroup,
+      0.16,
+      0.68,
+      0.12,
+      0.03,
+      -0.05,
+      1.04,
+      0.18,
+      goldSashMat,
+      0.01
+    );
+    sabai.rotation.z = gender === 'female' ? 0.45 : 0;
+  }
+
+  addCyl(tracker, bodyGroup, waistWidth + 0.01, waistWidth + 0.01, 0.07, 14, 0, 0.69, 0, shoeMat);
+  addRoundedBox(
+    tracker,
+    bodyGroup,
+    0.12,
+    0.09,
+    0.06,
+    0.02,
+    0,
+    0.69,
+    waistWidth,
+    tracker.mat({ color: '#facc15', metalness: 0.6, roughness: 0.3 }),
+    0.01
+  );
   addCyl(tracker, bodyGroup, 0.14, 0.18, 0.09, 12, 0, 1.38, 0, jacketTrimMat);
   // Adventure backpack
   addRoundedBox(tracker, bodyGroup, 0.38, 0.46, 0.2, 0.08, 0, 1.04, -0.27, packMat, 0.03);
@@ -2599,11 +2902,16 @@ export function buildPlayerAvatarRig(
     bodyGroup.add(pivot);
     return pivot;
   };
-  const leftArm = buildArmPivot(-0.34);
-  const rightArm = buildArmPivot(0.34);
+  const armOffset = gender === 'female' ? 0.31 : gender === 'male' ? 0.36 : 0.34;
+  const leftArm = buildArmPivot(-armOffset);
+  const rightArm = buildArmPivot(armOffset);
 
-  const hairStyle = wardrobe?.hatId === 'sun_cap' ? 'cap' : wardrobe?.hairStyle || 'short';
-  buildSculptedCharacterHead(tracker, bodyGroup, 1.73, 0.31, skinMat, hairMat, hairStyle);
+  const hairStyle: WardrobeHairStyle =
+    wardrobe?.hatId === 'sun_cap' ? 'cap' : wardrobe?.hairStyle || 'short';
+  buildSculptedCharacterHead(tracker, bodyGroup, 1.73, 0.31, skinMat, hairMat, hairStyle, {
+    faceStyle,
+    gender,
+  });
 
   // Dream Town Custom Headwear / Hats
   const hatId = wardrobe?.hatId || 'none';

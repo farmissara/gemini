@@ -28,6 +28,9 @@ import {
   updateDreamWardrobe,
   updateRoomThemes,
   voteHouseContest,
+  WARDROBE_CHARACTER_PRESETS,
+  WARDROBE_HAIR_STYLES,
+  WARDROBE_OUTFIT_STYLES,
 } from './dreamTownEngine';
 import { createInitialLifeCityState } from './lifeCityEngine';
 import { createStarterDreamPlotBlocks } from './voxelLifeSim';
@@ -289,6 +292,23 @@ describe('dreamTownEngine — room decor, wardrobe, neighbor social & dream shop
     assert.equal(mission.targetX, 12);
     assert.equal(mission.targetZ, -8);
     assert.ok(mission.rewardCoins > 0 && mission.durationSec > 0);
+  });
+
+  it('provides diverse male & female wardrobe presets, hairstyles, and persists gender/outfit fields', () => {
+    const malePresets = WARDROBE_CHARACTER_PRESETS.filter((p) => p.gender === 'male');
+    const femalePresets = WARDROBE_CHARACTER_PRESETS.filter((p) => p.gender === 'female');
+    assert.ok(malePresets.length >= 4);
+    assert.ok(femalePresets.length >= 4);
+    assert.ok(WARDROBE_HAIR_STYLES.length >= 10);
+    assert.ok(WARDROBE_OUTFIT_STYLES.length >= 6);
+
+    const base = createDefaultDreamTownState('school-1', 'user-1', 'มินตรา');
+    const updated = updateDreamWardrobe(base, femalePresets[1].wardrobe);
+    assert.equal(updated.wardrobe.gender, 'female');
+    assert.equal(updated.wardrobe.hairStyle, femalePresets[1].wardrobe.hairStyle);
+    assert.equal(updated.wardrobe.outfitStyle, femalePresets[1].wardrobe.outfitStyle);
+    assert.equal(updated.wardrobe.skinTone, femalePresets[1].wardrobe.skinTone);
+    assert.equal(updated.wardrobe.faceStyle, femalePresets[1].wardrobe.faceStyle);
   });
 });
 

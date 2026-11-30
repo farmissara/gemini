@@ -40,10 +40,15 @@ import {
 import {
   MARKET_PRICE_CAPS,
   TOWN_SUPPLY_CONTRACTS,
+  WARDROBE_CHARACTER_PRESETS,
+  WARDROBE_FACE_STYLES,
+  WARDROBE_GENDERS,
   WARDROBE_HAIR_COLORS,
   WARDROBE_HAIR_STYLES,
   WARDROBE_HATS,
   WARDROBE_OUTFIT_COLORS,
+  WARDROBE_OUTFIT_STYLES,
+  WARDROBE_SKIN_TONES,
   type AvatarWardrobeConfig,
   type DreamNeighborCard,
   type DreamShopListing,
@@ -163,6 +168,13 @@ export const DreamTownMenuModal: React.FC<DreamTownMenuModalProps> = ({
   onOpenSurvivalModal,
   onOpenSchoolLogin,
 }) => {
+  const [wardrobeGenderFilter, setWardrobeGenderFilter] = useState<'all' | 'male' | 'female'>(
+    dreamState.wardrobe.gender === 'male'
+      ? 'male'
+      : dreamState.wardrobe.gender === 'female'
+        ? 'female'
+        : 'all'
+  );
   const [activeTab, setActiveTab] = useState<DreamMenuTab>(initialTab);
   const [editingTownName, setEditingTownName] = useState(dreamState.townNameTh);
   const [editingMotto, setEditingMotto] = useState(dreamState.townMottoTh);
@@ -869,20 +881,182 @@ export const DreamTownMenuModal: React.FC<DreamTownMenuModalProps> = ({
             </div>
           )}
 
-          {/* TAB 3: AVATAR WARDROBE */}
+          {/* TAB 3: AVATAR WARDROBE (Gender, Presets, Skin, Hair, Face, Outfits, Hats) */}
           {activeTab === 'wardrobe' && (
             <div className="space-y-4">
+              {/* Gender & Character Presets */}
               <div className="game-slot p-4 rounded-2xl space-y-3">
-                <p className="text-xs font-black text-[#2C2218]">ทรงผม (Hair Style)</p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-black text-[#2C2218]">เพศ & รูปแบบตัวละคร 3D (แยกเพศ)</p>
+                    <p className="text-[11px] text-[#6E5C46]">
+                      เลือกเพศตัวละคร หรือแตะตัวละครสำเร็จรูปเพื่อเปลี่ยนทันที
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {WARDROBE_GENDERS.map((g) => {
+                      const active = (dreamState.wardrobe.gender || 'neutral') === g.id;
+                      return (
+                        <button
+                          key={g.id}
+                          type="button"
+                          onClick={() => {
+                            onUpdateWardrobe({ gender: g.id });
+                            setWardrobeGenderFilter(g.id === 'neutral' ? 'all' : g.id);
+                          }}
+                          className={`h-8 px-3 rounded-xl text-xs font-black cursor-pointer ${
+                            active ? 'game-btn-sky' : 'game-btn-cream'
+                          }`}
+                        >
+                          {g.nameTh}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Filter tabs for presets */}
+                <div className="flex items-center gap-1.5 pt-1">
+                  {(
+                    [
+                      { id: 'all', label: 'ตัวละครทั้งหมด (8 แบบ)' },
+                      { id: 'male', label: 'ตัวละครชาย (4 แบบ)' },
+                      { id: 'female', label: 'ตัวละครหญิง (4 แบบ)' },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setWardrobeGenderFilter(f.id)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-black cursor-pointer ${
+                        wardrobeGenderFilter === f.id ? 'game-btn-amber' : 'game-btn-cream'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {WARDROBE_HAIR_STYLES.map((hs) => {
+                  {WARDROBE_CHARACTER_PRESETS.filter(
+                    (p) => wardrobeGenderFilter === 'all' || p.gender === wardrobeGenderFilter
+                  ).map((preset) => {
+                    const active =
+                      dreamState.wardrobe.gender === preset.wardrobe.gender &&
+                      dreamState.wardrobe.hairStyle === preset.wardrobe.hairStyle &&
+                      dreamState.wardrobe.outfitStyle === preset.wardrobe.outfitStyle &&
+                      dreamState.wardrobe.outfitColor === preset.wardrobe.outfitColor;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => onUpdateWardrobe(preset.wardrobe)}
+                        className={`p-2.5 rounded-xl text-left transition cursor-pointer flex items-center gap-2 ${
+                          active ? 'game-btn-emerald' : 'game-card hover:-translate-y-0.5'
+                        }`}
+                      >
+                        <span
+                          className="w-7 h-7 rounded-lg border-2 border-white shadow shrink-0"
+                          style={{ backgroundColor: preset.wardrobe.outfitColor }}
+                        />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-black truncate">{preset.nameTh}</p>
+                          <p className={`text-[10px] truncate ${active ? 'text-emerald-100' : 'text-[#6E5C46]'}`}>
+                            {preset.subtitleTh}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Skin Tone & Face Expression */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="game-card p-4 rounded-2xl space-y-2.5">
+                  <p className="text-xs font-black text-[#2C2218]">โทนสีผิว (Skin Tone)</p>
+                  <div className="flex flex-wrap gap-2">
+                    {WARDROBE_SKIN_TONES.map((skin) => (
+                      <button
+                        key={skin.hex}
+                        type="button"
+                        title={skin.nameTh}
+                        onClick={() => onUpdateWardrobe({ skinTone: skin.hex })}
+                        className={`w-9 h-9 rounded-xl border-2 border-b-[3px] cursor-pointer transition shadow-sm ${
+                          (dreamState.wardrobe.skinTone || '#fbd3b6') === skin.hex
+                            ? 'border-sky-600 scale-110 ring-2 ring-sky-300'
+                            : 'border-[#D9C8A6]'
+                        }`}
+                        style={{ backgroundColor: skin.hex }}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div className="game-card p-4 rounded-2xl space-y-2.5">
+                  <p className="text-xs font-black text-[#2C2218]">สีหน้า & แว่นตา</p>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {WARDROBE_FACE_STYLES.map((face) => {
+                      const active = (dreamState.wardrobe.faceStyle || 'smile') === face.id;
+                      return (
+                        <button
+                          key={face.id}
+                          type="button"
+                          onClick={() => onUpdateWardrobe({ faceStyle: face.id })}
+                          className={`h-8 px-2.5 rounded-xl text-[11px] font-black cursor-pointer ${
+                            active ? 'game-btn-sky' : 'game-btn-cream'
+                          }`}
+                        >
+                          {face.nameTh}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Outfits */}
+              <div className="game-slot p-4 rounded-2xl space-y-3">
+                <p className="text-xs font-black text-[#2C2218]">สไตล์ชุดแต่งกาย (Outfit Style)</p>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {WARDROBE_OUTFIT_STYLES.map((st) => {
+                    const active = (dreamState.wardrobe.outfitStyle || 'casual_tee') === st.id;
+                    return (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => onUpdateWardrobe({ outfitStyle: st.id })}
+                        className={`h-9 px-3 rounded-xl text-xs font-black cursor-pointer flex items-center justify-between gap-1 ${
+                          active ? 'game-btn-sky' : 'game-btn-cream'
+                        }`}
+                      >
+                        <span className="truncate">{st.nameTh}</span>
+                        <span className="text-[10px] opacity-75 shrink-0">
+                          {st.genderTag === 'male' ? 'ชาย' : st.genderTag === 'female' ? 'หญิง' : 'รวม'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Hair Styles (10 diverse male/female styles) */}
+              <div className="game-slot p-4 rounded-2xl space-y-3">
+                <p className="text-xs font-black text-[#2C2218]">ทรงผมหลากหลาย ({WARDROBE_HAIR_STYLES.length} ทรง)</p>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                  {WARDROBE_HAIR_STYLES.filter(
+                    (hs) =>
+                      wardrobeGenderFilter === 'all' ||
+                      hs.genderTag === 'all' ||
+                      hs.genderTag === wardrobeGenderFilter
+                  ).map((hs) => {
                     const active = dreamState.wardrobe.hairStyle === hs.id;
                     return (
                       <button
                         key={hs.id}
                         type="button"
                         onClick={() => onUpdateWardrobe({ hairStyle: hs.id })}
-                        className={`h-9 px-3 rounded-xl text-xs font-black cursor-pointer ${
+                        className={`h-9 px-2.5 rounded-xl text-[11px] font-black cursor-pointer truncate ${
                           active ? 'game-btn-sky' : 'game-btn-cream'
                         }`}
                       >

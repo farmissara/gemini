@@ -37,6 +37,7 @@ import {
   RotateCw,
   Route,
   ShieldAlert,
+  Shirt,
   ShoppingBag,
   SkipForward,
   Sparkles,
@@ -217,6 +218,7 @@ import {
 import {
   isCompactLandscapeViewport,
   isMobileViewport,
+  isTouchDevice,
   subscribeViewportOrientationChange,
 } from '../../../lib/screenOrientation';
 
@@ -537,12 +539,15 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const [shopNotice, setShopNotice] = useState<string | null>(null);
   const [zenHud, setZenHud] = useState(false);
   const [ambienceOn, setAmbienceOn] = useState(false);
-  const [showTouchPad, setShowTouchPad] = useState(() => isMobileViewport());
+  const [showTouchPad, setShowTouchPad] = useState(() => isMobileViewport() || isTouchDevice());
   const [isCompactLandscape, setIsCompactLandscape] = useState(() => isCompactLandscapeViewport());
 
   useEffect(() => {
     return subscribeViewportOrientationChange(() => {
       setIsCompactLandscape(isCompactLandscapeViewport());
+      if (isMobileViewport() || isTouchDevice()) {
+        setShowTouchPad(true);
+      }
     });
   }, []);
 
@@ -553,6 +558,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const [placementRotationY, setPlacementRotationY] = useState<number>(0);
   const [selectedPlacedItemId, setSelectedPlacedItemId] = useState<string | null>(null);
   const [cameraPreset, setCameraPreset] = useState<'diorama' | 'follow'>('diorama');
+  const [cameraRotateCommand, setCameraRotateCommand] = useState<{ dir: -1 | 1; nonce: number } | null>(null);
   const [survivalModalOpen, setSurvivalModalOpen] = useState<boolean>(false);
   const [showWorkplaceMiniGame, setShowWorkplaceMiniGame] = useState<boolean>(false);
   const [showGameWheel, setShowGameWheel] = useState<boolean>(false);
@@ -1602,6 +1608,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           activeBlueprintId={selectedBlueprintId}
           placementRotationY={placementRotationY}
           cameraPreset={cameraPreset}
+          cameraRotateCommand={cameraRotateCommand}
           students={students}
           attendance={attendance}
           inspectorOpen={Boolean(inspectedLandmarkId || selectedPlacedItemId || inspectedResidentId)}
@@ -1672,7 +1679,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           )}
 
           {!zenHud && (
-            <button
+            <>
+              <button
               type="button"
               onClick={() => {
                 setProfileSubTab('overview');
@@ -1693,19 +1701,33 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   {playerLevel}
                 </div>
               )}
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className="text-xs font-black truncate max-w-[100px] sm:max-w-[160px]">
-                  LifeTown 3D
-                </span>
-                <span className="text-[11px] font-mono font-bold text-amber-300 shrink-0 tabular-nums">
-                  Lv.{playerLevel}
-                </span>
-              </div>
-            </button>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="text-xs font-black truncate max-w-[100px] sm:max-w-[160px]">
+                    LifeTown 3D
+                  </span>
+                  <span className="text-[11px] font-mono font-bold text-amber-300 shrink-0 tabular-nums">
+                    Lv.{playerLevel}
+                  </span>
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('light');
+                  setDreamMenuInitialTab('wardrobe');
+                  setDrawerMode('dream_menu');
+                }}
+                title="เปลี่ยนตัวละคร แยกเพศ และชุดแต่งกาย"
+                aria-label="เปลี่ยนตัวละคร"
+                className="w-9 h-9 rounded-full bg-slate-950/60 hover:bg-slate-950/80 border border-white/25 text-white flex items-center justify-center cursor-pointer shrink-0 shadow-md transition"
+              >
+                <Shirt className="w-4 h-4 text-emerald-300" />
+              </button>
+            </>
           )}
         </div>
 
-        {/* Top-Right: Single Unboxed Resource Strip + Hide HUD Eye */}
+        {/* Top-Right: Single Unboxed Resource Strip + Rotate Camera + Hide HUD Eye */}
         <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
           {!zenHud && (
             <button
@@ -1733,6 +1755,21 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               {(cityState.health < 60 || burnoutStatus.score >= 56) && (
                 <span className="w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white shrink-0" />
               )}
+            </button>
+          )}
+
+          {!zenHud && (
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('light');
+                setCameraRotateCommand({ dir: 1, nonce: Date.now() });
+              }}
+              title="หมุนมุมมองเมือง 45 องศา"
+              aria-label="หมุนมุมมอง"
+              className="w-9 h-9 rounded-full bg-slate-950/60 hover:bg-slate-950/80 border border-white/25 text-white flex items-center justify-center cursor-pointer shrink-0 shadow-md transition"
+            >
+              <RotateCw className="w-4 h-4 text-sky-300" />
             </button>
           )}
 
@@ -1853,53 +1890,51 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         </div>
       )}
 
-      {/* SMOOTH 360 ANALOG THUMBSTICK & RIGHT-THUMB CONTEXT ACTION (3D Walk Mode) */}
+      {/* INVISIBLE-AT-REST FLOATING TOUCH JOYSTICK ZONE (Flush Bottom-Left) */}
+      {!zenHud && drawerMode === 'none' && showTouchPad && (
+        <div className="pointer-events-none absolute bottom-0 left-0 z-20">
+          <VirtualThumbstick inputDirRef={inputDirRef} compact={isCompactLandscape} />
+        </div>
+      )}
+
+      {/* RIGHT-THUMB CONTEXT ACTION (3D Walk Mode) */}
       {!zenHud &&
         drawerMode === 'none' &&
-        (showTouchPad ||
-          (nearbyMeta && !inspectedLandmarkId && !selectedPlacedItemId) ||
+        ((nearbyMeta && !inspectedLandmarkId && !selectedPlacedItemId) ||
           (nearbyResident && !inspectedResidentId && !inspectedLandmarkId)) && (
           <div
-            className={`pointer-events-none absolute left-3 right-3 z-20 flex items-end justify-between gap-3 ${
+            className={`pointer-events-none absolute right-3 z-20 flex flex-col items-end gap-2 ${
               isCompactLandscape ? 'bottom-13' : 'bottom-16'
             }`}
           >
-            <div>
-              {showTouchPad && (
-                <VirtualThumbstick inputDirRef={inputDirRef} compact={isCompactLandscape} />
-              )}
-            </div>
-
-            <div className="flex flex-col items-end gap-2">
-              {nearbyMeta && !inspectedLandmarkId && !selectedPlacedItemId ? (
-                <button
-                  type="button"
-                  onClick={() => handleSelectLandmark(nearbyMeta.id, true)}
-                  className="pointer-events-auto game-btn-emerald px-4 py-2.5 rounded-2xl flex items-center gap-2 cursor-pointer shadow-lg"
-                >
-                  <MapPin className="w-4 h-4 shrink-0" />
-                  <span className="text-xs font-black whitespace-nowrap">
-                    เข้า {nearbyMeta.shortNameTh}
-                  </span>
-                  <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-                </button>
-              ) : nearbyResident && !inspectedResidentId && !inspectedLandmarkId ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic('light');
-                    setInspectedResidentId(nearbyResident.userId);
-                  }}
-                  className="pointer-events-auto game-btn-cream px-4 py-2.5 rounded-2xl flex items-center gap-2 cursor-pointer shadow-lg"
-                >
-                  <Home className="w-4 h-4 text-violet-600 shrink-0" />
-                  <span className="text-xs font-black whitespace-nowrap">
-                    หน้าบ้านของ {nearbyResident.shortNameTh}
-                  </span>
-                  <ArrowRight className="w-3.5 h-3.5 text-violet-600 shrink-0" />
-                </button>
-              ) : null}
-            </div>
+            {nearbyMeta && !inspectedLandmarkId && !selectedPlacedItemId ? (
+              <button
+                type="button"
+                onClick={() => handleSelectLandmark(nearbyMeta.id, true)}
+                className="pointer-events-auto game-btn-emerald px-4 py-2.5 rounded-2xl flex items-center gap-2 cursor-pointer shadow-lg"
+              >
+                <MapPin className="w-4 h-4 shrink-0" />
+                <span className="text-xs font-black whitespace-nowrap">
+                  เข้า {nearbyMeta.shortNameTh}
+                </span>
+                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+              </button>
+            ) : nearbyResident && !inspectedResidentId && !inspectedLandmarkId ? (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('light');
+                  setInspectedResidentId(nearbyResident.userId);
+                }}
+                className="pointer-events-auto game-btn-cream px-4 py-2.5 rounded-2xl flex items-center gap-2 cursor-pointer shadow-lg"
+              >
+                <Home className="w-4 h-4 text-violet-600 shrink-0" />
+                <span className="text-xs font-black whitespace-nowrap">
+                  หน้าบ้านของ {nearbyResident.shortNameTh}
+                </span>
+                <ArrowRight className="w-3.5 h-3.5 text-violet-600 shrink-0" />
+              </button>
+            ) : null}
           </div>
         )}
 

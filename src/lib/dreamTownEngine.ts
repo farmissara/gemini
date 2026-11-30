@@ -10,10 +10,33 @@ import { HOME_TIERS, type LifeCityState } from './lifeCityEngine';
 
 export const DREAM_ROOM_GRID_SIZE = 6;
 
-export type WardrobeHairStyle = 'short' | 'bob' | 'ponytail' | 'cap';
+export type WardrobeGender = 'male' | 'female' | 'neutral';
+export type WardrobeOutfitStyle =
+  | 'casual_tee'
+  | 'school_uniform'
+  | 'pleated_skirt'
+  | 'hoodie_street'
+  | 'sport_jersey'
+  | 'thai_chut';
+export type WardrobeFaceStyle = 'smile' | 'cheerful' | 'cool' | 'glasses';
+export type WardrobeHairStyle =
+  | 'short'
+  | 'spiky'
+  | 'side_part'
+  | 'curly'
+  | 'bob'
+  | 'ponytail'
+  | 'twin_tails'
+  | 'long_wave'
+  | 'bun_double'
+  | 'cap';
 export type WardrobeHatId = 'none' | 'sun_cap' | 'beret' | 'crown_star' | 'cat_ears';
 
 export interface AvatarWardrobeConfig {
+  gender?: WardrobeGender;
+  skinTone?: string;
+  outfitStyle?: WardrobeOutfitStyle;
+  faceStyle?: WardrobeFaceStyle;
   hairStyle: WardrobeHairStyle;
   hairColor: string;
   outfitColor: string;
@@ -21,11 +44,207 @@ export interface AvatarWardrobeConfig {
   backpackColor: string;
 }
 
-export const WARDROBE_HAIR_STYLES: Array<{ id: WardrobeHairStyle; nameTh: string }> = [
-  { id: 'short', nameTh: 'ผมสั้นคลาสสิก' },
-  { id: 'bob', nameTh: 'ผมบ๊อบน่ารัก' },
-  { id: 'ponytail', nameTh: 'ผมหางม้า' },
-  { id: 'cap', nameTh: 'ทรงเปิดหน้า' },
+export const WARDROBE_GENDERS: Array<{
+  id: WardrobeGender;
+  nameTh: string;
+  descTh: string;
+}> = [
+  { id: 'male', nameTh: 'ผู้ชาย (Male)', descTh: 'ทรงผมเท่และชุดสไตล์หนุ่ม' },
+  { id: 'female', nameTh: 'ผู้หญิง (Female)', descTh: 'ทรงผมยาว-น่ารักและชุดกระโปรง/สไบ' },
+  { id: 'neutral', nameTh: 'อิสระ (Unisex)', descTh: 'ผสมสไตล์ได้อย่างอิสระทุกแบบ' },
+];
+
+export const WARDROBE_SKIN_TONES = [
+  { hex: '#fde2cf', nameTh: 'ขาวอมชมพู' },
+  { hex: '#fbd3b6', nameTh: 'ครีมอบอุ่น' },
+  { hex: '#f1c298', nameTh: 'น้ำผึ้งธรรมชาติ' },
+  { hex: '#dda372', nameTh: 'แทนทอง' },
+  { hex: '#b57b50', nameTh: 'น้ำตาลอุ่น' },
+  { hex: '#865439', nameTh: 'โกโก้เข้ม' },
+];
+
+export const WARDROBE_HAIR_STYLES: Array<{
+  id: WardrobeHairStyle;
+  nameTh: string;
+  genderTag: 'male' | 'female' | 'all';
+}> = [
+  { id: 'short', nameTh: 'ผมสั้นคลาสสิก', genderTag: 'male' },
+  { id: 'spiky', nameTh: 'ผมตั้งสไปกี้เท่', genderTag: 'male' },
+  { id: 'side_part', nameTh: 'แสกข้างเกาหลี', genderTag: 'male' },
+  { id: 'curly', nameTh: 'ผมลอนหยักศก', genderTag: 'male' },
+  { id: 'bob', nameTh: 'ผมบ๊อบน่ารัก', genderTag: 'female' },
+  { id: 'ponytail', nameTh: 'ผมหางม้าสูง', genderTag: 'female' },
+  { id: 'twin_tails', nameTh: 'ทวินเทลสองข้าง', genderTag: 'female' },
+  { id: 'long_wave', nameTh: 'ผมยาวลอนสลวย', genderTag: 'female' },
+  { id: 'bun_double', nameTh: 'ดังโงะมวยคู่', genderTag: 'female' },
+  { id: 'cap', nameTh: 'ทรงเปิดหน้า', genderTag: 'all' },
+];
+
+export const WARDROBE_OUTFIT_STYLES: Array<{
+  id: WardrobeOutfitStyle;
+  nameTh: string;
+  genderTag: 'male' | 'female' | 'all';
+}> = [
+  { id: 'casual_tee', nameTh: 'เสื้อลำลอง & กางเกง', genderTag: 'all' },
+  { id: 'school_uniform', nameTh: 'ชุดนักเรียน/นักศึกษา', genderTag: 'all' },
+  { id: 'pleated_skirt', nameTh: 'เสื้อเชิ้ต & กระโปรงจีบ', genderTag: 'female' },
+  { id: 'hoodie_street', nameTh: 'สตรีทฮู้ดดี้สุดคูล', genderTag: 'male' },
+  { id: 'sport_jersey', nameTh: 'ชุดกีฬาคล่องตัว', genderTag: 'all' },
+  { id: 'thai_chut', nameTh: 'ชุดไทยร่วมสมัย', genderTag: 'all' },
+];
+
+export const WARDROBE_FACE_STYLES: Array<{ id: WardrobeFaceStyle; nameTh: string }> = [
+  { id: 'smile', nameTh: 'ยิ้มอบอุ่น' },
+  { id: 'cheerful', nameTh: 'สดใสร่าเริง' },
+  { id: 'cool', nameTh: 'มาดเท่คูลๆ' },
+  { id: 'glasses', nameTh: 'สวมแว่นสายวิทย์ฯ' },
+];
+
+export interface WardrobeCharacterPreset {
+  id: string;
+  nameTh: string;
+  gender: 'male' | 'female';
+  subtitleTh: string;
+  wardrobe: AvatarWardrobeConfig;
+}
+
+export const WARDROBE_CHARACTER_PRESETS: WardrobeCharacterPreset[] = [
+  {
+    id: 'm_scholar',
+    nameTh: 'น้องภูผา นักเรียนคูล',
+    gender: 'male',
+    subtitleTh: 'แสกข้าง · ชุดนักเรียน · แว่นตา',
+    wardrobe: {
+      gender: 'male',
+      skinTone: '#fbd3b6',
+      outfitStyle: 'school_uniform',
+      faceStyle: 'glasses',
+      hairStyle: 'side_part',
+      hairColor: '#1e293b',
+      outfitColor: '#0ea5e9',
+      hatId: 'none',
+      backpackColor: '#4f46e5',
+    },
+  },
+  {
+    id: 'm_street',
+    nameTh: 'พี่คิน สายสตรีท',
+    gender: 'male',
+    subtitleTh: 'ผมตั้ง · ฮู้ดดี้ · หมวกแก๊ป',
+    wardrobe: {
+      gender: 'male',
+      skinTone: '#f1c298',
+      outfitStyle: 'hoodie_street',
+      faceStyle: 'cool',
+      hairStyle: 'spiky',
+      hairColor: '#312e81',
+      outfitColor: '#1e293b',
+      hatId: 'sun_cap',
+      backpackColor: '#f59e0b',
+    },
+  },
+  {
+    id: 'm_sport',
+    nameTh: 'กัปตันทิม นักกีฬา',
+    gender: 'male',
+    subtitleTh: 'ผมหยักศก · ชุดกีฬาสดใส',
+    wardrobe: {
+      gender: 'male',
+      skinTone: '#dda372',
+      outfitStyle: 'sport_jersey',
+      faceStyle: 'cheerful',
+      hairStyle: 'curly',
+      hairColor: '#78350f',
+      outfitColor: '#10b981',
+      hatId: 'none',
+      backpackColor: '#0ea5e9',
+    },
+  },
+  {
+    id: 'm_thai',
+    nameTh: 'คุณหลวงน้อย ราชปะแตน',
+    gender: 'male',
+    subtitleTh: 'ผมสั้น · ชุดไทยร่วมสมัย',
+    wardrobe: {
+      gender: 'male',
+      skinTone: '#f1c298',
+      outfitStyle: 'thai_chut',
+      faceStyle: 'smile',
+      hairStyle: 'short',
+      hairColor: '#1e293b',
+      outfitColor: '#f59e0b',
+      hatId: 'none',
+      backpackColor: '#78350f',
+    },
+  },
+  {
+    id: 'f_school',
+    nameTh: 'น้องมินท์ สาวนักเรียน',
+    gender: 'female',
+    subtitleTh: 'หางม้า · กระโปรงจีบ · ร่าเริง',
+    wardrobe: {
+      gender: 'female',
+      skinTone: '#fde2cf',
+      outfitStyle: 'pleated_skirt',
+      faceStyle: 'cheerful',
+      hairStyle: 'ponytail',
+      hairColor: '#78350f',
+      outfitColor: '#0ea5e9',
+      hatId: 'none',
+      backpackColor: '#f43f5e',
+    },
+  },
+  {
+    id: 'f_twintail',
+    nameTh: 'น้องมิ้ว สายไอดอล',
+    gender: 'female',
+    subtitleTh: 'ทวินเทล · หูแมว · ฮู้ดดี้ชมพู',
+    wardrobe: {
+      gender: 'female',
+      skinTone: '#fde2cf',
+      outfitStyle: 'hoodie_street',
+      faceStyle: 'smile',
+      hairStyle: 'twin_tails',
+      hairColor: '#be185d',
+      outfitColor: '#f43f5e',
+      hatId: 'cat_ears',
+      backpackColor: '#8b5cf6',
+    },
+  },
+  {
+    id: 'f_artist',
+    nameTh: 'พริมโรส นักวาดภาพ',
+    gender: 'female',
+    subtitleTh: 'ผมยาวลอน · หมวกเบเร่ต์ · แว่น',
+    wardrobe: {
+      gender: 'female',
+      skinTone: '#fbd3b6',
+      outfitStyle: 'pleated_skirt',
+      faceStyle: 'glasses',
+      hairStyle: 'long_wave',
+      hairColor: '#b45309',
+      outfitColor: '#8b5cf6',
+      hatId: 'beret',
+      backpackColor: '#f59e0b',
+    },
+  },
+  {
+    id: 'f_thai',
+    nameTh: 'แม่หญิงบัวแก้ว สไบงาม',
+    gender: 'female',
+    subtitleTh: 'ดังโงะมวยคู่ · ชุดไทยสไบเฉียง',
+    wardrobe: {
+      gender: 'female',
+      skinTone: '#f1c298',
+      outfitStyle: 'thai_chut',
+      faceStyle: 'smile',
+      hairStyle: 'bun_double',
+      hairColor: '#1e293b',
+      outfitColor: '#f59e0b',
+      hatId: 'crown_star',
+      backpackColor: '#ec4899',
+    },
+  },
 ];
 
 export const WARDROBE_HATS: Array<{ id: WardrobeHatId; nameTh: string }> = [
@@ -464,6 +683,10 @@ export interface TownResidentHouse {
 }
 
 export const createDefaultWardrobe = (shirtHex = '#4f46e5'): AvatarWardrobeConfig => ({
+  gender: 'neutral',
+  skinTone: '#fbd3b6',
+  outfitStyle: 'casual_tee',
+  faceStyle: 'smile',
   hairStyle: 'short',
   hairColor: '#1e293b',
   outfitColor: shirtHex,

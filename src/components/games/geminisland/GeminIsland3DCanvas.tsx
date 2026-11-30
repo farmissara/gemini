@@ -83,6 +83,7 @@ interface GeminIsland3DCanvasProps {
   activeBlueprintId?: TownBuildingBlueprintId;
   placementRotationY?: number;
   cameraPreset?: 'diorama' | 'follow';
+  cameraRotateCommand?: { dir: -1 | 1; nonce: number } | null;
   students?: Student[];
   attendance?: AttendanceRecord[];
   wardrobe?: AvatarWardrobeConfig;
@@ -113,6 +114,8 @@ const _projVec = new THREE.Vector3();
 const _targetGoal = new THREE.Vector3();
 const _camGoal = new THREE.Vector3();
 const _moveDir = new THREE.Vector3();
+const _camForward = new THREE.Vector3();
+const _camRight = new THREE.Vector3();
 const _skyTarget = new THREE.Color();
 const _hemiSkyTarget = new THREE.Color();
 const _hemiGroundTarget = new THREE.Color();
@@ -266,6 +269,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   activeBlueprintId = 'cozy_cottage',
   placementRotationY = 0,
   cameraPreset = 'diorama',
+  cameraRotateCommand = null,
   students = [],
   attendance = [],
   wardrobe,
@@ -465,6 +469,18 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     }
   }, [cameraPreset]);
 
+  const cameraPresetRef = useRef<'diorama' | 'follow'>(cameraPreset);
+  cameraPresetRef.current = cameraPreset;
+
+  const rotateStepCommandRef = useRef<{ dir: -1 | 1; nonce: number } | null>(null);
+  const lastRotateNonceRef = useRef<number>(0);
+  useEffect(() => {
+    if (cameraRotateCommand && cameraRotateCommand.nonce !== lastRotateNonceRef.current) {
+      lastRotateNonceRef.current = cameraRotateCommand.nonce;
+      rotateStepCommandRef.current = cameraRotateCommand;
+    }
+  }, [cameraRotateCommand]);
+
   const checkedInStudents = useMemo(
     () => deriveCheckedInStudentProfiles(students, attendance, { maxAgents: 14 }),
     [students, attendance]
@@ -657,11 +673,19 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(0, 1.2, 4);
     controls.enableDamping = !isSoftwareGl;
-    controls.dampingFactor = 0.08;
-    controls.maxPolarAngle = Math.PI * 0.44;
-    controls.minPolarAngle = 0.25;
-    controls.minDistance = 12;
+    controls.dampingFactor = 0.085;
+    controls.rotateSpeed = 0.85;
+    controls.zoomSpeed = 0.92;
+    controls.panSpeed = 0.85;
+    controls.screenSpacePanning = false;
+    controls.maxPolarAngle = Math.PI * 0.45;
+    controls.minPolarAngle = 0.22;
+    controls.minDistance = 10;
     controls.maxDistance = 88;
+    controls.touches = {
+      ONE: THREE.TOUCH.ROTATE,
+      TWO: THREE.TOUCH.DOLLY_PAN,
+    };
     controls.update();
 
     // Cancel camera auto-glide if user takes manual orbit/zoom control
@@ -1245,9 +1269,18 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
 
     const isValidPropSpot = (x: number, z: number): boolean => getPropPlacementIssue(x, z) === null;
 
+    const activePointers = new Set<number>();
+    let wasMultiTouch = false;
+
     const onPointerDown = (e: PointerEvent) => {
+      activePointers.add(e.pointerId);
+      if (activePointers.size > 1) {
+        wasMultiTouch = true;
+      } else {
+        wasMultiTouch = false;
+      }
       pointerDownPos = { x: e.clientX, y: e.clientY };
-      if (builderConfigRef.current.interactionMode === 'paint_road' && e.button === 0) {
+      if (builderConfigRef.current.interactionMode === 'paint_road' && e.button === 0 && activePointers.size === 1) {
         const pt = raycastTerrainPoint(e.clientX, e.clientY);
         if (pt) {
           const clamped = clampToIsland(pt.x, pt.z);
@@ -1328,7 +1361,12 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         hitId || residentHits.length > 0 || propHits.length > 0 ? 'pointer' : 'grab';
     };
 
-    const finishRoadStroke = () => {
+    const finishRoadStroke = (e?: PointerEvent) => {
+      if (e) {
+        activePointers.delete(e.pointerId);
+      } else {
+        activePointers.clear();
+      }
       if (!isPaintingRoad) return;
       isPaintingRoad = false;
       controls.enabled = true;
@@ -1340,11 +1378,18 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      const multiTouchGesture = wasMultiTouch || activePointers.size > 1;
+      activePointers.delete(e.pointerId);
+      if (activePointers.size === 0) {
+        wasMultiTouch = false;
+      }
       const mode = builderConfigRef.current.interactionMode;
       if (mode === 'paint_road') {
-        finishRoadStroke();
+        finishRoadStroke(e);
         return;
       }
+
+      if (multiTouchGesture) return; // Ignore pinch-zoom / two-finger touch gestures
 
       const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
       if (dist > 7) return; // User dragged to orbit camera
@@ -1817,7 +1862,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         }
       }
 
-      // 3. Player Avatar Locomotion (WASD/Arrows + Touch Input + Tap-Ground Target)
+      // 3. Player Avatar Locomotion (Camera-Relative WASD/Arrows + Floating Touch Stick + Tap-Ground Target)
       let ix = inputDirRef.current.x;
       let iz = inputDirRef.current.y;
       if (pressedKeys.has('a') || pressedKeys.has('arrowleft')) ix -= 1;
@@ -1825,28 +1870,56 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       if (pressedKeys.has('w') || pressedKeys.has('arrowup')) iz -= 1;
       if (pressedKeys.has('s') || pressedKeys.has('arrowdown')) iz += 1;
 
-      const hasManualInput = Math.hypot(ix, iz) > 0.08;
+      const inputMag = Math.hypot(ix, iz);
+      const hasManualInput = inputMag > 0.08;
       let isMoving = false;
       const speed = 10.5 * simEnvRef.current.speedMult;
 
       if (hasManualInput) {
         walkToRef.current = null;
         isGlidingCamera = false;
-        _moveDir.set(ix, 0, iz).normalize();
+        // Project input stick onto current camera XZ orientation so "up" always walks forward into the view
+        _camForward.set(
+          controls.target.x - camera.position.x,
+          0,
+          controls.target.z - camera.position.z
+        );
+        if (_camForward.lengthSq() < 0.0001) {
+          _camForward.set(0, 0, -1);
+        } else {
+          _camForward.normalize();
+        }
+        _camRight.set(-_camForward.z, 0, _camForward.x);
+        _moveDir
+          .set(
+            _camRight.x * ix - _camForward.x * iz,
+            0,
+            _camRight.z * ix - _camForward.z * iz
+          )
+          .normalize();
+        const analogScale = Math.min(1, inputMag);
+        const stepSpeed = speed * analogScale;
+
         const nextPos = clampToIsland(
-          playerPosRef.current.x + _moveDir.x * speed * dt,
-          playerPosRef.current.z + _moveDir.z * speed * dt
+          playerPosRef.current.x + _moveDir.x * stepSpeed * dt,
+          playerPosRef.current.z + _moveDir.z * stepSpeed * dt
         );
         playerPosRef.current.x = nextPos.x;
         playerPosRef.current.z = nextPos.z;
         playerPosRef.current.yaw = Math.atan2(_moveDir.x, _moveDir.z);
         isMoving = true;
 
-        // Smoothly follow avatar while manually walking
-        controls.target.x = THREE.MathUtils.damp(controls.target.x, nextPos.x, 4.5, dt);
-        controls.target.z = THREE.MathUtils.damp(controls.target.z, nextPos.z, 4.5, dt);
-        camera.position.x += _moveDir.x * speed * dt * 0.45;
-        camera.position.z += _moveDir.z * speed * dt * 0.45;
+        // Preserve exact spherical camera orbit angle/distance while gently tracking the avatar
+        const prevTx = controls.target.x;
+        const prevTy = controls.target.y;
+        const prevTz = controls.target.z;
+        const targetGroundY = groundHeightAt(nextPos.x, nextPos.z) + 1.25;
+        controls.target.x = THREE.MathUtils.damp(prevTx, nextPos.x, 5.5, dt);
+        controls.target.y = THREE.MathUtils.damp(prevTy, targetGroundY, 4.5, dt);
+        controls.target.z = THREE.MathUtils.damp(prevTz, nextPos.z, 5.5, dt);
+        camera.position.x += controls.target.x - prevTx;
+        camera.position.y += controls.target.y - prevTy;
+        camera.position.z += controls.target.z - prevTz;
       } else if (walkToRef.current) {
         const dx = walkToRef.current.x - playerPosRef.current.x;
         const dz = walkToRef.current.z - playerPosRef.current.z;
@@ -1867,6 +1940,15 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
             walkToRef.current.z
           );
           walkTargetRing.scale.setScalar(0.9 + 0.15 * Math.sin(tSec * 6));
+
+          if (cameraPresetRef.current === 'follow' && !isGlidingCamera) {
+            const prevTx = controls.target.x;
+            const prevTz = controls.target.z;
+            controls.target.x = THREE.MathUtils.damp(prevTx, clamped.x, 5.0, dt);
+            controls.target.z = THREE.MathUtils.damp(prevTz, clamped.z, 5.0, dt);
+            camera.position.x += controls.target.x - prevTx;
+            camera.position.z += controls.target.z - prevTz;
+          }
         } else {
           walkToRef.current = null;
           walkTargetRing.visible = false;
@@ -1893,7 +1975,24 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       }
       playerRig.petGroup.position.y = Math.abs(Math.sin(tSec * 4.5)) * 0.14;
 
-      // 4. Quick Warp Camera Glide (Smooth MathUtils.damp; frames building cleanly beside floating inspector card)
+      // 4. Quick Warp & 45-degree Step Orbit Camera Glide
+      if (rotateStepCommandRef.current) {
+        const angle = rotateStepCommandRef.current.dir * (Math.PI / 4);
+        rotateStepCommandRef.current = null;
+        warpCommandRef.current = null;
+        const ox = camera.position.x - controls.target.x;
+        const oz = camera.position.z - controls.target.z;
+        const cosA = Math.cos(angle);
+        const sinA = Math.sin(angle);
+        _targetGoal.copy(controls.target);
+        _camGoal.set(
+          controls.target.x + (ox * cosA - oz * sinA),
+          camera.position.y,
+          controls.target.z + (ox * sinA + oz * cosA)
+        );
+        isGlidingCamera = true;
+      }
+
       if (warpCommandRef.current) {
         isGlidingCamera = true;
         const fx = warpCommandRef.current.focusX ?? warpCommandRef.current.x;
