@@ -506,6 +506,16 @@ export const App: React.FC = () => {
                   ? undefined
                   : scope.schoolStudents
               }
+              allSchoolAttendance={
+                data.currentRole === 'student' || data.currentRole === 'parent'
+                  ? undefined
+                  : scope.schoolAttendance
+              }
+              allSchoolLeaveRequests={
+                data.currentRole === 'student' || data.currentRole === 'parent'
+                  ? undefined
+                  : scope.schoolLeaveRequests
+              }
               schoolPeriods={data.schoolPeriods}
               gradingSystem={data.systemConfig.gradingSystem}
               systemConfig={data.systemConfig}

@@ -10,6 +10,8 @@ export const getMobileTabForNavTab = (tab: NavTab, currentRole: UserRole): Mobil
       return currentRole === 'super_admin' ? 'super_schools' : null;
     case 'executive_monitor':
       return 'executive';
+    case 'realtime_daily':
+      return currentRole === 'teacher' || currentRole === 'admin' ? 'school_monitor' : null;
     case 'mobile_checkin':
       return 'checkin';
     case 'gradebook':

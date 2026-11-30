@@ -144,7 +144,7 @@ export const MobileExecutiveTab: React.FC<MobileExecutiveTabProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <button
             type="button"
-            onClick={() => onSelectTab('checkin')}
+            onClick={() => onSelectTab('school_monitor')}
             className="p-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:bg-[var(--color-primary-light)] text-left text-xs font-semibold text-[var(--color-text-title)] flex items-center justify-between cursor-pointer"
           >
             <span>มอนิเตอร์การเช็คชื่อ</span>

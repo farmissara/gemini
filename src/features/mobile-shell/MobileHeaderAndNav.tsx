@@ -660,16 +660,22 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                   : activeTab === 'portfolio'
             : activeTab === 'executive';
 
+  const showSchoolMonitorSlot = currentRole === 'teacher' || currentRole === 'admin';
   const showGamesSlot = canPlayGames && currentRole !== 'super_admin';
   const slot4IsAnnouncements = canOpenAnnouncements;
   const slot4Active = slot4IsAnnouncements
     ? activeTab === 'announcements'
     : activeTab === 'profile';
   const gamesActive = activeTab === 'games';
+  const monitorActive = activeTab === 'school_monitor';
+  const slotCount = 3 + (showSchoolMonitorSlot ? 1 : 0) + (showGamesSlot ? 1 : 0);
+  const gridColsClass =
+    slotCount >= 6 ? 'grid-cols-6' : slotCount === 5 ? 'grid-cols-5' : 'grid-cols-4';
+  const labelSizeClass = slotCount >= 6 ? 'text-[10px]' : 'text-[11px]';
 
   return (
-    <nav className="fixed bottom-0 inset-x-0 z-40 border-t border-[var(--color-border)] bg-[var(--color-card)]/92 backdrop-blur-xl shadow-[0_-8px_28px_-14px_rgba(37,99,235,0.18)] px-2 py-1 safe-area-bottom">
-      <div className={`max-w-md mx-auto grid ${showGamesSlot ? 'grid-cols-5' : 'grid-cols-4'} gap-1`}>
+    <nav className="fixed bottom-0 inset-x-0 z-40 border-t border-[var(--color-border)] bg-[var(--color-card)]/92 backdrop-blur-xl shadow-[0_-8px_28px_-14px_rgba(37,99,235,0.18)] px-1.5 sm:px-2 py-1 safe-area-bottom">
+      <div className={`max-w-lg mx-auto grid ${gridColsClass} gap-0.5 sm:gap-1`}>
         {/* SLOT 1: HOME */}
         <button
           type="button"
@@ -691,7 +697,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               active={slot1Active}
             />
           </span>
-          <span className="text-[11px] truncate max-w-full">
+          <span className={`${labelSizeClass} truncate max-w-full`}>
             {currentRole === 'super_admin'
               ? lang === 'th'
                 ? 'แม่ข่าย'
@@ -746,7 +752,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               active={slot2Active}
             />
           </span>
-          <span className="text-[11px] truncate max-w-full">
+          <span className={`${labelSizeClass} truncate max-w-full`}>
             {!canSelfCheckin
               ? currentRole === 'super_admin'
                 ? lang === 'th'
@@ -773,6 +779,30 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           </span>
         </button>
 
+        {/* SCHOOL-WIDE ATTENDANCE MONITOR (TEACHER & ADMIN) */}
+        {showSchoolMonitorSlot && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('school_monitor')}
+            className={`tone-4 min-h-[46px] flex flex-col items-center justify-center py-1 rounded-xl transition cursor-pointer ${
+              monitorActive
+                ? 'bg-[var(--tone-soft)] text-[var(--tone)] font-bold'
+                : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+            }`}
+          >
+            <span
+              className={`inline-flex items-center justify-center w-8 h-6 rounded-lg mb-0.5 transition ${
+                monitorActive ? 'tone-chip-solid shadow-xs' : ''
+              }`}
+            >
+              <FutureNavIcon tab="realtime_daily" size={18} active={monitorActive} />
+            </span>
+            <span className={`${labelSizeClass} truncate max-w-full`}>
+              {lang === 'th' ? 'มอนิเตอร์' : 'Monitor'}
+            </span>
+          </button>
+        )}
+
         {/* SLOT 3: TIMETABLE / ADMIN MANAGE */}
         {currentRole === 'admin' ? (
           <button
@@ -794,7 +824,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             >
               <FutureNavIcon tab="system_settings" size={18} active={slot3Active} />
             </span>
-            <span className="text-[11px] truncate max-w-full">{lang === 'th' ? 'จัดการด่วน' : 'Manage'}</span>
+            <span className={`${labelSizeClass} truncate max-w-full`}>{lang === 'th' ? 'จัดการด่วน' : 'Manage'}</span>
           </button>
         ) : currentRole === 'super_admin' ? (
           <button
@@ -813,7 +843,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             >
               <FutureNavIcon tab="super_admin_schools" size={18} active={slot3Active} />
             </span>
-            <span className="text-[11px] truncate max-w-full">{lang === 'th' ? 'โรงเรียน' : 'Schools'}</span>
+            <span className={`${labelSizeClass} truncate max-w-full`}>{lang === 'th' ? 'โรงเรียน' : 'Schools'}</span>
           </button>
         ) : (
           <button
@@ -858,7 +888,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                 active={slot3Active}
               />
             </span>
-            <span className="text-[11px] truncate max-w-full">
+            <span className={`${labelSizeClass} truncate max-w-full`}>
               {canViewTimetable
                 ? currentRole === 'teacher'
                   ? lang === 'th'
@@ -907,7 +937,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             >
               <FutureNavIcon tab="games" size={18} active={gamesActive} />
             </span>
-            <span className="text-[11px] truncate max-w-full">{lang === 'th' ? 'เมือง 3D' : 'LifeTown'}</span>
+            <span className={`${labelSizeClass} truncate max-w-full`}>{lang === 'th' ? 'เมือง 3D' : 'LifeTown'}</span>
           </button>
         )}
 
@@ -932,7 +962,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               <FutureNavIcon tab="profile" size={18} active={slot4Active} />
             )}
           </span>
-          <span className="text-[11px] truncate max-w-full">
+          <span className={`${labelSizeClass} truncate max-w-full`}>
             {slot4IsAnnouncements
               ? lang === 'th'
                 ? 'ประกาศ'

@@ -20,3 +20,4 @@ export {
   MobileInfirmaryTab,
   MobileLmsTab,
 } from './MobileCareAndLmsTabs';
+export { MobileSchoolMonitorTab } from './MobileSchoolMonitorTab';

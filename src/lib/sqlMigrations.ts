@@ -18,6 +18,7 @@ export async function loadSupabasePatchMigrationSql(): Promise<string> {
     sessionOperationalRoleMigrationSql,
     teacherSchoolTimetableReadMigrationSql,
     staffSelfAttendanceRlsMigrationSql,
+    teacherSchoolAttendanceMonitorReadMigrationSql,
   ] = await Promise.all([
     import('../../supabase/migrations/20261111000002_patch_all_latest_migrations.sql?raw'),
     import('../../supabase/migrations/20261125_course_classification.sql?raw'),
@@ -32,6 +33,7 @@ export async function loadSupabasePatchMigrationSql(): Promise<string> {
     import('../../supabase/migrations/20261124000003_session_operational_role.sql?raw'),
     import('../../supabase/migrations/20261126000002_teacher_school_timetable_read.sql?raw'),
     import('../../supabase/migrations/20261130000001_staff_self_attendance_rls_and_fk.sql?raw'),
+    import('../../supabase/migrations/20261130000002_teacher_school_attendance_monitor_read.sql?raw'),
   ]);
 
   return [
@@ -48,6 +50,7 @@ export async function loadSupabasePatchMigrationSql(): Promise<string> {
     sessionOperationalRoleMigrationSql.default,
     teacherSchoolTimetableReadMigrationSql.default,
     staffSelfAttendanceRlsMigrationSql.default,
+    teacherSchoolAttendanceMonitorReadMigrationSql.default,
   ].join('\n\n');
 }
 

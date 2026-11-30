@@ -79,6 +79,7 @@ import {
   MobileLmsTab,
   MobilePortfolioTab,
   MobileProfileTab,
+  MobileSchoolMonitorTab,
   MobileStudentGradesTab,
   MobileTeacherGradebookTab,
   MobileTeacherParentHome,
@@ -141,6 +142,8 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
   allSchoolCourses,
   allSchoolTeachers,
   allSchoolStudents,
+  allSchoolAttendance,
+  allSchoolLeaveRequests,
   schoolPeriods = DEFAULT_SCHOOL_PERIODS,
   gradingSystem = activeSchool.gradingSystem || 'thai',
   systemConfig,
@@ -630,7 +633,8 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       (activeTab === 'announcements' && !canOpenAnnouncements) ||
       (activeTab === 'behavior_sdq' && !canOpenBehaviorSdq) ||
       (activeTab === 'infirmary' && !canOpenInfirmary) ||
-      (activeTab === 'lms' && !canOpenLms);
+      (activeTab === 'lms' && !canOpenLms) ||
+      (activeTab === 'school_monitor' && currentRole !== 'teacher' && currentRole !== 'admin');
     if (blockedTab) {
       setActiveTab('home');
     }
@@ -1663,6 +1667,22 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
               onCompleteLesson={onCompleteLesson}
               onSaveLesson={onSaveLesson}
               onBackHome={() => setActiveTab('home')}
+            />
+          )}
+
+          {/* TAB L: SCHOOL-WIDE ATTENDANCE MONITOR (TEACHER & ADMIN) */}
+          {activeTab === 'school_monitor' && (currentRole === 'teacher' || currentRole === 'admin') && (
+            <MobileSchoolMonitorTab
+              activeSchool={activeSchool}
+              systemConfig={systemConfig}
+              lang={lang}
+              students={allSchoolStudents ?? students}
+              teachers={allSchoolTeachers ?? teachers}
+              attendance={allSchoolAttendance ?? attendance}
+              leaveRequests={allSchoolLeaveRequests ?? leaveRequests}
+              onBackHome={() => setActiveTab('home')}
+              onSelectTab={setActiveTab}
+              onJumpToDesktopTab={onJumpToDesktopTab}
             />
           )}
         </ViewErrorBoundary>

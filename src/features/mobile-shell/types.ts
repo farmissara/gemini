@@ -57,7 +57,8 @@ export type MobileTab =
   | 'announcements'
   | 'behavior_sdq'
   | 'infirmary'
-  | 'lms';
+  | 'lms'
+  | 'school_monitor';
 
 export type ActiveGameView =
   | 'hub'
@@ -90,6 +91,7 @@ export const MOBILE_TONE_TARGET: Record<MobileTab, NavTab> = {
   behavior_sdq: 'behavior_sdq',
   infirmary: 'infirmary',
   lms: 'courses',
+  school_monitor: 'realtime_daily',
 };
 
 export const splitAnnouncementIntoPages = (content: string, pageLength = 420) => {
@@ -193,6 +195,8 @@ export interface MobileAppShellProps {
   allSchoolCourses?: Course[];
   allSchoolTeachers?: Teacher[];
   allSchoolStudents?: Student[];
+  allSchoolAttendance?: AttendanceRecord[];
+  allSchoolLeaveRequests?: LeaveRequest[];
   schoolPeriods?: SchoolPeriodTime[];
   gradingSystem?: GradingSystem;
   systemConfig?: SystemConfig;
