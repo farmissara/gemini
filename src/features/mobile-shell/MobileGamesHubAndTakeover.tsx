@@ -1,11 +1,15 @@
-import React, { Suspense } from 'react';
+import React, { Suspense, useMemo } from 'react';
 import {
+  Building2,
   ChevronRight,
+  Coffee,
   Coins,
-  Flame,
+  Compass,
+  Gem,
   Radio,
   Sparkles,
   Sprout,
+  Zap,
 } from 'lucide-react';
 import type {
   AppLanguage,
@@ -26,7 +30,16 @@ import type {
   UserRole,
 } from '../../types';
 import { isGameEnabledByFeatureFlags } from '../../lib/schoolFeatureFlags';
+import { loadSchoolFarmState } from '../../lib/campusDataStore';
+import {
+  CROP_MAP,
+  getTownLevelFromXp,
+  normalizeFarmState,
+  type SchoolFarmState,
+} from '../../lib/schoolFarmEngine';
+import { getMaxEnergyForState, loadLifeCityState } from '../../lib/lifeCityEngine';
 import arcadeBannerImg from '../../assets/images/edu_arcade_hero_1795925992529.jpg';
+import farmBannerImg from '../../assets/images/farm_cottage_barn_hero_1795935576764.jpg';
 import type { NavTab } from '../../components/layout/Sidebar';
 import { ViewErrorBoundary } from '../../components/common/ViewErrorBoundary';
 import { PageSkeleton } from '../../components/common/PageSkeleton';
@@ -61,15 +74,51 @@ interface MobileGamesHubTabProps {
 }
 
 export const MobileGamesHubTab: React.FC<MobileGamesHubTabProps> = ({
+  schoolId,
+  currentUser,
   currentRole,
   lang,
   currentScore,
+  canOpenCareerQuest,
   featureFlags,
   isModuleEnabled,
   openArcadeSubTab,
+  onOpenLifeCityDistrict,
   setActiveGameView,
+  setActiveTab,
 }) => {
-  const playerLv = Math.floor(currentScore.exp / 500) + 1;
+  const userId = currentUser?.id || 'guest';
+  const farmSummary = useMemo(() => {
+    const rawFarm = loadSchoolFarmState<Partial<SchoolFarmState>>(schoolId, userId);
+    const farm = normalizeFarmState(rawFarm, {
+      schoolId,
+      userId,
+      ownerName: currentUser?.fullNameTh || currentUser?.fullNameEn || 'เจ้าของฟาร์ม',
+    });
+    const city = loadLifeCityState(schoolId, userId);
+    const townLvl = getTownLevelFromXp(farm.farmXp);
+    const readyCrops = farm.tiles.filter((tile) => {
+      if (tile.kind !== 'crop' || !tile.cropId) return false;
+      const def = CROP_MAP[tile.cropId];
+      return Boolean(def && (tile.growthProgress || 0) >= def.watersNeeded);
+    }).length;
+    const unwateredCrops = farm.tiles.filter((tile) => {
+      if (tile.kind !== 'crop' || !tile.cropId) return false;
+      const def = CROP_MAP[tile.cropId];
+      return Boolean(def && (tile.growthProgress || 0) < def.watersNeeded && !tile.wateredToday);
+    }).length;
+    return {
+      level: townLvl.level,
+      xpPct: Math.min(100, Math.round((townLvl.currentIntoLevel / Math.max(1, townLvl.nextLevelNeed)) * 100)),
+      coins: farm.coins,
+      readyCrops,
+      unwateredCrops,
+      cafeOrders: farm.visitorQueue.length,
+      energy: city.energy,
+      maxEnergy: getMaxEnergyForState(city),
+    };
+  }, [schoolId, userId, currentUser?.fullNameTh, currentUser?.fullNameEn]);
+
   const canOpenIsland = isModuleEnabled('games');
   const canOpenLivePin = canOpenIsland && isGameEnabledByFeatureFlags('live_room', featureFlags, currentRole);
   const canOpenFarmFallback =
@@ -78,17 +127,65 @@ export const MobileGamesHubTab: React.FC<MobileGamesHubTabProps> = ({
     isGameEnabledByFeatureFlags('school_farm', featureFlags, currentRole);
 
   return (
-    <div className="animate-in fade-in duration-200 space-y-3 pb-6">
+    <div className="animate-in fade-in duration-200 space-y-2.5 pb-4">
+      {/* Compact Live Game Status Summary */}
+      <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] p-3 shadow-xs space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="px-2 py-0.5 rounded-lg bg-indigo-600 text-white text-xs font-black font-mono tabular-nums shrink-0">
+              Lv.{farmSummary.level}
+            </span>
+            <span className="text-xs font-bold text-[var(--color-text-title)] truncate">
+              {currentUser?.fullNameTh || currentUser?.fullNameEn || 'โปรไฟล์เกมส์'}
+            </span>
+          </div>
+          <div className="flex items-center gap-2.5 text-xs font-mono font-bold tabular-nums shrink-0">
+            <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-300">
+              <Coins className="w-3.5 h-3.5" />
+              {farmSummary.coins.toLocaleString()}
+            </span>
+            <span className="inline-flex items-center gap-1 text-sky-600 dark:text-cyan-300">
+              <Gem className="w-3.5 h-3.5" />
+              {currentScore.gems.toLocaleString()}
+            </span>
+            <span className="inline-flex items-center gap-0.5 text-indigo-600 dark:text-sky-300">
+              <Zap className="w-3.5 h-3.5" />
+              {farmSummary.energy}/{farmSummary.maxEnergy}
+            </span>
+          </div>
+        </div>
+        <div className="grid grid-cols-3 gap-1.5 text-center">
+          <div className="rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] px-2 py-1.5">
+            <p className="text-[10px] text-[var(--color-text-muted)]">พร้อมเก็บ</p>
+            <p className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400 font-mono tabular-nums">
+              {farmSummary.readyCrops} แปลง
+            </p>
+          </div>
+          <div className="rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] px-2 py-1.5">
+            <p className="text-[10px] text-[var(--color-text-muted)]">รอส่งน้ำ</p>
+            <p className="text-xs font-extrabold text-sky-600 dark:text-sky-400 font-mono tabular-nums">
+              {farmSummary.unwateredCrops} แปลง
+            </p>
+          </div>
+          <div className="rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] px-2 py-1.5">
+            <p className="text-[10px] text-[var(--color-text-muted)]">คาเฟ่รอเสิร์ฟ</p>
+            <p className="text-xs font-extrabold text-amber-600 dark:text-amber-400 font-mono tabular-nums">
+              {farmSummary.cafeOrders} ออเดอร์
+            </p>
+          </div>
+        </div>
+      </div>
+
       {/* Unified 1-Tap GeminIsland 3D World Portal */}
       {canOpenIsland && (
         <button
           type="button"
           onClick={() => openArcadeSubTab('hub')}
-          className="relative w-full rounded-3xl overflow-hidden bg-[#09090B] border border-indigo-500/50 hover:border-cyan-400 min-h-[240px] flex flex-col justify-between text-left transition active:scale-[0.985] cursor-pointer shadow-xl"
+          className="relative w-full rounded-3xl overflow-hidden bg-[#09090B] border border-indigo-500/50 hover:border-cyan-400 min-h-[220px] flex flex-col justify-between text-left transition active:scale-[0.985] cursor-pointer shadow-xl"
         >
           <img
             src={arcadeBannerImg}
-            alt={lang === 'th' ? 'เมืองจำลองชีวิต LifeTown 3D' : 'LifeTown 3D'}
+            alt={lang === 'th' ? 'เมืองจำลอง Dream Town 3D' : 'Dream Town 3D'}
             loading="lazy"
             decoding="async"
             referrerPolicy="no-referrer"
@@ -99,65 +196,125 @@ export const MobileGamesHubTab: React.FC<MobileGamesHubTabProps> = ({
             className="absolute inset-0 bg-gradient-to-t from-[#09090B] via-[#09090B]/70 to-[#09090B]/35"
           />
 
-          <div className="relative z-10 p-4 flex items-center justify-between gap-2 text-xs font-mono font-black tabular-nums">
+          <div className="relative z-10 p-3.5 flex items-center justify-between gap-2 text-xs font-mono font-black tabular-nums">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-950/80 border border-cyan-400/35 text-cyan-300">
               <Sparkles className="w-3.5 h-3.5" />
-              LV.{playerLv}
+              Lv.{farmSummary.level}
               {(currentScore.dailyStreak || 0) > 0 ? ` · ${currentScore.dailyStreak} วัน` : ''}
             </span>
-            <div className="flex items-center gap-2 px-2.5 py-1 rounded-xl bg-slate-950/80 border border-white/10">
-              <span className="text-amber-300 flex items-center gap-1">
-                <Flame className="w-3.5 h-3.5 fill-current" />
-                {currentScore.exp.toLocaleString()}
-              </span>
-              <span className="text-slate-600">·</span>
-              <span className="text-cyan-300 flex items-center gap-1">
-                <Coins className="w-3.5 h-3.5" />
-                {currentScore.gems}
-              </span>
-            </div>
           </div>
 
-          <div className="relative z-10 p-4 space-y-3 w-full">
+          <div className="relative z-10 p-3.5 space-y-2.5 w-full">
             <div className="min-w-0">
-              <h2 className="text-xl font-black text-white tracking-tight">
-                {lang === 'th' ? 'เมืองจำลองชีวิต LifeTown 3D' : 'LifeTown 3D'}
+              <h2 className="text-lg font-black text-white tracking-tight">
+                {lang === 'th' ? 'เมืองจำลอง Dream Town 3D' : 'Dream Town 3D'}
               </h2>
-              <p className="text-xs text-slate-200 mt-1 leading-relaxed">
+              <p className="text-xs text-slate-200 mt-0.5 leading-relaxed">
                 {lang === 'th'
-                  ? 'สร้างเมือง Town-to-City ลากถนน ทดลองใช้ชีวิตจริง จัดการบิล-ความเครียด ฟาร์ม 3D และเกมส์การเรียนรู้ครบในที่เดียว'
+                  ? 'สร้างเมือง ทดลองใช้ชีวิตจริง จัดการบิล-ความเครียด ฟาร์ม 3D และเกมส์การเรียนรู้ครบในที่เดียว'
                   : 'Cozy Voxel Town-to-City with real-life survival, 3D farm, careers & mini-games'}
               </p>
             </div>
-            <div className="w-full h-11 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-black flex items-center justify-center gap-1.5 shadow-lg shadow-indigo-600/30">
-              <span>{lang === 'th' ? 'เข้าสู่เมืองชีวิต 3D ทันที' : 'Enter LifeTown 3D'}</span>
+            <div className="w-full h-10 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-black flex items-center justify-center gap-1.5 shadow-lg shadow-indigo-600/30">
+              <span>{lang === 'th' ? 'เข้าสู่เมือง 3D ทันที' : 'Enter Dream Town 3D'}</span>
               <ChevronRight className="w-4 h-4" />
             </div>
           </div>
         </button>
       )}
 
-      {/* Fallback when only school_farm is enabled */}
+      {/* Rich Farm & Dream Town Portals when only school_farm is active */}
       {canOpenFarmFallback && (
+        <div className="space-y-2.5">
+          <button
+            type="button"
+            onClick={() => setActiveGameView('school_farm')}
+            className="relative w-full rounded-3xl overflow-hidden bg-emerald-950 border border-emerald-500/45 min-h-[170px] flex flex-col justify-between text-left transition active:scale-[0.985] cursor-pointer shadow-lg"
+          >
+            <img
+              src={farmBannerImg}
+              alt={lang === 'th' ? 'ฟาร์ม 3D & คาเฟ่ในสวน' : '3D Farm & Garden Cafe'}
+              loading="lazy"
+              decoding="async"
+              className="absolute inset-0 w-full h-full object-cover object-center opacity-45"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-gradient-to-t from-emerald-950 via-emerald-950/75 to-emerald-950/30"
+            />
+            <div className="relative z-10 p-3.5 flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-950/85 border border-emerald-400/40 text-emerald-200 text-[11px] font-bold">
+                <Sprout className="w-3.5 h-3.5" />
+                {farmSummary.readyCrops > 0
+                  ? `พร้อมเก็บ ${farmSummary.readyCrops} แปลง`
+                  : 'ฟาร์ม & สวนเกษตร 3D'}
+              </span>
+              {farmSummary.cafeOrders > 0 && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-950/85 border border-amber-400/40 text-amber-200 text-[11px] font-bold">
+                  <Coffee className="w-3 h-3" />
+                  คาเฟ่ ({farmSummary.cafeOrders})
+                </span>
+              )}
+            </div>
+            <div className="relative z-10 p-3.5 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-base font-black text-white truncate">
+                  {lang === 'th' ? 'เข้าสู่ฟาร์ม 3D & คาเฟ่ในสวน' : 'Enter 3D Farm & Cafe'}
+                </h2>
+                <p className="text-xs text-emerald-100/85 truncate mt-0.5">
+                  {lang === 'th' ? 'ปลูกพืช ผลิตสินค้า ส่งออเดอร์คาเฟ่' : 'Grow crops, craft & serve cafe orders'}
+                </p>
+              </div>
+              <span className="w-9 h-9 rounded-2xl bg-emerald-500 text-emerald-950 flex items-center justify-center shrink-0 shadow">
+                <ChevronRight className="w-5 h-5" />
+              </span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => (onOpenLifeCityDistrict ? onOpenLifeCityDistrict() : setActiveGameView('school_farm'))}
+            className="w-full p-3.5 rounded-2xl bg-slate-900 border border-indigo-400/35 hover:border-cyan-400/60 text-left flex items-center justify-between gap-3 transition active:scale-[0.985] cursor-pointer shadow-md"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-indigo-500/20 text-cyan-300 flex items-center justify-center shrink-0">
+                <Building2 className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-white truncate">
+                  {lang === 'th' ? 'เมืองจำลอง Dream Town 3D' : 'Dream Town 3D'}
+                </p>
+                <p className="text-[11px] text-slate-300 truncate">
+                  {lang === 'th' ? 'เดินเล่น จัตุรัสกลางเมือง สถานีตำรวจ ตลาดกลาง & พัฒนาเมือง' : 'Explore town plaza, careers & city builder'}
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-cyan-300 shrink-0" />
+          </button>
+        </div>
+      )}
+
+      {/* Career Quest Quick Shortcut */}
+      {canOpenCareerQuest && currentRole !== 'parent' && (
         <button
           type="button"
-          onClick={() => setActiveGameView('school_farm')}
-          className="w-full p-4 rounded-3xl bg-emerald-950 border border-emerald-500/45 text-left flex items-center justify-between gap-3 transition active:scale-[0.985] cursor-pointer shadow-lg"
+          onClick={() => setActiveTab('career_quest')}
+          className="w-full p-3.5 rounded-2xl bg-[var(--color-card)] border border-[var(--color-border)] hover:border-indigo-400/50 text-left flex items-center justify-between gap-3 transition active:scale-[0.985] cursor-pointer"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-2xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0">
-              <Sprout className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+              <Compass className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-base font-black text-white truncate">
-                {lang === 'th' ? 'เข้าสู่ฟาร์ม 3D & เมืองอาชีพ' : 'Enter 3D Farm & City'}
-              </h2>
-              <p className="text-xs text-emerald-200/80 truncate">
-                {lang === 'th' ? 'ปลูกพืช ผลิตสินค้า และพัฒนาเมืองอาชีพ' : 'Grow crops & build career town'}
+              <p className="text-sm font-bold text-[var(--color-text-title)] truncate">
+                {lang === 'th' ? 'สำรวจเส้นทางอาชีพ (Career Quest)' : 'Career Quest'}
+              </p>
+              <p className="text-[11px] text-[var(--color-text-muted)] truncate">
+                {lang === 'th' ? 'รับโบนัสตรงสายเชื่อมโยงกับฟาร์มและเมือง 3D' : 'Earn synergy bonuses synced with 3D Farm & Town'}
               </p>
             </div>
           </div>
-          <ChevronRight className="w-5 h-5 text-emerald-300 shrink-0" />
+          <ChevronRight className="w-4 h-4 text-[var(--color-text-muted)] shrink-0" />
         </button>
       )}
 

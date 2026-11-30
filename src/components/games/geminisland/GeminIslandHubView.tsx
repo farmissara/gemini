@@ -66,6 +66,7 @@ import { getProfileFrame, triggerHaptic } from '../../../lib/arcadeStore';
 import {
   buySeedPack,
   CROP_MAP,
+  getTownLevelFromXp,
   type CropId,
   type SchoolFarmState,
 } from '../../../lib/schoolFarmEngine';
@@ -522,8 +523,11 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const effectiveGems =
     externalPlayerGems !== undefined ? externalPlayerGems : currentPlayerStats.gems;
   const currentFrame = getProfileFrame(currentPlayerStats.equippedFrameId);
-  const playerLevel = Math.floor(currentPlayerStats.exp / 500) + 1;
-  const levelProgressPct = Math.round(((currentPlayerStats.exp % 500) / 500) * 100);
+  const townLevelInfo = useMemo(() => getTownLevelFromXp(farmState.farmXp), [farmState.farmXp]);
+  const playerLevel = townLevelInfo.level;
+  const levelProgressPct = Math.round(
+    (townLevelInfo.currentIntoLevel / Math.max(1, townLevelInfo.nextLevelNeed)) * 100
+  );
 
   const activeCareer = CAREER_DEF_MAP[cityState.careerId];
   const careerRankTitle = getCareerRankTitle(cityState.careerId, cityState.careerLevel);
@@ -954,14 +958,15 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
       </div>
 
       {/* ULTRA-CLEAN MINIMAL TOP HUD (Unobstructed 3D Viewport — all tools inside Pop-up Menu) */}
-      <div className="pointer-events-none absolute top-0 left-0 right-0 z-20 p-2.5 sm:p-3 flex items-center justify-between gap-2">
+      <div className="pointer-events-none absolute top-0 left-0 right-0 z-20 p-2 sm:p-3 flex items-center justify-between gap-1.5 min-w-0">
         {/* Top-Left: Exit + Dream Town Crest */}
-        <div className="pointer-events-auto flex items-center gap-1.5 min-w-0">
+        <div className="pointer-events-auto flex items-center gap-1.5 min-w-0 flex-1">
           {!hasExternalHud && onExit && (
             <button
               type="button"
               onClick={onExit}
-              className="h-9 px-2.5 rounded-xl bg-[#0B1222]/90 hover:bg-slate-800 border border-white/15 text-slate-200 hover:text-white text-xs font-semibold flex items-center gap-1 shadow-lg cursor-pointer shrink-0 whitespace-nowrap"
+              aria-label="ออก"
+              className="h-9 px-2 sm:px-2.5 rounded-xl bg-[#0B1222]/90 hover:bg-slate-800 border border-white/15 text-slate-200 hover:text-white text-xs font-semibold flex items-center gap-1 shadow-lg cursor-pointer shrink-0 whitespace-nowrap"
             >
               <ArrowLeft className="w-4 h-4" />
               <span className="hidden sm:inline">ออก</span>
@@ -975,32 +980,32 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 setDreamMenuInitialTab('dream');
                 setDrawerMode('dream_menu');
               }}
-              className="h-9 sm:h-10 pl-1.5 pr-3 rounded-xl bg-[#0B1222]/90 hover:bg-slate-900 border border-white/15 hover:border-indigo-400/60 flex items-center gap-2 shadow-lg cursor-pointer transition min-w-0 max-w-[220px] sm:max-w-[270px]"
+              className="h-9 sm:h-10 pl-1.5 pr-2 sm:pr-3 rounded-xl bg-[#0B1222]/90 hover:bg-slate-900 border border-white/15 hover:border-indigo-400/60 flex items-center gap-1.5 sm:gap-2 shadow-lg cursor-pointer transition min-w-0 max-w-full sm:max-w-[270px]"
             >
               {currentPlayerStats.avatarUrl ? (
                 <img
                   src={currentPlayerStats.avatarUrl}
                   alt={currentPlayerStats.name}
-                  className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-cover shrink-0 ${currentFrame.ringClass}`}
+                  className={`w-6 h-6 sm:w-8 sm:h-8 rounded-lg object-cover shrink-0 ${currentFrame.ringClass}`}
                 />
               ) : (
                 <div
-                  className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-500 text-white font-bold text-[11px] flex items-center justify-center shrink-0 ${currentFrame.ringClass}`}
+                  className={`w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-500 text-white font-bold text-[10px] sm:text-[11px] flex items-center justify-center shrink-0 ${currentFrame.ringClass}`}
                 >
-                  Lv.{playerLevel}
+                  {playerLevel}
                 </div>
               )}
               <div className="min-w-0 text-left">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-bold text-white truncate">
+                <div className="flex items-center gap-1 min-w-0">
+                  <span className="text-[11px] sm:text-xs font-bold text-white truncate">
                     {dreamTownState.townNameTh}
                   </span>
-                  <span className="text-[10px] font-mono font-bold text-cyan-300 shrink-0 tabular-nums">
+                  <span className="text-[10px] font-mono font-bold text-cyan-300 shrink-0 tabular-nums whitespace-nowrap">
                     Lv.{playerLevel}
                   </span>
                 </div>
-                <p className="text-[10px] text-slate-400 truncate leading-tight">
-                  {townMetrics.tierTitleTh} · ความอบอุ่น {roomComfortScore}
+                <p className="text-[9.5px] sm:text-[10px] text-slate-400 truncate leading-tight">
+                  {townMetrics.tierTitleTh} · อบอุ่น {roomComfortScore}
                 </p>
               </div>
               {totalReadyQuests > 0 && (
@@ -1013,25 +1018,25 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         </div>
 
         {/* Top-Right: Compact Currencies & Zen Eye */}
-        <div className="pointer-events-auto flex items-center gap-1 rounded-xl bg-[#0B1222]/90 border border-white/15 px-2 py-1 shadow-lg">
+        <div className="pointer-events-auto flex items-center gap-1 rounded-xl bg-[#0B1222]/90 border border-white/15 px-1.5 sm:px-2 py-1 shadow-lg shrink-0 whitespace-nowrap">
           {!zenHud && (
             <>
-              <div className="flex items-center gap-2.5 px-1.5 text-[11px] sm:text-xs font-mono font-bold tabular-nums">
+              <div className="flex items-center gap-1.5 sm:gap-2.5 px-1 text-[10.5px] sm:text-xs font-mono font-bold tabular-nums whitespace-nowrap shrink-0">
                 {!hasExternalHud && (
                   <>
-                    <span className="flex items-center gap-1 text-amber-300" title="เหรียญ">
-                      <Coins className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                      {farmState.coins.toLocaleString()}
+                    <span className="inline-flex items-center gap-0.5 sm:gap-1 text-amber-300 shrink-0 whitespace-nowrap" title="เหรียญ">
+                      <Coins className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-400 shrink-0" />
+                      <span>{farmState.coins.toLocaleString()}</span>
                     </span>
-                    <span className="flex items-center gap-1 text-cyan-300" title="Gems">
-                      <Sparkles className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                      {effectiveGems}
+                    <span className="inline-flex items-center gap-0.5 sm:gap-1 text-cyan-300 shrink-0 whitespace-nowrap" title="Gems">
+                      <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-cyan-400 shrink-0" />
+                      <span>{effectiveGems}</span>
                     </span>
                   </>
                 )}
-                <span className="flex items-center gap-1 text-sky-300" title="พลังงาน">
-                  <Zap className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                  {cityState.energy}/{maxEnergy}
+                <span className="inline-flex items-center gap-0.5 sm:gap-1 text-sky-300 shrink-0 whitespace-nowrap" title="พลังงาน">
+                  <Zap className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-sky-400 shrink-0" />
+                  <span>{cityState.energy}/{maxEnergy}</span>
                 </span>
               </div>
               <span className="w-px h-4 bg-white/12 shrink-0" />
@@ -1465,7 +1470,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
       )}
 
       {/* UNCLUTTERED BOTTOM LAUNCHER (Pop-up Menu Replaces Bulky Icon Dock) */}
-      {!zenHud && drawerMode === 'none' && (
+      {!zenHud && drawerMode === 'none' && !inspectedLandmarkId && (
         <div className="pointer-events-none absolute bottom-3 left-0 right-0 z-30 px-3 flex flex-col items-center gap-2">
           {/* Active Builder Contextual Bar (Only visible when actively building) */}
           {builderMode === 'paint_road' && (
@@ -2152,7 +2157,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                             {currentPlayerStats.name}
                           </h4>
                           <span className="text-xs font-mono font-bold text-cyan-300 tabular-nums">
-                            Lv.{playerLevel} · {currentPlayerStats.exp.toLocaleString()} XP
+                            Lv.{playerLevel} · {farmState.farmXp.toLocaleString()} XP
                           </span>
                           {(currentPlayerStats.dailyStreak || 0) > 0 && (
                             <span className="inline-flex items-center gap-1 text-xs font-mono font-bold text-orange-400">

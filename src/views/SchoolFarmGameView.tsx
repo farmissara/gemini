@@ -1808,104 +1808,108 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
         }}
       />
 
-      {/* TOP-LEFT COMPACT PLAYER CREST (TAP TO VIEW PROFILE / LEVEL / RENAME) */}
-      <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5 pointer-events-auto">
-        <div className="h-9 px-1.5 rounded-full bg-[#241b11]/92 border border-[#d6b37c]/60 text-amber-50 shadow-lg flex items-center gap-1.5">
+      {/* UNIFIED TOP HUD BAR (Single flex row — prevents mobile overlap between mode switch and currency pill) */}
+      <div className="absolute top-2.5 inset-x-2.5 z-20 flex items-center justify-between gap-1.5 pointer-events-none">
+        {/* TOP-LEFT COMPACT PLAYER CREST + MODE SWITCH */}
+        <div className="pointer-events-auto flex items-center gap-1.5 min-w-0">
+          <div className="h-9 px-1 sm:px-1.5 rounded-full bg-[#241b11]/92 border border-[#d6b37c]/60 text-amber-50 shadow-lg flex items-center gap-1 sm:gap-1.5 shrink-0">
+            {!embeddedInIsland && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (onExit) onExit();
+                  else setIsFullscreen((prev) => !prev);
+                }}
+                aria-label={onExit ? 'ออกจากสวน' : 'สลับเต็มจอ'}
+                className="w-7 h-7 rounded-full bg-amber-100/15 hover:bg-amber-100/25 text-amber-100 flex items-center justify-center cursor-pointer transition shrink-0"
+              >
+                {onExit ? (
+                  <ArrowLeft className="w-3.5 h-3.5" strokeWidth={2.5} />
+                ) : isFullscreen ? (
+                  <Minimize2 className="w-3.5 h-3.5" strokeWidth={2.5} />
+                ) : (
+                  <Maximize2 className="w-3.5 h-3.5" strokeWidth={2.5} />
+                )}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                farmAudio.playSfx('tap');
+                setOpenMenu((p) => (p === 'profile' ? 'none' : 'profile'));
+              }}
+              aria-label="ข้อมูลเจ้าของสวนและเลเวล"
+              className="flex items-center gap-1 sm:gap-1.5 px-1 sm:px-1.5 rounded-full hover:bg-white/10 transition cursor-pointer"
+            >
+              <FarmOwnerPortraitSvg character={farmState.ownerCharacter} className="w-6 h-6 rounded-full border border-amber-300/70 shrink-0" />
+              <span className="text-[11px] font-black text-amber-300 tabular-nums whitespace-nowrap">
+                Lv.{townLevelInfo.level}
+              </span>
+              <span className="hidden sm:inline text-xs font-bold text-amber-50 truncate max-w-[130px]">
+                {farmState.farmName}
+              </span>
+            </button>
+          </div>
+
           {!embeddedInIsland && (
             <button
               type="button"
               onClick={() => {
-                if (onExit) onExit();
-                else setIsFullscreen((prev) => !prev);
+                farmAudio.playSfx('open');
+                setOpenMenu('none');
+                setWorldMode('city');
               }}
-              aria-label={onExit ? 'ออกจากสวน' : 'สลับเต็มจอ'}
-              className="w-7 h-7 rounded-full bg-amber-100/15 hover:bg-amber-100/25 text-amber-100 flex items-center justify-center cursor-pointer transition shrink-0"
+              className="h-9 px-2.5 sm:px-3 rounded-full bg-indigo-600/95 hover:bg-indigo-500 border border-indigo-300/60 text-white text-[11px] sm:text-xs font-bold shadow-lg inline-flex items-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap min-w-0 transition"
             >
-              {onExit ? (
-                <ArrowLeft className="w-3.5 h-3.5" strokeWidth={2.5} />
-              ) : isFullscreen ? (
-                <Minimize2 className="w-3.5 h-3.5" strokeWidth={2.5} />
-              ) : (
-                <Maximize2 className="w-3.5 h-3.5" strokeWidth={2.5} />
-              )}
+              <Building2 className="w-3.5 h-3.5 shrink-0" />
+              <span className="sm:hidden truncate">Dream Town</span>
+              <span className="hidden sm:inline">เมืองจำลอง Dream Town</span>
             </button>
           )}
+        </div>
+
+        {/* TOP-RIGHT COMPACT CURRENCY & SETTINGS (TAP TO REVEAL SUPPLIES / AUDIO) */}
+        <div className="pointer-events-auto flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              farmAudio.playSfx('tap');
+              setOpenMenu((p) => (p === 'supplies' ? 'none' : 'supplies'));
+            }}
+            aria-label="ดูคลังเหรียญ เพชร น้ำ และปุ๋ย"
+            className="relative h-9 px-2 sm:px-2.5 rounded-full bg-[#241b11]/92 border border-[#d6b37c]/60 text-white shadow-lg flex items-center gap-1.5 sm:gap-2 hover:bg-[#332618]/85 cursor-pointer transition whitespace-nowrap shrink-0"
+          >
+            <span className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-black tabular-nums whitespace-nowrap">
+              {farmState.coins.toLocaleString()}
+              <GardenCoinCrest className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            </span>
+            <span className="w-px h-3.5 bg-amber-200/30 shrink-0" />
+            <span className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-black tabular-nums whitespace-nowrap">
+              {playerGems.toLocaleString()}
+              <GardenGemCrest className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            </span>
+            {(disciplineSummary.hasAnythingToClaim || !farmState.claimedBeginnerPack) && (
+              <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" aria-hidden="true" />
+            )}
+          </button>
 
           <button
             type="button"
             onClick={() => {
               farmAudio.playSfx('tap');
-              setOpenMenu((p) => (p === 'profile' ? 'none' : 'profile'));
+              setOpenMenu((p) => (p === 'settings' ? 'none' : 'settings'));
             }}
-            aria-label="ข้อมูลเจ้าของสวนและเลเวล"
-            className="flex items-center gap-1.5 px-1.5 rounded-full hover:bg-white/10 transition cursor-pointer"
+            aria-label="ตั้งค่าเสียงและคู่มือ"
+            className={`w-9 h-9 rounded-full border shadow-lg flex items-center justify-center cursor-pointer transition shrink-0 ${
+              openMenu === 'settings'
+                ? 'bg-amber-200 border-amber-400 text-[#45270f]'
+                : 'bg-[#241b11]/92 border-[#d6b37c]/60 text-amber-100 hover:bg-[#332618]/95'
+            }`}
           >
-            <FarmOwnerPortraitSvg character={farmState.ownerCharacter} className="w-6 h-6 rounded-full border border-amber-300/70 shrink-0" />
-            <span className="text-[11px] font-black text-amber-300 tabular-nums whitespace-nowrap">
-              Lv.{townLevelInfo.level}
-            </span>
-            <span className="hidden sm:inline text-xs font-bold text-amber-50 truncate max-w-[130px]">
-              {farmState.farmName}
-            </span>
+            <Settings className="w-4 h-4" />
           </button>
         </div>
-
-        {!embeddedInIsland && (
-          <button
-            type="button"
-            onClick={() => {
-              farmAudio.playSfx('open');
-              setOpenMenu('none');
-              setWorldMode('city');
-            }}
-            className="h-9 px-3 rounded-full bg-indigo-600/95 hover:bg-indigo-500 border border-indigo-300/60 text-white text-xs font-bold shadow-lg inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition"
-          >
-            <Building2 className="w-3.5 h-3.5" />
-            <span>เมืองจำลองชีวิต LifeTown 3D</span>
-          </button>
-        )}
-      </div>
-
-      {/* TOP-RIGHT COMPACT CURRENCY & SETTINGS (TAP TO REVEAL SUPPLIES / AUDIO) */}
-      <div className="absolute top-2.5 right-2.5 z-20 flex items-center gap-1.5 pointer-events-auto">
-        <button
-          type="button"
-          onClick={() => {
-            farmAudio.playSfx('tap');
-            setOpenMenu((p) => (p === 'supplies' ? 'none' : 'supplies'));
-          }}
-          aria-label="ดูคลังเหรียญ เพชร น้ำ และปุ๋ย"
-          className="relative h-9 px-2.5 rounded-full bg-[#241b11]/92 border border-[#d6b37c]/60 text-white shadow-lg flex items-center gap-2 hover:bg-[#332618]/85 cursor-pointer transition"
-        >
-          <span className="flex items-center gap-1 text-xs font-black tabular-nums">
-            {farmState.coins.toLocaleString()}
-            <GardenCoinCrest className="w-4 h-4" />
-          </span>
-          <span className="w-px h-3.5 bg-amber-200/30" />
-          <span className="flex items-center gap-1 text-xs font-black tabular-nums">
-            {playerGems.toLocaleString()}
-            <GardenGemCrest className="w-4 h-4" />
-          </span>
-          {(disciplineSummary.hasAnythingToClaim || !farmState.claimedBeginnerPack) && (
-            <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" aria-hidden="true" />
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            farmAudio.playSfx('tap');
-            setOpenMenu((p) => (p === 'settings' ? 'none' : 'settings'));
-          }}
-          aria-label="ตั้งค่าเสียงและคู่มือ"
-          className={`w-9 h-9 rounded-full border shadow-lg flex items-center justify-center cursor-pointer transition ${
-            openMenu === 'settings'
-              ? 'bg-amber-200 border-amber-400 text-[#45270f]'
-              : 'bg-[#241b11]/92 border-[#d6b37c]/60 text-amber-100 hover:bg-[#332618]/95'
-          }`}
-        >
-          <Settings className="w-4 h-4" />
-        </button>
       </div>
 
       {/* TOP-LEFT TAP POPOVER: PROFILE & FARM INFO */}
@@ -2145,18 +2149,19 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
         </div>
       )}
 
-      {/* COMPACT MOBILE LANDSCAPE PROMPT */}
+      {/* COMPACT MOBILE LANDSCAPE PROMPT (leaves right-14 clear for 3D camera controls) */}
       {isPortraitMobile && !dismissedPortraitHint && (
-        <div className="absolute top-14 inset-x-3 z-20 rounded-2xl border border-[#d6b37c] bg-[#2c2116]/95 text-amber-50 px-3 py-2 flex items-center justify-between gap-2 shadow-xl">
-          <div className="flex items-center gap-2 min-w-0 text-[11px] font-bold">
-            <RotateCw className="w-4 h-4 text-amber-300 shrink-0" />
-            <span className="truncate">หมุนจอแนวนอน เพื่อชมวิวสวนคาเฟ่เต็มตา</span>
+        <div className="absolute top-14 left-2.5 right-14 sm:inset-x-3 z-20 rounded-2xl border border-[#d6b37c] bg-[#2c2116]/95 text-amber-50 px-2.5 sm:px-3 py-1.5 sm:py-2 flex items-center justify-between gap-2 shadow-xl">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 text-[11px] font-bold">
+            <RotateCw className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300 shrink-0" />
+            <span className="sm:hidden truncate">หมุนแนวนอนดูสวนเต็มตา</span>
+            <span className="hidden sm:inline truncate">หมุนจอแนวนอน เพื่อชมวิวสวนคาเฟ่เต็มตา</span>
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={() => void requestLandscapeFullscreen()}
-              className="min-h-[30px] px-2.5 rounded-xl bg-amber-400 text-amber-950 text-[11px] font-black cursor-pointer"
+              className="min-h-[28px] px-2 sm:px-2.5 rounded-xl bg-amber-400 text-amber-950 text-[11px] font-black cursor-pointer"
             >
               เต็มจอ
             </button>

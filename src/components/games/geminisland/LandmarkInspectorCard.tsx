@@ -17,7 +17,7 @@ export const LandmarkInspectorCard: React.FC<LandmarkInspectorCardProps> = ({
   return (
     <aside
       aria-label={spec.nameTh}
-      className="pointer-events-auto fixed z-30 inset-x-2.5 bottom-16 sm:inset-x-auto sm:right-4 sm:top-16 sm:bottom-20 sm:w-[396px] max-h-[54dvh] sm:max-h-none flex flex-col rounded-2xl bg-[#0B1222]/94 border border-white/15 shadow-2xl overflow-hidden text-slate-100"
+      className="pointer-events-auto fixed z-30 inset-x-2.5 bottom-3 sm:inset-x-auto sm:right-4 sm:top-16 sm:bottom-20 sm:w-[396px] max-h-[60dvh] sm:max-h-none flex flex-col rounded-2xl bg-[#0B1222]/94 border border-white/15 shadow-2xl overflow-hidden text-slate-100"
     >
       {/* Subtle 2px top accent hairline */}
       <div
@@ -74,7 +74,7 @@ export const LandmarkInspectorCard: React.FC<LandmarkInspectorCardProps> = ({
       </div>
 
       {/* Scrollable Capabilities + Conditions + 1-Tap Quick Actions */}
-      <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-white/[0.08]">
+      <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-white/[0.08] pb-2">
         {spec.capabilities.map((cap) => (
           <div key={cap.id} className="px-4 py-3 space-y-1.5">
             <div className="flex items-start justify-between gap-2">

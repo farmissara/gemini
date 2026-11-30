@@ -789,8 +789,11 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
             }
             const sx = (_projVec.x * 0.5 + 0.5) * rectW;
             const sy = (-_projVec.y * 0.5 + 0.5) * rectH;
+            const edgePadX = Math.min(54, rectW * 0.16);
+            const clampedX = Math.max(edgePadX, Math.min(rectW - edgePadX, sx));
+            const clampedY = Math.max(58, Math.min(Math.max(64, rectH - 72), sy));
             el.style.opacity = '1';
-            el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+            el.style.transform = `translate3d(${clampedX.toFixed(1)}px, ${clampedY.toFixed(1)}px, 0) translate(-50%, -100%)`;
           });
         }
 
@@ -1135,14 +1138,22 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
     onOpenProduction,
   ]);
 
-  const shortOwnerLabel = (ownerName || (lang === 'th' ? 'เจ้าของฟาร์ม' : 'Farmer'))
-    .split(' ')[0]
-    .slice(0, 12);
+  const rawOwnerFirst = (ownerName || (lang === 'th' ? 'เจ้าของฟาร์ม' : 'Farmer')).trim().split(/\s+/)[0];
+  const shortOwnerLabel =
+    rawOwnerFirst.length > 18 ? `${rawOwnerFirst.slice(0, 17)}…` : rawOwnerFirst;
   const firstVisitor = visitors[0];
-  const firstVisitorItem = firstVisitor
+  const rawVisitorItem = firstVisitor
     ? firstVisitor.itemKind === 'crop'
       ? CROP_MAP[firstVisitor.itemId as CropId]?.nameTh
       : PRODUCT_MAP[firstVisitor.itemId as ProductId]?.nameTh
+    : null;
+  const cleanedVisitorItem = rawVisitorItem
+    ? rawVisitorItem.replace(/คาเฟ่ในสวน$/, '').trim()
+    : null;
+  const firstVisitorItem = cleanedVisitorItem
+    ? cleanedVisitorItem.length > 16
+      ? `${cleanedVisitorItem.slice(0, 15)}…`
+      : cleanedVisitorItem
     : null;
 
   return (
@@ -1296,7 +1307,7 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
                   >
                     {firstVisitorItem && (
                       <span className="px-2 py-0.5 rounded-full bg-[#1e150c]/92 border border-amber-200 text-amber-100 text-[9.5px] font-bold shadow whitespace-nowrap">
-                        ☕ สั่ง {firstVisitorItem.slice(0, 9)}
+                        ☕ สั่ง {firstVisitorItem}
                       </span>
                     )}
                     <span className="px-2.5 py-0.5 rounded-full bg-amber-800/95 border border-amber-100 text-white text-[10px] font-black shadow group-hover:scale-105 transition-transform whitespace-nowrap tabular-nums">
