@@ -662,13 +662,15 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
 
   const showSchoolMonitorSlot = currentRole === 'teacher' || currentRole === 'admin';
   const showGamesSlot = canPlayGames && currentRole !== 'super_admin';
+  const showTailSlot = currentRole !== 'admin';
   const slot4IsAnnouncements = canOpenAnnouncements;
   const slot4Active = slot4IsAnnouncements
     ? activeTab === 'announcements'
     : activeTab === 'profile';
   const gamesActive = activeTab === 'games';
   const monitorActive = activeTab === 'school_monitor';
-  const slotCount = 3 + (showSchoolMonitorSlot ? 1 : 0) + (showGamesSlot ? 1 : 0);
+  const slotCount =
+    3 + (showSchoolMonitorSlot ? 1 : 0) + (showGamesSlot ? 1 : 0) + (showTailSlot ? 1 : 0);
   const gridColsClass =
     slotCount >= 6 ? 'grid-cols-6' : slotCount === 5 ? 'grid-cols-5' : 'grid-cols-4';
   const labelSizeClass = slotCount >= 6 ? 'text-[10px]' : 'text-[11px]';
@@ -680,12 +682,15 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         <button
           type="button"
           onClick={() => setActiveTab('home')}
-          className={`tone-1 min-h-[46px] flex flex-col items-center justify-center py-1 rounded-xl transition cursor-pointer ${
+          className={`tone-1 min-h-[46px] flex flex-col items-center justify-center py-1 rounded-xl transition cursor-pointer relative ${
             slot1Active
               ? 'bg-[var(--tone-soft)] text-[var(--tone)] font-bold'
               : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
           }`}
         >
+          {currentRole === 'admin' && pendingLeavesCount > 0 && (
+            <span className="absolute top-1.5 right-4 w-2 h-2 rounded-full bg-rose-600" />
+          )}
           <span
             className={`inline-flex items-center justify-center w-8 h-6 rounded-lg mb-0.5 transition ${
               slot1Active ? 'tone-chip-solid shadow-xs' : ''
@@ -814,9 +819,6 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
             }`}
           >
-            {pendingLeavesCount > 0 && (
-              <span className="absolute top-1.5 right-4 w-2 h-2 rounded-full bg-rose-600" />
-            )}
             <span
               className={`inline-flex items-center justify-center w-8 h-6 rounded-lg mb-0.5 transition ${
                 slot3Active ? 'tone-chip-solid shadow-xs' : ''
@@ -942,36 +944,38 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         )}
 
         {/* SLOT 5: ANNOUNCEMENTS / ACCOUNT */}
-        <button
-          type="button"
-          onClick={() => setActiveTab(slot4IsAnnouncements ? 'announcements' : 'profile')}
-          className={`tone-6 min-h-[46px] flex flex-col items-center justify-center py-1 rounded-xl transition cursor-pointer ${
-            slot4Active
-              ? 'bg-[var(--tone-soft)] text-[var(--tone)] font-bold'
-              : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
-          }`}
-        >
-          <span
-            className={`inline-flex items-center justify-center w-8 h-6 rounded-lg mb-0.5 transition ${
-              slot4Active ? 'tone-chip-solid shadow-xs' : ''
+        {showTailSlot && (
+          <button
+            type="button"
+            onClick={() => setActiveTab(slot4IsAnnouncements ? 'announcements' : 'profile')}
+            className={`tone-6 min-h-[46px] flex flex-col items-center justify-center py-1 rounded-xl transition cursor-pointer ${
+              slot4Active
+                ? 'bg-[var(--tone-soft)] text-[var(--tone)] font-bold'
+                : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
             }`}
           >
-            {slot4IsAnnouncements ? (
-              <FutureNavIcon tab="announcements" size={18} active={slot4Active} />
-            ) : (
-              <FutureNavIcon tab="profile" size={18} active={slot4Active} />
-            )}
-          </span>
-          <span className={`${labelSizeClass} truncate max-w-full`}>
-            {slot4IsAnnouncements
-              ? lang === 'th'
-                ? 'ประกาศ'
-                : 'News'
-              : lang === 'th'
-                ? 'บัญชี'
-                : 'Account'}
-          </span>
-        </button>
+            <span
+              className={`inline-flex items-center justify-center w-8 h-6 rounded-lg mb-0.5 transition ${
+                slot4Active ? 'tone-chip-solid shadow-xs' : ''
+              }`}
+            >
+              {slot4IsAnnouncements ? (
+                <FutureNavIcon tab="announcements" size={18} active={slot4Active} />
+              ) : (
+                <FutureNavIcon tab="profile" size={18} active={slot4Active} />
+              )}
+            </span>
+            <span className={`${labelSizeClass} truncate max-w-full`}>
+              {slot4IsAnnouncements
+                ? lang === 'th'
+                  ? 'ประกาศ'
+                  : 'News'
+                : lang === 'th'
+                  ? 'บัญชี'
+                  : 'Account'}
+            </span>
+          </button>
+        )}
       </div>
     </nav>
   );

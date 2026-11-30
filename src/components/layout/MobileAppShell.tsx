@@ -634,6 +634,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       (activeTab === 'behavior_sdq' && !canOpenBehaviorSdq) ||
       (activeTab === 'infirmary' && !canOpenInfirmary) ||
       (activeTab === 'lms' && !canOpenLms) ||
+      (activeTab === 'admin_quick' && currentRole !== 'admin') ||
       (activeTab === 'school_monitor' && currentRole !== 'teacher' && currentRole !== 'admin');
     if (blockedTab) {
       setActiveTab('home');
@@ -1239,7 +1240,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
               teachers={teachers}
               courses={courses}
               leaveRequests={leaveRequests}
-              announcements={announcements}
+              announcements={scopedAnnouncements}
               lang={lang}
               currentUser={currentUser}
               onUpdateStudent={onUpdateStudent}

@@ -466,6 +466,7 @@ interface MobileAnnouncementsTabProps {
   setSelectedAnnouncement: (ann: Announcement | null) => void;
   onAddAnnouncement?: (announcement: Announcement) => void;
   onBackHome: () => void;
+  embedded?: boolean;
 }
 
 const ANNOUNCEMENT_CATEGORY_TH: Record<Announcement['category'], string> = {
@@ -484,6 +485,7 @@ export const MobileAnnouncementsTab: React.FC<MobileAnnouncementsTabProps> = ({
   setSelectedAnnouncement,
   onAddAnnouncement,
   onBackHome,
+  embedded = false,
 }) => {
   const canCreate = ['teacher', 'admin', 'super_admin'].includes(currentRole) && Boolean(onAddAnnouncement);
   const [showForm, setShowForm] = useState(false);
@@ -583,13 +585,12 @@ export const MobileAnnouncementsTab: React.FC<MobileAnnouncementsTabProps> = ({
         </>
       ) : (
         <>
-          <MobileSubPageHeader
-            title={lang === 'th' ? 'ประกาศและข่าวสาร' : 'Announcements'}
-            iconTab="announcements"
-            onBack={onBackHome}
-            backLabel={lang === 'th' ? 'หน้าหลัก' : 'Home'}
-            actions={
-              canCreate ? (
+          {embedded ? (
+            <div className="flex items-center justify-between gap-2 px-1">
+              <p className="text-xs font-bold text-[var(--color-text-title)]">
+                {lang === 'th' ? 'ประกาศและข่าวสารโรงเรียน' : 'School Announcements'}
+              </p>
+              {canCreate && (
                 <button
                   type="button"
                   onClick={() => setShowForm((v) => !v)}
@@ -597,9 +598,27 @@ export const MobileAnnouncementsTab: React.FC<MobileAnnouncementsTabProps> = ({
                 >
                   {showForm ? (lang === 'th' ? 'ปิด' : 'Close') : lang === 'th' ? '+ สร้างประกาศ' : '+ New'}
                 </button>
-              ) : undefined
-            }
-          />
+              )}
+            </div>
+          ) : (
+            <MobileSubPageHeader
+              title={lang === 'th' ? 'ประกาศและข่าวสาร' : 'Announcements'}
+              iconTab="announcements"
+              onBack={onBackHome}
+              backLabel={lang === 'th' ? 'หน้าหลัก' : 'Home'}
+              actions={
+                canCreate ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowForm((v) => !v)}
+                    className="h-9 px-3 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    {showForm ? (lang === 'th' ? 'ปิด' : 'Close') : lang === 'th' ? '+ สร้างประกาศ' : '+ New'}
+                  </button>
+                ) : undefined
+              }
+            />
+          )}
 
           {toast && (
             <div role="status" className="p-3 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-100 text-xs font-semibold">

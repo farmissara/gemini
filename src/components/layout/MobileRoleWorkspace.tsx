@@ -1,27 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  AlertCircle,
   ArrowRight,
   Award,
-  Bell,
-  BookOpen,
   Building2,
   Calendar,
   Check,
   CheckCircle2,
   ChevronRight,
-  Clock,
-  CreditCard,
   Edit3,
-  FileCheck2,
-  FileText,
   GraduationCap,
   Laptop,
   Lock,
   Mail,
   MapPin,
-  Megaphone,
-  Plus,
   RefreshCw,
   Search,
   Settings,
@@ -34,18 +25,13 @@ import {
 import type {
   Announcement,
   AppLanguage,
-  Assignment,
-  AttendanceRecord,
   AuthUser,
   Course,
-  GradeRecord,
-  HomeworkSubmission,
   LeaveRequest,
   LeaveStatus,
   PackageLevelId,
   School,
   SchoolFeatureFlags,
-  SchoolTier,
   Student,
   Teacher,
 } from '../../types';
@@ -61,12 +47,10 @@ import {
   getPackageLevelLabel,
   getSchoolFeatureFlags,
   normalizeSchoolTier,
-  saveSchoolFeatureFlags,
-  TIER_PRESETS,
 } from '../../lib/schoolFeatureFlags';
 import { saveSchoolFeatureFlagsToDb } from '../../lib/schoolPackageStore';
-import { getLocalDateString } from '../../lib/date';
 import { BaseModal } from '../common/BaseModal';
+import { MobileAnnouncementsTab } from '../../features/mobile-shell/MobileContentTabs';
 
 // Reusable Mobile Bottom Sheet (Thumb-zone friendly)
 interface MobileBottomSheetProps {
@@ -99,7 +83,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
 );
 
 // ============================================================================
-// 1. SCHOOL ADMIN MOBILE QUICK HUB (ปรับข้อมูลด่วน · อนุมัติ · ประกาศ · ทางลัดคอม)
+// 1. SCHOOL ADMIN MOBILE QUICK HUB (ประกาศโรงเรียน · แก้ไขนักเรียนด่วน · โรงเรียน & ทางลัด)
 // ============================================================================
 interface MobileAdminQuickHubProps {
   activeSchool: School;
@@ -123,29 +107,25 @@ export const MobileAdminQuickHub: React.FC<MobileAdminQuickHubProps> = ({
   students,
   teachers,
   courses,
-  leaveRequests,
+  leaveRequests: _leaveRequests,
+  announcements,
   lang,
   onUpdateStudent,
   onUpdateSchool,
   onAddAnnouncement,
-  onUpdateLeaveStatus,
+  onUpdateLeaveStatus: _onUpdateLeaveStatus,
   onJumpToDesktopTab,
   onOpenCheckin: _onOpenCheckin,
   currentUser,
 }) => {
-  const [section, setSection] = useState<'triage' | 'students' | 'school'>('triage');
+  const [section, setSection] = useState<'announcements' | 'students' | 'school'>('announcements');
+  const [selectedAnnouncement, setSelectedAnnouncement] = useState<Announcement | null>(null);
   const [studentQuery, setStudentQuery] = useState('');
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
   const [stuGrade, setStuGrade] = useState('');
   const [stuRoom, setStuRoom] = useState('');
   const [stuStatus, setStuStatus] = useState<Student['status']>('active');
   const [stuPhone, setStuPhone] = useState('');
-
-  const [showAnnouncementSheet, setShowAnnouncementSheet] = useState(false);
-  const [annTitle, setAnnTitle] = useState('');
-  const [annContent, setAnnContent] = useState('');
-  const [annAudience, setAnnAudience] = useState<Announcement['targetAudience']>('all');
-  const [annCategory, setAnnCategory] = useState<Announcement['category']>('general');
 
   const [showSchoolEditSheet, setShowSchoolEditSheet] = useState(false);
   const [schoolYearInput, setSchoolYearInput] = useState(activeSchool.academicYear || '');
@@ -159,11 +139,6 @@ export const MobileAdminQuickHub: React.FC<MobileAdminQuickHubProps> = ({
     setToast(msg);
     window.setTimeout(() => setToast(null), 3200);
   };
-
-  const pendingLeaves = useMemo(
-    () => leaveRequests.filter((l) => l.status === 'pending'),
-    [leaveRequests]
-  );
 
   const filteredStudents = useMemo(() => {
     const q = studentQuery.trim().toLowerCase();
@@ -204,29 +179,6 @@ export const MobileAdminQuickHub: React.FC<MobileAdminQuickHubProps> = ({
     );
   };
 
-  const handlePublishAnnouncement = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!onAddAnnouncement || !annTitle.trim() || !annContent.trim()) return;
-    const newAnn: Announcement = {
-      id: `ann-${Date.now()}`,
-      schoolId: activeSchool.id,
-      title: annTitle.trim(),
-      content: annContent.trim(),
-      category: annCategory,
-      targetAudience: annAudience,
-      publishedAt: getLocalDateString(),
-      author: currentUser?.fullNameTh || currentUser?.fullNameEn || 'ผู้บริหารโรงเรียน',
-      authorRole: lang === 'th' ? 'ผู้บริหารโรงเรียน' : 'School Admin',
-      pinned: false,
-      resendEmailSent: false,
-    };
-    onAddAnnouncement(newAnn);
-    setAnnTitle('');
-    setAnnContent('');
-    setShowAnnouncementSheet(false);
-    notify(lang === 'th' ? 'เผยแพร่ประกาศเรียบร้อย' : 'Announcement published');
-  };
-
   const handleSaveSchoolQuick = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!onUpdateSchool) return;
@@ -260,44 +212,32 @@ export const MobileAdminQuickHub: React.FC<MobileAdminQuickHubProps> = ({
 
       {/* Header Summary */}
       <div className="p-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] space-y-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <h2 className="text-base font-bold text-[var(--color-text-title)]">
-              {lang === 'th' ? 'ปรับข้อมูลด่วน' : 'Quick Edits'}
-            </h2>
-            <p className="text-xs text-[var(--color-text-muted)] mt-0.5 truncate">
-              {activeSchool.nameTh} · {lang === 'th' ? 'ปีการศึกษา' : 'Year'} {activeSchool.academicYear || '-'} / {activeSchool.currentSemester || '-'}
-            </p>
-          </div>
-          {onAddAnnouncement && (
-            <button
-              type="button"
-              onClick={() => setShowAnnouncementSheet(true)}
-              className="min-h-[44px] px-3.5 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer"
-            >
-              <Megaphone className="w-4 h-4" />
-              <span>{lang === 'th' ? 'ประกาศด่วน' : 'Announce'}</span>
-            </button>
-          )}
+        <div className="min-w-0">
+          <h2 className="text-base font-bold text-[var(--color-text-title)]">
+            {lang === 'th' ? 'จัดการด่วน' : 'Quick Manage'}
+          </h2>
+          <p className="text-xs text-[var(--color-text-muted)] mt-0.5 truncate">
+            {activeSchool.nameTh} · {lang === 'th' ? 'ปีการศึกษา' : 'Year'} {activeSchool.academicYear || '-'} / {activeSchool.currentSemester || '-'}
+          </p>
         </div>
 
         {/* Segmented Filter Tabs */}
         <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
           <button
             type="button"
-            onClick={() => setSection('triage')}
-            className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
-              section === 'triage'
+            onClick={() => setSection('announcements')}
+            className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap truncate ${
+              section === 'announcements'
                 ? 'bg-[var(--color-card)] text-[var(--color-primary-text)] shadow-xs'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
             }`}
           >
-            {lang === 'th' ? `งานรอตรวจ (${pendingLeaves.length})` : `Inbox (${pendingLeaves.length})`}
+            {lang === 'th' ? `ประกาศ (${announcements.length})` : `News (${announcements.length})`}
           </button>
           <button
             type="button"
             onClick={() => setSection('students')}
-            className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+            className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap truncate ${
               section === 'students'
                 ? 'bg-[var(--color-card)] text-[var(--color-primary-text)] shadow-xs'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
@@ -308,7 +248,7 @@ export const MobileAdminQuickHub: React.FC<MobileAdminQuickHubProps> = ({
           <button
             type="button"
             onClick={() => setSection('school')}
-            className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+            className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap truncate ${
               section === 'school'
                 ? 'bg-[var(--color-card)] text-[var(--color-primary-text)] shadow-xs'
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
@@ -319,73 +259,19 @@ export const MobileAdminQuickHub: React.FC<MobileAdminQuickHubProps> = ({
         </div>
       </div>
 
-      {/* SECTION 1: URGENT APPROVAL TRIAGE */}
-      {section === 'triage' && (
-        <div className="space-y-3">
-          {/* Pending Leaves */}
-          <div className="p-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold text-[var(--color-text-title)] flex items-center gap-1.5">
-                <FileCheck2 className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                <span>{lang === 'th' ? 'คำขอลาที่รออนุมัติ' : 'Pending Leave Requests'}</span>
-              </h3>
-              <span className="text-xs font-bold tabular-nums text-[var(--color-text-muted)]">
-                {pendingLeaves.length} {lang === 'th' ? 'รายการ' : 'items'}
-              </span>
-            </div>
-
-            {pendingLeaves.length === 0 ? (
-              <p className="text-xs text-[var(--color-text-muted)] py-3 text-center">
-                {lang === 'th' ? 'ไม่มีคำขอลาค้างอนุมัติ' : 'All leave requests reviewed.'}
-              </p>
-            ) : (
-              <div className="divide-y divide-[var(--color-border)]">
-                {pendingLeaves.slice(0, 6).map((req) => (
-                  <div
-                    key={req.id}
-                    className="py-3 first:pt-0 last:pb-0 space-y-2"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-[var(--color-text-title)] truncate">
-                          {req.userName}
-                        </p>
-                        <p className="text-[11px] text-[var(--color-text-muted)] mt-0.5 tabular-nums">
-                          {req.userRole === 'teacher' ? 'ครู' : 'นักเรียน'} · {req.leaveType} · {req.startDate}
-                        </p>
-                      </div>
-                    </div>
-                    <p className="text-xs text-[var(--color-text-body)] line-clamp-2">{req.reason}</p>
-                    <div className="grid grid-cols-2 gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onUpdateLeaveStatus(req.id, 'approved', 'อนุมัติด่วนจากมือถือ');
-                          notify(`อนุมัติใบลาของ ${req.userName} แล้ว`);
-                        }}
-                        className="min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        <Check className="w-4 h-4" />
-                        <span>{lang === 'th' ? 'อนุมัติ' : 'Approve'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onUpdateLeaveStatus(req.id, 'rejected', 'ไม่อนุมัติ');
-                          notify(`ปฏิเสธใบลาของ ${req.userName} แล้ว`);
-                        }}
-                        className="min-h-[44px] rounded-xl border border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-200 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        <X className="w-4 h-4" />
-                        <span>{lang === 'th' ? 'ไม่อนุมัติ' : 'Reject'}</span>
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
+      {/* SECTION 1: SCHOOL ANNOUNCEMENTS (READ, SEARCH & CREATE IN ONE PLACE) */}
+      {section === 'announcements' && (
+        <MobileAnnouncementsTab
+          embedded
+          lang={lang}
+          currentRole={currentUser?.role || 'admin'}
+          currentUser={currentUser}
+          scopedAnnouncements={announcements}
+          selectedAnnouncement={selectedAnnouncement}
+          setSelectedAnnouncement={setSelectedAnnouncement}
+          onAddAnnouncement={onAddAnnouncement}
+          onBackHome={() => setSelectedAnnouncement(null)}
+        />
       )}
 
       {/* SECTION 2: QUICK STUDENT SEARCH & EDIT */}
@@ -623,84 +509,6 @@ export const MobileAdminQuickHub: React.FC<MobileAdminQuickHubProps> = ({
             </div>
           </div>
         )}
-      </MobileBottomSheet>
-
-      {/* BOTTOM SHEET: QUICK ANNOUNCEMENT */}
-      <MobileBottomSheet
-        isOpen={showAnnouncementSheet}
-        onClose={() => setShowAnnouncementSheet(false)}
-        title={lang === 'th' ? 'สร้างประกาศโรงเรียนด่วน' : 'Quick School Announcement'}
-        subtitle={activeSchool.nameTh}
-      >
-        <form onSubmit={handlePublishAnnouncement} className="space-y-3">
-          <div>
-            <label className="block text-[11px] font-semibold text-[var(--color-text-muted)] mb-1">
-              {lang === 'th' ? 'หัวข้อประกาศ' : 'Title'}
-            </label>
-            <input
-              type="text"
-              required
-              value={annTitle}
-              onChange={(e) => setAnnTitle(e.target.value)}
-              placeholder={lang === 'th' ? 'เช่น แจ้งหยุดเรียนกรณีพิเศษ / นัดประชุมผู้ปกครอง' : 'Announcement headline...'}
-              className="w-full min-h-[44px] px-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-sm text-[var(--color-text-title)]"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-semibold text-[var(--color-text-muted)] mb-1">
-                {lang === 'th' ? 'หมวดหมู่' : 'Category'}
-              </label>
-              <select
-                value={annCategory}
-                onChange={(e) => setAnnCategory(e.target.value as Announcement['category'])}
-                className="w-full min-h-[44px] px-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs text-[var(--color-text-title)]"
-              >
-                <option value="general">{lang === 'th' ? 'ทั่วไป' : 'General'}</option>
-                <option value="academic">{lang === 'th' ? 'วิชาการ' : 'Academic'}</option>
-                <option value="urgent">{lang === 'th' ? 'ด่วน' : 'Urgent'}</option>
-                <option value="event">{lang === 'th' ? 'กิจกรรม' : 'Event'}</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-[var(--color-text-muted)] mb-1">
-                {lang === 'th' ? 'กลุ่มเป้าหมาย' : 'Audience'}
-              </label>
-              <select
-                value={annAudience}
-                onChange={(e) => setAnnAudience(e.target.value as Announcement['targetAudience'])}
-                className="w-full min-h-[44px] px-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs text-[var(--color-text-title)]"
-              >
-                <option value="all">{lang === 'th' ? 'ทุกคนในโรงเรียน' : 'Everyone'}</option>
-                <option value="teachers">{lang === 'th' ? 'เฉพาะคุณครู' : 'Teachers'}</option>
-                <option value="students">{lang === 'th' ? 'เฉพาะนักเรียน' : 'Students'}</option>
-                <option value="parents">{lang === 'th' ? 'เฉพาะผู้ปกครอง' : 'Parents'}</option>
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-semibold text-[var(--color-text-muted)] mb-1">
-              {lang === 'th' ? 'รายละเอียด' : 'Details'}
-            </label>
-            <textarea
-              required
-              rows={4}
-              value={annContent}
-              onChange={(e) => setAnnContent(e.target.value)}
-              placeholder={lang === 'th' ? 'พิมพ์ข้อความประกาศ...' : 'Write announcement details...'}
-              className="w-full p-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-sm text-[var(--color-text-title)]"
-            />
-          </div>
-
-          <button
-            type="submit"
-            className="w-full min-h-[48px] rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-sm font-bold cursor-pointer"
-          >
-            {lang === 'th' ? 'เผยแพร่ประกาศทันที' : 'Publish Announcement'}
-          </button>
-        </form>
       </MobileBottomSheet>
 
       {/* BOTTOM SHEET: QUICK SCHOOL EDIT */}
