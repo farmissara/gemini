@@ -60,19 +60,43 @@ export function subscribeViewportOrientationChange(onUpdate: () => void): () => 
   };
 }
 
+type WebkitDocument = Document & {
+  webkitFullscreenElement?: Element | null;
+  webkitExitFullscreen?: () => Promise<void> | void;
+};
+
+type WebkitElement = HTMLElement & {
+  webkitRequestFullscreen?: () => Promise<void> | void;
+};
+
+export function isFullscreenActive(): boolean {
+  if (typeof document === 'undefined') return false;
+  const doc = document as WebkitDocument;
+  return Boolean(doc.fullscreenElement || doc.webkitFullscreenElement);
+}
+
 export async function enterLandscapeGameMode(
   targetElement?: HTMLElement | null
 ): Promise<{ ok: boolean; reason?: 'locked' | 'fullscreen_only' | 'unsupported' }> {
   if (typeof document === 'undefined') return { ok: false, reason: 'unsupported' };
-  const target = targetElement || document.documentElement;
-  let fullscreenOk = Boolean(document.fullscreenElement);
+  const target = (targetElement || document.documentElement) as WebkitElement;
+  let fullscreenOk = isFullscreenActive();
 
-  if (!fullscreenOk && typeof target.requestFullscreen === 'function') {
-    try {
-      await target.requestFullscreen();
-      fullscreenOk = true;
-    } catch {
-      fullscreenOk = false;
+  if (!fullscreenOk) {
+    if (typeof target.requestFullscreen === 'function') {
+      try {
+        await target.requestFullscreen();
+        fullscreenOk = true;
+      } catch {
+        fullscreenOk = false;
+      }
+    } else if (typeof target.webkitRequestFullscreen === 'function') {
+      try {
+        await target.webkitRequestFullscreen();
+        fullscreenOk = true;
+      } catch {
+        fullscreenOk = false;
+      }
     }
   }
 
@@ -89,7 +113,7 @@ export async function enterLandscapeGameMode(
       return { ok: true, reason: 'locked' };
     }
   } catch {
-    // iOS Safari & desktop browsers restrict programmatic orientation.lock; physical device rotation still works
+    // iOS Safari & desktop browsers restrict programmatic orientation.lock; CSS landscape fallback handles portrait viewports
   }
 
   return fullscreenOk
@@ -114,11 +138,81 @@ export async function exitLandscapeGameMode(): Promise<void> {
     // ignore
   }
 
-  if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+  const doc = document as WebkitDocument;
+  if (doc.fullscreenElement && typeof doc.exitFullscreen === 'function') {
     try {
-      await document.exitFullscreen();
+      await doc.exitFullscreen();
+    } catch {
+      // ignore
+    }
+  } else if (doc.webkitFullscreenElement && typeof doc.webkitExitFullscreen === 'function') {
+    try {
+      await doc.webkitExitFullscreen();
     } catch {
       // ignore
     }
   }
 }
+
+export interface RectBoundsLike {
+  left: number;
+  top: number;
+  right: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Maps screen client coordinates into an element's local unrotated (width, height) box.
+ * When `rotated90` is true (CSS `rotate(90deg)` landscape simulation), the bounding rect
+ * is rotated in viewport space so local X tracks `clientY - rect.top` across `rect.height`
+ * and local Y tracks `rect.right - clientX` across `rect.width`.
+ */
+export function mapPointerToElementLocal(
+  clientX: number,
+  clientY: number,
+  rect: RectBoundsLike,
+  rotated90: boolean
+): { localX: number; localY: number; width: number; height: number } {
+  if (!rotated90) {
+    return {
+      localX: clientX - rect.left,
+      localY: clientY - rect.top,
+      width: Math.max(1, rect.width),
+      height: Math.max(1, rect.height),
+    };
+  }
+  return {
+    localX: clientY - rect.top,
+    localY: rect.right - clientX,
+    width: Math.max(1, rect.height),
+    height: Math.max(1, rect.width),
+  };
+}
+
+export function mapPointerToNdc(
+  clientX: number,
+  clientY: number,
+  rect: RectBoundsLike,
+  rotated90: boolean
+): { x: number; y: number } {
+  const { localX, localY, width, height } = mapPointerToElementLocal(
+    clientX,
+    clientY,
+    rect,
+    rotated90
+  );
+  return {
+    x: (localX / width) * 2 - 1,
+    y: -(localY / height) * 2 + 1,
+  };
+}
+
+export function mapPointerDelta(
+  dClientX: number,
+  dClientY: number,
+  rotated90: boolean
+): { dx: number; dy: number } {
+  return rotated90 ? { dx: dClientY, dy: -dClientX } : { dx: dClientX, dy: dClientY };
+}
+

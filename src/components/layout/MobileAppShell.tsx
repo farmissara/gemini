@@ -1831,6 +1831,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
               setActiveGameView(view);
             }}
             onExitGame={() => {
+              void exitLandscapeGameMode();
               setFarmLaunchTarget(null);
               setActiveGameView('hub');
             }}

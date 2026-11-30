@@ -1,8 +1,10 @@
 import React, { useRef } from 'react';
+import { mapPointerToElementLocal } from '../../../lib/screenOrientation';
 
 interface VirtualThumbstickProps {
   inputDirRef: React.MutableRefObject<{ x: number; y: number }>;
   compact?: boolean;
+  rotated90?: boolean;
 }
 
 /**
@@ -15,6 +17,7 @@ interface VirtualThumbstickProps {
 export const VirtualThumbstick: React.FC<VirtualThumbstickProps> = ({
   inputDirRef,
   compact = false,
+  rotated90 = false,
 }) => {
   const zoneRef = useRef<HTMLDivElement | null>(null);
   const ringRef = useRef<HTMLDivElement | null>(null);
@@ -44,12 +47,16 @@ export const VirtualThumbstick: React.FC<VirtualThumbstickProps> = ({
     if (!zoneEl || !ringEl || !knobEl) return;
 
     const rect = zoneEl.getBoundingClientRect();
-    const localX = clientX - rect.left;
-    const localY = clientY - rect.top;
+    const { localX, localY, width: zoneW, height: zoneH } = mapPointerToElementLocal(
+      clientX,
+      clientY,
+      rect,
+      rotated90
+    );
 
     if (isInitial) {
-      const clampedX = Math.max(outerRadius + 6, Math.min(rect.width - outerRadius - 6, localX));
-      const clampedY = Math.max(outerRadius + 6, Math.min(rect.height - outerRadius - 6, localY));
+      const clampedX = Math.max(outerRadius + 6, Math.min(zoneW - outerRadius - 6, localX));
+      const clampedY = Math.max(outerRadius + 6, Math.min(zoneH - outerRadius - 6, localY));
       originRef.current = { x: clampedX, y: clampedY };
       ringEl.style.left = `${clampedX.toFixed(1)}px`;
       ringEl.style.top = `${clampedY.toFixed(1)}px`;
@@ -71,8 +78,8 @@ export const VirtualThumbstick: React.FC<VirtualThumbstickProps> = ({
       const shift = dist - followLimit;
       ox += (dx / dist) * shift;
       oy += (dy / dist) * shift;
-      ox = Math.max(outerRadius + 4, Math.min(rect.width - outerRadius - 4, ox));
-      oy = Math.max(outerRadius + 4, Math.min(rect.height - outerRadius - 4, oy));
+      ox = Math.max(outerRadius + 4, Math.min(zoneW - outerRadius - 4, ox));
+      oy = Math.max(outerRadius + 4, Math.min(zoneH - outerRadius - 4, oy));
       originRef.current = { x: ox, y: oy };
       ringEl.style.left = `${ox.toFixed(1)}px`;
       ringEl.style.top = `${oy.toFixed(1)}px`;
@@ -130,7 +137,7 @@ export const VirtualThumbstick: React.FC<VirtualThumbstickProps> = ({
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
-      className="pointer-events-auto relative w-[40vw] max-w-[290px] min-w-[165px] h-[42vh] max-h-[240px] min-h-[145px] touch-none select-none"
+      className="pointer-events-auto relative w-full h-full touch-none select-none"
     >
       <div
         ref={ringRef}

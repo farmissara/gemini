@@ -236,11 +236,11 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
             <button
               type="button"
               onClick={() => onQuickWarp('dashboard')}
-              className="h-7 px-2 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-semibold inline-flex items-center gap-1 transition cursor-pointer shrink-0"
-              title={lang === 'th' ? 'กลับหน้าหลัก' : 'Home'}
+              className="h-8 px-2.5 rounded-full bg-rose-500/85 hover:bg-rose-500 border border-white/25 text-white text-[11px] font-black inline-flex items-center gap-1 transition cursor-pointer shrink-0 whitespace-nowrap"
+              title={lang === 'th' ? 'ออกจากเกม' : 'Exit Game'}
             >
-              <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden xs:inline">{lang === 'th' ? 'หน้าหลัก' : 'Home'}</span>
+              <LogOut className="w-3.5 h-3.5 shrink-0" />
+              <span>{lang === 'th' ? 'ออกเกม' : 'Exit'}</span>
             </button>
           )}
 

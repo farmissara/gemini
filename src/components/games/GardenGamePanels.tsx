@@ -124,7 +124,7 @@ export const GameFloatingBoard: React.FC<{
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`game-panel w-full ${maxWidth} max-h-[86dvh] flex flex-col rounded-[26px] overflow-hidden text-[#2c2218]`}
+        className={`game-panel w-full ${maxWidth} max-h-[86%] flex flex-col rounded-[26px] overflow-hidden text-[#2c2218]`}
       >
         {/* Cheerful Game Header Bar */}
         <div className="game-header-bar px-4 py-2.5 flex items-center justify-between gap-2 shrink-0">

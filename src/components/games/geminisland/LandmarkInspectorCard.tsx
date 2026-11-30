@@ -24,7 +24,7 @@ export const LandmarkInspectorCard: React.FC<LandmarkInspectorCardProps> = ({
   return (
     <aside
       aria-label={spec.nameTh}
-      className="pointer-events-auto game-panel fixed z-30 inset-x-2.5 bottom-2.5 sm:inset-x-auto sm:right-3 sm:top-13 sm:bottom-auto sm:w-[348px] md:w-[368px] max-h-[66dvh] sm:max-h-[calc(100dvh-4.25rem)] flex flex-col rounded-3xl overflow-hidden text-[#2C2218]"
+      className="pointer-events-auto game-panel fixed z-30 inset-x-2.5 bottom-2.5 sm:inset-x-auto sm:right-3 sm:top-13 sm:bottom-auto sm:w-[348px] md:w-[368px] max-h-[66%] sm:max-h-[calc(100%-4.25rem)] flex flex-col rounded-3xl overflow-hidden text-[#2C2218]"
     >
       {/* Top Playful Multi-Stop Gradient Accent Strip */}
       <div

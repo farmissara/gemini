@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   ArrowUpCircle,
   Building2,
   ChefHat,
@@ -10,12 +9,14 @@ import {
   Lock,
   LockOpen,
   LogIn,
+  LogOut,
   Maximize2,
   Minimize2,
   Music,
   Pencil,
   RotateCw,
   Settings,
+  Smartphone,
   Sparkles,
   Trash2,
   Volume2,
@@ -130,8 +131,11 @@ import {
 import { farmAudio, type FarmSfxType } from '../lib/farmAudioEngine';
 import {
   enterLandscapeGameMode,
+  exitLandscapeGameMode,
   isCompactLandscapeViewport,
+  isLandscapeViewport,
   isMobileViewport,
+  isTouchDevice,
   subscribeViewportOrientationChange,
 } from '../lib/screenOrientation';
 import { IsometricFarmBoard, type FloatingFeedback } from '../components/games/IsometricFarmBoard';
@@ -412,7 +416,12 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
   const [careerQuestTick, setCareerQuestTick] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(true);
   const [isPortraitMobile, setIsPortraitMobile] = useState(false);
+  const [isPortraitViewport, setIsPortraitViewport] = useState(() => !isLandscapeViewport());
+  const [isMobileOrTouch, setIsMobileOrTouch] = useState(() => isMobileViewport() || isTouchDevice());
   const [isCompactLandscape, setIsCompactLandscape] = useState(() => isCompactLandscapeViewport());
+  const [wantsLandscape, setWantsLandscape] = useState(false);
+  const wantsLandscapeRef = useRef(false);
+  wantsLandscapeRef.current = wantsLandscape;
   const [dismissedPortraitHint, setDismissedPortraitHint] = useState(false);
   const [dismissedMissionGuide, setDismissedMissionGuide] = useState(false);
 
@@ -535,18 +544,47 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
     const checkOrientation = () => {
       if (typeof window === 'undefined') return;
       const mobile = isMobileViewport();
-      const portrait = window.innerHeight > window.innerWidth;
+      const portrait = !isLandscapeViewport();
       const compactLand = isCompactLandscapeViewport();
       setIsPortraitMobile(mobile && portrait);
+      setIsPortraitViewport(portrait);
+      setIsMobileOrTouch(mobile || isTouchDevice());
       setIsCompactLandscape(compactLand);
     };
     checkOrientation();
     return subscribeViewportOrientationChange(checkOrientation);
   }, []);
 
-  const requestLandscapeFullscreen = async () => {
-    setIsFullscreen(true);
-    await enterLandscapeGameMode(rootContainerRef.current);
+  useEffect(() => {
+    return () => {
+      if (!embeddedInIsland && wantsLandscapeRef.current) {
+        void exitLandscapeGameMode();
+      }
+    };
+  }, [embeddedInIsland]);
+
+  const useCssLandscape = !embeddedInIsland && wantsLandscape && isPortraitViewport;
+
+  const handleToggleLandscape = async (enable?: boolean) => {
+    const next = typeof enable === 'boolean' ? enable : !wantsLandscape;
+    setWantsLandscape(next);
+    if (next) {
+      setIsFullscreen(true);
+      setDismissedPortraitHint(true);
+      await enterLandscapeGameMode(rootContainerRef.current);
+    } else {
+      await exitLandscapeGameMode();
+    }
+  };
+
+  const handleExitGame = () => {
+    setWantsLandscape(false);
+    void exitLandscapeGameMode();
+    if (onExit) {
+      onExit();
+    } else if (onOpenSchoolLogin) {
+      onOpenSchoolLogin();
+    }
   };
 
   useEffect(() => {
@@ -1831,13 +1869,15 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
 
   const wrapperClass = embeddedInIsland
     ? `game-immersive-root relative w-full h-full min-h-[340px] sm:min-h-[480px] overflow-hidden select-none rounded-2xl border border-white/10 ${getModuleTone('school_farm')}`
-    : isFullscreen || isCompactLandscape
-      ? onExit
-        ? `game-immersive-root relative w-full h-full overflow-hidden select-none ${getModuleTone('school_farm')}`
-        : `game-immersive-root fixed inset-0 z-50 h-dvh w-full overflow-hidden select-none ${getModuleTone('school_farm')}`
-      : onExit
-        ? `game-immersive-root relative w-full h-full overflow-hidden select-none ${getModuleTone('school_farm')}`
-        : `game-immersive-root relative w-full h-[min(640px,calc(100dvh-1rem))] rounded-2xl border border-[var(--color-border)] overflow-hidden select-none ${getModuleTone('school_farm')}`;
+    : useCssLandscape
+      ? `game-immersive-root fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rotate-90 w-[100dvh] h-[100vw] z-[60] overflow-hidden select-none ${getModuleTone('school_farm')}`
+      : isFullscreen || isCompactLandscape
+        ? onExit
+          ? `game-immersive-root relative w-full h-full overflow-hidden select-none ${getModuleTone('school_farm')}`
+          : `game-immersive-root fixed inset-0 z-50 h-dvh w-full overflow-hidden select-none ${getModuleTone('school_farm')}`
+        : onExit
+          ? `game-immersive-root relative w-full h-full overflow-hidden select-none ${getModuleTone('school_farm')}`
+          : `game-immersive-root relative w-full h-[min(640px,calc(100dvh-1rem))] rounded-2xl border border-[var(--color-border)] overflow-hidden select-none ${getModuleTone('school_farm')}`;
 
   const xpProgressPct = Math.min(
     100,
@@ -1877,6 +1917,9 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
           externalCityState={cityState}
           externalPlayerGems={playerGems}
           externalApplyCityResult={handleApplyCityResult}
+          externalLandscapeActive={wantsLandscape}
+          externalRotated90={useCssLandscape}
+          onToggleLandscape={handleToggleLandscape}
         />
       ) : (
         <>
@@ -1891,6 +1934,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
         ownerCharacter={farmState.ownerCharacter}
         farmerTileIndex={farmerTileIndex}
         fullscreenLandscape
+        rotated90={useCssLandscape}
         hasGoldenStreakBuff={hasGoldenStreakBuff}
         feedbacks={feedbacks}
         lang={lang}
@@ -1951,19 +1995,26 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
         {/* TOP-LEFT COMPACT PLAYER CREST + MODE SWITCH */}
         <div className="pointer-events-auto flex items-center gap-1.5 min-w-0">
           <div className="game-hud-bar h-9 px-1 sm:px-1.5 rounded-full text-[#2c2218] flex items-center gap-1 sm:gap-1.5 shrink-0">
-            {!embeddedInIsland && (
+            {!embeddedInIsland && (onExit || onOpenSchoolLogin) && (
               <button
                 type="button"
-                onClick={() => {
-                  if (onExit) onExit();
-                  else setIsFullscreen((prev) => !prev);
-                }}
-                aria-label={onExit ? 'ออกจากสวน' : 'สลับเต็มจอ'}
+                onClick={handleExitGame}
+                aria-label="ออกจากเกม"
+                title="ออกจากเกม"
+                className="h-7 px-2 rounded-full bg-slate-900/85 hover:bg-slate-900 text-white inline-flex items-center gap-1 text-[10.5px] font-black cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                <LogOut className="w-3 h-3 text-rose-300 shrink-0" strokeWidth={2.5} />
+                <span>ออกเกม</span>
+              </button>
+            )}
+            {!embeddedInIsland && !onExit && !onOpenSchoolLogin && (
+              <button
+                type="button"
+                onClick={() => setIsFullscreen((prev) => !prev)}
+                aria-label="สลับเต็มจอ"
                 className="game-btn-cream w-7 h-7 rounded-full flex items-center justify-center cursor-pointer shrink-0"
               >
-                {onExit ? (
-                  <ArrowLeft className="w-3.5 h-3.5" strokeWidth={2.5} />
-                ) : isFullscreen ? (
+                {isFullscreen ? (
                   <Minimize2 className="w-3.5 h-3.5" strokeWidth={2.5} />
                 ) : (
                   <Maximize2 className="w-3.5 h-3.5" strokeWidth={2.5} />
@@ -2053,6 +2104,25 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
               </span>
             )}
           </button>
+
+          {!embeddedInIsland && (isMobileOrTouch || useCssLandscape || wantsLandscape) && (
+            <button
+              type="button"
+              onClick={() => void handleToggleLandscape()}
+              aria-label={useCssLandscape || wantsLandscape ? 'ปรับเป็นแนวตั้ง' : 'ปรับเป็นแนวนอน'}
+              title={useCssLandscape || wantsLandscape ? 'ปรับเป็นแนวตั้ง' : 'ปรับเป็นแนวนอน'}
+              className={`h-9 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-black cursor-pointer shrink-0 whitespace-nowrap ${
+                useCssLandscape || wantsLandscape ? 'game-btn-amber' : 'game-btn-cream'
+              }`}
+            >
+              <Smartphone
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  useCssLandscape || !isPortraitViewport ? '' : 'rotate-90'
+                }`}
+              />
+              <span>{useCssLandscape || wantsLandscape ? 'แนวตั้ง' : 'แนวนอน'}</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -2358,20 +2428,20 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
       )}
 
       {/* COMPACT MOBILE LANDSCAPE PROMPT (leaves right-14 clear for 3D camera controls) */}
-      {isPortraitMobile && !dismissedPortraitHint && (
+      {isPortraitMobile && !wantsLandscape && !dismissedPortraitHint && (
         <div className="game-hud-bar absolute top-14 left-2.5 right-14 sm:inset-x-3 z-20 rounded-2xl text-[#2c2218] px-2.5 sm:px-3 py-1.5 sm:py-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 text-[11px] font-black">
             <RotateCw className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-600 shrink-0" />
-            <span className="sm:hidden truncate">หมุนแนวนอนดูสวนเต็มตา</span>
-            <span className="hidden sm:inline truncate">หมุนจอแนวนอน เพื่อชมวิวสวนคาเฟ่เต็มตา</span>
+            <span className="sm:hidden truncate">ปรับแนวนอนดูสวนเต็มตา</span>
+            <span className="hidden sm:inline truncate">ปรับจอแนวนอน เพื่อชมวิวสวนคาเฟ่เต็มตา</span>
           </div>
           <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
-              onClick={() => void requestLandscapeFullscreen()}
-              className="game-btn-amber min-h-[28px] px-2 sm:px-2.5 rounded-xl text-[11px] font-black cursor-pointer"
+              onClick={() => void handleToggleLandscape(true)}
+              className="game-btn-amber min-h-[28px] px-2.5 rounded-xl text-[11px] font-black cursor-pointer whitespace-nowrap"
             >
-              เต็มจอ
+              แนวนอน
             </button>
             <button
               type="button"
@@ -2604,7 +2674,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
 
         {/* POPOVER 2: PLANT SEEDS (TAP TO PICK + EXPLANATION) */}
         {openMenu === 'plant' && (
-          <div className="game-panel pointer-events-auto w-[328px] max-w-[94vw] rounded-2xl p-3 space-y-2">
+          <div className="game-panel pointer-events-auto w-[328px] max-w-[94%] rounded-2xl p-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-black text-[#2c2218]">ปลูกพืชลงแปลง</p>
@@ -2731,7 +2801,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
 
         {/* POPOVER 4: BUILD & EXPAND LAND */}
         {openMenu === 'build' && (
-          <div className="game-panel pointer-events-auto w-[334px] max-w-[94vw] rounded-2xl p-3 space-y-2">
+          <div className="game-panel pointer-events-auto w-[334px] max-w-[94%] rounded-2xl p-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-black text-[#2c2218]">สร้างสวน & ขยายพื้นที่</p>
@@ -2839,7 +2909,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
 
         {/* POPOVER 5: GARDEN HUB MENU */}
         {openMenu === 'hub' && (
-          <div className="game-panel pointer-events-auto w-[334px] max-w-[94vw] rounded-2xl p-2.5 space-y-1.5">
+          <div className="game-panel pointer-events-auto w-[334px] max-w-[94%] rounded-2xl p-2.5 space-y-1.5">
             <div className="flex items-center justify-between px-1">
               <p className="text-xs font-black text-[#2c2218]">สวนหลังบ้าน LifeTown 3D · เมนูบ้านและฟาร์ม</p>
               <button
@@ -2852,7 +2922,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
               </button>
             </div>
 
-            <div className="space-y-1.5 max-h-[60dvh] overflow-y-auto no-scrollbar">
+            <div className="space-y-1.5 max-h-[60%] overflow-y-auto no-scrollbar">
               {[
                 ...(embeddedInIsland
                   ? []

@@ -18,6 +18,7 @@ import {
   type ProductionQueueJob,
   type VisitorRequest,
 } from '../../lib/schoolFarmEngine';
+import { mapPointerDelta, mapPointerToNdc } from '../../lib/screenOrientation';
 import { createFarm3DTextureBundle, type Farm3DTextureBundle } from './farm3d/farm3dTextures';
 import {
   Farm3DAssetFactory,
@@ -44,6 +45,7 @@ interface IsometricFarmBoardProps {
   readOnly?: boolean;
   allowNeighborCropWater?: boolean;
   fullscreenLandscape?: boolean;
+  rotated90?: boolean;
   hasGoldenStreakBuff?: boolean;
   feedbacks: FloatingFeedback[];
   lang: 'th' | 'en';
@@ -138,6 +140,7 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
   readOnly = false,
   allowNeighborCropWater = false,
   fullscreenLandscape = false,
+  rotated90 = false,
   hasGoldenStreakBuff = false,
   feedbacks,
   lang,
@@ -166,6 +169,9 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const mountRef = useRef<HTMLDivElement>(null);
   const [webglFailed, setWebglFailed] = useState(false);
+  const rotated90Ref = useRef<boolean>(rotated90);
+  rotated90Ref.current = rotated90;
+  const triggerResizeRef = useRef<(() => void) | null>(null);
 
   // Refs for latest React props & callbacks so WebGL scene stays mounted cleanly
   const propsRef = useRef({
@@ -370,6 +376,7 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
       controls.panSpeed = 0.85;
       controls.rotateSpeed = 0.72;
       controls.zoomSpeed = 0.9;
+      controls.enabled = !rotated90Ref.current;
       controls.update();
 
       const maxAniso = isSoftwareGl ? 1 : Math.min(4, renderer.capabilities.getMaxAnisotropy());
@@ -540,17 +547,22 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
       // Raycasting + Smart Swipe-vs-Orbit Pointer Handling
       const raycaster = new THREE.Raycaster();
       const ndc = new THREE.Vector2();
+      const orbitOffset = new THREE.Vector3();
+      const orbitSpherical = new THREE.Spherical();
       let pointerDown = false;
       let swipingTiles = false;
       let startX = 0;
       let startY = 0;
       let moved = false;
       const swipedSet = new Set<number>();
+      const pointerCoords = new Map<number, { x: number; y: number }>();
+      let wasMultiTouch = false;
 
       const resolveRayHit = (clientX: number, clientY: number) => {
         const rect = renderer.domElement.getBoundingClientRect();
-        ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-        ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        const mapped = mapPointerToNdc(clientX, clientY, rect, rotated90Ref.current);
+        ndc.x = mapped.x;
+        ndc.y = mapped.y;
         raycaster.setFromCamera(ndc, camera);
         const hits = raycaster.intersectObjects(clickableMeshes, false);
         if (hits.length === 0) return null;
@@ -573,6 +585,8 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
 
       const onPointerDown = (e: PointerEvent) => {
         if (e.button !== 0 && e.pointerType === 'mouse') return;
+        pointerCoords.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        wasMultiTouch = pointerCoords.size > 1;
         pointerDown = true;
         startX = e.clientX;
         startY = e.clientY;
@@ -580,7 +594,7 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
         swipedSet.clear();
         swipingTiles = false;
 
-        if (isFieldSwipeToolActive()) {
+        if (isFieldSwipeToolActive() && pointerCoords.size === 1) {
           const hitObj = resolveRayHit(e.clientX, e.clientY);
           const tIdx = hitObj?.userData?.tileIndex;
           if (typeof tIdx === 'number') {
@@ -593,6 +607,50 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
       };
 
       const onPointerMove = (e: PointerEvent) => {
+        const prevPt = pointerCoords.get(e.pointerId);
+        if (prevPt) {
+          if (rotated90Ref.current && !swipingTiles) {
+            if (pointerCoords.size === 1) {
+              const { dx, dy } = mapPointerDelta(e.clientX - prevPt.x, e.clientY - prevPt.y, true);
+              const viewH = Math.max(200, mount.clientHeight || 400);
+              const rotScale = (2 * Math.PI * controls.rotateSpeed) / viewH;
+              orbitOffset.copy(camera.position).sub(controls.target);
+              orbitSpherical.setFromVector3(orbitOffset);
+              orbitSpherical.theta -= dx * rotScale;
+              orbitSpherical.phi = THREE.MathUtils.clamp(
+                orbitSpherical.phi - dy * rotScale,
+                controls.minPolarAngle,
+                controls.maxPolarAngle
+              );
+              orbitOffset.setFromSpherical(orbitSpherical);
+              camera.position.copy(controls.target).add(orbitOffset);
+              camera.lookAt(controls.target);
+            } else if (pointerCoords.size === 2) {
+              let otherPt: { x: number; y: number } | null = null;
+              pointerCoords.forEach((val, id) => {
+                if (id !== e.pointerId) otherPt = val;
+              });
+              if (otherPt) {
+                const prevDist = Math.hypot(prevPt.x - (otherPt as { x: number; y: number }).x, prevPt.y - (otherPt as { x: number; y: number }).y);
+                const currDist = Math.hypot(e.clientX - (otherPt as { x: number; y: number }).x, e.clientY - (otherPt as { x: number; y: number }).y);
+                if (prevDist > 8 && currDist > 8) {
+                  const zoomFactor = prevDist / currDist;
+                  orbitOffset.copy(camera.position).sub(controls.target);
+                  const nextLen = THREE.MathUtils.clamp(
+                    orbitOffset.length() * Math.pow(zoomFactor, controls.zoomSpeed),
+                    controls.minDistance,
+                    controls.maxDistance
+                  );
+                  orbitOffset.setLength(nextLen);
+                  camera.position.copy(controls.target).add(orbitOffset);
+                  camera.lookAt(controls.target);
+                }
+              }
+            }
+          }
+          pointerCoords.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        }
+
         if (!pointerDown) {
           const hitObj = resolveRayHit(e.clientX, e.clientY);
           renderer.domElement.style.cursor = hitObj ? 'pointer' : 'grab';
@@ -629,13 +687,18 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
       };
 
       const onPointerUp = (e: PointerEvent) => {
+        const multiTouchGesture = wasMultiTouch || pointerCoords.size > 1;
+        pointerCoords.delete(e.pointerId);
+        if (pointerCoords.size === 0) {
+          wasMultiTouch = false;
+        }
         const wasSwiping = swipingTiles;
         const wasMoved = moved;
         pointerDown = false;
         swipingTiles = false;
-        controls.enabled = true;
+        controls.enabled = !rotated90Ref.current;
 
-        if (!wasSwiping && !wasMoved) {
+        if (!multiTouchGesture && !wasSwiping && !wasMoved) {
           const hitObj = resolveRayHit(e.clientX, e.clientY);
           if (!hitObj) return;
           const lm = hitObj.userData?.landmarkAction as LandmarkAction | undefined;
@@ -676,6 +739,7 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
         camera.updateProjectionMatrix();
         renderer.setSize(w, h);
       };
+      triggerResizeRef.current = handleResize;
       const resizeObserver = new ResizeObserver(handleResize);
       resizeObserver.observe(mount);
 
@@ -812,6 +876,7 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
 
       return () => {
         disposed = true;
+        triggerResizeRef.current = null;
         if (rafId) cancelAnimationFrame(rafId);
         if (paceTimer !== null) clearTimeout(paceTimer);
         resizeObserver.disconnect();
@@ -833,6 +898,16 @@ export const IsometricFarmBoard: React.FC<IsometricFarmBoardProps> = ({
       return undefined;
     }
   }, [gridSize, readOnly]);
+
+  useEffect(() => {
+    const ctx = sceneCtxRef.current;
+    if (ctx) {
+      ctx.controls.enabled = !rotated90;
+    }
+    triggerResizeRef.current?.();
+    const timer = window.setTimeout(() => triggerResizeRef.current?.(), 60);
+    return () => window.clearTimeout(timer);
+  }, [rotated90]);
 
   // Diff & Sync React State -> 3D Scene Objects (Crops, Soil, Buildings, Owner, Visitors, Anchors)
   useEffect(() => {

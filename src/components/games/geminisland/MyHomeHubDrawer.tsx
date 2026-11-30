@@ -83,7 +83,7 @@ export const MyHomeHubDrawer: React.FC<MyHomeHubDrawerProps> = ({
       onClick={onClose}
     >
       <div
-        className="game-panel w-full sm:max-w-xl max-h-[88dvh] rounded-t-3xl sm:rounded-3xl overflow-hidden flex flex-col text-[#2C2218]"
+        className="game-panel w-full sm:max-w-xl max-h-[88%] rounded-t-3xl sm:rounded-3xl overflow-hidden flex flex-col text-[#2C2218]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Drag Handle (Mobile) */}

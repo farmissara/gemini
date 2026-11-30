@@ -9,6 +9,7 @@ import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Home, Sprout } from 'lucide-react';
+import { mapPointerDelta, mapPointerToNdc } from '../../../lib/screenOrientation';
 import type { AttendanceRecord, Student } from '../../../types';
 import type {
   AvatarWardrobeConfig,
@@ -98,6 +99,7 @@ interface GeminIsland3DCanvasProps {
   inspectorOpen?: boolean;
   hideHudControls?: boolean;
   qualityMode?: 'high' | 'eco';
+  rotated90?: boolean;
   onSelectLandmark: (id: IslandLandmarkId) => void;
   onSelectResidentHouse?: (residentUserId: string) => void;
   onNearbyLandmarkChange: (id: IslandLandmarkId | null) => void;
@@ -116,6 +118,8 @@ const _camGoal = new THREE.Vector3();
 const _moveDir = new THREE.Vector3();
 const _camForward = new THREE.Vector3();
 const _camRight = new THREE.Vector3();
+const _orbitOffset = new THREE.Vector3();
+const _orbitSpherical = new THREE.Spherical();
 const _skyTarget = new THREE.Color();
 const _hemiSkyTarget = new THREE.Color();
 const _hemiGroundTarget = new THREE.Color();
@@ -284,6 +288,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   inspectorOpen = false,
   hideHudControls = false,
   qualityMode: externalQualityMode,
+  rotated90 = false,
   onSelectLandmark,
   onSelectResidentHouse,
   onNearbyLandmarkChange,
@@ -330,6 +335,10 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   const activeSeasonThemeRef = useRef<TownSeasonTheme>(activeSeasonTheme);
   activeSeasonThemeRef.current = activeSeasonTheme;
   const resumeTickRef = useRef<(() => void) | null>(null);
+  const rotated90Ref = useRef<boolean>(rotated90);
+  rotated90Ref.current = rotated90;
+  const controlsRef = useRef<OrbitControls | null>(null);
+  const triggerResizeRef = useRef<(() => void) | null>(null);
 
   const shortOwnerName = playerName.split(' ')[0] || playerName || 'ฉัน';
 
@@ -608,6 +617,15 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   }, [paused]);
 
   useEffect(() => {
+    if (controlsRef.current) {
+      controlsRef.current.enabled = !rotated90;
+    }
+    triggerResizeRef.current?.();
+    const timer = window.setTimeout(() => triggerResizeRef.current?.(), 60);
+    return () => window.clearTimeout(timer);
+  }, [rotated90]);
+
+  useEffect(() => {
     const container = hostRef.current;
     if (!container) return;
 
@@ -686,6 +704,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       ONE: THREE.TOUCH.ROTATE,
       TWO: THREE.TOUCH.DOLLY_PAN,
     };
+    controls.enabled = !rotated90Ref.current;
+    controlsRef.current = controls;
     controls.update();
 
     // Cancel camera auto-glide if user takes manual orbit/zoom control
@@ -1219,8 +1239,9 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
 
     const getNdc = (clientX: number, clientY: number) => {
       const rect = renderer.domElement.getBoundingClientRect();
-      pointerNdc.x = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
-      pointerNdc.y = -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+      const mapped = mapPointerToNdc(clientX, clientY, rect, rotated90Ref.current);
+      pointerNdc.x = mapped.x;
+      pointerNdc.y = mapped.y;
     };
 
     const raycastTerrainPoint = (clientX: number, clientY: number): { x: number; y: number; z: number } | null => {
@@ -1270,10 +1291,12 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     const isValidPropSpot = (x: number, z: number): boolean => getPropPlacementIssue(x, z) === null;
 
     const activePointers = new Set<number>();
+    const pointerCoords = new Map<number, { x: number; y: number }>();
     let wasMultiTouch = false;
 
     const onPointerDown = (e: PointerEvent) => {
       activePointers.add(e.pointerId);
+      pointerCoords.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (activePointers.size > 1) {
         wasMultiTouch = true;
       } else {
@@ -1295,6 +1318,56 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
 
     const onPointerMove = (e: PointerEvent) => {
       const mode = builderConfigRef.current.interactionMode;
+      const prevPt = pointerCoords.get(e.pointerId);
+      if (prevPt) {
+        if (rotated90Ref.current && !isPaintingRoad) {
+          if (pointerCoords.size === 1) {
+            const { dx, dy } = mapPointerDelta(e.clientX - prevPt.x, e.clientY - prevPt.y, true);
+            if (Math.hypot(dx, dy) > 2) {
+              isGlidingCamera = false;
+              warpCommandRef.current = null;
+            }
+            const viewH = Math.max(200, container.clientHeight || 400);
+            const rotScale = (2 * Math.PI * controls.rotateSpeed) / viewH;
+            _orbitOffset.copy(camera.position).sub(controls.target);
+            _orbitSpherical.setFromVector3(_orbitOffset);
+            _orbitSpherical.theta -= dx * rotScale;
+            _orbitSpherical.phi = THREE.MathUtils.clamp(
+              _orbitSpherical.phi - dy * rotScale,
+              controls.minPolarAngle,
+              controls.maxPolarAngle
+            );
+            _orbitOffset.setFromSpherical(_orbitSpherical);
+            camera.position.copy(controls.target).add(_orbitOffset);
+            camera.lookAt(controls.target);
+          } else if (pointerCoords.size === 2) {
+            let otherPt: { x: number; y: number } | null = null;
+            pointerCoords.forEach((val, id) => {
+              if (id !== e.pointerId) otherPt = val;
+            });
+            if (otherPt) {
+              const prevDist = Math.hypot(prevPt.x - (otherPt as { x: number; y: number }).x, prevPt.y - (otherPt as { x: number; y: number }).y);
+              const currDist = Math.hypot(e.clientX - (otherPt as { x: number; y: number }).x, e.clientY - (otherPt as { x: number; y: number }).y);
+              if (prevDist > 8 && currDist > 8) {
+                isGlidingCamera = false;
+                warpCommandRef.current = null;
+                const zoomFactor = prevDist / currDist;
+                _orbitOffset.copy(camera.position).sub(controls.target);
+                const nextLen = THREE.MathUtils.clamp(
+                  _orbitOffset.length() * Math.pow(zoomFactor, controls.zoomSpeed),
+                  controls.minDistance,
+                  controls.maxDistance
+                );
+                _orbitOffset.setLength(nextLen);
+                camera.position.copy(controls.target).add(_orbitOffset);
+                camera.lookAt(controls.target);
+              }
+            }
+          }
+        }
+        pointerCoords.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+
       if (mode === 'paint_road') {
         renderer.domElement.style.cursor = 'crosshair';
         if (isPaintingRoad) {
@@ -1364,12 +1437,14 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     const finishRoadStroke = (e?: PointerEvent) => {
       if (e) {
         activePointers.delete(e.pointerId);
+        pointerCoords.delete(e.pointerId);
       } else {
         activePointers.clear();
+        pointerCoords.clear();
       }
       if (!isPaintingRoad) return;
       isPaintingRoad = false;
-      controls.enabled = true;
+      controls.enabled = !rotated90Ref.current;
       clearBuilderPreview();
       if (roadStrokePoints.length >= 2) {
         callbacksRef.current.onPaintRoadStroke?.([...roadStrokePoints]);
@@ -1380,6 +1455,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     const onPointerUp = (e: PointerEvent) => {
       const multiTouchGesture = wasMultiTouch || activePointers.size > 1;
       activePointers.delete(e.pointerId);
+      pointerCoords.delete(e.pointerId);
       if (activePointers.size === 0) {
         wasMultiTouch = false;
       }
@@ -1510,6 +1586,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       if (resizeSettleTimer !== null) window.clearTimeout(resizeSettleTimer);
       resizeSettleTimer = window.setTimeout(handleResize, 140);
     };
+    triggerResizeRef.current = handleResize;
     handleResize();
     const resizeObserver = new ResizeObserver(handleResize);
     resizeObserver.observe(container);
@@ -2241,6 +2318,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     return () => {
       disposed = true;
       resumeTickRef.current = null;
+      controlsRef.current = null;
+      triggerResizeRef.current = null;
       cancelAnimationFrame(rafId);
       if (resizeSettleTimer !== null) window.clearTimeout(resizeSettleTimer);
       resizeObserver.disconnect();
