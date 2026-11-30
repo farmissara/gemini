@@ -32,13 +32,17 @@ export type AttendanceSubTab =
 export type PeriodRosterFilter = 'all' | 'unchecked' | 'proxy' | 'mobile';
 
 export interface CheckinSuccessFeedback {
+  outcome?: 'success' | 'error';
   userName: string;
   userRole: string;
   checkType: AttendanceCheckType;
+  status?: AttendanceStatus;
   time: string;
   distance: number;
-  photoUrl: string;
+  photoUrl?: string;
   gateName: string;
+  title?: string;
+  detail?: string;
 }
 
 export interface MobileAttendanceViewProps {

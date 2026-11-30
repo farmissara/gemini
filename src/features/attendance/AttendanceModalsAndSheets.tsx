@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  AlertCircle,
   Camera,
   Check,
   CheckCircle2,
@@ -211,64 +212,153 @@ export const AttendanceModalsAndSheets: React.FC<AttendanceModalsAndSheetsProps>
 }) => {
   return (
     <>
-      {/* SUCCESS CONFIRMATION MODAL & LINE FLEX MESSAGE PREVIEW POPUP */}
+      {/* CHECK-IN RESULT FEEDBACK MODAL (SUCCESS OR FAILURE) */}
       <BaseModal
         isOpen={Boolean(checkinSuccessFeedback)}
         onClose={() => setCheckinSuccessFeedback(null)}
         hideHeader
         title={
-          checkinSuccessFeedback?.checkType === 'check_in'
-            ? 'เช็คชื่อเข้าโรงเรียนสำเร็จ'
-            : 'เช็คชื่อออกจากโรงเรียนสำเร็จ'
+          checkinSuccessFeedback?.title ||
+          (checkinSuccessFeedback?.outcome === 'error'
+            ? checkinSuccessFeedback?.checkType === 'check_in'
+              ? 'ลงเวลาเข้าโรงเรียนไม่สำเร็จ'
+              : 'ลงเวลาออกโรงเรียนไม่สำเร็จ'
+            : checkinSuccessFeedback?.checkType === 'check_in'
+              ? 'เช็คชื่อเข้าโรงเรียนสำเร็จ'
+              : 'เช็คชื่อออกจากโรงเรียนสำเร็จ')
         }
         maxWidthClass="max-w-md"
         showMobileHandle
         bodyClassName="p-6 space-y-4 text-center text-[var(--color-text-title)]"
       >
-        {checkinSuccessFeedback && (
-          <>
-            <div className="w-14 h-14 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 mx-auto flex items-center justify-center shadow-inner">
-              <Check className="w-8 h-8 stroke-[3]" />
-            </div>
+        {checkinSuccessFeedback && (() => {
+          const isError = checkinSuccessFeedback.outcome === 'error';
+          const isCheckIn = checkinSuccessFeedback.checkType === 'check_in';
+          const statusTitle =
+            checkinSuccessFeedback.title ||
+            (isError
+              ? isCheckIn
+                ? lang === 'th'
+                  ? 'ลงเวลาเข้าโรงเรียนไม่สำเร็จ'
+                  : 'Check-in Failed'
+                : lang === 'th'
+                  ? 'ลงเวลาออกโรงเรียนไม่สำเร็จ'
+                  : 'Check-out Failed'
+              : isCheckIn
+                ? lang === 'th'
+                  ? 'เช็คชื่อเข้าโรงเรียนสำเร็จ'
+                  : 'Check-in Successful'
+                : lang === 'th'
+                  ? 'เช็คชื่อออกจากโรงเรียนสำเร็จ'
+                  : 'Check-out Successful');
 
-            <div className="space-y-1">
-              <span
-                className={`inline-block px-3 py-0.5 rounded-full text-xs font-bold border ${
-                  checkinSuccessFeedback.checkType === 'check_in'
-                    ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-900 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700'
-                    : 'bg-[var(--color-primary-light)] text-[var(--color-primary-text)] border-[var(--color-border)]'
+          const attendanceStatusLabel =
+            checkinSuccessFeedback.status === 'late'
+              ? lang === 'th'
+                ? 'มาสาย'
+                : 'Late'
+              : checkinSuccessFeedback.status === 'present'
+                ? lang === 'th'
+                  ? 'ตรงเวลา'
+                  : 'On time'
+                : null;
+
+          return (
+            <>
+              <div
+                className={`w-14 h-14 rounded-full mx-auto flex items-center justify-center shadow-inner border ${
+                  isError
+                    ? 'bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-700'
+                    : 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
                 }`}
               >
-                {checkinSuccessFeedback.checkType === 'check_in'
-                  ? 'เช็คชื่อเข้าโรงเรียนสำเร็จ'
-                  : 'เช็คชื่อออกจากโรงเรียนสำเร็จ'}
-              </span>
-              <h3 className="text-base font-semibold text-[var(--color-text-title)] pt-1">
-                {checkinSuccessFeedback.userName}
-              </h3>
-              <p className="text-xs text-[var(--color-text-muted)]">{checkinSuccessFeedback.userRole}</p>
-            </div>
-
-            {/* Captured Selfie Snapshot preview */}
-            <div className="relative rounded-2xl overflow-hidden aspect-4/3 max-h-48 mx-auto border-2 border-[var(--color-border)] bg-[var(--color-card-subtle)] shadow-sm">
-              <img src={checkinSuccessFeedback.photoUrl} alt="Verified snapshot" className="w-full h-full object-cover" />
-              <div className="absolute bottom-1.5 left-1.5 right-1.5 p-1 rounded-lg bg-black/80 text-white text-[9px] font-mono flex items-center justify-between">
-                <span>{checkinSuccessFeedback.gateName}</span>
-                <span>{checkinSuccessFeedback.time} น.</span>
+                {isError ? (
+                  <AlertCircle className="w-8 h-8 stroke-[2.5]" />
+                ) : (
+                  <Check className="w-8 h-8 stroke-[3]" />
+                )}
               </div>
-            </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setCheckinSuccessFeedback(null);
-              }}
-              className="w-full py-2.5 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-bold text-xs shadow-md transition cursor-pointer"
-            >
-              ตกลงและปิดหน้าต่าง
-            </button>
-          </>
-        )}
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center justify-center gap-1.5">
+                  <span
+                    className={`inline-block px-3 py-0.5 rounded-full text-xs font-bold border ${
+                      isError
+                        ? 'bg-rose-100 dark:bg-rose-950 text-rose-900 dark:text-rose-200 border-rose-300 dark:border-rose-700'
+                        : isCheckIn
+                          ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-900 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700'
+                          : 'bg-[var(--color-primary-light)] text-[var(--color-primary-text)] border-[var(--color-border)]'
+                    }`}
+                  >
+                    {statusTitle}
+                  </span>
+                  {!isError && attendanceStatusLabel && (
+                    <span
+                      className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                        checkinSuccessFeedback.status === 'late'
+                          ? 'bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-700'
+                          : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border-emerald-200 dark:border-emerald-800'
+                      }`}
+                    >
+                      {attendanceStatusLabel}
+                    </span>
+                  )}
+                </div>
+                <h3 className="text-base font-semibold text-[var(--color-text-title)] pt-1">
+                  {checkinSuccessFeedback.userName}
+                </h3>
+                {checkinSuccessFeedback.userRole && (
+                  <p className="text-xs text-[var(--color-text-muted)]">{checkinSuccessFeedback.userRole}</p>
+                )}
+              </div>
+
+              {isError && checkinSuccessFeedback.detail && (
+                <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-800 dark:text-rose-200 leading-relaxed text-left">
+                  {checkinSuccessFeedback.detail}
+                </div>
+              )}
+
+              {/* Captured Selfie Snapshot preview */}
+              {checkinSuccessFeedback.photoUrl && (
+                <div className="relative rounded-2xl overflow-hidden aspect-4/3 max-h-48 mx-auto border-2 border-[var(--color-border)] bg-[var(--color-card-subtle)] shadow-sm">
+                  <img src={checkinSuccessFeedback.photoUrl} alt="Verified snapshot" className="w-full h-full object-cover" />
+                  <div className="absolute bottom-1.5 left-1.5 right-1.5 p-1 rounded-lg bg-black/80 text-white text-[9px] font-mono flex items-center justify-between">
+                    <span>{checkinSuccessFeedback.gateName}</span>
+                    <span>{checkinSuccessFeedback.time} น.</span>
+                  </div>
+                </div>
+              )}
+
+              {!checkinSuccessFeedback.photoUrl && (
+                <div className="text-[11px] text-[var(--color-text-muted)] font-mono flex items-center justify-center gap-2">
+                  <span>{checkinSuccessFeedback.gateName}</span>
+                  <span>•</span>
+                  <span>{checkinSuccessFeedback.time} น.</span>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setCheckinSuccessFeedback(null);
+                }}
+                className={`w-full py-2.5 rounded-xl font-bold text-xs shadow-md transition cursor-pointer text-white ${
+                  isError
+                    ? 'bg-rose-600 hover:bg-rose-700'
+                    : 'bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)]'
+                }`}
+              >
+                {isError
+                  ? lang === 'th'
+                    ? 'รับทราบและปิดหน้าต่าง'
+                    : 'Close and Retry'
+                  : lang === 'th'
+                    ? 'ตกลงและปิดหน้าต่าง'
+                    : 'OK, Close'}
+              </button>
+            </>
+          );
+        })()}
       </BaseModal>
 
       {/* Continuous Rapid Scanner Modal */}

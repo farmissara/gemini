@@ -1500,11 +1500,38 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
     }
   }, [realGpsCoords, selectedGate]);
 
+  const showCheckinErrorPopup = (
+    detail: string,
+    overrides?: Partial<CheckinSuccessFeedback>,
+  ) => {
+    setSelfieActionError(detail);
+    setCheckinSuccessFeedback({
+      outcome: 'error',
+      userName: overrides?.userName || activePersonName || currentUser?.fullNameTh || 'ผู้ใช้งาน',
+      userRole: overrides?.userRole ?? activePersonRole ?? '',
+      checkType: overrides?.checkType || checkType,
+      time:
+        overrides?.time ||
+        new Date().toLocaleTimeString('th-TH', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        }),
+      distance: overrides?.distance ?? currentGpsDistance ?? 0,
+      photoUrl: overrides?.photoUrl,
+      gateName:
+        overrides?.gateName ||
+        selectedGate?.nameTh ||
+        (lang === 'th' ? 'จุดเช็คชื่อโรงเรียน' : 'School Gate'),
+      detail,
+    });
+  };
+
   const handleConfirmCheckin = async (): Promise<boolean> => {
     if (isSavingAttendance) return false;
     setSelfieActionError(null);
     if (!isSelfCheckin && effectiveUserType === 'student' && !selectedStudent) {
-      setSelfieActionError('ไม่พบข้อมูลนักเรียนสำหรับบันทึกเช็คชื่อ กรุณาเลือกนักเรียนก่อน');
+      showCheckinErrorPopup('ไม่พบข้อมูลนักเรียนสำหรับบันทึกเช็คชื่อ กรุณาเลือกนักเรียนก่อน');
       return false;
     }
     if (
@@ -1513,11 +1540,11 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       !selectedStudent &&
       !loggedInProfile.isLinkedToStudentRecord
     ) {
-      setSelfieActionError('บัญชีนี้ยังไม่ได้ผูกกับระเบียนนักเรียนที่ยืนยันได้ กรุณาติดต่อผู้ดูแลระบบก่อนเช็คอิน');
+      showCheckinErrorPopup('บัญชีนี้ยังไม่ได้ผูกกับระเบียนนักเรียนที่ยืนยันได้ กรุณาติดต่อผู้ดูแลระบบก่อนเช็คอิน');
       return false;
     }
     if (!isSelfCheckin && effectiveUserType === 'teacher' && !selectedTeacher) {
-      setSelfieActionError('ไม่พบข้อมูลครูสำหรับบันทึกเช็คชื่อ กรุณาเลือกครูก่อน');
+      showCheckinErrorPopup('ไม่พบข้อมูลครูสำหรับบันทึกเช็คชื่อ กรุณาเลือกครูก่อน');
       return false;
     }
     const attendancePerson = isSelfCheckin
@@ -1526,18 +1553,18 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
         ? selectedTeacher
         : selectedStudent;
     if (!attendancePerson) {
-      setSelfieActionError('ไม่พบข้อมูลผู้ใช้งานสำหรับเช็คอิน กรุณาติดต่อผู้ดูแลระบบ');
+      showCheckinErrorPopup('ไม่พบข้อมูลผู้ใช้งานสำหรับเช็คอิน กรุณาติดต่อผู้ดูแลระบบ');
       return false;
     }
     if (
       (currentUser?.role === 'student' || isSelfCheckin) &&
       (isSimulatedPhoto || !capturedPhotoUrl?.startsWith('data:image/jpeg;base64,'))
     ) {
-      setSelfieActionError('ยังไม่มีภาพถ่ายจากกล้องจริง กรุณาเปิดกล้องและถ่ายภาพก่อนยืนยันเช็คอิน');
+      showCheckinErrorPopup('ยังไม่มีภาพถ่ายจากกล้องจริง กรุณาเปิดกล้องและถ่ายภาพก่อนยืนยันเช็คอิน');
       return false;
     }
     if (!selectedGate) {
-      setSelfieActionError(
+      showCheckinErrorPopup(
         isSchoolAdmin
           ? 'ยังไม่ได้ตั้งค่าพิกัด GPS ของโรงเรียน กรุณากำหนดพิกัดและจุดประตูเช็คชื่อของโรงเรียนก่อนใช้งาน'
           : 'โรงเรียนยังไม่ได้ตั้งค่าพิกัด GPS เช็คชื่อ กรุณาแจ้งผู้ดูแลระบบโรงเรียน'
@@ -1545,13 +1572,13 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       return false;
     }
     if (currentGpsDistance === null || !realGpsCoords) {
-      setSelfieActionError(
+      showCheckinErrorPopup(
         gpsError || 'ยังไม่ได้รับพิกัด GPS ปัจจุบัน กรุณาอนุญาตตำแหน่ง (Location) แล้วกดอัปเดตพิกัด GPS'
       );
       return false;
     }
     if (!isInGeofence) {
-      setSelfieActionError(
+      showCheckinErrorPopup(
         `คุณอยู่นอกพื้นที่โรงเรียน (ระยะห่าง ${currentGpsDistance.toLocaleString()} ม. เกินรัศมี ${selectedGate.radiusMeters} ม. ที่โรงเรียนกำหนด) กรุณาเข้ามาในบริเวณโรงเรียนแล้วกดอัปเดตพิกัด GPS`
       );
       return false;
@@ -1613,7 +1640,10 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
         try {
           photoStoragePath = await saveStudentSelfAttendance(attendanceRecord, currentUser.id);
         } catch (error) {
-          setSelfieActionError(error instanceof Error ? error.message : 'บันทึกการเช็คอินไม่สำเร็จ');
+          showCheckinErrorPopup(
+            error instanceof Error ? error.message : 'บันทึกการเช็คอินไม่สำเร็จ',
+            { photoUrl: photoToSave, time: nowTime },
+          );
           return false;
         }
       } else if (currentUser?.id && photoToSave.startsWith('data:image/') && _school?.id) {
@@ -1649,8 +1679,9 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       });
 
       if (saved === false) {
-        setSelfieActionError(
-          'ไม่สามารถบันทึกข้อมูลการเช็คชื่อลงฐานข้อมูลได้ กรุณาตรวจสอบสิทธิ์หรือติดต่อผู้ดูแลระบบให้รันอัปเดต SQL Migration Patch'
+        showCheckinErrorPopup(
+          'ไม่สามารถบันทึกข้อมูลการเช็คชื่อลงฐานข้อมูลได้ กรุณาตรวจสอบสิทธิ์หรือติดต่อผู้ดูแลระบบให้รันอัปเดต SQL Migration Patch',
+          { photoUrl: photoToSave, time: nowTime },
         );
         return false;
       }
@@ -1661,9 +1692,11 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
     playChime();
 
     setCheckinSuccessFeedback({
+      outcome: 'success',
       userName: activePersonName,
       userRole: activePersonRole,
       checkType,
+      status,
       time: nowTime,
       distance: currentGpsDistance,
       photoUrl: photoToSave,
@@ -1882,8 +1915,29 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
         userDepartmentOrRoom: matchedProxyStudent.room,
       }
     );
-    if (saved === false) return;
+    if (saved === false) {
+      showCheckinErrorPopup(
+        `ไม่สามารถบันทึก${actionLabel}ให้ ${matchedProxyStudent.firstNameTh} ${matchedProxyStudent.lastNameTh} ลงฐานข้อมูลได้`,
+        {
+          userName: `${matchedProxyStudent.firstNameTh} ${matchedProxyStudent.lastNameTh}`,
+          userRole: `นักเรียน (${matchedProxyStudent.gradeLevel})`,
+          checkType: proxyCheckType,
+          time: proxyTime,
+        },
+      );
+      return;
+    }
     playChime();
+    setCheckinSuccessFeedback({
+      outcome: 'success',
+      userName: `${matchedProxyStudent.firstNameTh} ${matchedProxyStudent.lastNameTh}`,
+      userRole: `นักเรียน (${matchedProxyStudent.gradeLevel})`,
+      checkType: proxyCheckType,
+      status: proxySingleStatus,
+      time: proxyTime,
+      distance: 0,
+      gateName: selectedGate?.nameTh || 'เช็คชื่อแทนโดยครู',
+    });
     setProxySavedNotification(
       `บันทึก${actionLabel}ให้นักเรียน ${matchedProxyStudent.firstNameTh} ${matchedProxyStudent.lastNameTh} (รหัส ${matchedProxyStudent.studentIdNumber}) สำเร็จ`
     );
@@ -2400,7 +2454,17 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
           recordedByRole: currentUser?.role || 'staff',
         }
       );
-      if (saved === false) return;
+      if (saved === false) {
+        showCheckinErrorPopup(
+          `ไม่สามารถบันทึกการเช็คชื่อด่วนให้ ${st.firstNameTh} ${st.lastNameTh} ลงฐานข้อมูลได้`,
+          {
+            userName: `${st.firstNameTh} ${st.lastNameTh}`,
+            userRole: `นักเรียน (${st.gradeLevel})`,
+            checkType: 'check_in',
+          },
+        );
+        return;
+      }
       playChime();
       setRosterToast(
         lang === 'th'
