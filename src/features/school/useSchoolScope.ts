@@ -42,6 +42,8 @@ import {
   userMatchesCourse,
 } from '../../lib/courseTeacherFilter';
 import {
+  collectStaffAttendanceIds,
+  filterAttendanceForTeacherScope,
   filterAttendanceForUser,
   filterLeaveRequestsForUser,
   filterPeriodAttendanceForUser,
@@ -430,10 +432,16 @@ export function useSchoolScope(params: UseSchoolScopeParams) {
     (currentRole === 'admin' && canUseTeacherMode) ||
     (currentRole === 'teacher' && canUseAdminMode);
 
+  const ownStaffAttendanceIds = collectStaffAttendanceIds(currentUser, schoolTeachers);
   const viewAttendance = isRestrictedViewer
     ? filterAttendanceForUser(schoolAttendance, currentUser, schoolStudents)
     : currentRole === 'teacher'
-      ? schoolAttendance.filter((record) => teacherStudentIds.has(record.studentId))
+      ? filterAttendanceForTeacherScope(
+          schoolAttendance,
+          currentUser,
+          schoolTeachers,
+          teacherStudentIds
+        )
       : schoolAttendance;
   const viewPeriodAttendance = isRestrictedViewer
     ? filterPeriodAttendanceForUser(schoolPeriodAttendance, currentUser, schoolStudents)
@@ -443,7 +451,11 @@ export function useSchoolScope(params: UseSchoolScopeParams) {
   const viewLeaveRequests = isRestrictedViewer
     ? filterLeaveRequestsForUser(schoolLeaveRequests, currentUser, schoolStudents)
     : currentRole === 'teacher'
-      ? schoolLeaveRequests.filter((request) => request.userRole === 'teacher' && request.userId === currentUser?.id)
+      ? schoolLeaveRequests.filter(
+          (request) =>
+            request.userRole === 'teacher' &&
+            (request.userId === currentUser?.id || ownStaffAttendanceIds.has(request.userId))
+        )
       : schoolLeaveRequests;
   const viewGrades = isRestrictedViewer
     ? schoolGrades.filter((g) => scopedStudentIdSet.has(g.studentId))

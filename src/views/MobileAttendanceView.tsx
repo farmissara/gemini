@@ -1061,8 +1061,11 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
     if (isSelfCheckin) {
       if (currentUser?.id) ids.add(currentUser.id);
       if (currentUser?.studentRecordId) ids.add(currentUser.studentRecordId);
+      if (currentUser?.teacherRecordId) ids.add(currentUser.teacherRecordId);
+      if (currentUser?.teacherIdNumber) ids.add(currentUser.teacherIdNumber);
       if (ownStudent?.id) ids.add(ownStudent.id);
       if (ownTeacher?.id) ids.add(ownTeacher.id);
+      if (ownTeacher?.teacherIdNumber) ids.add(ownTeacher.teacherIdNumber);
     } else if (effectiveUserType === 'teacher' && selectedTeacher?.id) {
       ids.add(selectedTeacher.id);
     } else if (effectiveUserType === 'student' && selectedStudent?.id) {
@@ -1074,8 +1077,11 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
     isSelfCheckin,
     currentUser?.id,
     currentUser?.studentRecordId,
+    currentUser?.teacherRecordId,
+    currentUser?.teacherIdNumber,
     ownStudent?.id,
     ownTeacher?.id,
+    ownTeacher?.teacherIdNumber,
     effectiveUserType,
     selectedTeacher?.id,
     selectedStudent?.id,

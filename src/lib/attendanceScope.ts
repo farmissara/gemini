@@ -438,3 +438,36 @@ export function filterPeriodAttendanceForUser(
 
   return records.filter((rec) => scope.allowedIds.has(rec.studentId));
 }
+
+export function collectStaffAttendanceIds(
+  currentUser: AuthUser | null | undefined,
+  teachers: Teacher[]
+): Set<string> {
+  const ids = new Set<string>();
+  const ownTeacher = resolveOwnTeacher(currentUser, teachers);
+  if (currentUser?.id) ids.add(currentUser.id);
+  if (currentUser?.teacherRecordId) ids.add(currentUser.teacherRecordId);
+  if (currentUser?.teacherIdNumber) ids.add(currentUser.teacherIdNumber);
+  if (ownTeacher?.id) ids.add(ownTeacher.id);
+  if (ownTeacher?.teacherIdNumber) ids.add(ownTeacher.teacherIdNumber);
+  return ids;
+}
+
+export function filterAttendanceForTeacherScope(
+  records: AttendanceRecord[],
+  currentUser: AuthUser | null | undefined,
+  teachers: Teacher[],
+  teacherStudentIds: Iterable<string>
+): AttendanceRecord[] {
+  const studentIdSet =
+    teacherStudentIds instanceof Set ? teacherStudentIds : new Set(teacherStudentIds);
+  const ownStaffIds = collectStaffAttendanceIds(currentUser, teachers);
+
+  return records.filter(
+    (record) =>
+      studentIdSet.has(record.studentId) ||
+      ownStaffIds.has(record.studentId) ||
+      Boolean(record.teacherId && ownStaffIds.has(record.teacherId))
+  );
+}
+

@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  filterAttendanceForTeacherScope,
   filterPeriodAttendanceForCourses,
   getCourseRosterStudentIds,
   getTeacherHomeroomStudents,
 } from './attendanceScope';
-import type { AuthUser, Course, PeriodAttendanceRecord, Student, Teacher } from '../types';
+import type { AttendanceRecord, AuthUser, Course, PeriodAttendanceRecord, Student, Teacher } from '../types';
 
 const makeStudent = (id: string, room: string, gradeLevel = 'มัธยมศึกษาปีที่ 4 (M.4)'): Student => ({
   id,
@@ -123,3 +124,97 @@ test('period attendance records are filtered to course students', () => {
     ['course-1-s401']
   );
 });
+
+test('filterAttendanceForTeacherScope preserves teacher own check-ins across user id and teacher id while excluding other teachers', () => {
+  const teacherUser: AuthUser = {
+    id: 'auth-uid-1',
+    schoolId: 'school-1',
+    role: 'teacher',
+    fullNameTh: 'ครูผุสรัตน์',
+    fullNameEn: 'Phussarut',
+    email: 'phussarut@school.test',
+    avatarUrl: '',
+    teacherRecordId: 'teacher-1',
+    isSchoolAdmin: true,
+  };
+  const teacher: Teacher = {
+    id: 'teacher-1',
+    schoolId: 'school-1',
+    email: 'phussarut@school.test',
+    teacherIdNumber: 'T-001',
+    fullNameTh: 'ครูผุสรัตน์',
+    fullNameEn: 'Phussarut',
+    gender: 'female',
+    phone: '',
+    avatarUrl: '',
+    academicDegree: '',
+    major: '',
+    academicStanding: 'ครูชำนาญการพิเศษ',
+    department: 'วิชาการ',
+    teacherLicenseNo: '',
+    teachingSubjects: [],
+    homeroomClasses: ['ม.4/1'],
+    teachingGrades: [],
+    isSchoolAdmin: true,
+  };
+  const records: AttendanceRecord[] = [
+    {
+      id: 'att-admin-self',
+      schoolId: 'school-1',
+      studentId: 'auth-uid-1',
+      date: '2026-11-30',
+      time: '08:47:00',
+      status: 'late',
+      checkinMethod: 'selfie_geofence',
+      recordType: 'check_in',
+      photoUrl: 'school-1/auth-uid-1/att-admin-self.jpg',
+    },
+    {
+      id: 'att-teacher-self',
+      schoolId: 'school-1',
+      studentId: 'teacher-1',
+      date: '2026-11-29',
+      time: '07:50:00',
+      status: 'present',
+      checkinMethod: 'selfie_geofence',
+      recordType: 'check_in',
+    },
+    {
+      id: 'att-homeroom-student',
+      schoolId: 'school-1',
+      studentId: 'stu-401',
+      date: '2026-11-30',
+      time: '07:45:00',
+      status: 'present',
+      checkinMethod: 'qr_scanner',
+      recordType: 'check_in',
+    },
+    {
+      id: 'att-other-teacher',
+      schoolId: 'school-1',
+      studentId: 'teacher-other',
+      date: '2026-11-30',
+      time: '07:40:00',
+      status: 'present',
+      checkinMethod: 'selfie_geofence',
+      recordType: 'check_in',
+    },
+    {
+      id: 'att-unassigned-student',
+      schoolId: 'school-1',
+      studentId: 'stu-999',
+      date: '2026-11-30',
+      time: '07:42:00',
+      status: 'present',
+      checkinMethod: 'qr_scanner',
+      recordType: 'check_in',
+    },
+  ];
+
+  const scoped = filterAttendanceForTeacherScope(records, teacherUser, [teacher], ['stu-401']);
+  assert.deepEqual(
+    scoped.map((r) => r.id),
+    ['att-admin-self', 'att-teacher-self', 'att-homeroom-student']
+  );
+});
+
