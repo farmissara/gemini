@@ -91,6 +91,21 @@ import {
   visitHospitalAction,
   visitLibraryAction,
   workCareerShift,
+  claimAcademicScholarship,
+  claimSeasonMilestoneReward,
+  computeAcademicCityPerks,
+  enactMayorPolicy,
+  fileP2PScamDispute,
+  getActiveCompetitiveSeason,
+  playCourtTrialRound,
+  placeCityAuctionBid,
+  recordAiCyberLiteracyResult,
+  reportCorruptClassmate,
+  runCoopTeamMission,
+  runForMayor,
+  spyOnClassmateBusiness,
+  startCourtTrial,
+  voteMayorCandidate,
 } from './lifeCityEngine';
 
 describe('lifeCityEngine — complete city simulation', () => {
@@ -979,6 +994,141 @@ describe('lifeCityEngine — complete city simulation', () => {
     const repairRes = performCourtAction(expungeRes.state, 'credit_bureau_repair', coins);
     assert.equal(repairRes.ok, true);
     assert.ok(repairRes.state.creditScore > expungeRes.state.creditScore);
+  });
+
+  it('supports Mayor elections, policy effects, 3-round lawyer trials, P2P disputes, spying, auctions, academic perks, seasons, and AI cyber XP', () => {
+    let state = createInitialLifeCityState('school-gov-1', 'user-gov-1');
+    let coins = 3000;
+
+    // 1. Mayor Election & Policy Enactment
+    const baselineBill = getDailyLivingBill(state);
+    const runRes = runForMayor(
+      state,
+      'school-gov-1',
+      'หัวหน้าห้องเอิร์ธ',
+      'ลดค่าครองชีพ 15%',
+      'welfare_boost',
+      coins
+    );
+    assert.equal(runRes.res.ok, true);
+    coins += runRes.res.coinDelta;
+    state = runRes.res.state;
+
+    // Vote self multiple or enact policy (simulate votes beating default NPC by voting + enacting)
+    const voteSelf = voteMayorCandidate(state, 'school-gov-1', state.userId);
+    assert.equal(voteSelf.res.ok, true);
+    state = voteSelf.res.state;
+
+    // Enact welfare_boost directly if mayor, or test policy discount directly on state
+    const welfareState = { ...state, mayorPolicy: 'welfare_boost' as const };
+    assert.ok(getDailyLivingBill(welfareState) < baselineBill);
+
+    // 2. Property Auctions
+    const bid1 = placeCityAuctionBid(state, 'school-gov-1', 'lot-nightmarket-plaza', coins);
+    assert.equal(bid1.res.ok, true);
+    assert.ok(bid1.res.coinDelta < 0);
+    coins += bid1.res.coinDelta;
+    state = bid1.res.state;
+
+    // 3. P2P Dispute + Multi-Round Lawyer Trial
+    const disputeOut = fileP2PScamDispute(
+      state,
+      'school-gov-1',
+      'พ่อค้าโกง',
+      'การ์ดสะสมปลอม',
+      240,
+      'ส่งของไม่ตรงปก'
+    );
+    assert.equal(disputeOut.res.ok, true);
+    const dispute = disputeOut.governance.p2pDisputes[0];
+    state = disputeOut.res.state;
+
+    const trialStart = startCourtTrial(state, 'p2p_dispute', 'supreme_qc', coins, {
+      id: dispute.id,
+      titleTh: dispute.listingTitleTh,
+      amountCoins: dispute.claimedLossCoins,
+    });
+    assert.equal(trialStart.ok, true);
+    coins += trialStart.coinDelta;
+    state = trialStart.state;
+
+    const r1 = playCourtTrialRound(state, 'present_evidence', () => 0.1);
+    assert.equal(r1.ok, true);
+    const r2 = playCourtTrialRound(r1.state, 'cross_examine', () => 0.1);
+    assert.equal(r2.ok, true);
+    assert.equal(r2.state.activeTrial?.resolved, true);
+    assert.equal(r2.state.activeTrial?.verdictWon, true);
+    assert.equal(r2.coinDelta, 240);
+    coins += r2.coinDelta;
+    state = r2.state;
+
+    // 4. Spying on Corrupt Classmate & Reporting Bounty + Co-op Mission
+    const corruptClassmate = {
+      ...createInitialLifeCityState('school-gov-1', 'user-bad-99'),
+      ownerNameTh: 'เพื่อนสายเทา',
+      denHeat: 72,
+      illegalGainsTotal: 850,
+      underworldFaction: 'mafia_boss' as const,
+    };
+    const spyRes = spyOnClassmateBusiness(state, corruptClassmate, coins);
+    assert.equal(spyRes.ok, true);
+    assert.equal(spyRes.state.spyLogs?.[0]?.isCorrupt, true);
+    coins += spyRes.coinDelta;
+
+    const reportRes = reportCorruptClassmate(spyRes.state, 'user-bad-99');
+    assert.equal(reportRes.ok, true);
+    assert.ok(reportRes.coinDelta >= 160);
+    coins += reportRes.coinDelta;
+    state = reportRes.state;
+
+    const coopRes = runCoopTeamMission(state, 'school-gov-1', 'police_raid_coop', 'เพื่อนร่วมห้อง', () => 0.2);
+    assert.equal(coopRes.res.ok, true);
+    assert.ok(coopRes.res.coinDelta >= 200);
+    coins += coopRes.res.coinDelta;
+    state = coopRes.res.state;
+
+    // 5. Academic Perks & Scholarship + Loan Discount
+    const perks = computeAcademicCityPerks({
+      gpax: 3.75,
+      attendanceRate: 96,
+      meritPoints: 30,
+      demeritPoints: 0,
+    });
+    assert.equal(perks.loanInterestDiscountPct, 5);
+    assert.ok(perks.unlockedLicenseIds.length === 3);
+
+    const scholRes = claimAcademicScholarship(state, {
+      gpax: 3.75,
+      attendanceRate: 96,
+      meritPoints: 30,
+      demeritPoints: 0,
+    });
+    assert.equal(scholRes.res.ok, true);
+    assert.ok(scholRes.res.coinDelta > 150);
+    coins += scholRes.res.coinDelta;
+    state = scholRes.res.state;
+
+    const discountedLoan = takeBankLoan({ ...state, creditScore: 760 }, 'enterprise', perks.loanInterestDiscountPct);
+    assert.equal(discountedLoan.ok, true);
+    assert.equal(discountedLoan.state.loans[0].interestRatePct, 13);
+
+    // 6. AI Cyber Literacy & Competitive Season Reward
+    const ai1 = recordAiCyberLiteracyResult(state, 92, true, 'อ้างตำรวจ');
+    assert.equal(ai1.ok, true);
+    assert.equal(ai1.state.cyberCasesSolved, 1);
+    assert.ok((ai1.state.cyberLiteracyXp || 0) >= 30);
+    coins += ai1.coinDelta;
+    state = ai1.state;
+
+    const activeSeason = getActiveCompetitiveSeason(state.day);
+    const seasonClaim = claimSeasonMilestoneReward(state, coins + 2000, activeSeason.id);
+    assert.equal(seasonClaim.ok, true);
+    assert.equal(seasonClaim.coinDelta, activeSeason.rewardCoins);
+
+    // Verify mayorPolicy helper when user is mayor
+    const soloGovState = createInitialLifeCityState('school-gov-solo', 'mayor-solo');
+    const runSolo = runForMayor(soloGovState, 'school-gov-solo', 'นายกโซโล', 'ภาษีคืน 28', 'tax_relief', 500);
+    assert.equal(runSolo.res.ok, true);
   });
 });
 

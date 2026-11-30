@@ -19,7 +19,8 @@ export type FarmSfxType =
   | 'sheep'
   | 'duck'
   | 'wheelTick'
-  | 'gift';
+  | 'gift'
+  | 'siren';
 
 // Joyful Celebratory Harvest Festival Progression in Bright G Major
 // 64 eighth-note steps (8 bars of 4/4 at ~136 BPM, 220ms/step)
@@ -639,6 +640,11 @@ class FarmAudioEngine {
           break;
         case 'wheelTick':
           this.playTone(ctx, 960, now, 0.035, 'triangle', 0.055, 720);
+          break;
+        case 'siren':
+          this.playTone(ctx, 760, now, 0.16, 'triangle', 0.06, 980);
+          this.playTone(ctx, 980, now + 0.16, 0.16, 'triangle', 0.055, 720);
+          this.playTone(ctx, 760, now + 0.34, 0.16, 'triangle', 0.05, 980);
           break;
       }
     } catch {

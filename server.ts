@@ -5,7 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 import { loadEnv } from 'vite';
-import { Type } from '@google/genai';
+import { GoogleGenAI, Type } from '@google/genai';
 import { backupRawParser, createBackupRouter } from './src/server/backupRoutes.ts';
 import { createStaffInviteEmailRouter } from './src/server/staffInviteEmailRoutes.ts';
 import { createStudentCredentialsRouter } from './src/server/studentCredentialsRoutes.ts';
@@ -769,6 +769,174 @@ async function createApp() {
       return res.json({ coach: parsed });
     } catch (err) {
       await finishSchoolAiRequest(req, null, 'failed', getServerEnv);
+      return handleGeminiError(res, err);
+    }
+  });
+
+  // 6. LifeTown Cyber Literacy AI Scammer Simulator
+  app.post('/api/city-ai/scam-chat', async (req: Request, res: Response) => {
+    const authHeader = req.get('authorization') || '';
+    const token = authHeader.match(/^Bearer\s+(.+)$/i)?.[1] || '';
+
+    let ai: GoogleGenAI | null = null;
+    let usingSchoolAiQuota = false;
+
+    try {
+      const rateKey = token ? `token:${token.slice(-16)}` : `ip:${req.ip || 'local'}`;
+      const rateCheck = await consumeAiCall(rateKey);
+      if (!rateCheck.allowed) {
+        return res.status(429).json({
+          error: 'AI_RATE_LIMITED',
+          message: `ใช้งาน AI บ่อยเกินไป กรุณารอสักครู่ (${rateCheck.retryAfterSeconds} วินาที)`,
+          retryAfterSeconds: rateCheck.retryAfterSeconds,
+        });
+      }
+    } catch (rateErr) {
+      console.warn('[City AI] Rate check error:', rateErr instanceof Error ? rateErr.message : String(rateErr));
+    }
+
+    if (token) {
+      const url = getServerEnv('SUPABASE_URL') || getServerEnv('VITE_SUPABASE_URL');
+      const anonKey =
+        getServerEnv('SUPABASE_ANON_KEY') ||
+        getServerEnv('SUPABASE_PUBLISHABLE_KEY') ||
+        getServerEnv('VITE_SUPABASE_ANON_KEY') ||
+        getServerEnv('VITE_SUPABASE_PUBLISHABLE_KEY');
+      const serviceKey = getServerEnv('SUPABASE_SERVICE_ROLE_KEY');
+      if (url && anonKey && serviceKey) {
+        try {
+          const authClient = createClient(url, anonKey, {
+            auth: { persistSession: false, autoRefreshToken: false },
+            global: { headers: { Authorization: `Bearer ${token}` } },
+          });
+          const adminClient = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+          const { data: authData } = await authClient.auth.getUser(token);
+          if (authData?.user) {
+            const { data: profile } = await adminClient
+              .from('user_profiles')
+              .select('school_id, status')
+              .eq('id', authData.user.id)
+              .maybeSingle();
+            if (profile?.status === 'active' && profile.school_id) {
+              const prep = await prepareSchoolAiRequest(req, profile.school_id, authData.user.id, getServerEnv);
+              if (prep.allowed) {
+                ai = getSchoolAiContext(req)?.client || null;
+                usingSchoolAiQuota = Boolean(ai);
+              }
+            }
+          }
+        } catch (err) {
+          console.warn('[City AI] Supabase AI lookup failed, checking env key:', err instanceof Error ? err.message : String(err));
+        }
+      }
+    }
+
+    if (!ai) {
+      const serverApiKey = getServerEnv('GEMINI_API_KEY');
+      if (serverApiKey) {
+        ai = new GoogleGenAI({
+          apiKey: serverApiKey,
+          httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+        });
+      }
+    }
+
+    if (!ai) {
+      return res.status(503).json({
+        error: 'SCHOOL_AI_KEY_NOT_CONFIGURED',
+        message: 'ยังไม่ได้ตั้งค่า Gemini API Key ของโรงเรียนหรือเซิร์ฟเวอร์ (ติดต่อผู้ดูแลระบบ)',
+      });
+    }
+
+    try {
+      const { scenarioId, playerMessage, chatHistory, studentGradeLevel } = req.body as {
+        scenarioId?: string;
+        playerMessage?: string;
+        chatHistory?: Array<{ role?: string; text?: string }>;
+        studentGradeLevel?: string;
+      };
+
+      if (typeof playerMessage !== 'string' || !playerMessage.trim()) {
+        return res.status(400).json({ error: 'INVALID_REQUEST', message: 'กรุณาพิมพ์ข้อความโต้ตอบกับคู่สนทนา' });
+      }
+      if (
+        playerMessage.trim().length > 1000 ||
+        (chatHistory !== undefined && !Array.isArray(chatHistory)) ||
+        (chatHistory || []).length > 30
+      ) {
+        return res.status(400).json({ error: 'INVALID_REQUEST', message: 'ข้อความหรือประวัติสนทนายาวเกินกำหนด' });
+      }
+
+      if (usingSchoolAiQuota) {
+        if (!(await reserveCareerQuestAiQuota(req, res))) return;
+      }
+
+      const scenarioPrompts: Record<string, string> = {
+        call_center_police: 'แก๊งคอลเซ็นเตอร์แอบอ้างเป็นเจ้าหน้าที่ตำรวจ/DSI แจ้งว่าบัญชีผู้เล่นพัวพันคดีฟอกเงิน ต้องโอนเงินมาตรวจสอบผ่านลิงก์ด่วน',
+        crypto_roi: 'โค้ชลงทุนคริปโต/AI เทรด การันตีกำไร 35% ต่อสัปดาห์ ชวนโอนทุนเริ่มต้นและส่งลิงก์กระเป๋าปลอม',
+        parcel_cod_link: 'พนักงานขนส่ง/ไปรษณีย์ปลอม แจ้งพัสดุตีกลับและส่งลิงก์ขอรหัส OTP + ข้อมูลบัตรเพื่อชำระค่าธรรมเนียม 15 บาท',
+        scholarship_fee: 'เจ้าหน้าที่แอบอ้างแจกทุนการศึกษาด่วน บอกว่าผู้เล่นได้รับทุน 10,000 บาท แต่ต้องโอนค่าดำเนินการ/ค่ามัดจำ 300 บาทก่อน',
+      };
+      const chosenScenario = scenarioPrompts[scenarioId || 'call_center_police'] || scenarioPrompts.call_center_police;
+
+      const historyText = (chatHistory || [])
+        .slice(-8)
+        .map((m) => `${m.role === 'player' ? 'ผู้เล่น' : 'มิจฉาชีพจำลอง'}: ${String(m.text || '').slice(0, 400)}`)
+        .join('\n');
+
+      const prompt = [
+        `บทบาทจำลองเพื่อฝึกทักษะ Cyber Literacy สำหรับนักเรียน (${studentGradeLevel || 'มัธยม'}):`,
+        `สถานการณ์มิจฉาชีพ: ${chosenScenario}`,
+        historyText ? `ประวัติแชทก่อนหน้า:\n${historyText}` : 'นี่คือตาแรกของการสนทนา (เริ่มคุยอย่างสมจริง)',
+        `ข้อความล่าสุดของผู้เล่น: "${playerMessage.trim()}"`,
+        'คำสั่ง:',
+        '1. ตอบเป็นบทพูดของมิจฉาชีพจำลอง (npcReplyTh) ให้สมจริงแต่ปลอดภัย ห้ามขอข้อมูลส่วนตัวจริงของผู้ใช้ (ใช้ชื่อสมมติเท่านั้น) ถ้าผู้เล่นจับพิรุธ/ปฏิเสธอย่างฉลาด มิจฉาชีพอาจพยายามกดดันหรือเริ่มจนมุม',
+        '2. ระบุเทคนิคจิตวิทยาที่ใช้ (scamTacticTag เช่น "เร่งรัดเวลา", "อ้างเจ้าหน้าที่", "การันตีผลตอบแทน", "ขอลิงก์/OTP")',
+        '3. ระบุพิรุธสำคัญที่ซ่อนอยู่ในคำพูดรอบนี้ (hiddenRedFlagTh)',
+        '4. ประเมินคะแนนความเท่าทันของผู้เล่น 0-100 (playerDetectionScore): ถ้าผู้เล่นถามตรวจสอบแหล่งที่มา ปฏิเสธส่ง OTP/โอนเงิน หรือจับผิดได้ ให้คะแนน 70-100 และตั้ง isScamExposed=true เมื่อจับพิรุธชัดเจน',
+        '5. ให้คำแนะนำสั้นๆ ด้าน Cyber Literacy สำหรับนักเรียน (cyberTipTh) และคำตัดสินที่แนะนำ (recommendedVerdict: "block_and_report" | "verify_official" | "keep_questioning")',
+      ].join('\n\n');
+
+      const response = await ai.models.generateContent({
+        model: MODEL_NAME,
+        contents: prompt,
+        config: {
+          systemInstruction:
+            'คุณคือระบบจำลองสถานการณ์ Cyber Literacy เพื่อฝึกให้นักเรียนไทยรู้ทันกลโกงออนไลน์อย่างปลอดภัย ตอบเป็น JSON ภาษาไทยชัดเจน กระชับ และให้ความรู้เชิงป้องกัน',
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              npcReplyTh: { type: Type.STRING },
+              scamTacticTag: { type: Type.STRING },
+              hiddenRedFlagTh: { type: Type.STRING },
+              playerDetectionScore: { type: Type.INTEGER },
+              isScamExposed: { type: Type.BOOLEAN },
+              cyberTipTh: { type: Type.STRING },
+              recommendedVerdict: { type: Type.STRING },
+            },
+            required: [
+              'npcReplyTh',
+              'scamTacticTag',
+              'hiddenRedFlagTh',
+              'playerDetectionScore',
+              'isScamExposed',
+              'cyberTipTh',
+              'recommendedVerdict',
+            ],
+          },
+        },
+      });
+
+      if (usingSchoolAiQuota) {
+        await finishSchoolAiRequest(req, response.usageMetadata, 'succeeded', getServerEnv);
+      }
+      const parsed = JSON.parse((response.text || '{}').trim());
+      return res.json({ result: parsed });
+    } catch (err) {
+      if (usingSchoolAiQuota) {
+        await finishSchoolAiRequest(req, null, 'failed', getServerEnv);
+      }
       return handleGeminiError(res, err);
     }
   });

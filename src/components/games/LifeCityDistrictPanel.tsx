@@ -40,6 +40,7 @@ import { LANDMARK_BANNER_IMAGES } from './geminisland/districtVisualAssets';
 import { CityJobMiniGameModal } from './CityJobMiniGameModal';
 import { CityUnderworldLotteryModal, type UnderworldLotteryTab } from './CityUnderworldLotteryModal';
 import { CityCrimeEncounterModal } from './CityCrimeEncounterModal';
+import type { GovernanceModalTab } from './CityGovernanceAndSeasonsModal';
 import {
   CROP_CATALOG,
   getTownLevelFromXp,
@@ -237,6 +238,8 @@ export interface LifeCityDistrictPanelProps {
   showHeader?: boolean;
   backButtonLabel?: string;
   initialCommunitySubTab?: 'leaderboard' | 'p2p' | 'achievements' | 'feed';
+  onOpenGovernanceModal?: (tab: GovernanceModalTab) => void;
+  academicLoanDiscountPct?: number;
 }
 
 export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
@@ -256,6 +259,8 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
   showHeader = true,
   backButtonLabel = 'กลับเมือง 3D',
   initialCommunitySubTab,
+  onOpenGovernanceModal,
+  academicLoanDiscountPct = 0,
 }) => {
   const [companyNameDraft, setCompanyNameDraft] = useState(cityState.company.name);
   const [bankAmountDraft, setBankAmountDraft] = useState<string>('200');
@@ -1559,6 +1564,24 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                   {tab.label}
                 </button>
               ))}
+              {onOpenGovernanceModal && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onOpenGovernanceModal('politics')}
+                    className="game-btn-amber px-3 py-1.5 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap"
+                  >
+                    เลือกตั้งนายก &amp; ประมูล
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenGovernanceModal('spy_coop')}
+                    className="game-btn-sky px-3 py-1.5 rounded-lg text-xs font-black cursor-pointer whitespace-nowrap"
+                  >
+                    สายสืบ &amp; ภารกิจทีม
+                  </button>
+                </>
+              )}
             </div>
           </div>
 
@@ -2054,12 +2077,13 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                       +{tier.principal.toLocaleString()} เหรียญ
                     </p>
                     <p className="text-[11px] text-[#6E5C46] tabular-nums">
-                      ดอกเบี้ย {tier.interestRatePct}% · {tier.termDays} วัน · เครดิต ≥ {tier.minCreditScore}
+                      ดอกเบี้ย {Math.max(2, tier.interestRatePct - academicLoanDiscountPct)}%
+                      {academicLoanDiscountPct > 0 ? ` (ลดผลการเรียน -${academicLoanDiscountPct}%)` : ''} · {tier.termDays} วัน · เครดิต ≥ {tier.minCreditScore}
                     </p>
                   </div>
                   <button
                     type="button"
-                    onClick={() => onRunAction(takeBankLoan(cityState, tier.id), 'coin')}
+                    onClick={() => onRunAction(takeBankLoan(cityState, tier.id, academicLoanDiscountPct), 'coin')}
                     className="game-btn-sky w-full min-h-[34px] rounded-lg text-xs font-black cursor-pointer"
                   >
                     ขอกู้เงิน
@@ -2226,6 +2250,26 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                 <Scale className="w-3.5 h-3.5" />
                 <span>ศาลจำลอง / ฟ้อง Scam / ล้างประวัติ</span>
               </button>
+              {onOpenGovernanceModal && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onOpenGovernanceModal('court')}
+                    className="game-btn-amber min-h-[38px] px-3.5 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <Scale className="w-3.5 h-3.5" />
+                    <span>ว่าจ้างทนาย 3 ยก / คดี P2P</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenGovernanceModal('spy_coop')}
+                    className="game-btn-sky min-h-[38px] px-3.5 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>สายสืบเพื่อน &amp; ปราบอาชญากรร่วม</span>
+                  </button>
+                </>
+              )}
             </div>
           </div>
 

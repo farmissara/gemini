@@ -315,6 +315,21 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     placedItems: effectiveTownLayout?.placedItems || [],
   };
 
+  const threatSimRef = useRef<{
+    hasScam: boolean;
+    hasThief: boolean;
+    highAlert: boolean;
+  }>({
+    hasScam: Boolean(cityState.activeScam || cityState.activeMultiStepScam),
+    hasThief: Boolean(cityState.activeThief),
+    highAlert: Boolean(cityState.activeThief || (cityState.denHeat || 0) >= 65 || cityState.jailDaysRemaining > 0),
+  });
+  threatSimRef.current = {
+    hasScam: Boolean(cityState.activeScam || cityState.activeMultiStepScam),
+    hasThief: Boolean(cityState.activeThief),
+    highAlert: Boolean(cityState.activeThief || (cityState.denHeat || 0) >= 65 || cityState.jailDaysRemaining > 0),
+  };
+
   const simEnvRef = useRef<{
     timeOfDay: CityTimeOfDay;
     weather: CityWeatherId;
@@ -808,6 +823,133 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     selectRing.visible = false;
     scene.add(selectRing);
 
+    // Living 3D City Crime/Patrol Actors (Police Cruiser, Fleeing Thief, Scammer NPC, Raid Beacon)
+    const livingEventsTracker = new IslandAssetTracker();
+    const policeCruiserGroup = new THREE.Group();
+    const cruiserBodyMat = livingEventsTracker.trackMat(
+      new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.35, metalness: 0.25 })
+    );
+    const cruiserNavyMat = livingEventsTracker.trackMat(
+      new THREE.MeshStandardMaterial({ color: '#1e3a8a', roughness: 0.4, metalness: 0.3 })
+    );
+    const cruiserGlassMat = livingEventsTracker.trackMat(
+      new THREE.MeshStandardMaterial({ color: '#38bdf8', roughness: 0.18, metalness: 0.55 })
+    );
+    const wheelDarkMat = livingEventsTracker.trackMat(
+      new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.85 })
+    );
+    const sirenRedMat = livingEventsTracker.trackMat(
+      new THREE.MeshStandardMaterial({ color: '#ef4444', emissive: '#ef4444', emissiveIntensity: 0.8 })
+    );
+    const sirenBlueMat = livingEventsTracker.trackMat(
+      new THREE.MeshStandardMaterial({ color: '#3b82f6', emissive: '#3b82f6', emissiveIntensity: 0.8 })
+    );
+
+    const chassisGeo = livingEventsTracker.trackGeo(new THREE.BoxGeometry(1.18, 0.46, 2.25));
+    const chassisMesh = new THREE.Mesh(chassisGeo, cruiserBodyMat);
+    chassisMesh.position.y = 0.36;
+    chassisMesh.castShadow = true;
+    policeCruiserGroup.add(chassisMesh);
+
+    const hoodStripeGeo = livingEventsTracker.trackGeo(new THREE.BoxGeometry(1.2, 0.22, 0.95));
+    const hoodStripe = new THREE.Mesh(hoodStripeGeo, cruiserNavyMat);
+    hoodStripe.position.set(0, 0.36, 0.68);
+    policeCruiserGroup.add(hoodStripe);
+
+    const cabinGeo = livingEventsTracker.trackGeo(new THREE.BoxGeometry(1.02, 0.4, 1.12));
+    const cabinMesh = new THREE.Mesh(cabinGeo, cruiserNavyMat);
+    cabinMesh.position.set(0, 0.72, -0.1);
+    cabinMesh.castShadow = true;
+    policeCruiserGroup.add(cabinMesh);
+
+    const glassGeo = livingEventsTracker.trackGeo(new THREE.BoxGeometry(1.05, 0.24, 0.86));
+    const glassMesh = new THREE.Mesh(glassGeo, cruiserGlassMat);
+    glassMesh.position.set(0, 0.74, -0.04);
+    policeCruiserGroup.add(glassMesh);
+
+    const barRedGeo = livingEventsTracker.trackGeo(new THREE.BoxGeometry(0.36, 0.14, 0.24));
+    const barRed = new THREE.Mesh(barRedGeo, sirenRedMat);
+    barRed.position.set(-0.22, 0.99, -0.1);
+    policeCruiserGroup.add(barRed);
+
+    const barBlue = new THREE.Mesh(barRedGeo, sirenBlueMat);
+    barBlue.position.set(0.22, 0.99, -0.1);
+    policeCruiserGroup.add(barBlue);
+
+    const cruiserWheelGeo = livingEventsTracker.trackGeo(new THREE.CylinderGeometry(0.22, 0.22, 0.16, 14));
+    cruiserWheelGeo.rotateZ(Math.PI / 2);
+    const wheelOffsets: Array<[number, number, number]> = [
+      [-0.58, 0.22, 0.7],
+      [0.58, 0.22, 0.7],
+      [-0.58, 0.22, -0.7],
+      [0.58, 0.22, -0.7],
+    ];
+    for (let i = 0; i < wheelOffsets.length; i++) {
+      const wMesh = new THREE.Mesh(cruiserWheelGeo, wheelDarkMat);
+      wMesh.position.set(wheelOffsets[i][0], wheelOffsets[i][1], wheelOffsets[i][2]);
+      policeCruiserGroup.add(wMesh);
+    }
+    scene.add(policeCruiserGroup);
+
+    // Fleeing Thief 3D Avatar
+    const thiefGroup = new THREE.Group();
+    const thiefSuitMat = livingEventsTracker.trackMat(new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.75 }));
+    const thiefMaskMat = livingEventsTracker.trackMat(new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.7 }));
+    const thiefSackMat = livingEventsTracker.trackMat(new THREE.MeshStandardMaterial({ color: '#b45309', roughness: 0.85 }));
+    const thiefBody = new THREE.Mesh(livingEventsTracker.trackGeo(new THREE.BoxGeometry(0.56, 0.72, 0.34)), thiefSuitMat);
+    thiefBody.position.y = 0.86;
+    thiefBody.castShadow = true;
+    thiefGroup.add(thiefBody);
+    const thiefHead = new THREE.Mesh(livingEventsTracker.trackGeo(new THREE.SphereGeometry(0.24, 12, 12)), thiefMaskMat);
+    thiefHead.position.y = 1.44;
+    thiefGroup.add(thiefHead);
+    const thiefSack = new THREE.Mesh(livingEventsTracker.trackGeo(new THREE.DodecahedronGeometry(0.26, 0)), thiefSackMat);
+    thiefSack.position.set(0, 0.96, -0.26);
+    thiefGroup.add(thiefSack);
+    const thiefLegGeo = livingEventsTracker.trackGeo(new THREE.BoxGeometry(0.18, 0.5, 0.2));
+    const thiefLeftLeg = new THREE.Mesh(thiefLegGeo, thiefMaskMat);
+    thiefLeftLeg.position.set(-0.14, 0.26, 0);
+    const thiefRightLeg = new THREE.Mesh(thiefLegGeo, thiefMaskMat);
+    thiefRightLeg.position.set(0.14, 0.26, 0);
+    thiefGroup.add(thiefLeftLeg, thiefRightLeg);
+    thiefGroup.visible = false;
+    scene.add(thiefGroup);
+
+    // Shady Scammer NPC near Market
+    const scammerGroup = new THREE.Group();
+    const scamCoatMat = livingEventsTracker.trackMat(new THREE.MeshStandardMaterial({ color: '#6b21a8', roughness: 0.5 }));
+    const scamSkinMat = livingEventsTracker.trackMat(new THREE.MeshStandardMaterial({ color: '#f1c27d', roughness: 0.6 }));
+    const scamHaloMat = livingEventsTracker.trackMat(
+      new THREE.MeshBasicMaterial({ color: '#f59e0b', transparent: true, opacity: 0.75, side: THREE.DoubleSide })
+    );
+    const scamBody = new THREE.Mesh(livingEventsTracker.trackGeo(new THREE.CylinderGeometry(0.24, 0.34, 0.95, 10)), scamCoatMat);
+    scamBody.position.y = 0.68;
+    scamBody.castShadow = true;
+    scammerGroup.add(scamBody);
+    const scamHead = new THREE.Mesh(livingEventsTracker.trackGeo(new THREE.SphereGeometry(0.23, 12, 12)), scamSkinMat);
+    scamHead.position.y = 1.38;
+    scammerGroup.add(scamHead);
+    const scamShades = new THREE.Mesh(livingEventsTracker.trackGeo(new THREE.BoxGeometry(0.32, 0.1, 0.14)), wheelDarkMat);
+    scamShades.position.set(0, 1.41, 0.18);
+    scammerGroup.add(scamShades);
+    const scamHaloGeo = livingEventsTracker.trackGeo(new THREE.RingGeometry(0.55, 0.85, 24));
+    scamHaloGeo.rotateX(-Math.PI / 2);
+    const scamHalo = new THREE.Mesh(scamHaloGeo, scamHaloMat);
+    scamHalo.position.y = 0.12;
+    scammerGroup.add(scamHalo);
+    scammerGroup.visible = false;
+    scene.add(scammerGroup);
+
+    // Police Raid Alert Beacon around Police Precinct
+    const raidBeaconMat = livingEventsTracker.trackMat(
+      new THREE.MeshBasicMaterial({ color: '#ef4444', transparent: true, opacity: 0.65, side: THREE.DoubleSide })
+    );
+    const raidBeaconGeo = livingEventsTracker.trackGeo(new THREE.RingGeometry(4.2, 4.9, 32));
+    raidBeaconGeo.rotateX(-Math.PI / 2);
+    const raidBeacon = new THREE.Mesh(raidBeaconGeo, raidBeaconMat);
+    raidBeacon.visible = false;
+    scene.add(raidBeacon);
+
     // Keyboard WASD / Arrow state
     const pressedKeys = new Set<string>();
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1299,6 +1441,53 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       built.evBus.position.set(bx, groundHeightAt(bx, bz) + 0.12, bz);
       built.evBus.rotation.y = -busAngle;
 
+      // Living Crime & Police Patrol Simulation on 3D Road Loop
+      const threats = threatSimRef.current;
+      const patrolSpeed = threats.hasThief ? 0.56 : 0.26;
+      const policeAngle = tSec * patrolSpeed + Math.PI;
+      const pxCar = Math.cos(policeAngle) * busR;
+      const pzCar = Math.sin(policeAngle) * busR;
+      policeCruiserGroup.position.set(pxCar, groundHeightAt(pxCar, pzCar) + 0.08, pzCar);
+      policeCruiserGroup.rotation.y = -policeAngle;
+
+      if (threats.highAlert) {
+        const flashA = Math.sin(tSec * 14) > 0;
+        sirenRedMat.emissiveIntensity = flashA ? 3.2 : 0.25;
+        sirenBlueMat.emissiveIntensity = flashA ? 0.25 : 3.2;
+      } else {
+        sirenRedMat.emissiveIntensity = 0.55;
+        sirenBlueMat.emissiveIntensity = 0.55;
+      }
+
+      thiefGroup.visible = threats.hasThief;
+      if (threats.hasThief) {
+        const thiefAngle = policeAngle + 0.24;
+        const tx = Math.cos(thiefAngle) * (busR + Math.sin(tSec * 2.4) * 0.9);
+        const tz = Math.sin(thiefAngle) * (busR + Math.sin(tSec * 2.4) * 0.9);
+        thiefGroup.position.set(tx, groundHeightAt(tx, tz) + 0.05, tz);
+        thiefGroup.rotation.y = -thiefAngle;
+        const runSwing = Math.sin(tSec * 14) * 0.65;
+        thiefLeftLeg.rotation.x = runSwing;
+        thiefRightLeg.rotation.x = -runSwing;
+      }
+
+      scammerGroup.visible = threats.hasScam;
+      if (threats.hasScam) {
+        const sxNpc = -11.4 + Math.sin(tSec * 0.9) * 1.1;
+        const szNpc = -3.4 + Math.cos(tSec * 0.8) * 0.8;
+        scammerGroup.position.set(sxNpc, groundHeightAt(sxNpc, szNpc) + 0.04, szNpc);
+        scammerGroup.rotation.y = Math.sin(tSec * 1.2) * 0.85;
+        scamHalo.scale.setScalar(1 + Math.sin(tSec * 4.5) * 0.18);
+      }
+
+      raidBeacon.visible = threats.highAlert;
+      if (threats.highAlert) {
+        const policeLm = LANDMARK_MAP.police;
+        raidBeacon.position.set(policeLm.x, groundHeightAt(policeLm.x, policeLm.z) + 0.28, policeLm.z);
+        raidBeaconMat.color.setHex(Math.sin(tSec * 12) > 0 ? 0xef4444 : 0x3b82f6);
+        raidBeacon.scale.setScalar(1 + Math.sin(tSec * 5) * 0.12);
+      }
+
       // Citizens wandering gently near their home landmark with realistic limb swing
       for (let i = 0; i < npcHandles.length; i++) {
         const npc = npcHandles[i];
@@ -1607,6 +1796,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       customTownTracker.dispose();
       builderPreviewTracker.dispose();
       checkedInTracker.dispose();
+      livingEventsTracker.dispose();
       npcTracker.dispose();
       rigTracker.dispose();
       renderer.dispose();

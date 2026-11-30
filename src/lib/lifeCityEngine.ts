@@ -4,10 +4,12 @@ import { getTodayBangkokDate } from './schoolFarmEngine';
 import {
   listLifeCitySnapshotsFromStore,
   loadCityCoopGoalFromStore,
+  loadCityGovernanceFromStore,
   loadCityP2PListingsFromStore,
   loadLifeCityStateFromStore,
   loadSchoolFarmState,
   saveCityCoopGoalToStore,
+  saveCityGovernanceToStore,
   saveCityP2PListingsToStore,
   saveLifeCityStateToStore,
   syncCityP2PListingToSupabase,
@@ -488,6 +490,16 @@ export interface LifeCityState {
   lastKnownCoins?: number;
   alignedShiftCountToday?: number;
   claimedAiCareerDailyBonusDate?: string;
+  mayorPolicy?: CityPolicyId;
+  cyberLiteracyXp?: number;
+  cyberCasesSolved?: number;
+  cyberBadges?: string[];
+  activeTrial?: CityTrialState | null;
+  spyLogs?: SpyIntelLogEntry[];
+  claimedSeasonMilestones?: string[];
+  lastScholarshipDay?: number;
+  specialLicenseIds?: string[];
+  wonAuctionIds?: string[];
   updatedAt: string;
 }
 
@@ -2500,8 +2512,10 @@ export const getDailyBillBreakdown = (state: LifeCityState): DailyBillBreakdown 
   const homeRentBill = baseByHome[state.homeId] || 15;
   const evDiscount = state.vehicleId === 'ev_sports' || state.vehicleId === 'ev_scooter' ? 5 : 0;
   const raw = Math.max(10, homeRentBill - evDiscount);
-  const totalBill = Math.max(8, Math.round(raw * (state.roommateId ? 0.7 : 1)));
-  const roommateDiscount = Math.max(0, raw - totalBill);
+  const policyBillMult =
+    state.mayorPolicy === 'welfare_boost' ? 0.85 : state.mayorPolicy === 'strict_law' ? 1.05 : 1;
+  const totalBill = Math.max(8, Math.round(raw * (state.roommateId ? 0.7 : 1) * policyBillMult));
+  const roommateDiscount = Math.max(0, raw - Math.round(raw * (state.roommateId ? 0.7 : 1)));
   return {
     homeRentBill,
     foodUtilityBill: Math.min(totalBill, 8),
@@ -3014,6 +3028,23 @@ export const normalizeLifeCityState = (
     lastKnownCoins: typeof raw.lastKnownCoins === 'number' ? raw.lastKnownCoins : undefined,
     alignedShiftCountToday: isNewRealDay ? 0 : Number(raw.alignedShiftCountToday || 0),
     claimedAiCareerDailyBonusDate: raw.claimedAiCareerDailyBonusDate,
+    mayorPolicy:
+      raw.mayorPolicy === 'tax_relief' ||
+      raw.mayorPolicy === 'welfare_boost' ||
+      raw.mayorPolicy === 'strict_law'
+        ? raw.mayorPolicy
+        : 'balanced',
+    cyberLiteracyXp: Math.max(0, Number(raw.cyberLiteracyXp || 0)),
+    cyberCasesSolved: Math.max(0, Number(raw.cyberCasesSolved || 0)),
+    cyberBadges: Array.isArray(raw.cyberBadges) ? Array.from(new Set(raw.cyberBadges)) : [],
+    activeTrial: raw.activeTrial ?? null,
+    spyLogs: Array.isArray(raw.spyLogs) ? raw.spyLogs.slice(0, 20) : [],
+    claimedSeasonMilestones: Array.isArray(raw.claimedSeasonMilestones)
+      ? Array.from(new Set(raw.claimedSeasonMilestones))
+      : [],
+    lastScholarshipDay: Math.max(0, Number(raw.lastScholarshipDay || 0)),
+    specialLicenseIds: Array.isArray(raw.specialLicenseIds) ? Array.from(new Set(raw.specialLicenseIds)) : [],
+    wonAuctionIds: Array.isArray(raw.wonAuctionIds) ? Array.from(new Set(raw.wonAuctionIds)) : [],
   };
   return {
     ...merged,
@@ -3777,7 +3808,11 @@ export const bankWithdraw = (state: LifeCityState, amount: number): CityActionRe
   };
 };
 
-export const takeBankLoan = (state: LifeCityState, tierId: CityLoanTier['id']): CityActionResult => {
+export const takeBankLoan = (
+  state: LifeCityState,
+  tierId: CityLoanTier['id'],
+  academicDiscountPct = 0
+): CityActionResult => {
   if (state.jailDaysRemaining > 0 || state.wantedLevel >= 3) {
     return {
       ok: false,
@@ -3818,7 +3853,8 @@ export const takeBankLoan = (state: LifeCityState, tierId: CityLoanTier['id']): 
       coinDelta: 0,
     };
   }
-  const effectiveRate = state.careerId === 'banker_finance' ? Math.round(tier.interestRatePct * 0.75) : tier.interestRatePct;
+  const baseRate = state.careerId === 'banker_finance' ? Math.round(tier.interestRatePct * 0.75) : tier.interestRatePct;
+  const effectiveRate = Math.max(2, baseRate - Math.max(0, Math.min(6, Math.round(academicDiscountPct))));
   const totalDue = Math.round(tier.principal * (1 + effectiveRate / 100));
   const loan: CityLoan = {
     id: `loan-${state.day}-${Date.now()}`,
@@ -4132,7 +4168,8 @@ export const performPoliceAction = (
       return { ok: false, messageTh: '', errorTh: 'ประวัติขาวสะอาด ไม่มีค่าปรับหรือหมายจับค้างอยู่', state, coinDelta: 0 };
     }
     const finePerStar = state.careerId === 'police_officer' ? 120 : 180;
-    const totalFine = Math.max(180, state.wantedLevel * finePerStar + state.jailDaysRemaining * 160);
+    const rawFine = Math.max(180, state.wantedLevel * finePerStar + state.jailDaysRemaining * 160);
+    const totalFine = state.mayorPolicy === 'strict_law' ? Math.round(rawFine * 1.25) : rawFine;
     if (currentCoins < totalFine) {
       return {
         ok: false,
@@ -4660,7 +4697,8 @@ export const advanceCityDay = (
   }
 
   const livingBill = getDailyLivingBill(state);
-  const rawCoinDelta = companyProfit + realEstateRent + customTaxIncome + lotteryPrizeCoins - livingBill;
+  const mayorTaxBonus = state.jailDaysRemaining === 0 && state.mayorPolicy === 'tax_relief' ? 28 : 0;
+  const rawCoinDelta = companyProfit + realEstateRent + customTaxIncome + mayorTaxBonus + lotteryPrizeCoins - livingBill;
   const billShortfall = currentCoins + rawCoinDelta < 0;
   const finalCoinDelta = billShortfall ? -currentCoins : rawCoinDelta;
   const nextUnpaidDays = billShortfall ? (state.unpaidBillDays || 0) + 1 : 0;
@@ -7718,6 +7756,1247 @@ export const performCourtAction = (
     xpGain: 15,
   };
 };
+
+// ============================================================================
+// === 6. CITY POLITICS, MAYOR ELECTIONS, AUCTIONS & CO-OP GUILD ECONOMY ===
+// ============================================================================
+
+export type CityPolicyId = 'balanced' | 'tax_relief' | 'welfare_boost' | 'strict_law';
+
+export interface CityPolicyDef {
+  id: CityPolicyId;
+  nameTh: string;
+  descTh: string;
+  livingBillEffectTh: string;
+  fineEffectTh: string;
+}
+
+export const CITY_POLICIES: CityPolicyDef[] = [
+  {
+    id: 'balanced',
+    nameTh: 'งบสมดุลเมืองพัฒนา',
+    descTh: 'คงภาษี ค่าปรับ และค่าครองชีพมาตรฐานอย่างยั่งยืน',
+    livingBillEffectTh: 'บิลค่าครองชีพปกติ (100%)',
+    fineEffectTh: 'ค่าปรับกฎหมายมาตรฐาน',
+  },
+  {
+    id: 'tax_relief',
+    nameTh: 'กระตุ้นเศรษฐกิจ & คืนภาษีผู้ประกอบการ',
+    descTh: 'แจกเงินคืนภาษีผู้ทำธุรกิจและคนทำงานรายวัน +28🪙 ทุกวัน',
+    livingBillEffectTh: 'รับเงินคืนภาษี +28🪙/วัน',
+    fineEffectTh: 'ค่าปรับมาตรฐาน',
+  },
+  {
+    id: 'welfare_boost',
+    nameTh: 'รัฐสวัสดิการลดค่าครองชีพ -15%',
+    descTh: 'อุดหนุนค่าเช่าบ้าน ไฟฟ้า และสาธารณูปโภคสำหรับนักเรียนทุกคน',
+    livingBillEffectTh: 'ลดบิลรายวัน -15%',
+    fineEffectTh: 'ค่าปรับมาตรฐาน',
+  },
+  {
+    id: 'strict_law',
+    nameTh: 'เมืองปลอดภัย กฎหมายเข้ม 125%',
+    descTh: 'เพิ่มค่าปรับคดีอาชญากรรม +25% เพื่อยับยั้งบ่อนและมิจฉาชีพ',
+    livingBillEffectTh: 'บิลค่าครองชีพ +5% (งบสายตรวจ)',
+    fineEffectTh: 'ค่าปรับ +25% · ปราบปรามเด็ดขาด',
+  },
+];
+
+export interface MayorCandidateRecord {
+  userId: string;
+  nameTh: string;
+  sloganTh: string;
+  proposedPolicy: CityPolicyId;
+  votes: number;
+  voterIds: string[];
+  platformKarma: number;
+  registeredAt: string;
+}
+
+export interface CityAuctionItem {
+  id: string;
+  titleTh: string;
+  descTh: string;
+  districtTh: string;
+  dailyYieldCoins: number;
+  currentBid: number;
+  highestBidderId: string | null;
+  highestBidderNameTh: string | null;
+  minStep: number;
+  closesAfterBids: number;
+  bidCount: number;
+  claimedByUserId: string | null;
+}
+
+export interface P2PFraudDisputeRecord {
+  id: string;
+  plaintiffId: string;
+  plaintiffNameTh: string;
+  accusedSellerId: string;
+  accusedSellerNameTh: string;
+  listingTitleTh: string;
+  claimedLossCoins: number;
+  reasonTh: string;
+  status: 'open' | 'won' | 'dismissed';
+  createdAt: string;
+}
+
+export interface SpyIntelLogEntry {
+  id: string;
+  targetUserId: string;
+  targetNameTh: string;
+  discoveredHeat: number;
+  discoveredIllegalGains: number;
+  discoveredFaction: UnderworldFactionId;
+  verdictTh: string;
+  isCorrupt: boolean;
+  reported: boolean;
+  day: number;
+}
+
+export interface CoopTeamMissionLog {
+  id: string;
+  missionType: 'police_raid_coop' | 'civic_trade_convoy';
+  leaderUserId: string;
+  leaderNameTh: string;
+  partnerNameTh: string;
+  rewardCoinsEach: number;
+  summaryTh: string;
+  createdAt: string;
+}
+
+export interface CityGovernanceState {
+  schoolId: string;
+  electionCycle: number;
+  candidates: MayorCandidateRecord[];
+  mayorUserId: string | null;
+  mayorNameTh: string | null;
+  activePolicy: CityPolicyId;
+  auctions: CityAuctionItem[];
+  p2pDisputes: P2PFraudDisputeRecord[];
+  coopMissions: CoopTeamMissionLog[];
+  updatedAt: string;
+}
+
+const DEFAULT_AUCTION_LOTS: CityAuctionItem[] = [
+  {
+    id: 'lot-nightmarket-plaza',
+    titleTh: 'โฉนดล็อกตลาดกลางคืน (โซน VIP)',
+    descTh: 'สร้างค่าเช่าแผงลอยอัตโนมัติและเพิ่มรายได้สายค้าขาย',
+    districtTh: 'ตลาดสด & ไนท์มาร์เก็ต',
+    dailyYieldCoins: 95,
+    currentBid: 420,
+    highestBidderId: null,
+    highestBidderNameTh: null,
+    minStep: 60,
+    closesAfterBids: 4,
+    bidCount: 0,
+    claimedByUserId: null,
+  },
+  {
+    id: 'lot-tech-tower-floor',
+    titleTh: 'พื้นที่ออฟฟิศ Co-Working ย่านเทค',
+    descTh: 'เพิ่มรายได้บริษัทประจำวันและศักดิ์ศรีผู้นำนวัตกรรม',
+    districtTh: 'นิคมธุรกิจ & Tech Hub',
+    dailyYieldCoins: 145,
+    currentBid: 680,
+    highestBidderId: null,
+    highestBidderNameTh: null,
+    minStep: 80,
+    closesAfterBids: 4,
+    bidCount: 0,
+    claimedByUserId: null,
+  },
+  {
+    id: 'lot-harbor-villa',
+    titleTh: 'ที่ดินริมอ่าว EduBay วิว 360 องศา',
+    descTh: 'อสังหาริมทรัพย์ระดับแลนด์มาร์ก สร้างภาษีท้องถิ่นสูง',
+    districtTh: 'ย่านที่อยู่อาศัย & ท่าเรือ',
+    dailyYieldCoins: 185,
+    currentBid: 920,
+    highestBidderId: null,
+    highestBidderNameTh: null,
+    minStep: 100,
+    closesAfterBids: 5,
+    bidCount: 0,
+    claimedByUserId: null,
+  },
+];
+
+export const loadOrCreateCityGovernance = (schoolId: string): CityGovernanceState => {
+  const existing = loadCityGovernanceFromStore<CityGovernanceState>(schoolId);
+  if (existing && typeof existing === 'object' && Array.isArray(existing.candidates)) {
+    return {
+      schoolId,
+      electionCycle: Math.max(1, Number(existing.electionCycle || 1)),
+      candidates: existing.candidates,
+      mayorUserId: existing.mayorUserId ?? null,
+      mayorNameTh: existing.mayorNameTh ?? null,
+      activePolicy: existing.activePolicy || 'balanced',
+      auctions:
+        Array.isArray(existing.auctions) && existing.auctions.length > 0
+          ? existing.auctions
+          : DEFAULT_AUCTION_LOTS.map((l) => ({ ...l })),
+      p2pDisputes: Array.isArray(existing.p2pDisputes) ? existing.p2pDisputes.slice(0, 25) : [],
+      coopMissions: Array.isArray(existing.coopMissions) ? existing.coopMissions.slice(0, 20) : [],
+      updatedAt: existing.updatedAt || new Date().toISOString(),
+    };
+  }
+  const initial: CityGovernanceState = {
+    schoolId,
+    electionCycle: 1,
+    candidates: [
+      {
+        userId: 'npc-mayor-pluem',
+        nameTh: 'น้องปลื้ม (สภานักเรียน)',
+        sloganTh: 'ลดค่าครองชีพ 15% ช่วยเพื่อนทุกคนเริ่มต้นง่าย',
+        proposedPolicy: 'welfare_boost',
+        votes: 3,
+        voterIds: ['npc-1', 'npc-2', 'npc-3'],
+        platformKarma: 24,
+        registeredAt: new Date().toISOString(),
+      },
+      {
+        userId: 'npc-mayor-mint',
+        nameTh: 'พี่มิ้นท์ (สายตรวจไซเบอร์)',
+        sloganTh: 'เมืองปลอดภัย จับจริงปรับหนัก 25% ไร้ Scammer',
+        proposedPolicy: 'strict_law',
+        votes: 2,
+        voterIds: ['npc-4', 'npc-5'],
+        platformKarma: 30,
+        registeredAt: new Date().toISOString(),
+      },
+    ],
+    mayorUserId: 'npc-mayor-pluem',
+    mayorNameTh: 'น้องปลื้ม (สภานักเรียน)',
+    activePolicy: 'welfare_boost',
+    auctions: DEFAULT_AUCTION_LOTS.map((l) => ({ ...l })),
+    p2pDisputes: [],
+    coopMissions: [],
+    updatedAt: new Date().toISOString(),
+  };
+  saveCityGovernanceToStore(schoolId, initial);
+  return initial;
+};
+
+export const saveCityGovernance = (gov: CityGovernanceState): void => {
+  saveCityGovernanceToStore(gov.schoolId, {
+    ...gov,
+    updatedAt: new Date().toISOString(),
+  });
+};
+
+export const runForMayor = (
+  state: LifeCityState,
+  schoolId: string,
+  candidateNameTh: string,
+  sloganTh: string,
+  proposedPolicy: CityPolicyId,
+  currentCoins: number
+): { res: CityActionResult; governance: CityGovernanceState } => {
+  const gov = loadOrCreateCityGovernance(schoolId);
+  if (state.criminalRecord > 0 || state.jailDaysRemaining > 0) {
+    return {
+      res: {
+        ok: false,
+        messageTh: '',
+        errorTh: 'ผู้ลงสมัครนายกเมืองต้องไม่มีประวัติอาชญากรรมค้าง (ไปศาลล้างประวัติก่อน)',
+        state,
+        coinDelta: 0,
+      },
+      governance: gov,
+    };
+  }
+  const fee = 150;
+  if (currentCoins < fee) {
+    return {
+      res: {
+        ok: false,
+        messageTh: '',
+        errorTh: `ต้องการค่าสมัครหาเสียง ${fee}🪙`,
+        state,
+        coinDelta: 0,
+      },
+      governance: gov,
+    };
+  }
+  const trimmedSlogan = sloganTh.trim() || 'พัฒนาเมืองโปร่งใส เศรษฐกิจดีทุกคน';
+  const existingIdx = gov.candidates.findIndex((c) => c.userId === state.userId);
+  const nextCandidates = [...gov.candidates];
+  if (existingIdx >= 0) {
+    nextCandidates[existingIdx] = {
+      ...nextCandidates[existingIdx],
+      nameTh: candidateNameTh,
+      sloganTh: trimmedSlogan,
+      proposedPolicy,
+      platformKarma: state.karmaPoints,
+    };
+  } else {
+    nextCandidates.unshift({
+      userId: state.userId,
+      nameTh: candidateNameTh,
+      sloganTh: trimmedSlogan,
+      proposedPolicy,
+      votes: 1,
+      voterIds: [state.userId],
+      platformKarma: state.karmaPoints,
+      registeredAt: new Date().toISOString(),
+    });
+  }
+  const sorted = [...nextCandidates].sort((a, b) => b.votes - a.votes);
+  const topWinner = sorted[0];
+  const nextGov: CityGovernanceState = {
+    ...gov,
+    candidates: nextCandidates,
+    mayorUserId: topWinner?.userId ?? gov.mayorUserId,
+    mayorNameTh: topWinner?.nameTh ?? gov.mayorNameTh,
+    activePolicy: topWinner?.proposedPolicy ?? gov.activePolicy,
+    updatedAt: new Date().toISOString(),
+  };
+  saveCityGovernance(nextGov);
+
+  const nextState: LifeCityState = {
+    ...state,
+    mayorPolicy: nextGov.activePolicy,
+    karmaPoints: state.karmaPoints + 6,
+    cityLog: appendLog(
+      state,
+      'city_hall',
+      'success',
+      `ลงสมัครรับเลือกตั้งนายกเทศมนตรีเมือง "${trimmedSlogan}" (ชูนโยบาย ${CITY_POLICIES.find((p) => p.id === proposedPolicy)?.nameTh || proposedPolicy})`
+    ),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    res: {
+      ok: true,
+      messageTh: `ลงสมัครนายกเมืองสำเร็จ (-${fee}🪙) และได้ 1 คะแนนเสียงเริ่มต้น!`,
+      state: nextState,
+      coinDelta: -fee,
+      xpGain: 25,
+    },
+    governance: nextGov,
+  };
+};
+
+export const voteMayorCandidate = (
+  state: LifeCityState,
+  schoolId: string,
+  candidateUserId: string
+): { res: CityActionResult; governance: CityGovernanceState } => {
+  const gov = loadOrCreateCityGovernance(schoolId);
+  const target = gov.candidates.find((c) => c.userId === candidateUserId);
+  if (!target) {
+    return {
+      res: { ok: false, messageTh: '', errorTh: 'ไม่พบผู้สมัครนายกเทศมนตรีที่เลือก', state, coinDelta: 0 },
+      governance: gov,
+    };
+  }
+  const nextCandidates = gov.candidates.map((c) => {
+    const filteredVoters = c.voterIds.filter((v) => v !== state.userId);
+    if (c.userId === candidateUserId) {
+      const updatedVoters = [...filteredVoters, state.userId];
+      return { ...c, voterIds: updatedVoters, votes: Math.max(c.votes, updatedVoters.length) + (c.voterIds.includes(state.userId) ? 0 : 1) };
+    }
+    return {
+      ...c,
+      voterIds: filteredVoters,
+      votes: Math.max(0, c.voterIds.includes(state.userId) ? c.votes - 1 : c.votes),
+    };
+  });
+  const topWinner = [...nextCandidates].sort((a, b) => b.votes - a.votes)[0];
+  const nextGov: CityGovernanceState = {
+    ...gov,
+    candidates: nextCandidates,
+    mayorUserId: topWinner?.userId ?? gov.mayorUserId,
+    mayorNameTh: topWinner?.nameTh ?? gov.mayorNameTh,
+    activePolicy: topWinner?.proposedPolicy ?? gov.activePolicy,
+    updatedAt: new Date().toISOString(),
+  };
+  saveCityGovernance(nextGov);
+
+  const nextState: LifeCityState = {
+    ...state,
+    mayorPolicy: nextGov.activePolicy,
+    karmaPoints: state.karmaPoints + 3,
+    cityLog: appendLog(
+      state,
+      'city_hall',
+      'info',
+      `ใช้สิทธิ์เลือกตั้งนายกฯ ลงคะแนนให้ ${target.nameTh} (นายกคนปัจจุบัน: ${nextGov.mayorNameTh})`
+    ),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    res: {
+      ok: true,
+      messageTh: `โหวตให้ ${target.nameTh} เรียบร้อย! นโยบายเมืองปัจจุบัน: ${CITY_POLICIES.find((p) => p.id === nextGov.activePolicy)?.nameTh}`,
+      state: nextState,
+      coinDelta: 0,
+      xpGain: 12,
+    },
+    governance: nextGov,
+  };
+};
+
+export const enactMayorPolicy = (
+  state: LifeCityState,
+  schoolId: string,
+  policyId: CityPolicyId
+): { res: CityActionResult; governance: CityGovernanceState } => {
+  const gov = loadOrCreateCityGovernance(schoolId);
+  if (gov.mayorUserId && gov.mayorUserId !== state.userId) {
+    return {
+      res: {
+        ok: false,
+        messageTh: '',
+        errorTh: `เฉพาะนายกเทศมนตรีคนปัจจุบัน (${gov.mayorNameTh}) จึงจะประกาศใช้นโยบายเมืองได้`,
+        state,
+        coinDelta: 0,
+      },
+      governance: gov,
+    };
+  }
+  const policy = CITY_POLICIES.find((p) => p.id === policyId);
+  if (!policy) {
+    return {
+      res: { ok: false, messageTh: '', errorTh: 'ไม่พบนโยบายที่เลือก', state, coinDelta: 0 },
+      governance: gov,
+    };
+  }
+  const nextGov: CityGovernanceState = {
+    ...gov,
+    mayorUserId: gov.mayorUserId || state.userId,
+    mayorNameTh: gov.mayorNameTh || state.ownerNameTh || 'นายกเทศมนตรี',
+    activePolicy: policyId,
+    updatedAt: new Date().toISOString(),
+  };
+  saveCityGovernance(nextGov);
+  const nextState: LifeCityState = {
+    ...state,
+    mayorPolicy: policyId,
+    cityLog: appendLog(state, 'city_hall', 'success', `นายกเทศมนตรีประกาศใช้นโยบาย "${policy.nameTh}"`),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    res: {
+      ok: true,
+      messageTh: `ประกาศใช้นโยบาย "${policy.nameTh}" สำเร็จ!`,
+      state: nextState,
+      coinDelta: 0,
+      xpGain: 15,
+    },
+    governance: nextGov,
+  };
+};
+
+// ============================================================================
+// === 7. MULTI-ROUND LAWYER & TRIAL SYSTEM + P2P DISPUTES ===
+// ============================================================================
+
+export type LawyerTierId = 'public_defender' | 'senior_counsel' | 'supreme_qc';
+
+export interface LawyerTierDef {
+  id: LawyerTierId;
+  nameTh: string;
+  retainerFee: number;
+  winBonusOdds: number;
+  descTh: string;
+}
+
+export const LAWYER_TIERS: LawyerTierDef[] = [
+  {
+    id: 'public_defender',
+    nameTh: 'ทนายอาสาประจำศาล',
+    retainerFee: 50,
+    winBonusOdds: 0.12,
+    descTh: 'ค่าจ้างประหยัด ช่วยแก้ต่างพื้นฐาน +12% โอกาสชนะในแต่ละยก',
+  },
+  {
+    id: 'senior_counsel',
+    nameTh: 'ทนายความอาวุโสฝ่ายคดี',
+    retainerFee: 160,
+    winBonusOdds: 0.28,
+    descTh: 'เชี่ยวชาญคดีแพ่งและ P2P +28% โอกาสชนะและเรียกค่าเสียหายสูง',
+  },
+  {
+    id: 'supreme_qc',
+    nameTh: 'ที่ปรึกษากฎหมายระดับสูง',
+    retainerFee: 320,
+    winBonusOdds: 0.45,
+    descTh: 'เจาะจุดอ่อนพยานได้เฉียบคม +45% โอกาสพลิกชนะคดีใหญ่',
+  },
+];
+
+export type CityTrialCaseType = 'criminal_defense' | 'civil_scam_sue' | 'p2p_dispute';
+export type CourtArgumentTactic = 'present_evidence' | 'cross_examine' | 'negotiate_settlement';
+
+export interface CityTrialRoundEntry {
+  round: number;
+  tactic: CourtArgumentTactic;
+  wonRound: boolean;
+  summaryTh: string;
+}
+
+export interface CityTrialState {
+  id: string;
+  caseType: CityTrialCaseType;
+  titleTh: string;
+  lawyerId: LawyerTierId;
+  round: number; // 1..3
+  playerScore: number;
+  opponentScore: number;
+  claimAmountCoins: number;
+  disputeId?: string;
+  history: CityTrialRoundEntry[];
+  resolved: boolean;
+  verdictWon?: boolean;
+}
+
+export const startCourtTrial = (
+  state: LifeCityState,
+  caseType: CityTrialCaseType,
+  lawyerId: LawyerTierId,
+  currentCoins: number,
+  dispute?: { id: string; titleTh: string; amountCoins: number }
+): CityActionResult => {
+  if (state.activeTrial && !state.activeTrial.resolved) {
+    return {
+      ok: false,
+      messageTh: '',
+      errorTh: 'มีคดีที่กำลังพิจารณาอยู่บนศาลแล้ว กรุณาสู้ให้ครบ 3 ยกก่อน',
+      state,
+      coinDelta: 0,
+    };
+  }
+  const lawyer = LAWYER_TIERS.find((l) => l.id === lawyerId) || LAWYER_TIERS[0];
+  if (currentCoins < lawyer.retainerFee) {
+    return {
+      ok: false,
+      messageTh: '',
+      errorTh: `เงินสดไม่พอค่าว่าจ้าง ${lawyer.nameTh} (${lawyer.retainerFee}🪙)`,
+      state,
+      coinDelta: 0,
+    };
+  }
+  if (caseType === 'criminal_defense' && state.jailDaysRemaining === 0 && state.wantedLevel === 0 && state.criminalRecord === 0) {
+    return { ok: false, messageTh: '', errorTh: 'ไม่มีคดีอาญาหรือหมายจับให้แก้ต่าง', state, coinDelta: 0 };
+  }
+  if (caseType === 'civil_scam_sue' && (state.scamLossesTotal || 0) <= 0) {
+    return { ok: false, messageTh: '', errorTh: 'ยังไม่มียอดเสียหายจาก Scammer ที่ต้องฟ้องร้อง', state, coinDelta: 0 };
+  }
+
+  const claimAmount =
+    caseType === 'p2p_dispute'
+      ? Math.max(80, dispute?.amountCoins || 180)
+      : caseType === 'civil_scam_sue'
+        ? Math.max(150, Math.round((state.scamLossesTotal || 150) * 0.85))
+        : 220;
+
+  const titleTh =
+    caseType === 'criminal_defense'
+      ? 'คดีอุทธรณ์พ้นโทษ & ล้างข้อกล่าวหา'
+      : caseType === 'civil_scam_sue'
+        ? 'คดีแพ่งอายัดทรัพย์ขบวนการ Scammer'
+        : `คดีฟ้องร้องตลาด P2P: ${dispute?.titleTh || 'สินค้าไม่ตรงปก'}`;
+
+  const trial: CityTrialState = {
+    id: `trial-${state.day}-${Date.now()}`,
+    caseType,
+    titleTh,
+    lawyerId,
+    round: 1,
+    playerScore: 0,
+    opponentScore: 0,
+    claimAmountCoins: claimAmount,
+    disputeId: dispute?.id,
+    history: [],
+    resolved: false,
+  };
+
+  const nextState: LifeCityState = {
+    ...state,
+    activeTrial: trial,
+    cityLog: appendLog(state, 'police', 'info', `แต่งตั้ง ${lawyer.nameTh} ยื่นฟ้อง "${titleTh}" ต่อศาลเมือง`),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ok: true,
+    messageTh: `เปิดพิจารณาคดี 3 ยกพร้อม ${lawyer.nameTh} (-${lawyer.retainerFee}🪙)! เลือกกลยุทธ์ในยกที่ 1 ได้เลย`,
+    state: nextState,
+    coinDelta: -lawyer.retainerFee,
+  };
+};
+
+export const playCourtTrialRound = (
+  state: LifeCityState,
+  tactic: CourtArgumentTactic,
+  rng: () => number = Math.random
+): CityActionResult => {
+  const trial = state.activeTrial;
+  if (!trial || trial.resolved) {
+    return { ok: false, messageTh: '', errorTh: 'ยังไม่มีคดีที่กำลังเปิดพิจารณาอยู่', state, coinDelta: 0 };
+  }
+  const lawyer = LAWYER_TIERS.find((l) => l.id === trial.lawyerId) || LAWYER_TIERS[0];
+  const tacticBaseOdds =
+    tactic === 'present_evidence' ? 0.56 : tactic === 'cross_examine' ? 0.52 : 0.64;
+  const cyberEdge = Math.min(0.12, (state.cyberLiteracyXp || 0) * 0.002);
+  const winRoundOdds = clamp(tacticBaseOdds + lawyer.winBonusOdds + cyberEdge, 0.25, 0.96);
+  const wonRound = rng() < winRoundOdds;
+
+  const tacticLabel =
+    tactic === 'present_evidence'
+      ? 'ยื่นสลิปและหลักฐานดิจิทัล'
+      : tactic === 'cross_examine'
+        ? 'ซักค้านจุดพิรุธพยาน'
+        : 'เจรจาไกล่เกลี่ยลดโทษ/คืนเงิน';
+
+  const nextPlayerScore = trial.playerScore + (wonRound ? 1 : 0);
+  const nextOpponentScore = trial.opponentScore + (wonRound ? 0 : 1);
+  const entry: CityTrialRoundEntry = {
+    round: trial.round,
+    tactic,
+    wonRound,
+    summaryTh: wonRound
+      ? `ยก ${trial.round} (${tacticLabel}): ศาลรับฟังน้ำหนักเหตุผล ฝ่ายคุณได้คะแนนนำ!`
+      : `ยก ${trial.round} (${tacticLabel}): ทนายอีกฝ่ายโต้แย้งข้อกฎหมายทัน`,
+  };
+
+  const nextHistory = [...trial.history, entry];
+  const isFinished = trial.round >= 3 || nextPlayerScore >= 2 || nextOpponentScore >= 2;
+
+  if (!isFinished) {
+    const updatedTrial: CityTrialState = {
+      ...trial,
+      round: trial.round + 1,
+      playerScore: nextPlayerScore,
+      opponentScore: nextOpponentScore,
+      history: nextHistory,
+    };
+    return {
+      ok: true,
+      messageTh: `${entry.summaryTh} (คะแนน ${nextPlayerScore}:${nextOpponentScore})`,
+      state: { ...state, activeTrial: updatedTrial, updatedAt: new Date().toISOString() },
+      coinDelta: 0,
+    };
+  }
+
+  const verdictWon = nextPlayerScore >= nextOpponentScore;
+  let rewardCoins = 0;
+  let nextJail = state.jailDaysRemaining;
+  let nextWanted = state.wantedLevel;
+  let nextRecord = state.criminalRecord;
+  let nextScamLoss = state.scamLossesTotal || 0;
+  let nextCredit = state.creditScore;
+
+  if (verdictWon) {
+    if (trial.caseType === 'criminal_defense') {
+      nextJail = 0;
+      nextWanted = Math.max(0, nextWanted - 2);
+      nextRecord = Math.max(0, nextRecord - 1);
+      nextCredit = clamp(nextCredit + 20, 300, 850);
+    } else if (trial.caseType === 'civil_scam_sue') {
+      rewardCoins = Math.min(nextScamLoss, Math.max(200, trial.claimAmountCoins));
+      nextScamLoss = Math.max(0, nextScamLoss - rewardCoins);
+      nextCredit = clamp(nextCredit + 20, 300, 850);
+    } else {
+      rewardCoins = trial.claimAmountCoins;
+      nextCredit = clamp(nextCredit + 15, 300, 850);
+    }
+  } else {
+    nextCredit = clamp(nextCredit - 10, 300, 850);
+  }
+
+  const finalTrial: CityTrialState = {
+    ...trial,
+    playerScore: nextPlayerScore,
+    opponentScore: nextOpponentScore,
+    history: nextHistory,
+    resolved: true,
+    verdictWon,
+  };
+
+  if (trial.disputeId && verdictWon) {
+    const gov = loadOrCreateCityGovernance(state.schoolId);
+    const updatedDisputes = gov.p2pDisputes.map((d) =>
+      d.id === trial.disputeId ? { ...d, status: 'won' as const } : d
+    );
+    saveCityGovernance({ ...gov, p2pDisputes: updatedDisputes });
+  } else if (trial.disputeId && !verdictWon) {
+    const gov = loadOrCreateCityGovernance(state.schoolId);
+    const updatedDisputes = gov.p2pDisputes.map((d) =>
+      d.id === trial.disputeId ? { ...d, status: 'dismissed' as const } : d
+    );
+    saveCityGovernance({ ...gov, p2pDisputes: updatedDisputes });
+  }
+
+  const nextState: LifeCityState = {
+    ...state,
+    jailDaysRemaining: nextJail,
+    wantedLevel: nextWanted,
+    criminalRecord: nextRecord,
+    scamLossesTotal: nextScamLoss,
+    creditScore: nextCredit,
+    scamCasesWonCount: (state.scamCasesWonCount || 0) + (verdictWon ? 1 : 0),
+    activeTrial: finalTrial,
+    cityLog: appendLog(
+      state,
+      'police',
+      verdictWon ? 'success' : 'warning',
+      verdictWon
+        ? `ชนะคดี "${trial.titleTh}" (${nextPlayerScore}:${nextOpponentScore})${rewardCoins > 0 ? ` รับคืน +${rewardCoins}🪙` : ' · ลดโทษ/ล้างข้อกล่าวหาสำเร็จ!'}`
+        : `แพ้คดี "${trial.titleTh}" (${nextPlayerScore}:${nextOpponentScore})`
+    ),
+    updatedAt: new Date().toISOString(),
+  };
+
+  return {
+    ok: true,
+    messageTh: verdictWon
+      ? `ศาลพิพากษาให้คุณชนะคดี (${nextPlayerScore}:${nextOpponentScore})!${rewardCoins > 0 ? ` ได้เงินคืน +${rewardCoins.toLocaleString()}🪙` : ' ปลดล็อกอิสรภาพแล้ว!'}`
+      : `ศาลยกคำร้อง (${nextPlayerScore}:${nextOpponentScore}) สามารถจ้างทนายที่เก่งขึ้นแล้วยื่นฟ้องใหม่ได้`,
+    state: nextState,
+    coinDelta: rewardCoins,
+    xpGain: verdictWon ? 35 : 10,
+  };
+};
+
+// ============================================================================
+// === 8. MULTIPLAYER ECONOMY: AUCTIONS, P2P DISPUTES, CO-OP & SPYING ===
+// ============================================================================
+
+export const fileP2PScamDispute = (
+  state: LifeCityState,
+  schoolId: string,
+  accusedSellerNameTh: string,
+  listingTitleTh: string,
+  claimedLossCoins: number,
+  reasonTh: string
+): { res: CityActionResult; governance: CityGovernanceState } => {
+  const gov = loadOrCreateCityGovernance(schoolId);
+  const cleanAmount = clamp(Math.round(claimedLossCoins || 150), 50, 2000);
+  const newDispute: P2PFraudDisputeRecord = {
+    id: `disp-${Date.now()}-${Math.floor(Math.random() * 999)}`,
+    plaintiffId: state.userId,
+    plaintiffNameTh: state.ownerNameTh || 'ผู้เล่นในเมือง',
+    accusedSellerId: `seller-${accusedSellerNameTh}`,
+    accusedSellerNameTh: accusedSellerNameTh.trim() || 'ผู้ค้าไม่ระบุชื่อ',
+    listingTitleTh: listingTitleTh.trim() || 'สินค้าในตลาด P2P',
+    claimedLossCoins: cleanAmount,
+    reasonTh: reasonTh.trim() || 'สินค้าหรือราคาผิดปกติ / ไม่ตรงตามที่โฆษณา',
+    status: 'open',
+    createdAt: new Date().toISOString(),
+  };
+  const nextGov: CityGovernanceState = {
+    ...gov,
+    p2pDisputes: [newDispute, ...gov.p2pDisputes].slice(0, 25),
+    updatedAt: new Date().toISOString(),
+  };
+  saveCityGovernance(nextGov);
+
+  const nextState: LifeCityState = {
+    ...state,
+    cityLog: appendLog(state, 'market', 'warning', `ยื่นฟ้องข้อพิพาทตลาด P2P ต่อ "${newDispute.accusedSellerNameTh}" มูลค่า ${cleanAmount}🪙`),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    res: {
+      ok: true,
+      messageTh: `บันทึกคำร้องฟ้องร้อง P2P แล้ว! กด "ขึ้นศาลสู้คดี" เพื่อเรียกเงินคืน ${cleanAmount}🪙`,
+      state: nextState,
+      coinDelta: 0,
+      xpGain: 10,
+    },
+    governance: nextGov,
+  };
+};
+
+export const placeCityAuctionBid = (
+  state: LifeCityState,
+  schoolId: string,
+  auctionId: string,
+  currentCoins: number
+): { res: CityActionResult; governance: CityGovernanceState } => {
+  const gov = loadOrCreateCityGovernance(schoolId);
+  const lot = gov.auctions.find((a) => a.id === auctionId);
+  if (!lot) {
+    return {
+      res: { ok: false, messageTh: '', errorTh: 'ไม่พบทรัพย์สินประมูล', state, coinDelta: 0 },
+      governance: gov,
+    };
+  }
+  if (lot.claimedByUserId) {
+    return {
+      res: { ok: false, messageTh: '', errorTh: `ที่ดินนี้ถูกปิดประมูลโดย ${lot.highestBidderNameTh} แล้ว`, state, coinDelta: 0 },
+      governance: gov,
+    };
+  }
+  const nextBid = lot.highestBidderId ? lot.currentBid + lot.minStep : lot.currentBid;
+  if (currentCoins < nextBid) {
+    return {
+      res: { ok: false, messageTh: '', errorTh: `เงินสดไม่พอเสนอราคาประมูล (${nextBid.toLocaleString()}🪙)`, state, coinDelta: 0 },
+      governance: gov,
+    };
+  }
+
+  const nextBidCount = lot.bidCount + 1;
+  const closedNow = nextBidCount >= lot.closesAfterBids;
+  const nextAuctions = gov.auctions.map((a) =>
+    a.id === auctionId
+      ? {
+          ...a,
+          currentBid: nextBid,
+          highestBidderId: state.userId,
+          highestBidderNameTh: state.ownerNameTh || 'ผู้ประมูลในเมือง',
+          bidCount: nextBidCount,
+          claimedByUserId: closedNow ? state.userId : null,
+        }
+      : a
+  );
+  const nextGov: CityGovernanceState = {
+    ...gov,
+    auctions: nextAuctions,
+    updatedAt: new Date().toISOString(),
+  };
+  saveCityGovernance(nextGov);
+
+  const prevWon = state.wonAuctionIds || [];
+  const nextWon = closedNow ? Array.from(new Set([...prevWon, auctionId])) : prevWon;
+  const nextBonusProfit = closedNow ? state.company.dailyBaseProfit + lot.dailyYieldCoins : state.company.dailyBaseProfit;
+
+  const nextState: LifeCityState = {
+    ...state,
+    company: closedNow ? { ...state.company, founded: true, dailyBaseProfit: nextBonusProfit } : state.company,
+    wonAuctionIds: nextWon,
+    cityLog: appendLog(
+      state,
+      'city_hall',
+      'success',
+      closedNow
+        ? `ชนะประมูล "${lot.titleTh}" ที่ ${nextBid}🪙! เพิ่มรายได้ต่อวัน +${lot.dailyYieldCoins}🪙`
+        : `เสนอราคาประมูล "${lot.titleTh}" ${nextBid}🪙 (รอบ ${nextBidCount}/${lot.closesAfterBids})`
+    ),
+    updatedAt: new Date().toISOString(),
+  };
+
+  return {
+    res: {
+      ok: true,
+      messageTh: closedNow
+        ? `เคาะค้อน! ชนะประมูล "${lot.titleTh}" ได้สิทธิ์สร้างรายได้ +${lot.dailyYieldCoins}🪙/วัน (-${nextBid}🪙)`
+        : `วางบิด ${nextBid.toLocaleString()}🪙 บน "${lot.titleTh}" สำเร็จ! (อีก ${lot.closesAfterBids - nextBidCount} รอบปิดประมูล)`,
+      state: nextState,
+      coinDelta: -nextBid,
+      xpGain: closedNow ? 40 : 12,
+    },
+    governance: nextGov,
+  };
+};
+
+export const runCoopTeamMission = (
+  state: LifeCityState,
+  schoolId: string,
+  missionType: 'police_raid_coop' | 'civic_trade_convoy',
+  partnerNameTh: string,
+  rng: () => number = Math.random
+): { res: CityActionResult; governance: CityGovernanceState } => {
+  const gov = loadOrCreateCityGovernance(schoolId);
+  if (state.jailDaysRemaining > 0) {
+    return {
+      res: { ok: false, messageTh: '', errorTh: 'ไม่สามารถร่วมภารกิจทีมระหว่างถูกคุมขัง', state, coinDelta: 0 },
+      governance: gov,
+    };
+  }
+  if (state.energy < 20) {
+    return {
+      res: { ok: false, messageTh: '', errorTh: 'พลังงานไม่พอทำภารกิจทีมร่วมกับเพื่อน (ต้องการ 20 ⚡)', state, coinDelta: 0 },
+      governance: gov,
+    };
+  }
+  const cleanPartner = partnerNameTh.trim() || 'ทีมเพื่อนร่วมห้อง';
+  const isSuccess = rng() < 0.85;
+  const reward = isSuccess ? (missionType === 'police_raid_coop' ? 240 : 210) : 70;
+  const logItem: CoopTeamMissionLog = {
+    id: `coopm-${Date.now()}`,
+    missionType,
+    leaderUserId: state.userId,
+    leaderNameTh: state.ownerNameTh || 'หัวหน้าทีม',
+    partnerNameTh: cleanPartner,
+    rewardCoinsEach: reward,
+    summaryTh:
+      missionType === 'police_raid_coop'
+        ? `ร่วมกับ ${cleanPartner} ปิดล้อมทลายแก๊งมิจฉาชีพ รับส่วนแบ่ง +${reward}🪙`
+        : `ร่วมกับ ${cleanPartner} ส่งขบวนสินค้าสหกรณ์เมือง รับส่วนแบ่ง +${reward}🪙`,
+    createdAt: new Date().toISOString(),
+  };
+
+  const nextGov: CityGovernanceState = {
+    ...gov,
+    coopMissions: [logItem, ...gov.coopMissions].slice(0, 20),
+    updatedAt: new Date().toISOString(),
+  };
+  saveCityGovernance(nextGov);
+
+  const nextState: LifeCityState = {
+    ...state,
+    energy: clamp(state.energy - 20, 0, getMaxEnergyForState(state)),
+    karmaPoints: state.karmaPoints + (missionType === 'police_raid_coop' ? 8 : 5),
+    denHeat: Math.max(0, (state.denHeat || 0) - 8),
+    cityLog: appendLog(state, 'community', 'success', logItem.summaryTh),
+    updatedAt: new Date().toISOString(),
+  };
+
+  return {
+    res: {
+      ok: true,
+      messageTh: `${logItem.summaryTh} (+${reward}🪙)`,
+      state: nextState,
+      coinDelta: reward,
+      xpGain: 28,
+    },
+    governance: nextGov,
+  };
+};
+
+export const spyOnClassmateBusiness = (
+  state: LifeCityState,
+  targetSnapshot: LifeCityState,
+  currentCoins: number
+): CityActionResult => {
+  if (targetSnapshot.userId === state.userId) {
+    return { ok: false, messageTh: '', errorTh: 'ไม่สามารถส่งสายสืบตรวจสอบกิจการของตัวเองได้', state, coinDelta: 0 };
+  }
+  const spyFee = 45;
+  if (currentCoins < spyFee) {
+    return { ok: false, messageTh: '', errorTh: `ค่าจ้างสายสืบเมืองคือ ${spyFee}🪙`, state, coinDelta: 0 };
+  }
+  if (state.energy < 8) {
+    return { ok: false, messageTh: '', errorTh: 'พลังงานไม่พอประสานงานสายสืบ (ต้องการ 8 ⚡)', state, coinDelta: 0 };
+  }
+
+  const heat = Math.round(targetSnapshot.denHeat || 0);
+  const illegal = Math.round(targetSnapshot.illegalGainsTotal || 0);
+  const faction = targetSnapshot.underworldFaction || 'none';
+  const isCorrupt = heat >= 35 || illegal >= 300 || faction === 'mafia_boss' || targetSnapshot.wantedLevel > 0;
+  const targetName = targetSnapshot.ownerNameTh || targetSnapshot.userId;
+
+  const verdictTh = isCorrupt
+    ? `พบพิรุธธุรกิจสีเทา! ค่าความร้อนบ่อน ${heat}% · เงินผิดกฎหมาย ${illegal.toLocaleString()}🪙`
+    : `กิจการโปร่งใส (ความร้อน ${heat}%) ไม่พบธุรกรรมต้องสงสัย`;
+
+  const entry: SpyIntelLogEntry = {
+    id: `spy-${Date.now()}-${targetSnapshot.userId}`,
+    targetUserId: targetSnapshot.userId,
+    targetNameTh: targetName,
+    discoveredHeat: heat,
+    discoveredIllegalGains: illegal,
+    discoveredFaction: faction,
+    verdictTh,
+    isCorrupt,
+    reported: false,
+    day: state.day,
+  };
+
+  const prevLogs = (state.spyLogs || []).filter((l) => l.targetUserId !== targetSnapshot.userId);
+  const nextState: LifeCityState = {
+    ...state,
+    energy: clamp(state.energy - 8, 0, getMaxEnergyForState(state)),
+    spyLogs: [entry, ...prevLogs].slice(0, 20),
+    cityLog: appendLog(state, 'police', isCorrupt ? 'warning' : 'info', `สายสืบรายงานผล "${targetName}": ${verdictTh}`),
+    updatedAt: new Date().toISOString(),
+  };
+
+  return {
+    ok: true,
+    messageTh: `ผลสืบสวน ${targetName}: ${verdictTh} (-${spyFee}🪙)`,
+    state: nextState,
+    coinDelta: -spyFee,
+    xpGain: 15,
+  };
+};
+
+export const reportCorruptClassmate = (
+  state: LifeCityState,
+  targetUserId: string
+): CityActionResult => {
+  const log = (state.spyLogs || []).find((l) => l.targetUserId === targetUserId);
+  if (!log) {
+    return { ok: false, messageTh: '', errorTh: 'กรุณาส่งสายสืบเก็บหลักฐานเป้าหมายก่อนแจ้งตำรวจ', state, coinDelta: 0 };
+  }
+  if (!log.isCorrupt) {
+    return { ok: false, messageTh: '', errorTh: 'ยังไม่พบหลักฐานกระทำผิดกฎหมายของกิจการนี้', state, coinDelta: 0 };
+  }
+  if (log.reported) {
+    return { ok: false, messageTh: '', errorTh: 'คุณได้แจ้งเบาะแสเป้าหมายนี้รับรางวัลนำจับไปแล้ว', state, coinDelta: 0 };
+  }
+
+  const bounty = Math.min(450, Math.max(160, Math.round(log.discoveredHeat * 3 + log.discoveredIllegalGains * 0.15)));
+  const updatedLogs = (state.spyLogs || []).map((l) =>
+    l.targetUserId === targetUserId ? { ...l, reported: true } : l
+  );
+
+  const nextState: LifeCityState = {
+    ...state,
+    spyLogs: updatedLogs,
+    karmaPoints: state.karmaPoints + 12,
+    cityLog: appendLog(state, 'police', 'success', `แจ้งตำรวจทลายเครือข่ายสีเทาของ "${log.targetNameTh}" สำเร็จ! รับรางวัลนำจับ +${bounty}🪙`),
+    updatedAt: new Date().toISOString(),
+  };
+
+  return {
+    ok: true,
+    messageTh: `แจ้งเบาะแสสำเร็จ! ตำรวจมอบรางวัลนำจับ +${bounty}🪙 และ +12 Karma`,
+    state: nextState,
+    coinDelta: bounty,
+    xpGain: 32,
+  };
+};
+
+// ============================================================================
+// === 9. REAL ACADEMIC & BEHAVIOR INTEGRATION + SEASONS + AI CYBER XP ===
+// ============================================================================
+
+export interface StudentAcademicInput {
+  gpax: number; // 0.00..4.00
+  attendanceRate: number; // 0..100
+  meritPoints: number;
+  demeritPoints: number;
+}
+
+export interface AcademicCityPerksSummary {
+  gpax: number;
+  attendanceRate: number;
+  netBehaviorScore: number;
+  loanInterestDiscountPct: number;
+  dailyScholarshipCoins: number;
+  unlockedLicenseIds: string[];
+  unlockedLicenseNamesTh: string[];
+  tierLabelTh: string;
+}
+
+export const computeAcademicCityPerks = (input: StudentAcademicInput): AcademicCityPerksSummary => {
+  const gpax = clamp(Number(input.gpax || 0), 0, 4);
+  const attendanceRate = clamp(Number(input.attendanceRate || 0), 0, 100);
+  const netBehaviorScore = Math.max(0, Number(input.meritPoints || 0) - Number(input.demeritPoints || 0));
+
+  let loanDiscount = 0;
+  if (attendanceRate >= 90) loanDiscount += 2;
+  if (gpax >= 3.2) loanDiscount += 2;
+  if (netBehaviorScore >= 20) loanDiscount += 1;
+
+  const unlockedLicenseIds: string[] = [];
+  const unlockedLicenseNamesTh: string[] = [];
+  if (gpax >= 3.0) {
+    unlockedLicenseIds.push('honors_finance_license');
+    unlockedLicenseNamesTh.push('ใบอนุญาตวาณิชธนกิจ (GPAX ≥ 3.00)');
+  }
+  if (attendanceRate >= 85) {
+    unlockedLicenseIds.push('punctual_civic_badge');
+    unlockedLicenseNamesTh.push('ตราพลเมืองตรงเวลา (เช็คชื่อ ≥ 85%)');
+  }
+  if (netBehaviorScore >= 15) {
+    unlockedLicenseIds.push('ethics_ambassador_seal');
+    unlockedLicenseNamesTh.push('ใบรับรองทูตคุณธรรม (ความดีเด่น)');
+  }
+
+  const dailyScholarshipCoins = Math.round(
+    60 + gpax * 35 + (attendanceRate >= 85 ? 50 : 20) + Math.min(80, netBehaviorScore * 2)
+  );
+
+  const tierLabelTh =
+    gpax >= 3.5 && attendanceRate >= 92
+      ? 'ระดับเกียรตินิยม (Honors Scholar)'
+      : gpax >= 3.0 || attendanceRate >= 85
+        ? 'ระดับพลเมืองดีเด่น (Merit Citizen)'
+        : 'ระดับมาตรฐาน (Active Learner)';
+
+  return {
+    gpax: Number(gpax.toFixed(2)),
+    attendanceRate: Math.round(attendanceRate),
+    netBehaviorScore,
+    loanInterestDiscountPct: clamp(loanDiscount, 0, 5),
+    dailyScholarshipCoins,
+    unlockedLicenseIds,
+    unlockedLicenseNamesTh,
+    tierLabelTh,
+  };
+};
+
+export const claimAcademicScholarship = (
+  state: LifeCityState,
+  academic: StudentAcademicInput
+): { res: CityActionResult; perks: AcademicCityPerksSummary } => {
+  const perks = computeAcademicCityPerks(academic);
+  if ((state.lastScholarshipDay || 0) >= state.day) {
+    return {
+      res: {
+        ok: false,
+        messageTh: '',
+        errorTh: 'วันนี้รับทุนการศึกษาจากผลการเรียนจริงไปแล้ว (เลื่อนวันเพื่อรับรอบใหม่)',
+        state,
+        coinDelta: 0,
+      },
+      perks,
+    };
+  }
+  const nextCredit = clamp(state.creditScore + (perks.gpax >= 3 ? 12 : 6), 300, 850);
+  const nextLicenses = Array.from(new Set([...(state.specialLicenseIds || []), ...perks.unlockedLicenseIds]));
+  const nextState: LifeCityState = {
+    ...state,
+    lastScholarshipDay: state.day,
+    creditScore: nextCredit,
+    karmaPoints: state.karmaPoints + 6,
+    specialLicenseIds: nextLicenses,
+    cityLog: appendLog(
+      state,
+      'city_hall',
+      'success',
+      `รับทุนการศึกษา ${perks.tierLabelTh} (GPAX ${perks.gpax.toFixed(2)} · เข้าเรียน ${perks.attendanceRate}%) +${perks.dailyScholarshipCoins}🪙`
+    ),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    res: {
+      ok: true,
+      messageTh: `รับทุนจากผลการเรียนจริง +${perks.dailyScholarshipCoins.toLocaleString()}🪙 · ดอกเบี้ยสินเชื่อลด -${perks.loanInterestDiscountPct}% · Credit ${nextCredit}!`,
+      state: nextState,
+      coinDelta: perks.dailyScholarshipCoins,
+      xpGain: 30,
+    },
+    perks,
+  };
+};
+
+export interface CompetitiveSeasonDef {
+  id: string;
+  seasonIndex: number;
+  titleTh: string;
+  themeColor: string;
+  targetWealthScore: number;
+  targetCyberXp: number;
+  targetKarma: number;
+  rewardCoins: number;
+  rewardTitleTh: string;
+}
+
+export const COMPETITIVE_SEASONS: CompetitiveSeasonDef[] = [
+  {
+    id: 'season-cyber-shield',
+    seasonIndex: 1,
+    titleTh: 'Season 1: นครปลอดภัย ต้านภัยไซเบอร์',
+    themeColor: 'sky',
+    targetWealthScore: 1800,
+    targetCyberXp: 60,
+    targetKarma: 30,
+    rewardCoins: 450,
+    rewardTitleTh: 'ยอดนักสืบไซเบอร์ Season 1',
+  },
+  {
+    id: 'season-civic-boom',
+    seasonIndex: 2,
+    titleTh: 'Season 2: มหานครสหกรณ์ & การเมืองโปร่งใส',
+    themeColor: 'emerald',
+    targetWealthScore: 3200,
+    targetCyberXp: 110,
+    targetKarma: 55,
+    rewardCoins: 680,
+    rewardTitleTh: 'ผู้นำเศรษฐกิจโปร่งใส Season 2',
+  },
+];
+
+export const getActiveCompetitiveSeason = (day: number): CompetitiveSeasonDef => {
+  const idx = Math.floor((Math.max(1, day) - 1) / 30) % COMPETITIVE_SEASONS.length;
+  return COMPETITIVE_SEASONS[idx];
+};
+
+export const claimSeasonMilestoneReward = (
+  state: LifeCityState,
+  currentCoins: number,
+  seasonId: string
+): CityActionResult => {
+  const season = COMPETITIVE_SEASONS.find((s) => s.id === seasonId);
+  if (!season) {
+    return { ok: false, messageTh: '', errorTh: 'ไม่พบข้อมูลฤดูกาลแข่งขัน', state, coinDelta: 0 };
+  }
+  if ((state.claimedSeasonMilestones || []).includes(seasonId)) {
+    return { ok: false, messageTh: '', errorTh: 'คุณรับรางวัลประจำฤดูกาลนี้ไปแล้ว', state, coinDelta: 0 };
+  }
+  const wealth = currentCoins + state.bankSavings + (state.ownedProperties.length * 400);
+  const cyber = state.cyberLiteracyXp || 0;
+  const karma = state.karmaPoints;
+  if (wealth < season.targetWealthScore && cyber < season.targetCyberXp && karma < season.targetKarma) {
+    return {
+      ok: false,
+      messageTh: '',
+      errorTh: `ยังไม่ผ่านเกณฑ์อย่างน้อย 1 สายของ ${season.titleTh} (ทรัพย์สิน ≥ ${season.targetWealthScore} หรือ Cyber XP ≥ ${season.targetCyberXp} หรือ Karma ≥ ${season.targetKarma})`,
+      state,
+      coinDelta: 0,
+    };
+  }
+  const nextState: LifeCityState = {
+    ...state,
+    claimedSeasonMilestones: [...(state.claimedSeasonMilestones || []), seasonId],
+    cyberBadges: Array.from(new Set([...(state.cyberBadges || []), season.rewardTitleTh])),
+    cityLog: appendLog(state, 'community', 'success', `พิชิตรางวัล ${season.titleTh}: รับ "${season.rewardTitleTh}" และ +${season.rewardCoins}🪙!`),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ok: true,
+    messageTh: `ปลดล็อกรางวัล ${season.titleTh} สำเร็จ! รับ +${season.rewardCoins}🪙 และฉายา "${season.rewardTitleTh}"`,
+    state: nextState,
+    coinDelta: season.rewardCoins,
+    xpGain: 50,
+  };
+};
+
+export const recordAiCyberLiteracyResult = (
+  state: LifeCityState,
+  detectionScore: number,
+  isScamExposed: boolean,
+  scamTacticTag: string
+): CityActionResult => {
+  const cleanScore = clamp(Math.round(detectionScore), 0, 100);
+  const xpAwarded = isScamExposed ? 30 : Math.max(8, Math.round(cleanScore * 0.2));
+  const coinReward = isScamExposed ? 120 : cleanScore >= 65 ? 45 : 15;
+  const nextCyberXp = (state.cyberLiteracyXp || 0) + xpAwarded;
+  const nextSolved = (state.cyberCasesSolved || 0) + (isScamExposed ? 1 : 0);
+  const newBadges = [...(state.cyberBadges || [])];
+  if (nextSolved >= 1 && !newBadges.includes('ผู้รู้ทันกลโกง AI')) {
+    newBadges.push('ผู้รู้ทันกลโกง AI');
+  }
+  if (nextCyberXp >= 100 && !newBadges.includes('เกราะไซเบอร์ระดับทอง')) {
+    newBadges.push('เกราะไซเบอร์ระดับทอง');
+  }
+
+  const nextState: LifeCityState = {
+    ...state,
+    cyberLiteracyXp: nextCyberXp,
+    cyberCasesSolved: nextSolved,
+    cyberBadges: newBadges,
+    scamsAvoidedCount: (state.scamsAvoidedCount || 0) + (isScamExposed ? 1 : 0),
+    karmaPoints: state.karmaPoints + (isScamExposed ? 5 : 1),
+    cityLog: appendLog(
+      state,
+      'police',
+      isScamExposed ? 'success' : 'info',
+      isScamExposed
+        ? `จับพิรุธ AI Scammer (${scamTacticTag}) สำเร็จ! Cyber XP +${xpAwarded} · รางวัล +${coinReward}🪙`
+        : `ฝึกโต้ตอบ AI Scammer (${scamTacticTag}) คะแนนความเท่าทัน ${cleanScore}/100 · Cyber XP +${xpAwarded}`
+    ),
+    updatedAt: new Date().toISOString(),
+  };
+
+  return {
+    ok: true,
+    messageTh: isScamExposed
+      ? `เปิดโปงกลโกง AI สำเร็จ! รับ Cyber XP +${xpAwarded} และรางวัล +${coinReward}🪙`
+      : `อัปเดตทักษะรู้ทันสื่อ +${xpAwarded} Cyber XP · +${coinReward}🪙`,
+    state: nextState,
+    coinDelta: coinReward,
+    xpGain: xpAwarded,
+  };
+};
+
 
 
 

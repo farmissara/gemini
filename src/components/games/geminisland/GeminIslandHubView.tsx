@@ -14,6 +14,7 @@ import {
   Clock,
   Coins,
   Compass,
+  Crown,
   Eye,
   EyeOff,
   Flame,
@@ -48,12 +49,18 @@ import type {
   AppLanguage,
   AttendanceRecord,
   AuthUser,
+  BehaviorRecord,
   PlayerScore,
   RewardItem,
   RewardRedemptionRequest,
   SchoolFeatureFlags,
   Student,
 } from '../../../types';
+import { sendEduVerseNotification } from '../../../lib/pushNotifications';
+import {
+  CityGovernanceAndSeasonsModal,
+  type GovernanceModalTab,
+} from '../CityGovernanceAndSeasonsModal';
 import { isGameEnabledByFeatureFlags } from '../../../lib/schoolFeatureFlags';
 import {
   applyCityAccountAction,
@@ -85,11 +92,13 @@ import {
   calculateCityNetWorth,
   CAREER_DEF_MAP,
   CITY_DAILY_QUESTS,
+  CITY_MARKET_COMMODITIES,
   CITY_POPULATION_MILESTONES,
   CITY_TIME_OF_DAY_META,
   claimCityPopulationMilestone,
   claimCityQuestReward,
   completeJobMiniGame,
+  computeAcademicCityPerks,
   cycleCityTimeOfDay,
   getActiveCityFestival,
   getBurnoutStatus,
@@ -118,6 +127,7 @@ import {
   upgradeTownBuilding,
   VEHICLE_TIERS,
   visitHospitalAction,
+  type StudentAcademicInput,
   type CityActionResult,
   type CityDistrictId,
   type LifeCityState,
@@ -220,6 +230,7 @@ export interface GeminIslandHubViewProps {
   schoolId: string;
   students: Student[];
   attendance?: AttendanceRecord[];
+  behaviorRecords?: BehaviorRecord[];
   lang: AppLanguage;
   featureFlags?: SchoolFeatureFlags;
   playerScores?: PlayerScore[];
@@ -284,6 +295,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   schoolId,
   students,
   attendance = [],
+  behaviorRecords = [],
   lang,
   featureFlags,
   playerScores = [],
@@ -501,6 +513,36 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const [showWorkplaceMiniGame, setShowWorkplaceMiniGame] = useState<boolean>(false);
   const [showQuickBuilderMenu, setShowQuickBuilderMenu] = useState<boolean>(false);
   const [underworldModalTab, setUnderworldModalTab] = useState<UnderworldLotteryTab | null>(null);
+  const [governanceModalTab, setGovernanceModalTab] = useState<GovernanceModalTab | null>(null);
+
+  const studentAcademicInput: StudentAcademicInput = useMemo(() => {
+    const matchedStudent =
+      students.find((s) => s.id === currentUser?.studentRecordId) ||
+      students.find(
+        (s) => `${s.firstNameTh} ${s.lastNameTh}`.trim() === (currentUser?.fullNameTh || '').trim()
+      ) ||
+      students[0];
+    if (!matchedStudent) {
+      return { gpax: 3.15, attendanceRate: 92, meritPoints: 18, demeritPoints: 0 };
+    }
+    const myAttendance = attendance.filter((a) => a.studentId === matchedStudent.id);
+    const presentCount = myAttendance.filter((a) => a.status === 'present' || a.status === 'late').length;
+    const attendanceRate = myAttendance.length > 0 ? Math.round((presentCount / myAttendance.length) * 100) : 92;
+    const myBehavior = behaviorRecords.filter((b) => b.studentId === matchedStudent.id);
+    const meritPoints = myBehavior.filter((b) => b.type === 'merit').reduce((sum, b) => sum + (b.points || 0), 0);
+    const demeritPoints = myBehavior.filter((b) => b.type === 'demerit').reduce((sum, b) => sum + (b.points || 0), 0);
+    return {
+      gpax: matchedStudent.gpa && matchedStudent.gpa > 0 ? matchedStudent.gpa : 3.2,
+      attendanceRate,
+      meritPoints: meritPoints || Math.max(12, Math.round((matchedStudent.behaviorScore || 80) * 0.25)),
+      demeritPoints,
+    };
+  }, [students, currentUser?.studentRecordId, currentUser?.fullNameTh, attendance, behaviorRecords]);
+
+  const academicPerks = useMemo(
+    () => computeAcademicCityPerks(studentAcademicInput),
+    [studentAcademicInput]
+  );
 
   // Onboarding & Smart Guidance State (First-visit Life Path, 1-page Playbook, 3-Step Strip)
   const [showLifePathModal, setShowLifePathModal] = useState<boolean>(() => {
@@ -931,11 +973,83 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
       isDark ? 'เดินเมืองยามค่ำคืน' : 'ข้อความแจ้งเตือนบนถนน',
       isDark ? 0.24 : 0.14
     );
+    if (withThreat.activeThief && !cityState.activeThief) {
+      farmAudio.playSfx('siren');
+    }
     handleApplyCityResult({ ...cycled, state: withThreat });
   };
 
   const handleNewDay = () => {
-    handleApplyCityResult(advanceCityDay(cityState, farmState.coins));
+    const res = advanceCityDay(cityState, farmState.coins);
+    handleApplyCityResult(res);
+    if (!res.ok) return;
+
+    const next = res.state;
+    const spikeCommodity = CITY_MARKET_COMMODITIES.find(
+      (c) => (next.marketMultipliers[c.id] || 1) >= 1.32
+    );
+    if (spikeCommodity) {
+      const mult = next.marketMultipliers[spikeCommodity.id];
+      void sendEduVerseNotification({
+        title: `ตลาดสินค้าเมือง: ${spikeCommodity.nameTh} พุ่ง ${mult.toFixed(2)}x!`,
+        body: 'ราคาสินค้ากำลังพุ่งสูง รีบนำสินค้าในโกดังไปขายทำกำไรในตลาดเมือง',
+        category: 'system',
+        priority: 'normal',
+        tag: `city-market-spike-${next.day}`,
+        dedupeByTag: true,
+        schoolId: effectiveSchoolId,
+        targetUserIds: [effectiveUserId],
+      });
+    }
+    if (next.lastLotteryDraw && next.lastLotteryDraw.day === next.day && next.lastLotteryDraw.totalPrize > 0) {
+      void sendEduVerseNotification({
+        title: `ยินดีด้วย! ถูกรางวัลลอตเตอรี่เมือง +${next.lastLotteryDraw.totalPrize.toLocaleString()}🪙`,
+        body: `เลขที่ออกงวดวันที่ ${next.day}: "${next.lastLotteryDraw.winning2Digit}" โอนเงินรางวัลเข้าบัญชีแล้ว`,
+        category: 'system',
+        priority: 'urgent',
+        tag: `city-lotto-win-${next.day}`,
+        dedupeByTag: true,
+        schoolId: effectiveSchoolId,
+        targetUserIds: [effectiveUserId],
+      });
+    }
+    const dueTomorrow = (next.pawnedItems || []).filter((p) => p.dueDay === next.day + 1);
+    if (dueTomorrow.length > 0) {
+      void sendEduVerseNotification({
+        title: 'เตือนโรงรับจำนำ: ครบกำหนดไถ่ถอนพรุ่งนี้!',
+        body: `มีทรัพย์สินจำนำ ${dueTomorrow.length} รายการครบกำหนดวันที่ ${next.day + 1}`,
+        category: 'system',
+        priority: 'urgent',
+        tag: `city-pawn-due-${next.day}`,
+        dedupeByTag: true,
+        schoolId: effectiveSchoolId,
+        targetUserIds: [effectiveUserId],
+      });
+    }
+    if (next.activeThief && !cityState.activeThief) {
+      farmAudio.playSfx('siren');
+      void sendEduVerseNotification({
+        title: 'ไซเรนเตือนภัย! พบโจรวิ่งราวในเมือง 3D',
+        body: 'รถตำรวจกำลังไล่ล่า! รีบป้องกันทรัพย์สินและแจ้งสายตรวจทันที',
+        category: 'system',
+        priority: 'urgent',
+        tag: `city-thief-alert-${next.day}`,
+        dedupeByTag: true,
+        schoolId: effectiveSchoolId,
+        targetUserIds: [effectiveUserId],
+      });
+    } else if ((next.activeScam && !cityState.activeScam) || (next.activeMultiStepScam && !cityState.activeMultiStepScam)) {
+      void sendEduVerseNotification({
+        title: 'แจ้งเตือน Scammer ทักเข้ามา!',
+        body: 'มีข้อความต้องสงสัยเข้าสู่เครื่อง ตรวจสอบจุดพิรุธให้ดีก่อนโอนเงิน',
+        category: 'system',
+        priority: 'urgent',
+        tag: `city-scam-alert-${next.day}`,
+        dedupeByTag: true,
+        schoolId: effectiveSchoolId,
+        targetUserIds: [effectiveUserId],
+      });
+    }
   };
 
   const filteredArcadeCards = useMemo(() => {
@@ -2001,6 +2115,20 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  triggerHaptic('light');
+                  setGovernanceModalTab('politics');
+                }}
+                title="สภาเมือง เลือกตั้งนายกฯ ศาล 3 ยก สายสืบ ฤดูกาล และ AI จับโจรไซเบอร์"
+                className="game-btn-emerald h-10 px-3 rounded-2xl text-xs sm:text-sm font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Crown className="w-4 h-4 shrink-0" />
+                <span className="hidden md:inline">สภาเมือง / AI</span>
+                <span className="md:hidden">สภา/AI</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
                   setDreamMenuInitialTab('dream');
                   setDrawerMode('dream_menu');
                 }}
@@ -2148,6 +2276,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   rewardItems={rewardItems}
                   onRedeemReward={onRedeemReward}
                   onBuySeed={handleBuySeedInCity}
+                  onOpenGovernanceModal={(tab) => setGovernanceModalTab(tab)}
+                  academicLoanDiscountPct={academicPerks.loanInterestDiscountPct}
                   onRunAction={(res) => handleApplyCityResult(res)}
                   onSwitchToFarm={() => setGardenSubTab('plots')}
                   onSelectDistrict={(d) => {
@@ -3278,6 +3408,21 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         cityState={cityState}
         coins={farmState.coins}
         onResolve={(res) => handleApplyCityResult(res)}
+      />
+
+      <CityGovernanceAndSeasonsModal
+        isOpen={governanceModalTab !== null}
+        initialTab={governanceModalTab || 'politics'}
+        schoolId={effectiveSchoolId}
+        cityState={cityState}
+        playerCoins={farmState.coins}
+        playerName={currentPlayerStats.name}
+        academicInput={studentAcademicInput}
+        onApplyResult={(res, sfx) => {
+          if (sfx) farmAudio.playSfx(sfx);
+          handleApplyCityResult(res);
+        }}
+        onClose={() => setGovernanceModalTab(null)}
       />
     </div>
   );

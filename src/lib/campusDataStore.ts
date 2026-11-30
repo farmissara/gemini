@@ -17,6 +17,7 @@ const SCHOOL_FARM_PREFIX = 'baanpakkru_school_farm_v1_';
 const LIFE_CITY_PREFIX = 'baanpakkru_life_city_v1_';
 const CITY_P2P_PREFIX = 'baanpakkru_city_p2p_v1_';
 const CITY_COOP_PREFIX = 'baanpakkru_city_coop_v1_';
+const CITY_GOVERNANCE_PREFIX = 'baanpakkru_city_gov_v1_';
 const DREAM_TOWN_PREFIX = 'baanpakkru_dream_town_v1_';
 const DREAM_PLOT_PREFIX = 'baanpakkru_dream_plot_v1_';
 const CAREER_QUEST_PREFIX = 'baanpakkru_career_quest_v1_';
@@ -174,7 +175,11 @@ export async function hydrateCampusDataFromSupabase(
         activeP2PListings.push(payload);
       }
     } else if (row.record_kind === 'city_coop') {
-      safeWrite(`${CITY_COOP_PREFIX}${schoolId}`, payload);
+      if (row.record_id === 'governance_v1') {
+        safeWrite(`${CITY_GOVERNANCE_PREFIX}${schoolId}`, payload);
+      } else {
+        safeWrite(`${CITY_COOP_PREFIX}${schoolId}`, payload);
+      }
     } else if (row.record_kind === 'dream_town' && typeof row.record_id === 'string') {
       safeWrite(`${DREAM_TOWN_PREFIX}${schoolId}_${row.record_id}`, payload);
     } else if (row.record_kind === 'dream_plot' && typeof row.record_id === 'string') {
@@ -553,6 +558,31 @@ export const saveCityCoopGoalToStore = <T>(schoolId: string, goal: T): void => {
     recordKind: 'city_coop',
     recordId: 'active_goal',
     payload: goal,
+  });
+};
+
+// Life City Shared Governance (Mayor Elections, Auctions, P2P Disputes, Co-op Guild Missions, Spy Reports)
+const cityGovMemoryFallback = new Map<string, unknown>();
+
+export const loadCityGovernanceFromStore = <T>(schoolId: string): T | null => {
+  if (!schoolId) return null;
+  if (typeof window === 'undefined') {
+    return (cityGovMemoryFallback.get(schoolId) as T | undefined) ?? null;
+  }
+  return safeRead<T | null>(`${CITY_GOVERNANCE_PREFIX}${schoolId}`, null);
+};
+
+export const saveCityGovernanceToStore = <T>(schoolId: string, governance: T): void => {
+  if (!schoolId) return;
+  if (typeof window === 'undefined') {
+    cityGovMemoryFallback.set(schoolId, governance);
+  }
+  safeWrite(`${CITY_GOVERNANCE_PREFIX}${schoolId}`, governance);
+  void upsertCampusRecordToSupabase({
+    schoolId,
+    recordKind: 'city_coop',
+    recordId: 'governance_v1',
+    payload: governance,
   });
 };
 
