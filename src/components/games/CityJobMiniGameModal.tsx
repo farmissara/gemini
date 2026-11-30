@@ -341,26 +341,26 @@ export const CityJobMiniGameModal: React.FC<CityJobMiniGameModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+      className="fixed inset-0 z-50 bg-[#1E293B]/45 flex items-center justify-center p-3 sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-label={`มินิเกมเข้ากะอาชีพ ${career.nameTh}`}
     >
-      <div className="w-full max-w-2xl rounded-2xl bg-[#0F172A] border border-white/[0.12] shadow-2xl overflow-hidden text-slate-100">
+      <div className="w-full max-w-2xl rounded-3xl bg-[#FFFDF5] border-2 border-[#E2D4B7] shadow-2xl overflow-hidden text-[#2C2218]">
         {/* Top HUD Header */}
-        <header className="px-4 sm:px-5 py-3.5 border-b border-white/[0.08] flex items-center justify-between gap-3">
+        <header className="px-4 sm:px-5 py-3.5 border-b-2 border-[#E2D4B7] bg-gradient-to-r from-[#FFF7DF] to-[#EEF7FF] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <div
-              className="w-9 h-9 rounded-xl flex items-center justify-center text-white shrink-0"
+              className="w-9 h-9 rounded-xl flex items-center justify-center text-white shrink-0 shadow-xs"
               style={{ backgroundColor: career.accentColor }}
             >
               <RoleIcon className="w-4.5 h-4.5" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm font-bold text-white truncate">
+              <h3 className="text-sm font-black text-[#2C2218] truncate">
                 ภารกิจเข้ากะ: {career.nameTh}
               </h3>
-              <p className="text-[11px] text-slate-400 truncate">
+              <p className="text-[11px] text-[#6E5C46] truncate">
                 {career.workplaceNameTh} · โบนัสสูงสุด ×1.80 เงินเดือน
               </p>
             </div>
@@ -370,7 +370,7 @@ export const CityJobMiniGameModal: React.FC<CityJobMiniGameModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="ปิดมินิเกม"
-            className="min-h-[36px] min-w-[36px] rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/[0.08] text-slate-300 flex items-center justify-center cursor-pointer shrink-0"
+            className="min-h-[36px] min-w-[36px] rounded-xl bg-white hover:bg-[#FAF3E1] border border-[#D9C8A6] border-b-2 border-b-[#C5B189] text-[#5B4935] flex items-center justify-center cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -380,27 +380,27 @@ export const CityJobMiniGameModal: React.FC<CityJobMiniGameModalProps> = ({
         {phase === 'READY' && (
           <div className="p-5 sm:p-6 space-y-5">
             <div className="space-y-2">
-              <p className="text-xs font-semibold text-amber-300">พร้อมปฏิบัติหน้าที่ประจำกะ</p>
-              <h4 className="text-lg font-bold text-white">
+              <p className="text-xs font-bold text-amber-700">พร้อมปฏิบัติหน้าที่ประจำกะ</p>
+              <h4 className="text-lg font-black text-[#2C2218]">
                 ทำภารกิจตัดสินใจ {totalRounds} สถานการณ์เพื่อรับโบนัสเหรียญเพิ่ม
               </h4>
-              <p className="text-xs text-slate-300 leading-relaxed">
+              <p className="text-xs text-[#5B4935] leading-relaxed">
                 เลือกคำตอบที่ถูกต้องภายใน {ROUND_SECONDS} วินาทีต่อข้อ ยิ่งตอบถูกมาก ตัวคูณรายได้ประจำกะยิ่งสูง (สูงสุด ×1.80 ของเงินเดือนพื้นฐาน {career.baseSalary} เหรียญ)
               </p>
             </div>
 
             <div className="grid grid-cols-3 gap-3 text-xs tabular-nums">
-              <div className="p-3 rounded-xl bg-slate-950/70 border border-white/[0.07]">
-                <p className="text-slate-400">จำนวนรอบ</p>
-                <p className="text-sm font-bold text-white mt-0.5">{totalRounds} ด่าน</p>
+              <div className="p-3 rounded-xl bg-[#FAF3E1] border border-[#E7DCC4]">
+                <p className="text-[#6E5C46]">จำนวนรอบ</p>
+                <p className="text-sm font-black text-[#2C2218] mt-0.5">{totalRounds} ด่าน</p>
               </div>
-              <div className="p-3 rounded-xl bg-slate-950/70 border border-white/[0.07]">
-                <p className="text-slate-400">เวลาต่อข้อ</p>
-                <p className="text-sm font-bold text-cyan-300 mt-0.5">{ROUND_SECONDS} วินาที</p>
+              <div className="p-3 rounded-xl bg-[#FAF3E1] border border-[#E7DCC4]">
+                <p className="text-[#6E5C46]">เวลาต่อข้อ</p>
+                <p className="text-sm font-black text-sky-700 mt-0.5">{ROUND_SECONDS} วินาที</p>
               </div>
-              <div className="p-3 rounded-xl bg-slate-950/70 border border-white/[0.07]">
-                <p className="text-slate-400">รางวัลสูงสุด</p>
-                <p className="text-sm font-bold text-emerald-400 mt-0.5">
+              <div className="p-3 rounded-xl bg-[#FAF3E1] border border-[#E7DCC4]">
+                <p className="text-[#6E5C46]">รางวัลสูงสุด</p>
+                <p className="text-sm font-black text-emerald-700 mt-0.5">
                   ~{Math.round(career.baseSalary * 1.8)}+ เหรียญ
                 </p>
               </div>
@@ -410,14 +410,14 @@ export const CityJobMiniGameModal: React.FC<CityJobMiniGameModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-[40px] px-4 rounded-xl border border-white/[0.12] bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-slate-300 cursor-pointer whitespace-nowrap"
+                className="min-h-[40px] px-4 rounded-xl border border-[#D9C8A6] border-b-2 border-b-[#C5B189] bg-white hover:bg-[#FAF3E1] text-xs font-bold text-[#5B4935] cursor-pointer whitespace-nowrap"
               >
                 ยกเลิก
               </button>
               <button
                 type="button"
                 onClick={startGame}
-                className="min-h-[40px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                className="min-h-[40px] px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
               >
                 เริ่มปฏิบัติหน้าที่
               </button>
@@ -430,14 +430,14 @@ export const CityJobMiniGameModal: React.FC<CityJobMiniGameModalProps> = ({
           <div className="p-5 sm:p-6 space-y-4">
             {/* Compact Status Bar */}
             <div className="flex items-center justify-between gap-3 text-xs tabular-nums">
-              <span className="font-semibold text-slate-300">
+              <span className="font-bold text-[#5B4935]">
                 ด่านที่ {roundIndex + 1}/{totalRounds} · {currentScenario.contextTh}
               </span>
               <div className="flex items-center gap-3">
-                <span className="font-bold text-emerald-400">ถูก {correctCount} ข้อ</span>
+                <span className="font-bold text-emerald-700">ถูก {correctCount} ข้อ</span>
                 <span
                   className={`font-bold inline-flex items-center gap-1 ${
-                    secondsLeft <= 5 ? 'text-rose-400' : 'text-cyan-300'
+                    secondsLeft <= 5 ? 'text-rose-600' : 'text-sky-700'
                   }`}
                 >
                   <Clock className="w-3.5 h-3.5" />
@@ -446,16 +446,16 @@ export const CityJobMiniGameModal: React.FC<CityJobMiniGameModalProps> = ({
               </div>
             </div>
 
-            <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+            <div className="w-full h-2 rounded-full bg-[#EFE6D2] overflow-hidden">
               <div
                 className={`h-full transition-all duration-300 ${
-                  secondsLeft <= 5 ? 'bg-rose-500' : 'bg-cyan-400'
+                  secondsLeft <= 5 ? 'bg-rose-500' : 'bg-sky-500'
                 }`}
                 style={{ width: `${Math.round((secondsLeft / ROUND_SECONDS) * 100)}%` }}
               />
             </div>
 
-            <h4 className="text-sm sm:text-base font-bold text-white leading-relaxed">
+            <h4 className="text-sm sm:text-base font-black text-[#2C2218] leading-relaxed">
               {currentScenario.promptTh}
             </h4>
 
@@ -465,14 +465,14 @@ export const CityJobMiniGameModal: React.FC<CityJobMiniGameModalProps> = ({
                 const isCorrect = idx === currentScenario.correctIndex;
                 const reveal = selectedOption !== null;
                 let styleClass =
-                  'bg-slate-950/75 border-white/[0.1] hover:border-indigo-400/60 hover:bg-slate-900 text-slate-100';
+                  'bg-white border-[#DFD2B7] border-b-[#CBB894] hover:border-sky-400 hover:bg-[#EEF7FF] text-[#2C2218]';
                 if (reveal) {
                   if (isCorrect) {
-                    styleClass = 'bg-emerald-950/60 border-emerald-400 text-emerald-100';
+                    styleClass = 'bg-emerald-50 border-emerald-500 text-emerald-900';
                   } else if (isPicked) {
-                    styleClass = 'bg-rose-950/60 border-rose-400 text-rose-100';
+                    styleClass = 'bg-rose-50 border-rose-400 text-rose-900';
                   } else {
-                    styleClass = 'bg-slate-950/40 border-white/[0.05] text-slate-500';
+                    styleClass = 'bg-[#FAF3E1]/60 border-[#E7DCC4] text-[#9A8972]';
                   }
                 }
                 return (
@@ -481,14 +481,14 @@ export const CityJobMiniGameModal: React.FC<CityJobMiniGameModalProps> = ({
                     type="button"
                     disabled={reveal}
                     onClick={() => handlePickOption(idx)}
-                    className={`w-full min-h-[46px] px-4 py-3 rounded-xl border text-left text-xs sm:text-sm font-medium flex items-center justify-between gap-3 transition cursor-pointer ${styleClass}`}
+                    className={`w-full min-h-[46px] px-4 py-3 rounded-xl border-2 text-left text-xs sm:text-sm font-semibold flex items-center justify-between gap-3 transition cursor-pointer ${styleClass}`}
                   >
                     <span>{opt}</span>
                     {reveal && isCorrect && (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                     )}
                     {reveal && isPicked && !isCorrect && (
-                      <XCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                      <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
                     )}
                   </button>
                 );
@@ -497,7 +497,7 @@ export const CityJobMiniGameModal: React.FC<CityJobMiniGameModalProps> = ({
 
             {selectedOption !== null && (
               <div className="pt-2 space-y-3">
-                <p className="text-xs text-slate-300 bg-slate-950/70 border border-white/[0.07] rounded-xl p-3">
+                <p className="text-xs text-[#5B4935] bg-[#FAF3E1] border border-[#E7DCC4] rounded-xl p-3">
                   {selectedOption === -1 ? 'หมดเวลา! ' : ''}
                   {currentScenario.explanationTh}
                 </p>
@@ -505,7 +505,7 @@ export const CityJobMiniGameModal: React.FC<CityJobMiniGameModalProps> = ({
                   <button
                     type="button"
                     onClick={handleNextRound}
-                    className="min-h-[40px] px-5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                    className="min-h-[40px] px-5 rounded-xl bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
                   >
                     {roundIndex + 1 >= totalRounds ? 'สรุปผลงานเข้ากะ' : 'ด่านถัดไป'}
                   </button>
@@ -519,25 +519,25 @@ export const CityJobMiniGameModal: React.FC<CityJobMiniGameModalProps> = ({
         {phase === 'RESULT' && (
           <div className="p-5 sm:p-6 space-y-5">
             <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-2xl bg-emerald-100 border-2 border-emerald-300 text-emerald-700 flex items-center justify-center shrink-0">
                 <Sparkles className="w-5 h-5" />
               </div>
               <div>
-                <p className="text-xs font-semibold text-emerald-300">สรุปผลปฏิบัติหน้าที่</p>
-                <h4 className="text-lg font-bold text-white tabular-nums">
+                <p className="text-xs font-bold text-emerald-700">สรุปผลปฏิบัติหน้าที่</p>
+                <h4 className="text-lg font-black text-[#2C2218] tabular-nums">
                   ทำสำเร็จ {correctCount}/{totalRounds} ด่าน ({accuracyPct}%)
                 </h4>
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3 text-xs tabular-nums">
-              <div className="p-3.5 rounded-xl bg-slate-950/75 border border-white/[0.08]">
-                <p className="text-slate-400">ตัวคูณรายได้มินิเกม</p>
-                <p className="text-base font-bold text-amber-300 mt-0.5">×{multiplierPreview}</p>
+              <div className="p-3.5 rounded-xl bg-[#FAF3E1] border border-[#E7DCC4]">
+                <p className="text-[#6E5C46]">ตัวคูณรายได้มินิเกม</p>
+                <p className="text-base font-black text-amber-700 mt-0.5">×{multiplierPreview}</p>
               </div>
-              <div className="p-3.5 rounded-xl bg-slate-950/75 border border-white/[0.08]">
-                <p className="text-slate-400">Career XP ที่ได้รับ</p>
-                <p className="text-base font-bold text-cyan-300 mt-0.5">
+              <div className="p-3.5 rounded-xl bg-[#FAF3E1] border border-[#E7DCC4]">
+                <p className="text-[#6E5C46]">Career XP ที่ได้รับ</p>
+                <p className="text-base font-black text-sky-700 mt-0.5">
                   +{24 + Math.round((correctCount / totalRounds) * 30)} XP
                 </p>
               </div>
@@ -547,7 +547,7 @@ export const CityJobMiniGameModal: React.FC<CityJobMiniGameModalProps> = ({
               <button
                 type="button"
                 onClick={startGame}
-                className="min-h-[40px] px-4 rounded-xl border border-white/[0.12] bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-slate-200 cursor-pointer whitespace-nowrap"
+                className="min-h-[40px] px-4 rounded-xl border border-[#D9C8A6] border-b-2 border-b-[#C5B189] bg-white hover:bg-[#FAF3E1] text-xs font-bold text-[#2C2218] cursor-pointer whitespace-nowrap"
               >
                 เล่นอีกครั้ง
               </button>
@@ -557,7 +557,7 @@ export const CityJobMiniGameModal: React.FC<CityJobMiniGameModalProps> = ({
                   onComplete(correctCount, totalRounds);
                   onClose();
                 }}
-                className="min-h-[40px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                className="min-h-[40px] px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
               >
                 รับเหรียญรางวัลเข้าบัญชี
               </button>

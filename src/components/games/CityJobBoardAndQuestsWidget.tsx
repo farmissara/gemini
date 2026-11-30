@@ -251,35 +251,35 @@ export const CityJobBoardAndQuestsWidget: React.FC<CityJobBoardAndQuestsWidgetPr
   return (
     <section
       aria-label={lang === 'th' ? 'กระดานงานเมืองจำลองและภารกิจประจำวัน' : 'City Job Board & Daily Quests'}
-      className="rounded-2xl bg-slate-900/85 border border-white/[0.1] p-4 sm:p-5 space-y-4 shadow-xl"
+      className="rounded-2xl bg-[#FFFDF5] border-2 border-[#E2D4B7] p-4 sm:p-5 space-y-4 shadow-md text-[#2C2218]"
     >
       {/* Header & Account Wallet Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="min-w-0 space-y-0.5">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono font-semibold text-indigo-300 uppercase tracking-wider">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono font-bold text-sky-700 uppercase tracking-wider">
             <span>{lang === 'th' ? 'Life City Career & Daily Quests' : 'Life City Career & Daily Quests'}</span>
-            <span className="text-slate-600" aria-hidden="true">·</span>
-            <span className="text-emerald-300 normal-case">
+            <span className="text-[#B8A58B]" aria-hidden="true">·</span>
+            <span className="text-emerald-700 normal-case">
               {activeCareer.nameTh} Lv.{cityState.careerLevel}
             </span>
           </div>
-          <h3 className="text-sm sm:text-base font-bold text-white tracking-tight">
+          <h3 className="text-sm sm:text-base font-black text-[#2C2218] tracking-tight">
             {lang === 'th'
               ? 'ภารกิจสำรวจเมืองประจำวัน & กระดานรับสมัครงาน'
               : 'City Daily Quests & Interactive Job Board'}
           </h3>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 text-xs font-semibold tabular-nums shrink-0">
-          <span className="inline-flex items-center gap-1.5 text-amber-300">
-            <Coins className="w-4 h-4 text-amber-400 shrink-0" />
+        <div className="flex flex-wrap items-center gap-3 text-xs font-bold tabular-nums shrink-0 px-3 py-1.5 rounded-xl bg-[#FAF3E1] border border-[#E7DCC4]">
+          <span className="inline-flex items-center gap-1.5 text-amber-700">
+            <Coins className="w-4 h-4 text-amber-500 shrink-0" />
             <span>
               {farmState.coins.toLocaleString()} {lang === 'th' ? 'เหรียญ' : 'Coins'}
             </span>
           </span>
-          <span className="text-slate-600" aria-hidden="true">·</span>
-          <span className="inline-flex items-center gap-1 text-cyan-300">
-            <Zap className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+          <span className="text-[#CBBBA0]" aria-hidden="true">·</span>
+          <span className="inline-flex items-center gap-1 text-sky-700">
+            <Zap className="w-3.5 h-3.5 text-sky-500 shrink-0" />
             <span>
               {cityState.energy}/{maxEnergy}
             </span>
@@ -289,14 +289,14 @@ export const CityJobBoardAndQuestsWidget: React.FC<CityJobBoardAndQuestsWidgetPr
 
       {/* Segmented Switch: Daily Quests vs Job Board */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-950/90 border border-white/[0.08]">
+        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#EFE6D2] border border-[#DECFA9]">
           <button
             type="button"
             onClick={() => setActiveTab('quests')}
-            className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition ${
+            className={`min-h-[34px] px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition ${
               activeTab === 'quests'
-                ? 'bg-emerald-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-emerald-500 text-white border-b-2 border-b-emerald-700 shadow-xs'
+                : 'text-[#5B4935] hover:text-[#2C2218]'
             }`}
           >
             <Award className="w-3.5 h-3.5 shrink-0" />
@@ -306,7 +306,11 @@ export const CityJobBoardAndQuestsWidget: React.FC<CityJobBoardAndQuestsWidgetPr
                 : `Daily Quests (${completedQuestsCount}/${CITY_DAILY_QUESTS.length})`}
             </span>
             {readyQuestsCount > 0 && (
-              <span className="text-[11px] font-bold text-amber-200 tabular-nums">
+              <span
+                className={`text-[11px] font-bold tabular-nums ${
+                  activeTab === 'quests' ? 'text-amber-100' : 'text-amber-700'
+                }`}
+              >
                 · +{readyQuestsCount}
               </span>
             )}
@@ -315,10 +319,10 @@ export const CityJobBoardAndQuestsWidget: React.FC<CityJobBoardAndQuestsWidgetPr
           <button
             type="button"
             onClick={() => setActiveTab('jobs')}
-            className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition ${
+            className={`min-h-[34px] px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition ${
               activeTab === 'jobs'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-sky-500 text-white border-b-2 border-b-sky-700 shadow-xs'
+                : 'text-[#5B4935] hover:text-[#2C2218]'
             }`}
           >
             <Briefcase className="w-3.5 h-3.5 shrink-0" />
@@ -333,7 +337,7 @@ export const CityJobBoardAndQuestsWidget: React.FC<CityJobBoardAndQuestsWidgetPr
         <button
           type="button"
           onClick={() => onOpenCityDistrict(activeTab === 'jobs' ? 'job_board' : 'library')}
-          className="min-h-[34px] px-3 rounded-xl border border-white/[0.1] bg-slate-950/70 hover:bg-slate-800 text-xs font-semibold text-cyan-300 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 transition"
+          className="min-h-[34px] px-3 rounded-xl bg-white hover:bg-[#FAF3E1] border border-[#D9C8A6] border-b-2 border-b-[#C5B189] text-xs font-bold text-sky-700 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 transition"
         >
           <span>{lang === 'th' ? 'เปิดเมืองจำลอง' : 'Enter City'}</span>
           <ChevronRight className="w-3.5 h-3.5 shrink-0" />
@@ -351,43 +355,43 @@ export const CityJobBoardAndQuestsWidget: React.FC<CityJobBoardAndQuestsWidgetPr
             return (
               <div
                 key={quest.id}
-                className={`p-3.5 rounded-xl border flex flex-col justify-between gap-3 transition ${
+                className={`p-3.5 rounded-xl border-2 flex flex-col justify-between gap-3 transition ${
                   claimed
-                    ? 'bg-emerald-950/20 border-emerald-500/25'
+                    ? 'bg-emerald-50 border-emerald-200'
                     : ready
-                      ? 'bg-indigo-950/35 border-indigo-400/50'
-                      : 'bg-slate-950/75 border-white/[0.07]'
+                      ? 'bg-amber-50 border-amber-300 shadow-xs'
+                      : 'bg-white border-[#E7DCC4]'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2.5">
                   <div className="flex items-start gap-2.5 min-w-0">
                     <div
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                      className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
                         claimed
-                          ? 'bg-emerald-500/20 text-emerald-300'
+                          ? 'bg-emerald-100 border-emerald-300 text-emerald-700'
                           : ready
-                            ? 'bg-indigo-500/20 text-indigo-300'
-                            : 'bg-slate-800 text-cyan-300'
+                            ? 'bg-amber-100 border-amber-300 text-amber-700'
+                            : 'bg-[#FAF3E1] border-[#E2D4B7] text-sky-700'
                       }`}
                     >
                       <QuestLocationIcon district={quest.targetDistrict} className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
-                      <h4 className="text-xs sm:text-sm font-bold text-white leading-snug">
+                      <h4 className="text-xs sm:text-sm font-bold text-[#2C2218] leading-snug">
                         {lang === 'th' ? quest.titleTh : quest.titleEn}
                       </h4>
-                      <p className="text-[11px] text-slate-400 mt-0.5 line-clamp-2">
+                      <p className="text-[11px] text-[#6E5C46] mt-0.5 line-clamp-2">
                         {quest.descTh}
                       </p>
                     </div>
                   </div>
-                  <span className="text-[11px] font-mono font-bold text-slate-300 tabular-nums shrink-0">
+                  <span className="text-[11px] font-mono font-bold text-[#5B4935] tabular-nums shrink-0">
                     {Math.min(progress, quest.target)}/{quest.target}
                   </span>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.06]">
-                  <span className="text-[11px] font-semibold text-amber-300 tabular-nums">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#EFE6D2]">
+                  <span className="text-[11px] font-bold text-amber-700 tabular-nums">
                     +{quest.rewardCoins} {lang === 'th' ? 'เหรียญ' : 'Coins'} · +{quest.rewardXp} XP
                     {quest.rewardGems > 0 ? ` · +${quest.rewardGems} 💎` : ''}
                   </span>
@@ -396,12 +400,12 @@ export const CityJobBoardAndQuestsWidget: React.FC<CityJobBoardAndQuestsWidgetPr
                     <button
                       type="button"
                       onClick={() => onOpenCityDistrict(quest.targetDistrict)}
-                      className="min-h-[32px] px-2.5 rounded-lg border border-white/[0.12] bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-cyan-300 cursor-pointer whitespace-nowrap shrink-0 transition"
+                      className="min-h-[32px] px-2.5 rounded-lg border border-[#D9C8A6] border-b-2 border-b-[#C5B189] bg-[#FAF3E1] hover:bg-[#F3E8CE] text-xs font-bold text-sky-700 cursor-pointer whitespace-nowrap shrink-0 transition"
                     >
                       {lang === 'th' ? 'ไปสถานที่' : 'Go'}
                     </button>
                     {claimed ? (
-                      <span className="min-h-[32px] px-2.5 rounded-lg text-xs font-semibold text-emerald-400 inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+                      <span className="min-h-[32px] px-2.5 rounded-lg text-xs font-bold text-emerald-700 inline-flex items-center gap-1 whitespace-nowrap shrink-0">
                         <Check className="w-3.5 h-3.5" />
                         <span>{lang === 'th' ? 'รับแล้ว' : 'Claimed'}</span>
                       </span>
@@ -414,12 +418,12 @@ export const CityJobBoardAndQuestsWidget: React.FC<CityJobBoardAndQuestsWidgetPr
                             lang === 'th' ? 'รับรางวัลภารกิจเมือง' : 'City Quest Reward'
                           )
                         }
-                        className="min-h-[32px] px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition"
+                        className="min-h-[32px] px-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 transition"
                       >
                         {lang === 'th' ? 'รับรางวัล' : 'Claim'}
                       </button>
                     ) : (
-                      <span className="text-[11px] font-medium text-slate-500 whitespace-nowrap shrink-0">
+                      <span className="text-[11px] font-semibold text-[#8B775E] whitespace-nowrap shrink-0">
                         {lang === 'th' ? 'ยังไม่ครบ' : 'In progress'}
                       </span>
                     )}
@@ -435,13 +439,13 @@ export const CityJobBoardAndQuestsWidget: React.FC<CityJobBoardAndQuestsWidgetPr
       {activeTab === 'jobs' && (
         <div className="space-y-3">
           {careerAlignment && (
-            <div className="p-3 rounded-xl bg-gradient-to-r from-violet-950/80 to-emerald-950/60 border border-violet-400/40 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="p-3 rounded-xl bg-gradient-to-r from-[#F3E8FF] to-[#ECFDF5] border border-violet-300 flex flex-wrap items-center justify-between gap-2.5">
               <div className="min-w-0 space-y-0.5">
-                <p className="text-[11px] font-bold text-violet-200 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                <p className="text-[11px] font-bold text-violet-800 flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                   <span>Career Quest AI · "{careerAlignment.career.titleTh}" (+20% รายได้)</span>
                 </p>
-                <p className="text-[11px] text-slate-300 truncate">
+                <p className="text-[11px] text-[#5B4935] truncate">
                   สายแนะนำ: {careerAlignment.cityCareerIds.map((id) => CAREER_DEF_MAP[id]?.nameTh).join(' / ')}
                 </p>
               </div>
@@ -454,7 +458,7 @@ export const CityJobBoardAndQuestsWidget: React.FC<CityJobBoardAndQuestsWidgetPr
                       lang === 'th' ? 'สมัครอาชีพตรงสาย Career Quest' : 'Career Synergy Applied'
                     )
                   }
-                  className="min-h-[32px] px-3 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+                  className="min-h-[32px] px-3 rounded-lg bg-violet-500 hover:bg-violet-400 border border-violet-600 border-b-2 border-b-violet-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
                 >
                   สมัครสายตรง (+20%)
                 </button>
@@ -472,7 +476,7 @@ export const CityJobBoardAndQuestsWidget: React.FC<CityJobBoardAndQuestsWidgetPr
                       lang === 'th' ? 'โบนัสตรงสาย Career Quest AI' : 'Career Synergy Bonus'
                     )
                   }
-                  className="min-h-[32px] px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+                  className="min-h-[32px] px-3 rounded-lg bg-amber-400 hover:bg-amber-300 border border-amber-500 border-b-2 border-b-amber-600 text-[#3B2608] text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
                 >
                   รับโบนัสรายวัน (+120🪙 · +1💎)
                 </button>
@@ -481,23 +485,23 @@ export const CityJobBoardAndQuestsWidget: React.FC<CityJobBoardAndQuestsWidgetPr
           )}
 
           {/* Active Role & Quick Shift Action */}
-          <div className="p-3.5 rounded-xl bg-slate-950/80 border border-indigo-500/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="p-3.5 rounded-xl bg-gradient-to-r from-[#EEF7FF] to-[#FFFDF5] border-2 border-sky-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <div
-                className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0"
+                className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0 shadow-xs"
                 style={{ backgroundColor: activeCareer.accentColor }}
               >
                 <CareerIcon careerId={activeCareer.id} className="w-5 h-5" />
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] font-semibold text-indigo-300">
+                <p className="text-[11px] font-bold text-sky-700">
                   {lang === 'th' ? 'ตำแหน่งปัจจุบันของคุณ' : 'Your Current City Role'} ·{' '}
                   {activeCareer.workplaceNameTh}
                 </p>
-                <p className="text-xs sm:text-sm font-bold text-white truncate">
+                <p className="text-xs sm:text-sm font-black text-[#2C2218] truncate">
                   {activeCareer.nameTh} (Lv.{cityState.careerLevel})
                 </p>
-                <p className="text-[11px] text-slate-400 tabular-nums">
+                <p className="text-[11px] text-[#6E5C46] tabular-nums">
                   +{activeCareer.baseSalary} {lang === 'th' ? 'เหรียญ/กะ' : 'coins/shift'} · -
                   {shiftEnergyCost} ⚡{isCurrentJobAligned ? ' · ✨ตรงสาย +20%' : ''}
                 </p>
@@ -513,7 +517,7 @@ export const CityJobBoardAndQuestsWidget: React.FC<CityJobBoardAndQuestsWidgetPr
                     lang === 'th' ? 'ลงเวลาทำงานเมือง' : 'City Shift Completed'
                   )
                 }
-                className="min-h-[36px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition"
+                className="min-h-[36px] px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 transition"
               >
                 {lang === 'th'
                   ? `ทำงานรับเหรียญ${isCurrentJobAligned ? ' (+20%)' : ''}`
@@ -522,7 +526,7 @@ export const CityJobBoardAndQuestsWidget: React.FC<CityJobBoardAndQuestsWidgetPr
               <button
                 type="button"
                 onClick={() => onOpenCityDistrict(activeCareer.specialtyDistrict)}
-                className="min-h-[36px] px-3 rounded-xl border border-white/[0.12] bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition"
+                className="min-h-[36px] px-3 rounded-xl border border-[#D9C8A6] border-b-2 border-b-[#C5B189] bg-white hover:bg-[#FAF3E1] text-[#2C2218] text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 transition"
               >
                 {lang === 'th' ? 'เข้าสถานที่ทำงาน' : 'Workplace'}
               </button>
@@ -543,10 +547,10 @@ export const CityJobBoardAndQuestsWidget: React.FC<CityJobBoardAndQuestsWidgetPr
                 key={sec.id}
                 type="button"
                 onClick={() => setSectorFilter(sec.id)}
-                className={`min-h-[32px] px-3 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition ${
+                className={`min-h-[32px] px-3 rounded-xl text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 transition ${
                   sectorFilter === sec.id
-                    ? 'bg-indigo-600 text-white'
-                    : 'bg-slate-950/75 border border-white/[0.08] text-slate-300 hover:text-white'
+                    ? 'bg-sky-500 text-white border border-sky-600 border-b-2 border-b-sky-700'
+                    : 'bg-[#FAF3E1] border border-[#E2D4B7] text-[#5B4935] hover:text-[#2C2218]'
                 }`}
               >
                 {lang === 'th' ? sec.labelTh : sec.labelEn}
@@ -571,54 +575,54 @@ export const CityJobBoardAndQuestsWidget: React.FC<CityJobBoardAndQuestsWidgetPr
               return (
                 <div
                   key={career.id}
-                  className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2.5 ${
+                  className={`p-3.5 rounded-xl border-2 flex flex-col justify-between gap-2.5 ${
                     isCurrent
-                      ? 'bg-indigo-950/40 border-indigo-400/60'
+                      ? 'bg-[#EEF7FF] border-sky-400 shadow-xs'
                       : isAiMatch
-                        ? 'bg-violet-950/25 border-violet-400/55'
-                        : 'bg-slate-950/70 border-white/[0.07]'
+                        ? 'bg-violet-50 border-violet-300'
+                        : 'bg-white border-[#E7DCC4]'
                   }`}
                 >
                   <div className="space-y-1.5">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <div
-                          className="w-8 h-8 rounded-lg flex items-center justify-center text-white shrink-0"
+                          className="w-8 h-8 rounded-lg flex items-center justify-center text-white shrink-0 shadow-xs"
                           style={{ backgroundColor: career.accentColor }}
                         >
                           <CareerIcon careerId={career.id} className="w-4 h-4" />
                         </div>
                         <div className="min-w-0">
-                          <h4 className="text-xs font-bold text-white truncate flex items-center gap-1.5">
+                          <h4 className="text-xs font-bold text-[#2C2218] truncate flex items-center gap-1.5">
                             <span className="truncate">{lang === 'th' ? career.nameTh : career.nameEn}</span>
                             {isAiMatch && (
-                              <span className="px-1.5 py-0.5 rounded bg-violet-500/25 border border-violet-400/40 text-[9px] font-bold text-violet-200 shrink-0">
+                              <span className="px-1.5 py-0.5 rounded bg-violet-100 border border-violet-300 text-[9px] font-bold text-violet-800 shrink-0">
                                 ตรงสาย +20%
                               </span>
                             )}
                           </h4>
-                          <p className="text-[11px] text-slate-400 truncate">
+                          <p className="text-[11px] text-[#6E5C46] truncate">
                             {career.workplaceNameTh} · {career.categoryTh}
                           </p>
                         </div>
                       </div>
-                      <span className="text-xs font-bold text-emerald-400 tabular-nums shrink-0">
+                      <span className="text-xs font-bold text-emerald-700 tabular-nums shrink-0">
                         +{career.baseSalary}/กะ
                       </span>
                     </div>
 
-                    <p className="text-[11px] text-slate-300 leading-relaxed">
+                    <p className="text-[11px] text-[#5B4935] leading-relaxed">
                       {lang === 'th' ? career.perkTh : career.perkEn}
                     </p>
 
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] tabular-nums">
-                      <span className={blockReason ? 'text-rose-400 font-semibold' : 'text-slate-400'}>
+                      <span className={blockReason ? 'text-rose-600 font-bold' : 'text-[#6E5C46]'}>
                         {blockReason ? blockReason : career.requirementTh}
                       </span>
                       {!alreadyApplied && (
                         <>
-                          <span className="text-slate-600" aria-hidden="true">·</span>
-                          <span className="text-amber-300 font-semibold">
+                          <span className="text-[#B8A58B]" aria-hidden="true">·</span>
+                          <span className="text-amber-700 font-bold">
                             +{career.signingBonusCoins} {lang === 'th' ? 'โบนัสแรกเข้า' : 'sign-on'}
                           </span>
                         </>
@@ -626,7 +630,7 @@ export const CityJobBoardAndQuestsWidget: React.FC<CityJobBoardAndQuestsWidgetPr
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 pt-2 border-t border-white/[0.06]">
+                  <div className="flex items-center gap-2 pt-2 border-t border-[#EFE6D2]">
                     {isCurrent ? (
                       <>
                         <button
@@ -637,7 +641,7 @@ export const CityJobBoardAndQuestsWidget: React.FC<CityJobBoardAndQuestsWidgetPr
                               lang === 'th' ? 'ลงเวลาทำงานเมือง' : 'Shift Complete'
                             )
                           }
-                          className="flex-1 min-h-[34px] px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap transition"
+                          className="flex-1 min-h-[34px] px-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-2 border-b-emerald-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap transition"
                         >
                           {lang === 'th'
                             ? `เข้ากะรับเหรียญ${isAiMatch ? ' +20%' : ''}`
@@ -646,7 +650,7 @@ export const CityJobBoardAndQuestsWidget: React.FC<CityJobBoardAndQuestsWidgetPr
                         <button
                           type="button"
                           onClick={() => onOpenCityDistrict(career.specialtyDistrict)}
-                          className="min-h-[34px] px-2.5 rounded-lg border border-white/[0.12] bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+                          className="min-h-[34px] px-2.5 rounded-lg border border-[#D9C8A6] border-b-2 border-b-[#C5B189] bg-[#FAF3E1] hover:bg-[#F3E8CE] text-[#2C2218] text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
                         >
                           {lang === 'th' ? 'ไปที่ทำงาน' : 'Visit'}
                         </button>
@@ -661,10 +665,10 @@ export const CityJobBoardAndQuestsWidget: React.FC<CityJobBoardAndQuestsWidgetPr
                             lang === 'th' ? 'กระดานรับสมัครงานเมือง' : 'City Job Board'
                           )
                         }
-                        className={`w-full min-h-[34px] px-3 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap transition ${
+                        className={`w-full min-h-[34px] px-3 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap transition ${
                           blockReason
-                            ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                            : 'bg-indigo-600 hover:bg-indigo-500 text-white'
+                            ? 'bg-[#EFE6D2] border border-[#DECFA9] text-[#9A8972] cursor-not-allowed'
+                            : 'bg-sky-500 hover:bg-sky-400 border border-sky-600 border-b-2 border-b-sky-700 text-white'
                         }`}
                       >
                         {alreadyApplied

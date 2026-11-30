@@ -239,12 +239,12 @@ export const StarterQuestStrip: React.FC<StarterQuestStripProps> = ({
 }) => {
   const { activeStep, completedCount, allDone } = progress;
   return (
-    <div className="pointer-events-auto flex items-center gap-2 rounded-xl bg-[#0B1222]/94 border border-cyan-400/35 px-2.5 py-1.5 shadow-xl max-w-[calc(100vw-1rem)]">
+    <div className="pointer-events-auto flex items-center gap-2 rounded-2xl bg-[#FFFDF5]/96 border-2 border-[#E2D4B7] px-2.5 py-1.5 shadow-[0_6px_18px_rgba(44,34,24,0.16)] max-w-[calc(100vw-1rem)]">
       <div className="flex items-center gap-1.5 min-w-0">
-        <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 font-mono font-bold text-[10px] tabular-nums shrink-0">
+        <span className="px-1.5 py-0.5 rounded-md bg-sky-100 border border-sky-300 text-sky-800 font-mono font-black text-[10px] tabular-nums shrink-0">
           {allDone ? '3/3' : `ขั้น ${activeStep.stepNumber}/3`}
         </span>
-        <span className="text-[11px] font-semibold text-slate-100 truncate max-w-[185px] sm:max-w-[290px]">
+        <span className="text-[11px] font-bold text-[#2C2218] truncate max-w-[185px] sm:max-w-[290px]">
           {allDone
             ? `ครบภารกิจเริ่มต้นแล้ว! ใช้ชีวิตอิสระได้เต็มที่`
             : activeStep.titleTh}
@@ -255,13 +255,13 @@ export const StarterQuestStrip: React.FC<StarterQuestStripProps> = ({
         <button
           type="button"
           onClick={() => onAction(activeStep)}
-          className="h-6 px-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-[10.5px] font-black flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap transition"
+          className="h-6 px-2.5 rounded-lg bg-sky-500 hover:bg-sky-400 border-b-2 border-b-sky-700 text-white text-[10.5px] font-black flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap transition"
         >
           <span>{activeStep.ctaTh}</span>
           <ArrowRight className="w-3 h-3" />
         </button>
       ) : (
-        <span className="text-[10.5px] font-bold text-emerald-300 flex items-center gap-1 shrink-0">
+        <span className="text-[10.5px] font-bold text-emerald-700 flex items-center gap-1 shrink-0">
           <CheckCircle2 className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">({completedCount}/3)</span>
         </span>
@@ -272,7 +272,7 @@ export const StarterQuestStrip: React.FC<StarterQuestStripProps> = ({
         onClick={onDismiss}
         title="ซ่อนแถบภารกิจ"
         aria-label="ซ่อนแถบภารกิจ"
-        className="w-5 h-5 rounded-md hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
+        className="w-5 h-5 rounded-md hover:bg-[#EFE6D2] text-[#7A664E] hover:text-[#2C2218] flex items-center justify-center cursor-pointer shrink-0"
       >
         <X className="w-3.5 h-3.5" />
       </button>
@@ -321,32 +321,32 @@ export const LifePathStarterModal: React.FC<LifePathStarterModalProps> = ({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-3 sm:p-5">
-      <div className="max-w-3xl w-full max-h-[92vh] rounded-2xl bg-[#0B1222] border border-white/15 shadow-2xl flex flex-col overflow-hidden">
-        <header className="px-4 sm:px-6 py-4 border-b border-white/10 bg-[#0F172A] flex items-start justify-between gap-3 shrink-0">
+    <div className="fixed inset-0 z-50 bg-[#1E293B]/45 flex items-center justify-center p-3 sm:p-5">
+      <div className="max-w-3xl w-full max-h-[92vh] rounded-3xl bg-[#FFFDF5] border-2 border-[#E2D4B7] shadow-[0_20px_50px_rgba(44,34,24,0.28)] flex flex-col overflow-hidden text-[#2C2218]">
+        <header className="px-4 sm:px-6 py-4 border-b-2 border-[#E2D4B7] bg-gradient-to-r from-[#FFF7DF] to-[#EEF7FF] flex items-start justify-between gap-3 shrink-0">
           <div>
-            <p className="text-[11px] font-mono font-bold text-cyan-300 uppercase tracking-wider">
+            <p className="text-[11px] font-bold text-sky-700 tracking-wide">
               Dream Town 3D · เลือกสายชีวิตเริ่มต้น
             </p>
-            <h2 className="text-base sm:text-xl font-black text-white mt-0.5">
+            <h2 className="text-base sm:text-xl font-black text-[#2C2218] mt-0.5">
               อยากใช้ชีวิตแบบไหนในเมืองจำลอง?
             </h2>
-            <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-              เริ่มต้นด้วยทุน <span className="font-mono font-bold text-amber-300 tabular-nums">{startingCoins.toLocaleString()} เหรียญ</span> — เลือกทำงานประจำ ทำธุรกิจ สร้างเมือง หรือแวะทำฟาร์มเสริมได้ทันที (เปลี่ยนอาชีพทีหลังได้ฟรี)
+            <p className="text-xs text-[#5B4935] mt-1 leading-relaxed">
+              เริ่มต้นด้วยทุน <span className="font-mono font-black text-amber-700 tabular-nums">{startingCoins.toLocaleString()} เหรียญ</span> — เลือกทำงานประจำ ทำธุรกิจ สร้างเมือง หรือแวะทำฟาร์มเสริมได้ทันที (เปลี่ยนอาชีพทีหลังได้ฟรี)
             </p>
           </div>
           <button
             type="button"
             onClick={onSkip}
             aria-label="ข้ามไปเดินชมเมือง"
-            className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center cursor-pointer shrink-0"
+            className="w-8 h-8 rounded-xl bg-white hover:bg-[#FAF3E1] border border-[#DFD2B7] text-[#5B4935] flex items-center justify-center cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </header>
 
         {/* Sector Switcher */}
-        <div className="px-4 sm:px-6 pt-3 pb-2 border-b border-white/10 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0 bg-[#0B1222]">
+        <div className="px-4 sm:px-6 pt-3 pb-2.5 border-b border-[#E7DCC4] flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0 bg-[#FAF3E1]">
           {SECTOR_META.map((tab) => {
             const active = sector === tab.id;
             return (
@@ -354,10 +354,10 @@ export const LifePathStarterModal: React.FC<LifePathStarterModalProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setSector(tab.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer transition border ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap cursor-pointer transition border ${
                   active
-                    ? 'bg-indigo-600 border-indigo-400 text-white'
-                    : 'bg-slate-900 border-white/10 text-slate-300 hover:bg-slate-800'
+                    ? 'bg-sky-500 border-sky-600 border-b-2 border-b-sky-700 text-white shadow-xs'
+                    : 'bg-white border-[#DFD2B7] text-[#5B4935] hover:bg-[#FFF7DF] hover:text-[#2C2218]'
                 }`}
               >
                 {tab.labelTh}
@@ -367,7 +367,7 @@ export const LifePathStarterModal: React.FC<LifePathStarterModalProps> = ({
         </div>
 
         {/* Career Grid */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-[#FFFDF5]">
           {visibleCareers.map((career) => {
             const selected = pickedId === career.id;
             return (
@@ -375,33 +375,33 @@ export const LifePathStarterModal: React.FC<LifePathStarterModalProps> = ({
                 key={career.id}
                 type="button"
                 onClick={() => setPickedId(career.id)}
-                className={`p-3 rounded-xl border text-left transition cursor-pointer flex flex-col justify-between gap-2 ${
+                className={`p-3 rounded-2xl border-2 text-left transition cursor-pointer flex flex-col justify-between gap-2 ${
                   selected
-                    ? 'bg-indigo-950/80 border-cyan-400 ring-1 ring-cyan-400/50'
-                    : 'bg-slate-900/90 border-white/10 hover:border-white/25 hover:bg-slate-900'
+                    ? 'bg-[#EEF7FF] border-sky-500 shadow-sm'
+                    : 'bg-white border-[#E7DCC4] hover:border-[#CBB994] hover:bg-[#FAF6EC]'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-start gap-2.5 min-w-0">
                     <span
-                      className="w-3 h-8 rounded-sm shrink-0 mt-0.5"
+                      className="w-3 h-8 rounded-md shrink-0 mt-0.5 shadow-xs"
                       style={{ backgroundColor: career.accentColor }}
                     />
                     <div className="min-w-0">
-                      <p className="text-xs sm:text-sm font-black text-white truncate">
+                      <p className="text-xs sm:text-sm font-black text-[#2C2218] truncate">
                         {career.nameTh}
                       </p>
-                      <p className="text-[10.5px] text-slate-400 truncate">
+                      <p className="text-[10.5px] font-medium text-[#7A664E] truncate">
                         {career.workplaceNameTh}
                       </p>
                     </div>
                   </div>
                   <div className="text-right shrink-0 font-mono tabular-nums">
-                    <p className="text-xs font-bold text-emerald-300">+{career.baseSalary}/กะ</p>
-                    <p className="text-[10px] text-amber-300">โบนัส +{career.signingBonusCoins}</p>
+                    <p className="text-xs font-black text-emerald-700">+{career.baseSalary}/กะ</p>
+                    <p className="text-[10px] font-bold text-amber-700">โบนัส +{career.signingBonusCoins}</p>
                   </div>
                 </div>
-                <p className="text-[11px] text-slate-300 leading-snug line-clamp-2">
+                <p className="text-[11px] text-[#5B4935] leading-snug line-clamp-2">
                   {career.perkTh}
                 </p>
               </button>
@@ -410,12 +410,12 @@ export const LifePathStarterModal: React.FC<LifePathStarterModalProps> = ({
         </div>
 
         {/* Selected Career Summary & Confirm Footer */}
-        <footer className="px-4 sm:px-6 py-3.5 border-t border-white/10 bg-[#0F172A] flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+        <footer className="px-4 sm:px-6 py-3.5 border-t-2 border-[#E2D4B7] bg-[#FAF3E1] flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
-            <p className="text-xs font-bold text-white truncate">
-              สายที่เลือก: <span className="text-cyan-300">{pickedCareer.nameTh}</span>
+            <p className="text-xs font-bold text-[#2C2218] truncate">
+              สายที่เลือก: <span className="text-sky-700 font-black">{pickedCareer.nameTh}</span>
             </p>
-            <p className="text-[11px] text-slate-400 truncate">
+            <p className="text-[11px] text-[#6E5C46] truncate">
               {pickedCareer.perkTh}
             </p>
           </div>
@@ -423,14 +423,14 @@ export const LifePathStarterModal: React.FC<LifePathStarterModalProps> = ({
             <button
               type="button"
               onClick={onSkip}
-              className="h-10 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/10 text-slate-200 text-xs font-bold cursor-pointer whitespace-nowrap"
+              className="h-10 px-3.5 rounded-xl bg-white hover:bg-[#FFFDF5] border border-[#D9C8A6] border-b-2 border-b-[#C5B189] text-[#5B4935] text-xs font-bold cursor-pointer whitespace-nowrap"
             >
               ข้ามไปเดินชมเมือง
             </button>
             <button
               type="button"
               onClick={() => onSelectCareer(pickedCareer)}
-              className="h-10 px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs sm:text-sm font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-lg transition"
+              className="h-10 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 border border-emerald-600 border-b-[3px] border-b-emerald-700 text-white text-xs sm:text-sm font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-md transition"
             >
               <Check className="w-4 h-4 shrink-0" />
               <span>เริ่มเล่นสายนี้เลย</span>
@@ -458,15 +458,15 @@ export const CityPlaybookModal: React.FC<CityPlaybookModalProps> = ({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-3 sm:p-5">
-      <div className="max-w-3xl w-full max-h-[92vh] overflow-y-auto rounded-2xl bg-[#0B1222] border border-white/15 p-4 sm:p-6 shadow-2xl space-y-4">
+    <div className="fixed inset-0 z-50 bg-[#1E293B]/45 flex items-center justify-center p-3 sm:p-5">
+      <div className="max-w-3xl w-full max-h-[92vh] overflow-y-auto rounded-3xl bg-[#FFFDF5] border-2 border-[#E2D4B7] p-4 sm:p-6 shadow-[0_20px_50px_rgba(44,34,24,0.28)] space-y-4 text-[#2C2218]">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-[11px] font-mono font-bold text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
+            <p className="text-[11px] font-bold text-amber-700 flex items-center gap-1.5">
               <HelpCircle className="w-3.5 h-3.5" />
               สรุปวิธีเล่นภาพเดียวจบ (อ่านใน 10 วินาที)
             </p>
-            <h3 className="text-base sm:text-xl font-black text-white mt-0.5">
+            <h3 className="text-base sm:text-xl font-black text-[#2C2218] mt-0.5">
               เมืองจำลอง 3D & ฟาร์มเกษตร เชื่อมกันอย่างไร?
             </h3>
           </div>
@@ -474,7 +474,7 @@ export const CityPlaybookModal: React.FC<CityPlaybookModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="ปิดคู่มือ"
-            className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center cursor-pointer shrink-0"
+            className="w-8 h-8 rounded-xl bg-white hover:bg-[#FAF3E1] border border-[#DFD2B7] text-[#5B4935] flex items-center justify-center cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -482,59 +482,59 @@ export const CityPlaybookModal: React.FC<CityPlaybookModalProps> = ({
 
         {/* 3 Visual Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="p-4 rounded-xl bg-indigo-950/55 border border-indigo-400/35 space-y-2">
-            <div className="flex items-center gap-2 text-indigo-300 font-black text-sm">
+          <div className="p-4 rounded-2xl bg-[#EEF7FF] border-2 border-sky-200 space-y-2">
+            <div className="flex items-center gap-2 text-sky-800 font-black text-sm">
               <Building2 className="w-4 h-4 shrink-0" />
               <span>1. เมืองจำลอง 3D (หลัก)</span>
             </div>
-            <p className="text-xs text-slate-200 leading-relaxed">
+            <p className="text-xs text-[#334155] leading-relaxed">
               เดินสำรวจเมือง เลือกทำได้ <strong>16 อาชีพ</strong> เช่น หมอ ตำรวจ ธนาคาร สถาปนิก CEO อีคอมเมิร์ซ ก่อตั้งบริษัท ฝากเงิน หรือลากถนน-วางอาคารสร้างรายได้ภาษี
             </p>
-            <p className="text-[11px] text-indigo-200/90 font-semibold">
+            <p className="text-[11px] text-sky-700 font-bold">
               ไม่ต้องปลูกผักก็รวยและขยายเมืองได้เต็มที่
             </p>
           </div>
 
-          <div className="p-4 rounded-xl bg-emerald-950/55 border border-emerald-400/35 space-y-2">
-            <div className="flex items-center gap-2 text-emerald-300 font-black text-sm">
+          <div className="p-4 rounded-2xl bg-[#ECFDF5] border-2 border-emerald-200 space-y-2">
+            <div className="flex items-center gap-2 text-emerald-800 font-black text-sm">
               <Sprout className="w-4 h-4 shrink-0" />
               <span>2. ฟาร์มเกษตร (เสริม)</span>
             </div>
-            <p className="text-xs text-slate-200 leading-relaxed">
+            <p className="text-xs text-[#334155] leading-relaxed">
               กดปุ่ม <strong>ไปฟาร์มเกษตร</strong> ด้านบนเมื่ออยากปลูกผัก เก็บผลผลิต หรือแปรรูปอาหาร เพื่อนำมาขายทำกำไรเพิ่มใน<strong>ตลาดกลางเมือง</strong>
             </p>
-            <p className="text-[11px] text-emerald-200/90 font-semibold">
+            <p className="text-[11px] text-emerald-700 font-bold">
               สายค้าขาย/เชฟ/เกษตรจะได้ราคาขายเพิ่มพิเศษ
             </p>
           </div>
 
-          <div className="p-4 rounded-xl bg-amber-950/45 border border-amber-400/35 space-y-2">
-            <div className="flex items-center gap-2 text-amber-300 font-black text-sm">
+          <div className="p-4 rounded-2xl bg-[#FFF8E6] border-2 border-amber-200 space-y-2">
+            <div className="flex items-center gap-2 text-amber-800 font-black text-sm">
               <Wallet className="w-4 h-4 shrink-0" />
               <span>3. เงินเดียว & สมดุลชีวิต</span>
             </div>
-            <p className="text-xs text-slate-200 leading-relaxed">
+            <p className="text-xs text-[#334155] leading-relaxed">
               เหรียญและ XP จากงานเมือง-ฟาร์มเชื่อมบัญชีเดียวกันหมด ดูแลพลังชีวิตและอารมณ์ด้วย <strong>โรงพยาบาล / วัด / ร้านค้า</strong> เพื่อไม่ให้ Burnout
             </p>
-            <p className="text-[11px] text-amber-200/90 font-semibold">
+            <p className="text-[11px] text-amber-700 font-bold">
               หากไม่แน่ใจให้กดปุ่ม “แนะนำ” ด้านล่างได้ตลอด
             </p>
           </div>
         </div>
 
         {/* Quick Keyboard / Controls Strip */}
-        <div className="p-3 rounded-xl bg-slate-900 border border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+        <div className="p-3 rounded-2xl bg-[#FAF3E1] border border-[#E2D4B7] flex flex-wrap items-center justify-between gap-2 text-xs text-[#5B4935]">
           <div className="flex flex-wrap items-center gap-3">
             <span className="inline-flex items-center gap-1.5">
-              <Briefcase className="w-3.5 h-3.5 text-cyan-300" />
+              <Briefcase className="w-3.5 h-3.5 text-sky-600" />
               แตะอาคาร 3D เพื่อสั่งงานด่วน
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <Landmark className="w-3.5 h-3.5 text-amber-300" />
+              <Landmark className="w-3.5 h-3.5 text-amber-600" />
               เดินด้วย WASD / ลูกศร หรือกดปุ่มลัด
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <Store className="w-3.5 h-3.5 text-emerald-300" />
+              <Store className="w-3.5 h-3.5 text-emerald-600" />
               ขายผลผลิตฟาร์มที่ตลาดกลาง
             </span>
           </div>
@@ -548,9 +548,9 @@ export const CityPlaybookModal: React.FC<CityPlaybookModalProps> = ({
                 onClose();
                 onOpenLifePath();
               }}
-              className="h-9 px-3 rounded-xl bg-indigo-600/25 hover:bg-indigo-600/40 border border-indigo-400/40 text-indigo-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3.5 rounded-xl bg-white hover:bg-[#FAF3E1] border border-[#D9C8A6] border-b-2 border-b-[#C5B189] text-[#2C2218] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
-              <Sparkles className="w-3.5 h-3.5" />
+              <Sparkles className="w-3.5 h-3.5 text-sky-600" />
               <span>เปลี่ยนสายชีวิตเริ่มต้น</span>
             </button>
             <button
@@ -559,9 +559,9 @@ export const CityPlaybookModal: React.FC<CityPlaybookModalProps> = ({
                 onResetStarterGuide();
                 onClose();
               }}
-              className="h-9 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/10 text-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3.5 rounded-xl bg-white hover:bg-[#FAF3E1] border border-[#D9C8A6] border-b-2 border-b-[#C5B189] text-[#2C2218] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
-              <Compass className="w-3.5 h-3.5 text-cyan-300" />
+              <Compass className="w-3.5 h-3.5 text-amber-600" />
               <span>แสดงภารกิจเริ่มต้น 3 ขั้น</span>
             </button>
           </div>
@@ -569,7 +569,7 @@ export const CityPlaybookModal: React.FC<CityPlaybookModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="h-9 px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-black cursor-pointer"
+            className="h-9 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 border border-amber-500 border-b-2 border-b-amber-600 text-[#3B2608] text-xs font-black cursor-pointer"
           >
             เข้าใจแล้ว ลุยต่อ!
           </button>
