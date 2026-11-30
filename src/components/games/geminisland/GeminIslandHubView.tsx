@@ -840,12 +840,17 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         setDrawerMode('arcade');
         return;
       }
+      if (id === 'gardens' && opts?.gardenSubTab !== 'neighbors' && onSwitchToFarmPlots) {
+        setDrawerMode('none');
+        onSwitchToFarmPlots();
+        return;
+      }
       if (opts?.gardenSubTab) setGardenSubTab(opts.gardenSubTab);
       if (opts?.communityTab) setCommunityTabOverride(opts.communityTab);
       setActiveDistrict(id);
       setDrawerMode('district');
     },
-    []
+    [onSwitchToFarmPlots]
   );
 
   const handleCycleTime = () => {
@@ -1269,6 +1274,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             farmState,
             playerGems: effectiveGems,
             arcadeCount: arcadeCards.length,
+            currentRole: currentUser?.role,
             onRunCityAction: handleApplyCityResult,
             onOpenDeepDistrict: (opts) => handleOpenDeepLandmarkView(inspectedLandmarkId, opts),
             onOpenArcadeFull: () => handleOpenDeepLandmarkView('arcade'),
@@ -1642,7 +1648,14 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                     <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-900 border border-white/10">
                       <button
                         type="button"
-                        onClick={() => setGardenSubTab('plots')}
+                        onClick={() => {
+                          if (onSwitchToFarmPlots) {
+                            setDrawerMode('none');
+                            onSwitchToFarmPlots();
+                          } else {
+                            setGardenSubTab('plots');
+                          }
+                        }}
                         className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap transition ${
                           gardenSubTab === 'plots'
                             ? 'bg-emerald-600 text-white'
@@ -1663,16 +1676,6 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                         สวนเพื่อนบ้านในเมือง
                       </button>
                     </div>
-                    {onSwitchToFarmPlots && (
-                      <button
-                        type="button"
-                        onClick={onSwitchToFarmPlots}
-                        className="h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                      >
-                        <ArrowRight className="w-3.5 h-3.5" />
-                        <span>เปิดโหมดฟาร์มเต็มจอ</span>
-                      </button>
-                    )}
                   </div>
                 )}
                 <button
@@ -1687,28 +1690,52 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             </header>
 
             {activeDistrict === 'gardens' && gardenSubTab === 'plots' ? (
-              <div className="flex-1 min-h-0 p-2 sm:p-3 flex flex-col">
-                <Suspense
-                  fallback={
-                    <div className="flex-1 flex items-center justify-center rounded-2xl bg-slate-900 border border-white/10 text-xs font-semibold text-slate-300">
-                      กำลังเปิดแปลงปลูกผักในเมืองจำลองชีวิต LifeTown 3D...
-                    </div>
-                  }
-                >
-                  <EmbeddedGardenWorkspace
-                    embeddedInIsland={true}
-                    initialWorldMode="farm"
-                    lang={lang}
-                    currentUser={currentUser}
-                    currentRole={currentUser?.role || 'student'}
-                    students={students}
-                    playerScores={playerScores}
-                    rewardItems={rewardItems}
-                    onEarnRewards={onEarnRewards}
-                    onRedeemReward={onRedeemReward}
-                  />
-                </Suspense>
-              </div>
+              onSwitchToFarmPlots ? (
+                <div className="flex-1 min-h-0 p-4 flex items-center justify-center">
+                  <div className="max-w-md w-full rounded-2xl bg-slate-900 border border-emerald-500/35 p-5 text-center space-y-3">
+                    <p className="text-base font-black text-white">
+                      เปิดสวนเกษตร 3D แบบเต็มจอ
+                    </p>
+                    <p className="text-xs text-slate-300 leading-relaxed">
+                      ปลูกผัก รดน้ำ เสิร์ฟคาเฟ่ และผลิตสินค้าในสวน 3D โดยไม่ซ้อนหน้าจอสองชั้น
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDrawerMode('none');
+                        onSwitchToFarmPlots();
+                      }}
+                      className="w-full h-10 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <ArrowRight className="w-4 h-4" />
+                      <span>ไปยังสวนเกษตร 3D</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex-1 min-h-0 p-2 sm:p-3 flex flex-col">
+                  <Suspense
+                    fallback={
+                      <div className="flex-1 flex items-center justify-center rounded-2xl bg-slate-900 border border-white/10 text-xs font-semibold text-slate-300">
+                        กำลังเปิดแปลงปลูกผัก...
+                      </div>
+                    }
+                  >
+                    <EmbeddedGardenWorkspace
+                      embeddedInIsland={true}
+                      initialWorldMode="farm"
+                      lang={lang}
+                      currentUser={currentUser}
+                      currentRole={currentUser?.role || 'student'}
+                      students={students}
+                      playerScores={playerScores}
+                      rewardItems={rewardItems}
+                      onEarnRewards={onEarnRewards}
+                      onRedeemReward={onRedeemReward}
+                    />
+                  </Suspense>
+                </div>
+              )
             ) : (
               <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5">
                 <LifeCityDistrictPanel

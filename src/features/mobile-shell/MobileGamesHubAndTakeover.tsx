@@ -9,6 +9,7 @@ import {
   Radio,
   Sparkles,
   Sprout,
+  Users,
   Zap,
 } from 'lucide-react';
 import type {
@@ -125,6 +126,7 @@ export const MobileGamesHubTab: React.FC<MobileGamesHubTabProps> = ({
     !canOpenIsland &&
     isModuleEnabled('school_farm') &&
     isGameEnabledByFeatureFlags('school_farm', featureFlags, currentRole);
+  const isTeacherOrAdmin = ['teacher', 'admin', 'super_admin'].includes(currentRole);
 
   return (
     <div className="animate-in fade-in duration-200 space-y-2.5 pb-4">
@@ -175,6 +177,55 @@ export const MobileGamesHubTab: React.FC<MobileGamesHubTabProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Role-Specific 3-Step Loop or Teacher/Mentor Mode Guide */}
+      {isTeacherOrAdmin ? (
+        <div className="rounded-2xl border border-indigo-500/30 bg-indigo-500/8 dark:bg-indigo-950/35 p-3 flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+              <Users className="w-4.5 h-4.5" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-black text-[var(--color-text-title)] truncate">
+                {lang === 'th' ? 'โหมดคุณครู · ที่ปรึกษาเมือง' : 'Teacher Mentor Mode'}
+              </p>
+              <p className="text-[11px] text-[var(--color-text-muted)] truncate">
+                {lang === 'th'
+                  ? 'ดูอันดับความขยันของนักเรียน เยี่ยมชมสวน และร่วมสนุกได้ปลอดค่าปรับ'
+                  : 'Track student diligence rankings & visit gardens'}
+              </p>
+            </div>
+          </div>
+          {(onOpenLifeCityDistrict || canOpenIsland) && (
+            <button
+              type="button"
+              onClick={() =>
+                onOpenLifeCityDistrict ? onOpenLifeCityDistrict('community') : openArcadeSubTab('hub')
+              }
+              className="px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold shrink-0 cursor-pointer"
+            >
+              ดูอันดับห้อง
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] px-2.5 py-2">
+          <div className="grid grid-cols-3 gap-1.5 text-center">
+            <div className="rounded-xl bg-sky-500/10 px-1.5 py-1.5">
+              <p className="text-[10px] font-black text-sky-700 dark:text-sky-300 truncate">1. เช็คชื่อ/ส่งงาน</p>
+              <p className="text-[10px] text-[var(--color-text-muted)] truncate">รับน้ำ & ปุ๋ยฟรี💧</p>
+            </div>
+            <div className="rounded-xl bg-emerald-500/10 px-1.5 py-1.5">
+              <p className="text-[10px] font-black text-emerald-700 dark:text-emerald-300 truncate">2. ปลูก/เสิร์ฟคาเฟ่</p>
+              <p className="text-[10px] text-[var(--color-text-muted)] truncate">สะสมเหรียญ🪙</p>
+            </div>
+            <div className="rounded-xl bg-indigo-500/10 px-1.5 py-1.5">
+              <p className="text-[10px] font-black text-indigo-700 dark:text-indigo-300 truncate">3. เมือง & อาชีพ</p>
+              <p className="text-[10px] text-[var(--color-text-muted)] truncate">แลกรางวัล✨</p>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Unified 1-Tap GeminIsland 3D World Portal */}
       {canOpenIsland && (

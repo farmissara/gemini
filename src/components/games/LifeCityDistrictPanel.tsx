@@ -24,7 +24,6 @@ import {
   Sparkles,
   Sprout,
   Store,
-  Ticket,
   Trophy,
   Users,
   X,
@@ -104,7 +103,6 @@ import {
   partnerWithCitizen,
   performPoliceAction,
   performTempleAction,
-  playCommunityLottery,
   postCityP2PListing,
   repayBankLoan,
   restructureBankLoans,
@@ -877,18 +875,10 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
             <div>
               <h3 className="text-sm font-bold text-white">ตลาดกลางเมือง & กระดานราคาโภคภัณฑ์</h3>
               <p className="text-xs text-slate-400">
-                ดูแนวโน้มกราฟราคารายวัน ซื้อต่ำขายสูง ขายผลผลิตจากฟาร์ม หรือเสี่ยงโชคสลากชุมชน
+                ดูแนวโน้มกราฟราคารายวัน ซื้อต่ำขายสูง และขายผลผลิตจากฟาร์ม 3D
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => onRunAction(playCommunityLottery(cityState, farmState.coins), 'coin')}
-                className="min-h-[36px] px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <Ticket className="w-3.5 h-3.5" />
-                <span>สลากชุมชน (50 เหรียญ)</span>
-              </button>
               <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-950 border border-white/[0.08]">
                 <button
                   type="button"
@@ -1965,18 +1955,18 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
         </section>
       )}
 
-      {/* 8. POLICE STATION */}
+      {/* 8. COMMUNITY SAFETY & CIVIC PATROL */}
       {district === 'police' && (
         <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="rounded-2xl bg-slate-900/95 border border-white/[0.08] p-4 space-y-3">
-            <h3 className="text-sm font-bold text-white">สถานะกฎหมาย & สายตรวจยุติธรรม</h3>
+            <h3 className="text-sm font-bold text-white">ศูนย์ดูแลความปลอดภัย & สายตรวจอาสา</h3>
             <div className="p-3.5 rounded-xl bg-slate-950/90 border border-white/[0.07] space-y-1 text-xs tabular-nums">
               <p className="font-bold text-white">
-                ระดับหมายจับ: {cityState.wantedLevel}/5 ★ · ประวัติคดี: {cityState.criminalRecord} ครั้ง
+                แต้มจิตอาสา: {cityState.karmaPoints} แต้ม · ความประพฤติ: {cityState.wantedLevel === 0 ? 'ขาวสะอาด' : `แก้ไข ${cityState.wantedLevel} ★`}
               </p>
               <p className="text-slate-300">
-                สถานะคุมขัง:{' '}
-                {cityState.jailDaysRemaining > 0 ? `อยู่ในห้องขัง ${cityState.jailDaysRemaining} วัน` : 'อิสระ'}
+                สถานะชุมชน:{' '}
+                {cityState.jailDaysRemaining > 0 ? `พักกิจกรรม ${cityState.jailDaysRemaining} วัน` : 'สงบเรียบร้อย'}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -1985,7 +1975,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                 onClick={() => onRunAction(performPoliceAction(cityState, 'patrol_shift', farmState.coins), 'coin')}
                 className="min-h-[38px] px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
               >
-                ออกสายตรวจตำรวจ ({cityState.careerId === 'police_officer' ? '+280' : '+135'} เหรียญ)
+                ออกสายตรวจอาสา ({cityState.careerId === 'police_officer' ? '+280' : '+135'} เหรียญ)
               </button>
               <button
                 type="button"
@@ -2000,54 +1990,28 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
                   onClick={() => onRunAction(performPoliceAction(cityState, 'pay_bail_or_fine', farmState.coins), 'tap')}
                   className="min-h-[38px] px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
                 >
-                  ชำระค่าปรับ / ประกันตัว
+                  เคลียร์สถานะ / ชำระค่าธรรมเนียม
                 </button>
               )}
             </div>
           </div>
 
-          <div className="rounded-2xl bg-slate-900/95 border border-rose-500/30 p-4 space-y-3">
+          <div className="rounded-2xl bg-slate-900/95 border border-sky-500/30 p-4 space-y-3">
             <div>
-              <h3 className="text-sm font-bold text-rose-300">กิจกรรมเสี่ยงผิดกฎหมาย (จำลองผลลัพธ์ทางกฎหมาย)</h3>
+              <h3 className="text-sm font-bold text-sky-300">กิจกรรมอาสาดูแลชุมชนโรงเรียน</h3>
               <p className="text-xs text-slate-400">
-                เงินรางวัลสูงแต่มีความเสี่ยงถูกตำรวจจับกุม เสียค่าปรับ ติดคุก และเครดิตสกอร์ตก
+                ร่วมดูแลความเรียบร้อยในชุมชน รับแต้มจิตอาสา ค่าตอบแทน และช่วยสร้างเมืองให้น่าอยู่
               </p>
             </div>
-            <div className="space-y-2">
-              {[
-                {
-                  action: 'illegal_smuggle' as const,
-                  title: 'ลักลอบขนส่งของหนีภาษี',
-                  detail: 'รอดได้ +420 เหรียญ · โอกาสโดนจับ 35% (ปรับ 320, คุก 2 วัน)',
-                },
-                {
-                  action: 'illegal_blackmarket' as const,
-                  title: 'ค้าขายในตลาดมืดลับ',
-                  detail: 'รอดได้ +680 เหรียญ · โอกาสโดนจับ 48% (ปรับ 520, คุก 2 วัน)',
-                },
-                {
-                  action: 'illegal_fraud' as const,
-                  title: 'เจาะระบบปั่นตัวเลขการเงิน',
-                  detail: 'รอดได้ +1,100 เหรียญ · โอกาสโดนจับ 60% (ปรับ 850, คุก 2 วัน)',
-                },
-              ].map((op) => (
-                <div
-                  key={op.action}
-                  className="p-3 rounded-xl border border-rose-500/25 bg-rose-950/35 flex items-center justify-between gap-2"
-                >
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-white">{op.title}</p>
-                    <p className="text-[11px] text-rose-200/80 tabular-nums">{op.detail}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onRunAction(performPoliceAction(cityState, op.action, farmState.coins), 'tap')}
-                    className="min-h-[34px] px-3 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    ลองเสี่ยง
-                  </button>
-                </div>
-              ))}
+            <div className="space-y-2 text-xs text-slate-300">
+              <div className="p-3 rounded-xl border border-sky-500/20 bg-sky-950/30">
+                <p className="font-bold text-white">1. เดินตรวจความสงบเรียบร้อย</p>
+                <p className="text-[11px] text-slate-400 mt-0.5">ช่วยลดเหตุวุ่นวาย รับเหรียญรางวัลและแต้มบุญเพิ่มทันที</p>
+              </div>
+              <div className="p-3 rounded-xl border border-emerald-500/20 bg-emerald-950/25">
+                <p className="font-bold text-white">2. มินิเกมสายตรวจความปลอดภัย</p>
+                <p className="text-[11px] text-slate-400 mt-0.5">ตอบคำถามด้านกฎหมายและวินัยจราจรให้ถูกต้องเพื่อรับโบนัส ×1.8</p>
+              </div>
             </div>
           </div>
         </section>

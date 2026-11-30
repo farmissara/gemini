@@ -15,6 +15,7 @@ import {
   Pencil,
   RotateCw,
   Settings,
+  Sparkles,
   Trash2,
   Volume2,
   VolumeX,
@@ -358,14 +359,14 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
   const schoolId = activeSchool?.id || currentUser?.schoolId || 'default-school';
   const userId = currentUser?.id || 'guest-farmer';
   const matchedStudent = useMemo(() => resolveStudentForUser(currentUser, students), [currentUser, students]);
+  const isStaff = ['super_admin', 'admin', 'teacher'].includes(currentRole);
   const ownerName =
     (matchedStudent ? `${matchedStudent.firstNameTh} ${matchedStudent.lastNameTh}` : '') ||
     currentUser?.fullNameTh ||
     currentUser?.fullNameEn ||
-    'นักเรียน';
+    (currentUser ? (isStaff ? 'คุณครู' : 'ผู้เล่น') : 'นักเรียน');
   const ownerRoom = matchedStudent ? `${matchedStudent.gradeLevel} ${matchedStudent.room}` : undefined;
   const todayDate = getTodayBangkokDate();
-  const isStaff = ['super_admin', 'admin', 'teacher'].includes(currentRole);
 
   const [farmState, setFarmState] = useState<SchoolFarmState>(() => {
     const saved = loadSchoolFarmState<Partial<SchoolFarmState>>(schoolId, userId);
@@ -393,6 +394,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
   const [isFullscreen, setIsFullscreen] = useState(true);
   const [isPortraitMobile, setIsPortraitMobile] = useState(false);
   const [dismissedPortraitHint, setDismissedPortraitHint] = useState(false);
+  const [dismissedMissionGuide, setDismissedMissionGuide] = useState(false);
 
   const [activeTool, setActiveTool] = useState<FarmTool>('inspect');
   const [lastCareTool, setLastCareTool] = useState<FarmTool>('water');
@@ -1479,6 +1481,100 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
   }).length;
   const readyQueueCount = (farmState.productionQueue || []).filter((j) => nowMs >= j.readyAtMs).length;
   const activeQueueCount = (farmState.productionQueue || []).length;
+  const unwateredCropCount = farmState.tiles.filter(
+    (t) =>
+      t.kind === 'crop' &&
+      t.cropId &&
+      (t.growthProgress || 0) < CROP_MAP[t.cropId].watersNeeded &&
+      !t.wateredToday
+  ).length;
+  const unlockedEmptyCount = farmState.tiles.filter(
+    (t) => t.unlocked && t.kind === 'empty'
+  ).length;
+
+  const nextGuidedStep = useMemo(() => {
+    if (disciplineSummary.hasAnythingToClaim) {
+      return {
+        label: 'มีน้ำและปุ๋ยฟรีจากกิจกรรมโรงเรียนรอรับ!',
+        cta: 'รับของฟรี',
+        onClick: () => openBoardWithSfx('chest'),
+      };
+    }
+    if (weedCount > 0) {
+      return {
+        label: `มีวัชพืช ${weedCount} ช่อง แตะถอนเพื่อเก็บพื้นที่`,
+        cta: 'เลือกถอน',
+        onClick: () => {
+          farmAudio.playSfx('tap');
+          setLastCareTool('clear_weed');
+          setActiveTool('clear_weed');
+        },
+      };
+    }
+    if (readyCropCount > 0 || readyBuildingCount > 0) {
+      return {
+        label: `มีผลผลิตสุกพร้อมเก็บ ${readyCropCount + readyBuildingCount} จุด`,
+        cta: readyCropCount > 0 ? 'เก็บผลผลิต' : 'แตะที่สวน',
+        onClick: () => {
+          const idx = farmState.tiles.findIndex(
+            (t) => t.kind === 'crop' && t.cropId && (t.growthProgress || 0) >= CROP_MAP[t.cropId].watersNeeded
+          );
+          if (idx >= 0) {
+            executeTileAction(idx, 'harvest');
+          } else {
+            setActiveTool('inspect');
+          }
+        },
+      };
+    }
+    if (unwateredCropCount > 0) {
+      if (farmState.water > 0) {
+        return {
+          label: `มีพืชรอรับน้ำ ${unwateredCropCount} แปลง (น้ำ ${farmState.water}💧)`,
+          cta: 'รดน้ำเลย',
+          onClick: () => {
+            farmAudio.playSfx('tap');
+            setLastCareTool('water');
+            setActiveTool('water');
+          },
+        };
+      }
+      return {
+        label: 'น้ำหมด — เช็คชื่อจริงหรือรับกล่องเพื่อเติมน้ำ',
+        cta: 'ดูวิธีรับน้ำ',
+        onClick: () => openBoardWithSfx('chest'),
+      };
+    }
+    if (unlockedEmptyCount > 0) {
+      return {
+        label: `มีแปลงว่าง ${unlockedEmptyCount} ช่อง พร้อมปลูกพืชใหม่`,
+        cta: 'ปลูกเลย',
+        onClick: () => {
+          farmAudio.playSfx('tap');
+          setActiveTool('plant');
+          setOpenMenu('plant');
+        },
+      };
+    }
+    if (farmState.visitorQueue.length > 0) {
+      return {
+        label: `ลูกค้าคาเฟ่รอเสิร์ฟ ${farmState.visitorQueue.length} คน`,
+        cta: 'เปิดคาเฟ่',
+        onClick: () => openBoardWithSfx('cafe'),
+      };
+    }
+    return null;
+  }, [
+    disciplineSummary.hasAnythingToClaim,
+    weedCount,
+    readyCropCount,
+    readyBuildingCount,
+    unwateredCropCount,
+    farmState.water,
+    farmState.tiles,
+    unlockedEmptyCount,
+    farmState.visitorQueue.length,
+  ]);
 
   const dailyDirtAds = useMemo(
     () => generateDailyDirtListings(userId, neighbors, todayDate),
@@ -2648,9 +2744,9 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
                       {
                         id: 'life_city' as const,
                         icon: <Building2 className="w-5 h-5 text-indigo-700" />,
-                        title: 'เข้าเมืองจำลองชีวิต LifeTown 3D (สร้างเมือง · เกมส์ · โปรไฟล์)',
-                        desc: 'ลากถนน วางบ้าน อัปเกรดเมือง จัดการบิล-ความเครียด เยี่ยมร้านค้า ธนาคาร โรงพยาบาล & อารีน่าเกมส์',
-                        badge: cityState.illness !== 'none' || cityState.wantedLevel > 0 ? 1 : undefined,
+                        title: 'สลับไปเมืองจำลอง Dream Town 3D',
+                        desc: 'สร้างเมือง ทำงานสายอาชีพ เยี่ยมบ้านเพื่อน และมินิเกมการเรียนรู้',
+                        badge: cityState.illness !== 'none' || (!isStaff && cityState.wantedLevel > 0) ? 1 : undefined,
                         onClick: () => {
                           farmAudio.playSfx('open');
                           setOpenMenu('none');
@@ -2751,6 +2847,29 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
                 </button>
               ))}
             </div>
+          </div>
+        )}
+
+        {/* 1-LINE GUIDED NEXT-STEP PILL (ONLY WHEN IDLE & NO POPOVER OPEN) */}
+        {openMenu === 'none' && !selectedTile && activeTool === 'inspect' && !dismissedMissionGuide && nextGuidedStep && (
+          <div className="pointer-events-auto h-8 px-2.5 rounded-full bg-[#241b11]/92 border border-[#d6b37c]/65 text-[11px] text-amber-50 flex items-center gap-2 shadow-lg max-w-[92vw]">
+            <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            <span className="truncate font-semibold">{nextGuidedStep.label}</span>
+            <button
+              type="button"
+              onClick={nextGuidedStep.onClick}
+              className="px-2 py-0.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-[#052e16] font-black text-[10px] shrink-0 cursor-pointer transition"
+            >
+              {nextGuidedStep.cta}
+            </button>
+            <button
+              type="button"
+              onClick={() => setDismissedMissionGuide(true)}
+              aria-label="ซ่อนคำแนะนำ"
+              className="text-amber-300/80 hover:text-white shrink-0 cursor-pointer"
+            >
+              <X className="w-3 h-3" />
+            </button>
           </div>
         )}
 

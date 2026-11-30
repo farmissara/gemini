@@ -1,4 +1,5 @@
 import type { SchoolFarmState } from '../../../lib/schoolFarmEngine';
+import type { UserRole } from '../../../types';
 import {
   bankDeposit,
   bankWithdraw,
@@ -7,6 +8,7 @@ import {
   CITY_LOAN_TIERS,
   CITY_MARKET_COMMODITIES,
   CITY_PETS,
+  cycleCityTimeOfDay,
   exchangeBankCoinsToGems,
   foundOrUpgradeCompany,
   getCommodityCurrentPrice,
@@ -18,7 +20,6 @@ import {
   interactWithCityPet,
   performPoliceAction,
   performTempleAction,
-  playCommunityLottery,
   repayBankLoan,
   restructureBankLoans,
   takeBankLoan,
@@ -81,6 +82,7 @@ export interface BuildLandmarkSpecParams {
   isLiveRoomEnabled?: boolean;
   isBossRaidEnabled?: boolean;
   careerAlignment?: CareerAlignmentOptions;
+  currentRole?: UserRole;
 }
 
 export function buildLandmarkInspectorSpec(params: BuildLandmarkSpecParams): LandmarkInspectorSpec {
@@ -98,6 +100,7 @@ export function buildLandmarkInspectorSpec(params: BuildLandmarkSpecParams): Lan
     isLiveRoomEnabled,
     isBossRaidEnabled,
     careerAlignment,
+    currentRole,
   } = params;
 
   const lm = LANDMARK_MAP[landmarkId];
@@ -645,24 +648,31 @@ export function buildLandmarkInspectorSpec(params: BuildLandmarkSpecParams): Lan
       const finePerStar = cityState.careerId === 'police_officer' ? 120 : 180;
       const totalFine = Math.max(180, cityState.wantedLevel * finePerStar + cityState.jailDaysRemaining * 160);
       const hasBounty = cityState.wantedLevel > 0 || cityState.jailDaysRemaining > 0;
+      const isStaff = currentRole === 'teacher' || currentRole === 'admin' || currentRole === 'super_admin';
 
       return {
         id: 'police',
-        nameTh: lm.nameTh,
-        subtitleTh: lm.subtitleTh,
+        nameTh: isStaff ? 'ศูนย์ดูแลความปลอดภัยชุมชน' : lm.nameTh,
+        subtitleTh: isStaff ? 'สายตรวจความปลอดภัย จราจร และอาสาสมัครชุมชน' : lm.subtitleTh,
         accentHex: lm.accentHex,
-        summaryMetrics: [
-          { labelTh: 'ระดับหมายจับ', valueTh: `${cityState.wantedLevel}/5 ★` },
-          { labelTh: 'ประวัติคดี', valueTh: `${cityState.criminalRecord} ครั้ง` },
-          { labelTh: 'สถานะคุมขัง', valueTh: inJail ? `ติดคุก ${cityState.jailDaysRemaining} วัน` : 'อิสระ' },
-        ],
+        summaryMetrics: isStaff
+          ? [
+              { labelTh: 'แต้มจิตอาสา', valueTh: `${cityState.karmaPoints} แต้ม` },
+              { labelTh: 'พลังงาน', valueTh: `${cityState.energy}/${maxEnergy}` },
+              { labelTh: 'สถานะชุมชน', valueTh: 'สงบเรียบร้อย' },
+            ]
+          : [
+              { labelTh: 'ความประพฤติ', valueTh: hasBounty ? `แก้ไข ${cityState.wantedLevel} ★` : 'ขาวสะอาด' },
+              { labelTh: 'แต้มจิตอาสา', valueTh: `${cityState.karmaPoints} แต้ม` },
+              { labelTh: 'สถานะ', valueTh: inJail ? `พักกิจกรรม ${cityState.jailDaysRemaining} วัน` : 'ปกติ' },
+            ],
         capabilities: [
           {
             id: 'patrol',
-            titleTh: 'ออกสายตรวจรักษาความสงบ',
-            effectTh: `รับ +${patrolPay} เหรียญ (ตำรวจได้ +280) · ลดหมายจับ -1 ★ · แต้มบุญ +6`,
+            titleTh: 'ออกสายตรวจดูแลความปลอดภัยชุมชน',
+            effectTh: `รับ +${patrolPay} เหรียญ (สายตำรวจได้ +280) · แต้มบุญ +6`,
             conditionTh: inJail
-              ? 'เงื่อนไข: ต้องไม่อยู่ในห้องขัง (ชำระค่าประกันตัวก่อน)'
+              ? 'เงื่อนไข: เคลียร์สถานะพักกิจกรรมก่อน'
               : `เงื่อนไข: ใช้พลังงาน ${patrolEnergy} หน่วย`,
             met: !inJail && cityState.energy >= patrolEnergy,
             quickActions: [
@@ -675,35 +685,35 @@ export function buildLandmarkInspectorSpec(params: BuildLandmarkSpecParams): Lan
               },
             ],
           },
+          ...(hasBounty
+            ? [
+                {
+                  id: 'bail',
+                  titleTh: 'ชำระค่าปรับ / บำเพ็ญประโยชน์',
+                  effectTh: 'ล้างสถานะค้างชำระและกลับมาทำกิจกรรมในเมืองได้ทันที',
+                  conditionTh: `เงื่อนไข: ค่าธรรมเนียม ${totalFine.toLocaleString()} เหรียญ (มี ${coins.toLocaleString()})`,
+                  met: coins >= totalFine,
+                  quickActions: [
+                    {
+                      id: 'pol-bail',
+                      labelTh: `เคลียร์สถานะ (-${totalFine})`,
+                      tone: 'danger' as const,
+                      disabled: coins < totalFine,
+                      onTrigger: () => onRunCityAction(performPoliceAction(cityState, 'pay_bail_or_fine', coins)),
+                    },
+                  ],
+                },
+              ]
+            : []),
           {
-            id: 'bail',
-            titleTh: 'ชำระค่าปรับ / ประกันตัวล้างหมายจับ',
-            effectTh: 'ล้างดาวหมายจับเป็น 0 ★ และปล่อยตัวจากห้องขังทันที',
-            conditionTh: hasBounty
-              ? `เงื่อนไข: ค่าปรับรวม ${totalFine.toLocaleString()} เหรียญ (มี ${coins.toLocaleString()})`
-              : 'เงื่อนไข: ประวัติขาวสะอาด ไม่จำเป็นต้องชำระค่าปรับ',
-            met: hasBounty && coins >= totalFine,
-            quickActions: hasBounty
-              ? [
-                  {
-                    id: 'pol-bail',
-                    labelTh: `ประกันตัว (-${totalFine})`,
-                    tone: 'danger',
-                    disabled: coins < totalFine,
-                    onTrigger: () => onRunCityAction(performPoliceAction(cityState, 'pay_bail_or_fine', coins)),
-                  },
-                ]
-              : undefined,
-          },
-          {
-            id: 'black-risk',
-            titleTh: 'ภารกิจเสี่ยงผิดกฎหมาย (จำลองผลลัพธ์)',
-            effectTh: 'ลุ้นกำไร +420 ถึง +1,100 เหรียญ แต่เสี่ยงโดนจับเสียค่าปรับ ติดคุก 2 วัน & Credit -40',
-            conditionTh: 'เงื่อนไข: ใช้พลังงาน 20 หน่วย · เปิดดูความเสี่ยงแต่ละภารกิจได้ในหน้าเต็ม',
-            met: !inJail && cityState.energy >= 20,
+            id: 'safety-civic',
+            titleTh: 'อบรมวินัยจราจร & มินิเกมอาสาความปลอดภัย',
+            effectTh: 'ฝึกการตัดสินใจด้านวินัยจราจร กฎหมายพื้นฐาน และรับโบนัสสายตรวจ ×1.8',
+            conditionTh: 'เงื่อนไข: กดเปิดศูนย์ความปลอดภัยด้านล่างเพื่อเล่นมินิเกมสายตรวจ',
+            met: true,
           },
         ],
-        deepActionLabelTh: 'เปิดศูนย์ตำรวจ & มินิเกมสายตรวจเต็มรูปแบบ',
+        deepActionLabelTh: 'เปิดศูนย์ความปลอดภัย & มินิเกมสายตรวจ',
       };
     }
 
@@ -820,23 +830,25 @@ export function buildLandmarkInspectorSpec(params: BuildLandmarkSpecParams): Lan
             met: Object.values(farmState.barn || {}).some((n) => (n || 0) > 0),
           },
           {
-            id: 'lottery-night',
-            titleTh: 'สลากชุมชน (50 เหรียญ) & ตลาดกลางคืน',
-            effectTh: `สลากลุ้นรางวัลสูงสุด 500 เหรียญ · ตลาดกลางคืน: ${isNightOpen ? 'เปิดให้บริการแล้ว!' : 'เปิดช่วงเย็น/กลางคืน'}`,
-            conditionTh:
-              coins >= 50
-                ? 'เงื่อนไข: สลากใบละ 50 เหรียญ · ตลาดกลางคืนสลับเวลาเป็นยามเย็น/ราตรี'
-                : 'เงื่อนไข: ต้องมี 50 เหรียญเพื่อซื้อสลากชุมชน',
-            met: coins >= 50,
-            quickActions: [
-              {
-                id: 'mkt-lotto',
-                labelTh: 'ลุ้นสลาก (-50)',
-                tone: 'amber',
-                disabled: coins < 50,
-                onTrigger: () => onRunCityAction(playCommunityLottery(cityState, coins)),
-              },
-            ],
+            id: 'night-market',
+            titleTh: 'ตลาดกลางคืน & สินค้าพิเศษประจำวัน',
+            effectTh: isNightOpen
+              ? 'ตลาดกลางคืนเปิดแล้ว! กดเปิดกระดานเพื่อเลือกซื้อสินค้าพิเศษ'
+              : 'เปิดให้บริการช่วงเย็นและกลางคืน (สลับเวลาเมืองเพื่อเข้าชมได้ทันที)',
+            conditionTh: isNightOpen
+              ? 'เงื่อนไข: พร้อมเข้าชมสินค้าพิเศษช่วงกลางคืน'
+              : 'เงื่อนไข: กดปุ่มสลับเวลาเพื่อเปิดบรรยากาศตลาดกลางคืน',
+            met: isNightOpen,
+            quickActions: !isNightOpen
+              ? [
+                  {
+                    id: 'mkt-time',
+                    labelTh: 'สลับช่วงเวลาเมือง',
+                    tone: 'amber',
+                    onTrigger: () => onRunCityAction(cycleCityTimeOfDay(cityState)),
+                  },
+                ]
+              : undefined,
           },
         ],
         deepActionLabelTh: 'เปิดกระดานราคาสินค้า & ซื้อขายทั้งหมด',

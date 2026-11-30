@@ -39,11 +39,17 @@ export function readCityAccountBundle(
   const safeUserId = userId || currentUser?.id || 'guest-farmer';
   const matchedStudent = resolveStudentForUser(currentUser, students);
   const resolvedStudentId = matchedStudent?.id || currentUser?.studentRecordId;
+  const roleFallbackName =
+    currentUser?.role === 'teacher' || currentUser?.role === 'admin' || currentUser?.role === 'super_admin'
+      ? 'คุณครู'
+      : currentUser
+        ? 'ผู้เล่น'
+        : 'นักเรียน';
   const ownerName =
     (matchedStudent ? `${matchedStudent.firstNameTh} ${matchedStudent.lastNameTh}` : '') ||
     currentUser?.fullNameTh ||
     currentUser?.fullNameEn ||
-    'นักเรียน';
+    roleFallbackName;
   const ownerRoom = matchedStudent ? `${matchedStudent.gradeLevel} ${matchedStudent.room}` : undefined;
   const todayDate = getTodayBangkokDate();
 
