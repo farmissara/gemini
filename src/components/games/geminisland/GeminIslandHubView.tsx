@@ -5446,6 +5446,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           question={activeChestQuestion}
           day={cityState.day}
           alreadyOpened={openedChestIdSet.has(activeChest.id)}
+          landscapeLayout={effectiveCompactLandscape}
           onSubmitAnswer={(isCorrect) => {
             const latest = cityStateRef.current;
             const res = resolveTreasureChestQuiz(latest, {

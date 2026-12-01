@@ -2529,6 +2529,51 @@ textarea::placeholder {
   }
 }
 
+.lifetown-treasure-quiz-landscape {
+  padding: 0.5rem;
+}
+
+.lifetown-treasure-quiz-landscape .lifetown-treasure-quiz-dialog {
+  width: min(100%, 44rem);
+  max-width: 44rem;
+  max-height: 96%;
+}
+
+.lifetown-treasure-quiz-landscape .lifetown-treasure-quiz-header {
+  padding: 0.55rem 1rem;
+}
+
+.lifetown-treasure-quiz-landscape .lifetown-treasure-quiz-body {
+  padding: 0.6rem 1rem;
+  gap: 0.5rem;
+}
+
+.lifetown-treasure-quiz-landscape .lifetown-treasure-quiz-reward {
+  padding: 0.4rem 0.75rem;
+}
+
+.lifetown-treasure-quiz-landscape .lifetown-treasure-quiz-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.lifetown-treasure-quiz-landscape .lifetown-treasure-quiz-option {
+  min-height: 2.75rem;
+  padding: 0.45rem 0.65rem;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.lifetown-treasure-quiz-landscape .lifetown-treasure-quiz-option-letter {
+  margin-top: 0;
+}
+
+.lifetown-treasure-quiz-landscape .lifetown-treasure-quiz-option-copy {
+  font-size: 0.875rem;
+  line-height: 1.25;
+}
+
 /* ========================================================
    GLOBAL VISUAL POLISH (Page Transitions, Skeleton, Toast, Tabular Numerals)
    ======================================================== */
