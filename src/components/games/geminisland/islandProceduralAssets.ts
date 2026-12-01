@@ -16,12 +16,14 @@ import type {
   StudentLifeAnimation,
 } from '../../../lib/voxelLifeSim';
 import {
+  isTownWorldStyle,
   RESIDENTIAL_LOT_SLOTS,
   type AvatarWardrobeConfig,
   type ExteriorDecorId,
   type SchoolHonorBadgeTier,
   type TownResidentHouse,
   type TownSeasonTheme,
+  type TownWorldStyle,
   type WardrobeFaceStyle,
   type WardrobeGender,
   type WardrobeHairStyle,
@@ -33,6 +35,176 @@ export type IslandZoneId = 'home' | 'business' | 'civic' | 'arcade';
 export type IslandLandmarkId =
   | Exclude<CityDistrictId, 'overview' | 'city_hall'>
   | 'arcade';
+
+interface TownStylePalette {
+  wall: string;
+  timber: string;
+  roof: string;
+  accent: string;
+  path: string;
+  clothColors: string[];
+  hair: string;
+  residentialVariants: { wall: string; roof: string }[];
+}
+
+const TOWN_STYLE_PALETTES: Record<TownWorldStyle, TownStylePalette> = {
+  japanese_village: {
+    wall: '#f0e5cf',
+    timber: '#62402d',
+    roof: '#303b3c',
+    accent: '#9f3550',
+    path: '#a69a82',
+    clothColors: ['#9f3550', '#315b67', '#b26b35', '#56416b', '#587246'],
+    hair: '#2b211d',
+    residentialVariants: [
+      { wall: '#f0e5cf', roof: '#303b3c' },
+      { wall: '#dbe4d1', roof: '#486257' },
+      { wall: '#e8d2ba', roof: '#793f45' },
+      { wall: '#e5e0d4', roof: '#485374' },
+      { wall: '#e7d6bb', roof: '#8a4b36' },
+      { wall: '#d2dee4', roof: '#3d5d78' },
+      { wall: '#e6d9cd', roof: '#67504a' },
+      { wall: '#d7e0cc', roof: '#536d4d' },
+    ],
+  },
+  thai_village: {
+    wall: '#d8bd8b',
+    timber: '#67452d',
+    roof: '#843f2d',
+    accent: '#d9a441',
+    path: '#ad9873',
+    clothColors: ['#a64232', '#c18a32', '#316f65', '#854c76', '#426b9a'],
+    hair: '#2a211d',
+    residentialVariants: [
+      { wall: '#d8bd8b', roof: '#843f2d' },
+      { wall: '#d7dfc2', roof: '#3e6559' },
+      { wall: '#ead1b8', roof: '#55416f' },
+      { wall: '#c7d9d2', roof: '#a97435' },
+      { wall: '#e2c7a2', roof: '#354e68' },
+      { wall: '#d8d1b4', roof: '#684c34' },
+      { wall: '#ead0bd', roof: '#6d3546' },
+      { wall: '#d3e2d4', roof: '#465d45' },
+    ],
+  },
+  cowboy_town: {
+    wall: '#b98352',
+    timber: '#68452f',
+    roof: '#493b32',
+    accent: '#c28a37',
+    path: '#ad8759',
+    clothColors: ['#9b4635', '#536c7c', '#765131', '#667b4c', '#8a6a9c'],
+    hair: '#36261b',
+    residentialVariants: [
+      { wall: '#c7a77e', roof: '#493b32' },
+      { wall: '#e4d6ba', roof: '#9a4938' },
+      { wall: '#c3cdb3', roof: '#50616a' },
+      { wall: '#c4d2d7', roof: '#68784f' },
+      { wall: '#d9c4aa', roof: '#6a443e' },
+      { wall: '#b8c2bb', roof: '#544360' },
+      { wall: '#dfd0b1', roof: '#788054' },
+      { wall: '#c7d8d8', roof: '#3f6371' },
+    ],
+  },
+  chinese_village: {
+    wall: '#e8d7b2',
+    timber: '#8b302b',
+    roof: '#29363c',
+    accent: '#e0ad35',
+    path: '#a79a83',
+    clothColors: ['#a82d2a', '#263e75', '#27715d', '#75437d', '#c17a27'],
+    hair: '#241c19',
+    residentialVariants: [
+      { wall: '#e8d7b2', roof: '#29363c' },
+      { wall: '#f0d7cc', roof: '#9d332c' },
+      { wall: '#d6e0d1', roof: '#315c75' },
+      { wall: '#efe2c3', roof: '#4a6548' },
+      { wall: '#d9e3eb', roof: '#43567d' },
+      { wall: '#ead7bd', roof: '#a46b2d' },
+      { wall: '#dfd3e5', roof: '#68416d' },
+      { wall: '#d4e4d9', roof: '#34705d' },
+    ],
+  },
+  medieval_town: {
+    wall: '#b3ad98',
+    timber: '#594537',
+    roof: '#465265',
+    accent: '#8c3434',
+    path: '#858078',
+    clothColors: ['#8c3434', '#405a78', '#647243', '#73558c', '#a76b35'],
+    hair: '#30251f',
+    residentialVariants: [
+      { wall: '#b3ad98', roof: '#465265' },
+      { wall: '#d8c8b3', roof: '#7e393c' },
+      { wall: '#c8d0b5', roof: '#53664b' },
+      { wall: '#b9c9d1', roof: '#7b663e' },
+      { wall: '#d6c6b7', roof: '#3c4855' },
+      { wall: '#c8d2dc', roof: '#394f70' },
+      { wall: '#d8c6df', roof: '#60456b' },
+      { wall: '#d5dcc8', roof: '#405b45' },
+    ],
+  },
+  fantasy_realm: {
+    wall: '#d8c8ed',
+    timber: '#563777',
+    roof: '#34274b',
+    accent: '#42c5b5',
+    path: '#9a91b5',
+    clothColors: ['#7746a1', '#326c8d', '#9d4c76', '#53865c', '#ad7837'],
+    hair: '#342648',
+    residentialVariants: [
+      { wall: '#d8c8ed', roof: '#34274b' },
+      { wall: '#c6dced', roof: '#35677e' },
+      { wall: '#d0e5d7', roof: '#3d796f' },
+      { wall: '#f0d1df', roof: '#764278' },
+      { wall: '#efe0b7', roof: '#8b6636' },
+      { wall: '#d4e5c4', roof: '#527044' },
+      { wall: '#d5d1ef', roof: '#48457c' },
+      { wall: '#f0d0cb', roof: '#8b3f58' },
+    ],
+  },
+  futuristic_city: {
+    wall: '#9cb7c9',
+    timber: '#334d62',
+    roof: '#1c2c3d',
+    accent: '#29d6e8',
+    path: '#607c92',
+    clothColors: ['#1f8798', '#3853a0', '#8f397b', '#487a58', '#b66c36'],
+    hair: '#202e3a',
+    residentialVariants: [
+      { wall: '#9cb7c9', roof: '#1c2c3d' },
+      { wall: '#b5e0e5', roof: '#176d7a' },
+      { wall: '#d7c9e8', roof: '#713d83' },
+      { wall: '#c6d6e3', roof: '#374d83' },
+      { wall: '#c5e1d3', roof: '#286952' },
+      { wall: '#e4d2e7', roof: '#873d7f' },
+      { wall: '#c5d5ef', roof: '#425bb1' },
+      { wall: '#d5e0e3', roof: '#38505d' },
+    ],
+  },
+  pirate_village: {
+    wall: '#b58b5e',
+    timber: '#4a3124',
+    roof: '#34312c',
+    accent: '#bd522d',
+    path: '#b29a72',
+    clothColors: ['#9c382f', '#334b63', '#896337', '#516345', '#59426e'],
+    hair: '#2d211b',
+    residentialVariants: [
+      { wall: '#b58b5e', roof: '#34312c' },
+      { wall: '#d4c4a5', roof: '#9a4632' },
+      { wall: '#b8c8c2', roof: '#315c5c' },
+      { wall: '#d7d0bd', roof: '#54465c' },
+      { wall: '#c6d6df', roof: '#3a506b' },
+      { wall: '#e1cba8', roof: '#98672e' },
+      { wall: '#c7d8c5', roof: '#496b45' },
+      { wall: '#e0cbd5', roof: '#773b4d' },
+    ],
+  },
+};
+
+function getTownStylePalette(theme: TownSeasonTheme): TownStylePalette | null {
+  return isTownWorldStyle(theme) ? TOWN_STYLE_PALETTES[theme] : null;
+}
 
 export interface IslandLandmarkDef {
   id: IslandLandmarkId;
@@ -390,6 +562,8 @@ export interface SailboatHandle {
 
 export interface BuiltIslandWorld {
   worldGroup: THREE.Group;
+  roadNetworkGroup: THREE.Group;
+  streetLampGroup: THREE.Group;
   landmarkGroups: Record<IslandLandmarkId, THREE.Group>;
   landmarkHitboxes: THREE.Mesh[];
   oceanMesh: THREE.Mesh;
@@ -1103,6 +1277,10 @@ export function buildGeminIslandWorld(
     roughness: 0.84,
   });
 
+  const roadNetworkGroup = new THREE.Group();
+  roadNetworkGroup.name = 'town-road-network';
+  worldGroup.add(roadNetworkGroup);
+
   // Central cobblestone plaza floor
   const centralPlazaDisc = new THREE.Mesh(
     tracker.trackGeo(new THREE.CylinderGeometry(9.2, 9.5, 0.16, 48)),
@@ -1110,23 +1288,23 @@ export function buildGeminIslandWorld(
   );
   centralPlazaDisc.position.set(0, 0.08, 0);
   centralPlazaDisc.receiveShadow = true;
-  worldGroup.add(centralPlazaDisc);
+  roadNetworkGroup.add(centralPlazaDisc);
 
   const nsRoadNorth = new THREE.Mesh(tracker.trackGeo(new THREE.BoxGeometry(4.5, 0.08, 70)), roadMat);
   nsRoadNorth.position.set(0, 0.11, -15.5);
   nsRoadNorth.receiveShadow = true;
-  worldGroup.add(nsRoadNorth);
+  roadNetworkGroup.add(nsRoadNorth);
 
   const nsRoadSouth = new THREE.Mesh(tracker.trackGeo(new THREE.BoxGeometry(4.5, 0.08, 22)), roadMat);
   nsRoadSouth.position.set(0, 0.11, 38.5);
   nsRoadSouth.receiveShadow = true;
-  worldGroup.add(nsRoadSouth);
+  roadNetworkGroup.add(nsRoadSouth);
 
   const ewRoad = new THREE.Mesh(tracker.trackGeo(new THREE.BoxGeometry(4.5, 0.08, 108)), roadMat);
   ewRoad.position.set(0, 0.105, 0);
   ewRoad.rotation.y = Math.PI / 2;
   ewRoad.receiveShadow = true;
-  worldGroup.add(ewRoad);
+  roadNetworkGroup.add(ewRoad);
 
   // Textured circular boulevard loop + stone curbs
   const loopRoad = new THREE.Mesh(
@@ -1143,7 +1321,7 @@ export function buildGeminIslandWorld(
   loopRoad.rotation.x = -Math.PI / 2;
   loopRoad.position.y = 0.125;
   loopRoad.receiveShadow = true;
-  worldGroup.add(loopRoad);
+  roadNetworkGroup.add(loopRoad);
 
   for (const curbR of [15.25, 19.75]) {
     const curb = new THREE.Mesh(
@@ -1153,7 +1331,7 @@ export function buildGeminIslandWorld(
     curb.rotation.x = Math.PI / 2;
     curb.position.y = 0.14;
     curb.receiveShadow = true;
-    worldGroup.add(curb);
+    roadNetworkGroup.add(curb);
   }
 
   // Outer Scenic Cobblestone Promenade Ring (r = 39.5, skipping canal crossings cleanly)
@@ -1180,18 +1358,18 @@ export function buildGeminIslandWorld(
   }
   outerPaverInst.receiveShadow = true;
   outerPaverInst.computeBoundingSphere();
-  worldGroup.add(outerPaverInst);
+  roadNetworkGroup.add(outerPaverInst);
 
   // Pedestrian crosswalk stripes around Central Plaza & Canal Bridge
   const crosswalkMat = tracker.mat({ color: '#f8fafc', roughness: 0.72 });
   for (const cwZ of [-10.2, 10.2, 18.6]) {
     for (let sx = -1.35; sx <= 1.35; sx += 0.54) {
-      addBox(tracker, worldGroup, 0.28, 0.02, 1.35, sx, 0.155, cwZ, crosswalkMat, false, true);
+      addBox(tracker, roadNetworkGroup, 0.28, 0.02, 1.35, sx, 0.155, cwZ, crosswalkMat, false, true);
     }
   }
   for (const cwX of [-10.2, 10.2]) {
     for (let sz = -1.35; sz <= 1.35; sz += 0.54) {
-      addBox(tracker, worldGroup, 1.35, 0.02, 0.28, cwX, 0.155, sz, crosswalkMat, false, true);
+      addBox(tracker, roadNetworkGroup, 1.35, 0.02, 0.28, cwX, 0.155, sz, crosswalkMat, false, true);
     }
   }
 
@@ -2409,7 +2587,10 @@ export function buildGeminIslandWorld(
   lampPoles.computeBoundingSphere();
   lampBulbs.computeBoundingSphere();
   lampCaps.computeBoundingSphere();
-  worldGroup.add(lampPoles, lampBulbs, lampCaps);
+  const streetLampGroup = new THREE.Group();
+  streetLampGroup.name = 'town-street-lamps';
+  streetLampGroup.add(lampPoles, lampBulbs, lampCaps);
+  worldGroup.add(streetLampGroup);
 
   // Soft Billowing Organic Clouds
   const cloudsGroup = new THREE.InstancedMesh(
@@ -2504,6 +2685,8 @@ export function buildGeminIslandWorld(
 
   return {
     worldGroup,
+    roadNetworkGroup,
+    streetLampGroup,
     landmarkGroups,
     landmarkHitboxes,
     oceanMesh,
@@ -2548,17 +2731,17 @@ function buildSculptedCharacterHead(
 ) {
   const faceStyle = options?.faceStyle || 'smile';
   const gender = options?.gender || 'neutral';
-  const scleraMat = tracker.mat({ color: '#ffffff', roughness: 0.2 });
-  const irisMat = tracker.mat({ color: '#0f172a', roughness: 0.15 });
-  const glintMat = tracker.mat({ color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 0.55 });
-  const smileMat = tracker.mat({ color: '#9a3412', roughness: 0.55 });
+  const scleraMat = tracker.mat({ color: '#f8fafc', roughness: 0.3 });
+  const irisMat = tracker.mat({ color: '#0f172a', roughness: 0.24 });
+  const glintMat = tracker.mat({ color: '#ffffff', roughness: 0.25 });
+  const smileMat = tracker.mat({ color: '#7c3f32', roughness: 0.8 });
   const blushMat = tracker.mat({
     color: faceStyle === 'cheerful' ? '#fb7185' : '#fda4af',
-    roughness: 0.7,
+    roughness: 0.82,
     transparent: true,
-    opacity: faceStyle === 'cheerful' ? 0.72 : 0.52,
+    opacity: faceStyle === 'cheerful' ? 0.3 : 0.16,
   });
-  const noseMat = tracker.mat({ color: '#f4b592', roughness: 0.65 });
+  const noseMat = tracker.mat({ color: '#d9a58f', roughness: 0.78 });
 
   // Neck
   addCyl(
@@ -2566,25 +2749,25 @@ function buildSculptedCharacterHead(
     parent,
     radius * (gender === 'female' ? 0.31 : 0.35),
     radius * (gender === 'female' ? 0.36 : 0.42),
-    radius * 0.42,
-    10,
+    radius * 0.9,
+    14,
     0,
-    headY - radius * 0.95,
+    headY - radius * 1.25,
     0,
     skinMat
   );
 
   // Main head
-  const head = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius, 18, 16)), skinMat);
-  head.scale.set(gender === 'female' ? 0.97 : 1.01, 1.04, 0.96);
+  const head = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius, 32, 24)), skinMat);
+  head.scale.set(gender === 'female' ? 0.92 : 0.95, 1.12, 0.94);
   head.position.set(0, headY, 0);
   head.castShadow = true;
   parent.add(head);
 
   // Ears
   for (const dir of [-1, 1]) {
-    const ear = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius * 0.21, 8, 8)), skinMat);
-    ear.scale.set(0.6, 0.95, 0.75);
+    const ear = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius * 0.18, 12, 10)), skinMat);
+    ear.scale.set(0.68, 0.9, 0.62);
     ear.position.set(dir * radius * 0.96, headY - radius * 0.03, -radius * 0.05);
     parent.add(ear);
   }
@@ -2592,25 +2775,25 @@ function buildSculptedCharacterHead(
   // Facial features facing +Z
   const faceZ = radius * 0.92;
   for (const dir of [-1, 1]) {
-    const ex = dir * radius * 0.35;
-    const sclera = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius * 0.15, 8, 6)), scleraMat);
-    sclera.scale.set(0.95, 1.1, 0.5);
+    const ex = dir * radius * 0.32;
+    const sclera = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius * 0.12, 14, 12)), scleraMat);
+    sclera.scale.set(0.92, 1.02, 0.52);
     sclera.position.set(ex, headY + radius * 0.05, faceZ);
     parent.add(sclera);
 
-    const iris = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius * 0.095, 8, 6)), irisMat);
-    iris.scale.set(0.9, 1.05, 0.55);
-    iris.position.set(ex, headY + radius * 0.04, faceZ + radius * 0.05);
+    const iris = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius * 0.07, 12, 10)), irisMat);
+    iris.scale.set(0.92, 1.02, 0.58);
+    iris.position.set(ex, headY + radius * 0.045, faceZ + radius * 0.04);
     parent.add(iris);
 
-    const glint = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius * 0.035, 6, 4)), glintMat);
-    glint.position.set(ex - radius * 0.03, headY + radius * 0.08, faceZ + radius * 0.08);
+    const glint = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius * 0.022, 8, 6)), glintMat);
+    glint.position.set(ex - radius * 0.02, headY + radius * 0.075, faceZ + radius * 0.065);
     parent.add(glint);
 
     // Eyelash wing accent for female preset/style
     if (gender === 'female') {
       const lash = new THREE.Mesh(
-        tracker.trackGeo(new THREE.BoxGeometry(radius * 0.12, radius * 0.035, radius * 0.04)),
+        tracker.trackGeo(new THREE.BoxGeometry(radius * 0.1, radius * 0.025, radius * 0.025)),
         irisMat
       );
       lash.position.set(ex + dir * radius * 0.12, headY + radius * 0.14, faceZ + radius * 0.04);
@@ -2618,14 +2801,14 @@ function buildSculptedCharacterHead(
       parent.add(lash);
     }
 
-    const brow = new THREE.Mesh(tracker.trackGeo(new THREE.BoxGeometry(radius * 0.22, radius * 0.05, radius * 0.05)), hairMat);
-    brow.position.set(ex, headY + radius * 0.24, faceZ + radius * 0.02);
+    const brow = new THREE.Mesh(tracker.trackGeo(new THREE.BoxGeometry(radius * 0.2, radius * 0.026, radius * 0.03)), hairMat);
+    brow.position.set(ex, headY + radius * 0.22, faceZ + radius * 0.01);
     brow.rotation.z = faceStyle === 'cool' ? dir * 0.16 : dir * -0.1;
     parent.add(brow);
 
-    const blush = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius * 0.12, 8, 6)), blushMat);
-    blush.scale.set(1.25, 0.7, 0.35);
-    blush.position.set(ex * 1.32, headY - radius * 0.16, faceZ - radius * 0.04);
+    const blush = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius * 0.085, 10, 8)), blushMat);
+    blush.scale.set(1.3, 0.55, 0.25);
+    blush.position.set(ex * 1.35, headY - radius * 0.16, faceZ - radius * 0.04);
     parent.add(blush);
   }
 
@@ -2661,27 +2844,27 @@ function buildSculptedCharacterHead(
     parent.add(bridge);
   }
 
-  const nose = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius * 0.1, 8, 6)), noseMat);
-  nose.position.set(0, headY - radius * 0.08, faceZ + radius * 0.06);
+  const nose = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius * 0.075, 12, 10)), noseMat);
+  nose.scale.set(0.9, 1.2, 0.8);
+  nose.position.set(0, headY - radius * 0.08, faceZ + radius * 0.045);
   parent.add(nose);
 
+  const mouthWidth = radius * (faceStyle === 'cheerful' ? 0.3 : faceStyle === 'cool' ? 0.2 : 0.24);
+  const smileCurve = new THREE.QuadraticBezierCurve3(
+    new THREE.Vector3(-mouthWidth, headY - radius * 0.25, faceZ + radius * 0.045),
+    new THREE.Vector3(0, headY - radius * (faceStyle === 'cheerful' ? 0.36 : 0.32), faceZ + radius * 0.065),
+    new THREE.Vector3(mouthWidth, headY - radius * 0.25, faceZ + radius * 0.045)
+  );
   const smile = new THREE.Mesh(
-    tracker.trackGeo(
-      new THREE.BoxGeometry(
-        radius * (faceStyle === 'cheerful' ? 0.34 : faceStyle === 'cool' ? 0.22 : 0.27),
-        radius * (faceStyle === 'cheerful' ? 0.075 : 0.05),
-        radius * 0.05
-      )
-    ),
+    tracker.trackGeo(new THREE.TubeGeometry(smileCurve, 12, radius * 0.018, 6, false)),
     smileMat
   );
-  smile.position.set(faceStyle === 'cool' ? radius * 0.04 : 0, headY - radius * 0.28, faceZ + radius * 0.02);
-  if (faceStyle === 'cool') smile.rotation.z = 0.14;
+  smile.position.x = faceStyle === 'cool' ? radius * 0.04 : 0;
   parent.add(smile);
 
   // Layered hair crown & bangs
   const hairCrown = new THREE.Mesh(
-    tracker.trackGeo(new THREE.SphereGeometry(radius * 1.07, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62)),
+    tracker.trackGeo(new THREE.SphereGeometry(radius * 1.07, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.62)),
     hairMat
   );
   hairCrown.position.set(0, headY + radius * 0.12, -radius * 0.06);
@@ -2890,19 +3073,23 @@ export function buildPlayerAvatarRig(
   vehicleId: CityVehicleId,
   petId: CityPetId,
   wardrobe?: AvatarWardrobeConfig,
-  isRiding = true
+  isRiding = true,
+  townTheme: TownSeasonTheme = 'normal'
 ): PlayerRigHandles {
   const root = new THREE.Group();
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
 
+  const stylePalette = getTownStylePalette(townTheme);
+  const japaneseVillage = townTheme === 'japanese_village';
   const gender: WardrobeGender = wardrobe?.gender || 'neutral';
   const outfitStyle: WardrobeOutfitStyle = wardrobe?.outfitStyle || 'casual_tee';
   const faceStyle: WardrobeFaceStyle = wardrobe?.faceStyle || 'smile';
-  const primaryShirtHex =
+  const primaryShirtHex = stylePalette?.clothColors[0] || (
     outfitStyle === 'school_uniform'
       ? '#f8fafc'
-      : wardrobe?.outfitColor || shirtHex || '#4f46e5';
+      : wardrobe?.outfitColor || shirtHex || '#4f46e5'
+  );
 
   const shadowTex = createIslandContactShadowTexture(tracker);
   const shadowPlane = new THREE.Mesh(
@@ -2913,64 +3100,219 @@ export function buildPlayerAvatarRig(
   shadowPlane.position.y = 0.03;
   root.add(shadowPlane);
 
-  const skinMat = tracker.mat({ color: wardrobe?.skinTone || '#fbd3b6', roughness: 0.64 });
-  const shirtMat = tracker.mat({ color: primaryShirtHex, roughness: 0.54 });
+  const skinMat = tracker.mat({ color: wardrobe?.skinTone || '#fbd3b6', roughness: 0.82 });
+  const shirtMat = tracker.mat({ color: primaryShirtHex, roughness: 0.9 });
   const accentOutfitMat = tracker.mat({
     color: wardrobe?.outfitColor || shirtHex || '#e11d48',
-    roughness: 0.52,
+    roughness: 0.84,
   });
-  const jacketTrimMat = tracker.mat({ color: '#ffffff', roughness: 0.58 });
+  const jacketTrimMat = tracker.mat({ color: '#ffffff', roughness: 0.84 });
   const hasSkirt =
+    japaneseVillage ||
+    townTheme === 'thai_village' ||
     outfitStyle === 'pleated_skirt' ||
     (outfitStyle === 'school_uniform' && gender === 'female');
-  const pantsColor =
-    outfitStyle === 'sport_jersey'
+  const pantsColor = stylePalette
+    ? townTheme === 'cowboy_town' || townTheme === 'pirate_village'
+      ? '#3d3129'
+      : townTheme === 'futuristic_city'
+        ? '#273444'
+        : '#334155'
+    : outfitStyle === 'sport_jersey'
       ? '#0f172a'
       : outfitStyle === 'thai_chut'
         ? wardrobe?.outfitColor || '#7e22ce'
         : hasSkirt
           ? '#e2e8f0'
           : '#1e293b';
-  const pantsMat = tracker.mat({ color: pantsColor, roughness: 0.72 });
-  const shoeMat = tracker.mat({ color: '#0f172a', roughness: 0.68 });
-  const soleMat = tracker.mat({ color: '#f8fafc', roughness: 0.75 });
-  const hairMat = tracker.mat({ color: wardrobe?.hairColor || '#1e293b', roughness: 0.78 });
-  const packMat = tracker.mat({ color: wardrobe?.backpackColor || '#f59e0b', roughness: 0.58 });
+  const pantsMat = tracker.mat({ color: pantsColor, roughness: 0.9 });
+  const shoeMat = tracker.mat({
+    color: stylePalette?.timber || '#0f172a',
+    roughness: 0.9,
+  });
+  const soleMat = tracker.mat({ color: '#f8fafc', roughness: 0.88 });
+  const hairMat = tracker.mat({
+    color: stylePalette?.hair || wardrobe?.hairColor || '#1e293b',
+    roughness: 0.9,
+  });
+  const packMat = tracker.mat({ color: wardrobe?.backpackColor || '#f59e0b', roughness: 0.84 });
 
   // Hip-pivoted articulated legs + two-tone sneakers (skirts swap upper trouser leg for skin + knee socks)
   const buildLegPivot = (sideX: number) => {
     const pivot = new THREE.Group();
     pivot.position.set(sideX, 0.66, 0);
     if (hasSkirt) {
-      addCyl(tracker, pivot, 0.1, 0.088, 0.28, 10, 0, -0.14, 0, skinMat);
-      addCyl(tracker, pivot, 0.092, 0.082, 0.24, 10, 0, -0.4, 0, pantsMat);
+      addCapsule(pivot, 0.09, 0.1, 0, -0.14, 0, skinMat);
+      addCapsule(pivot, 0.082, 0.076, 0, -0.4, 0, pantsMat);
     } else {
-      addCyl(tracker, pivot, 0.115, 0.095, 0.52, 10, 0, -0.26, 0, pantsMat);
+      addCapsule(pivot, 0.1, 0.32, 0, -0.26, 0, pantsMat);
     }
-    addRoundedBox(tracker, pivot, 0.21, 0.11, 0.3, 0.06, 0, -0.55, 0.04, shoeMat, 0.02);
-    addRoundedBox(tracker, pivot, 0.22, 0.05, 0.32, 0.06, 0, -0.62, 0.04, soleMat, 0.01);
+    if (japaneseVillage) {
+      addRoundedBox(tracker, pivot, 0.2, 0.06, 0.28, 0.03, 0, -0.55, 0.05, shoeMat, 0.02);
+      addRoundedBox(tracker, pivot, 0.055, 0.12, 0.06, 0.02, 0, -0.49, 0.12, shoeMat, 0.01);
+    } else if (townTheme === 'thai_village') {
+      addRoundedBox(tracker, pivot, 0.19, 0.07, 0.25, 0.03, 0, -0.55, 0.05, shoeMat, 0.02);
+    } else {
+      addRoundedBox(tracker, pivot, 0.21, 0.11, 0.3, 0.06, 0, -0.55, 0.04, shoeMat, 0.02);
+      addRoundedBox(tracker, pivot, 0.22, 0.05, 0.32, 0.06, 0, -0.62, 0.04, soleMat, 0.01);
+    }
     bodyGroup.add(pivot);
     return pivot;
   };
   const legSpread = gender === 'female' ? 0.125 : 0.145;
+  const addCapsule = (
+    parent: THREE.Object3D,
+    radius: number,
+    length: number,
+    x: number,
+    y: number,
+    z: number,
+    material: THREE.Material
+  ) => {
+    const mesh = new THREE.Mesh(
+      tracker.trackGeo(new THREE.CapsuleGeometry(radius, length, 4, 12)),
+      material
+    );
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+    return mesh;
+  };
   const leftLeg = buildLegPivot(-legSpread);
   const rightLeg = buildLegPivot(legSpread);
 
   // Tailored tapered torso adjusted gently by gender silhouette
   const topWidth = gender === 'female' ? 0.24 : gender === 'male' ? 0.29 : 0.27;
   const waistWidth = gender === 'female' ? 0.2 : 0.235;
-  addCyl(tracker, bodyGroup, topWidth, waistWidth, 0.72, 14, 0, 1.02, 0, shirtMat);
+  addCyl(tracker, bodyGroup, topWidth, waistWidth, 0.72, 22, 0, 1.02, 0, shirtMat);
 
   if (hasSkirt) {
     const skirtMat =
       outfitStyle === 'school_uniform'
         ? tracker.mat({ color: '#1e3a8a', roughness: 0.62 })
         : accentOutfitMat;
-    addCyl(tracker, bodyGroup, 0.22, 0.36, 0.34, 14, 0, 0.58, 0, skirtMat);
+    addCyl(tracker, bodyGroup, 0.22, 0.36, 0.34, 20, 0, 0.58, 0, skirtMat);
   }
 
   // Outfit-specific 3D details
-  if (outfitStyle === 'school_uniform') {
+  if (japaneseVillage) {
+    const robeMat = shirtMat;
+    const obiMat = tracker.mat({
+      color: gender === 'female' ? '#d9a441' : '#28364b',
+      roughness: 0.88,
+    });
+    const collarMat = tracker.mat({ color: '#f5ead2', roughness: 0.9 });
+    addRoundedBox(tracker, bodyGroup, 0.58, 0.72, 0.13, 0.08, 0, 1.02, 0.17, robeMat, 0.04);
+    for (const side of [-1, 1]) {
+      const sleeve = addRoundedBox(
+        tracker,
+        bodyGroup,
+        0.28,
+        0.24,
+        0.24,
+        0.06,
+        side * 0.38,
+        1.12,
+        0.02,
+        robeMat,
+        0.035
+      );
+      sleeve.rotation.z = side * -0.08;
+    }
+    const leftCollar = addRoundedBox(
+      tracker,
+      bodyGroup,
+      0.12,
+      0.5,
+      0.07,
+      0.03,
+      -0.075,
+      1.08,
+      0.245,
+      collarMat,
+      0.015
+    );
+    leftCollar.rotation.z = -0.32;
+    const rightCollar = addRoundedBox(
+      tracker,
+      bodyGroup,
+      0.12,
+      0.5,
+      0.07,
+      0.03,
+      0.075,
+      1.08,
+      0.25,
+      robeMat,
+      0.015
+    );
+    rightCollar.rotation.z = 0.32;
+    addRoundedBox(tracker, bodyGroup, 0.5, 0.16, 0.3, 0.05, 0, 0.72, 0, obiMat, 0.025);
+  } else if (stylePalette) {
+    const trimMat = tracker.mat({ color: stylePalette.accent, roughness: 0.84 });
+    const darkMat = tracker.mat({ color: stylePalette.timber, roughness: 0.9 });
+    switch (townTheme) {
+      case 'thai_village': {
+        const sabai = addRoundedBox(tracker, bodyGroup, 0.16, 0.68, 0.1, 0.03, -0.04, 1.03, 0.19, trimMat, 0.01);
+        sabai.rotation.z = gender === 'female' ? 0.45 : 0.25;
+        addRoundedBox(tracker, bodyGroup, 0.5, 0.13, 0.29, 0.04, 0, 0.72, 0, darkMat, 0.02);
+        addCyl(tracker, bodyGroup, 0.23, 0.27, 0.36, 18, 0, 0.48, 0, trimMat);
+        break;
+      }
+      case 'cowboy_town': {
+        addRoundedBox(tracker, bodyGroup, 0.58, 0.64, 0.12, 0.06, 0, 1.02, 0.16, darkMat, 0.025);
+        addRoundedBox(tracker, bodyGroup, 0.5, 0.13, 0.29, 0.04, 0, 0.72, 0, trimMat, 0.02);
+        const kerchief = addRoundedBox(tracker, bodyGroup, 0.23, 0.18, 0.06, 0.02, 0, 1.27, 0.22, trimMat, 0.01);
+        kerchief.rotation.x = -0.12;
+        break;
+      }
+      case 'chinese_village': {
+        const collar = addRoundedBox(tracker, bodyGroup, 0.45, 0.12, 0.08, 0.02, 0, 1.3, 0.17, trimMat, 0.01);
+        collar.rotation.x = -0.14;
+        addRoundedBox(tracker, bodyGroup, 0.47, 0.14, 0.28, 0.04, 0, 0.72, 0, darkMat, 0.02);
+        for (const x of [-0.12, 0.12]) {
+          const button = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.035, 8, 6)), trimMat);
+          button.position.set(x, 1.13, 0.19);
+          bodyGroup.add(button);
+        }
+        break;
+      }
+      case 'medieval_town': {
+        addRoundedBox(tracker, bodyGroup, 0.58, 0.58, 0.14, 0.05, 0, 1.03, -0.02, darkMat, 0.025);
+        addRoundedBox(tracker, bodyGroup, 0.56, 0.14, 0.31, 0.04, 0, 0.72, 0, trimMat, 0.025);
+        for (const side of [-1, 1]) {
+          addRoundedBox(tracker, bodyGroup, 0.16, 0.25, 0.15, 0.03, side * 0.25, 1.28, 0.03, trimMat, 0.02);
+        }
+        break;
+      }
+      case 'fantasy_realm': {
+        const cape = addRoundedBox(tracker, bodyGroup, 0.54, 0.75, 0.08, 0.04, 0, 0.98, -0.18, darkMat, 0.03);
+        cape.rotation.x = -0.08;
+        addRoundedBox(tracker, bodyGroup, 0.5, 0.13, 0.28, 0.04, 0, 0.72, 0, trimMat, 0.025);
+        const gem = new THREE.Mesh(tracker.trackGeo(new THREE.OctahedronGeometry(0.09, 0)), trimMat);
+        gem.position.set(0, 1.12, 0.2);
+        bodyGroup.add(gem);
+        break;
+      }
+      case 'futuristic_city': {
+        const panel = tracker.mat({ color: stylePalette.accent, emissive: stylePalette.accent, emissiveIntensity: 0.42, roughness: 0.4 });
+        addRoundedBox(tracker, bodyGroup, 0.58, 0.65, 0.12, 0.04, 0, 1.02, 0.17, darkMat, 0.025);
+        addRoundedBox(tracker, bodyGroup, 0.42, 0.06, 0.06, 0.02, 0, 1.12, 0.24, panel, 0.01);
+        addRoundedBox(tracker, bodyGroup, 0.49, 0.12, 0.29, 0.04, 0, 0.72, 0, trimMat, 0.02);
+        break;
+      }
+      case 'pirate_village': {
+        addRoundedBox(tracker, bodyGroup, 0.6, 0.66, 0.14, 0.04, 0, 1.02, 0.16, darkMat, 0.025);
+        addRoundedBox(tracker, bodyGroup, 0.52, 0.14, 0.3, 0.04, 0, 0.72, 0, trimMat, 0.02);
+        const sash = addRoundedBox(tracker, bodyGroup, 0.12, 0.55, 0.07, 0.02, 0.12, 1.03, 0.24, trimMat, 0.01);
+        sash.rotation.z = -0.22;
+        break;
+      }
+      default:
+        break;
+    }
+  } else if (outfitStyle === 'school_uniform') {
     const tieColor = gender === 'female' ? '#e11d48' : '#1d4ed8';
     const tieMat = tracker.mat({ color: tieColor, roughness: 0.5 });
     if (gender === 'female') {
@@ -3010,7 +3352,7 @@ export function buildPlayerAvatarRig(
     sabai.rotation.z = gender === 'female' ? 0.45 : 0;
   }
 
-  addCyl(tracker, bodyGroup, waistWidth + 0.01, waistWidth + 0.01, 0.07, 14, 0, 0.69, 0, shoeMat);
+  addCyl(tracker, bodyGroup, waistWidth + 0.01, waistWidth + 0.01, 0.07, 18, 0, 0.69, 0, shoeMat);
   addRoundedBox(
     tracker,
     bodyGroup,
@@ -3024,7 +3366,7 @@ export function buildPlayerAvatarRig(
     tracker.mat({ color: '#facc15', metalness: 0.6, roughness: 0.3 }),
     0.01
   );
-  addCyl(tracker, bodyGroup, 0.14, 0.18, 0.09, 12, 0, 1.38, 0, jacketTrimMat);
+  addCyl(tracker, bodyGroup, 0.14, 0.18, 0.09, 18, 0, 1.38, 0, jacketTrimMat);
   // Adventure backpack
   addRoundedBox(tracker, bodyGroup, 0.38, 0.46, 0.2, 0.08, 0, 1.04, -0.27, packMat, 0.03);
 
@@ -3032,13 +3374,33 @@ export function buildPlayerAvatarRig(
   const buildArmPivot = (sideX: number) => {
     const pivot = new THREE.Group();
     pivot.position.set(sideX, 1.31, 0);
-    const shoulderCap = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.1, 10, 8)), shirtMat);
+    const shoulderCap = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.1, 14, 12)), shirtMat);
     pivot.add(shoulderCap);
-    addCyl(tracker, pivot, 0.092, 0.08, 0.22, 10, 0, -0.11, 0, shirtMat);
-    addCyl(tracker, pivot, 0.072, 0.062, 0.3, 10, 0, -0.35, 0, skinMat);
-    const hand = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.074, 8, 8)), skinMat);
-    hand.position.y = -0.52;
-    pivot.add(hand);
+    addCapsule(pivot, 0.08, 0.06, 0, -0.11, 0, shirtMat);
+    addCapsule(pivot, 0.062, 0.176, 0, -0.35, 0, skinMat);
+
+    const palm = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.055, 14, 12)), skinMat);
+    palm.scale.set(0.82, 1.12, 0.64);
+    palm.position.set(0, -0.525, 0.01);
+    pivot.add(palm);
+
+    for (const fingerX of [-0.025, -0.008, 0.008, 0.025]) {
+      const finger = new THREE.Mesh(
+        tracker.trackGeo(new THREE.CapsuleGeometry(0.012, 0.034, 3, 8)),
+        skinMat
+      );
+      finger.position.set(fingerX, -0.582, 0.018);
+      pivot.add(finger);
+    }
+
+    const thumb = new THREE.Mesh(
+      tracker.trackGeo(new THREE.CapsuleGeometry(0.014, 0.04, 3, 8)),
+      skinMat
+    );
+    thumb.position.set(Math.sign(sideX) * 0.045, -0.548, 0.024);
+    thumb.rotation.z = Math.sign(sideX) * 0.72;
+    pivot.add(thumb);
+
     bodyGroup.add(pivot);
     return pivot;
   };
@@ -3046,43 +3408,122 @@ export function buildPlayerAvatarRig(
   const leftArm = buildArmPivot(-armOffset);
   const rightArm = buildArmPivot(armOffset);
 
-  const hairStyle: WardrobeHairStyle =
-    wardrobe?.hatId === 'sun_cap' ? 'cap' : wardrobe?.hairStyle || 'short';
-  buildSculptedCharacterHead(tracker, bodyGroup, 1.73, 0.31, skinMat, hairMat, hairStyle, {
+  const hairStyle: WardrobeHairStyle = stylePalette
+    ? gender === 'female'
+      ? 'ponytail'
+      : 'short'
+    : wardrobe?.hatId === 'sun_cap'
+      ? 'cap'
+      : wardrobe?.hairStyle || 'short';
+  const avatarHeadY = 1.73;
+  const avatarHeadRadius = 0.17;
+  buildSculptedCharacterHead(tracker, bodyGroup, avatarHeadY, avatarHeadRadius, skinMat, hairMat, hairStyle, {
     faceStyle,
     gender,
   });
 
   // Dream Town Custom Headwear / Hats
-  const hatId = wardrobe?.hatId || 'none';
-  if (hatId === 'beret') {
+  const hatId = stylePalette ? 'none' : wardrobe?.hatId || 'none';
+  if (japaneseVillage) {
+    const kasaMat = tracker.mat({ color: '#b98a4a', roughness: 0.96 });
+    const kasa = new THREE.Mesh(tracker.trackGeo(new THREE.CylinderGeometry(0.27, 0.12, 0.08, 12)), kasaMat);
+    kasa.position.set(0, avatarHeadY + avatarHeadRadius * 1.05, -0.01);
+    bodyGroup.add(kasa);
+  } else if (stylePalette) {
+    const headwearMat = tracker.mat({ color: stylePalette.timber, roughness: 0.88 });
+    const headwearAccentMat = tracker.mat({ color: stylePalette.accent, roughness: 0.78 });
+    const headwearY = avatarHeadY + avatarHeadRadius * 1.08;
+    if (townTheme === 'thai_village') {
+      addCyl(tracker, bodyGroup, 0.25, 0.25, 0.045, 16, 0, headwearY, 0, headwearMat);
+      addCone(tracker, bodyGroup, 0.23, 0.24, 12, 0, headwearY + 0.13, 0, headwearMat);
+    } else if (townTheme === 'cowboy_town') {
+      addCyl(tracker, bodyGroup, 0.3, 0.3, 0.05, 16, 0, headwearY, 0, headwearMat);
+      addCyl(tracker, bodyGroup, 0.16, 0.22, 0.22, 12, 0, headwearY + 0.13, 0, headwearMat);
+    } else if (townTheme === 'chinese_village') {
+      addCyl(tracker, bodyGroup, 0.2, 0.22, 0.12, 14, 0, headwearY, 0, headwearMat);
+      addCyl(tracker, bodyGroup, 0.08, 0.08, 0.08, 10, 0, headwearY + 0.11, 0, headwearAccentMat);
+    } else if (townTheme === 'medieval_town') {
+      const hood = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.21, 12, 10)), headwearMat);
+      hood.scale.set(1.05, 0.5, 1.05);
+      hood.position.set(0, headwearY + 0.06, -0.04);
+      bodyGroup.add(hood);
+    } else if (townTheme === 'fantasy_realm') {
+      const circlet = new THREE.Mesh(tracker.trackGeo(new THREE.TorusGeometry(0.2, 0.025, 6, 18)), headwearAccentMat);
+      circlet.rotation.x = Math.PI / 2;
+      circlet.position.set(0, headwearY, 0);
+      bodyGroup.add(circlet);
+      const crystal = new THREE.Mesh(tracker.trackGeo(new THREE.OctahedronGeometry(0.09, 0)), headwearAccentMat);
+      crystal.position.set(0, headwearY + 0.12, 0.16);
+      bodyGroup.add(crystal);
+    } else if (townTheme === 'futuristic_city') {
+      const visorMat = tracker.mat({
+        color: stylePalette.accent,
+        emissive: stylePalette.accent,
+        emissiveIntensity: 0.35,
+        roughness: 0.38,
+      });
+      addRoundedBox(tracker, bodyGroup, 0.38, 0.08, 0.08, 0.02, 0, avatarHeadY + 0.02, 0.16, visorMat, 0.02);
+    } else if (townTheme === 'pirate_village') {
+      addRoundedBox(tracker, bodyGroup, 0.46, 0.06, 0.28, 0.02, 0, headwearY, 0, headwearMat, 0.025);
+      for (const side of [-1, 1]) {
+        const brim = addRoundedBox(tracker, bodyGroup, 0.1, 0.12, 0.25, 0.03, side * 0.2, headwearY + 0.05, 0, headwearMat, 0.02);
+        brim.rotation.z = side * -0.3;
+      }
+    }
+  } else if (hatId === 'beret') {
     const beretMat = tracker.mat({ color: '#e11d48', roughness: 0.62 });
-    const beret = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.34, 14, 10)), beretMat);
+    const beret = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(avatarHeadRadius * 1.1, 18, 14)), beretMat);
     beret.scale.set(1.1, 0.45, 1.1);
-    beret.position.set(-0.04, 2.02, -0.02);
+    beret.position.set(-0.04, avatarHeadY + avatarHeadRadius * 1.23, -0.02);
     beret.rotation.z = 0.16;
     bodyGroup.add(beret);
-    addCyl(tracker, bodyGroup, 0.025, 0.025, 0.08, 8, -0.05, 2.18, -0.02, beretMat);
+    addCyl(
+      tracker,
+      bodyGroup,
+      0.025,
+      0.025,
+      0.08,
+      8,
+      -0.05,
+      avatarHeadY + avatarHeadRadius * 1.78,
+      -0.02,
+      beretMat
+    );
   } else if (hatId === 'crown_star') {
     const goldMat = tracker.mat({ color: '#facc15', metalness: 0.82, roughness: 0.22 });
-    const band = addCyl(tracker, bodyGroup, 0.22, 0.2, 0.1, 12, 0, 2.07, 0, goldMat);
+    const band = addCyl(
+      tracker,
+      bodyGroup,
+      avatarHeadRadius * 0.76,
+      avatarHeadRadius * 0.7,
+      0.08,
+      16,
+      0,
+      avatarHeadY + avatarHeadRadius * 1.2,
+      0,
+      goldMat
+    );
     band.castShadow = true;
     for (let i = 0; i < 4; i++) {
       const ang = (i * Math.PI) / 2;
-      const spike = new THREE.Mesh(tracker.trackGeo(new THREE.ConeGeometry(0.05, 0.14, 6)), goldMat);
-      spike.position.set(Math.cos(ang) * 0.17, 2.16, Math.sin(ang) * 0.17);
+      const spike = new THREE.Mesh(tracker.trackGeo(new THREE.ConeGeometry(0.04, 0.11, 8)), goldMat);
+      spike.position.set(
+        Math.cos(ang) * avatarHeadRadius * 0.65,
+        avatarHeadY + avatarHeadRadius * 1.55,
+        Math.sin(ang) * avatarHeadRadius * 0.65
+      );
       bodyGroup.add(spike);
     }
   } else if (hatId === 'cat_ears') {
     const earMat = tracker.mat({ color: '#0f172a', roughness: 0.55 });
     const innerEarMat = tracker.mat({ color: '#fb7185', roughness: 0.5 });
     for (const side of [-1, 1]) {
-      const ear = new THREE.Mesh(tracker.trackGeo(new THREE.ConeGeometry(0.09, 0.18, 8)), earMat);
-      ear.position.set(side * 0.2, 2.08, 0.04);
+      const ear = new THREE.Mesh(tracker.trackGeo(new THREE.ConeGeometry(0.075, 0.15, 10)), earMat);
+      ear.position.set(side * avatarHeadRadius * 0.85, avatarHeadY + avatarHeadRadius * 1.0, 0.04);
       ear.rotation.z = -side * 0.28;
       bodyGroup.add(ear);
-      const inner = new THREE.Mesh(tracker.trackGeo(new THREE.ConeGeometry(0.048, 0.11, 8)), innerEarMat);
-      inner.position.set(side * 0.2, 2.06, 0.075);
+      const inner = new THREE.Mesh(tracker.trackGeo(new THREE.ConeGeometry(0.04, 0.09, 10)), innerEarMat);
+      inner.position.set(side * avatarHeadRadius * 0.85, avatarHeadY + avatarHeadRadius * 0.96, 0.075);
       inner.rotation.z = -side * 0.28;
       bodyGroup.add(inner);
     }
@@ -3110,7 +3551,138 @@ export function buildPlayerAvatarRig(
     vehicleWheels.push(wp);
   };
 
-  if (actuallyRiding && vehicleId === 'ebike') {
+  if (actuallyRiding && stylePalette) {
+    const woodMat = tracker.mat({ color: stylePalette.timber, roughness: 0.93 });
+    const accentMat = tracker.mat({ color: stylePalette.accent, roughness: 0.84 });
+    const darkMat = tracker.mat({ color: stylePalette.roof, roughness: 0.88 });
+    const hasWheels = townTheme !== 'futuristic_city' && townTheme !== 'fantasy_realm';
+
+    if (hasWheels) {
+      for (const side of [-1, 1]) {
+        const wheel = new THREE.Group();
+        wheel.position.set(side * 0.7, 0.45, -0.22);
+        const rim = addCyl(tracker, wheel, 0.38, 0.38, 0.1, 16, 0, 0, 0, woodMat);
+        rim.rotation.z = Math.PI / 2;
+        const hub = addCyl(tracker, wheel, 0.1, 0.1, 0.14, 12, 0, 0, 0, accentMat);
+        hub.rotation.z = Math.PI / 2;
+        for (let spoke = 0; spoke < 8; spoke++) {
+          const spokeMesh = addRoundedBox(
+            tracker,
+            wheel,
+            0.045,
+            0.65,
+            0.04,
+            0.01,
+            0,
+            0,
+            0,
+            woodMat,
+            0.005
+          );
+          spokeMesh.rotation.x = (spoke * Math.PI) / 4;
+        }
+        vehicleGroup.add(wheel);
+        vehicleWheels.push(wheel);
+      }
+    }
+
+    if (townTheme === 'japanese_village' || townTheme === 'chinese_village') {
+      const bodyMat = townTheme === 'japanese_village' ? accentMat : tracker.mat({ color: '#9e2729', roughness: 0.86 });
+      addRoundedBox(tracker, vehicleGroup, 1.0, 0.16, 1.2, 0.08, 0, 0.66, -0.28, woodMat, 0.025);
+      addRoundedBox(tracker, vehicleGroup, 0.9, 0.72, 0.16, 0.06, 0, 1.04, -0.74, bodyMat, 0.025);
+      addRoundedBox(tracker, vehicleGroup, 0.9, 0.14, 0.66, 0.05, 0, 0.92, -0.58, bodyMat, 0.025);
+      for (const side of [-1, 1]) {
+        const shaft = addRoundedBox(tracker, vehicleGroup, 0.09, 0.1, 1.65, 0.04, side * 0.5, 0.52, 0.76, woodMat, 0.02);
+        shaft.rotation.x = -0.08;
+      }
+      if (townTheme === 'chinese_village') {
+        addBox(tracker, vehicleGroup, 1.05, 0.12, 1.1, 0, 1.82, -0.28, darkMat);
+        for (const side of [-1, 1]) {
+          addCyl(tracker, vehicleGroup, 0.035, 0.035, 0.72, 8, side * 0.43, 1.44, -0.28, accentMat);
+        }
+      }
+    } else if (townTheme === 'thai_village' || townTheme === 'cowboy_town' || townTheme === 'medieval_town') {
+      addRoundedBox(tracker, vehicleGroup, 1.18, 0.58, 1.48, 0.1, 0, 0.78, -0.25, woodMat, 0.035);
+      addRoundedBox(tracker, vehicleGroup, 1.12, 0.12, 1.52, 0.06, 0, 1.13, -0.25, accentMat, 0.025);
+      if (townTheme === 'cowboy_town') {
+        addBox(tracker, vehicleGroup, 1.32, 0.08, 1.7, 0, 1.84, -0.25, darkMat);
+        for (const x of [-0.62, 0.62]) {
+          addCyl(tracker, vehicleGroup, 0.045, 0.045, 0.85, 8, x, 1.43, -0.25, woodMat);
+        }
+      } else if (townTheme === 'medieval_town') {
+        for (const x of [-0.42, 0.42]) {
+          const window = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.13, 8, 8)), accentMat);
+          window.position.set(x, 1.12, 0.52);
+          vehicleGroup.add(window);
+        }
+      }
+    } else if (townTheme === 'fantasy_realm') {
+      const glowMat = tracker.mat({
+        color: stylePalette.accent,
+        emissive: stylePalette.accent,
+        emissiveIntensity: 0.8,
+        roughness: 0.3,
+      });
+      addRoundedBox(tracker, vehicleGroup, 1.0, 0.4, 1.25, 0.08, 0, 0.78, -0.24, woodMat, 0.04);
+      const crystal = new THREE.Mesh(tracker.trackGeo(new THREE.OctahedronGeometry(0.36, 1)), glowMat);
+      crystal.position.set(0, 1.3, -0.24);
+      vehicleGroup.add(crystal);
+    } else if (townTheme === 'futuristic_city') {
+      const glowMat = tracker.mat({
+        color: stylePalette.accent,
+        emissive: stylePalette.accent,
+        emissiveIntensity: 0.9,
+        roughness: 0.24,
+      });
+      addRoundedBox(tracker, vehicleGroup, 1.0, 0.52, 1.3, 0.16, 0, 0.72, -0.22, darkMat, 0.12);
+      for (const side of [-1, 1]) {
+        addRoundedBox(tracker, vehicleGroup, 0.12, 0.08, 0.72, 0.03, side * 0.48, 0.42, -0.22, glowMat, 0.02);
+      }
+      const canopy = addRoundedBox(tracker, vehicleGroup, 0.72, 0.22, 0.72, 0.1, 0, 1.06, -0.12, glowMat, 0.06);
+      canopy.material = tracker.mat({ color: stylePalette.accent, transparent: true, opacity: 0.42, roughness: 0.2 });
+    } else if (townTheme === 'pirate_village') {
+      addRoundedBox(tracker, vehicleGroup, 1.18, 0.55, 1.42, 0.08, 0, 0.76, -0.25, woodMat, 0.035);
+      addCyl(tracker, vehicleGroup, 0.07, 0.09, 1.8, 10, 0, 1.65, -0.25, woodMat);
+      addBox(tracker, vehicleGroup, 0.72, 0.46, 0.06, 0.35, 1.68, -0.25, accentMat);
+    }
+
+    if (townTheme === 'thai_village' || townTheme === 'cowboy_town' || townTheme === 'medieval_town') {
+      const animalMat = tracker.mat({
+        color: townTheme === 'thai_village' ? '#47372c' : '#8b5a35',
+        roughness: 0.9,
+      });
+      const animal = new THREE.Group();
+      animal.position.set(0, 0, 1.45);
+      const torso = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.34, 12, 10)), animalMat);
+      torso.scale.set(0.8, 0.82, 1.45);
+      torso.position.set(0, 0.72, 0);
+      animal.add(torso);
+      const neck = addCyl(tracker, animal, 0.17, 0.22, 0.58, 10, 0, 1.0, 0.42, animalMat);
+      neck.rotation.x = -0.35;
+      const head = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.2, 10, 8)), animalMat);
+      head.scale.set(0.8, 0.9, 1.1);
+      head.position.set(0, 1.25, 0.72);
+      animal.add(head);
+      for (const x of [-0.2, 0.2]) {
+        addCyl(tracker, animal, 0.07, 0.05, 0.55, 8, x, 0.3, -0.28, animalMat);
+        addCyl(tracker, animal, 0.07, 0.05, 0.55, 8, x, 0.3, 0.34, animalMat);
+        if (townTheme === 'thai_village') {
+          const horn = addCone(tracker, animal, 0.055, 0.36, 6, x * 1.5, 1.45, 0.65, tracker.mat({ color: '#e5d7b8', roughness: 0.88 }));
+          horn.rotation.z = x > 0 ? -0.85 : 0.85;
+        }
+      }
+      if (townTheme !== 'thai_village') {
+        const maneMat = tracker.mat({ color: '#30231d', roughness: 0.95 });
+        addCyl(tracker, animal, 0.1, 0.08, 0.46, 8, 0, 1.27, 0.42, maneMat);
+      }
+      vehicleGroup.add(animal);
+    }
+
+    if (townTheme === 'futuristic_city' || townTheme === 'fantasy_realm') {
+      vehicleGroup.position.y = 0.22;
+    }
+    bodyGroup.position.set(0, 0.24, -0.38);
+  } else if (actuallyRiding && vehicleId === 'ebike') {
     const frameMat = tracker.mat({ color: '#10b981', roughness: 0.26, metalness: 0.48 });
     addWheelPivot(0, 0.28, 0.65, 0.28, 0.14);
     addWheelPivot(0, 0.28, -0.65, 0.28, 0.14);
@@ -3368,14 +3940,19 @@ export function buildPlayerAvatarRig(
 
 export function buildCitizenNpcMeshes(
   tracker: IslandAssetTracker,
-  citizens: CityCitizen[]
+  citizens: CityCitizen[],
+  townTheme: TownSeasonTheme = 'normal'
 ): CitizenRigHandle[] {
+  const stylePalette = getTownStylePalette(townTheme);
+  const japaneseVillage = townTheme === 'japanese_village';
   const handles: CitizenRigHandle[] = [];
-  const skinMat = tracker.mat({ color: '#fbd3b6', roughness: 0.66 });
-  const shoeMat = tracker.mat({ color: '#0f172a', roughness: 0.72 });
+  const skinMat = tracker.mat({ color: '#fbd3b6', roughness: 0.82 });
+  const shoeMat = tracker.mat({ color: stylePalette?.timber || '#0f172a', roughness: 0.9 });
   const shadowTex = createIslandContactShadowTexture(tracker);
   const shadowMat = tracker.mat({ map: shadowTex, transparent: true, opacity: 0.42, depthWrite: false });
-  const styles: Array<'short' | 'bob' | 'ponytail' | 'cap'> = ['bob', 'short', 'ponytail', 'cap'];
+  const styles: Array<'short' | 'bob' | 'ponytail' | 'cap'> = stylePalette
+    ? ['bob', 'short', 'ponytail', 'short']
+    : ['bob', 'short', 'ponytail', 'cap'];
 
   citizens.forEach((citizen, idx) => {
     const lmId = districtToLandmarkId(citizen.location);
@@ -3391,15 +3968,23 @@ export function buildCitizenNpcMeshes(
     shadowPlane.position.y = 0.03;
     root.add(shadowPlane);
 
-    const outfitMat = tracker.mat({ color: citizen.avatarColor || '#0ea5e9', roughness: 0.58 });
-    const collarMat = tracker.mat({ color: '#ffffff', roughness: 0.62 });
-    const legMat = tracker.mat({ color: '#334155', roughness: 0.74 });
-    const hairMat = tracker.mat({ color: citizen.hairColor || '#1e293b', roughness: 0.78 });
+    const outfitMat = tracker.mat({
+      color: stylePalette
+        ? stylePalette.clothColors[idx % stylePalette.clothColors.length]
+        : citizen.avatarColor || '#0ea5e9',
+      roughness: 0.9,
+    });
+    const collarMat = tracker.mat({ color: stylePalette?.accent || '#ffffff', roughness: 0.9 });
+    const legMat = tracker.mat({ color: stylePalette?.timber || '#334155', roughness: 0.9 });
+    const hairMat = tracker.mat({
+      color: stylePalette?.hair || citizen.hairColor || '#1e293b',
+      roughness: 0.9,
+    });
 
     const makeLeg = (lx: number) => {
       const p = new THREE.Group();
       p.position.set(lx, 0.54, 0);
-      addCyl(tracker, p, 0.09, 0.078, 0.42, 8, 0, -0.21, 0, legMat);
+      addCyl(tracker, p, 0.09, 0.078, 0.42, 12, 0, -0.21, 0, legMat);
       addRoundedBox(tracker, p, 0.16, 0.09, 0.24, 0.04, 0, -0.46, 0.03, shoeMat, 0.01);
       root.add(p);
       return p;
@@ -3408,6 +3993,25 @@ export function buildCitizenNpcMeshes(
     const rightLeg = makeLeg(0.11);
 
     addCyl(tracker, root, 0.22, 0.19, 0.6, 12, 0, 0.85, 0, outfitMat);
+    if (stylePalette) {
+      const sash = tracker.mat({ color: idx % 2 === 0 ? stylePalette.accent : stylePalette.roof, roughness: 0.9 });
+      if (japaneseVillage || townTheme === 'thai_village' || townTheme === 'chinese_village') {
+        addRoundedBox(tracker, root, 0.43, 0.16, 0.27, 0.05, 0, 0.72, 0, sash, 0.02);
+        for (const side of [-1, 1]) {
+          const sleeve = addRoundedBox(tracker, root, 0.27, 0.22, 0.22, 0.05, side * 0.3, 1.06, 0, outfitMat, 0.025);
+          sleeve.rotation.z = side * -0.08;
+        }
+        const collar = addRoundedBox(tracker, root, 0.08, 0.44, 0.06, 0.02, 0.015, 0.93, 0.2, collarMat, 0.01);
+        collar.rotation.z = 0.18;
+      } else {
+        addRoundedBox(tracker, root, 0.46, 0.56, 0.13, 0.04, 0, 0.88, 0.12, outfitMat, 0.025);
+        addRoundedBox(tracker, root, 0.46, 0.13, 0.26, 0.03, 0, 0.72, 0, sash, 0.02);
+        if (townTheme === 'futuristic_city') {
+          const glow = tracker.mat({ color: stylePalette.accent, emissive: stylePalette.accent, emissiveIntensity: 0.4 });
+          addRoundedBox(tracker, root, 0.38, 0.045, 0.06, 0.01, 0, 0.92, 0.2, glow, 0.01);
+        }
+      }
+    }
     addCyl(tracker, root, 0.12, 0.15, 0.07, 10, 0, 1.15, 0, collarMat);
 
     const makeArm = (ax: number) => {
@@ -3424,7 +4028,27 @@ export function buildCitizenNpcMeshes(
     const leftArm = makeArm(-0.28);
     const rightArm = makeArm(0.28);
 
-    buildSculptedCharacterHead(tracker, root, 1.44, 0.26, skinMat, hairMat, styles[idx % styles.length]);
+    buildSculptedCharacterHead(tracker, root, 1.44, 0.15, skinMat, hairMat, styles[idx % styles.length]);
+    if (stylePalette) {
+      const hatY = 1.62;
+      const hatMat = tracker.mat({ color: stylePalette.timber, roughness: 0.9 });
+      if (townTheme === 'japanese_village' || townTheme === 'thai_village') {
+        addCyl(tracker, root, 0.23, 0.23, 0.045, 12, 0, hatY, 0, hatMat);
+        if (townTheme === 'thai_village') addCone(tracker, root, 0.2, 0.2, 10, 0, hatY + 0.11, 0, hatMat);
+      } else if (townTheme === 'cowboy_town' || townTheme === 'pirate_village') {
+        addCyl(tracker, root, 0.27, 0.27, 0.05, 12, 0, hatY, 0, hatMat);
+        addCyl(tracker, root, 0.15, 0.19, 0.18, 10, 0, hatY + 0.11, 0, hatMat);
+      } else if (townTheme === 'chinese_village' || townTheme === 'medieval_town') {
+        addCyl(tracker, root, 0.19, 0.2, 0.1, 12, 0, hatY, 0, hatMat);
+      } else if (townTheme === 'fantasy_realm') {
+        const gem = new THREE.Mesh(tracker.trackGeo(new THREE.OctahedronGeometry(0.08, 0)), tracker.mat({ color: stylePalette.accent, emissive: stylePalette.accent, emissiveIntensity: 0.4 }));
+        gem.position.set(0, hatY + 0.1, 0.14);
+        root.add(gem);
+      } else if (townTheme === 'futuristic_city') {
+        const visor = tracker.mat({ color: stylePalette.accent, emissive: stylePalette.accent, emissiveIntensity: 0.3 });
+        addRoundedBox(tracker, root, 0.34, 0.07, 0.08, 0.02, 0, 1.47, 0.15, visor, 0.02);
+      }
+    }
 
     handles.push({
       citizenId: citizen.id,
@@ -3765,8 +4389,11 @@ export interface CheckedInStudentRigHandle {
 export function buildCheckedInStudentRig(
   tracker: IslandAssetTracker,
   profile: CheckedInStudentProfile,
-  scale = 1
+  scale = 1,
+  townTheme: TownSeasonTheme = 'normal'
 ): CheckedInStudentRigHandle {
+  const stylePalette = getTownStylePalette(townTheme);
+  const japaneseVillage = townTheme === 'japanese_village';
   const root = new THREE.Group();
   root.scale.setScalar(scale);
 
@@ -3782,15 +4409,23 @@ export function buildCheckedInStudentRig(
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
 
-  const skinMat = tracker.mat({ color: '#fbd3b6', roughness: 0.65 });
-  const shirtMat = tracker.mat({ color: '#ffffff', roughness: 0.56 });
-  const vestMat = tracker.mat({ color: profile.outfitColor || '#2563eb', roughness: 0.58 });
-  const pantsMat = tracker.mat({ color: '#1e293b', roughness: 0.74 });
-  const shoeMat = tracker.mat({ color: '#0f172a', roughness: 0.7 });
-  const hairMat = tracker.mat({ color: profile.hairColor || '#1e293b', roughness: 0.78 });
+  const skinMat = tracker.mat({ color: '#fbd3b6', roughness: 0.82 });
+  const shirtMat = tracker.mat({ color: stylePalette?.accent || '#ffffff', roughness: 0.9 });
+  const vestMat = tracker.mat({
+    color: stylePalette
+      ? stylePalette.clothColors[0]
+      : profile.outfitColor || '#2563eb',
+    roughness: 0.9,
+  });
+  const pantsMat = tracker.mat({ color: stylePalette?.timber || '#1e293b', roughness: 0.9 });
+  const shoeMat = tracker.mat({ color: stylePalette?.timber || '#0f172a', roughness: 0.9 });
+  const hairMat = tracker.mat({
+    color: stylePalette?.hair || profile.hairColor || '#1e293b',
+    roughness: 0.9,
+  });
   const packMat = tracker.mat({
-    color: profile.status === 'late' ? '#d97706' : '#0ea5e9',
-    roughness: 0.55,
+    color: stylePalette?.roof || (profile.status === 'late' ? '#d97706' : '#0ea5e9'),
+    roughness: 0.9,
   });
   const badgeMat = tracker.mat({
     color: profile.status === 'late' ? '#fbbf24' : '#34d399',
@@ -3810,10 +4445,27 @@ export function buildCheckedInStudentRig(
   const leftLeg = makeLeg(-0.105);
   const rightLeg = makeLeg(0.105);
 
-  // School uniform vest + white shirt collar + backpack + check-in badge
+  // Theme-adapted student outfit, backpack, and check-in badge
   addRoundedBox(tracker, bodyGroup, 0.38, 0.54, 0.25, 0.06, 0, 0.78, 0, vestMat, 0.02);
   addCyl(tracker, bodyGroup, 0.12, 0.15, 0.09, 10, 0, 1.08, 0, shirtMat);
-  addRoundedBox(tracker, bodyGroup, 0.28, 0.36, 0.14, 0.04, 0, 0.8, -0.17, packMat, 0.02);
+  addRoundedBox(tracker, bodyGroup, japaneseVillage ? 0.32 : 0.28, 0.36, 0.14, 0.04, 0, 0.8, -0.17, packMat, 0.02);
+  if (stylePalette) {
+    const trimMat = tracker.mat({ color: stylePalette.accent, roughness: 0.9 });
+    const collar = addRoundedBox(tracker, bodyGroup, 0.44, 0.1, 0.28, 0.03, 0, 1.02, 0.04, trimMat, 0.015);
+    collar.rotation.x = -0.2;
+    if (japaneseVillage || townTheme === 'thai_village' || townTheme === 'chinese_village') {
+      addRoundedBox(tracker, bodyGroup, 0.42, 0.12, 0.26, 0.03, 0, 0.68, 0, trimMat, 0.02);
+    }
+    if (townTheme === 'futuristic_city') {
+      const glowMat = tracker.mat({ color: stylePalette.accent, emissive: stylePalette.accent, emissiveIntensity: 0.45 });
+      addRoundedBox(tracker, bodyGroup, 0.34, 0.05, 0.04, 0.01, 0, 0.88, 0.14, glowMat, 0.01);
+    }
+    for (const x of [-0.1, 0.1]) {
+      const button = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.025, 6, 6)), badgeMat);
+      button.position.set(x, 0.86, 0.14);
+      bodyGroup.add(button);
+    }
+  }
   addBox(tracker, bodyGroup, 0.09, 0.09, 0.06, 0.11, 0.94, 0.13, badgeMat, false, false);
 
   const makeArm = (ax: number) => {
@@ -3848,11 +4500,32 @@ export function buildCheckedInStudentRig(
     tracker,
     headGroup,
     0.24,
-    0.245,
+    0.16,
     skinMat,
     hairMat,
     hairStyles[hash % hairStyles.length]
   );
+  if (stylePalette && townTheme !== 'normal') {
+    const headwearMat = tracker.mat({ color: stylePalette.timber, roughness: 0.9 });
+    const hatY = 0.48;
+    if (townTheme === 'thai_village' || japaneseVillage) {
+      addCyl(tracker, headGroup, 0.24, 0.24, 0.04, 12, 0, hatY, 0, headwearMat);
+      if (townTheme === 'thai_village') addCone(tracker, headGroup, 0.18, 0.18, 10, 0, hatY + 0.1, 0, headwearMat);
+    } else if (townTheme === 'cowboy_town' || townTheme === 'pirate_village') {
+      addCyl(tracker, headGroup, 0.28, 0.28, 0.04, 12, 0, hatY, 0, headwearMat);
+      addCyl(tracker, headGroup, 0.16, 0.19, 0.17, 10, 0, hatY + 0.1, 0, headwearMat);
+    } else if (townTheme === 'chinese_village' || townTheme === 'medieval_town') {
+      addCyl(tracker, headGroup, 0.2, 0.2, 0.09, 10, 0, hatY, 0, headwearMat);
+    } else if (townTheme === 'fantasy_realm') {
+      const gemMat = tracker.mat({ color: stylePalette.accent, emissive: stylePalette.accent, emissiveIntensity: 0.45 });
+      const gem = new THREE.Mesh(tracker.trackGeo(new THREE.OctahedronGeometry(0.08)), gemMat);
+      gem.position.set(0, hatY + 0.1, 0.14);
+      headGroup.add(gem);
+    } else if (townTheme === 'futuristic_city') {
+      const visorMat = tracker.mat({ color: stylePalette.accent, emissive: stylePalette.accent, emissiveIntensity: 0.3 });
+      addRoundedBox(tracker, headGroup, 0.34, 0.07, 0.08, 0.02, 0, 0.16, 0.15, visorMat, 0.02);
+    }
+  }
 
   return {
     studentId: profile.studentId,
@@ -4286,12 +4959,159 @@ export function buildPlayerLifestyleExteriorLayer(
   return g;
 }
 
+function addJapaneseVillageHouse(
+  tracker: IslandAssetTracker,
+  parent: THREE.Group,
+  accentHex: string,
+  floors = 1,
+  variant = 0,
+  wallHex = '#eee4cf',
+  roofHex = '#303b3c'
+): void {
+  const stoneMat = tracker.mat({ color: '#77766e', roughness: 0.96 });
+  const plasterMat = tracker.mat({ color: wallHex, roughness: 0.94 });
+  const woodMat = tracker.mat({ color: '#69452f', roughness: 0.93 });
+  const roofMat = tracker.mat({ color: roofHex, roughness: 0.9 });
+  const shojiMat = tracker.mat({ color: '#f6edda', roughness: 0.94 });
+  const norenMat = tracker.mat({ color: accentHex || '#9f3550', roughness: 0.92 });
+  const bodyHeight = floors > 1 ? 2.45 : 1.65;
+  const roofHeight = [1.08, 1.48, 1.22, 1.72, 1.12, 1.56, 1.28, 1.84][variant % 8];
+
+  addRoundedBox(tracker, parent, 4.1, 0.22, 3.8, 0.2, 0, 0.11, 0, stoneMat, 0.02);
+  addRoundedBox(tracker, parent, 3.5, bodyHeight, 2.8, 0.08, 0, 0.22 + bodyHeight / 2, -0.1, plasterMat, 0.015);
+  for (const x of [-1.62, 1.62]) {
+    addRoundedBox(tracker, parent, 0.14, bodyHeight + 0.18, 3.02, 0.03, x, 0.22 + bodyHeight / 2, -0.1, woodMat, 0.01);
+  }
+  addRoundedBox(tracker, parent, 3.82, 0.16, 3.12, 0.03, 0, 0.28 + bodyHeight, -0.1, woodMat, 0.01);
+  addGablePrism(tracker, parent, 4.25, roofHeight, 3.55, 0, 0.18 + bodyHeight, -0.1, roofMat, 0.035);
+  addRoundedBox(tracker, parent, 0.24, 0.17, 3.78, 0.02, 0, 0.18 + bodyHeight + roofHeight * 0.68, -0.1, woodMat, 0.015);
+
+  addRoundedBox(tracker, parent, 0.82, 1.14, 0.08, 0.02, 0, 0.8, 1.33, woodMat, 0.01);
+  addRoundedBox(tracker, parent, 0.64, 0.95, 0.035, 0.01, 0, 0.82, 1.38, norenMat, 0.01);
+  for (const x of [-1.04, 1.04]) {
+    addRoundedBox(tracker, parent, 0.72, 0.96, 0.06, 0.02, x, 1.04, 1.34, shojiMat, 0.01);
+    for (const railX of [-0.22, 0, 0.22]) {
+      addRoundedBox(tracker, parent, 0.035, 0.96, 0.075, 0.01, x + railX, 1.04, 1.37, woodMat, 0.003);
+    }
+    addRoundedBox(tracker, parent, 0.72, 0.04, 0.08, 0.01, x, 1.04, 1.38, woodMat, 0.003);
+  }
+  if (floors > 1) {
+    for (const x of [-1.04, 1.04]) {
+      addRoundedBox(tracker, parent, 0.72, 0.74, 0.06, 0.02, x, 2.43, 1.34, shojiMat, 0.01);
+      addRoundedBox(tracker, parent, 0.04, 0.74, 0.08, 0.01, x, 2.43, 1.37, woodMat, 0.003);
+    }
+  }
+  if (variant === 1) {
+    addGablePrism(tracker, parent, 2.45, 0.72, 1.9, 0, 0.18 + bodyHeight + 0.82, -0.1, roofMat, 0.03);
+  } else if (variant === 2) {
+    addRoundedBox(tracker, parent, 3.9, 0.12, 0.62, 0.03, 0, 1.62, 1.76, woodMat, 0.015);
+    for (const x of [-1.52, -0.5, 0.5, 1.52]) {
+      addCyl(tracker, parent, 0.045, 0.04, 0.92, 8, x, 1.12, 1.91, woodMat);
+    }
+  } else if (variant === 3) {
+    addRoundedBox(tracker, parent, 1.05, bodyHeight + 0.8, 1.05, 0.08, 1.45, 0.22 + (bodyHeight + 0.8) / 2, -0.48, plasterMat, 0.03);
+    addCone(tracker, parent, 0.78, 1.2, 4, 1.45, bodyHeight + 1.34, -0.48, roofMat);
+  } else if (variant === 4) {
+    addRoundedBox(tracker, parent, 2.45, bodyHeight * 0.82, 2.25, 0.06, -2.72, 0.22 + bodyHeight * 0.41, -0.28, plasterMat, 0.02);
+    addGablePrism(tracker, parent, 2.72, 1.05, 2.5, -2.72, 0.22 + bodyHeight * 0.82, -0.28, roofMat, 0.03);
+  } else if (variant === 5) {
+    for (const x of [-0.9, 0.9]) {
+      addRoundedBox(tracker, parent, 1.15, 0.95, 1.05, 0.04, x, 0.22 + bodyHeight + 0.44, -0.42, plasterMat, 0.02);
+      addGablePrism(tracker, parent, 1.38, 0.78, 1.28, x, 0.22 + bodyHeight + 0.88, -0.42, roofMat, 0.025);
+    }
+  } else if (variant === 6) {
+    addRoundedBox(tracker, parent, 4.1, 0.14, 0.8, 0.03, 0, 1.55, 1.82, woodMat, 0.015);
+    for (const x of [-1.7, -0.58, 0.58, 1.7]) {
+      addCyl(tracker, parent, 0.055, 0.05, 1.25, 8, x, 0.91, 1.78, woodMat);
+    }
+  } else if (variant === 7) {
+    for (const x of [-1.38, 1.38]) {
+      addRoundedBox(tracker, parent, 0.92, bodyHeight + 0.65, 0.92, 0.06, x, 0.22 + (bodyHeight + 0.65) / 2, -0.5, plasterMat, 0.025);
+      addCone(tracker, parent, 0.72, 1.12, 4, x, bodyHeight + 1.48, -0.5, roofMat);
+    }
+  }
+}
+
+function addThemedResidentialRoof(
+  tracker: IslandAssetTracker,
+  parent: THREE.Group,
+  townTheme: TownSeasonTheme,
+  variant: number,
+  width: number,
+  depth: number,
+  baseY: number,
+  centerX: number,
+  centerZ: number,
+  roofMat: THREE.Material,
+  trimMat: THREE.Material
+): void {
+  const shape = variant % 4;
+  const eastAsian = townTheme === 'thai_village' || townTheme === 'chinese_village';
+
+  if (townTheme === 'fantasy_realm') {
+    if (shape === 0 || shape === 2) {
+      const dome = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(1, 12, 10)), roofMat);
+      dome.scale.set(width * 0.52, shape === 0 ? 0.72 : 0.52, depth * 0.58);
+      dome.position.set(centerX, baseY + 0.2, centerZ);
+      parent.add(dome);
+      if (shape === 2) {
+        const secondDome = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(1, 10, 8)), trimMat);
+        secondDome.scale.set(width * 0.25, 0.72, depth * 0.28);
+        secondDome.position.set(centerX + width * 0.3, baseY + 0.42, centerZ - depth * 0.18);
+        parent.add(secondDome);
+      }
+    } else {
+      addCone(tracker, parent, width * (shape === 1 ? 0.46 : 0.3), 1.65, 8, centerX, baseY + 0.82, centerZ, roofMat);
+      if (shape === 3) {
+        const crystal = new THREE.Mesh(tracker.trackGeo(new THREE.OctahedronGeometry(0.42, 1)), trimMat);
+        crystal.position.set(centerX, baseY + 1.95, centerZ);
+        parent.add(crystal);
+      }
+    }
+    return;
+  }
+
+  if (townTheme === 'futuristic_city') {
+    addRoundedBox(tracker, parent, width + (shape === 2 ? 1.2 : 0.4), 0.22, depth + 0.35, 0.12, centerX, baseY, centerZ, roofMat, 0.08);
+    if (shape === 1 || shape === 3) {
+      const towerWidth = shape === 1 ? width * 0.5 : width * 0.32;
+      addRoundedBox(tracker, parent, towerWidth, shape === 1 ? 1.25 : 1.8, depth * 0.54, 0.12, centerX - width * 0.2, baseY + 0.65, centerZ, roofMat, 0.08);
+      if (shape === 3) addCyl(tracker, parent, 0.055, 0.045, 1.0, 8, centerX - width * 0.2, baseY + 2.0, centerZ, trimMat);
+    } else if (shape === 2) {
+      addRoundedBox(tracker, parent, width * 0.46, 0.62, depth * 0.42, 0.1, centerX + width * 0.18, baseY + 0.35, centerZ - depth * 0.08, trimMat, 0.06);
+    }
+    return;
+  }
+
+  if (eastAsian && (shape === 1 || shape === 3)) {
+    addGablePrism(tracker, parent, width, 0.72, depth, centerX, baseY, centerZ, roofMat, 0.04);
+    const upperScale = shape === 1 ? 0.62 : 0.46;
+    addGablePrism(tracker, parent, width * upperScale, 0.72, depth * upperScale, centerX, baseY + 0.58, centerZ, shape === 3 ? trimMat : roofMat, 0.03);
+    if (shape === 3) addCone(tracker, parent, 0.26, 0.58, 8, centerX, baseY + 1.28, centerZ, roofMat);
+  } else if (shape === 1) {
+    addCone(tracker, parent, width * 0.62, 1.28, 4, centerX, baseY + 0.64, centerZ, roofMat);
+  } else if (shape === 2) {
+    addRoundedBox(tracker, parent, width + 0.56, 0.22, depth + 0.52, 0.08, centerX, baseY, centerZ, roofMat, 0.05);
+    for (const x of [-width * 0.44, width * 0.44]) {
+      addRoundedBox(tracker, parent, 0.14, 0.62, 0.14, 0.04, centerX + x, baseY - 0.38, centerZ - depth * 0.38, trimMat, 0.025);
+    }
+  } else if (shape === 3) {
+    addGablePrism(tracker, parent, width + 0.28, 1.08, depth + 0.22, centerX, baseY, centerZ, roofMat, 0.04);
+    addRoundedBox(tracker, parent, width * 0.28, 0.86, depth * 0.3, 0.05, centerX + width * 0.28, baseY + 0.58, centerZ - depth * 0.08, trimMat, 0.03);
+    addCone(tracker, parent, width * 0.18, 0.72, 4, centerX + width * 0.28, baseY + 1.35, centerZ - depth * 0.08, roofMat);
+  } else {
+    addGablePrism(tracker, parent, width, 1.12, depth, centerX, baseY, centerZ, roofMat, 0.04);
+  }
+}
+
 export function buildResidentialHouseMesh(
   tracker: IslandAssetTracker,
   house: TownResidentHouse,
   options?: {
     lampCollector?: THREE.MeshStandardMaterial[];
     selected?: boolean;
+    japaneseVillage?: boolean;
+    townTheme?: TownSeasonTheme;
   }
 ): THREE.Group {
   const g = new THREE.Group();
@@ -4307,19 +5127,6 @@ export function buildResidentialHouseMesh(
   contact.position.y = 0.025;
   g.add(contact);
 
-  const stoneMat = tracker.mat({ color: '#cbd5e1', roughness: 0.82 });
-  const wallMat = tracker.mat({ color: '#fffbeb', roughness: 0.64 });
-  const trimMat = tracker.mat({ color: '#f8fafc', roughness: 0.56 });
-  const roofMat = tracker.mat({ color: house.houseColorHex || '#0ea5e9', roughness: 0.45 });
-  const doorMat = tracker.mat({ color: '#78350f', roughness: 0.72 });
-  const windowGlow = tracker.mat({
-    color: '#fde68a',
-    emissive: '#f59e0b',
-    emissiveIntensity: 0.28,
-    roughness: 0.2,
-  });
-  options?.lampCollector?.push(windowGlow);
-
   const tierLevels: Record<CityHomeId, number> = {
     dorm: 1,
     condo: 1.35,
@@ -4328,10 +5135,213 @@ export function buildResidentialHouseMesh(
   };
   const tierMult = tierLevels[house.homeId || 'dorm'];
   const bodyH = 1.65 * tierMult;
+  const roofBaseY = 0.22 + bodyH;
+  const houseVariant = (house.lotNumber - 1) % 8;
+  const housePaletteIndex = (house.lotNumber - 1) % 8;
+  const townTheme = options?.townTheme || (options?.japaneseVillage ? 'japanese_village' : 'normal');
+  const stylePalette = getTownStylePalette(townTheme);
 
-  // Cobblestone foundation terrace + front steps
-  addRoundedBox(tracker, g, 4.1, 0.22, 3.8, 0.25, 0, 0.11, 0, stoneMat, 0.03);
-  addRoundedBox(tracker, g, 1.35, 0.14, 0.65, 0.08, 0, 0.07, 1.95, stoneMat, 0.02);
+  if (townTheme === 'japanese_village') {
+    const colors = stylePalette?.residentialVariants[housePaletteIndex];
+    addJapaneseVillageHouse(
+      tracker,
+      g,
+      house.houseColorHex,
+      tierMult > 1.25 ? 2 : 1,
+      houseVariant,
+      colors?.wall,
+      colors?.roof
+    );
+  } else if (stylePalette) {
+    const residentialColors = stylePalette.residentialVariants[housePaletteIndex];
+    const stoneMat = tracker.mat({ color: stylePalette.timber, roughness: 0.92 });
+    const wallMat = tracker.mat({ color: residentialColors.wall, roughness: 0.88 });
+    const roofMat = tracker.mat({ color: residentialColors.roof, roughness: 0.86 });
+    const trimMat = tracker.mat({ color: stylePalette.accent, roughness: 0.84 });
+    const glowMat = tracker.mat({
+      color: stylePalette.accent,
+      emissive: stylePalette.accent,
+      emissiveIntensity: townTheme === 'futuristic_city' ? 0.72 : 0.28,
+      roughness: 0.35,
+    });
+    options?.lampCollector?.push(glowMat);
+
+    addRoundedBox(tracker, g, 4.1, 0.22, 3.8, 0.25, 0, 0.11, 0, stoneMat, 0.03);
+    addRoundedBox(tracker, g, 3.15, bodyH, 2.7, 0.18, 0, 0.22 + bodyH * 0.5, -0.1, wallMat, 0.035);
+    addRoundedBox(tracker, g, 0.68, 1.02, 0.12, 0.05, 0, 0.72, 1.27, stoneMat, 0.02);
+    for (const x of [-0.88, 0.88]) {
+      addRoundedBox(tracker, g, 0.45, 0.48, 0.1, 0.04, x, 1.0, 1.26, glowMat, 0.02);
+    }
+
+    if (townTheme === 'thai_village') {
+      for (const x of [-1.22, 1.22]) {
+        addCyl(tracker, g, 0.09, 0.07, 0.8, 8, x, 0.48, 0.3, stoneMat);
+      }
+      addRoundedBox(tracker, g, 3.85, 0.16, 3.2, 0.06, 0, 1.58, -0.1, trimMat, 0.02);
+      addThemedResidentialRoof(tracker, g, townTheme, houseVariant, 3.75, 3.3, roofBaseY - 0.05, 0, -0.1, roofMat, trimMat);
+    } else if (townTheme === 'chinese_village') {
+      addThemedResidentialRoof(tracker, g, townTheme, houseVariant, 3.85, 3.3, roofBaseY - 0.02, 0, -0.1, roofMat, trimMat);
+      for (const x of [-1.72, 1.72]) {
+        const eave = addRoundedBox(tracker, g, 0.62, 0.1, 0.44, 0.03, x, roofBaseY - 0.22, -0.1, trimMat, 0.025);
+        eave.rotation.z = x < 0 ? 0.18 : -0.18;
+        addCyl(tracker, g, 0.06, 0.06, 0.86, 8, x * 0.72, 0.62, 0.3, stoneMat);
+      }
+    } else if (townTheme === 'cowboy_town' || townTheme === 'pirate_village') {
+      addThemedResidentialRoof(tracker, g, townTheme, houseVariant, 3.8, 3.2, roofBaseY - 0.04, 0, -0.1, roofMat, trimMat);
+      addRoundedBox(tracker, g, 3.7, 0.12, 0.56, 0.04, 0, 1.95, 1.52, stoneMat, 0.02);
+      for (const x of [-1.35, -0.45, 0.45, 1.35]) {
+        addCyl(tracker, g, 0.055, 0.055, 1.28, 8, x, 1.2, 1.38, trimMat);
+      }
+      if (townTheme === 'pirate_village') {
+        addCyl(tracker, g, 0.05, 0.06, 1.35, 8, 1.1, roofBaseY + 0.52, -0.1, stoneMat);
+        addBox(tracker, g, 0.64, 0.4, 0.04, 1.42, roofBaseY + 0.72, -0.1, trimMat);
+      }
+    } else if (townTheme === 'medieval_town') {
+      addThemedResidentialRoof(tracker, g, townTheme, houseVariant, 3.8, 3.3, roofBaseY - 0.02, 0, -0.1, roofMat, trimMat);
+      addCyl(tracker, g, 0.52, 0.44, bodyH + 0.72, 8, -1.08, 0.22 + (bodyH + 0.72) / 2, -0.48, stoneMat);
+      addCone(tracker, g, 0.6, 0.62, 8, -1.08, roofBaseY + 0.72, -0.48, roofMat);
+    } else if (townTheme === 'fantasy_realm') {
+      addThemedResidentialRoof(tracker, g, townTheme, houseVariant, 3.75, 3.3, roofBaseY + 0.32, 0, -0.1, roofMat, trimMat);
+      const crystal = new THREE.Mesh(tracker.trackGeo(new THREE.OctahedronGeometry(0.42, 1)), glowMat);
+      crystal.position.set(0, roofBaseY + 1.1, -0.1);
+      g.add(crystal);
+    } else if (townTheme === 'futuristic_city') {
+      addThemedResidentialRoof(tracker, g, townTheme, houseVariant, 3.55, 3.1, roofBaseY + 0.05, 0, -0.1, roofMat, trimMat);
+      for (const x of [-1.08, 0, 1.08]) {
+        addRoundedBox(tracker, g, 0.48, Math.max(0.65, bodyH * 0.5), 0.1, 0.06, x, 0.3 + bodyH * 0.58, 1.28, glowMat, 0.04);
+      }
+    } else {
+      addThemedResidentialRoof(tracker, g, townTheme, houseVariant, 3.8, 3.2, roofBaseY - 0.04, 0, -0.1, roofMat, trimMat);
+    }
+    if (houseVariant === 0) {
+      addRoundedBox(tracker, g, 2.25, 0.12, 0.72, 0.04, 0, 1.82, 1.72, roofMat, 0.03);
+      for (const x of [-0.88, 0.88]) {
+        addCyl(tracker, g, 0.045, 0.04, 0.95, 8, x, 1.27, 1.94, trimMat);
+      }
+    } else if (houseVariant === 1) {
+      addRoundedBox(tracker, g, 2.55, 1.05, 2.3, 0.1, 0, roofBaseY + 0.48, -0.1, wallMat, 0.04);
+      addRoundedBox(tracker, g, 2.88, 0.16, 2.62, 0.08, 0, roofBaseY + 1.08, -0.1, roofMat, 0.04);
+      for (const x of [-0.72, 0.72]) {
+        addRoundedBox(tracker, g, 0.46, 0.42, 0.1, 0.03, x, roofBaseY + 0.48, 1.08, glowMat, 0.03);
+      }
+    } else if (houseVariant === 2) {
+      addRoundedBox(tracker, g, 2.65, bodyH * 0.96, 3.0, 0.12, -2.05, 0.22 + bodyH * 0.48, -0.42, wallMat, 0.03);
+      addGablePrism(tracker, g, 2.95, 1.28, 3.25, -2.05, roofBaseY - 0.02, -0.42, roofMat, 0.03);
+    } else if (houseVariant === 3) {
+      const towerMat = townTheme === 'fantasy_realm' ? glowMat : wallMat;
+      addRoundedBox(tracker, g, 1.5, bodyH + 1.65, 1.5, 0.08, 1.55, 0.22 + (bodyH + 1.65) / 2, -0.46, towerMat, 0.04);
+      if (townTheme === 'futuristic_city') {
+        addRoundedBox(tracker, g, 1.7, 0.22, 1.7, 0.1, 1.55, roofBaseY + 1.75, -0.46, glowMat, 0.06);
+      } else {
+        addCone(tracker, g, 1.05, 1.45, 4, 1.55, roofBaseY + 2.25, -0.46, roofMat);
+      }
+    } else if (houseVariant === 4) {
+      addRoundedBox(tracker, g, 4.25, 0.14, 0.82, 0.05, 0, 1.58, 1.76, roofMat, 0.03);
+      for (const x of [-1.62, -0.55, 0.55, 1.62]) {
+        addCyl(tracker, g, 0.07, 0.06, 1.36, 8, x, 0.88, 1.68, trimMat);
+      }
+    } else if (houseVariant === 5) {
+      for (const x of [-0.88, 0.88]) {
+        addRoundedBox(tracker, g, 1.12, 0.92, 1.08, 0.05, x, roofBaseY + 0.42, -0.42, wallMat, 0.03);
+        addGablePrism(tracker, g, 1.35, 0.78, 1.28, x, roofBaseY + 0.88, -0.42, roofMat, 0.025);
+      }
+    } else if (houseVariant === 6) {
+      addRoundedBox(tracker, g, 2.7, bodyH * 0.92, 2.8, 0.1, 2.05, 0.22 + bodyH * 0.46, -0.38, wallMat, 0.03);
+      addGablePrism(tracker, g, 3.0, 1.2, 3.05, 2.05, roofBaseY - 0.02, -0.38, roofMat, 0.03);
+    } else {
+      for (const x of [-1.35, 1.35]) {
+        addRoundedBox(tracker, g, 1.0, bodyH + 1.2, 1.0, 0.06, x, 0.22 + (bodyH + 1.2) / 2, -0.48, wallMat, 0.035);
+        addCone(tracker, g, 0.78, 1.28, 4, x, roofBaseY + 1.72, -0.48, roofMat);
+      }
+    }
+  } else {
+    const stoneMat = tracker.mat({ color: '#cbd5e1', roughness: 0.82 });
+    const wallColors = ['#fffbeb', '#e7e5d5', '#f3dfc5', '#dce7e2', '#ead8c7', '#d5e0d0', '#e4d7ed', '#d4e4eb'];
+    const wallMat = tracker.mat({ color: wallColors[housePaletteIndex], roughness: 0.64 });
+    const trimMat = tracker.mat({ color: '#f8fafc', roughness: 0.56 });
+    const baseRoofColor = new THREE.Color(house.houseColorHex || '#0ea5e9');
+    const roofHsl = baseRoofColor.getHSL({ h: 0, s: 0, l: 0 });
+    const roofHueOffsets = [0, 0.12, 0.48, 0.86, 0.07, 0.31, 0.58, 0.72];
+    const roofLightnessOffsets = [0, 0.03, 0.06, -0.02, 0.08, 0.02, -0.05, -0.08];
+    const roofColor = housePaletteIndex === 0
+      ? baseRoofColor
+      : new THREE.Color().setHSL(
+          (roofHsl.h + roofHueOffsets[housePaletteIndex]) % 1,
+          Math.max(roofHsl.s, 0.46),
+          Math.max(0.3, Math.min(0.62, roofHsl.l + roofLightnessOffsets[housePaletteIndex]))
+        );
+    const roofMat = tracker.mat({ color: roofColor, roughness: 0.45 });
+    const doorMat = tracker.mat({ color: '#78350f', roughness: 0.72 });
+    const windowGlow = tracker.mat({
+      color: '#fde68a',
+      emissive: '#f59e0b',
+      emissiveIntensity: 0.28,
+      roughness: 0.2,
+    });
+    options?.lampCollector?.push(windowGlow);
+
+    // Cobblestone foundation terrace + front steps
+    addRoundedBox(tracker, g, 4.1, 0.22, 3.8, 0.25, 0, 0.11, 0, stoneMat, 0.03);
+    addRoundedBox(tracker, g, 1.35, 0.14, 0.65, 0.08, 0, 0.07, 1.95, stoneMat, 0.02);
+
+    if (tierMult > 1.25) {
+      addRoundedBox(tracker, g, 3.32, 0.14, 2.92, 0.18, 0, 0.22 + bodyH * 0.52, -0.1, trimMat, 0.02);
+      for (const wx of [-0.82, 0.82]) {
+        addRoundedBox(tracker, g, 0.56, 0.52, 0.12, 0.06, wx, 0.22 + bodyH * 0.76, 1.26, windowGlow, 0.02, false);
+      }
+    }
+
+    // Main residential villa body
+    addRoundedBox(tracker, g, 3.1, bodyH, 2.7, 0.22, 0, 0.22 + bodyH * 0.5, -0.1, wallMat, 0.04);
+
+    // Front doorway & warm ground-floor windows
+    addRoundedBox(tracker, g, 0.7, 1.12, 0.14, 0.06, 0, 0.78, 1.26, doorMat, 0.02);
+    addRoundedBox(tracker, g, 0.56, 0.56, 0.12, 0.06, -0.88, 1.02, 1.26, windowGlow, 0.02, false);
+    addRoundedBox(tracker, g, 0.56, 0.56, 0.12, 0.06, 0.88, 1.02, 1.26, windowGlow, 0.02, false);
+
+    if (houseVariant === 0) {
+      addGablePrism(tracker, g, 3.65, 1.22, 3.2, 0, roofBaseY - 0.04, -0.1, roofMat, 0.05);
+      addRoundedBox(tracker, g, 0.42, 0.95, 0.42, 0.05, 0.92, roofBaseY + 0.65, -0.62, stoneMat, 0.02);
+    } else if (houseVariant === 1) {
+      addRoundedBox(tracker, g, 3.45, 0.2, 3.0, 0.1, 0, roofBaseY + 0.08, -0.1, roofMat, 0.04);
+      addRoundedBox(tracker, g, 2.55, 1.05, 2.3, 0.1, 0, roofBaseY + 0.62, -0.1, wallMat, 0.04);
+      addRoundedBox(tracker, g, 2.9, 0.18, 2.62, 0.08, 0, roofBaseY + 1.25, -0.1, roofMat, 0.04);
+      addRoundedBox(tracker, g, 3.6, 0.12, 0.62, 0.04, 0, 1.72, 1.62, trimMat, 0.03);
+      for (const x of [-1.15, -0.4, 0.4, 1.15]) {
+        addCyl(tracker, g, 0.045, 0.04, 0.96, 8, x, 1.18, 1.84, doorMat);
+      }
+    } else if (houseVariant === 2) {
+      addCone(tracker, g, 2.35, 1.55, 4, 0, roofBaseY + 0.7, -0.1, roofMat);
+      addRoundedBox(tracker, g, 2.65, bodyH * 0.96, 3.0, 0.12, -2.05, 0.22 + bodyH * 0.48, -0.42, wallMat, 0.03);
+      addGablePrism(tracker, g, 2.95, 1.28, 3.25, -2.05, roofBaseY - 0.02, -0.42, roofMat, 0.03);
+    } else if (houseVariant === 3) {
+      addGablePrism(tracker, g, 3.65, 1.22, 3.2, 0, roofBaseY - 0.04, -0.1, roofMat, 0.05);
+      addRoundedBox(tracker, g, 1.55, bodyH + 1.65, 1.55, 0.08, 1.48, 0.22 + (bodyH + 1.65) / 2, -0.42, wallMat, 0.04);
+      addCone(tracker, g, 1.08, 1.48, 4, 1.48, roofBaseY + 2.25, -0.42, roofMat);
+    } else if (houseVariant === 4) {
+      addGablePrism(tracker, g, 4.45, 1.32, 3.85, 0, roofBaseY - 0.04, -0.1, roofMat, 0.05);
+      addRoundedBox(tracker, g, 4.25, 0.14, 0.82, 0.05, 0, 1.52, 1.78, trimMat, 0.03);
+      for (const x of [-1.62, -0.55, 0.55, 1.62]) {
+        addCyl(tracker, g, 0.07, 0.06, 1.28, 8, x, 0.84, 1.68, doorMat);
+      }
+    } else if (houseVariant === 5) {
+      addCone(tracker, g, 2.15, 1.45, 4, 0, roofBaseY + 0.7, -0.1, roofMat);
+      for (const x of [-0.92, 0.92]) {
+        addRoundedBox(tracker, g, 1.18, 0.9, 1.1, 0.05, x, roofBaseY + 0.42, -0.42, wallMat, 0.03);
+        addGablePrism(tracker, g, 1.42, 0.82, 1.3, x, roofBaseY + 0.88, -0.42, roofMat, 0.025);
+      }
+    } else if (houseVariant === 6) {
+      addRoundedBox(tracker, g, 3.55, 0.18, 3.0, 0.1, 0, roofBaseY + 0.05, -0.1, roofMat, 0.06);
+      addRoundedBox(tracker, g, 2.7, bodyH * 0.92, 2.8, 0.1, 2.05, 0.22 + bodyH * 0.46, -0.38, wallMat, 0.03);
+      addGablePrism(tracker, g, 3.0, 1.2, 3.05, 2.05, roofBaseY - 0.02, -0.38, roofMat, 0.03);
+    } else {
+      addGablePrism(tracker, g, 3.65, 1.22, 3.2, 0, roofBaseY - 0.04, -0.1, roofMat, 0.05);
+      for (const x of [-1.35, 1.35]) {
+        addRoundedBox(tracker, g, 1.0, bodyH + 1.2, 1.0, 0.06, x, 0.22 + (bodyH + 1.2) / 2, -0.48, wallMat, 0.035);
+        addCone(tracker, g, 0.78, 1.28, 4, x, roofBaseY + 1.72, -0.48, roofMat);
+      }
+    }
+  }
 
   if (options?.selected) {
     const selRing = new THREE.Mesh(
@@ -4342,27 +5352,6 @@ export function buildResidentialHouseMesh(
     selRing.position.y = 0.23;
     g.add(selRing);
   }
-
-  // Main residential villa body
-  addRoundedBox(tracker, g, 3.1, bodyH, 2.7, 0.22, 0, 0.22 + bodyH * 0.5, -0.1, wallMat, 0.04);
-
-  // Mid-floor trim for multi-story homes
-  if (tierMult > 1.25) {
-    addRoundedBox(tracker, g, 3.32, 0.14, 2.92, 0.18, 0, 0.22 + bodyH * 0.52, -0.1, trimMat, 0.02);
-    for (const wx of [-0.82, 0.82]) {
-      addRoundedBox(tracker, g, 0.56, 0.52, 0.12, 0.06, wx, 0.22 + bodyH * 0.76, 1.26, windowGlow, 0.02, false);
-    }
-  }
-
-  // Front doorway & warm ground-floor windows
-  addRoundedBox(tracker, g, 0.7, 1.12, 0.14, 0.06, 0, 0.78, 1.26, doorMat, 0.02);
-  addRoundedBox(tracker, g, 0.56, 0.56, 0.12, 0.06, -0.88, 1.02, 1.26, windowGlow, 0.02, false);
-  addRoundedBox(tracker, g, 0.56, 0.56, 0.12, 0.06, 0.88, 1.02, 1.26, windowGlow, 0.02, false);
-
-  // Pitched colorful roof + chimney
-  const roofBaseY = 0.22 + bodyH;
-  addGablePrism(tracker, g, 3.65, 1.22, 3.2, 0, roofBaseY - 0.04, -0.1, roofMat, 0.05);
-  addRoundedBox(tracker, g, 0.42, 0.95, 0.42, 0.05, 0.92, roofBaseY + 0.65, -0.62, stoneMat, 0.02);
 
   // Explicit 3D wooden nameplate signboard in front yard: "บ้านของ [ชื่อ]"
   const sign = createHouseSignpostMesh(
@@ -4408,6 +5397,248 @@ export function buildResidentialHouseMesh(
   g.add(hitbox);
 
   return g;
+}
+
+export interface TownTrafficVehicleHandle {
+  group: THREE.Group;
+  wheels: THREE.Group[];
+}
+
+export function buildTownThemeTrafficVehicle(
+  tracker: IslandAssetTracker,
+  townTheme: TownWorldStyle,
+  kind: 'shuttle' | 'patrol'
+): TownTrafficVehicleHandle {
+  const palette = TOWN_STYLE_PALETTES[townTheme];
+  const group = new THREE.Group();
+  const wheels: THREE.Group[] = [];
+  const woodMat = tracker.mat({ color: palette.timber, roughness: 0.92 });
+  const bodyMat = tracker.mat({ color: kind === 'patrol' ? palette.accent : palette.wall, roughness: 0.84 });
+  const roofMat = tracker.mat({ color: palette.roof, roughness: 0.88 });
+  const glassMat = tracker.mat({
+    color: palette.accent,
+    roughness: 0.35,
+    metalness: 0.1,
+    transparent: true,
+    opacity: 0.72,
+  });
+  const glowMat = tracker.mat({
+    color: palette.accent,
+    emissive: palette.accent,
+    emissiveIntensity: kind === 'patrol' ? 0.9 : 0.42,
+    roughness: 0.32,
+  });
+  const darkMat = tracker.mat({ color: '#292521', roughness: 0.95 });
+  const scale = kind === 'patrol' ? 0.82 : 1;
+  group.scale.setScalar(scale);
+
+  const addWheel = (x: number, z: number, radius = 0.28) => {
+    const wheel = new THREE.Group();
+    wheel.position.set(x, radius, z);
+    const rim = addCyl(tracker, wheel, radius, radius, 0.12, 12, 0, 0, 0, woodMat);
+    rim.rotation.z = Math.PI / 2;
+    const hub = addCyl(tracker, wheel, radius * 0.34, radius * 0.34, 0.16, 10, 0, 0, 0, bodyMat);
+    hub.rotation.z = Math.PI / 2;
+    group.add(wheel);
+    wheels.push(wheel);
+  };
+
+  const addHorse = () => {
+    const horseMat = tracker.mat({ color: '#805432', roughness: 0.92 });
+    const maneMat = tracker.mat({ color: '#30231d', roughness: 0.94 });
+    const horse = new THREE.Group();
+    horse.position.set(0, 0, 1.55);
+    const torso = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.3, 10, 8)), horseMat);
+    torso.scale.set(0.82, 0.82, 1.5);
+    torso.position.set(0, 0.66, 0);
+    horse.add(torso);
+    const neck = addCyl(tracker, horse, 0.14, 0.19, 0.52, 8, 0, 0.92, 0.36, horseMat);
+    neck.rotation.x = -0.3;
+    const head = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.17, 10, 8)), horseMat);
+    head.position.set(0, 1.18, 0.63);
+    horse.add(head);
+    addCyl(tracker, horse, 0.09, 0.06, 0.42, 8, 0, 1.12, 0.36, maneMat);
+    for (const x of [-0.18, 0.18]) {
+      for (const z of [-0.23, 0.31]) {
+        addCyl(tracker, horse, 0.055, 0.045, 0.48, 7, x, 0.28, z, horseMat);
+      }
+    }
+    group.add(horse);
+  };
+
+  const hasWheels = townTheme !== 'fantasy_realm' && townTheme !== 'futuristic_city';
+  if (townTheme === 'japanese_village' || townTheme === 'chinese_village') {
+    addRoundedBox(tracker, group, 1.12, 0.16, 1.28, 0.05, 0, 0.72, -0.22, woodMat, 0.03);
+    addRoundedBox(tracker, group, 0.94, 0.62, 0.1, 0.04, 0, 1.06, -0.68, bodyMat, 0.025);
+    addRoundedBox(tracker, group, 0.96, 0.1, 0.72, 0.04, 0, 0.91, -0.45, roofMat, 0.04);
+    addRoundedBox(tracker, group, 0.08, 0.1, 1.52, 0.03, -0.48, 0.55, 0.86, woodMat, 0.02);
+    addRoundedBox(tracker, group, 0.08, 0.1, 1.52, 0.03, 0.48, 0.55, 0.86, woodMat, 0.02);
+    addWheel(-0.68, -0.22, 0.34);
+    addWheel(0.68, -0.22, 0.34);
+    if (townTheme === 'chinese_village') {
+      addCyl(tracker, group, 0.035, 0.035, 0.62, 8, -0.42, 1.42, -0.44, glowMat);
+      addCyl(tracker, group, 0.035, 0.035, 0.62, 8, 0.42, 1.42, -0.44, glowMat);
+    }
+  } else if (townTheme === 'thai_village') {
+    addRoundedBox(tracker, group, 1.16, 0.42, 1.58, 0.12, 0, 0.54, -0.04, bodyMat, 0.12);
+    addRoundedBox(tracker, group, 1.22, 0.12, 1.42, 0.08, 0, 1.17, -0.12, roofMat, 0.08);
+    addRoundedBox(tracker, group, 0.84, 0.38, 0.08, 0.04, 0, 0.83, 0.78, glassMat, 0.04);
+    addWheel(-0.56, -0.42, 0.24);
+    addWheel(0.56, -0.42, 0.24);
+    addWheel(0, 0.72, 0.2);
+    addCyl(tracker, group, 0.045, 0.045, 0.44, 8, 0, 0.88, 0.58, woodMat);
+  } else if (townTheme === 'cowboy_town' || townTheme === 'medieval_town' || townTheme === 'pirate_village') {
+    addRoundedBox(tracker, group, 1.24, 0.55, 1.56, 0.08, 0, 0.72, -0.28, woodMat, 0.03);
+    addRoundedBox(tracker, group, 1.12, 0.12, 1.58, 0.05, 0, 1.06, -0.28, bodyMat, 0.025);
+    addWheel(-0.72, -0.62, 0.36);
+    addWheel(0.72, -0.62, 0.36);
+    addWheel(-0.72, 0.13, 0.29);
+    addWheel(0.72, 0.13, 0.29);
+    addHorse();
+    if (townTheme === 'cowboy_town') {
+      addRoundedBox(tracker, group, 1.5, 0.1, 1.82, 0.05, 0, 1.72, -0.28, roofMat, 0.04);
+      addRoundedBox(tracker, group, 0.08, 0.7, 0.08, 0.03, -0.62, 1.35, -0.28, woodMat, 0.02);
+      addRoundedBox(tracker, group, 0.08, 0.7, 0.08, 0.03, 0.62, 1.35, -0.28, woodMat, 0.02);
+    } else if (townTheme === 'medieval_town') {
+      addGablePrism(tracker, group, 1.45, 0.68, 1.85, 0, 1.62, -0.28, roofMat, 0.04);
+      addRoundedBox(tracker, group, 0.42, 0.42, 0.08, 0.02, 0, 1.12, 0.53, glowMat, 0.02);
+    } else {
+      addCyl(tracker, group, 0.05, 0.06, 1.65, 8, 0.42, 1.65, -0.28, woodMat);
+      addBox(tracker, group, 0.58, 0.44, 0.04, 0.7, 1.66, -0.28, bodyMat);
+    }
+  } else if (townTheme === 'fantasy_realm') {
+    const hoverMat = tracker.mat({ color: palette.roof, metalness: 0.22, roughness: 0.44 });
+    addRoundedBox(tracker, group, 1.12, 0.46, 1.6, 0.14, 0, 0.72, 0, hoverMat, 0.16);
+    const crystal = new THREE.Mesh(tracker.trackGeo(new THREE.OctahedronGeometry(0.36, 1)), glowMat);
+    crystal.position.set(0, 1.22, -0.12);
+    group.add(crystal);
+    for (const x of [-0.48, 0.48]) {
+      addRoundedBox(tracker, group, 0.16, 0.08, 0.7, 0.04, x, 0.36, 0, glowMat, 0.04);
+    }
+  } else if (townTheme === 'futuristic_city') {
+    const hoverMat = tracker.mat({ color: palette.roof, metalness: 0.45, roughness: 0.28 });
+    addRoundedBox(tracker, group, 1.32, 0.5, 1.86, 0.2, 0, 0.68, 0, hoverMat, 0.18);
+    addRoundedBox(tracker, group, 0.86, 0.3, 0.84, 0.14, 0, 1.02, -0.06, glassMat, 0.12);
+    for (const x of [-0.62, 0.62]) {
+      addRoundedBox(tracker, group, 0.12, 0.08, 1.12, 0.03, x, 0.42, 0, glowMat, 0.03);
+    }
+    addRoundedBox(tracker, group, 0.26, 0.08, 0.12, 0.03, 0, 0.72, 1.0, glowMat, 0.03);
+  }
+
+  if (hasWheels && kind === 'patrol') {
+    addRoundedBox(tracker, group, 0.32, 0.12, 0.18, 0.03, 0, 1.3, -0.28, glowMat, 0.02);
+  }
+  return { group, wheels };
+}
+
+function addTownLandmarkSilhouette(
+  tracker: IslandAssetTracker,
+  building: THREE.Group,
+  id: IslandLandmarkId,
+  width: number,
+  depth: number,
+  height: number,
+  materials: { wall: THREE.Material; trim: THREE.Material; roof: THREE.Material; accent: THREE.Material }
+): void {
+  const frontZ = depth / 2 + 0.16;
+  switch (id) {
+    case 'community': {
+      addRoundedBox(tracker, building, 1.65, 1.15, 1.1, 0.08, 0, height + 0.58, -depth * 0.18, materials.trim, 0.04);
+      addGablePrism(tracker, building, 2.0, 0.82, 1.35, 0, height + 1.12, -depth * 0.18, materials.roof, 0.04);
+      addCyl(tracker, building, 0.36, 0.36, 0.1, 16, 0, height + 0.75, -depth * 0.18 + 0.57, materials.accent);
+      break;
+    }
+    case 'gardens': {
+      addRoundedBox(tracker, building, width * 0.72, 0.08, depth * 0.38, 0.02, 0, 0.34, -depth * 0.72, materials.trim, 0.02);
+      for (const x of [-width * 0.26, width * 0.26]) {
+        addCyl(tracker, building, 0.035, 0.045, 0.78, 6, x, 0.78, -depth * 0.72, materials.accent);
+      }
+      addGablePrism(tracker, building, width * 0.56, 0.68, depth * 0.34, 0, 1.28, -depth * 0.72, materials.roof, 0.025);
+      break;
+    }
+    case 'market': {
+      addRoundedBox(tracker, building, width * 0.86, 0.18, 0.76, 0.05, 0, 1.72, frontZ + 0.18, materials.trim, 0.04);
+      for (const x of [-width * 0.34, 0, width * 0.34]) {
+        addCyl(tracker, building, 0.045, 0.045, 1.3, 8, x, 0.72, frontZ + 0.42, materials.roof);
+      }
+      break;
+    }
+    case 'shops': {
+      addRoundedBox(tracker, building, width * 0.9, 0.28, 0.56, 0.1, 0, 1.8, frontZ + 0.2, materials.accent, 0.08);
+      addRoundedBox(tracker, building, width * 0.82, 0.12, 0.34, 0.05, 0, 1.56, frontZ + 0.38, materials.trim, 0.04);
+      break;
+    }
+    case 'lifestyle': {
+      addRoundedBox(tracker, building, width * 0.72, 0.15, 1.0, 0.04, 0, 1.72, frontZ + 0.3, materials.roof, 0.03);
+      for (const x of [-width * 0.3, width * 0.3]) {
+        addCyl(tracker, building, 0.06, 0.055, 1.18, 8, x, 0.96, frontZ + 0.58, materials.trim);
+      }
+      break;
+    }
+    case 'company': {
+      addRoundedBox(tracker, building, width * 0.42, 0.9, depth * 0.58, 0.04, width * 0.24, height + 0.42, 0, materials.trim, 0.03);
+      addCyl(tracker, building, 0.06, 0.04, 1.05, 8, width * 0.24, height + 1.38, 0, materials.accent);
+      break;
+    }
+    case 'bank': {
+      for (const x of [-width * 0.32, -width * 0.11, width * 0.11, width * 0.32]) {
+        addCyl(tracker, building, 0.09, 0.07, 1.55, 10, x, 0.98, frontZ + 0.08, materials.trim);
+      }
+      addGablePrism(tracker, building, width * 0.92, 0.72, 0.44, 0, height + 0.26, frontZ + 0.04, materials.roof, 0.03);
+      break;
+    }
+    case 'job_board': {
+      addRoundedBox(tracker, building, width * 0.28, height * 0.74, depth * 0.34, 0.06, -width * 0.28, 0.22 + height * 0.78, -depth * 0.22, materials.trim, 0.04);
+      addCone(tracker, building, width * 0.2, 0.8, 8, -width * 0.28, height * 1.75, -depth * 0.22, materials.roof);
+      addCyl(tracker, building, 0.21, 0.21, 0.08, 14, -width * 0.28, height * 1.12, frontZ + 0.02, materials.accent);
+      break;
+    }
+    case 'library': {
+      addRoundedBox(tracker, building, width * 0.24, height + 0.78, depth * 0.28, 0.06, width * 0.3, (height + 0.78) / 2, -depth * 0.28, materials.trim, 0.04);
+      addGablePrism(tracker, building, width * 0.34, 0.62, depth * 0.4, width * 0.3, height + 0.58, -depth * 0.28, materials.roof, 0.03);
+      for (let shelf = 0; shelf < 3; shelf++) {
+        addRoundedBox(tracker, building, width * 0.16, 0.06, 0.05, 0.01, width * 0.3, 0.62 + shelf * 0.38, frontZ + 0.04, materials.accent, 0.01);
+      }
+      break;
+    }
+    case 'temple': {
+      for (let tier = 0; tier < 3; tier++) {
+        const tierWidth = width * (0.62 - tier * 0.13);
+        const tierY = height + 0.22 + tier * 0.52;
+        addGablePrism(tracker, building, tierWidth, 0.58, depth * (0.74 - tier * 0.12), 0, tierY, -depth * 0.08, materials.roof, 0.035);
+        addRoundedBox(tracker, building, tierWidth * 0.58, 0.12, depth * 0.52, 0.03, 0, tierY + 0.34, -depth * 0.08, materials.trim, 0.02);
+      }
+      addCone(tracker, building, width * 0.08, 0.9, 8, 0, height + 2.12, -depth * 0.08, materials.accent);
+      break;
+    }
+    case 'school': {
+      addRoundedBox(tracker, building, width * 0.24, 1.25, depth * 0.34, 0.06, 0, height + 0.55, -depth * 0.22, materials.trim, 0.04);
+      addGablePrism(tracker, building, width * 0.35, 0.6, depth * 0.42, 0, height + 1.1, -depth * 0.22, materials.roof, 0.03);
+      addCyl(tracker, building, 0.045, 0.04, 1.15, 8, width * 0.2, height + 1.6, 0, materials.accent);
+      break;
+    }
+    case 'police': {
+      addRoundedBox(tracker, building, width * 0.28, height + 0.9, depth * 0.34, 0.04, -width * 0.3, (height + 0.9) / 2, -depth * 0.24, materials.trim, 0.03);
+      addRoundedBox(tracker, building, width * 0.4, 0.14, depth * 0.46, 0.03, -width * 0.3, height + 0.92, -depth * 0.24, materials.roof, 0.025);
+      for (const x of [-width * 0.42, -width * 0.18, width * 0.18, width * 0.42]) {
+        addRoundedBox(tracker, building, 0.18, 0.3, 0.18, 0.03, x, height + 0.16, -depth * 0.24, materials.trim, 0.025);
+      }
+      break;
+    }
+    case 'hospital': {
+      addRoundedBox(tracker, building, 0.22, 0.92, 0.12, 0.04, 0, height + 0.5, frontZ + 0.04, materials.accent, 0.03);
+      addRoundedBox(tracker, building, 0.82, 0.22, 0.12, 0.04, 0, height + 0.5, frontZ + 0.04, materials.accent, 0.03);
+      addRoundedBox(tracker, building, width * 0.3, 0.62, depth * 0.34, 0.05, -width * 0.28, height * 0.78, -depth * 0.2, materials.trim, 0.035);
+      break;
+    }
+    case 'arcade': {
+      for (const x of [-width * 0.34, width * 0.34]) {
+        addRoundedBox(tracker, building, 0.18, height + 0.85, 0.2, 0.06, x, (height + 0.85) / 2, frontZ + 0.1, materials.accent, 0.05);
+      }
+      addRoundedBox(tracker, building, width * 0.82, 0.22, 0.24, 0.08, 0, height + 0.75, frontZ + 0.1, materials.trim, 0.08);
+      break;
+    }
+  }
 }
 
 export function buildTownSeasonDecorLayer(
@@ -4599,6 +5830,433 @@ export function buildTownSeasonDecorLayer(
     r2.rotation.set(-0.75, 0.9, 0.4);
     atom.add(r1, r2);
     g.add(atom);
+  } else if (season === 'japanese_village') {
+    const toriiMat = tracker.mat({ color: '#b91c1c', roughness: 0.72 });
+    const roofMat = tracker.mat({ color: '#263238', roughness: 0.88 });
+    const woodMat = tracker.mat({ color: '#70452b', roughness: 0.9 });
+    const plasterMat = tracker.mat({ color: '#f1e8d5', roughness: 0.94 });
+    const shojiMat = tracker.mat({
+      color: '#fff3d4',
+      emissive: '#f4c76a',
+      emissiveIntensity: 0.08,
+      roughness: 0.78,
+    });
+    const trunkMat = tracker.mat({ color: '#65442f', roughness: 0.95 });
+    const stoneMat = tracker.mat({ color: '#777c78', roughness: 0.96 });
+    const blossomMats = [
+      tracker.mat({ color: '#f9a8d4', roughness: 0.88 }),
+      tracker.mat({ color: '#fbcfe8', roughness: 0.9 }),
+      tracker.mat({ color: '#ec8fc1', roughness: 0.9 }),
+    ];
+    const bambooMat = tracker.mat({ color: '#527b3d', roughness: 0.9 });
+    const bambooNodeMat = tracker.mat({ color: '#315b32', roughness: 0.92 });
+    const paperGlow = tracker.mat({
+      color: '#fff2c6',
+      emissive: '#ffbd5b',
+      emissiveIntensity: 0.75,
+      roughness: 0.72,
+    });
+    lampCollector?.push(paperGlow);
+
+    const buildTorii = (x: number, z: number, scale: number) => {
+      const gate = new THREE.Group();
+      gate.position.set(x, groundHeightAt(x, z), z);
+      for (const side of [-1, 1]) {
+        addBox(tracker, gate, 0.55 * scale, 0.22 * scale, 0.55 * scale, side * 2.15 * scale, 0.11 * scale, 0, stoneMat);
+        addCyl(
+          tracker,
+          gate,
+          0.13 * scale,
+          0.18 * scale,
+          3.35 * scale,
+          16,
+          side * 2.15 * scale,
+          1.78 * scale,
+          0,
+          toriiMat
+        );
+      }
+      addBox(tracker, gate, 5.7 * scale, 0.28 * scale, 0.5 * scale, 0, 3.52 * scale, 0, toriiMat);
+      addBox(tracker, gate, 6.05 * scale, 0.18 * scale, 0.62 * scale, 0, 3.76 * scale, 0, roofMat);
+      addBox(tracker, gate, 4.2 * scale, 0.17 * scale, 0.34 * scale, 0, 2.75 * scale, 0, toriiMat);
+      g.add(gate);
+    };
+
+    const buildSakura = (x: number, z: number, scale: number, seed: number) => {
+      const tree = new THREE.Group();
+      tree.position.set(x, groundHeightAt(x, z), z);
+      addCyl(tracker, tree, 0.16 * scale, 0.22 * scale, 2.55 * scale, 14, 0, 1.28 * scale, 0, trunkMat);
+      for (const side of [-1, 1]) {
+        const branch = addCyl(
+          tracker,
+          tree,
+          0.055 * scale,
+          0.09 * scale,
+          1.35 * scale,
+          10,
+          side * 0.42 * scale,
+          2.25 * scale,
+          0,
+          trunkMat
+        );
+        branch.rotation.z = side * -0.55;
+      }
+      const crownClusters: Array<[number, number, number, number]> = [
+        [0, 3.05, 0, 0.78],
+        [-0.62, 2.86, 0.05, 0.62],
+        [0.62, 2.88, 0.02, 0.64],
+        [-0.35, 3.45, -0.12, 0.58],
+        [0.36, 3.42, -0.08, 0.6],
+        [0, 2.72, 0.48, 0.56],
+      ];
+      crownClusters.forEach(([cx, cy, cz, radius], index) => {
+        const bloom = new THREE.Mesh(
+          tracker.trackGeo(new THREE.SphereGeometry(radius * scale, 14, 12)),
+          blossomMats[(seed + index) % blossomMats.length]
+        );
+        bloom.scale.set(1.05, 0.86, 1);
+        bloom.position.set(cx * scale, cy * scale, cz * scale);
+        bloom.castShadow = true;
+        tree.add(bloom);
+      });
+      g.add(tree);
+    };
+
+    const buildMachiya = (x: number, z: number, rotationY: number) => {
+      const house = new THREE.Group();
+      house.position.set(x, groundHeightAt(x, z), z);
+      house.rotation.y = rotationY;
+      addBox(tracker, house, 3.8, 2.25, 3.0, 0, 1.16, 0, plasterMat);
+      addBox(tracker, house, 3.95, 0.28, 3.12, 0, 0.22, 0, woodMat);
+      addBox(tracker, house, 3.95, 0.12, 3.12, 0, 2.28, 0, woodMat);
+      addBox(tracker, house, 2.45, 0.18, 3.7, -0.86, 2.58, 0, roofMat).rotation.z = 0.34;
+      addBox(tracker, house, 2.45, 0.18, 3.7, 0.86, 2.58, 0, roofMat).rotation.z = -0.34;
+      addBox(tracker, house, 0.28, 0.2, 3.85, 0, 2.98, 0, roofMat);
+      addBox(tracker, house, 0.88, 1.82, 0.08, 0, 1.1, 1.56, woodMat);
+      for (const side of [-1, 1]) {
+        addBox(tracker, house, 1.05, 1.22, 0.07, side * 1.15, 1.28, 1.56, shojiMat);
+        for (const railX of [-0.48, 0.48]) {
+          addBox(tracker, house, 0.045, 1.22, 0.09, side * 1.15 + railX, 1.28, 1.57, woodMat);
+        }
+        addBox(tracker, house, 1.05, 0.05, 0.09, side * 1.15, 1.28, 1.58, woodMat);
+      }
+      g.add(house);
+    };
+
+    const villageBuildingSpecs: Array<[IslandLandmarkId, number, number]> = [
+      ['community', 6.8, 5.2],
+      ['gardens', 5.8, 4.4],
+      ['market', 5.4, 4.2],
+      ['shops', 5.2, 4.0],
+      ['lifestyle', 5.0, 4.0],
+      ['company', 5.8, 4.2],
+      ['bank', 5.2, 4.0],
+      ['job_board', 5.2, 4.0],
+      ['library', 5.6, 4.2],
+      ['temple', 6.4, 4.8],
+      ['school', 6.2, 4.4],
+      ['police', 4.8, 3.8],
+      ['hospital', 5.8, 4.2],
+      ['arcade', 5.8, 4.0],
+    ];
+
+    villageBuildingSpecs.forEach(([id, width, depth], index) => {
+      const lm = LANDMARK_MAP[id];
+      const building = new THREE.Group();
+      building.position.set(lm.x, groundHeightAt(lm.x, lm.z), lm.z);
+      const wallMat = tracker.mat({
+        color: id === 'temple' ? '#e5d7b8' : '#f0e5cf',
+        roughness: 0.94,
+      });
+      const woodFrameMat = tracker.mat({ color: '#62402d', roughness: 0.94 });
+      const roofStyleMat = tracker.mat({
+        color: id === 'temple' ? '#3d4540' : '#303b3c',
+        roughness: 0.92,
+      });
+      const shojiPaperMat = tracker.mat({ color: '#f8efd9', roughness: 0.92 });
+      const signMat = tracker.mat({ color: ['#9f3550', '#315b67', '#a16e36'][index % 3], roughness: 0.92 });
+      const bodyHeight = id === 'temple' || id === 'community' ? 2.55 : 2.2;
+
+      addBox(tracker, building, width + 0.6, 0.22, depth + 0.55, 0, 0.12, 0, stoneMat);
+      addBox(tracker, building, width, bodyHeight, depth, 0, 0.24 + bodyHeight / 2, 0, wallMat);
+      for (const sideX of [-width / 2 + 0.18, width / 2 - 0.18]) {
+        addBox(tracker, building, 0.16, bodyHeight + 0.16, depth + 0.16, sideX, 0.24 + bodyHeight / 2, 0, woodFrameMat);
+      }
+      addBox(tracker, building, width + 0.45, 0.18, depth + 0.56, 0, 0.26 + bodyHeight, 0, woodFrameMat);
+      addGablePrism(tracker, building, width + 0.95, 1.35, depth + 1.0, 0, 0.2 + bodyHeight, 0, roofStyleMat, 0.04);
+      addBox(tracker, building, 0.25, 0.16, depth + 1.08, 0, 0.2 + bodyHeight + 0.95, 0, woodFrameMat);
+
+      const doorWidth = id === 'temple' || id === 'community' ? 1.05 : 0.82;
+      addBox(tracker, building, doorWidth, 1.34, 0.1, 0, 0.92, depth / 2 + 0.08, woodFrameMat);
+      addBox(tracker, building, doorWidth - 0.18, 1.08, 0.04, 0, 0.98, depth / 2 + 0.14, signMat);
+      for (const windowX of [-width * 0.28, width * 0.28]) {
+        addBox(tracker, building, 0.88, 0.92, 0.06, windowX, 1.2, depth / 2 + 0.08, shojiPaperMat);
+        for (const railX of [-0.28, 0, 0.28]) {
+          addBox(tracker, building, 0.04, 0.92, 0.08, windowX + railX, 1.2, depth / 2 + 0.12, woodFrameMat);
+        }
+        addBox(tracker, building, 0.88, 0.05, 0.08, windowX, 1.2, depth / 2 + 0.12, woodFrameMat);
+      }
+
+      if (id === 'temple') {
+        addBox(tracker, building, 0.18, 2.25, 0.18, -1.85, 1.35, depth / 2 + 0.25, toriiMat);
+        addBox(tracker, building, 0.18, 2.25, 0.18, 1.85, 1.35, depth / 2 + 0.25, toriiMat);
+        addBox(tracker, building, 4.5, 0.24, 0.32, 0, 2.55, depth / 2 + 0.25, toriiMat);
+        addBox(tracker, building, 4.9, 0.16, 0.4, 0, 2.78, depth / 2 + 0.25, roofStyleMat);
+      }
+
+      if (id === 'market' || id === 'shops' || id === 'arcade') {
+        addBox(tracker, building, 1.45, 0.58, 0.12, 0, 1.75, depth / 2 + 0.16, signMat);
+        for (const x of [-0.46, 0, 0.46]) {
+          addBox(tracker, building, 0.36, 0.52, 0.1, x, 1.36, depth / 2 + 0.2, signMat);
+        }
+      }
+
+      if (id === 'gardens') {
+        const paddyMat = tracker.mat({ color: '#77a75b', roughness: 0.82 });
+        const waterMat = tracker.mat({ color: '#7fc5bc', roughness: 0.2, metalness: 0.12 });
+        for (const px of [-2.0, 0, 2.0]) {
+          addBox(tracker, building, 1.72, 0.08, 1.4, px, 0.34, -depth / 2 - 0.72, paddyMat);
+          addBox(tracker, building, 1.5, 0.025, 1.12, px, 0.4, -depth / 2 - 0.72, waterMat);
+          for (let rice = -1; rice <= 1; rice++) {
+            addCyl(tracker, building, 0.035, 0.045, 0.54, 6, px + rice * 0.36, 0.66, -depth / 2 - 0.72, bambooMat);
+          }
+        }
+      }
+      addTownLandmarkSilhouette(tracker, building, id, width, depth, bodyHeight, {
+        wall: wallMat,
+        trim: woodFrameMat,
+        roof: roofStyleMat,
+        accent: signMat,
+      });
+      g.add(building);
+    });
+
+    const pathMat = tracker.mat({ color: '#a69a82', roughness: 0.96 });
+    const addVillagePath = (x1: number, z1: number, x2: number, z2: number, width: number) => {
+      const dx = x2 - x1;
+      const dz = z2 - z1;
+      const length = Math.hypot(dx, dz);
+      const path = new THREE.Mesh(tracker.trackGeo(new THREE.BoxGeometry(width, 0.1, length)), pathMat);
+      path.position.set((x1 + x2) / 2, groundHeightAt((x1 + x2) / 2, (z1 + z2) / 2) + 0.1, (z1 + z2) / 2);
+      path.rotation.y = Math.atan2(dx, dz);
+      path.receiveShadow = true;
+      g.add(path);
+    };
+    addVillagePath(0, -35, 0, 35, 2.8);
+    addVillagePath(-26, 0, 26, 0, 2.8);
+    addVillagePath(-24, -16, -14, -5, 2.5);
+    addVillagePath(-14, -5, -14, 14, 2.5);
+    addVillagePath(13, -23, 24, 15, 2.5);
+    addVillagePath(0, 11, 0, 34, 2.5);
+
+    const buildStoneLantern = (x: number, z: number) => {
+      const lantern = new THREE.Group();
+      lantern.position.set(x, groundHeightAt(x, z), z);
+      addBox(tracker, lantern, 0.68, 0.16, 0.68, 0, 0.08, 0, stoneMat);
+      addCyl(tracker, lantern, 0.12, 0.16, 0.72, 12, 0, 0.52, 0, stoneMat);
+      addBox(tracker, lantern, 0.5, 0.48, 0.5, 0, 1.1, 0, paperGlow);
+      addCone(tracker, lantern, 0.46, 0.28, 4, 0, 1.48, 0, roofMat);
+      addBox(tracker, lantern, 0.16, 0.12, 0.16, 0, 1.68, 0, stoneMat);
+      g.add(lantern);
+    };
+
+    buildTorii(0, -18.5, 1);
+    buildTorii(0, 11.4, 0.86);
+
+    [
+      [-22, -32],
+      [22, -32],
+      [-38, -7],
+      [38, -7],
+      [-34, 24],
+      [34, 24],
+    ].forEach(([x, z], index) => buildSakura(x, z, index % 2 === 0 ? 1 : 0.86, index));
+
+    [
+      [-40, -22, 0.2],
+      [40, -22, -0.2],
+      [-40, 18, 0.1],
+      [40, 18, -0.1],
+    ].forEach(([x, z, rotationY]) => buildMachiya(x, z, rotationY));
+
+    [
+      [-3.5, -20.2],
+      [3.5, -20.2],
+      [-3.5, 10.1],
+      [3.5, 10.1],
+    ].forEach(([x, z]) => buildStoneLantern(x, z));
+
+    const bambooClusters: Array<[number, number]> = [
+      [-42, -31],
+      [42, -31],
+      [-43, 5],
+      [43, 5],
+    ];
+    bambooClusters.forEach(([x, z], clusterIndex) => {
+      const cluster = new THREE.Group();
+      cluster.position.set(x, groundHeightAt(x, z), z);
+      for (let stalkIndex = 0; stalkIndex < 5; stalkIndex++) {
+        const angle = (stalkIndex / 5) * Math.PI * 2;
+        const stalkX = Math.cos(angle) * 0.42;
+        const stalkZ = Math.sin(angle) * 0.42;
+        const height = 3.2 + ((stalkIndex + clusterIndex) % 3) * 0.48;
+        const stalk = addCyl(
+          tracker,
+          cluster,
+          0.055,
+          0.075,
+          height,
+          10,
+          stalkX,
+          height / 2,
+          stalkZ,
+          bambooMat
+        );
+        stalk.rotation.z = Math.cos(angle) * 0.06;
+        for (let node = 1; node <= 3; node++) {
+          const ring = new THREE.Mesh(
+            tracker.trackGeo(new THREE.TorusGeometry(0.058, 0.012, 5, 10)),
+            bambooNodeMat
+          );
+          ring.rotation.x = Math.PI / 2;
+          ring.position.set(stalkX, node * height * 0.25, stalkZ);
+          cluster.add(ring);
+        }
+      }
+      g.add(cluster);
+    });
+  } else if (getTownStylePalette(season)) {
+    const palette = getTownStylePalette(season)!;
+    const pathMat = tracker.mat({ color: palette.path, roughness: 0.96 });
+    const wallMat = tracker.mat({ color: palette.wall, roughness: 0.9 });
+    const timberMat = tracker.mat({ color: palette.timber, roughness: 0.92 });
+    const roofMat = tracker.mat({ color: palette.roof, roughness: 0.88 });
+    const accentMat = tracker.mat({
+      color: palette.accent,
+      emissive: season === 'futuristic_city' || season === 'fantasy_realm' ? palette.accent : '#000000',
+      emissiveIntensity: season === 'futuristic_city' || season === 'fantasy_realm' ? 0.48 : 0,
+      roughness: 0.56,
+    });
+    lampCollector?.push(accentMat);
+
+    const addPath = (x1: number, z1: number, x2: number, z2: number, width: number) => {
+      const dx = x2 - x1;
+      const dz = z2 - z1;
+      const length = Math.hypot(dx, dz);
+      const path = new THREE.Mesh(tracker.trackGeo(new THREE.BoxGeometry(width, 0.1, length)), pathMat);
+      path.position.set((x1 + x2) / 2, groundHeightAt((x1 + x2) / 2, (z1 + z2) / 2) + 0.1, (z1 + z2) / 2);
+      path.rotation.y = Math.atan2(dx, dz);
+      path.receiveShadow = true;
+      g.add(path);
+    };
+    addPath(0, -37, 0, 37, 3.2);
+    addPath(-38, 0, 38, 0, 3.2);
+    addPath(-30, -20, -14, -5, 2.8);
+    addPath(14, -24, 28, 12, 2.8);
+    addPath(-16, 8, 16, 8, 2.8);
+
+    const landmarkSizes: Partial<Record<IslandLandmarkId, [number, number, number]>> = {
+      community: [7.6, 5.8, 2.7],
+      gardens: [4.8, 4.0, 2.0],
+      market: [5.2, 3.8, 2.0],
+      shops: [4.7, 3.6, 2.1],
+      lifestyle: [4.4, 3.8, 2.0],
+      company: [5.2, 4.0, 3.4],
+      bank: [4.7, 4.0, 2.8],
+      job_board: [4.6, 3.8, 2.2],
+      library: [4.8, 4.2, 2.6],
+      temple: [5.8, 4.6, 2.4],
+      school: [6.4, 4.4, 2.2],
+      police: [4.4, 3.6, 2.2],
+      hospital: [6.2, 4.4, 2.2],
+      arcade: [5.4, 4.0, 2.4],
+    };
+    const landmarks = Object.values(LANDMARK_MAP);
+    landmarks.forEach((landmark, index) => {
+      const building = new THREE.Group();
+      building.position.set(landmark.x, groundHeightAt(landmark.x, landmark.z), landmark.z);
+      const [width, depth, height] = landmarkSizes[landmark.id] || [4.8, 3.8, 2.35];
+      addRoundedBox(tracker, building, width + 0.45, 0.2, depth + 0.45, 0.12, 0, 0.1, 0, timberMat, 0.03);
+      addRoundedBox(tracker, building, width, height, depth, 0.16, 0, 0.2 + height / 2, 0, wallMat, 0.04);
+      addRoundedBox(tracker, building, 0.82, 1.42, 0.12, 0.04, 0, 0.92, depth / 2 + 0.08, timberMat, 0.02);
+      for (const x of [-width * 0.28, width * 0.28]) {
+        addRoundedBox(tracker, building, 0.72, 0.68, 0.08, 0.03, x, 1.35, depth / 2 + 0.07, accentMat, 0.02);
+      }
+
+      if (season === 'futuristic_city') {
+        addRoundedBox(tracker, building, width + 0.2, 0.28, depth + 0.2, 0.12, 0, 0.28 + height, 0, roofMat, 0.08);
+        for (const x of [-width * 0.32, 0, width * 0.32]) {
+          addRoundedBox(tracker, building, 0.11, height * 0.8, 0.09, 0.04, x, 0.26 + height * 0.56, depth / 2 + 0.08, accentMat, 0.02);
+        }
+      } else if (season === 'fantasy_realm') {
+        const dome = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(1, 12, 10)), roofMat);
+        dome.scale.set(width * 0.48, 0.82, depth * 0.55);
+        dome.position.set(0, 0.2 + height + 0.3, 0);
+        building.add(dome);
+        const crystal = new THREE.Mesh(tracker.trackGeo(new THREE.OctahedronGeometry(0.3, 1)), accentMat);
+        crystal.position.set(0, height + 1.25, 0);
+        building.add(crystal);
+      } else if (season === 'medieval_town') {
+        addGablePrism(tracker, building, width + 0.55, 1.32, depth + 0.5, 0, 0.2 + height, 0, roofMat, 0.04);
+        addCyl(tracker, building, 0.46, 0.4, height + 0.8, 8, -width * 0.37, 0.2 + (height + 0.8) / 2, 0, timberMat);
+        addCone(tracker, building, 0.52, 0.55, 8, -width * 0.37, height + 0.8, 0, accentMat);
+      } else if (season === 'thai_village') {
+        addRoundedBox(tracker, building, width + 0.2, 0.14, depth + 0.3, 0.05, 0, 0.2 + height * 0.64, 0, timberMat, 0.02);
+        addGablePrism(tracker, building, width + 0.55, 1.28, depth + 0.55, 0, 0.2 + height, 0, roofMat, 0.04);
+        for (const x of [-width * 0.36, width * 0.36]) {
+          addCyl(tracker, building, 0.07, 0.06, 0.9, 8, x, 0.6, depth * 0.35, timberMat);
+        }
+      } else if (season === 'cowboy_town' || season === 'pirate_village') {
+        addGablePrism(tracker, building, width + 0.6, 1.12, depth + 0.5, 0, 0.2 + height, 0, roofMat, 0.04);
+        addRoundedBox(tracker, building, width + 0.4, 0.12, 0.5, 0.04, 0, 1.92, depth / 2 + 0.32, timberMat, 0.025);
+        if (season === 'pirate_village') {
+          addCyl(tracker, building, 0.05, 0.06, 1.55, 8, width * 0.28, height + 1.0, 0, timberMat);
+          addBox(tracker, building, 0.62, 0.42, 0.04, width * 0.28 + 0.3, height + 0.86, 0, accentMat);
+        }
+      } else {
+        addGablePrism(tracker, building, width + 0.55, 1.15, depth + 0.5, 0, 0.2 + height, 0, roofMat, 0.04);
+        if (season === 'chinese_village') {
+          for (const side of [-1, 1]) {
+            const eave = addRoundedBox(tracker, building, 0.58, 0.1, 0.45, 0.03, side * (width / 2 + 0.12), height + 0.12, 0, accentMat, 0.025);
+            eave.rotation.z = side * -0.18;
+          }
+        }
+      }
+      addTownLandmarkSilhouette(tracker, building, landmark.id, width, depth, height, {
+        wall: wallMat,
+        trim: timberMat,
+        roof: roofMat,
+        accent: accentMat,
+      });
+      building.userData.landmarkId = landmark.id;
+      g.add(building);
+    });
+
+    const addStyledTree = (x: number, z: number, index: number) => {
+      const tree = new THREE.Group();
+      tree.position.set(x, groundHeightAt(x, z), z);
+      const trunk = tracker.mat({ color: season === 'futuristic_city' ? '#334d62' : '#65442f', roughness: 0.94 });
+      addCyl(tracker, tree, 0.14, 0.2, 2.2, 10, 0, 1.1, 0, trunk);
+      const crownMat = tracker.mat({
+        color: season === 'fantasy_realm' ? palette.accent : season === 'futuristic_city' ? '#36a3a8' : ['#4f7d45', '#668b4c', '#83934d'][index % 3],
+        emissive: season === 'fantasy_realm' || season === 'futuristic_city' ? palette.accent : '#000000',
+        emissiveIntensity: season === 'fantasy_realm' || season === 'futuristic_city' ? 0.2 : 0,
+        roughness: 0.88,
+      });
+      const crown = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(1.0, 12, 10)), crownMat);
+      crown.scale.set(1.3, 1.15, 1.2);
+      crown.position.y = 2.45;
+      tree.add(crown);
+      g.add(tree);
+    };
+    [
+      [-39, -28],
+      [39, -28],
+      [-40, 4],
+      [40, 4],
+      [-33, 30],
+      [33, 30],
+    ].forEach(([x, z], index) => addStyledTree(x, z, index));
   }
 
   return g;

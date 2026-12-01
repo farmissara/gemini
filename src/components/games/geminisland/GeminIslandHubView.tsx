@@ -177,6 +177,7 @@ import {
   fulfillSupplyContract,
   generateTownDeliveryMission,
   hireNeighborGardenHelper,
+  isTownWorldStyle,
   listDreamNeighborCards,
   listTownResidentHouses,
   loadDreamTownState,
@@ -1839,8 +1840,11 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
       const seasonInfo = TOWN_SEASON_THEMES.find((s) => s.id === season);
       emitAppToast({
         tone: 'success',
-        title: `เปลี่ยนเทศกาลเมืองเป็น "${seasonInfo?.nameTh || season}"`,
-        message: 'ประดับตกแต่งเมือง 3D รอบคลองและจัตุรัสเรียบร้อย',
+        title: `เปลี่ยนบรรยากาศเมืองเป็น "${seasonInfo?.nameTh || season}"`,
+        message:
+          isTownWorldStyle(season)
+            ? 'เปลี่ยนอาคาร ถนน บ้าน ชุดตัวละคร และพาหนะให้เข้ากับธีมแล้ว โดยระบบเกมเดิมยังทำงานเหมือนเดิม'
+            : 'ปรับฉากและของตกแต่งเมือง 3D เรียบร้อย โดยระบบเกมเดิมยังทำงานเหมือนเดิม',
       });
     },
     [dreamTownState, persistDreamState]

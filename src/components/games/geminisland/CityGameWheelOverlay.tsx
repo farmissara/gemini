@@ -329,7 +329,7 @@ export const CityGameWheelOverlay: React.FC<CityGameWheelOverlayProps> = ({
                   {onChangeSeasonTheme && (
                     <div className="game-slot rounded-2xl p-2.5 space-y-1.5">
                       <p className="text-[11px] font-black text-[#5B4935]">
-                        เทศกาล & บรรยากาศเมือง 3D
+                        เลือกธีมเมือง 3D
                       </p>
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                         {TOWN_SEASON_THEMES.map((th) => {
@@ -339,6 +339,7 @@ export const CityGameWheelOverlay: React.FC<CityGameWheelOverlayProps> = ({
                               key={th.id}
                               type="button"
                               onClick={() => onChangeSeasonTheme(th.id)}
+                              title={th.descTh}
                               className={`px-2 py-1.5 rounded-xl text-[11px] font-black cursor-pointer truncate ${
                                 active ? 'game-btn-amber' : 'bg-white/80 hover:bg-white text-[#2C2218]'
                               }`}

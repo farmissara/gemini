@@ -584,7 +584,37 @@ export interface DreamRoomDecorState {
 
 export type SchoolHonorBadgeTier = 'none' | 'attendance_star' | 'homework_champion' | 'merit_gold';
 
-export type TownSeasonTheme = 'normal' | 'loy_krathong' | 'songkran' | 'science_fair';
+export type TownWorldStyle =
+  | 'japanese_village'
+  | 'thai_village'
+  | 'cowboy_town'
+  | 'chinese_village'
+  | 'medieval_town'
+  | 'fantasy_realm'
+  | 'futuristic_city'
+  | 'pirate_village';
+
+export type TownSeasonTheme =
+  | 'normal'
+  | 'loy_krathong'
+  | 'songkran'
+  | 'science_fair'
+  | TownWorldStyle;
+
+export const TOWN_WORLD_STYLE_THEMES: TownWorldStyle[] = [
+  'japanese_village',
+  'thai_village',
+  'cowboy_town',
+  'chinese_village',
+  'medieval_town',
+  'fantasy_realm',
+  'futuristic_city',
+  'pirate_village',
+];
+
+export function isTownWorldStyle(theme: TownSeasonTheme): theme is TownWorldStyle {
+  return TOWN_WORLD_STYLE_THEMES.some((style) => style === theme);
+}
 
 export interface DreamShopListing {
   id: string;
@@ -1810,6 +1840,14 @@ export const TOWN_SEASON_THEMES: Array<{
   { id: 'loy_krathong', nameTh: 'ลอยกระทงริมคลอง', descTh: 'กระทงประทีปลอยสว่างทั่วคลองกลางเมือง', accentHex: '#f59e0b' },
   { id: 'songkran', nameTh: 'เทศกาลสงกรานต์', descTh: 'ซุ้มดอกไม้และธงทิวต้อนรับปีใหม่ไทย', accentHex: '#0ea5e9' },
   { id: 'science_fair', nameTh: 'งานสัปดาห์วิทย์ฯ', descTh: 'หอคอยจรวดและวงโคจร STEM กลางเมือง', accentHex: '#8b5cf6' },
+  { id: 'japanese_village', nameTh: 'หมู่บ้านญี่ปุ่น', descTh: 'ซากุระ ประตูโทริอิ โคมไฟ และบ้านไม้ญี่ปุ่น', accentHex: '#ec4899' },
+  { id: 'thai_village', nameTh: 'หมู่บ้านไทย', descTh: 'เรือนไทยยกใต้ถุน นาข้าว วัด และเกวียน', accentHex: '#c26735' },
+  { id: 'cowboy_town', nameTh: 'เมืองคาวบอย', descTh: 'เมืองตะวันตก ซาลูน คอกม้า และรถม้า', accentHex: '#b77932' },
+  { id: 'chinese_village', nameTh: 'หมู่บ้านจีนโบราณ', descTh: 'หลังคามังกร โคมแดง และรถลากแบบจีน', accentHex: '#c62828' },
+  { id: 'medieval_town', nameTh: 'ยุโรปยุคกลาง', descTh: 'บ้านไม้และหิน กำแพงเมือง และรถม้า', accentHex: '#566b83' },
+  { id: 'fantasy_realm', nameTh: 'อาณาจักรแฟนตาซี', descTh: 'บ้านเวทมนตร์ ผลึกเรืองแสง และพาหนะวิเศษ', accentHex: '#8b5cf6' },
+  { id: 'futuristic_city', nameTh: 'เมืองอนาคต', descTh: 'สถาปัตยกรรมล้ำยุค ชุดเทคโนโลยี และโฮเวอร์ไบค์', accentHex: '#06b6d4' },
+  { id: 'pirate_village', nameTh: 'หมู่บ้านโจรสลัด', descTh: 'ท่าเรือ บ้านไม้ เรือใบ และเกวียนโจรสลัด', accentHex: '#1e7490' },
 ];
 
 export interface TownDeliveryMission {

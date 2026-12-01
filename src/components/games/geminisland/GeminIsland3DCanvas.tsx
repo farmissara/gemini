@@ -10,6 +10,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Home, Sprout } from 'lucide-react';
 import { mapPointerDelta, mapPointerToNdc } from '../../../lib/screenOrientation';
+import { isTownWorldStyle } from '../../../lib/dreamTownEngine';
 import type { AttendanceRecord, Student } from '../../../types';
 import type {
   AvatarWardrobeConfig,
@@ -52,6 +53,7 @@ import {
   buildResidentialHouseMesh,
   buildTownRoadStrokeMesh,
   buildTownSeasonDecorLayer,
+  buildTownThemeTrafficVehicle,
   buildTreasureChestLayer,
   buildVolunteerLitterLayer,
   canalCenterZAtX,
@@ -575,7 +577,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       vehicleId: LifeCityState['vehicleId'],
       petId: LifeCityState['petId'],
       nextWardrobe?: AvatarWardrobeConfig,
-      isRiding?: boolean
+      isRiding?: boolean,
+      townTheme?: TownSeasonTheme
     ) => void;
     rebuildTownCustomLayer: (layout: TownLayoutState | undefined) => void;
     rebuildPlayerHouseDecor: (
@@ -588,10 +591,13 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     ) => void;
     rebuildResidentHouses: (houses: TownResidentHouse[], selectedId: string | null) => void;
     rebuildSeasonDecor: (season: TownSeasonTheme) => void;
+    rebuildTownTraffic: (season: TownSeasonTheme) => void;
+    rebuildCitizenNpcs: (season: TownSeasonTheme) => void;
     rebuildCheckedInStudents: (profiles: CheckedInStudentProfile[], wps: BuildingWaypoint[]) => void;
     rebuildExploreActivities: (openedChestIds: string[], collectedLitterIds: string[]) => void;
     clearPreview: () => void;
   } | null>(null);
+  const rebuildTownTrafficRef = useRef<((season: TownSeasonTheme) => void) | null>(null);
 
   const careerHex = CAREER_DEF_MAP[cityState.careerId]?.accentColor || '#4f46e5';
   const openedChestIdsKey = (cityState.openedChestIds || []).join(',');
@@ -607,9 +613,10 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       cityState.vehicleId,
       cityState.petId,
       wardrobe,
-      ridingVehicle
+      ridingVehicle,
+      activeSeasonTheme
     );
-  }, [careerHex, cityState.vehicleId, cityState.petId, wardrobe, ridingVehicle]);
+  }, [careerHex, cityState.vehicleId, cityState.petId, wardrobe, ridingVehicle, activeSeasonTheme]);
 
   useEffect(() => {
     dynamicRigRef.current?.rebuildTownCustomLayer(effectiveTownLayout);
@@ -635,15 +642,17 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
 
   useEffect(() => {
     dynamicRigRef.current?.rebuildResidentHouses(residentHouses, selectedResidentId);
-  }, [residentHouses, selectedResidentId]);
+  }, [residentHouses, selectedResidentId, activeSeasonTheme]);
 
   useEffect(() => {
     dynamicRigRef.current?.rebuildSeasonDecor(activeSeasonTheme);
+    dynamicRigRef.current?.rebuildTownTraffic(activeSeasonTheme);
+    dynamicRigRef.current?.rebuildCitizenNpcs(activeSeasonTheme);
   }, [activeSeasonTheme]);
 
   useEffect(() => {
     dynamicRigRef.current?.rebuildCheckedInStudents(checkedInStudents, cityWaypoints);
-  }, [checkedInStudents, cityWaypoints]);
+  }, [checkedInStudents, cityWaypoints, activeSeasonTheme]);
 
   useEffect(() => {
     dynamicRigRef.current?.rebuildExploreActivities(
@@ -956,6 +965,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         const mesh = buildResidentialHouseMesh(residentHousesTracker, h, {
           lampCollector: residentLampMaterials,
           selected: selId === h.userId,
+          townTheme: activeSeasonThemeRef.current,
         });
         residentHousesGroup.add(mesh);
         mesh.traverse((child) => {
@@ -978,15 +988,44 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       seasonDecorTracker.dispose();
       seasonDecorTracker = new IslandAssetTracker();
       seasonLampMaterials = [];
+      const fullTownStyle = isTownWorldStyle(season);
+      built.roadNetworkGroup.visible = !fullTownStyle;
+      built.streetLampGroup.visible = !fullTownStyle;
+      built.evBus.visible = !fullTownStyle;
+      built.arcadeHoloRing.visible = !fullTownStyle;
+      built.arcadeBeaconCone.visible = !fullTownStyle;
+      built.schoolFlagGroup.visible = !fullTownStyle;
+      Object.entries(built.landmarkGroups).forEach(([landmarkId, group]) => {
+        group.traverse((child) => {
+          if (child instanceof THREE.Mesh) {
+            child.visible = !fullTownStyle || child.userData.landmarkId === landmarkId;
+          }
+        });
+      });
       const layer = buildTownSeasonDecorLayer(seasonDecorTracker, season, seasonLampMaterials);
       seasonDecorGroup.add(layer);
     };
     rebuildSeasonDecor(activeSeasonThemeRef.current);
 
     // Build Citizen NPCs
-    const npcTracker = new IslandAssetTracker();
-    const npcHandles = buildCitizenNpcMeshes(npcTracker, cityState.citizens || []);
+    let npcTracker = new IslandAssetTracker();
+    let npcHandles = buildCitizenNpcMeshes(
+      npcTracker,
+      cityState.citizens || [],
+      activeSeasonThemeRef.current
+    );
     npcHandles.forEach((h) => scene.add(h.root));
+    const rebuildCitizenNpcs = (season: TownSeasonTheme) => {
+      npcHandles.forEach((h) => scene.remove(h.root));
+      npcTracker.dispose();
+      npcTracker = new IslandAssetTracker();
+      npcHandles = buildCitizenNpcMeshes(
+        npcTracker,
+        cityState.citizens || [],
+        season
+      );
+      npcHandles.forEach((h) => scene.add(h.root));
+    };
 
     // Checked-In Student Life Simulation Avatars
     const checkedInGroup = new THREE.Group();
@@ -1014,7 +1053,12 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       });
 
       checkedInAgents.forEach((ag) => {
-        const rig = buildCheckedInStudentRig(checkedInTracker, ag.profile, 0.92);
+        const rig = buildCheckedInStudentRig(
+          checkedInTracker,
+          ag.profile,
+          0.92,
+          activeSeasonThemeRef.current
+        );
         rig.root.position.set(ag.x, groundHeightAt(ag.x, ag.z), ag.z);
         rig.root.rotation.y = ag.yaw;
         checkedInGroup.add(rig.root);
@@ -1031,7 +1075,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       cityState.vehicleId,
       cityState.petId,
       wardrobe,
-      ridingVehicle
+      ridingVehicle,
+      activeSeasonThemeRef.current
     );
     playerRig.root.position.set(
       playerPosRef.current.x,
@@ -1065,7 +1110,14 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     rebuildExploreActivities(openedChestIdsRef.current, collectedLitterIdsRef.current);
 
     dynamicRigRef.current = {
-      rebuildPlayer: (nextShirtHex, nextVehicleId, nextPetId, nextWardrobe, nextIsRiding = true) => {
+      rebuildPlayer: (
+        nextShirtHex,
+        nextVehicleId,
+        nextPetId,
+        nextWardrobe,
+        nextIsRiding = true,
+        nextTownTheme = activeSeasonThemeRef.current
+      ) => {
         scene.remove(playerRig.root);
         rigTracker.dispose();
         rigTracker = new IslandAssetTracker();
@@ -1075,7 +1127,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
           nextVehicleId,
           nextPetId,
           nextWardrobe,
-          nextIsRiding
+          nextIsRiding,
+          nextTownTheme
         );
         playerRig.root.position.set(
           playerPosRef.current.x,
@@ -1089,6 +1142,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       rebuildPlayerHouseDecor,
       rebuildResidentHouses,
       rebuildSeasonDecor,
+      rebuildTownTraffic: (season) => rebuildTownTrafficRef.current?.(season),
+      rebuildCitizenNpcs,
       rebuildCheckedInStudents,
       rebuildExploreActivities,
       clearPreview: clearBuilderPreview,
@@ -1187,6 +1242,30 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       policeCruiserGroup.add(wMesh);
     }
     scene.add(policeCruiserGroup);
+
+    const themedTrafficGroup = new THREE.Group();
+    scene.add(themedTrafficGroup);
+    let themedTrafficTracker = new IslandAssetTracker();
+    let themedTrafficVehicles: Array<ReturnType<typeof buildTownThemeTrafficVehicle>> = [];
+    const rebuildTownTraffic = (season: TownSeasonTheme) => {
+      themedTrafficGroup.clear();
+      themedTrafficTracker.dispose();
+      themedTrafficTracker = new IslandAssetTracker();
+      themedTrafficVehicles = [];
+      const fullTownStyle = isTownWorldStyle(season);
+      themedTrafficGroup.visible = fullTownStyle;
+      built.evBus.visible = !fullTownStyle;
+      policeCruiserGroup.visible = !fullTownStyle;
+      if (!fullTownStyle) return;
+
+      for (const kind of ['shuttle', 'patrol'] as const) {
+        const traffic = buildTownThemeTrafficVehicle(themedTrafficTracker, season, kind);
+        themedTrafficGroup.add(traffic.group);
+        themedTrafficVehicles.push(traffic);
+      }
+    };
+    rebuildTownTrafficRef.current = rebuildTownTraffic;
+    rebuildTownTraffic(activeSeasonThemeRef.current);
 
     // Fleeing Thief 3D Avatar
     const thiefGroup = new THREE.Group();
@@ -1993,6 +2072,16 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       const pzCar = Math.sin(policeAngle) * busR;
       policeCruiserGroup.position.set(pxCar, groundHeightAt(pxCar, pzCar) + 0.08, pzCar);
       policeCruiserGroup.rotation.y = -policeAngle;
+      themedTrafficVehicles.forEach((traffic, index) => {
+        const angle = index === 0 ? busAngle : policeAngle;
+        const x = Math.cos(angle) * busR;
+        const z = Math.sin(angle) * busR;
+        traffic.group.position.set(x, groundHeightAt(x, z) + 0.08, z);
+        traffic.group.rotation.y = -angle;
+        traffic.wheels.forEach((wheel) => {
+          wheel.rotation.x += dt * (index === 0 ? 8 : 10);
+        });
+      });
 
       if (threats.highAlert) {
         const flashA = Math.sin(tSec * 14) > 0;
@@ -2521,6 +2610,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
 
     return () => {
       disposed = true;
+      rebuildTownTrafficRef.current = null;
       resumeTickRef.current = null;
       controlsRef.current = null;
       triggerResizeRef.current = null;
@@ -2556,6 +2646,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       playerHouseDecorTracker.dispose();
       residentHousesTracker.dispose();
       seasonDecorTracker.dispose();
+      themedTrafficTracker.dispose();
       exploreActivityTracker.dispose();
       builderPreviewTracker.dispose();
       checkedInTracker.dispose();
