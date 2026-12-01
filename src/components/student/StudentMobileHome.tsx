@@ -176,6 +176,11 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
     currentUser?.fullNameTh ||
     currentUser?.email ||
     (lang === 'th' ? 'นักเรียน' : 'Student');
+  const studentGrade = ownStudent?.gradeLevel.trim();
+  const studentRoom = ownStudent?.room.trim();
+  const studentGradeAndRoom = studentGrade
+    ? `${studentGrade}${studentRoom && studentRoom !== studentGrade ? ` ${studentRoom}` : ''}`
+    : studentRoom || '';
 
   // Real attendance rate & breakdown
   const attendanceOnTime = scopedAttendance.filter((r) => r.status === 'present').length;
@@ -285,6 +290,21 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
       : undefined;
   const featuredSlot =
     activeNowSlot || nextUpcomingSlot || (!todayHoliday && !isWeekend ? todayMySlots[0] : undefined);
+  const featuredRoom = featuredSlot?.room?.trim();
+  const featuredRoomLabel = featuredRoom
+    ? featuredRoom.startsWith('ห้อง')
+      ? featuredRoom
+      : `ห้อง ${featuredRoom}`
+    : '';
+  const featuredClassDetails = [featuredRoomLabel, featuredSlot?.teacherName?.trim()]
+    .filter(Boolean)
+    .join(' · ');
+  const featuredClassMeta =
+    featuredClassDetails ||
+    (featuredSlot?.courseCode !==
+    (featuredSlot?.courseTitleTh || featuredSlot?.courseTitleEn)
+      ? featuredSlot?.courseCode
+      : '');
   const featuredActivity = featuredSlot
     ? getTimetableSlotActivityStatus({
         slot: featuredSlot,
@@ -349,7 +369,7 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
           </h1>
           <p className="text-[11px] text-slate-200/90 tabular-nums truncate">
             {ownStudent
-              ? `${ownStudent.gradeLevel} ${ownStudent.room} · รหัส ${ownStudent.studentIdNumber}`
+              ? `${studentGradeAndRoom} · รหัส ${ownStudent.studentIdNumber}`
               : lang === 'th'
                 ? 'นักเรียน'
                 : 'Student'}
@@ -492,11 +512,11 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
                 <h2 className="text-sm font-bold text-[var(--color-text-title)] truncate">
                   {featuredSlot.courseTitleTh || featuredSlot.courseTitleEn || featuredSlot.courseCode}
                 </h2>
-                <p className="text-xs text-[var(--color-text-muted)] truncate">
-                  {featuredSlot.courseCode}
-                  {featuredSlot.room ? ` · ห้อง ${featuredSlot.room}` : ''}
-                  {featuredSlot.teacherName ? ` · ${featuredSlot.teacherName}` : ''}
-                </p>
+                {featuredClassMeta && (
+                  <p className="text-xs text-[var(--color-text-muted)] truncate">
+                    {featuredClassMeta}
+                  </p>
+                )}
               </div>
 
               {canSelfCheckin && (
@@ -505,12 +525,12 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
                   onClick={() =>
                     onTriggerPeriodCheckin(featuredSlot, todayBangkokStr, featuredNextCheckType)
                   }
-                  className={`w-full min-h-[44px] rounded-xl px-4 text-xs font-bold text-white flex items-center justify-center gap-2 transition active:scale-[0.99] cursor-pointer ${
+                  className={`w-full min-h-[40px] rounded-xl border px-4 text-xs font-semibold flex items-center justify-center gap-2 transition active:scale-[0.99] cursor-pointer ${
                     featuredActivity.isActive
-                      ? 'bg-rose-600 hover:bg-rose-700'
+                      ? 'border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-950/60'
                       : featuredNextCheckType === 'check_out'
-                        ? 'bg-slate-800 hover:bg-slate-900 dark:bg-slate-700'
-                        : 'bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)]'
+                        ? 'border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-body)] hover:bg-[var(--color-border)]'
+                        : 'border-[var(--color-primary)]/25 bg-[var(--color-primary-light)] text-[var(--color-primary-text)] hover:border-[var(--color-primary)]/40'
                   }`}
                 >
                   {featuredNextCheckType === 'check_out' ? (

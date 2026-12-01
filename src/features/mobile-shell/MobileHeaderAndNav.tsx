@@ -252,6 +252,15 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
                   !isIslandActive && quickWarpTarget === 'classroom' ? 'dashboard' : 'classroom'
                 )
               }
+              aria-label={
+                !isIslandActive && quickWarpTarget === 'classroom'
+                  ? lang === 'th'
+                    ? 'กลับหน้าหลัก'
+                    : 'Return home'
+                  : lang === 'th'
+                    ? 'ไปห้องเรียน'
+                    : 'Go to classroom'
+              }
               aria-current={!isIslandActive && quickWarpTarget === 'classroom' ? 'page' : undefined}
               title={
                 !isIslandActive && quickWarpTarget === 'classroom'
@@ -278,7 +287,9 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
               ) : (
                 <>
                   <MonitorPlay className="w-3.5 h-3.5 shrink-0 text-[var(--color-primary-text)]" />
-                  <span>{lang === 'th' ? 'ห้องเรียน' : 'Class'}</span>
+                  <span className={currentRole === 'student' ? 'hidden sm:inline' : ''}>
+                    {lang === 'th' ? 'ห้องเรียน' : 'Class'}
+                  </span>
                 </>
               )}
             </button>
