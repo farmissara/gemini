@@ -65,7 +65,6 @@ interface AuthLayoutProps {
   setLang: (lang: AppLanguage) => void;
   themePalette?: ThemePalette;
   setThemePalette?: (palette: ThemePalette) => void;
-  onReturnToFarmCity?: () => void;
 }
 
 function getAuthErrorMessage(message: string, lang: AppLanguage): string {
@@ -102,7 +101,6 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
   setLang,
   themePalette = 'light_warm',
   setThemePalette,
-  onReturnToFarmCity,
 }) => {
   // Primary Auth State
   const [mode, setMode] = useState<'login' | 'register'>('login');
@@ -713,16 +711,6 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
           </a>
 
           <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-            {onReturnToFarmCity && !isPasswordRecovery && (
-              <button
-                type="button"
-                onClick={onReturnToFarmCity}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 text-xs font-bold text-white shadow-2xs transition cursor-pointer whitespace-nowrap"
-              >
-                <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
-                <span>{lang === 'th' ? 'เกมฟาร์ม & เมืองจำลอง' : 'Farm & City'}</span>
-              </button>
-            )}
             <PWAInstallButton lang={lang} variant="nav" compactOnMobile />
 
             <div className="inline-flex h-9 items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] divide-x divide-[var(--color-border)] overflow-hidden shadow-2xs">
