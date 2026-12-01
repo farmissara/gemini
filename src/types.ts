@@ -1536,6 +1536,46 @@ export interface CareerQuestTask {
   isAiGenerated?: boolean;
 }
 
+export type CurriculumMissionType =
+  | 'quiz'
+  | 'lab'
+  | 'homework'
+  | 'attendance'
+  | 'portfolio'
+  | 'cooperative'
+  | 'ai_tutor';
+
+export interface CurriculumMission {
+  id: string;
+  schoolId?: string;
+  titleTh: string;
+  descriptionTh: string;
+  gradeLevel: string;
+  subject: string;
+  learningStrandId?: LearningStrandId;
+  missionType: CurriculumMissionType;
+  targetAppTab?: string;
+  targetScore: number;
+  expReward: number;
+  gemsReward: number;
+  skillTags: string[];
+  isPublished: boolean;
+  startsAt?: string;
+  endsAt?: string;
+}
+
+export interface CurriculumMissionProgress {
+  missionId: string;
+  userId: string;
+  studentId?: string;
+  status: 'not_started' | 'in_progress' | 'completed';
+  score: number;
+  attempts: number;
+  completedAt?: string;
+  evidenceUrls: string[];
+  teacherComment?: string;
+}
+
 export interface CareerProfile {
   id: string;
   titleTh: string;

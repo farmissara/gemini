@@ -87,6 +87,8 @@ import {
 } from '../lib/careerGameBridge';
 import { CAREER_DEF_MAP, type CityDistrictId } from '../lib/lifeCityEngine';
 import { CAREER_MAP as FARM_CAREER_MAP } from '../lib/schoolFarmEngine';
+import { CurriculumMissionCenter } from '../components/games/CurriculumMissionCenter';
+import { MultiplayerPlatformCenter } from '../components/games/MultiplayerPlatformCenter';
 
 interface CareerQuestViewProps {
   currentUser: AuthUser | null;
@@ -149,7 +151,9 @@ export const CareerQuestView: React.FC<CareerQuestViewProps> = ({
   );
 
   // Teacher Sandbox Controls
-  const [teacherPanelTab, setTeacherPanelTab] = useState<'sandbox' | 'student_insights'>('sandbox');
+  const [teacherPanelTab, setTeacherPanelTab] = useState<
+    'sandbox' | 'student_insights' | 'curriculum'
+  >('sandbox');
   const [sandboxStudentId, setSandboxStudentId] = useState<string>('');
   const [sandboxStageOverride, setSandboxStageOverride] = useState<CareerEducationStage>('high');
   const [sharedStudentStates, setSharedStudentStates] = useState<StudentCareerQuestState[]>([]);
@@ -202,7 +206,9 @@ export const CareerQuestView: React.FC<CareerQuestViewProps> = ({
   // UI Navigation States
   const [showPickerMode, setShowPickerMode] = useState(false);
   const [entryMode, setEntryMode] = useState<'direct' | 'vibe_quiz'>('direct');
-  const [middleSubTab, setMiddleSubTab] = useState<'quests' | 'roleplay'>('quests');
+  const [middleSubTab, setMiddleSubTab] = useState<
+    'quests' | 'roleplay' | 'curriculum' | 'platform'
+  >('quests');
 
   // Custom career AI query
   const [customCareerInput, setCustomCareerInput] = useState('');
@@ -788,6 +794,17 @@ export const CareerQuestView: React.FC<CareerQuestViewProps> = ({
               >
                 {lang === 'th' ? 'ดูเป้าหมายอาชีพนักเรียน' : 'Shared Student Goals'}
               </button>
+              <button
+                type="button"
+                onClick={() => setTeacherPanelTab('curriculum')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                  teacherPanelTab === 'curriculum'
+                    ? 'bg-[var(--color-card)] text-[var(--color-text-title)] shadow-xs'
+                    : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+                }`}
+              >
+                {lang === 'th' ? 'ภารกิจหลักสูตร' : 'Curriculum Missions'}
+              </button>
             </div>
           </div>
 
@@ -835,6 +852,23 @@ export const CareerQuestView: React.FC<CareerQuestViewProps> = ({
             </div>
           )}
         </section>
+      )}
+
+      {isStaffTester && teacherPanelTab === 'curriculum' && (
+        <CurriculumMissionCenter
+          schoolId={school.id}
+          userId={effectiveUserId}
+          studentName={currentUser?.fullNameTh || currentUser?.fullNameEn || 'ครู'}
+          isStaff
+          onOpenMission={(targetAppTab) => {
+            if (targetAppTab && onNavigate) {
+              onNavigate(targetAppTab as NavTab);
+            }
+          }}
+          onReward={(exp, gems) => {
+            if (onEarnRewards) onEarnRewards(effectiveUserId, exp, gems, true);
+          }}
+        />
       )}
 
       {/* ==================================================================== */}
@@ -1651,6 +1685,30 @@ export const CareerQuestView: React.FC<CareerQuestViewProps> = ({
                       <Gamepad2 className="w-3.5 h-3.5" />
                       <span>จำลองอาชีพ (Role-Play Lab)</span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setMiddleSubTab('curriculum')}
+                      className={`px-4 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                        middleSubTab === 'curriculum'
+                          ? 'bg-[var(--color-card)] text-[var(--color-text-title)] shadow-xs'
+                          : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+                      }`}
+                    >
+                      <GraduationCap className="w-3.5 h-3.5" />
+                      <span>ภารกิจหลักสูตร</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMiddleSubTab('platform')}
+                      className={`px-4 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                        middleSubTab === 'platform'
+                          ? 'bg-[var(--color-card)] text-[var(--color-text-title)] shadow-xs'
+                          : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+                      }`}
+                    >
+                      <Users className="w-3.5 h-3.5" />
+                      <span>Guild & Tournament</span>
+                    </button>
                   </div>
 
                   {middleSubTab === 'quests' && (
@@ -1817,7 +1875,7 @@ export const CareerQuestView: React.FC<CareerQuestViewProps> = ({
                       </div>
                     </div>
                   </div>
-                ) : (
+                ) : middleSubTab === 'roleplay' ? (
                   /* SUB-TAB 2: AI ROLE-PLAY MISSION */
                   <div className="space-y-5">
                     {roleplayTurns.length === 0 ? (
@@ -1963,6 +2021,32 @@ export const CareerQuestView: React.FC<CareerQuestViewProps> = ({
                       </div>
                     )}
                   </div>
+                ) : middleSubTab === 'curriculum' ? (
+                  <CurriculumMissionCenter
+                    schoolId={school.id}
+                    userId={effectiveUserId}
+                    studentName={
+                      ownStudent?.firstNameTh
+                        ? `${ownStudent.firstNameTh} ${ownStudent.lastNameTh}`
+                        : currentUser?.fullNameTh || currentUser?.fullNameEn || 'ผู้เรียน'
+                    }
+                    isStaff={false}
+                    onOpenMission={(targetAppTab) => {
+                      if (targetAppTab && onNavigate) {
+                        onNavigate(targetAppTab as NavTab);
+                      }
+                    }}
+                    onReward={(exp, gems) => {
+                      if (onEarnRewards) onEarnRewards(effectiveUserId, exp, gems, true);
+                    }}
+                  />
+                ) : (
+                  <MultiplayerPlatformCenter
+                    schoolId={school.id}
+                    currentUser={currentUser}
+                    isStaff={isStaffTester}
+                    embeddedMobile={embeddedMobile}
+                  />
                 )}
               </section>
 

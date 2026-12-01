@@ -19,6 +19,9 @@ export async function loadSupabasePatchMigrationSql(): Promise<string> {
     teacherSchoolTimetableReadMigrationSql,
     staffSelfAttendanceRlsMigrationSql,
     teacherSchoolAttendanceMonitorReadMigrationSql,
+    lifeCityEconomyRpcMigrationSql,
+    curriculumMissionsMigrationSql,
+    multiplayerGuildTournamentMigrationSql,
   ] = await Promise.all([
     import('../../supabase/migrations/20261111000002_patch_all_latest_migrations.sql?raw'),
     import('../../supabase/migrations/20261125_course_classification.sql?raw'),
@@ -34,6 +37,9 @@ export async function loadSupabasePatchMigrationSql(): Promise<string> {
     import('../../supabase/migrations/20261126000002_teacher_school_timetable_read.sql?raw'),
     import('../../supabase/migrations/20261130000001_staff_self_attendance_rls_and_fk.sql?raw'),
     import('../../supabase/migrations/20261130000002_teacher_school_attendance_monitor_read.sql?raw'),
+    import('../../supabase/migrations/20261201000001_life_city_economy_rpc.sql?raw'),
+    import('../../supabase/migrations/20261201000002_curriculum_missions.sql?raw'),
+    import('../../supabase/migrations/20261201000003_multiplayer_guild_tournament.sql?raw'),
   ]);
 
   return [
@@ -51,6 +57,9 @@ export async function loadSupabasePatchMigrationSql(): Promise<string> {
     teacherSchoolTimetableReadMigrationSql.default,
     staffSelfAttendanceRlsMigrationSql.default,
     teacherSchoolAttendanceMonitorReadMigrationSql.default,
+    lifeCityEconomyRpcMigrationSql.default,
+    curriculumMissionsMigrationSql.default,
+    multiplayerGuildTournamentMigrationSql.default,
   ].join('\n\n');
 }
 
