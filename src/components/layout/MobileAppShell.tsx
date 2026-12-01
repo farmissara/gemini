@@ -1066,7 +1066,9 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
     currentRole !== 'parent' && canPlayGames && isModuleEnabled('games');
 
   const mobileQuickWarpTarget: QuickWarpTarget | null =
-    activeGameView === 'arcade_studio'
+    activeGameView === 'school_farm'
+      ? 'school_farm'
+      : activeGameView === 'arcade_studio'
       ? 'island'
       : activeTab === 'lms' || (activeTab === 'timetable' && !canOpenLms)
         ? 'classroom'
@@ -1085,6 +1087,10 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       setFarmLaunchTarget(null);
       setActiveGameView('hub');
       setActiveTab(canOpenLms ? 'lms' : 'timetable');
+      return;
+    }
+    if (target === 'school_farm') {
+      if (isModuleEnabled('school_farm')) openLifeCityDistrict();
       return;
     }
     if (canWarpMobileIsland) {

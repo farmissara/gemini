@@ -89,6 +89,7 @@ interface NavbarProps {
   onToggleMascotHidden?: () => void;
   isIslandActive?: boolean;
   canWarpClassroom?: boolean;
+  canWarpSchoolFarm?: boolean;
   canWarpIsland?: boolean;
   onQuickWarp?: (target: QuickWarpTarget) => void;
   isGameViewActive?: boolean;
@@ -145,6 +146,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onToggleMascotHidden,
   isIslandActive = false,
   canWarpClassroom = true,
+  canWarpSchoolFarm = false,
   canWarpIsland = false,
   onQuickWarp,
 }) => {
@@ -176,6 +178,8 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const activeQuickWarpTarget: QuickWarpTarget | null = isIslandActive
     ? 'island'
+    : currentTab === 'school_farm'
+      ? 'school_farm'
     : programMode === 'lms_classroom' || (programMode === 'school_erp' && currentTab === 'courses' && !canUseLmsMode)
       ? 'classroom'
       : programMode === 'school_erp' && currentTab === 'dashboard'
@@ -339,6 +343,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           activeTarget={activeQuickWarpTarget}
           lang={lang}
           canWarpClassroom={canWarpClassroom}
+          canWarpSchoolFarm={canWarpSchoolFarm}
           canWarpIsland={canWarpIsland}
           onWarp={onQuickWarp}
           variant={isIslandActive ? 'island' : 'default'}

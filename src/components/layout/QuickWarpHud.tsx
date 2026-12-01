@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Coins,
   Compass,
+  Gamepad2,
   LayoutDashboard,
   MonitorPlay,
   Sparkles,
@@ -12,7 +13,7 @@ import { CAMPUS_DATA_UPDATED_EVENT } from '../../lib/campusDataStore';
 import { readCityAccountBundle } from '../../lib/cityAccountSync';
 import { getMaxEnergyForState } from '../../lib/lifeCityEngine';
 
-export type QuickWarpTarget = 'dashboard' | 'classroom' | 'island';
+export type QuickWarpTarget = 'dashboard' | 'classroom' | 'school_farm' | 'island';
 
 export interface IslandTelemetrySnapshot {
   level: number;
@@ -72,6 +73,7 @@ interface QuickWarpMenuProps {
   lang: AppLanguage;
   canWarpDashboard?: boolean;
   canWarpClassroom: boolean;
+  canWarpSchoolFarm?: boolean;
   canWarpIsland: boolean;
   onWarp: (target: QuickWarpTarget) => void;
   variant?: 'default' | 'island' | 'compact';
@@ -83,6 +85,7 @@ export const QuickWarpMenu: React.FC<QuickWarpMenuProps> = ({
   lang,
   canWarpDashboard = true,
   canWarpClassroom,
+  canWarpSchoolFarm = false,
   canWarpIsland,
   onWarp,
   variant = 'default',
@@ -116,6 +119,15 @@ export const QuickWarpMenu: React.FC<QuickWarpMenuProps> = ({
       visible: canWarpClassroom,
     },
     {
+      id: 'school_farm',
+      labelTh: 'เกม',
+      labelEn: 'Game',
+      shortTh: 'เกม',
+      shortEn: 'Game',
+      icon: Gamepad2,
+      visible: canWarpSchoolFarm,
+    },
+    {
       id: 'island',
       labelTh: 'เมืองชีวิต 3D',
       labelEn: 'LifeTown 3D',
@@ -144,18 +156,18 @@ export const QuickWarpMenu: React.FC<QuickWarpMenuProps> = ({
       {visibleItems.map((item) => {
         const Icon = item.icon;
         const isActive = activeTarget === item.id;
-        const isIslandItem = item.id === 'island';
+        const isGameItem = item.id === 'island' || item.id === 'school_farm';
 
         let btnCls = '';
         if (isIsland) {
           btnCls = isActive
-            ? isIslandItem
+            ? isGameItem
               ? 'bg-indigo-600 text-white shadow-sm'
               : 'bg-white/15 text-white'
             : 'text-slate-300 hover:text-white hover:bg-white/10';
         } else {
           btnCls = isActive
-            ? isIslandItem
+            ? isGameItem
               ? 'bg-indigo-600 text-white shadow-xs'
               : 'bg-[var(--color-card)] text-[var(--color-text-title)] shadow-xs border border-[var(--color-border)]/70'
             : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)] hover:bg-[var(--color-card)]/60';
@@ -173,7 +185,7 @@ export const QuickWarpMenu: React.FC<QuickWarpMenuProps> = ({
           >
             <Icon
               className={`${isCompact ? 'w-3.5 h-3.5' : 'w-3.5 h-3.5'} shrink-0 ${
-                isIslandItem && !isActive
+                isGameItem && !isActive
                   ? isIsland
                     ? 'text-cyan-300'
                     : 'text-indigo-500 dark:text-cyan-400'

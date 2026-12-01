@@ -2838,10 +2838,116 @@ textarea::placeholder {
   animation: gameOrbitSpin 22s linear infinite;
 }
 
+@keyframes mascotIdle {
+  0%, 100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-2px) rotate(-1deg);
+  }
+}
+
+@keyframes mascotTailWag {
+  0%, 100% {
+    transform: rotate(-8deg);
+  }
+  50% {
+    transform: rotate(15deg);
+  }
+}
+
+@keyframes mascotEarLeft {
+  0%, 100% {
+    transform: rotate(18deg);
+  }
+  50% {
+    transform: rotate(23deg);
+  }
+}
+
+@keyframes mascotEarRight {
+  0%, 100% {
+    transform: rotate(-18deg);
+  }
+  50% {
+    transform: rotate(-23deg);
+  }
+}
+
+@keyframes mascotEarFlop {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-5deg);
+  }
+}
+
+@keyframes mascotBlink {
+  0%, 95%, 100% {
+    transform: scaleY(1);
+  }
+  96%, 97% {
+    transform: scaleY(0.08);
+  }
+}
+
+.mascot-avatar {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: mascotIdle 3.2s ease-in-out infinite;
+}
+
+.mascot-avatar--mee {
+  animation-delay: 0.55s;
+}
+
+.mascot-tail-wag {
+  transform-box: fill-box;
+  transform-origin: 0% 100%;
+  animation: mascotTailWag 1.15s ease-in-out infinite;
+}
+
+.mascot-avatar--mee .mascot-tail-wag {
+  animation-delay: 0.35s;
+}
+
+.mascot-avatar--chaco .mascot-ear--left {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mascotEarLeft 3.8s ease-in-out infinite;
+}
+
+.mascot-avatar--chaco .mascot-ear--right {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mascotEarRight 4.1s ease-in-out infinite;
+}
+
+.mascot-avatar--mee .mascot-ear--left {
+  transform-box: fill-box;
+  transform-origin: center top;
+  animation: mascotEarFlop 3.6s ease-in-out infinite;
+}
+
+.mascot-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mascotBlink 5.2s ease-in-out infinite;
+}
+
+.mascot-avatar--mee .mascot-blink {
+  animation-delay: 1.2s;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .game-diorama-float,
   .game-conveyor-slats,
-  .game-orbit-spin {
+  .game-orbit-spin,
+  .mascot-avatar,
+  .mascot-tail-wag,
+  .mascot-ear,
+  .mascot-blink {
     animation: none !important;
   }
 }

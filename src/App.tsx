@@ -610,6 +610,10 @@ export const App: React.FC = () => {
     data.currentRole !== 'parent' &&
     isTabEnabledByFeatureFlags('games', scope.activeFeatureFlags, data.currentRole) &&
     (data.currentRole !== 'student' || scope.schoolPermissions?.student_treasure_game !== false);
+  const canWarpSchoolFarm =
+    !(data.currentRole === 'super_admin' && !data.isSuperAdminSchoolView) &&
+    isTabEnabledByFeatureFlags('school_farm', scope.activeFeatureFlags, data.currentRole) &&
+    (data.currentRole !== 'student' || scope.schoolPermissions?.student_treasure_game !== false);
 
   const handleQuickWarp = (target: QuickWarpTarget) => {
     if (target === 'dashboard') {
@@ -624,6 +628,13 @@ export const App: React.FC = () => {
       } else {
         nav.handleChangeProgramMode('school_erp');
         nav.navigateToAppTab('courses');
+      }
+      return;
+    }
+    if (target === 'school_farm') {
+      if (canWarpSchoolFarm) {
+        nav.handleChangeProgramMode('school_erp');
+        nav.navigateToAppTab('school_farm');
       }
       return;
     }
@@ -768,6 +779,7 @@ export const App: React.FC = () => {
             }
             isIslandActive={isIslandView}
             canWarpClassroom={canWarpClassroom}
+            canWarpSchoolFarm={canWarpSchoolFarm}
             canWarpIsland={canWarpIsland}
             onQuickWarp={handleQuickWarp}
           />

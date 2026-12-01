@@ -45,6 +45,7 @@ interface DogAvatarProps {
   mood?: MascotMood;
   size?: number;
   className?: string;
+  animated?: boolean;
 }
 
 /**
@@ -54,6 +55,7 @@ export const ChacoAvatar: React.FC<DogAvatarProps> = ({
   mood = 'happy',
   size = 52,
   className = '',
+  animated = true,
 }) => {
   const isWinking = mood === 'celebrate' || mood === 'success';
   const isThinking = mood === 'thinking';
@@ -67,7 +69,7 @@ export const ChacoAvatar: React.FC<DogAvatarProps> = ({
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       aria-label="ชาโค"
-      className={`transition-transform duration-300 ${className}`}
+      className={`${animated ? 'mascot-avatar mascot-avatar--chaco' : ''} transition-transform duration-300 ${className}`}
     >
       {/* Ground shadow */}
       <ellipse cx="36" cy="63" rx="22" ry="3.5" fill="#0f172a" fillOpacity="0.16" />
@@ -78,6 +80,7 @@ export const ChacoAvatar: React.FC<DogAvatarProps> = ({
         stroke="#18181b"
         strokeWidth="5.5"
         strokeLinecap="round"
+        className={animated ? 'mascot-tail-wag' : undefined}
       />
 
       {/* Extra chubby, round black dog body */}
@@ -91,8 +94,8 @@ export const ChacoAvatar: React.FC<DogAvatarProps> = ({
       />
 
       {/* Floppy chubby black ears */}
-      <ellipse cx="14.5" cy="24" rx="5.5" ry="9.5" transform="rotate(18 14.5 24)" fill="#111827" stroke="#09090b" strokeWidth="1.5" />
-      <ellipse cx="57.5" cy="24" rx="5.5" ry="9.5" transform="rotate(-18 57.5 24)" fill="#111827" stroke="#09090b" strokeWidth="1.5" />
+      <ellipse className={animated ? 'mascot-ear mascot-ear--left' : undefined} cx="14.5" cy="24" rx="5.5" ry="9.5" transform="rotate(18 14.5 24)" fill="#111827" stroke="#09090b" strokeWidth="1.5" />
+      <ellipse className={animated ? 'mascot-ear mascot-ear--right' : undefined} cx="57.5" cy="24" rx="5.5" ry="9.5" transform="rotate(-18 57.5 24)" fill="#111827" stroke="#09090b" strokeWidth="1.5" />
 
       {/* Round chubby head */}
       <ellipse cx="36" cy="26.5" rx="20.5" ry="17" fill="#1f2937" stroke="#09090b" strokeWidth="1.6" />
@@ -120,14 +123,14 @@ export const ChacoAvatar: React.FC<DogAvatarProps> = ({
           <path d="M41 22.5C42.5 20 46.5 20 48 22.5" stroke="#f8fafc" strokeWidth="2.3" strokeLinecap="round" />
         </>
       ) : (
-        <>
+        <g className={animated ? 'mascot-blink' : undefined}>
           <circle cx="27.5" cy="22.5" r="4" fill="#ffffff" />
           <circle cx="44.5" cy="22.5" r="4" fill="#ffffff" />
           <circle cx={isThinking ? '28.5' : '27.8'} cy={isThinking ? '21.5' : '22.6'} r="2.3" fill="#09090b" />
           <circle cx={isThinking ? '45.5' : '44.8'} cy={isThinking ? '21.5' : '22.6'} r="2.3" fill="#09090b" />
           <circle cx="28.6" cy="21.6" r="0.9" fill="#ffffff" />
           <circle cx="45.6" cy="21.6" r="0.9" fill="#ffffff" />
-        </>
+        </g>
       )}
 
       {/* Rosy cheeks */}
@@ -174,6 +177,7 @@ export const MeeAvatar: React.FC<DogAvatarProps> = ({
   mood = 'happy',
   size = 56,
   className = '',
+  animated = true,
 }) => {
   const isWinking = mood === 'celebrate' || mood === 'success';
   const isThinking = mood === 'thinking';
@@ -187,7 +191,7 @@ export const MeeAvatar: React.FC<DogAvatarProps> = ({
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       aria-label="หมี"
-      className={`transition-transform duration-300 ${className}`}
+      className={`${animated ? 'mascot-avatar mascot-avatar--mee' : ''} transition-transform duration-300 ${className}`}
     >
       {/* Ground shadow */}
       <ellipse cx="48" cy="63" rx="34" ry="3.5" fill="#0f172a" fillOpacity="0.16" />
@@ -198,6 +202,7 @@ export const MeeAvatar: React.FC<DogAvatarProps> = ({
         stroke="#18181b"
         strokeWidth="4.5"
         strokeLinecap="round"
+        className={animated ? 'mascot-tail-wag' : undefined}
       />
 
       {/* Back-far leg (4th leg visible) with BROWN ankle/paw (ข้อเท้าสีน้ำตาลทั้งสี่ขา) */}
@@ -247,6 +252,7 @@ export const MeeAvatar: React.FC<DogAvatarProps> = ({
 
       {/* Long floppy dachshund ear */}
       <path
+        className={animated ? 'mascot-ear mascot-ear--left' : undefined}
         d="M29 17C35 17 38 25 36 33C34.5 36 29.5 35 28.5 30C27.5 25 26 17 29 17Z"
         fill="#111827"
         stroke="#09090b"
@@ -264,14 +270,14 @@ export const MeeAvatar: React.FC<DogAvatarProps> = ({
           <path d="M22 21.5C23.2 19.8 26 19.8 27.2 21.5" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
         </>
       ) : (
-        <>
+        <g className={animated ? 'mascot-blink' : undefined}>
           <circle cx="16.6" cy="21" r="3" fill="#ffffff" />
           <circle cx="24.4" cy="21" r="3" fill="#ffffff" />
           <circle cx={isThinking ? '17.3' : '16.5'} cy="21" r="1.7" fill="#09090b" />
           <circle cx={isThinking ? '25.1' : '24.3'} cy="21" r="1.7" fill="#09090b" />
           <circle cx="17.1" cy="20.2" r="0.7" fill="#ffffff" />
           <circle cx="24.9" cy="20.2" r="0.7" fill="#ffffff" />
-        </>
+        </g>
       )}
 
       {/* Happy collar */}
@@ -304,15 +310,15 @@ export const MascotAvatar: React.FC<MascotAvatarProps> = ({
   if (character === 'duo') {
     return (
       <span className={`inline-flex items-end -space-x-2 ${animated ? 'transition-transform duration-300' : ''} ${className}`}>
-        <ChacoAvatar mood={mood} size={size} />
-        <MeeAvatar mood={mood} size={Math.round(size * 0.92)} />
+        <ChacoAvatar mood={mood} size={size} animated={animated} />
+        <MeeAvatar mood={mood} size={Math.round(size * 0.92)} animated={animated} />
       </span>
     );
   }
   if (character === 'mee') {
-    return <MeeAvatar mood={mood} size={size} className={className} />;
+    return <MeeAvatar mood={mood} size={size} animated={animated} className={className} />;
   }
-  return <ChacoAvatar mood={mood} size={size} className={className} />;
+  return <ChacoAvatar mood={mood} size={size} animated={animated} className={className} />;
 };
 
 interface QuickShortcut {
