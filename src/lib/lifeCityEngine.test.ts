@@ -1408,6 +1408,51 @@ describe('lifeCityEngine — complete city simulation', () => {
     const normalized = normalizeLifeCityState(pen2.state, 'school-trad-1', 'girl-1');
     assert.equal(normalized.ladylikeScore, -30);
   });
+
+  it('normalizes corrupted enum IDs, nested inventories, loans, and town layouts safely', () => {
+    const corrupted = {
+      homeId: 'missing-home',
+      vehicleId: 'missing-vehicle',
+      petId: 'missing-pet',
+      ownedProperties: ['missing-property'],
+      ownedFurniture: ['missing-furniture'],
+      bag: {
+        herbal_coffee: -9,
+        luxury_watch: 4,
+      },
+      loans: [
+        { id: 'valid-loan', remainingDue: -50, interestRatePct: 500, daysLeft: -2, overdueDays: -3 },
+        { id: null, remainingDue: 'bad', daysLeft: 'bad' },
+      ],
+      townLayout: {
+        roadStrokes: [{ id: 'road-1', width: 99, points: [{ x: 999, z: -999 }, { x: 'bad', z: 'bad' }] }],
+        placedItems: [
+          { id: 'good', blueprintId: 'cozy_cottage', x: 999, z: -999, rotY: 1.2, level: 99 },
+          { id: 'bad', blueprintId: 'missing-blueprint', x: 0, z: 0, rotY: 0, level: 1 },
+        ],
+      },
+      revision: -4,
+    } as unknown as Partial<ReturnType<typeof createInitialLifeCityState>>;
+
+    const normalized = normalizeLifeCityState(corrupted, 'school-1', 'user-1');
+    assert.equal(normalized.homeId, 'dorm');
+    assert.equal(normalized.vehicleId, 'walk');
+    assert.equal(normalized.petId, 'none');
+    assert.deepEqual(normalized.ownedProperties, []);
+    assert.deepEqual(normalized.ownedFurniture, []);
+    assert.equal(normalized.bag.herbal_coffee, 0);
+    assert.equal(normalized.bag.luxury_watch, 4);
+    assert.equal(normalized.loans.length, 1);
+    assert.equal(normalized.loans[0].remainingDue, 0);
+    assert.equal(normalized.loans[0].interestRatePct, 100);
+    assert.equal(normalized.loans[0].daysLeft, 0);
+    assert.equal(normalized.townLayout?.placedItems.length, 1);
+    assert.equal(normalized.townLayout?.placedItems[0].level, 3);
+    assert.equal(normalized.townLayout?.placedItems[0].x, 38);
+    assert.equal(normalized.townLayout?.placedItems[0].z, -38);
+    assert.equal(normalized.townLayout?.roadStrokes[0].width, 8);
+    assert.equal(normalized.revision, 1);
+  });
 });
 
 

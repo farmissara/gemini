@@ -492,7 +492,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
 
       {/* Illustrated District Scene Banner */}
       {district !== 'lifestyle' && LANDMARK_BANNER_IMAGES[district] && (
-        <div className="relative h-28 sm:h-36 rounded-2xl overflow-hidden border-2 border-[#e1cca3] bg-[#FAF3E1] shadow-md">
+        <div className="relative h-20 sm:h-24 lg:h-28 rounded-2xl overflow-hidden border-2 border-[#e1cca3] bg-[#FAF3E1] shadow-md">
           <img
             src={LANDMARK_BANNER_IMAGES[district]}
             alt={activeDistrictMeta?.nameTh || district}

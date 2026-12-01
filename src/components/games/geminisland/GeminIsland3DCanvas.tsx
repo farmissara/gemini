@@ -67,6 +67,7 @@ import {
 } from './islandProceduralAssets';
 import { ISLAND_LITTER_SPOTS, ISLAND_TREASURE_CHESTS } from './islandActivitiesData';
 import type { PlayerRadarTelemetry } from './TownMinimapRadar';
+import { recordGameTelemetry } from '../../../lib/gameTelemetry';
 
 export type TownInteractionMode = 'explore' | 'paint_road' | 'place_prop' | 'upgrade_prop';
 
@@ -1718,6 +1719,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     const onContextLost = (e: Event) => {
       e.preventDefault();
       setWebglUnavailable(true);
+      recordGameTelemetry('webgl_context_lost', { phase: 'life_town_3d' });
     };
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
 
@@ -1763,6 +1765,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     };
 
     let loopRunning = true;
+    let fpsSampleStartedAt = performance.now();
+    let fpsSampleFrames = 0;
     const tick = () => {
       if (disposed) return;
       if (pausedRef.current) {
@@ -1774,6 +1778,15 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       const dt = Math.min(0.05, (now - prevTime) / 1000);
       prevTime = now;
       const tSec = now * 0.001;
+      fpsSampleFrames += 1;
+      if (now - fpsSampleStartedAt >= 3000) {
+        const fps = Math.round((fpsSampleFrames * 1000) / Math.max(1, now - fpsSampleStartedAt));
+        if (fps < 24) {
+          recordGameTelemetry('low_fps', { fps, qualityMode: qualityModeRef.current });
+        }
+        fpsSampleFrames = 0;
+        fpsSampleStartedAt = now;
+      }
 
       // 1. Dynamic Time of Day, Physical Sky, Rim Light & Weather Lighting
       const palette = TIME_PALETTES[simEnvRef.current.timeOfDay] || TIME_PALETTES.morning;

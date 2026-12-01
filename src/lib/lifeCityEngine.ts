@@ -416,10 +416,12 @@ export interface ForcedEngagementRecord {
 
 export interface LifeCityState {
   version: 1;
+  revision?: number;
   schoolId: string;
   userId: string;
   day: number;
   lastRealDate?: string;
+  realDateKey?: string;
   timeOfDay: CityTimeOfDay;
   weather: CityWeatherId;
   season: CitySeasonId;
@@ -767,6 +769,10 @@ export interface CityActionResult {
   errorTh?: string;
   state: LifeCityState;
   coinDelta: number;
+  economyAction?: {
+    type: 'bank_deposit' | 'bank_withdraw' | 'buy_home' | 'buy_vehicle' | 'buy_shop_item' | 'take_loan' | 'repay_loan';
+    payload: Record<string, unknown>;
+  };
   xpGain?: number;
   gemGain?: number;
   caughtByPolice?: boolean;
@@ -2842,10 +2848,12 @@ export const createInitialLifeCityState = (
   const mults = createInitialMultipliers();
   return {
     version: 1,
+    revision: 1,
     schoolId,
     userId,
     day: 1,
     lastRealDate: getTodayBangkokDate(),
+    realDateKey: getTodayBangkokDate(),
     timeOfDay: 'morning',
     weather: 'clear',
     season: getCitySeasonForDay(1).id,
@@ -2990,17 +2998,60 @@ export const normalizeLifeCityState = (
   const rawTown = raw.townLayout;
   const mergedTown: TownLayoutState = rawTown && typeof rawTown === 'object'
     ? {
-        roadStrokes: Array.isArray(rawTown.roadStrokes) ? rawTown.roadStrokes.slice(0, 60) : [],
-        placedItems: Array.isArray(rawTown.placedItems) ? rawTown.placedItems.slice(0, 80) : [],
+        roadStrokes: Array.isArray(rawTown.roadStrokes)
+          ? rawTown.roadStrokes
+              .slice(0, 60)
+              .filter((stroke) =>
+                Boolean(
+                  stroke &&
+                  typeof stroke.id === 'string' &&
+                  Array.isArray(stroke.points) &&
+                  Number.isFinite(stroke.width)
+                )
+              )
+              .map((stroke) => ({
+                id: String(stroke.id).slice(0, 80),
+                width: clamp(Number(stroke.width), 0.25, 8),
+                points: stroke.points
+                  .slice(0, 120)
+                  .filter((point) => point && Number.isFinite(point.x) && Number.isFinite(point.z))
+                  .map((point) => ({
+                    x: clamp(Number(point.x), -38, 38),
+                    z: clamp(Number(point.z), -38, 38),
+                  })),
+              }))
+          : [],
+        placedItems: Array.isArray(rawTown.placedItems)
+          ? rawTown.placedItems
+              .slice(0, 80)
+              .filter((item) =>
+                Boolean(
+                  item &&
+                  typeof item.id === 'string' &&
+                  TOWN_BUILDING_BLUEPRINTS.some((bp) => bp.id === item.blueprintId)
+                )
+              )
+              .map((item) => ({
+                id: String(item.id).slice(0, 80),
+                blueprintId: item.blueprintId,
+                x: clamp(Number(item.x), -38, 38),
+                z: clamp(Number(item.z), -38, 38),
+                rotY: Number.isFinite(item.rotY) ? Number(item.rotY) : 0,
+                level: clamp(Math.floor(Number(item.level ?? 1)), 1, 3),
+              }))
+          : [],
       }
     : base.townLayout!;
   const merged: LifeCityState = {
     ...base,
     ...raw,
+    version: 1,
+    revision: Math.max(1, Math.floor(Number(raw.revision ?? base.revision ?? 1))),
     day: safeDay,
     schoolId,
     userId,
     lastRealDate: todayReal,
+    realDateKey: todayReal,
     timeOfDay: raw.timeOfDay && validTimes.includes(raw.timeOfDay) ? raw.timeOfDay : base.timeOfDay,
     weather: raw.weather && validWeathers.includes(raw.weather) ? raw.weather : base.weather,
     season: getCitySeasonForDay(safeDay).id,
@@ -3009,11 +3060,27 @@ export const normalizeLifeCityState = (
       Array.isArray(raw.appliedCareers) && raw.appliedCareers.length > 0
         ? Array.from(new Set(raw.appliedCareers.filter((id) => Boolean(CAREER_DEF_MAP[id]))))
         : [raw.careerId && CAREER_DEF_MAP[raw.careerId] ? raw.careerId : base.careerId],
-    homeId: raw.homeId || base.homeId,
-    vehicleId: raw.vehicleId || base.vehicleId,
-    ownedProperties: Array.isArray(raw.ownedProperties) ? Array.from(new Set(raw.ownedProperties)) : [],
-    ownedFurniture: Array.isArray(raw.ownedFurniture) ? Array.from(new Set(raw.ownedFurniture)) : [],
-    petId: raw.petId || 'none',
+    homeId: HOME_TIERS.some((tier) => tier.id === raw.homeId) ? raw.homeId! : base.homeId,
+    vehicleId: VEHICLE_TIERS.some((tier) => tier.id === raw.vehicleId) ? raw.vehicleId! : base.vehicleId,
+    ownedProperties: Array.isArray(raw.ownedProperties)
+      ? Array.from(
+          new Set(
+            raw.ownedProperties.filter((id) =>
+              CITY_REAL_ESTATE.some((property) => property.id === id)
+            )
+          )
+        )
+      : [],
+    ownedFurniture: Array.isArray(raw.ownedFurniture)
+      ? Array.from(
+          new Set(
+            raw.ownedFurniture.filter((id) =>
+              CITY_FURNITURE.some((furniture) => furniture.id === id)
+            )
+          )
+        )
+      : [],
+    petId: CITY_PETS.some((pet) => pet.id === raw.petId) ? raw.petId! : 'none',
     petInteractedToday: isNewRealDay ? false : Boolean(raw.petInteractedToday),
     roommateId: raw.roommateId || null,
     roommateNameTh: raw.roommateNameTh || null,
@@ -3024,13 +3091,42 @@ export const normalizeLifeCityState = (
     stress: clamp(Number(raw.stress ?? base.stress), 0, 100),
     creditScore: clamp(Number(raw.creditScore ?? base.creditScore), 300, 850),
     wantedLevel: clamp(Number(raw.wantedLevel ?? base.wantedLevel), 0, 5),
-    loans: Array.isArray(raw.loans) ? raw.loans : [],
+    loans: Array.isArray(raw.loans)
+      ? raw.loans
+          .filter((loan) =>
+            Boolean(
+              loan &&
+              typeof loan.id === 'string' &&
+              Number.isFinite(loan.remainingDue) &&
+              Number.isFinite(loan.daysLeft)
+            )
+          )
+          .map((loan) => ({
+            ...loan,
+            remainingDue: Math.max(0, Number(loan.remainingDue)),
+            interestRatePct: clamp(Number(loan.interestRatePct || 0), 0, 100),
+            daysLeft: Math.max(0, Math.floor(Number(loan.daysLeft))),
+            overdueDays: Math.max(0, Math.floor(Number(loan.overdueDays || 0))),
+          }))
+          .slice(0, 4)
+      : [],
     company: raw.company ? { ...base.company, ...raw.company } : base.company,
     marketMultipliers: { ...base.marketMultipliers, ...(raw.marketMultipliers || {}) },
     marketPrevMultipliers: { ...base.marketPrevMultipliers, ...(raw.marketPrevMultipliers || {}) },
     priceHistory: { ...base.priceHistory, ...(raw.priceHistory || {}) },
-    commodityHoldings: { ...(raw.commodityHoldings || {}) },
-    bag: { ...base.bag, ...(raw.bag || {}) },
+    commodityHoldings: Object.fromEntries(
+      Object.entries(raw.commodityHoldings || {})
+        .filter(([, value]) => Number.isFinite(Number(value)))
+        .map(([id, value]) => [id, Math.max(0, Math.floor(Number(value)))])
+    ),
+    bag: {
+      ...base.bag,
+      ...Object.fromEntries(
+        Object.entries({ ...base.bag, ...(raw.bag || {}) })
+          .filter(([, value]) => Number.isFinite(Number(value)))
+          .map(([id, value]) => [id, Math.max(0, Math.floor(Number(value)))])
+      ),
+    },
     citizens: Array.isArray(raw.citizens) && raw.citizens.length > 0 ? raw.citizens : base.citizens,
     dailyStats: isNewRealDay
       ? { ...base.dailyStats }
@@ -3073,8 +3169,16 @@ export const normalizeLifeCityState = (
     scannerUntilDay: Math.max(0, Number(raw.scannerUntilDay || 0)),
     securityUpgrades: Array.isArray(raw.securityUpgrades) ? Array.from(new Set(raw.securityUpgrades)) : [],
     fraudInsuranceUntilDay: Math.max(0, Number(raw.fraudInsuranceUntilDay || 0)),
-    pawnedItems: Array.isArray(raw.pawnedItems) ? raw.pawnedItems.slice(0, 15) : [],
-    blackMarketBag: { ...(raw.blackMarketBag || {}) },
+    pawnedItems: Array.isArray(raw.pawnedItems)
+      ? raw.pawnedItems
+          .filter((item) => item && typeof item.id === 'string')
+          .slice(0, 15)
+      : [],
+    blackMarketBag: Object.fromEntries(
+      Object.entries(raw.blackMarketBag || {})
+        .filter(([, value]) => Number.isFinite(Number(value)))
+        .map(([id, value]) => [id, Math.max(0, Math.floor(Number(value)))])
+    ),
     suspicionLevel: clamp(Number(raw.suspicionLevel || 0), 0, 100),
     activeMultiStepScam: raw.activeMultiStepScam ?? null,
     scamCasesWonCount: Math.max(0, Number(raw.scamCasesWonCount || 0)),
@@ -3610,6 +3714,7 @@ export const buyCityHome = (state: LifeCityState, homeId: CityHomeId, currentCoi
     state: nextState,
     coinDelta: -def.priceCoins,
     xpGain: 30,
+    economyAction: { type: 'buy_home', payload: { homeId } },
   };
 };
 
@@ -3640,6 +3745,7 @@ export const buyCityVehicle = (
     state: nextState,
     coinDelta: -effectivePrice,
     xpGain: 25,
+    economyAction: { type: 'buy_vehicle', payload: { vehicleId } },
   };
 };
 
@@ -3672,6 +3778,7 @@ export const buyShopItem = (
     messageTh: `ซื้อ ${item.nameTh} ×${qty} ใส่กระเป๋าแล้ว`,
     state: nextState,
     coinDelta: -totalCost,
+    economyAction: { type: 'buy_shop_item', payload: { itemId, qty } },
   };
 };
 
@@ -3866,6 +3973,7 @@ export const bankDeposit = (state: LifeCityState, amount: number, currentCoins: 
     messageTh: `ฝากเงินเข้าบัญชีออมทรัพย์ +${clean} เหรียญสำเร็จ`,
     state: nextState,
     coinDelta: -clean,
+    economyAction: { type: 'bank_deposit', payload: { amount: clean } },
   };
 };
 
@@ -3886,6 +3994,7 @@ export const bankWithdraw = (state: LifeCityState, amount: number): CityActionRe
     messageTh: `ถอนเงินสด ${clean} เหรียญเรียบร้อย`,
     state: nextState,
     coinDelta: clean,
+    economyAction: { type: 'bank_withdraw', payload: { amount: clean } },
   };
 };
 
@@ -3960,6 +4069,7 @@ export const takeBankLoan = (
     messageTh: `อนุมัติเงินกู้ +${tier.principal} เหรียญ! ครบกำหนดคืนใน ${tier.termDays} วัน`,
     state: nextState,
     coinDelta: tier.principal,
+    economyAction: { type: 'take_loan', payload: { tierId } },
   };
 };
 
@@ -4006,6 +4116,7 @@ export const repayBankLoan = (
     state: nextState,
     coinDelta: -payAmount,
     xpGain: closed ? 20 : 5,
+    economyAction: { type: 'repay_loan', payload: { loanId, amount: payAmount } },
   };
 };
 

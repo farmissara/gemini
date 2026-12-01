@@ -2618,16 +2618,18 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
         <div className="game-hud-bar absolute top-14 left-2.5 right-14 sm:inset-x-3 z-20 rounded-2xl text-[#2c2218] px-2.5 sm:px-3 py-1.5 sm:py-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 text-[11px] font-black">
             <RotateCw className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-600 shrink-0" />
-            <span className="sm:hidden truncate">ปรับแนวนอนดูสวนเต็มตา</span>
+            <span className="sm:hidden truncate">มุมมองแนวนอน</span>
             <span className="hidden sm:inline truncate">ปรับจอแนวนอน เพื่อชมวิวสวนคาเฟ่เต็มตา</span>
           </div>
           <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={() => void handleToggleLandscape(true)}
-              className="game-btn-amber min-h-[28px] px-2.5 rounded-xl text-[11px] font-black cursor-pointer whitespace-nowrap"
+              title="ปรับมุมมองแนวนอน"
+              aria-label="ปรับมุมมองแนวนอน"
+              className="game-btn-amber w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer"
             >
-              แนวนอน
+              <RotateCw className="w-4 h-4" />
             </button>
             <button
               type="button"

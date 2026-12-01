@@ -1,5 +1,6 @@
 import { ConsentForm, ConsentResponse, RiskInterventionRecord } from '../types';
 import { getSupabaseClient } from './supabase';
+import { recordGameTelemetry } from './gameTelemetry';
 
 const isMissingTableError = (error: { code?: string; message?: string } | null | undefined): boolean => {
   if (!error) return false;
@@ -15,6 +16,7 @@ const LAB_COMPLETION_PREFIX = 'eduverse_completed_lab_quests_v1_';
 const STUDY_STREAK_PREFIX = 'baanpakkru_study_streak_pass_v1_';
 const SCHOOL_FARM_PREFIX = 'baanpakkru_school_farm_v1_';
 const LIFE_CITY_PREFIX = 'baanpakkru_life_city_v1_';
+const LIFE_CITY_ACTION_QUEUE_PREFIX = 'baanpakkru_life_city_action_queue_v1_';
 const CITY_P2P_PREFIX = 'baanpakkru_city_p2p_v1_';
 const CITY_COOP_PREFIX = 'baanpakkru_city_coop_v1_';
 const CITY_GOVERNANCE_PREFIX = 'baanpakkru_city_gov_v1_';
@@ -101,6 +103,11 @@ async function upsertCampusRecordToSupabase(params: {
   );
   if (error && !isMissingTableError(error)) {
     console.warn(`[CampusStore] Could not sync ${params.recordKind} to Supabase:`, error.message);
+    recordGameTelemetry('supabase_sync_failed', {
+      recordKind: params.recordKind,
+      code: error.code,
+      message: error.message,
+    });
   }
 }
 
@@ -168,7 +175,34 @@ export async function hydrateCampusDataFromSupabase(
     } else if (row.record_kind === 'school_farm' && typeof row.record_id === 'string') {
       safeWrite(`${SCHOOL_FARM_PREFIX}${schoolId}_${row.record_id}`, payload);
     } else if (row.record_kind === 'life_city' && typeof row.record_id === 'string') {
-      safeWrite(`${LIFE_CITY_PREFIX}${schoolId}_${row.record_id}`, payload);
+      const key = `${LIFE_CITY_PREFIX}${schoolId}_${row.record_id}`;
+      const existing = safeRead<Partial<{ revision?: number; updatedAt?: string }> | null>(key, null);
+      const incoming = payload as Partial<{ revision?: number; updatedAt?: string }>;
+      const incomingRevision = Number(incoming.revision || 0);
+      const existingRevision = Number(existing?.revision || 0);
+      const incomingTime = Date.parse(incoming.updatedAt || '');
+      const existingTime = Date.parse(existing?.updatedAt || '');
+      if (
+        !existing ||
+        incomingRevision > existingRevision ||
+        (incomingRevision === existingRevision &&
+          (!Number.isFinite(existingTime) || (Number.isFinite(incomingTime) && incomingTime >= existingTime)))
+      ) {
+        const merged =
+          existing && typeof existing === 'object'
+            ? mergeLifeCityFields(
+                existing as unknown as Record<string, unknown>,
+                payload as unknown as Record<string, unknown>
+              )
+            : payload;
+        safeWrite(key, merged);
+      } else {
+        recordGameTelemetry('save_conflict', {
+          source: 'supabase_hydration',
+          incomingRevision,
+          existingRevision,
+        });
+      }
     } else if (row.record_kind === 'city_p2p') {
       sawAnyP2PRow = true;
       if (!payload.sold) {
@@ -247,6 +281,14 @@ export async function hydrateCampusDataFromSupabase(
     // ignore optional career quest cache warmup errors
   }
 
+  try {
+    const { data: sessionData } = await client.auth.getSession();
+    if (sessionData.session?.user?.id) {
+      await flushLifeCityActionQueue(schoolId, sessionData.session.user.id);
+    }
+  } catch {
+    // offline queue remains for the next hydration
+  }
   emitCampusDataUpdated(schoolId);
 }
 
@@ -487,7 +529,37 @@ export const saveLifeCityStateToStore = <T>(
   studentId?: string
 ): void => {
   if (!schoolId || !userId) return;
-  safeWrite(`${LIFE_CITY_PREFIX}${schoolId}_${userId}`, state);
+  const key = `${LIFE_CITY_PREFIX}${schoolId}_${userId}`;
+  const incoming = state as Partial<{ revision?: number; updatedAt?: string }>;
+  const existing = safeRead<Partial<{ revision?: number; updatedAt?: string }> | null>(key, null);
+  const incomingRevision = Number(incoming?.revision || 0);
+  const existingRevision = Number(existing?.revision || 0);
+  const incomingTime = Date.parse(incoming?.updatedAt || '');
+  const existingTime = Date.parse(existing?.updatedAt || '');
+  const shouldReplace =
+    !existing ||
+    incomingRevision > existingRevision ||
+    (incomingRevision === existingRevision &&
+      (!Number.isFinite(existingTime) || (Number.isFinite(incomingTime) && incomingTime >= existingTime)));
+  if (shouldReplace) {
+    const merged =
+      existing &&
+      typeof existing === 'object' &&
+      typeof state === 'object'
+        ? mergeLifeCityFields(
+            existing as unknown as Record<string, unknown>,
+            state as unknown as Record<string, unknown>
+          )
+        : state;
+    safeWrite(key, merged);
+  } else {
+    recordGameTelemetry('save_conflict', {
+      incomingRevision,
+      existingRevision,
+      incomingTime,
+      existingTime,
+    });
+  }
   void upsertCampusRecordToSupabase({
     schoolId,
     recordKind: 'life_city',
@@ -495,6 +567,130 @@ export const saveLifeCityStateToStore = <T>(
     studentId: studentId || null,
     payload: state,
   });
+};
+
+export type LifeCityEconomyActionType =
+  | 'bank_deposit'
+  | 'bank_withdraw'
+  | 'buy_home'
+  | 'buy_vehicle'
+  | 'buy_shop_item'
+  | 'take_loan'
+  | 'repay_loan';
+
+export interface LifeCityEconomyActionRequest {
+  schoolId: string;
+  actionType: LifeCityEconomyActionType;
+  payload: Record<string, unknown>;
+  expectedRevision?: number;
+  actionId?: string;
+}
+
+export interface LifeCityEconomyActionResponse {
+  ok: boolean;
+  actionId: string;
+  actionType: LifeCityEconomyActionType;
+  coinDelta: number;
+  cityState: Record<string, unknown>;
+  farmState: Record<string, unknown>;
+  revision: number;
+}
+
+export const mergeLifeCityFields = <T extends Record<string, unknown>>(base: T, incoming: T): T => {
+  const mergeValue = (existing: unknown, next: unknown): unknown => {
+    if (Array.isArray(existing) && Array.isArray(next)) {
+      return next;
+    }
+    if (
+      existing &&
+      next &&
+      typeof existing === 'object' &&
+      typeof next === 'object' &&
+      !Array.isArray(existing) &&
+      !Array.isArray(next)
+    ) {
+      const result: Record<string, unknown> = { ...(existing as Record<string, unknown>) };
+      Object.entries(next as Record<string, unknown>).forEach(([key, value]) => {
+        result[key] = mergeValue(result[key], value);
+      });
+      return result;
+    }
+    return next;
+  };
+  return mergeValue(base, incoming) as T;
+};
+
+const createLifeCityActionId = (): string => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+};
+
+const queueLifeCityAction = (schoolId: string, userId: string, request: LifeCityEconomyActionRequest & { actionId: string }) => {
+  if (typeof window === 'undefined') return;
+  const key = `${LIFE_CITY_ACTION_QUEUE_PREFIX}${schoolId}_${userId}`;
+  const queue = safeRead<Array<LifeCityEconomyActionRequest & { actionId: string }>>(key, []);
+  if (!queue.some((item) => item.actionId === request.actionId)) {
+    safeWrite(key, [...queue, request].slice(-100));
+  }
+};
+
+export const executeLifeCityEconomyAction = async (
+  schoolId: string,
+  userId: string,
+  request: LifeCityEconomyActionRequest
+): Promise<LifeCityEconomyActionResponse> => {
+  const actionId = request.actionId || createLifeCityActionId();
+  const queuedRequest = { ...request, actionId };
+  const client = getSupabaseClient();
+  if (!client) {
+    queueLifeCityAction(schoolId, userId, queuedRequest);
+    throw new Error('ออฟไลน์: บันทึกคำสั่งไว้ส่งเมื่อเชื่อมต่อเครือข่ายกลับมา');
+  }
+  try {
+    const { data, error } = await client.rpc('apply_life_city_economy_action', {
+      p_school_id: schoolId,
+      p_action_id: actionId,
+      p_action_type: request.actionType,
+      p_payload: request.payload,
+      p_expected_revision: request.expectedRevision ?? null,
+    });
+    if (error) throw error;
+    if (!data || typeof data !== 'object') throw new Error('server returned no economy result');
+    return data as LifeCityEconomyActionResponse;
+  } catch (error) {
+    queueLifeCityAction(schoolId, userId, queuedRequest);
+    recordGameTelemetry('economy_action_failed', {
+      actionType: request.actionType,
+      actionId,
+      error: String(error),
+    });
+    throw error;
+  }
+};
+
+export const flushLifeCityActionQueue = async (schoolId: string, userId: string): Promise<number> => {
+  if (typeof window === 'undefined') return 0;
+  const key = `${LIFE_CITY_ACTION_QUEUE_PREFIX}${schoolId}_${userId}`;
+  const queue = safeRead<Array<LifeCityEconomyActionRequest & { actionId: string }>>(key, []);
+  if (queue.length === 0) return 0;
+  let completed = 0;
+  for (const request of queue) {
+    try {
+      await executeLifeCityEconomyAction(schoolId, userId, {
+        ...request,
+        expectedRevision: undefined,
+      });
+      completed += 1;
+    } catch {
+      break;
+    }
+  }
+  if (completed > 0) {
+    safeWrite(key, queue.slice(completed));
+  }
+  return completed;
 };
 
 export const listLifeCitySnapshotsFromStore = <T>(schoolId: string): T[] => {

@@ -33,23 +33,23 @@ export interface FarmAudioSettings {
 
 const AUDIO_VOLS_KEY = 'lifetown_audio_vols_v1';
 
-// Soft organic pentatonic pitches in warm mid-range (F4 - D5), avoiding harsh highs
-const AMBIENT_WARM_NOTES = [
-  174.61, // F3
-  220.0,  // A3
+// Bright major-pentatonic city theme: upbeat, clear, and more suitable for active play.
+const AMBIENT_BRIGHT_NOTES = [
   261.63, // C4
   293.66, // D4
-  349.23, // F4
+  329.63, // E4
   392.0,  // G4
   440.0,  // A4
   523.25, // C5
+  587.33, // D5
+  659.25, // E5
 ] as const;
 
 const AMBIENT_CHORD_TONES: ReadonlyArray<readonly [number, number]> = [
-  [174.61, 261.63], // F - C
-  [220.0, 329.63],  // A - E
-  [196.0, 293.66],  // G - D
-  [146.83, 220.0],  // D - A
+  [261.63, 392.0], // C - G
+  [220.0, 329.63], // A - E
+  [293.66, 440.0], // D - A
+  [196.0, 293.66], // G - D
 ];
 
 class FarmAudioEngine {
@@ -222,7 +222,7 @@ class FarmAudioEngine {
   public setMusicMood(mood: MusicMoodMode) {
     this.musicMood = mood;
     if (this.ctx && this.breezeFilter) {
-      const targetFreq = mood === 'evening_lofi' ? 320 : mood === 'rush' ? 520 : 420;
+      const targetFreq = mood === 'evening_lofi' ? 620 : mood === 'rush' ? 760 : 680;
       this.breezeFilter.frequency.setTargetAtTime(targetFreq, this.ctx.currentTime, 0.4);
     }
   }
@@ -291,9 +291,9 @@ class FarmAudioEngine {
   }
 
   /**
-   * Warm acoustic felt-pad / harmonic swell (NO MIDI steps, NO harsh square/triangle buzz).
+   * Bright acoustic felt-pad / harmonic swell for an upbeat town theme.
    */
-  private playWarmAcousticBloom(
+  private playBrightAcousticBloom(
     ctx: AudioContext,
     freqA: number,
     freqB: number,
@@ -304,7 +304,7 @@ class FarmAudioEngine {
     const bus = this.getMusicBus(ctx);
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(980, startTime);
+    filter.frequency.setValueAtTime(1480, startTime);
     filter.Q.setValueAtTime(0.4, startTime);
     filter.connect(bus);
 
@@ -356,12 +356,12 @@ class FarmAudioEngine {
 
       const filter = ctx.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(this.musicMood === 'evening_lofi' ? 320 : 420, ctx.currentTime);
+      filter.frequency.setValueAtTime(this.musicMood === 'evening_lofi' ? 620 : 680, ctx.currentTime);
       filter.Q.setValueAtTime(0.4, ctx.currentTime);
 
       const gain = ctx.createGain();
       gain.gain.setValueAtTime(0, ctx.currentTime);
-      gain.gain.setTargetAtTime(0.022, ctx.currentTime, 0.8);
+      gain.gain.setTargetAtTime(0.012, ctx.currentTime, 0.8);
 
       src.connect(filter);
       filter.connect(gain);
@@ -451,27 +451,27 @@ class FarmAudioEngine {
 
       const now = audio.currentTime + 0.06;
       const chord = AMBIENT_CHORD_TONES[this.phraseIndex % AMBIENT_CHORD_TONES.length];
-      const melodyNote = AMBIENT_WARM_NOTES[(this.phraseIndex * 3) % AMBIENT_WARM_NOTES.length];
+      const melodyNote = AMBIENT_BRIGHT_NOTES[(this.phraseIndex * 3) % AMBIENT_BRIGHT_NOTES.length];
       const bus = this.getMusicBus(audio);
 
-      this.playWarmAcousticBloom(
+      this.playBrightAcousticBloom(
         audio,
         chord[0],
         chord[1],
         now,
-        this.musicMood === 'evening_lofi' ? 3.8 : 3.2,
-        this.musicMood === 'evening_lofi' ? 0.013 : 0.016
+        this.musicMood === 'evening_lofi' ? 2.2 : 2.4,
+        this.musicMood === 'evening_lofi' ? 0.014 : 0.018
       );
 
       if (this.phraseIndex % 2 === 0) {
-        this.playTone(audio, melodyNote, now + 0.85, 1.9, 'sine', 0.012, undefined, bus, 0.09);
+        this.playTone(audio, melodyNote, now + 0.45, 0.75, 'triangle', 0.014, melodyNote * 1.03, bus, 0.028);
       }
 
       this.phraseIndex += 1;
     };
 
     pulseSoundscape();
-    this.musicTimerId = window.setInterval(pulseSoundscape, 3800);
+    this.musicTimerId = window.setInterval(pulseSoundscape, 3000);
   }
 
   public stopMusic() {

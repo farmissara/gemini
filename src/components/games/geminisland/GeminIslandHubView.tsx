@@ -85,6 +85,7 @@ import {
   loadLifeCityStateFromStore,
   saveLifeCityStateToStore,
   saveSchoolFarmState,
+  executeLifeCityEconomyAction,
 } from '../../../lib/campusDataStore';
 import {
   CAREER_QUEST_UPDATED_EVENT,
@@ -134,6 +135,7 @@ import {
   ILLNESS_META,
   loadAutoTimeOfDaySync,
   maybeTriggerRandomCityThreat,
+  normalizeLifeCityState,
   participateCityFestival,
   performTempleAction,
   placeTownBuilding,
@@ -473,6 +475,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         : rawCityState,
     [externalCityState, effectiveAutoTimeOfDay, rawCityState]
   );
+  const lastAdvancedDayRef = useRef<number | null>(null);
   const cityStateRef = useRef(cityState);
   cityStateRef.current = cityState;
 
@@ -557,6 +560,64 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         });
         return;
       }
+      if (res.economyAction) {
+        const actionId =
+          typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        void executeLifeCityEconomyAction(effectiveSchoolId, effectiveUserId, {
+          schoolId: effectiveSchoolId,
+          actionId,
+          actionType: res.economyAction.type,
+          payload: res.economyAction.payload,
+          expectedRevision: cityState.revision || 1,
+        }).then((serverResult) => {
+          const serverCity = normalizeLifeCityState(
+            serverResult.cityState as Partial<LifeCityState>,
+            effectiveSchoolId,
+            effectiveUserId,
+            students
+          );
+          const serverFarm = {
+            ...farmState,
+            ...(serverResult.farmState as Partial<SchoolFarmState>),
+            coins: Math.max(0, Number((serverResult.farmState as { coins?: number }).coins || farmState.coins)),
+            updatedAt: new Date().toISOString(),
+          };
+          saveLifeCityStateToStore(
+            effectiveSchoolId,
+            effectiveUserId,
+            serverCity,
+            serverCity.studentId
+          );
+          saveSchoolFarmState(
+            effectiveSchoolId,
+            effectiveUserId,
+            serverFarm,
+            serverFarm.studentId
+          );
+          setInternalBundle((prev) => ({
+            ...prev,
+            cityState: serverCity,
+            farmState: serverFarm,
+          }));
+          triggerHaptic(res.caughtByPolice ? 'light' : 'success');
+          farmAudio.playSfx(res.coinDelta !== 0 ? 'coin' : 'open');
+          emitAppToast({
+            tone: 'success',
+            title: res.messageTh,
+            message: 'ยืนยันรายการผ่านเซิร์ฟเวอร์แล้ว',
+          });
+        }).catch((error) => {
+          farmAudio.playSfx('weed');
+          emitAppToast({
+            tone: 'warning',
+            title: 'ส่งรายการไม่สำเร็จ',
+            message: error instanceof Error ? error.message : 'บันทึกคำสั่งไว้ในคิวออฟไลน์',
+          });
+        });
+        return;
+      }
       const next = applyCityAccountAction({
         schoolId: effectiveSchoolId,
         userId: effectiveUserId,
@@ -586,6 +647,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
       effectiveUserId,
       currentUser,
       students,
+      cityState,
+      farmState,
       onEarnRewards,
     ]
   );
@@ -969,9 +1032,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
     }
     const mood = deliveryMission
       ? 'rush'
-      : cityState.timeOfDay === 'evening' || cityState.timeOfDay === 'night'
-        ? 'evening_lofi'
-        : 'day';
+      : 'day';
     farmAudio.setMusicMood(mood);
     const audioDistrict = drawerMode === 'district' ? activeDistrict : 'overview';
     farmAudio.startCityAmbience(audioDistrict, cityState.weather, cityState.timeOfDay);
@@ -1995,6 +2056,10 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   };
 
   const handleNewDay = () => {
+    if (lastAdvancedDayRef.current === cityState.day) {
+      return;
+    }
+    lastAdvancedDayRef.current = cityState.day;
     const res = advanceCityDay(cityState, farmState.coins);
     handleApplyCityResult(res);
     if (!res.ok) return;
@@ -2463,7 +2528,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               >
                 <span className="inline-flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-amber-300" />
-                  <span>หน้าต่างระบบ · เลือกชะตา (A/B/C)</span>
+                  <span>หน้าต่างระบบ · เลือกทาง (A/B/C)</span>
                 </span>
                 <ArrowRight className="w-3.5 h-3.5 text-cyan-200" />
               </button>
@@ -2617,15 +2682,15 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               !dismissedPortraitLandscapeHint && (
                 <div className="pointer-events-auto rounded-full bg-slate-950/80 border border-white/25 text-white pl-3 pr-1.5 py-1 flex items-center gap-2 shadow-lg max-w-full">
                   <Smartphone className="w-3.5 h-3.5 text-amber-300 rotate-90 shrink-0" />
-                  <span className="text-[11px] font-bold truncate">
-                    ปรับเล่นแนวนอนเต็มตาบนมือถือ
-                  </span>
+                  <span className="text-[11px] font-bold truncate">มุมมองแนวนอน</span>
                   <button
                     type="button"
                     onClick={() => void handleToggleLandscape()}
-                    className="h-7 px-2.5 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-black cursor-pointer shrink-0 whitespace-nowrap"
+                    title="ปรับมุมมองแนวนอน"
+                    aria-label="ปรับมุมมองแนวนอน"
+                    className="w-8 h-8 rounded-full bg-amber-400/90 hover:bg-amber-300 text-slate-950 flex items-center justify-center cursor-pointer shrink-0"
                   >
-                    ปรับแนวนอน
+                    <RotateCw className="w-4 h-4" />
                   </button>
                   <button
                     type="button"
@@ -2837,7 +2902,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                     className="h-8 px-2 rounded-xl bg-cyan-400/20 hover:bg-cyan-400/35 border border-cyan-300/45 text-cyan-100 text-[11px] font-black flex items-center justify-center gap-1 cursor-pointer transition whitespace-nowrap"
                   >
                     <span className="font-mono text-[10px] text-amber-300">B</span>
-                    <span className="truncate">เลือกชะตา</span>
+                    <span className="truncate">เลือกทาง</span>
                   </button>
                 </div>
               </div>
@@ -3617,10 +3682,10 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   <span
                     className={`w-11 h-11 rounded-full border-2 border-white text-white flex items-center justify-center shadow-xl group-hover:scale-105 transition ${
                       cityState.vehicleId === 'walk'
-                        ? 'bg-slate-700/90 hover:bg-slate-600'
+                        ? 'bg-slate-700/35 hover:bg-slate-600/45 backdrop-blur-sm border-white/25'
                         : effectiveRidingVehicle
-                          ? 'bg-gradient-to-b from-cyan-400 to-sky-600'
-                          : 'bg-gradient-to-b from-emerald-500 to-teal-600'
+                          ? 'bg-cyan-400/20 hover:bg-cyan-300/30 backdrop-blur-sm border-cyan-200/35'
+                          : 'bg-emerald-400/20 hover:bg-emerald-300/30 backdrop-blur-sm border-emerald-200/35'
                     }`}
                   >
                     {effectiveRidingVehicle ? (
@@ -3645,7 +3710,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   aria-label={`ไปที่บ้านของ ${currentPlayerStats.name}`}
                   className="group flex flex-col items-center gap-0.5 cursor-pointer focus:outline-none"
                 >
-                  <span className="w-12 h-12 rounded-full bg-gradient-to-b from-amber-400 to-amber-600 border-2 border-white text-white flex items-center justify-center shadow-xl group-hover:scale-105 transition">
+                  <span className="w-12 h-12 rounded-full bg-amber-300/20 hover:bg-amber-200/30 backdrop-blur-sm border-2 border-amber-100/35 text-amber-50 flex items-center justify-center shadow-lg group-hover:scale-105 transition">
                     <Home className="w-5 h-5" />
                   </span>
                   <span className="text-[10px] font-black text-white [text-shadow:0_1px_3px_rgba(15,23,42,0.95)] max-w-[68px] truncate">
@@ -3663,7 +3728,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   aria-label="เปิดศูนย์คำสั่งเมือง"
                   className="group relative flex flex-col items-center gap-0.5 cursor-pointer focus:outline-none"
                 >
-                  <span className="w-12 h-12 rounded-full bg-gradient-to-b from-sky-500 to-indigo-600 border-2 border-white text-white flex items-center justify-center shadow-xl group-hover:scale-105 transition">
+                  <span className="w-12 h-12 rounded-full bg-sky-400/20 hover:bg-sky-300/30 backdrop-blur-sm border-2 border-sky-100/35 text-sky-50 flex items-center justify-center shadow-lg group-hover:scale-105 transition">
                     <Compass className="w-5 h-5" />
                   </span>
                   <span className="text-[10px] font-black text-white [text-shadow:0_1px_3px_rgba(15,23,42,0.95)]">
@@ -3683,17 +3748,15 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
 
       {/* OPTIONAL EXPANDED PANEL 1: FULL BUILDING / CITY DISTRICT MANAGEMENT */}
       {drawerMode === 'district' && (
-        <div className="fixed inset-0 z-40 bg-slate-950/32 backdrop-blur-[2px] flex justify-end">
+        <div className="fixed inset-0 z-40 bg-slate-950/28 backdrop-blur-[2px] p-2 sm:p-4 lg:p-5 flex items-center justify-center sm:justify-end">
           <div
-            className={`lifetown-system-surface relative w-full ${
-              activeDistrict === 'gardens' && gardenSubTab === 'plots' ? 'max-w-5xl' : 'max-w-4xl'
-            } h-full bg-slate-950/64 backdrop-blur-md border-l border-cyan-300/35 flex flex-col text-white shadow-[0_24px_70px_rgba(2,6,23,0.55)]`}
+            className={`lifetown-system-surface relative w-full sm:w-[min(940px,calc(100%-2rem))] lg:w-[min(980px,calc(100%-3rem))] h-[calc(100%-1rem)] sm:h-[calc(100%-2rem)] max-h-[680px] rounded-2xl sm:rounded-3xl overflow-hidden bg-slate-950/64 backdrop-blur-md border border-cyan-300/35 flex flex-col text-white shadow-[0_16px_48px_rgba(2,6,23,0.45)]`}
           >
             <div
               aria-hidden="true"
               className="pointer-events-none absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-cyan-300/80 via-amber-300/90 to-emerald-300/75"
             />
-            <header className="game-header-bar shrink-0 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+            <header className="game-header-bar shrink-0 px-3 sm:px-4 py-2 sm:py-2.5 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="w-10 h-10 rounded-xl bg-sky-400/20 border border-sky-300/40 text-sky-200 flex items-center justify-center shrink-0">
                   <DistrictIcon district={activeDistrict} className="w-5 h-5" />
@@ -3744,7 +3807,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setDrawerMode('none')}
-                  className="game-btn-cream h-9 px-3 rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                  className="game-btn-cream h-8 sm:h-9 px-2.5 sm:px-3 rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
                   <X className="w-4 h-4" />
                   <span>กลับเมือง 3D</span>

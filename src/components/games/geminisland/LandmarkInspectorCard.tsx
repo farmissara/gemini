@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ArrowUpRight, ChevronDown, ChevronUp, Gamepad2, Info, X } from 'lucide-react';
 import { DistrictIcon } from '../LifeCityDistrictPanel';
 import type { LandmarkInspectorSpec } from './islandLandmarkSpecs';
+import { useModalFocusTrap } from '../../../hooks/useModalFocusTrap';
 
 interface LandmarkInspectorCardProps {
   spec: LandmarkInspectorSpec;
@@ -16,6 +17,8 @@ export const LandmarkInspectorCard: React.FC<LandmarkInspectorCardProps> = ({
 }) => {
   const [viewMode, setViewMode] = useState<'actions' | 'details'>('actions');
   const [expandedCapIds, setExpandedCapIds] = useState<Record<string, boolean>>({});
+  const cardRef = useRef<HTMLElement | null>(null);
+  useModalFocusTrap(cardRef, true, onClose);
 
   const toggleCapDetail = (capId: string) => {
     setExpandedCapIds((prev) => ({ ...prev, [capId]: !prev[capId] }));
@@ -23,8 +26,10 @@ export const LandmarkInspectorCard: React.FC<LandmarkInspectorCardProps> = ({
 
   return (
     <aside
+      ref={cardRef}
+      tabIndex={-1}
       aria-label={spec.nameTh}
-      className="pointer-events-auto fixed z-30 inset-x-2.5 bottom-2.5 sm:inset-x-auto sm:right-3 sm:top-14 sm:bottom-auto sm:w-[348px] md:w-[368px] max-h-[64%] sm:max-h-[calc(100%-5.25rem)] flex flex-col rounded-3xl overflow-hidden bg-slate-950/42 backdrop-blur-md border border-cyan-300/35 shadow-[0_12px_36px_rgba(8,145,178,0.2)] text-white"
+      className="pointer-events-auto fixed z-30 inset-x-2.5 bottom-[78px] sm:inset-x-auto sm:right-3 sm:top-14 sm:bottom-3 sm:w-[348px] md:w-[368px] max-h-[42vh] sm:max-h-[calc(100%-5.25rem)] flex flex-col rounded-2xl overflow-hidden bg-slate-950/30 backdrop-blur-lg border border-white/25 shadow-[0_10px_28px_rgba(8,145,178,0.16)] text-white"
     >
       {/* Top Translucent Holographic Hairline */}
       <div
@@ -35,7 +40,7 @@ export const LandmarkInspectorCard: React.FC<LandmarkInspectorCardProps> = ({
       />
 
       {/* Compact Translucent Building Header */}
-      <header className="relative shrink-0 h-16 sm:h-20 border-b border-white/15 bg-slate-900/25 overflow-hidden flex items-end justify-between gap-2.5 px-3.5 py-2 sm:px-4 sm:py-2.5">
+      <header className="relative shrink-0 h-14 sm:h-16 border-b border-white/15 bg-slate-900/20 overflow-hidden flex items-end justify-between gap-2.5 px-3 py-2">
         {spec.bannerImageUrl ? (
           <img
             src={spec.bannerImageUrl}
@@ -46,7 +51,7 @@ export const LandmarkInspectorCard: React.FC<LandmarkInspectorCardProps> = ({
         ) : null}
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-slate-950/35 to-transparent"
+          className="absolute inset-0 bg-gradient-to-t from-slate-950/65 via-slate-950/25 to-transparent"
         />
 
         <div className="relative z-10 flex items-center gap-2.5 min-w-0">

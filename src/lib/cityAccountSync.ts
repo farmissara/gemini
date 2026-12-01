@@ -139,6 +139,10 @@ export function applyCityAccountAction(params: {
 
   const enrichedCityState: LifeCityState = {
     ...result.state,
+    revision: Math.max(
+      (bundle.cityState.revision || 1) + 1,
+      (result.state.revision || 1) + 1
+    ),
     studentId: result.state.studentId || bundle.studentId,
     ownerNameTh: result.state.ownerNameTh || bundle.farmState.ownerName,
     lastKnownCoins: nextFarm.coins,
