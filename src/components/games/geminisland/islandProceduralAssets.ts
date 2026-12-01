@@ -5399,136 +5399,205 @@ export function buildResidentialHouseMesh(
   return g;
 }
 
-export interface TownTrafficVehicleHandle {
+export interface TownTrafficGhostHandle {
   group: THREE.Group;
-  wheels: THREE.Group[];
 }
 
-export function buildTownThemeTrafficVehicle(
+export function buildTownThemeTrafficGhost(
   tracker: IslandAssetTracker,
-  townTheme: TownWorldStyle,
+  townTheme: TownSeasonTheme,
   kind: 'shuttle' | 'patrol'
-): TownTrafficVehicleHandle {
-  const palette = TOWN_STYLE_PALETTES[townTheme];
+): TownTrafficGhostHandle {
+  const paletteStyle: TownWorldStyle = isTownWorldStyle(townTheme)
+    ? townTheme
+    : townTheme === 'science_fair'
+      ? 'futuristic_city'
+      : townTheme === 'normal'
+        ? 'fantasy_realm'
+        : 'thai_village';
+  const palette = TOWN_STYLE_PALETTES[paletteStyle];
+  const ghostTint: Record<TownSeasonTheme, string> = {
+    normal: '#c9fff1',
+    loy_krathong: '#fff0b3',
+    songkran: '#c4f1ff',
+    science_fair: '#d8d1ff',
+    japanese_village: '#fff2ed',
+    thai_village: '#fff0c2',
+    cowboy_town: '#f5ddbd',
+    chinese_village: '#ffe2df',
+    medieval_town: '#e6e8f4',
+    fantasy_realm: '#e8d8ff',
+    futuristic_city: '#c3ffff',
+    pirate_village: '#d9f7e8',
+  };
   const group = new THREE.Group();
-  const wheels: THREE.Group[] = [];
-  const woodMat = tracker.mat({ color: palette.timber, roughness: 0.92 });
-  const bodyMat = tracker.mat({ color: kind === 'patrol' ? palette.accent : palette.wall, roughness: 0.84 });
-  const roofMat = tracker.mat({ color: palette.roof, roughness: 0.88 });
-  const glassMat = tracker.mat({
-    color: palette.accent,
-    roughness: 0.35,
-    metalness: 0.1,
+  group.scale.setScalar(kind === 'patrol' ? 0.82 : 1);
+  const bodyMat = tracker.mat({
+    color: ghostTint[townTheme],
+    emissive: palette.accent,
+    emissiveIntensity: kind === 'patrol' ? 0.32 : 0.18,
+    roughness: 0.62,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.94,
   });
-  const glowMat = tracker.mat({
+  const accentMat = tracker.mat({
     color: palette.accent,
     emissive: palette.accent,
-    emissiveIntensity: kind === 'patrol' ? 0.9 : 0.42,
-    roughness: 0.32,
+    emissiveIntensity: 0.42,
+    roughness: 0.5,
   });
-  const darkMat = tracker.mat({ color: '#292521', roughness: 0.95 });
-  const scale = kind === 'patrol' ? 0.82 : 1;
-  group.scale.setScalar(scale);
-
-  const addWheel = (x: number, z: number, radius = 0.28) => {
-    const wheel = new THREE.Group();
-    wheel.position.set(x, radius, z);
-    const rim = addCyl(tracker, wheel, radius, radius, 0.12, 12, 0, 0, 0, woodMat);
-    rim.rotation.z = Math.PI / 2;
-    const hub = addCyl(tracker, wheel, radius * 0.34, radius * 0.34, 0.16, 10, 0, 0, 0, bodyMat);
-    hub.rotation.z = Math.PI / 2;
-    group.add(wheel);
-    wheels.push(wheel);
+  const darkMat = tracker.mat({ color: '#253047', roughness: 0.76 });
+  const whiteMat = tracker.mat({ color: '#ffffff', emissive: '#e0f2fe', emissiveIntensity: 0.12 });
+  const trimMat = tracker.mat({ color: palette.timber, roughness: 0.78 });
+  const addSphere = (
+    radius: number,
+    x: number,
+    y: number,
+    z: number,
+    mat: THREE.Material,
+    scale: [number, number, number] = [1, 1, 1]
+  ) => {
+    const mesh = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(radius, 12, 10)), mat);
+    mesh.position.set(x, y, z);
+    mesh.scale.set(...scale);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    return mesh;
+  };
+  const addTorus = (radius: number, tube: number, y: number, mat: THREE.Material) => {
+    const mesh = new THREE.Mesh(tracker.trackGeo(new THREE.TorusGeometry(radius, tube, 8, 18)), mat);
+    mesh.rotation.x = Math.PI / 2;
+    mesh.position.y = y;
+    mesh.castShadow = true;
+    group.add(mesh);
+    return mesh;
   };
 
-  const addHorse = () => {
-    const horseMat = tracker.mat({ color: '#805432', roughness: 0.92 });
-    const maneMat = tracker.mat({ color: '#30231d', roughness: 0.94 });
-    const horse = new THREE.Group();
-    horse.position.set(0, 0, 1.55);
-    const torso = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.3, 10, 8)), horseMat);
-    torso.scale.set(0.82, 0.82, 1.5);
-    torso.position.set(0, 0.66, 0);
-    horse.add(torso);
-    const neck = addCyl(tracker, horse, 0.14, 0.19, 0.52, 8, 0, 0.92, 0.36, horseMat);
-    neck.rotation.x = -0.3;
-    const head = new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(0.17, 10, 8)), horseMat);
-    head.position.set(0, 1.18, 0.63);
-    horse.add(head);
-    addCyl(tracker, horse, 0.09, 0.06, 0.42, 8, 0, 1.12, 0.36, maneMat);
-    for (const x of [-0.18, 0.18]) {
-      for (const z of [-0.23, 0.31]) {
-        addCyl(tracker, horse, 0.055, 0.045, 0.48, 7, x, 0.28, z, horseMat);
+  addSphere(0.5, 0, 1.18, 0, bodyMat, [1, 1.16, 0.86]);
+  const robe = new THREE.Mesh(
+    tracker.trackGeo(new THREE.CylinderGeometry(0.38, 0.57, 0.82, 16, 2)),
+    bodyMat
+  );
+  robe.position.y = 0.64;
+  robe.castShadow = true;
+  robe.receiveShadow = true;
+  group.add(robe);
+
+  const hemGeo = tracker.trackGeo(new THREE.SphereGeometry(0.15, 8, 6));
+  for (let i = 0; i < 8; i++) {
+    const angle = (i / 8) * Math.PI * 2;
+    const hem = new THREE.Mesh(hemGeo, bodyMat);
+    hem.position.set(Math.cos(angle) * 0.46, 0.26, Math.sin(angle) * 0.39);
+    hem.scale.set(1, 0.8, 1);
+    hem.castShadow = true;
+    group.add(hem);
+  }
+
+  for (const side of [-1, 1]) {
+    const arm = addCyl(tracker, group, 0.08, 0.12, 0.48, 8, side * 0.5, 0.94, 0.02, bodyMat);
+    arm.rotation.z = side * 0.78;
+  }
+
+  const eyeGeometry = tracker.trackGeo(new THREE.SphereGeometry(0.085, 10, 8));
+  for (const x of [-0.17, 0.17]) {
+    const eye = new THREE.Mesh(eyeGeometry, darkMat);
+    eye.position.set(x, 1.25, 0.49);
+    eye.scale.set(0.82, 1.12, 0.55);
+    group.add(eye);
+    addSphere(0.025, x - 0.025, 1.28, 0.535, whiteMat);
+  }
+  addSphere(0.075, 0, 0.99, 0.5, darkMat, [0.75, 1.2, 0.55]);
+
+  if (kind === 'patrol') {
+    const badge = new THREE.Mesh(tracker.trackGeo(new THREE.OctahedronGeometry(0.16, 0)), accentMat);
+    badge.position.set(0, 0.72, 0.52);
+    group.add(badge);
+  }
+
+  switch (townTheme) {
+    case 'normal': {
+      addSphere(0.17, 0.42, 0.68, 0.22, tracker.mat({ color: '#f59e0b', emissive: '#f97316', emissiveIntensity: 0.25 }));
+      addCyl(tracker, group, 0.035, 0.055, 0.14, 6, 0.42, 0.86, 0.22, tracker.mat({ color: '#65a30d' }));
+      break;
+    }
+    case 'japanese_village': {
+      const petalMat = tracker.mat({ color: '#f3a5bd', emissive: '#be185d', emissiveIntensity: 0.18 });
+      for (let i = 0; i < 5; i++) {
+        const angle = (i / 5) * Math.PI * 2;
+        addSphere(0.1, Math.cos(angle) * 0.16, 1.82, Math.sin(angle) * 0.13, petalMat);
       }
+      addSphere(0.07, 0, 1.86, 0, accentMat);
+      break;
     }
-    group.add(horse);
-  };
-
-  const hasWheels = townTheme !== 'fantasy_realm' && townTheme !== 'futuristic_city';
-  if (townTheme === 'japanese_village' || townTheme === 'chinese_village') {
-    addRoundedBox(tracker, group, 1.12, 0.16, 1.28, 0.05, 0, 0.72, -0.22, woodMat, 0.03);
-    addRoundedBox(tracker, group, 0.94, 0.62, 0.1, 0.04, 0, 1.06, -0.68, bodyMat, 0.025);
-    addRoundedBox(tracker, group, 0.96, 0.1, 0.72, 0.04, 0, 0.91, -0.45, roofMat, 0.04);
-    addRoundedBox(tracker, group, 0.08, 0.1, 1.52, 0.03, -0.48, 0.55, 0.86, woodMat, 0.02);
-    addRoundedBox(tracker, group, 0.08, 0.1, 1.52, 0.03, 0.48, 0.55, 0.86, woodMat, 0.02);
-    addWheel(-0.68, -0.22, 0.34);
-    addWheel(0.68, -0.22, 0.34);
-    if (townTheme === 'chinese_village') {
-      addCyl(tracker, group, 0.035, 0.035, 0.62, 8, -0.42, 1.42, -0.44, glowMat);
-      addCyl(tracker, group, 0.035, 0.035, 0.62, 8, 0.42, 1.42, -0.44, glowMat);
+    case 'thai_village': {
+      addCyl(tracker, group, 0.26, 0.32, 0.08, 12, 0, 1.68, 0, accentMat);
+      addCone(tracker, group, 0.18, 0.38, 8, 0, 1.88, 0, accentMat);
+      break;
     }
-  } else if (townTheme === 'thai_village') {
-    addRoundedBox(tracker, group, 1.16, 0.42, 1.58, 0.12, 0, 0.54, -0.04, bodyMat, 0.12);
-    addRoundedBox(tracker, group, 1.22, 0.12, 1.42, 0.08, 0, 1.17, -0.12, roofMat, 0.08);
-    addRoundedBox(tracker, group, 0.84, 0.38, 0.08, 0.04, 0, 0.83, 0.78, glassMat, 0.04);
-    addWheel(-0.56, -0.42, 0.24);
-    addWheel(0.56, -0.42, 0.24);
-    addWheel(0, 0.72, 0.2);
-    addCyl(tracker, group, 0.045, 0.045, 0.44, 8, 0, 0.88, 0.58, woodMat);
-  } else if (townTheme === 'cowboy_town' || townTheme === 'medieval_town' || townTheme === 'pirate_village') {
-    addRoundedBox(tracker, group, 1.24, 0.55, 1.56, 0.08, 0, 0.72, -0.28, woodMat, 0.03);
-    addRoundedBox(tracker, group, 1.12, 0.12, 1.58, 0.05, 0, 1.06, -0.28, bodyMat, 0.025);
-    addWheel(-0.72, -0.62, 0.36);
-    addWheel(0.72, -0.62, 0.36);
-    addWheel(-0.72, 0.13, 0.29);
-    addWheel(0.72, 0.13, 0.29);
-    addHorse();
-    if (townTheme === 'cowboy_town') {
-      addRoundedBox(tracker, group, 1.5, 0.1, 1.82, 0.05, 0, 1.72, -0.28, roofMat, 0.04);
-      addRoundedBox(tracker, group, 0.08, 0.7, 0.08, 0.03, -0.62, 1.35, -0.28, woodMat, 0.02);
-      addRoundedBox(tracker, group, 0.08, 0.7, 0.08, 0.03, 0.62, 1.35, -0.28, woodMat, 0.02);
-    } else if (townTheme === 'medieval_town') {
-      addGablePrism(tracker, group, 1.45, 0.68, 1.85, 0, 1.62, -0.28, roofMat, 0.04);
-      addRoundedBox(tracker, group, 0.42, 0.42, 0.08, 0.02, 0, 1.12, 0.53, glowMat, 0.02);
-    } else {
-      addCyl(tracker, group, 0.05, 0.06, 1.65, 8, 0.42, 1.65, -0.28, woodMat);
-      addBox(tracker, group, 0.58, 0.44, 0.04, 0.7, 1.66, -0.28, bodyMat);
+    case 'cowboy_town': {
+      addCyl(tracker, group, 0.43, 0.43, 0.08, 12, 0, 1.73, 0, trimMat);
+      addCyl(tracker, group, 0.22, 0.28, 0.28, 10, 0, 1.89, 0, trimMat);
+      break;
     }
-  } else if (townTheme === 'fantasy_realm') {
-    const hoverMat = tracker.mat({ color: palette.roof, metalness: 0.22, roughness: 0.44 });
-    addRoundedBox(tracker, group, 1.12, 0.46, 1.6, 0.14, 0, 0.72, 0, hoverMat, 0.16);
-    const crystal = new THREE.Mesh(tracker.trackGeo(new THREE.OctahedronGeometry(0.36, 1)), glowMat);
-    crystal.position.set(0, 1.22, -0.12);
-    group.add(crystal);
-    for (const x of [-0.48, 0.48]) {
-      addRoundedBox(tracker, group, 0.16, 0.08, 0.7, 0.04, x, 0.36, 0, glowMat, 0.04);
+    case 'chinese_village': {
+      addRoundedBox(tracker, group, 0.2, 0.3, 0.08, 0.02, 0, 1.12, 0.49, tracker.mat({ color: '#b91c1c', roughness: 0.7 }), 0.02);
+      addRoundedBox(tracker, group, 0.08, 0.08, 0.02, 0.01, 0, 1.12, 0.55, accentMat, 0.02);
+      addCyl(tracker, group, 0.035, 0.035, 0.18, 8, 0, 1.76, 0, accentMat);
+      break;
     }
-  } else if (townTheme === 'futuristic_city') {
-    const hoverMat = tracker.mat({ color: palette.roof, metalness: 0.45, roughness: 0.28 });
-    addRoundedBox(tracker, group, 1.32, 0.5, 1.86, 0.2, 0, 0.68, 0, hoverMat, 0.18);
-    addRoundedBox(tracker, group, 0.86, 0.3, 0.84, 0.14, 0, 1.02, -0.06, glassMat, 0.12);
-    for (const x of [-0.62, 0.62]) {
-      addRoundedBox(tracker, group, 0.12, 0.08, 1.12, 0.03, x, 0.42, 0, glowMat, 0.03);
+    case 'medieval_town': {
+      addCyl(tracker, group, 0.34, 0.34, 0.08, 12, 0, 1.67, 0, accentMat);
+      for (const x of [-0.2, 0, 0.2]) addCone(tracker, group, 0.08, 0.22, 6, x, 1.81, 0, accentMat);
+      break;
     }
-    addRoundedBox(tracker, group, 0.26, 0.08, 0.12, 0.03, 0, 0.72, 1.0, glowMat, 0.03);
+    case 'fantasy_realm': {
+      const crystal = new THREE.Mesh(tracker.trackGeo(new THREE.OctahedronGeometry(0.24, 1)), accentMat);
+      crystal.position.set(0, 1.88, 0);
+      group.add(crystal);
+      break;
+    }
+    case 'futuristic_city': {
+      addTorus(0.42, 0.055, 1.64, accentMat);
+      addCyl(tracker, group, 0.035, 0.035, 0.26, 8, 0, 1.78, 0, accentMat);
+      addSphere(0.08, 0, 1.95, 0, accentMat);
+      break;
+    }
+    case 'pirate_village': {
+      addCyl(tracker, group, 0.38, 0.38, 0.08, 12, 0, 1.72, 0, trimMat);
+      addRoundedBox(tracker, group, 0.28, 0.1, 0.08, 0.02, 0, 1.66, 0.3, tracker.mat({ color: '#9f1239' }), 0.03);
+      addSphere(0.09, 0.18, 1.28, 0.43, darkMat, [1.4, 0.8, 0.3]);
+      break;
+    }
+    case 'loy_krathong': {
+      const petalMat = tracker.mat({ color: '#fbbf24', emissive: '#f97316', emissiveIntensity: 0.3 });
+      for (let i = 0; i < 6; i++) {
+        const angle = (i / 6) * Math.PI * 2;
+        addCone(tracker, group, 0.1, 0.24, 6, Math.cos(angle) * 0.18, 1.75, Math.sin(angle) * 0.18, petalMat);
+      }
+      addCyl(tracker, group, 0.04, 0.05, 0.18, 8, 0, 1.82, 0, accentMat);
+      break;
+    }
+    case 'songkran': {
+      addTorus(0.45, 0.07, 0.75, tracker.mat({ color: '#38bdf8', emissive: '#0ea5e9', emissiveIntensity: 0.28 }));
+      for (const [x, y, z] of [[-0.58, 1.32, 0.12], [0.56, 1.52, 0.06], [0.42, 0.92, -0.16]]) {
+        addSphere(0.09, x, y, z, accentMat);
+      }
+      break;
+    }
+    case 'science_fair': {
+      const goggleMat = tracker.mat({ color: '#475569', metalness: 0.5, roughness: 0.38 });
+      for (const x of [-0.17, 0.17]) {
+        const lens = new THREE.Mesh(tracker.trackGeo(new THREE.TorusGeometry(0.105, 0.035, 8, 12)), goggleMat);
+        lens.position.set(x, 1.28, 0.43);
+        group.add(lens);
+      }
+      addCyl(tracker, group, 0.03, 0.03, 0.28, 8, 0, 1.78, 0, accentMat);
+      addSphere(0.08, 0, 1.95, 0, accentMat);
+      break;
+    }
   }
-
-  if (hasWheels && kind === 'patrol') {
-    addRoundedBox(tracker, group, 0.32, 0.12, 0.18, 0.03, 0, 1.3, -0.28, glowMat, 0.02);
-  }
-  return { group, wheels };
+  return { group };
 }
 
 function addTownLandmarkSilhouette(

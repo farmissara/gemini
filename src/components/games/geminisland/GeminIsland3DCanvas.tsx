@@ -53,7 +53,7 @@ import {
   buildResidentialHouseMesh,
   buildTownRoadStrokeMesh,
   buildTownSeasonDecorLayer,
-  buildTownThemeTrafficVehicle,
+  buildTownThemeTrafficGhost,
   buildTreasureChestLayer,
   buildVolunteerLitterLayer,
   canalCenterZAtX,
@@ -991,7 +991,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       const fullTownStyle = isTownWorldStyle(season);
       built.roadNetworkGroup.visible = !fullTownStyle;
       built.streetLampGroup.visible = !fullTownStyle;
-      built.evBus.visible = !fullTownStyle;
+      built.evBus.visible = false;
       built.arcadeHoloRing.visible = !fullTownStyle;
       built.arcadeBeaconCone.visible = !fullTownStyle;
       built.schoolFlagGroup.visible = !fullTownStyle;
@@ -1246,22 +1246,20 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     const themedTrafficGroup = new THREE.Group();
     scene.add(themedTrafficGroup);
     let themedTrafficTracker = new IslandAssetTracker();
-    let themedTrafficVehicles: Array<ReturnType<typeof buildTownThemeTrafficVehicle>> = [];
+    let themedTrafficGhosts: Array<ReturnType<typeof buildTownThemeTrafficGhost>> = [];
     const rebuildTownTraffic = (season: TownSeasonTheme) => {
       themedTrafficGroup.clear();
       themedTrafficTracker.dispose();
       themedTrafficTracker = new IslandAssetTracker();
-      themedTrafficVehicles = [];
-      const fullTownStyle = isTownWorldStyle(season);
-      themedTrafficGroup.visible = fullTownStyle;
-      built.evBus.visible = !fullTownStyle;
-      policeCruiserGroup.visible = !fullTownStyle;
-      if (!fullTownStyle) return;
+      themedTrafficGhosts = [];
+      themedTrafficGroup.visible = true;
+      built.evBus.visible = false;
+      policeCruiserGroup.visible = false;
 
       for (const kind of ['shuttle', 'patrol'] as const) {
-        const traffic = buildTownThemeTrafficVehicle(themedTrafficTracker, season, kind);
-        themedTrafficGroup.add(traffic.group);
-        themedTrafficVehicles.push(traffic);
+        const ghost = buildTownThemeTrafficGhost(themedTrafficTracker, season, kind);
+        themedTrafficGroup.add(ghost.group);
+        themedTrafficGhosts.push(ghost);
       }
     };
     rebuildTownTrafficRef.current = rebuildTownTraffic;
@@ -2072,15 +2070,20 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       const pzCar = Math.sin(policeAngle) * busR;
       policeCruiserGroup.position.set(pxCar, groundHeightAt(pxCar, pzCar) + 0.08, pzCar);
       policeCruiserGroup.rotation.y = -policeAngle;
-      themedTrafficVehicles.forEach((traffic, index) => {
+      themedTrafficGhosts.forEach((ghost, index) => {
         const angle = index === 0 ? busAngle : policeAngle;
         const x = Math.cos(angle) * busR;
         const z = Math.sin(angle) * busR;
-        traffic.group.position.set(x, groundHeightAt(x, z) + 0.08, z);
-        traffic.group.rotation.y = -angle;
-        traffic.wheels.forEach((wheel) => {
-          wheel.rotation.x += dt * (index === 0 ? 8 : 10);
-        });
+        ghost.group.position.set(
+          x,
+          groundHeightAt(x, z) + 0.08 + Math.sin(tSec * 2.8 + index * 1.7) * 0.2,
+          z
+        );
+        ghost.group.rotation.set(
+          Math.sin(tSec * 1.3 + index) * 0.035,
+          -angle,
+          Math.sin(tSec * 1.8 + index * 1.5) * 0.045
+        );
       });
 
       if (threats.highAlert) {
