@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="300" viewBox="0 0 440 300" role="img" aria-labelledby="title desc">
+  <title id="title">รูปสามเหลี่ยมมุมฉาก</title>
+  <desc id="desc">รูปสามเหลี่ยมมุมฉากมีด้านประกอบมุมฉากยาว 5 และ 12 หน่วย</desc>
+  <rect width="440" height="300" rx="20" fill="#f8fafc"/>
+  <path d="M105 235H325V95Z" fill="#dbeafe" stroke="#2563eb" stroke-width="5"/>
+  <path d="M305 235V215H325" fill="none" stroke="#0f172a" stroke-width="3"/>
+  <g font-family="sans-serif" font-size="20" font-weight="700" fill="#0f172a">
+    <text x="205" y="264" text-anchor="middle">12 หน่วย</text>
+    <text x="78" y="164" text-anchor="middle">5 หน่วย</text>
+    <text x="232" y="147" transform="rotate(-32 232 147)" text-anchor="middle">?</text>
+  </g>
+</svg>

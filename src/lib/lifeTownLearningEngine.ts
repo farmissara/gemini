@@ -106,16 +106,35 @@ const hashText = (text: string): number => {
   return hash >>> 0;
 };
 
-const isUsableQuestion = (question: QuizQuestion): boolean =>
-  Boolean(
-    question.id &&
-      question.questionTh &&
-      Array.isArray(question.options) &&
-      question.options.length >= 2 &&
-      Number.isInteger(question.correctIndex) &&
-      question.correctIndex >= 0 &&
-      question.correctIndex < question.options.length
-  );
+const isUsableQuestion = (question: QuizQuestion): boolean => {
+  if (
+    !question.id ||
+    !question.questionTh ||
+    !Array.isArray(question.options) ||
+    question.options.length < 2 ||
+    !Number.isInteger(question.correctIndex) ||
+    question.correctIndex < 0 ||
+    question.correctIndex >= question.options.length
+  ) {
+    return false;
+  }
+  switch (question.response?.type) {
+    case undefined:
+    case 'choice':
+      return true;
+    case 'number':
+      return Number.isFinite(question.response.answer);
+    case 'ordering': {
+      const { items, correctOrder } = question.response;
+      return items.length >= 2 &&
+        correctOrder.length === items.length &&
+        new Set(correctOrder).size === items.length &&
+        correctOrder.every((index) => Number.isInteger(index) && index >= 0 && index < items.length);
+    }
+    case 'true_false_group':
+      return question.response.statements.length >= 2;
+  }
+};
 
 export const selectLearningPassportQuestions = (params: {
   questions: QuizQuestion[];
@@ -123,20 +142,32 @@ export const selectLearningPassportQuestions = (params: {
   dateKey: string;
   userId: string;
   progress: LifeTownLearningProgress;
-  mode: 'daily' | 'onet';
+  mode: 'daily' | 'onet' | 'supplemental';
   preferredStrand?: LearningStrandId;
+  requiredStrand?: LearningStrandId;
   limit?: number;
 }): QuizQuestion[] => {
-  const limit = Math.max(1, Math.min(20, Math.floor(params.limit ?? (params.mode === 'onet' ? 10 : 5))));
+  const defaultLimit = params.mode === 'daily' ? 5 : 10;
+  const limit = Math.max(1, Math.min(60, Math.floor(params.limit ?? defaultLimit)));
   const uniqueQuestions = Array.from(
     new Map(params.questions.filter(isUsableQuestion).map((question) => [question.id, question])).values()
   );
   const matchingGrade = uniqueQuestions.filter((question) =>
     isQuestionSuitableForGrade(question, params.studentGradeLevel)
   );
-  const modeQuestions = matchingGrade.filter((question) =>
-    params.mode === 'onet' ? question.category === 'onet' : true
-  );
+  const modeQuestions = matchingGrade.filter((question) => {
+    const strand = question.strand || inferStrandFromSubject(question.subject);
+    if (params.requiredStrand && strand !== params.requiredStrand) return false;
+    if (params.mode === 'onet') {
+      return question.category === 'onet' &&
+        ['thai', 'math', 'science_tech', 'foreign_lang'].includes(strand);
+    }
+    if (params.mode === 'supplemental') {
+      return question.category === 'standard_exam' &&
+        ['social', 'health_pe', 'arts', 'career_tech'].includes(strand);
+    }
+    return true;
+  });
   const strandQuestions = params.preferredStrand
     ? modeQuestions.filter(
         (question) =>

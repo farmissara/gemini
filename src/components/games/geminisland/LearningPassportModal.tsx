@@ -2,15 +2,28 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, BookOpen, CheckCircle2, GraduationCap, RotateCcw, Sparkles, X } from 'lucide-react';
 import type { LearningStrandId, QuizQuestion, Student, TimetableSlot } from '../../../types';
 import { COMPREHENSIVE_QUESTION_BANK, LEARNING_STRANDS } from '../../../data/examQuestionBanks';
+import {
+  LIFETOWN_ONET_ORIGINAL_QUESTIONS,
+  ONET_2568_PAPER_SPECS,
+  type OnetGradeKey,
+  type OnetSubjectStrand,
+} from '../../../data/lifeTownOnetOriginalQuestions';
+import {
+  getLifeTownOnetPaperQuestions,
+  LIFETOWN_ONET_COMPLETION_QUESTIONS,
+} from '../../../data/lifeTownOnetQuestionCompletion';
+import { LIFETOWN_SCHOOL_SUPPLEMENTAL_QUESTIONS } from '../../../data/lifeTownSchoolSupplementalQuestions';
 import { getTodayBangkokDate } from '../../../lib/schoolFarmEngine';
 import {
   getTodayCourseContext,
+  isQuestionSuitableForGrade,
   markLearningRewarded,
   selectLearningPassportQuestions,
   updateLearningReviewProgress,
   type LearningAnswerRecord,
   type LifeTownLearningProgress,
 } from '../../../lib/lifeTownLearningEngine';
+import { evaluateQuizAnswer, type QuizAnswerValue } from '../../../lib/lifeTownQuizAnswer';
 import { inferStrandFromSubject } from '../../../lib/centralExamBank';
 import {
   listLifeTownLearningEventsForSchool,
@@ -36,15 +49,19 @@ interface LearningPassportModalProps {
   onEarnRewards: (userId: string, exp: number, gems: number, isWin: boolean) => void;
 }
 
-type PassportTab = 'daily' | 'onet' | 'report';
+type PassportTab = 'daily' | 'onet' | 'supplemental' | 'report';
 type PassportSession = {
-  mode: 'daily' | 'onet';
+  mode: 'daily' | 'onet' | 'supplemental';
   questions: QuizQuestion[];
   reviewQuestionIds: Set<string>;
   courseTitleTh?: string;
 };
 
 const STRAND_NAMES = new Map(LEARNING_STRANDS.map((strand) => [strand.id, strand.nameTh]));
+const ONET_STRANDS: OnetSubjectStrand[] = ['thai', 'foreign_lang', 'math', 'science_tech'];
+const SUPPLEMENTAL_STRANDS: LearningStrandId[] = ['social', 'health_pe', 'arts', 'career_tech'];
+const isOnetSubjectStrand = (strand: LearningStrandId): strand is OnetSubjectStrand =>
+  ONET_STRANDS.some((onetStrand) => onetStrand === strand);
 
 export const LearningPassportModal: React.FC<LearningPassportModalProps> = ({
   open,
@@ -61,12 +78,17 @@ export const LearningPassportModal: React.FC<LearningPassportModalProps> = ({
   onEarnRewards,
 }) => {
   const [tab, setTab] = useState<PassportTab>('daily');
+  const [selectedPracticeStrand, setSelectedPracticeStrand] = useState<LearningStrandId>('thai');
   const [progress, setProgress] = useState<LifeTownLearningProgress>(() =>
     loadLifeTownLearningProgress(schoolId, userId)
   );
   const [passportSession, setPassportSession] = useState<PassportSession | null>(null);
   const [questionIndex, setQuestionIndex] = useState(0);
-  const [selectedOption, setSelectedOption] = useState<number | null>(null);
+  const [submittedAnswer, setSubmittedAnswer] = useState<QuizAnswerValue | null>(null);
+  const [answerCorrect, setAnswerCorrect] = useState<boolean | null>(null);
+  const [numberInput, setNumberInput] = useState('');
+  const [orderInput, setOrderInput] = useState<number[]>([]);
+  const [statementInput, setStatementInput] = useState<(boolean | null)[]>([]);
   const [answers, setAnswers] = useState<LearningAnswerRecord[]>([]);
   const [saving, setSaving] = useState(false);
   const [completionNotice, setCompletionNotice] = useState('');
@@ -81,10 +103,50 @@ export const LearningPassportModal: React.FC<LearningPassportModalProps> = ({
     [timetableSlots, todayKey]
   );
   const questionBank = useMemo(
-    () => [...COMPREHENSIVE_QUESTION_BANK, ...questions],
+    () => [
+      ...COMPREHENSIVE_QUESTION_BANK,
+      ...LIFETOWN_ONET_ORIGINAL_QUESTIONS,
+      ...LIFETOWN_ONET_COMPLETION_QUESTIONS,
+      ...LIFETOWN_SCHOOL_SUPPLEMENTAL_QUESTIONS,
+      ...questions,
+    ],
     [questions]
   );
+  const practiceStrands = tab === 'supplemental' ? SUPPLEMENTAL_STRANDS : ONET_STRANDS;
+  const activePracticeStrand = practiceStrands.includes(selectedPracticeStrand)
+    ? selectedPracticeStrand
+    : practiceStrands[0];
+  const onetGradeKey: OnetGradeKey | null =
+    /(?:ป\.?\s*6|ประถม.*6)/.test(studentGradeLevel)
+      ? 'ป.6'
+      : /(?:ม\.?\s*3|มัธยม.*3)/.test(studentGradeLevel)
+        ? 'ม.3'
+        : null;
+  const activePracticeQuestions = questionBank.filter(
+    (question) =>
+      question.category === (tab === 'supplemental' ? 'standard_exam' : 'onet') &&
+      isQuestionSuitableForGrade(question, studentGradeLevel) &&
+      (question.strand || inferStrandFromSubject(question.subject)) === activePracticeStrand
+  );
+  const availablePracticeCount = new Set(activePracticeQuestions.map((question) => question.id)).size;
+  const currentOnetSpec =
+    tab === 'onet' && onetGradeKey && isOnetSubjectStrand(activePracticeStrand)
+      ? ONET_2568_PAPER_SPECS[onetGradeKey][activePracticeStrand]
+      : null;
+  const fullOnetPaper =
+    onetGradeKey && isOnetSubjectStrand(activePracticeStrand)
+      ? getLifeTownOnetPaperQuestions(onetGradeKey, activePracticeStrand)
+      : [];
+  const hasCompleteOnetPaper = Boolean(
+    currentOnetSpec && fullOnetPaper.length === currentOnetSpec.total
+  );
+  const practiceLimit =
+    hasCompleteOnetPaper && currentOnetSpec
+      ? currentOnetSpec.total
+      : Math.min(10, availablePracticeCount);
   const currentQuestion = passportSession?.questions[questionIndex];
+  const responseType = currentQuestion?.response?.type || 'choice';
+  const hasAnswered = submittedAnswer !== null;
   const answeredToday = progress.rewardedDates.includes(todayKey);
   const score = answers.length
     ? Math.round((answers.filter((answer) => answer.correct).length / answers.length) * 100)
@@ -96,7 +158,11 @@ export const LearningPassportModal: React.FC<LearningPassportModalProps> = ({
     setProgress(loadLifeTownLearningProgress(schoolId, userId));
     setPassportSession(null);
     setAnswers([]);
-    setSelectedOption(null);
+    setSubmittedAnswer(null);
+    setAnswerCorrect(null);
+    setNumberInput('');
+    setOrderInput([]);
+    setStatementInput([]);
     setCompletionNotice('');
     setTab(isStaff ? 'report' : 'daily');
   }, [open, schoolId, userId, isStaff]);
@@ -123,22 +189,25 @@ export const LearningPassportModal: React.FC<LearningPassportModalProps> = ({
 
   if (!open) return null;
 
-  const startSession = (mode: 'daily' | 'onet') => {
+  const startSession = (mode: 'daily' | 'onet' | 'supplemental') => {
     const selectedQuestions = selectLearningPassportQuestions({
-      questions: questionBank,
+      questions: mode === 'onet' && hasCompleteOnetPaper ? fullOnetPaper : questionBank,
       studentGradeLevel,
       dateKey: todayKey,
       userId,
       progress,
       mode,
       preferredStrand: mode === 'daily' ? courseContext?.strand : undefined,
-      limit: mode === 'onet' ? 10 : 5,
+      requiredStrand: mode === 'daily' ? undefined : activePracticeStrand,
+      limit: mode === 'daily' ? 5 : practiceLimit,
     });
     if (selectedQuestions.length === 0) {
       setCompletionNotice(
         mode === 'onet'
-          ? `ยังไม่มีแนวฝึก O-NET ที่ตรงกับระดับ ${studentGradeLevel || 'ของผู้เรียน'} ในคลังที่เข้าถึงได้`
-          : 'ยังไม่มีคำถามที่เหมาะกับระดับชั้นนี้ในคลังข้อสอบ'
+          ? `ยังไม่มีแนวฝึก O-NET วิชา ${STRAND_NAMES.get(activePracticeStrand)} ที่ตรงกับระดับ ${studentGradeLevel || 'ของผู้เรียน'}`
+          : mode === 'supplemental'
+            ? `ยังไม่มีข้อสอบเสริมวิชา ${STRAND_NAMES.get(activePracticeStrand)} สำหรับระดับชั้นนี้`
+            : 'ยังไม่มีคำถามที่เหมาะกับระดับชั้นนี้ในคลังข้อสอบ'
       );
       return;
     }
@@ -154,17 +223,31 @@ export const LearningPassportModal: React.FC<LearningPassportModalProps> = ({
       courseTitleTh: mode === 'daily' ? courseContext?.courseTitleTh : undefined,
     });
     setQuestionIndex(0);
-    setSelectedOption(null);
+    setSubmittedAnswer(null);
+    setAnswerCorrect(null);
+    setNumberInput('');
+    setOrderInput(
+      selectedQuestions[0].response?.type === 'ordering'
+        ? Array(selectedQuestions[0].response.items.length).fill(-1)
+        : []
+    );
+    setStatementInput(
+      selectedQuestions[0].response?.type === 'true_false_group'
+        ? Array(selectedQuestions[0].response.statements.length).fill(null)
+        : []
+    );
     setAnswers([]);
     setCompletionNotice('');
     sessionStartedAtRef.current = Date.now();
   };
 
-  const submitAnswer = (optionIndex: number) => {
-    if (!currentQuestion || selectedOption !== null) return;
-    const correct = optionIndex === currentQuestion.correctIndex;
+  const submitAnswer = (answer: QuizAnswerValue) => {
+    if (!currentQuestion || submittedAnswer !== null) return;
+    const correct = evaluateQuizAnswer(currentQuestion, answer);
+    if (correct === null) return;
     const strand = currentQuestion.strand || inferStrandFromSubject(currentQuestion.subject);
-    setSelectedOption(optionIndex);
+    setSubmittedAnswer(answer);
+    setAnswerCorrect(correct);
     setAnswers((previous) => [
       ...previous,
       {
@@ -177,11 +260,63 @@ export const LearningPassportModal: React.FC<LearningPassportModalProps> = ({
     ]);
   };
 
+  const submitDraftAnswer = () => {
+    if (!currentQuestion || hasAnswered) return;
+    switch (currentQuestion.response?.type) {
+      case 'number': {
+        const value = Number(numberInput);
+        if (numberInput.trim() && Number.isFinite(value)) submitAnswer({ type: 'number', value });
+        break;
+      }
+      case 'ordering':
+        if (orderInput.every((index) => index >= 0) && new Set(orderInput).size === orderInput.length) {
+          submitAnswer({ type: 'ordering', value: orderInput });
+        }
+        break;
+      case 'true_false_group':
+        if (statementInput.every((value) => value !== null)) {
+          submitAnswer({
+            type: 'true_false_group',
+            value: statementInput.map((value) => value === true),
+          });
+        }
+        break;
+      default:
+        break;
+    }
+  };
+
+  const canSubmitDraft = currentQuestion
+    ? currentQuestion.response?.type === 'number'
+      ? Boolean(numberInput.trim()) && Number.isFinite(Number(numberInput))
+      : currentQuestion.response?.type === 'ordering'
+        ? orderInput.length === currentQuestion.response.items.length &&
+          orderInput.every((index) => index >= 0) &&
+          new Set(orderInput).size === orderInput.length
+        : currentQuestion.response?.type === 'true_false_group'
+          ? statementInput.length === currentQuestion.response.statements.length &&
+            statementInput.every((value) => value !== null)
+          : false
+    : false;
+
   const moveToNextQuestion = () => {
-    if (!passportSession || selectedOption === null) return;
+    if (!passportSession || !hasAnswered) return;
     if (questionIndex + 1 < passportSession.questions.length) {
+      const nextQuestion = passportSession.questions[questionIndex + 1];
       setQuestionIndex((current) => current + 1);
-      setSelectedOption(null);
+      setSubmittedAnswer(null);
+      setAnswerCorrect(null);
+      setNumberInput('');
+      setOrderInput(
+        nextQuestion.response?.type === 'ordering'
+          ? Array(nextQuestion.response.items.length).fill(-1)
+          : []
+      );
+      setStatementInput(
+        nextQuestion.response?.type === 'true_false_group'
+          ? Array(nextQuestion.response.statements.length).fill(null)
+          : []
+      );
       return;
     }
     setPassportSession(null);
@@ -275,6 +410,9 @@ export const LearningPassportModal: React.FC<LearningPassportModalProps> = ({
               <button type="button" onClick={() => setTab('onet')} className={`px-3 py-2 rounded-xl text-xs font-black whitespace-nowrap ${tab === 'onet' ? 'bg-indigo-700 text-white' : 'bg-white text-slate-700 border border-slate-200'}`}>
                 ฝึกแนว O-NET
               </button>
+              <button type="button" onClick={() => setTab('supplemental')} className={`px-3 py-2 rounded-xl text-xs font-black whitespace-nowrap ${tab === 'supplemental' ? 'bg-amber-700 text-white' : 'bg-white text-slate-700 border border-slate-200'}`}>
+                ข้อสอบเสริมโรงเรียน
+              </button>
             </>
           )}
           {isStaff && (
@@ -336,7 +474,11 @@ export const LearningPassportModal: React.FC<LearningPassportModalProps> = ({
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-sky-800">
-                  {passportSession.mode === 'onet' ? 'แนวฝึก O-NET' : passportSession.courseTitleTh || 'ภารกิจบูรณาการ'}
+                  {passportSession.mode === 'onet'
+                    ? 'แนวฝึก O-NET'
+                    : passportSession.mode === 'supplemental'
+                      ? 'ข้อสอบเสริมของโรงเรียน'
+                      : passportSession.courseTitleTh || 'ภารกิจบูรณาการ'}
                 </span>
                 <span className="text-xs font-mono font-black text-slate-500">
                   {questionIndex + 1}/{passportSession.questions.length}
@@ -344,32 +486,132 @@ export const LearningPassportModal: React.FC<LearningPassportModalProps> = ({
               </div>
               <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
                 <p className="text-[11px] text-slate-500">{currentQuestion.gradeLevel} · {currentQuestion.subject}</p>
+                {currentQuestion.imageUrl && (
+                  <img
+                    src={currentQuestion.imageUrl}
+                    alt={currentQuestion.imageAltTh || 'ภาพประกอบข้อสอบ'}
+                    className="mx-auto max-h-56 max-w-full rounded-xl border border-slate-200 object-contain"
+                  />
+                )}
                 <h3 className="text-sm sm:text-base font-black leading-relaxed text-slate-900">{currentQuestion.questionTh}</h3>
-                <div className="space-y-2">
-                  {currentQuestion.options.map((option, index) => {
-                    const selected = selectedOption === index;
-                    const correct = index === currentQuestion.correctIndex;
-                    const reveal = selectedOption !== null;
-                    const color = reveal && correct
-                      ? 'border-emerald-400 bg-emerald-50 text-emerald-950'
-                      : reveal && selected
-                        ? 'border-rose-300 bg-rose-50 text-rose-950'
-                        : 'border-slate-200 bg-white hover:bg-sky-50 text-slate-800';
-                    return (
-                      <button key={`${currentQuestion.id}-${index}`} type="button" disabled={selectedOption !== null} onClick={() => submitAnswer(index)} className={`w-full rounded-xl border p-3 text-left text-xs sm:text-sm font-semibold transition ${color}`}>
-                        <span className="mr-2 font-black">{String.fromCharCode(65 + index)}.</span>{option}
-                      </button>
-                    );
-                  })}
-                </div>
-                {selectedOption !== null && (
-                  <div className={`rounded-xl p-3 text-xs leading-relaxed ${selectedOption === currentQuestion.correctIndex ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-950'}`}>
-                    <strong>{selectedOption === currentQuestion.correctIndex ? 'ถูกต้อง ดีมาก!' : 'ยังไม่เป็นไร ลองทบทวนเหตุผลนี้'}</strong>
+                {responseType === 'choice' && (
+                  <div className="space-y-2">
+                    {currentQuestion.options.map((option, index) => {
+                      const selected = submittedAnswer?.type === 'choice' && submittedAnswer.value === index;
+                      const correct = index === currentQuestion.correctIndex;
+                      const color = hasAnswered && correct
+                        ? 'border-emerald-400 bg-emerald-50 text-emerald-950'
+                        : hasAnswered && selected
+                          ? 'border-rose-300 bg-rose-50 text-rose-950'
+                          : 'border-slate-200 bg-white hover:bg-sky-50 text-slate-800';
+                      return (
+                        <button key={`${currentQuestion.id}-${index}`} type="button" disabled={hasAnswered} onClick={() => submitAnswer({ type: 'choice', value: index })} className={`w-full rounded-xl border p-3 text-left text-xs sm:text-sm font-semibold transition ${color}`}>
+                          <span className="mr-2 font-black">{String.fromCharCode(65 + index)}.</span>{option}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                {currentQuestion.response?.type === 'number' && (
+                  <label className="block space-y-1 text-xs font-bold text-slate-700">
+                    คำตอบ{currentQuestion.response.unit ? ` (${currentQuestion.response.unit})` : ''}
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      value={numberInput}
+                      disabled={hasAnswered}
+                      onChange={(event) => setNumberInput(event.target.value)}
+                      className="w-full rounded-xl border border-slate-300 p-3 text-sm text-slate-900"
+                    />
+                  </label>
+                )}
+                {currentQuestion.response?.type === 'ordering' && (
+                  <div className="space-y-2">
+                    {currentQuestion.response.items.map((item, position) => (
+                      <label key={`${currentQuestion.id}-order-${position}`} className="flex items-center gap-2 text-xs font-bold text-slate-700">
+                        <span className="w-16 shrink-0">ลำดับ {position + 1}</span>
+                        <select
+                          value={orderInput[position] ?? -1}
+                          disabled={hasAnswered}
+                          onChange={(event) => {
+                            const nextValue = Number(event.target.value);
+                            setOrderInput((current) => current.map((value, index) => index === position ? nextValue : value));
+                          }}
+                          className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white p-2.5 text-xs text-slate-800"
+                        >
+                          <option value={-1}>เลือกขั้นตอน</option>
+                          {currentQuestion.response?.type === 'ordering' &&
+                            currentQuestion.response.items.map((itemText, itemIndex) => (
+                              <option
+                                key={`${currentQuestion.id}-item-${itemIndex}`}
+                                value={itemIndex}
+                                disabled={orderInput.some((value, index) => value === itemIndex && index !== position)}
+                              >
+                                {itemText}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                    ))}
+                  </div>
+                )}
+                {currentQuestion.response?.type === 'true_false_group' && (
+                  <div className="space-y-3">
+                    {currentQuestion.response.statements.map((statement, index) => (
+                      <fieldset key={`${currentQuestion.id}-statement-${index}`} className="rounded-xl border border-slate-200 p-3">
+                        <legend className="px-1 text-xs font-semibold text-slate-800">{statement.text}</legend>
+                        <div className="mt-2 flex gap-2">
+                          {[true, false].map((value) => (
+                            <button
+                              key={String(value)}
+                              type="button"
+                              disabled={hasAnswered}
+                              onClick={() => setStatementInput((current) => current.map((answer, answerIndex) => answerIndex === index ? value : answer))}
+                              className={`rounded-lg border px-3 py-1.5 text-xs font-bold ${
+                                statementInput[index] === value
+                                  ? 'border-indigo-500 bg-indigo-50 text-indigo-900'
+                                  : 'border-slate-200 text-slate-700'
+                              }`}
+                            >
+                              {value ? 'ใช่' : 'ไม่ใช่'}
+                            </button>
+                          ))}
+                        </div>
+                      </fieldset>
+                    ))}
+                  </div>
+                )}
+                {responseType !== 'choice' && (
+                  <button
+                    type="button"
+                    disabled={hasAnswered || !canSubmitDraft}
+                    onClick={submitDraftAnswer}
+                    className="w-full rounded-xl bg-indigo-700 py-2.5 text-sm font-black text-white disabled:opacity-50"
+                  >
+                    ตรวจคำตอบ
+                  </button>
+                )}
+                {hasAnswered && answerCorrect !== null && (
+                  <div className={`rounded-xl p-3 text-xs leading-relaxed ${answerCorrect ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-950'}`}>
+                    <strong>{answerCorrect ? 'ถูกต้อง ดีมาก!' : 'ยังไม่เป็นไร ลองทบทวนเหตุผลนี้'}</strong>
+                    {currentQuestion.response?.type === 'number' && (
+                      <p className="mt-1">คำตอบ: {currentQuestion.response.answer}{currentQuestion.response.unit ? ` ${currentQuestion.response.unit}` : ''}</p>
+                    )}
+                    {currentQuestion.response?.type === 'ordering' && (
+                      <p className="mt-1">ลำดับที่ถูกต้อง: {currentQuestion.response.correctOrder.map((index) => currentQuestion.response?.type === 'ordering' ? currentQuestion.response.items[index] : '').join(' → ')}</p>
+                    )}
+                    {currentQuestion.response?.type === 'true_false_group' && (
+                      <ul className="mt-1 list-disc pl-4">
+                        {currentQuestion.response.statements.map((statement, index) => (
+                          <li key={`${currentQuestion.id}-answer-${index}`}>{statement.isTrue ? 'ใช่' : 'ไม่ใช่'} — {statement.text}</li>
+                        ))}
+                      </ul>
+                    )}
                     <p className="mt-1">{currentQuestion.explanationTh || 'ลองอธิบายเหตุผลของคำตอบด้วยคำพูดของตัวเอง'}</p>
                   </div>
                 )}
               </div>
-              {selectedOption !== null && (
+              {hasAnswered && (
                 questionIndex + 1 < passportSession.questions.length ? (
                   <button type="button" onClick={moveToNextQuestion} className="w-full rounded-xl bg-sky-700 py-3 text-sm font-black text-white">
                     ข้อต่อไป
@@ -408,17 +650,79 @@ export const LearningPassportModal: React.FC<LearningPassportModalProps> = ({
                     <Sparkles className="w-4 h-4" /> เริ่มภารกิจวันนี้
                   </button>
                 </article>
-              ) : (
+              ) : tab === 'onet' ? (
                 <article className="rounded-2xl border border-indigo-200 bg-gradient-to-br from-indigo-50 to-white p-4 sm:p-5 space-y-3">
                   <div className="flex items-start gap-3">
                     <span className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0"><GraduationCap className="w-5 h-5" /></span>
                     <div>
-                      <h3 className="text-sm font-black text-slate-900">ฝึกแนว O-NET ตามระดับชั้น · 10 ข้อ</h3>
-                      <p className="text-xs text-slate-600 mt-1">เป็นแบบฝึกจากคลังที่โรงเรียนเข้าถึงได้ ไม่ใช่การรับรองว่าเป็นข้อสอบจริง และไม่ส่งคะแนนเข้าผลการเรียน</p>
+                      <h3 className="text-sm font-black text-slate-900">ฝึกแนว O-NET · {STRAND_NAMES.get(activePracticeStrand)}</h3>
+                      <p className="text-xs text-slate-600 mt-1">สร้างโจทย์และภาพใหม่ อ้างอิงโครงสร้างข้อสอบปี 2568 ไม่ใช่ข้อสอบจริงและไม่ส่งคะแนนเข้าผลการเรียน</p>
                     </div>
                   </div>
-                  <button type="button" onClick={() => startSession('onet')} className="w-full rounded-xl bg-indigo-700 py-3 text-sm font-black text-white flex items-center justify-center gap-2">
-                    <GraduationCap className="w-4 h-4" /> เริ่มฝึกแนวสอบ
+                  <label className="block space-y-1 text-xs font-bold text-slate-700">
+                    วิชา O-NET
+                    <select
+                      value={activePracticeStrand}
+                      onChange={(event) => {
+                        const strand = practiceStrands.find((item) => item === event.target.value);
+                        if (strand) setSelectedPracticeStrand(strand);
+                      }}
+                      className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm"
+                    >
+                      {practiceStrands.map((strand) => <option key={strand} value={strand}>{STRAND_NAMES.get(strand) || strand}</option>)}
+                    </select>
+                  </label>
+                  <p className="rounded-xl border border-indigo-200 bg-white/80 p-3 text-xs text-indigo-950">
+                    มีในคลัง {availablePracticeCount} ข้อ
+                    {currentOnetSpec ? ` · รูปแบบอ้างอิง ${onetGradeKey} ปี 2568 มี ${currentOnetSpec.total} ข้อ` : ''}
+                    {currentOnetSpec && availablePracticeCount < currentOnetSpec.total
+                      ? ' · ยังไม่ครบชุดเต็ม จะเริ่มเป็นแบบฝึกสั้นจากข้อที่มี'
+                      : ''}
+                  </p>
+                  <button
+                    type="button"
+                    disabled={availablePracticeCount === 0}
+                    onClick={() => startSession('onet')}
+                    className="w-full rounded-xl bg-indigo-700 py-3 text-sm font-black text-white flex items-center justify-center gap-2 disabled:opacity-50"
+                  >
+                    <GraduationCap className="w-4 h-4" />
+                    {hasCompleteOnetPaper && currentOnetSpec
+                      ? `เริ่มชุดเต็ม ${currentOnetSpec.total} ข้อ`
+                      : `เริ่มฝึก ${practiceLimit} ข้อ`}
+                  </button>
+                </article>
+              ) : (
+                <article className="rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-4 sm:p-5 space-y-3">
+                  <div className="flex items-start gap-3">
+                    <span className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0"><BookOpen className="w-5 h-5" /></span>
+                    <div>
+                      <h3 className="text-sm font-black text-slate-900">ข้อสอบเสริมของโรงเรียน · {STRAND_NAMES.get(activePracticeStrand)}</h3>
+                      <p className="text-xs text-slate-600 mt-1">ชุดเสริมสำหรับสังคม สุขศึกษา ศิลปะ และการงานอาชีพ แยกจากข้อสอบ O-NET</p>
+                    </div>
+                  </div>
+                  <label className="block space-y-1 text-xs font-bold text-slate-700">
+                    วิชาเสริม
+                    <select
+                      value={activePracticeStrand}
+                      onChange={(event) => {
+                        const strand = practiceStrands.find((item) => item === event.target.value);
+                        if (strand) setSelectedPracticeStrand(strand);
+                      }}
+                      className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm"
+                    >
+                      {practiceStrands.map((strand) => <option key={strand} value={strand}>{STRAND_NAMES.get(strand) || strand}</option>)}
+                    </select>
+                  </label>
+                  <p className="rounded-xl border border-amber-200 bg-white/80 p-3 text-xs text-amber-950">
+                    มีในคลัง {availablePracticeCount} ข้อ · จำนวนนี้เป็นแบบฝึกเสริม ไม่ใช่จำนวนข้อสอบ O-NET
+                  </p>
+                  <button
+                    type="button"
+                    disabled={availablePracticeCount === 0}
+                    onClick={() => startSession('supplemental')}
+                    className="w-full rounded-xl bg-amber-700 py-3 text-sm font-black text-white flex items-center justify-center gap-2 disabled:opacity-50"
+                  >
+                    <BookOpen className="w-4 h-4" /> เริ่มข้อสอบเสริม {practiceLimit} ข้อ
                   </button>
                 </article>
               )}

@@ -10,7 +10,7 @@ const STORAGE_PREFIX = 'lifetown_learning_progress_v1_';
 export const LIFETOWN_LEARNING_SOURCE = 'lifetown_learning_passport';
 
 export interface LifeTownLearningSessionRecord {
-  sessionMode: 'daily' | 'onet';
+  sessionMode: 'daily' | 'onet' | 'supplemental';
   dateKey: string;
   gradeLevel: string;
   courseTitleTh?: string;

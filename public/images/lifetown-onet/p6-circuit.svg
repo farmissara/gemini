@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="240" viewBox="0 0 520 240" role="img" aria-labelledby="title desc">
+  <title id="title">วงจรไฟฟ้าอย่างง่าย</title>
+  <desc id="desc">แบตเตอรี่ สวิตช์ และหลอดไฟเชื่อมต่อเป็นวงจร</desc>
+  <rect width="520" height="240" rx="20" fill="#f8fafc"/>
+  <path d="M120 70H355M405 100V175H120V120M355 70L377 70M393 70H405V100" fill="none" stroke="#334155" stroke-width="5" stroke-linecap="round"/>
+  <path d="M120 120V175M110 132H130M110 149H130" stroke="#2563eb" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="380" cy="70" r="3" fill="#334155"/><circle cx="393" cy="70" r="3" fill="#334155"/>
+  <path d="M380 70L390 58" stroke="#334155" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="405" cy="125" r="24" fill="#fef3c7" stroke="#d97706" stroke-width="4"/>
+  <path d="M389 141L421 109M389 109L421 141" stroke="#d97706" stroke-width="3"/>
+  <g font-family="sans-serif" font-size="15" font-weight="700" fill="#0f172a" text-anchor="middle">
+    <text x="120" y="207">แบตเตอรี่</text><text x="386" y="38">สวิตช์</text><text x="405" y="173">หลอดไฟ</text>
+  </g>
+</svg>

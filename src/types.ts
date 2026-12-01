@@ -662,6 +662,12 @@ export type LearningStrandId =
   | 'career_tech'
   | 'foreign_lang';
 
+export type QuizQuestionResponse =
+  | { type: 'choice' }
+  | { type: 'number'; answer: number; unit?: string }
+  | { type: 'ordering'; items: string[]; correctOrder: number[] }
+  | { type: 'true_false_group'; statements: { text: string; isTrue: boolean }[] };
+
 export interface QuizQuestion {
   id: string;
   schoolId?: string;
@@ -676,6 +682,9 @@ export interface QuizQuestion {
   explanationTh: string;
   category: 'standard_exam' | 'onet' | 'general' | 'review' | 'exam';
   points: number;
+  response?: QuizQuestionResponse;
+  imageUrl?: string;
+  imageAltTh?: string;
 }
 
 export interface PlayerScore {
