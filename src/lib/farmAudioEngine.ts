@@ -76,6 +76,7 @@ class FarmAudioEngine {
   private currentCityDistrict = 'overview';
   private currentCityWeather = 'clear';
   private currentCityTime = 'morning';
+  private currentCityTheme = 'normal';
   private noiseBuffer: AudioBuffer | null = null;
 
   constructor() {
@@ -604,10 +605,16 @@ class FarmAudioEngine {
     }
   }
 
-  public startCityAmbience(district: string, weather: string, timeOfDay: string) {
+  public startCityAmbience(
+    district: string,
+    weather: string,
+    timeOfDay: string,
+    theme = 'normal'
+  ) {
     this.currentCityDistrict = district;
     this.currentCityWeather = weather;
     this.currentCityTime = timeOfDay;
+    this.currentCityTheme = theme;
     this.cityAmbienceEnabled = true;
     if (this.cityAmbienceTimerId !== null || typeof window === 'undefined') return;
 
@@ -623,6 +630,28 @@ class FarmAudioEngine {
       try {
         if (this.currentCityWeather === 'rain') {
           this.playFilteredNoise(ctx, now, 1.4, 'lowpass', 720, 540, 0.016, bus);
+        }
+        const themeNotes: Record<string, number> = {
+          normal: 587.33,
+          loy_krathong: 783.99,
+          songkran: 698.46,
+          science_fair: 987.77,
+          japanese_village: 523.25,
+          thai_village: 659.25,
+          cowboy_town: 392,
+          chinese_village: 739.99,
+          medieval_town: 349.23,
+          fantasy_realm: 880,
+          futuristic_city: 1046.5,
+          pirate_village: 440,
+        };
+        const themeNote = themeNotes[this.currentCityTheme] || themeNotes.normal;
+        if (step % 2 === 0) {
+          const waveform = this.currentCityTheme === 'science_fair' ||
+            this.currentCityTheme === 'futuristic_city'
+            ? 'triangle'
+            : 'sine';
+          this.playTone(ctx, themeNote, now + 0.08, 0.28, waveform, 0.005, undefined, bus, 0.035);
         }
         if (this.currentCityDistrict === 'temple') {
           this.playTone(ctx, 261.63, now, 2.2, 'sine', 0.011, 260.5, bus, 0.18);

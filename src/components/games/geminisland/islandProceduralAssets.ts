@@ -5400,6 +5400,7 @@ export function buildResidentialHouseMesh(
 }
 
 export interface TownTrafficGhostHandle {
+  id: 'shuttle_ghost' | 'patrol_ghost';
   group: THREE.Group;
 }
 
@@ -5431,6 +5432,8 @@ export function buildTownThemeTrafficGhost(
     pirate_village: '#d9f7e8',
   };
   const group = new THREE.Group();
+  const id = kind === 'shuttle' ? 'shuttle_ghost' : 'patrol_ghost';
+  group.userData.townTrafficGhostId = id;
   group.scale.setScalar(kind === 'patrol' ? 0.82 : 1);
   const bodyMat = tracker.mat({
     color: ghostTint[townTheme],
@@ -5597,7 +5600,7 @@ export function buildTownThemeTrafficGhost(
       break;
     }
   }
-  return { group };
+  return { id, group };
 }
 
 function addTownLandmarkSilhouette(

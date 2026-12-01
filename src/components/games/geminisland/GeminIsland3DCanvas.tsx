@@ -127,6 +127,8 @@ interface GeminIsland3DCanvasProps {
   onSelectPlacedItem?: (placedId: string) => void;
   onSelectTreasureChest?: (chestId: string) => void;
   onCollectVolunteerLitter?: (litterId: string) => void;
+  onCalmTrafficGhost?: (ghostId: 'shuttle_ghost' | 'patrol_ghost') => boolean;
+  onAutoQualityDowngrade?: () => void;
   onNearbyChestChange?: (chestId: string | null) => void;
   onNearbyLitterChange?: (litterId: string | null) => void;
 }
@@ -323,6 +325,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   onSelectPlacedItem,
   onSelectTreasureChest,
   onCollectVolunteerLitter,
+  onCalmTrafficGhost,
+  onAutoQualityDowngrade,
   onNearbyChestChange,
   onNearbyLitterChange,
 }) => {
@@ -388,6 +392,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     onToggleVehicleRide,
     onSelectTreasureChest,
     onCollectVolunteerLitter,
+    onCalmTrafficGhost,
+    onAutoQualityDowngrade,
     onNearbyChestChange,
     onNearbyLitterChange,
   });
@@ -404,9 +410,17 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     onToggleVehicleRide,
     onSelectTreasureChest,
     onCollectVolunteerLitter,
+    onCalmTrafficGhost,
+    onAutoQualityDowngrade,
     onNearbyChestChange,
     onNearbyLitterChange,
   };
+  const calmedGhostIdsRef = useRef<Set<string>>(new Set(cityState.calmedGhostIdsToday || []));
+  calmedGhostIdsRef.current = new Set(cityState.calmedGhostIdsToday || []);
+  const pendingGhostIdsRef = useRef<Set<string>>(new Set());
+  for (const ghostId of calmedGhostIdsRef.current) {
+    pendingGhostIdsRef.current.delete(ghostId);
+  }
 
   const effectiveTownLayout = townLayout || cityState.townLayout;
   const builderConfigRef = useRef<{
@@ -701,12 +715,19 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
 
     const initW = container.clientWidth || 800;
     const initH = container.clientHeight || 600;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    const initialQuality = isSoftwareGl ? 'eco' : qualityModeRef.current;
+    renderer.setPixelRatio(
+      isSoftwareGl
+        ? 1
+        : initialQuality === 'eco'
+          ? Math.min(window.devicePixelRatio || 1, 1.15)
+          : Math.min(window.devicePixelRatio || 1, 2)
+    );
     renderer.setSize(initW, initH);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.02;
-    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.enabled = !isSoftwareGl && initialQuality === 'high';
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     container.innerHTML = '';
@@ -786,7 +807,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       initialPalette.sunIntensity
     );
     sunLight.position.set(...initialPalette.sunPos);
-    sunLight.castShadow = !isSoftwareGl;
+    sunLight.castShadow = !isSoftwareGl && initialQuality === 'high';
     sunLight.shadow.mapSize.set(isSoftwareGl ? 1024 : 2048, isSoftwareGl ? 1024 : 2048);
     sunLight.shadow.camera.near = 4;
     sunLight.shadow.camera.far = 120;
@@ -819,6 +840,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     let bloomPass: UnrealBloomPass | null = null;
     let outputPass: OutputPass | null = null;
     let composerTarget: THREE.WebGLRenderTarget | null = null;
+    let appliedQuality = initialQuality;
 
     if (!isSoftwareGl) {
       try {
@@ -826,7 +848,11 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
           type: THREE.HalfFloatType,
         });
         composer = new EffectComposer(renderer, composerTarget);
-        composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        composer.setPixelRatio(
+          initialQuality === 'eco'
+            ? Math.min(window.devicePixelRatio || 1, 1.15)
+            : Math.min(window.devicePixelRatio || 1, 2)
+        );
         composer.setSize(initW, initH);
 
         renderPass = new RenderPass(scene, camera);
@@ -1261,6 +1287,9 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         themedTrafficGroup.add(ghost.group);
         themedTrafficGhosts.push(ghost);
       }
+      themedTrafficGhosts.forEach(({ id, group }) => {
+        group.visible = !calmedGhostIdsRef.current.has(id);
+      });
     };
     rebuildTownTrafficRef.current = rebuildTownTraffic;
     rebuildTownTraffic(activeSeasonThemeRef.current);
@@ -1844,6 +1873,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     let loopRunning = true;
     let fpsSampleStartedAt = performance.now();
     let fpsSampleFrames = 0;
+    let lowFpsSamples = 0;
+    let requestedEcoMode = false;
     const tick = () => {
       if (disposed) return;
       if (pausedRef.current) {
@@ -1860,7 +1891,20 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         const fps = Math.round((fpsSampleFrames * 1000) / Math.max(1, now - fpsSampleStartedAt));
         if (fps < 24) {
           recordGameTelemetry('low_fps', { fps, qualityMode: qualityModeRef.current });
+          lowFpsSamples += 1;
+          if (
+            !isSoftwareGl &&
+            qualityModeRef.current === 'high' &&
+            lowFpsSamples >= 2 &&
+            !requestedEcoMode
+          ) {
+            requestedEcoMode = true;
+            callbacksRef.current.onAutoQualityDowngrade?.();
+          }
+        } else {
+          lowFpsSamples = 0;
         }
+        if (qualityModeRef.current === 'eco') requestedEcoMode = false;
         fpsSampleFrames = 0;
         fpsSampleStartedAt = now;
       }
@@ -1868,7 +1912,25 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       // 1. Dynamic Time of Day, Physical Sky, Rim Light & Weather Lighting
       const palette = TIME_PALETTES[simEnvRef.current.timeOfDay] || TIME_PALETTES.morning;
       const isRaining = simEnvRef.current.weather === 'rain';
-      const useHighQuality = !isSoftwareGl && qualityModeRef.current === 'high';
+      const currentQuality = isSoftwareGl ? 'eco' : qualityModeRef.current;
+      const useHighQuality = currentQuality === 'high';
+      if (currentQuality !== appliedQuality) {
+        const pixelRatio =
+          currentQuality === 'eco'
+            ? Math.min(window.devicePixelRatio || 1, 1.15)
+            : Math.min(window.devicePixelRatio || 1, 2);
+        const width = container.clientWidth || 800;
+        const height = container.clientHeight || 600;
+        renderer.setPixelRatio(pixelRatio);
+        renderer.setSize(width, height, false);
+        renderer.shadowMap.enabled = currentQuality === 'high';
+        sunLight.castShadow = currentQuality === 'high';
+        if (composer) {
+          composer.setPixelRatio(pixelRatio);
+          composer.setSize(width, height);
+        }
+        appliedQuality = currentQuality;
+      }
       _skyTarget.set(palette.sky);
       _zenithTarget.set(palette.zenith);
       if (isRaining) {
@@ -2074,6 +2136,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         const angle = index === 0 ? busAngle : policeAngle;
         const x = Math.cos(angle) * busR;
         const z = Math.sin(angle) * busR;
+        const ghostCalmed = calmedGhostIdsRef.current.has(ghost.id);
+        ghost.group.visible = !ghostCalmed;
         ghost.group.position.set(
           x,
           groundHeightAt(x, z) + 0.08 + Math.sin(tSec * 2.8 + index * 1.7) * 0.2,
@@ -2084,6 +2148,16 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
           -angle,
           Math.sin(tSec * 1.8 + index * 1.5) * 0.045
         );
+        if (
+          !ghostCalmed &&
+          !pendingGhostIdsRef.current.has(ghost.id) &&
+          Math.hypot(playerPosRef.current.x - x, playerPosRef.current.z - z) < 2.8
+        ) {
+          pendingGhostIdsRef.current.add(ghost.id);
+          if (callbacksRef.current.onCalmTrafficGhost?.(ghost.id) !== true) {
+            pendingGhostIdsRef.current.delete(ghost.id);
+          }
+        }
       });
 
       if (threats.highAlert) {

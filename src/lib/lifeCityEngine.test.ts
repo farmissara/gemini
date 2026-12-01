@@ -21,6 +21,7 @@ import {
   claimCityCoopReward,
   claimCityPopulationMilestone,
   claimCityQuestReward,
+  calmTownTrafficGhost,
   CITY_POPULATION_MILESTONES,
   completeJobMiniGame,
   contributeCityCoopGoal,
@@ -394,6 +395,24 @@ describe('lifeCityEngine — complete city simulation', () => {
     state = claimWork.state;
     assert.ok(state.claimedDailyQuests.includes('job_board_work'));
 
+    const firstGhost = calmTownTrafficGhost(state, 'shuttle_ghost');
+    assert.equal(firstGhost.ok, true);
+    state = firstGhost.state;
+    assert.equal(getCityDailyQuestProgress(state, 'calm_ghosts'), 1);
+    assert.equal(calmTownTrafficGhost(state, 'shuttle_ghost').ok, false);
+
+    const secondGhost = calmTownTrafficGhost(state, 'patrol_ghost');
+    assert.equal(secondGhost.ok, true);
+    state = secondGhost.state;
+    assert.equal(getCityDailyQuestProgress(state, 'calm_ghosts'), 2);
+    const ghostQuestReward = claimCityQuestReward(state, 'calm_ghosts');
+    assert.equal(ghostQuestReward.ok, true);
+    assert.equal(ghostQuestReward.coinDelta, 100);
+    assert.equal(ghostQuestReward.xpGain, 30);
+    assert.equal(ghostQuestReward.gemGain, 1);
+    state = ghostQuestReward.state;
+    assert.equal(claimCityQuestReward(state, 'calm_ghosts').ok, false);
+
     // 5. Community Lottery jackpot & loss paths
     const jackpotRes = playCommunityLottery(state, coins, () => 0.01);
     assert.equal(jackpotRes.ok, true);
@@ -407,6 +426,8 @@ describe('lifeCityEngine — complete city simulation', () => {
     state = dayRes.state;
     assert.ok(state.activeEvent !== null);
     assert.equal(state.claimedDailyQuests.length, 0);
+    assert.deepEqual(state.calmedGhostIdsToday, []);
+    assert.equal(getCityDailyQuestProgress(state, 'calm_ghosts'), 0);
 
     const chosenOption = state.activeEvent!.options[0];
     const eventRes = resolveCityEventChoice(state, chosenOption.id, coins);

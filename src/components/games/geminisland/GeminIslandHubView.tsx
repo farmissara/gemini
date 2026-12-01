@@ -108,6 +108,7 @@ import {
   applyFemaleEnterMaleHousePenalty,
   applyMaleEnterFemaleHouseEngagement,
   buildCityLeaderboard,
+  calmTownTrafficGhost,
   calculateCityNetWorth,
   CAREER_DEF_MAP,
   checkCrossGenderHouseEntry,
@@ -943,7 +944,18 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const [survivalModalOpen, setSurvivalModalOpen] = useState<boolean>(false);
   const [showWorkplaceMiniGame, setShowWorkplaceMiniGame] = useState<boolean>(false);
   const [showGameWheel, setShowGameWheel] = useState<boolean>(false);
-  const [qualityMode, setQualityMode] = useState<'high' | 'eco'>('high');
+  const [qualityMode, setQualityMode] = useState<'high' | 'eco'>(() => {
+    try {
+      const saved = window.localStorage.getItem('lifetown_graphics_quality_v1');
+      if (saved === 'high' || saved === 'eco') return saved;
+    } catch {
+      // Use device capability detection when storage is unavailable.
+    }
+    return typeof navigator !== 'undefined' && navigator.hardwareConcurrency > 0 &&
+      navigator.hardwareConcurrency <= 4
+      ? 'eco'
+      : 'high';
+  });
   const [underworldModalTab, setUnderworldModalTab] = useState<UnderworldLotteryTab | null>(null);
   const [governanceModalTab, setGovernanceModalTab] = useState<GovernanceModalTab | null>(null);
 
@@ -1002,6 +1014,17 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const inputDirRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
   useEffect(() => {
+    if (showLifePathModal) return;
+    try {
+      if (window.localStorage.getItem('lifetown_controls_tutorial_seen_v1') === '1') return;
+      window.localStorage.setItem('lifetown_controls_tutorial_seen_v1', '1');
+    } catch {
+      // Show the first-run guide even when browser storage is unavailable.
+    }
+    setShowPlaybookModal(true);
+  }, [showLifePathModal]);
+
+  useEffect(() => {
     if (initialDistrict && initialDistrict !== 'overview') {
       const lmId = districtToLandmarkId(initialDistrict);
       const lm = LANDMARK_MAP[lmId];
@@ -1026,27 +1049,6 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
       }
     }
   }, [initialDistrict]);
-
-  useEffect(() => {
-    if (!ambienceOn || effectiveMusicMuted) {
-      farmAudio.stopCityAmbience();
-      return;
-    }
-    const mood = deliveryMission
-      ? 'rush'
-      : 'day';
-    farmAudio.setMusicMood(mood);
-    const audioDistrict = drawerMode === 'district' ? activeDistrict : 'overview';
-    farmAudio.startCityAmbience(audioDistrict, cityState.weather, cityState.timeOfDay);
-  }, [
-    ambienceOn,
-    effectiveMusicMuted,
-    drawerMode,
-    activeDistrict,
-    cityState.weather,
-    cityState.timeOfDay,
-    deliveryMission,
-  ]);
 
   useEffect(() => {
     if (!deliveryMission) {
@@ -1157,6 +1159,30 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const [dreamTownState, setDreamTownState] = useState<DreamTownState>(() =>
     loadDreamTownState(effectiveSchoolId, effectiveUserId, currentPlayerStats.name)
   );
+
+  useEffect(() => {
+    if (!ambienceOn || effectiveMusicMuted) {
+      farmAudio.stopCityAmbience();
+      return;
+    }
+    farmAudio.setMusicMood(deliveryMission ? 'rush' : 'day');
+    const audioDistrict = drawerMode === 'district' ? activeDistrict : 'overview';
+    farmAudio.startCityAmbience(
+      audioDistrict,
+      cityState.weather,
+      cityState.timeOfDay,
+      dreamTownState.activeSeasonTheme || 'normal'
+    );
+  }, [
+    ambienceOn,
+    effectiveMusicMuted,
+    drawerMode,
+    activeDistrict,
+    cityState.weather,
+    cityState.timeOfDay,
+    dreamTownState.activeSeasonTheme,
+    deliveryMission,
+  ]);
 
   useEffect(() => {
     const refreshDream = () => {
@@ -2269,6 +2295,29 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           }}
           onSelectTreasureChest={handleSelectTreasureChest}
           onCollectVolunteerLitter={handleCollectVolunteerLitter}
+          onCalmTrafficGhost={(ghostId) => {
+            const result = calmTownTrafficGhost(cityStateRef.current, ghostId);
+            handleApplyCityResult(result);
+            if (result.ok) {
+              triggerHaptic('success');
+              farmAudio.playSfx('gift');
+            }
+            return result.ok;
+          }}
+          onAutoQualityDowngrade={() => {
+            if (qualityMode !== 'high') return;
+            setQualityMode('eco');
+            try {
+              window.localStorage.setItem('lifetown_graphics_quality_v1', 'eco');
+            } catch {
+              // Keep the in-session quality change when storage is unavailable.
+            }
+            emitAppToast({
+              tone: 'info',
+              title: 'ปรับภาพเป็นโหมดประหยัด',
+              message: 'ตรวจพบเฟรมเรตต่ำ จึงลดเอฟเฟกต์เพื่อให้เกมลื่นขึ้น',
+            });
+          }}
           onNearbyChestChange={setNearbyChestId}
           onNearbyLitterChange={setNearbyLitterId}
         />
@@ -5150,7 +5199,17 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             setCameraPreset((p) => (p === 'diorama' ? 'follow' : 'diorama'))
           }
           onToggleTouchPad={() => setShowTouchPad((v) => !v)}
-          onToggleQualityMode={() => setQualityMode((q) => (q === 'high' ? 'eco' : 'high'))}
+          onToggleQualityMode={() =>
+            setQualityMode((quality) => {
+              const next = quality === 'high' ? 'eco' : 'high';
+              try {
+                window.localStorage.setItem('lifetown_graphics_quality_v1', next);
+              } catch {
+                // Keep the in-session preference when storage is unavailable.
+              }
+              return next;
+            })
+          }
           onToggleAmbience={() => {
             if (effectiveMusicMuted) {
               handleToggleMusicMuted();

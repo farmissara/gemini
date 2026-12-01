@@ -249,7 +249,13 @@ export interface CityLifeEvent {
 }
 
 export interface CityDailyQuestDef {
-  id: 'visit_library' | 'checkin_hospital' | 'job_board_work' | 'civic_bank_police' | 'market_gardens';
+  id:
+    | 'visit_library'
+    | 'checkin_hospital'
+    | 'job_board_work'
+    | 'civic_bank_police'
+    | 'market_gardens'
+    | 'calm_ghosts';
   titleTh: string;
   titleEn: string;
   descTh: string;
@@ -464,7 +470,9 @@ export interface LifeCityState {
     tradedToday: number;
     socializedToday: number;
     goodDeedsToday: number;
+    ghostsCalmedToday?: number;
   };
+  calmedGhostIdsToday?: Array<'shuttle_ghost' | 'patrol_ghost'>;
   visitedLocationsToday: Partial<Record<Exclude<CityDistrictId, 'overview'>, boolean>>;
   claimedDailyQuests: string[];
   claimedAchievements: string[];
@@ -1338,6 +1346,17 @@ export const CITY_DAILY_QUESTS: CityDailyQuestDef[] = [
     rewardCoins: 80,
     rewardXp: 20,
     rewardGems: 0,
+  },
+  {
+    id: 'calm_ghosts',
+    titleTh: 'ช่วยผีหลงทางกลับบ้าน',
+    titleEn: 'Guide the Lost Ghosts Home',
+    descTh: 'เดินเข้าใกล้ผีประจำเมืองให้ครบ 2 ตน แล้วรับรางวัลได้วันละครั้ง',
+    targetDistrict: 'community',
+    target: 2,
+    rewardCoins: 100,
+    rewardXp: 30,
+    rewardGems: 1,
   },
 ];
 
@@ -2911,7 +2930,9 @@ export const createInitialLifeCityState = (
       tradedToday: 0,
       socializedToday: 0,
       goodDeedsToday: 0,
+      ghostsCalmedToday: 0,
     },
+    calmedGhostIdsToday: [],
     visitedLocationsToday: {},
     claimedDailyQuests: [],
     claimedAchievements: [],
@@ -3042,6 +3063,14 @@ export const normalizeLifeCityState = (
           : [],
       }
     : base.townLayout!;
+  const calmedGhostIdsToday = isNewRealDay
+    ? []
+    : Array.isArray(raw.calmedGhostIdsToday)
+      ? Array.from(new Set(raw.calmedGhostIdsToday.filter(
+          (id): id is 'shuttle_ghost' | 'patrol_ghost' =>
+            id === 'shuttle_ghost' || id === 'patrol_ghost'
+        )))
+      : [];
   const merged: LifeCityState = {
     ...base,
     ...raw,
@@ -3128,11 +3157,17 @@ export const normalizeLifeCityState = (
       ),
     },
     citizens: Array.isArray(raw.citizens) && raw.citizens.length > 0 ? raw.citizens : base.citizens,
-    dailyStats: isNewRealDay
-      ? { ...base.dailyStats }
-      : raw.dailyStats
-        ? { ...base.dailyStats, ...raw.dailyStats }
-        : base.dailyStats,
+    dailyStats: {
+      ...(isNewRealDay
+        ? base.dailyStats
+        : raw.dailyStats
+          ? { ...base.dailyStats, ...raw.dailyStats }
+          : base.dailyStats),
+      ghostsCalmedToday: isNewRealDay
+        ? 0
+        : calmedGhostIdsToday.length,
+    },
+    calmedGhostIdsToday,
     visitedLocationsToday: isNewRealDay ? {} : { ...(raw.visitedLocationsToday || {}) },
     claimedDailyQuests: isNewRealDay
       ? []
@@ -4850,7 +4885,44 @@ export const getCityDailyQuestProgress = (
       return v.bank || v.police || v.temple || state.dailyStats.goodDeedsToday > 0 ? 1 : 0;
     case 'market_gardens':
       return v.market || v.gardens || state.dailyStats.tradedToday > 0 || state.dailyStats.socializedToday > 0 ? 1 : 0;
+    case 'calm_ghosts':
+      return Math.min(2, state.dailyStats.ghostsCalmedToday || 0);
   }
+};
+
+export const calmTownTrafficGhost = (
+  state: LifeCityState,
+  ghostId: 'shuttle_ghost' | 'patrol_ghost'
+): CityActionResult => {
+  if ((state.calmedGhostIdsToday || []).includes(ghostId)) {
+    return {
+      ok: false,
+      messageTh: '',
+      errorTh: 'ช่วยผีตนนี้กลับบ้านแล้ววันนี้',
+      state,
+      coinDelta: 0,
+    };
+  }
+  const calmedGhostIdsToday = [...(state.calmedGhostIdsToday || []), ghostId];
+  const ghostsCalmedToday = calmedGhostIdsToday.length;
+  const nextState: LifeCityState = {
+    ...state,
+    calmedGhostIdsToday,
+    dailyStats: { ...state.dailyStats, ghostsCalmedToday },
+    cityLog: appendLog(
+      state,
+      'community',
+      'success',
+      `ช่วยผีหลงทางกลับบ้านแล้ว (${ghostsCalmedToday}/2)`
+    ),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ok: true,
+    messageTh: `ช่วยผีหลงทางกลับบ้านแล้ว (${ghostsCalmedToday}/2)`,
+    state: nextState,
+    coinDelta: 0,
+  };
 };
 
 export const claimCityQuestReward = (
@@ -5337,7 +5409,14 @@ export const advanceCityDay = (
     marketMultipliers: nextMultipliers,
     priceHistory: nextHistory,
     citizens: nextCitizens,
-    dailyStats: { workedToday: 0, tradedToday: 0, socializedToday: 0, goodDeedsToday: 0 },
+    dailyStats: {
+      workedToday: 0,
+      tradedToday: 0,
+      socializedToday: 0,
+      goodDeedsToday: 0,
+      ghostsCalmedToday: 0,
+    },
+    calmedGhostIdsToday: [],
     visitedLocationsToday: {},
     claimedDailyQuests: [],
     openedChestIds: [],
