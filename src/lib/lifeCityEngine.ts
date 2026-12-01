@@ -524,6 +524,7 @@ export interface LifeCityState {
   wonAuctionIds?: string[];
   openedChestIds?: string[];
   collectedLitterIds?: string[];
+  cityGuardianCompletedDay?: number;
   treasureQuizzesWon?: number;
   volunteerCleanupCount?: number;
   volunteerPoints?: number;
@@ -2987,6 +2988,7 @@ export const createInitialLifeCityState = (
     scamsAvoidedCount: 0,
     openedChestIds: [],
     collectedLitterIds: [],
+    cityGuardianCompletedDay: 0,
     treasureQuizzesWon: 0,
     volunteerCleanupCount: 0,
     volunteerPoints: 0,
@@ -3256,6 +3258,10 @@ export const normalizeLifeCityState = (
       : Array.isArray(raw.collectedLitterIds)
         ? Array.from(new Set(raw.collectedLitterIds))
         : [],
+    cityGuardianCompletedDay: Math.max(
+      0,
+      Math.floor(Number(raw.cityGuardianCompletedDay || 0))
+    ),
     treasureQuizzesWon: Math.max(0, Number(raw.treasureQuizzesWon || 0)),
     volunteerCleanupCount: Math.max(0, Number(raw.volunteerCleanupCount || 0)),
     volunteerPoints: Math.max(0, Number(raw.volunteerPoints || 0)),
@@ -3307,6 +3313,35 @@ const appendLog = (
     textTh,
   };
   return [entry, ...state.cityLog].slice(0, 35);
+};
+
+export const CITY_GUARDIAN_MISSION_REWARD = { coins: 40, xp: 25 } as const;
+
+export const isCityGuardianMissionAvailable = (state: LifeCityState): boolean =>
+  state.cityGuardianCompletedDay !== state.day;
+
+export const completeCityGuardianMission = (state: LifeCityState): CityActionResult => {
+  if (!isCityGuardianMissionAvailable(state)) {
+    return {
+      ok: false,
+      messageTh: 'วันนี้ทำภารกิจพิทักษ์เมืองสำเร็จแล้ว',
+      errorTh: 'ลองรับภารกิจใหม่ในวันถัดไป',
+      state,
+      coinDelta: 0,
+    };
+  }
+
+  return {
+    ok: true,
+    messageTh: 'ภารกิจพิทักษ์เมืองสำเร็จ! ขอบคุณที่ช่วยดูแลชุมชน',
+    state: {
+      ...state,
+      cityGuardianCompletedDay: state.day,
+      cityLog: appendLog(state, 'police', 'success', 'ร่วมภารกิจช่วยชุมชนและควบคุมเหตุในเมือง'),
+    },
+    coinDelta: CITY_GUARDIAN_MISSION_REWARD.coins,
+    xpGain: CITY_GUARDIAN_MISSION_REWARD.xp,
+  };
 };
 
 export const getCommodityCurrentPrice = (state: LifeCityState, commodityId: string): number => {

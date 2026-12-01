@@ -114,6 +114,7 @@ import {
   calculateCityNetWorth,
   CAREER_DEF_MAP,
   checkCrossGenderHouseEntry,
+  completeCityGuardianMission,
   CITY_DAILY_QUESTS,
   CITY_MARKET_COMMODITIES,
   CITY_POPULATION_MILESTONES,
@@ -137,6 +138,7 @@ import {
   getVehicleSpeedMultiplier,
   HOME_TIERS,
   ILLNESS_META,
+  isCityGuardianMissionAvailable,
   loadAutoTimeOfDaySync,
   maybeTriggerRandomCityThreat,
   normalizeLifeCityState,
@@ -241,6 +243,10 @@ import { SystemPopupShell } from './SystemPopupShell';
 import { SystemChoicePopup } from './SystemChoicePopup';
 import { TreasureQuizPopup } from './TreasureQuizPopup';
 import { ThaiHouseTraditionWarningModal } from './ThaiHouseTraditionWarningModal';
+import {
+  CityGuardianMissionModal,
+  type CityGuardianRole,
+} from './CityGuardianMissionModal';
 import { DreamTownMenuModal, type DreamMenuTab } from './DreamTownMenuModal';
 import { MyHomeHubDrawer } from './MyHomeHubDrawer';
 import { CityGameWheelOverlay } from './CityGameWheelOverlay';
@@ -1020,6 +1026,10 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const [nearbyResidentId, setNearbyResidentId] = useState<string | null>(null);
   const [deliveryMission, setDeliveryMission] = useState<TownDeliveryMission | null>(null);
   const [deliverySecondsLeft, setDeliverySecondsLeft] = useState<number>(0);
+  const [guardianMissionRole, setGuardianMissionRole] = useState<CityGuardianRole | null>(null);
+  const [guardianModalStage, setGuardianModalStage] = useState<'dispatch' | 'encounter' | null>(
+    null
+  );
   const [invitedRoomGuestId, setInvitedRoomGuestId] = useState<string | null>(null);
   const [auctionBidOverrides, setAuctionBidOverrides] = useState<
     Record<string, { price: number; bidderNameTh: string }>
@@ -1073,11 +1083,15 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
       setDeliverySecondsLeft((prev) => {
         if (prev <= 1) {
           setDeliveryMission(null);
-          farmAudio.playSfx('weed');
+          const isGuardianDispatch = deliveryMission.missionKind === 'guardian_dispatch';
+          if (isGuardianDispatch) setGuardianMissionRole(null);
+          farmAudio.playSfx(isGuardianDispatch ? 'tap' : 'weed');
           emitAppToast({
-            tone: 'warning',
-            title: 'หมดเวลาภารกิจส่งด่วน 3D',
-            message: 'สามารถรับภารกิจใหม่ได้จากเมนู Quick Wheel ตลอดเวลา',
+            tone: isGuardianDispatch ? 'info' : 'warning',
+            title: isGuardianDispatch ? 'ทีมพิทักษ์ยังไปไม่ถึงจุดรวมพล' : 'หมดเวลาภารกิจส่งด่วน 3D',
+            message: isGuardianDispatch
+              ? 'ไม่เสียรางวัลหรือพลังงาน รับภารกิจใหม่ได้อีกครั้ง'
+              : 'สามารถรับภารกิจใหม่ได้จากเมนู Quick Wheel ตลอดเวลา',
           });
           return 0;
         }
@@ -1119,6 +1133,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   );
 
   const activeCareer = CAREER_DEF_MAP[cityState.careerId];
+  const guardianMissionAvailable = isCityGuardianMissionAvailable(cityState);
   const careerRankTitle = getCareerRankTitle(cityState.careerId, cityState.careerLevel);
   const currentTimeMeta = CITY_TIME_OF_DAY_META[cityState.timeOfDay || 'morning'];
   const activeFestival = getActiveCityFestival(cityState.day);
@@ -1838,6 +1853,9 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
       houses: residentHouses,
       landmarks: ISLAND_LANDMARKS,
     });
+    if (deliveryMission?.missionKind === 'guardian_dispatch') {
+      setGuardianMissionRole(null);
+    }
     setDeliveryMission(m);
     setDeliverySecondsLeft(m.durationSec);
     setDrawerMode('none');
@@ -1849,7 +1867,40 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
       title: 'เริ่มภารกิจส่งด่วน 3D!',
       message: `${m.titleTh} · มุ่งหน้าสู่เสาแสงสีทองภายใน ${m.durationSec} วินาที`,
     });
-  }, [cityState.careerId, residentHouses]);
+  }, [cityState.careerId, residentHouses, deliveryMission]);
+
+  const handleChooseGuardianRole = useCallback(
+    (role: CityGuardianRole) => {
+      if (!isCityGuardianMissionAvailable(cityStateRef.current)) return;
+      const rallyPoint = LANDMARK_MAP.police;
+      const mission: TownDeliveryMission = {
+        id: `guardian-${effectiveUserId}-${cityStateRef.current.day}-${Date.now()}`,
+        titleTh: 'ภารกิจพิทักษ์เมือง',
+        targetLabelTh: 'ศูนย์ดูแลความปลอดภัยชุมชน',
+        targetX: rallyPoint.enterX,
+        targetZ: rallyPoint.enterZ,
+        durationSec: 120,
+        rewardCoins: 0,
+        rewardXp: 0,
+        missionKind: 'guardian_dispatch',
+      };
+      setGuardianMissionRole(role);
+      setGuardianModalStage(null);
+      setDeliveryMission(mission);
+      setDeliverySecondsLeft(mission.durationSec);
+      setDrawerMode('none');
+      setInspectedLandmarkId(null);
+      setInspectedResidentId(null);
+      setSelectedLandmarkId('police');
+      farmAudio.playSfx('siren');
+      emitAppToast({
+        tone: 'info',
+        title: 'สัญญาณเรียกทีมพิทักษ์เมือง',
+        message: 'ไปยังเสาแสงที่ศูนย์ความปลอดภัยชุมชนเพื่อเริ่มภารกิจจำลอง',
+      });
+    },
+    [effectiveUserId]
+  );
 
   const handleReachDeliveryTarget = useCallback(
     (missionId: string) => {
@@ -1857,6 +1908,13 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
       const done = deliveryMission;
       setDeliveryMission(null);
       setDeliverySecondsLeft(0);
+      if (done.missionKind === 'guardian_dispatch') {
+        if (guardianMissionRole) {
+          setGuardianModalStage('encounter');
+          farmAudio.playSfx('open');
+        }
+        return;
+      }
       handleApplyCityResult({
         ok: true,
         state: cityState,
@@ -1865,8 +1923,15 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         messageTh: `ส่งมอบภารกิจ "${done.targetLabelTh}" สำเร็จ! (+${done.rewardCoins}🪙)`,
       });
     },
-    [deliveryMission, cityState, handleApplyCityResult]
+    [deliveryMission, guardianMissionRole, cityState, handleApplyCityResult]
   );
+
+  const handleCompleteGuardianMission = useCallback(() => {
+    const result = completeCityGuardianMission(cityStateRef.current);
+    handleApplyCityResult(result);
+    setGuardianModalStage(null);
+    setGuardianMissionRole(null);
+  }, [handleApplyCityResult]);
 
   const handleChangeSeasonTheme = useCallback(
     (season: TownSeasonTheme) => {
@@ -2740,7 +2805,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           activeFestival ||
           cityState.illness !== 'none' ||
           cityState.jailDaysRemaining > 0 ||
-          deliveryMission) && (
+          deliveryMission ||
+          guardianMissionAvailable) && (
           <div className="pointer-events-none absolute top-13 right-2.5 sm:right-auto sm:left-1/2 sm:-translate-x-1/2 z-20 flex flex-col items-end sm:items-center gap-1.5 px-1 sm:px-2.5 max-w-[calc(100%-132px)] sm:max-w-[34rem] w-auto sm:w-full">
             {isMobileOrTouch &&
               isPortraitViewport &&
@@ -2768,6 +2834,27 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   </button>
                 </div>
               )}
+
+            {guardianMissionAvailable && !deliveryMission && (
+              <button
+                type="button"
+                onClick={() => setGuardianModalStage('dispatch')}
+                className="pointer-events-auto flex max-w-full items-center gap-2 rounded-2xl border border-rose-200/40 bg-rose-950/85 px-3 py-2 text-left text-white shadow-lg backdrop-blur-md"
+              >
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-rose-400/20 text-rose-200">
+                  <Radio className="h-4 w-4 animate-pulse" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate text-[11px] font-black">
+                    สัญญาณพิทักษ์เมือง · มีภารกิจใหม่
+                  </span>
+                  <span className="block truncate text-[10px] text-rose-100/80">
+                    แตะเพื่อเลือกบทบาทและออกไปช่วยทีม
+                  </span>
+                </span>
+                <ArrowRight className="h-4 w-4 shrink-0 text-rose-200" />
+              </button>
+            )}
 
             {(activeFestival || cityState.illness !== 'none' || cityState.jailDaysRemaining > 0) && (
               <div className="flex flex-wrap items-center justify-center gap-1.5 max-w-full">
@@ -2813,10 +2900,14 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 </div>
                 <div className="min-w-0">
                   <p className="text-[11px] font-black text-white truncate max-w-[200px] sm:max-w-xs">
-                    ส่งด่วน 3D: {deliveryMission.targetLabelTh}
+                    {deliveryMission.missionKind === 'guardian_dispatch'
+                      ? `รวมพลพิทักษ์เมือง: ${deliveryMission.targetLabelTh}`
+                      : `ส่งด่วน 3D: ${deliveryMission.targetLabelTh}`}
                   </p>
                   <p className="text-[10px] font-mono font-bold text-amber-200 tabular-nums">
-                    เหลือ {deliverySecondsLeft}s · รางวัล +{deliveryMission.rewardCoins}🪙 (+{deliveryMission.rewardXp} XP)
+                    {deliveryMission.missionKind === 'guardian_dispatch'
+                      ? `ไปถึงจุดรวมพลภายใน ${deliverySecondsLeft}s`
+                      : `เหลือ ${deliverySecondsLeft}s · รางวัล +${deliveryMission.rewardCoins}🪙 (+${deliveryMission.rewardXp} XP)`}
                   </p>
                 </div>
                 <button
@@ -5353,6 +5444,20 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             handleApplyCityResult(res);
           }}
           onClose={() => setActiveChestId(null)}
+        />
+      )}
+
+      {guardianModalStage && (
+        <CityGuardianMissionModal
+          stage={guardianModalStage}
+          role={guardianMissionRole}
+          cityDay={cityState.day}
+          onChooseRole={handleChooseGuardianRole}
+          onComplete={handleCompleteGuardianMission}
+          onClose={() => {
+            setGuardianModalStage(null);
+            if (guardianModalStage === 'encounter') setGuardianMissionRole(null);
+          }}
         />
       )}
     </div>

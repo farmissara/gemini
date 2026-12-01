@@ -1859,6 +1859,7 @@ export interface TownDeliveryMission {
   durationSec: number;
   rewardCoins: number;
   rewardXp: number;
+  missionKind?: 'delivery' | 'guardian_dispatch';
 }
 
 export function generateTownDeliveryMission(params: {

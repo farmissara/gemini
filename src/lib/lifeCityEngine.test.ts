@@ -23,6 +23,7 @@ import {
   claimCityQuestReward,
   calmTownTrafficGhost,
   CITY_POPULATION_MILESTONES,
+  completeCityGuardianMission,
   completeJobMiniGame,
   contributeCityCoopGoal,
   createInitialLifeCityState,
@@ -50,6 +51,7 @@ import {
   getWorkEnergyCost,
   hireCompanyStaff,
   inspectClassmateCityHome,
+  isCityGuardianMissionAvailable,
   interactWithCitizen,
   interactWithCityPet,
   LIFE_CITY_CAREERS,
@@ -74,6 +76,7 @@ import {
   drawCityLottery,
   getUndergroundRaidChance,
   maybeTriggerRandomCityThreat,
+  normalizeLifeCityState,
   pawnCityAsset,
   performCourtAction,
   playUndergroundGambling,
@@ -120,7 +123,6 @@ import {
   checkCrossGenderHouseEntry,
   applyMaleEnterFemaleHouseEngagement,
   applyFemaleEnterMaleHousePenalty,
-  normalizeLifeCityState,
   voteMayorCandidate,
 } from './lifeCityEngine';
 import { LEARNING_STRANDS } from '../data/examQuestionBanks';
@@ -131,6 +133,29 @@ import {
 } from '../components/games/geminisland/islandActivitiesData';
 
 describe('lifeCityEngine — complete city simulation', () => {
+  it('rewards one city guardian mission per game day', () => {
+    let state = createInitialLifeCityState('school-guardian', 'student-guardian');
+    assert.equal(isCityGuardianMissionAvailable(state), true);
+
+    const completed = completeCityGuardianMission(state);
+    assert.equal(completed.ok, true);
+    assert.ok(completed.coinDelta > 0);
+    assert.ok((completed.xpGain || 0) > 0);
+    state = completed.state;
+    assert.equal(state.cityGuardianCompletedDay, state.day);
+    assert.equal(isCityGuardianMissionAvailable(state), false);
+    const restored = normalizeLifeCityState(state, state.schoolId, state.userId);
+    assert.equal(isCityGuardianMissionAvailable(restored), false);
+
+    const duplicate = completeCityGuardianMission(state);
+    assert.equal(duplicate.ok, false);
+    assert.equal(duplicate.coinDelta, 0);
+
+    const nextDay = advanceCityDay(state, 1000, () => 0.9);
+    assert.equal(nextDay.ok, true);
+    assert.equal(isCityGuardianMissionAvailable(nextDay.state), true);
+  });
+
   it('allows choosing any career, working shifts, founding a company, and earning daily profit', () => {
     let state = createInitialLifeCityState('school-1', 'user-1');
     let coins = 1000;
