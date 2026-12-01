@@ -32,6 +32,7 @@ import {
   LogOut,
   MapPin,
   Moon,
+  MoreHorizontal,
   MoreVertical,
   Music,
   Palette,
@@ -1976,18 +1977,24 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   );
 
   // 1-Click Warp & Floating Spatial Landmark Inspector Handler
-  const handleSelectLandmark = useCallback((id: IslandLandmarkId, openImmediately = true) => {
+  const handleSelectLandmark = useCallback((
+    id: IslandLandmarkId,
+    openImmediately = true,
+    warpToLandmark = true
+  ) => {
     triggerHaptic('light');
     const lm = LANDMARK_MAP[id];
     setSelectedLandmarkId(id);
     setInspectedResidentId(null);
-    setWarpTarget({
-      x: lm.enterX,
-      z: lm.enterZ,
-      focusX: lm.x,
-      focusZ: lm.z,
-      nonce: Date.now(),
-    });
+    if (warpToLandmark) {
+      setWarpTarget({
+        x: lm.enterX,
+        z: lm.enterZ,
+        focusX: lm.x,
+        focusZ: lm.z,
+        nonce: Date.now(),
+      });
+    }
     if (openImmediately) {
       if (id === 'lifestyle') {
         setInspectedLandmarkId(null);
@@ -2263,66 +2270,15 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         />
       </div>
 
-      {/* CONSOLIDATED TOP GAME HUD (Zero overlapping badges — secondary controls grouped in ⋮ menu) */}
-      <div className="pointer-events-none absolute top-0 left-0 right-0 z-30 px-2 py-2 sm:px-4 sm:py-2.5 flex items-center justify-between gap-1.5 min-w-0">
-        {/* Top-Left: Exit Game + Player Crest */}
-        <div className="pointer-events-auto flex items-center gap-1.5 min-w-0">
-          {(!hasExternalHud || useCssLandscape) && canExitGame && (
-            <button
-              type="button"
-              onClick={handleExitGame}
-              aria-label="ออกจากเกม"
-              title="ออกจากเกม"
-              className="h-9 px-2.5 rounded-full bg-slate-950/55 hover:bg-slate-950/75 backdrop-blur-sm border border-white/25 text-white inline-flex items-center gap-1 text-[11px] font-black cursor-pointer shrink-0 whitespace-nowrap shadow-md transition"
-            >
-              <LogOut className="w-3.5 h-3.5 shrink-0 text-rose-300" />
-              <span>ออกเกม</span>
-            </button>
-          )}
-
-          {!zenHud && (
-            <button
-              type="button"
-              onClick={() => {
-                setProfileSubTab('overview');
-                setDrawerMode('profile');
-              }}
-              aria-label={`ข้อมูลเมือง LifeTown 3D เลเวล ${playerLevel}`}
-              className="h-9 pl-1 pr-2.5 rounded-full bg-slate-950/55 hover:bg-slate-950/75 backdrop-blur-sm border border-white/25 text-white flex items-center gap-1.5 cursor-pointer transition min-w-0 shadow-md shrink-0"
-            >
-              {currentPlayerStats.avatarUrl ? (
-                <img
-                  src={currentPlayerStats.avatarUrl}
-                  alt={currentPlayerStats.name}
-                  className={`w-7 h-7 rounded-full object-cover shrink-0 ${currentFrame.ringClass}`}
-                />
-              ) : (
-                <div
-                  className={`w-7 h-7 rounded-full bg-amber-500 text-slate-950 font-black text-[11px] flex items-center justify-center shrink-0 ${currentFrame.ringClass}`}
-                >
-                  {playerLevel}
-                </div>
-              )}
-              <div className="flex items-center gap-1.5 min-w-0">
-                {showWideTopControls && (
-                  <span className="text-xs font-black whitespace-nowrap">LifeTown 3D</span>
-                )}
-                <span className="text-[11px] font-mono font-bold text-amber-300 shrink-0 tabular-nums whitespace-nowrap">
-                  Lv.{playerLevel}
-                </span>
-              </div>
-            </button>
-          )}
-        </div>
-
-        {/* Top-Right: Resource Strip + Sound On/Off Button + Three-Dot Menu (⋮) */}
+      {/* Top resources stay visible; secondary controls live in the three-dot menu. */}
+      <div className="pointer-events-none absolute top-0 left-0 right-0 z-30 px-2 py-2 sm:px-4 sm:py-2.5 flex items-center justify-end gap-1.5 min-w-0">
         <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
           {!zenHud && (
             <button
               type="button"
               onClick={() => setSurvivalModalOpen(true)}
               title={`พลังชีวิต ${cityState.health}% · ความเครียด ${cityState.stress}% — แตะเพื่อดูงบประมาณและสุขภาพ`}
-              className="relative h-9 px-2.5 sm:px-3 rounded-full bg-slate-950/55 hover:bg-slate-950/75 backdrop-blur-sm border border-white/25 text-white flex items-center gap-1.5 sm:gap-2.5 text-[11px] sm:text-xs font-mono font-bold tabular-nums cursor-pointer shadow-md transition whitespace-nowrap"
+              className="relative h-9 px-2.5 sm:px-3 rounded-full bg-slate-950/25 hover:bg-slate-950/40 backdrop-blur-[2px] border border-white/10 text-white flex items-center gap-1.5 sm:gap-2.5 text-[11px] sm:text-xs font-mono font-bold tabular-nums cursor-pointer shadow-sm transition whitespace-nowrap"
             >
               {!hasExternalHud && (
                 <>
@@ -2347,27 +2303,6 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               {(cityState.health < 60 || burnoutStatus.score >= 56) && (
                 <span className="w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white shrink-0" />
               )}
-            </button>
-          )}
-
-          {!zenHud && (
-            <button
-              type="button"
-              onClick={handleToggleAllGameAudio}
-              title={isAllAudioMuted ? 'เปิดเสียงเกม' : 'ปิดเสียงเกม'}
-              aria-label={isAllAudioMuted ? 'เปิดเสียงเกม' : 'ปิดเสียงเกม'}
-              className={`h-9 px-2.5 rounded-full backdrop-blur-sm border inline-flex items-center gap-1 text-[11px] font-black cursor-pointer shrink-0 shadow-md transition whitespace-nowrap ${
-                isAllAudioMuted
-                  ? 'bg-slate-950/55 hover:bg-slate-950/75 border-rose-300/45 text-rose-200'
-                  : 'bg-slate-950/55 hover:bg-slate-950/75 border-emerald-300/45 text-emerald-200'
-              }`}
-            >
-              {isAllAudioMuted ? (
-                <VolumeX className="w-4 h-4 text-rose-300 shrink-0" />
-              ) : (
-                <Volume2 className="w-4 h-4 text-emerald-300 shrink-0" />
-              )}
-              <span className="hidden sm:inline">{isAllAudioMuted ? 'ปิดเสียง' : 'เสียง'}</span>
             </button>
           )}
 
@@ -2417,8 +2352,57 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               </button>
             </div>
 
+            {!zenHud && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('light');
+                  setShowMoreMenu(false);
+                  setProfileSubTab('overview');
+                  setDrawerMode('profile');
+                }}
+                aria-label={`ข้อมูลเมือง LifeTown 3D เลเวล ${playerLevel}`}
+                className="w-full h-9 px-2 rounded-lg hover:bg-white/10 text-white flex items-center gap-2 cursor-pointer"
+              >
+                {currentPlayerStats.avatarUrl ? (
+                  <img
+                    src={currentPlayerStats.avatarUrl}
+                    alt=""
+                    className={`w-7 h-7 rounded-full object-cover shrink-0 ${currentFrame.ringClass}`}
+                  />
+                ) : (
+                  <span
+                    className={`w-7 h-7 rounded-full bg-amber-500 text-slate-950 font-black text-[11px] flex items-center justify-center shrink-0 ${currentFrame.ringClass}`}
+                  >
+                    {playerLevel}
+                  </span>
+                )}
+                <span className="flex-1 text-left text-xs font-bold">LifeTown 3D</span>
+                <span className="text-[11px] font-mono font-bold text-amber-300">Lv.{playerLevel}</span>
+                <ArrowRight className="w-3.5 h-3.5 text-white/60" />
+              </button>
+            )}
+
             {/* Audio Controls inside ⋮ menu */}
             <div className="rounded-xl bg-white/10 border border-white/15 p-2 space-y-2">
+              <button
+                type="button"
+                onClick={handleToggleAllGameAudio}
+                aria-label={isAllAudioMuted ? 'เปิดเสียงเกมทั้งหมด' : 'ปิดเสียงเกมทั้งหมด'}
+                className={`w-full h-8 px-2 rounded-lg text-[11px] font-black flex items-center justify-between gap-1 cursor-pointer transition hover:bg-white/10 ${
+                  isAllAudioMuted ? 'text-rose-200' : 'text-emerald-100'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1">
+                  {isAllAudioMuted ? (
+                    <VolumeX className="w-3.5 h-3.5" />
+                  ) : (
+                    <Volume2 className="w-3.5 h-3.5" />
+                  )}
+                  เสียงทั้งหมด
+                </span>
+                <span>{isAllAudioMuted ? 'ปิด' : 'เปิด'}</span>
+              </button>
               <div className="grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
@@ -2628,6 +2612,21 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 <span className="text-[10px] text-white/60">{zenHud ? 'ซ่อนอยู่' : 'แสดง'}</span>
               </button>
             </div>
+
+            {canExitGame && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMoreMenu(false);
+                  handleExitGame();
+                }}
+                aria-label="ออกจากเกม"
+                className="w-full h-9 px-2.5 rounded-lg text-xs font-bold text-rose-200 hover:bg-rose-400/10 flex items-center gap-2 cursor-pointer"
+              >
+                <LogOut className="w-4 h-4 text-rose-300" />
+                <span>ออกจากเกม</span>
+              </button>
+            )}
           </div>
         </>
       )}
@@ -2867,44 +2866,19 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             )}
 
             {nearbyMeta ? (
-              <div className="pointer-events-auto w-[256px] sm:w-[276px] rounded-2xl bg-slate-950/42 backdrop-blur-md border border-cyan-300/40 shadow-[0_8px_28px_rgba(8,145,178,0.22)] text-white p-2.5 space-y-2">
-                <div className="min-w-0">
-                  <p className="text-[10px] font-bold text-cyan-200 flex items-center gap-1 truncate">
-                    <Sparkles className="w-3 h-3 text-amber-300 shrink-0" />
-                    <span className="truncate">ระบบ · {nearbyMeta.shortNameTh}</span>
-                  </p>
-                  <p className="text-[10.5px] text-white/85 truncate mt-0.5">
-                    {nearbyMeta.subtitleTh}
-                  </p>
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => handleSelectLandmark(nearbyMeta.id, true)}
-                    className="h-8 px-2 rounded-xl bg-emerald-400/85 hover:bg-emerald-300 text-slate-950 text-[11px] font-black flex items-center justify-center gap-1 cursor-pointer transition whitespace-nowrap"
-                  >
-                    <span className="font-mono text-[10px] opacity-80">A</span>
-                    <span className="truncate">เปิดตัวเลือก</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('light');
-                      const nextEvt = triggerSystemChoiceEvent(
-                        { ...cityState, activeEvent: localSystemChoiceEvent || cityState.activeEvent },
-                        nearbyMeta.id
-                      ).activeEvent;
-                      if (nextEvt) {
-                        setHiddenCityEventId(null);
-                        setLocalSystemChoiceEvent(nextEvt);
-                      }
-                    }}
-                    className="h-8 px-2 rounded-xl bg-cyan-400/20 hover:bg-cyan-400/35 border border-cyan-300/45 text-cyan-100 text-[11px] font-black flex items-center justify-center gap-1 cursor-pointer transition whitespace-nowrap"
-                  >
-                    <span className="font-mono text-[10px] text-amber-300">B</span>
-                    <span className="truncate">เลือกทาง</span>
-                  </button>
-                </div>
+              <div className="pointer-events-auto inline-flex max-w-[min(76vw,18rem)] items-center gap-1 rounded-full bg-slate-950/30 px-2 py-1 text-white shadow-sm backdrop-blur-sm">
+                <span className="truncate px-1 text-xs font-bold [text-shadow:0_1px_3px_rgba(15,23,42,0.9)]">
+                  {nearbyMeta.shortNameTh}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleSelectLandmark(nearbyMeta.id, true, false)}
+                  aria-label={`ดูรายละเอียด${nearbyMeta.shortNameTh}`}
+                  title={`ดูรายละเอียด${nearbyMeta.shortNameTh}`}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white cursor-pointer"
+                >
+                  <MoreHorizontal className="h-4 w-4" />
+                </button>
               </div>
             ) : nearbyResident ? (
               <div className="pointer-events-auto w-[256px] sm:w-[276px] rounded-2xl bg-slate-950/42 backdrop-blur-md border border-cyan-300/40 shadow-[0_8px_28px_rgba(8,145,178,0.22)] text-white p-2.5 space-y-2">
@@ -3036,38 +3010,37 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
       {/* FLOATING RESIDENT HOUSE INSPECTOR CARD (Translucent Glass) */}
       {!zenHud && drawerMode === 'none' && inspectedResident && (
         <div
-          className="pointer-events-auto fixed z-30 inset-x-2.5 bottom-2.5 sm:inset-x-auto sm:right-3 sm:top-14 sm:bottom-auto sm:w-80 max-h-[60%] sm:max-h-[calc(100%-5.25rem)] overflow-y-auto rounded-3xl bg-slate-950/45 backdrop-blur-md border border-white/25 shadow-xl text-white"
+          className="pointer-events-auto fixed z-30 right-2.5 bottom-[74px] sm:right-3 sm:top-14 sm:bottom-auto w-[min(320px,calc(100vw-1.25rem))] text-white"
         >
-          <div className="px-4 py-3 border-b border-white/15 bg-white/5 flex items-start justify-between gap-2">
+          <div className="flex items-start justify-between gap-2 px-1 py-1">
             <div className="min-w-0">
-              <p className="text-[10px] font-mono font-black text-emerald-300 uppercase">
+              <p className="text-[10px] font-mono font-black text-emerald-200 uppercase [text-shadow:0_1px_3px_rgba(15,23,42,0.95)]">
                 แปลงที่ {inspectedResident.lotNumber} · {inspectedResident.zoneLabelTh}
               </p>
-              <h4 className="text-sm font-black text-white truncate">
+              <h4 className="text-[13px] font-black text-white truncate [text-shadow:0_1px_4px_rgba(15,23,42,0.95)]">
                 บ้านของ {inspectedResident.ownerNameTh}
               </h4>
-              <p className="text-[11px] font-semibold text-amber-100/90 truncate">
+              <p className="text-[10px] font-semibold text-amber-100/90 truncate [text-shadow:0_1px_3px_rgba(15,23,42,0.95)]">
                 {inspectedResident.homeNameTh} · {inspectedResident.careerNameTh}
               </p>
             </div>
             <button
               type="button"
               onClick={() => setInspectedResidentId(null)}
-              className="w-7 h-7 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 text-white flex items-center justify-center cursor-pointer shrink-0"
+              aria-label="ปิดรายละเอียดบ้าน"
+              className="w-8 h-8 rounded-full text-white/90 hover:text-white flex items-center justify-center cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
-          <div className="p-4 space-y-3">
-            <div className="grid grid-cols-2 gap-2 text-[11px] font-mono tabular-nums">
-              <div className="p-2 rounded-xl bg-white/10 border border-white/15">
-                <p className="text-slate-200/85 font-bold">ความอบอุ่นบ้าน</p>
-                <p className="font-black text-emerald-300">{inspectedResident.comfortScore}/350</p>
-              </div>
-              <div className="p-2 rounded-xl bg-white/10 border border-white/15">
-                <p className="text-slate-200/85 font-bold">ยอดถูกใจเพื่อน</p>
-                <p className="font-black text-rose-300">{inspectedResident.heartsCount} ❤️</p>
-              </div>
+          <div className="px-1 pb-1 space-y-1">
+            <div className="flex items-center gap-3 text-[10px] font-bold tabular-nums [text-shadow:0_1px_3px_rgba(15,23,42,0.95)]">
+              <span className="text-white/85">
+                อบอุ่น <span className="text-emerald-200">{inspectedResident.comfortScore}/350</span>
+              </span>
+              <span className="text-white/85">
+                ถูกใจ <span className="text-rose-200">{inspectedResident.heartsCount} ❤️</span>
+              </span>
             </div>
 
             {(() => {
@@ -3077,31 +3050,31 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               });
               if (!traditionNotice) return null;
               return (
-                <div
-                  className={`rounded-xl px-2.5 py-2 border text-[11px] font-bold leading-snug ${
+                <p
+                  className={`text-[10px] font-semibold leading-snug [text-shadow:0_1px_3px_rgba(15,23,42,0.95)] ${
                     traditionNotice === 'male_entering_female'
-                      ? 'bg-amber-400/15 border-amber-300/45 text-amber-100'
-                      : 'bg-rose-400/15 border-rose-300/45 text-rose-100'
+                      ? 'text-amber-100'
+                      : 'text-rose-100'
                   }`}
                 >
                   {traditionNotice === 'male_entering_female'
                     ? `ธรรมเนียมไทย: เข้าบ้านฝ่ายหญิงจะถูกจับหมั้นหมาย (${getEngagementFeeForHomeTier(inspectedResident.homeId).toLocaleString()}🪙)`
                     : 'ธรรมเนียมไทย: เข้าบ้านฝ่ายชายจะเสียคะแนนความเป็นกุลสตรี (-15)'}
-                </div>
+                </p>
               );
             })()}
 
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-2 gap-x-1 gap-y-0">
               <button
                 type="button"
                 onClick={() => {
                   const matchedCard = dreamNeighbors.find((n) => n.id === inspectedResident.userId);
                   requestEnterNeighborHouse('dream_room', inspectedResident, matchedCard);
                 }}
-                className="h-9 px-2.5 rounded-xl bg-amber-300/85 hover:bg-amber-200 text-slate-950 text-xs font-black flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+                className="min-h-8 px-1.5 text-amber-100 hover:text-amber-50 text-[10.5px] font-bold flex items-center gap-1 [text-shadow:0_1px_3px_rgba(15,23,42,0.95)] cursor-pointer"
               >
                 <Home className="w-3.5 h-3.5 shrink-0" />
-                <span>เข้าชมห้อง 3D</span>
+                <span className="truncate">เข้าชมห้อง 3D</span>
               </button>
               <button
                 type="button"
@@ -3111,31 +3084,31 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                     requestEnterNeighborHouse('dream_plot', inspectedResident, matchedCard);
                   }
                 }}
-                className="h-9 px-2.5 rounded-xl bg-sky-400/85 hover:bg-sky-300 text-slate-950 text-xs font-black flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+                className="min-h-8 px-1.5 text-sky-100 hover:text-sky-50 text-[10.5px] font-bold flex items-center gap-1 [text-shadow:0_1px_3px_rgba(15,23,42,0.95)] cursor-pointer"
               >
                 <Blocks className="w-3.5 h-3.5 shrink-0" />
-                <span>ลาน Voxel 3D</span>
+                <span className="truncate">ลาน Voxel 3D</span>
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => handleToggleHeartNeighbor(inspectedResident.userId)}
-                className={`h-8 px-3 rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer tabular-nums ${
+                className={`h-8 px-3 rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer tabular-nums [text-shadow:0_1px_3px_rgba(15,23,42,0.95)] ${
                   inspectedResident.likedByMe
-                    ? 'bg-rose-400/90 text-slate-950'
-                    : 'bg-white/15 hover:bg-white/25 border border-white/20 text-rose-200'
+                    ? 'text-rose-100'
+                    : 'text-rose-200 hover:text-rose-100'
                 }`}
               >
-                <Heart className={`w-3.5 h-3.5 ${inspectedResident.likedByMe ? 'fill-slate-950' : 'text-rose-300'}`} />
+                <Heart className={`w-3.5 h-3.5 ${inspectedResident.likedByMe ? 'fill-rose-300 text-rose-300' : 'text-rose-300'}`} />
                 <span>{inspectedResident.likedByMe ? 'ถูกใจแล้ว' : 'ถูกใจ'}</span>
               </button>
               <button
                 type="button"
                 disabled={inspectedResident.helpedToday}
                 onClick={() => handleHelpNeighbor(inspectedResident.userId)}
-                className="flex-1 h-8 px-2.5 rounded-xl bg-emerald-400/85 hover:bg-emerald-300 text-slate-950 disabled:opacity-45 text-xs font-black flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+                className="min-h-8 px-1.5 text-emerald-100 hover:text-emerald-50 disabled:opacity-45 text-[10.5px] font-bold flex items-center gap-1 [text-shadow:0_1px_3px_rgba(15,23,42,0.95)] cursor-pointer whitespace-nowrap"
               >
                 <HandHeart className="w-3.5 h-3.5 shrink-0" />
                 <span>{inspectedResident.helpedToday ? 'ช่วยแล้ววันนี้' : 'ช่วยดูแลบ้าน (+15🪙)'}</span>
@@ -3143,8 +3116,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             </div>
 
             {inspectedResident.shopItems.length > 0 && (
-              <div className="pt-2 border-t border-white/15 space-y-1.5">
-                <p className="text-[11px] font-black text-white flex items-center gap-1">
+              <div className="pt-1 space-y-0.5">
+                <p className="text-[10px] font-bold text-white/90 flex items-center gap-1 [text-shadow:0_1px_3px_rgba(15,23,42,0.95)]">
                   <Store className="w-3.5 h-3.5 text-amber-300" />
                   <span>แผงขายของหน้าบ้าน</span>
                 </p>
@@ -3153,14 +3126,14 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   return (
                     <div
                       key={item.id}
-                      className="bg-white/10 border border-white/15 px-2.5 py-1.5 rounded-xl flex items-center justify-between gap-2"
+                      className="flex items-center justify-between gap-2 py-0.5"
                     >
-                      <span className="text-[11px] font-bold text-white truncate">{item.titleTh}</span>
+                      <span className="text-[10px] font-semibold text-white/90 truncate [text-shadow:0_1px_3px_rgba(15,23,42,0.95)]">{item.titleTh}</span>
                       <button
                         type="button"
                         disabled={!matchedCard || farmState.coins < item.priceCoins}
                         onClick={() => matchedCard && handleBuyNeighborShopItem(matchedCard, item)}
-                        className="bg-amber-300/90 hover:bg-amber-200 text-slate-950 h-6 px-2 rounded-lg text-[10px] font-black cursor-pointer disabled:opacity-45 shrink-0 tabular-nums"
+                        className="min-h-7 px-1.5 text-amber-100 hover:text-amber-50 text-[10px] font-bold cursor-pointer disabled:opacity-45 shrink-0 tabular-nums"
                       >
                         ซื้อ {item.priceCoins}🪙
                       </button>
