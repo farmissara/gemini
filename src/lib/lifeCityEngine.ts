@@ -9355,14 +9355,14 @@ export const reportCorruptClassmate = (
 
 export interface StudentAcademicInput {
   gpax: number; // 0.00..4.00
-  attendanceRate: number; // 0..100
+  attendanceRate: number | null; // 0..100, null when no attendance records exist
   meritPoints: number;
   demeritPoints: number;
 }
 
 export interface AcademicCityPerksSummary {
   gpax: number;
-  attendanceRate: number;
+  attendanceRate: number | null;
   netBehaviorScore: number;
   loanInterestDiscountPct: number;
   dailyScholarshipCoins: number;
@@ -9373,11 +9373,14 @@ export interface AcademicCityPerksSummary {
 
 export const computeAcademicCityPerks = (input: StudentAcademicInput): AcademicCityPerksSummary => {
   const gpax = clamp(Number(input.gpax || 0), 0, 4);
-  const attendanceRate = clamp(Number(input.attendanceRate || 0), 0, 100);
+  const attendanceRate =
+    input.attendanceRate === null || !Number.isFinite(input.attendanceRate)
+      ? null
+      : clamp(input.attendanceRate, 0, 100);
   const netBehaviorScore = Math.max(0, Number(input.meritPoints || 0) - Number(input.demeritPoints || 0));
 
   let loanDiscount = 0;
-  if (attendanceRate >= 90) loanDiscount += 2;
+  if (attendanceRate !== null && attendanceRate >= 90) loanDiscount += 2;
   if (gpax >= 3.2) loanDiscount += 2;
   if (netBehaviorScore >= 20) loanDiscount += 1;
 
@@ -9387,7 +9390,7 @@ export const computeAcademicCityPerks = (input: StudentAcademicInput): AcademicC
     unlockedLicenseIds.push('honors_finance_license');
     unlockedLicenseNamesTh.push('ใบอนุญาตวาณิชธนกิจ (GPAX ≥ 3.00)');
   }
-  if (attendanceRate >= 85) {
+  if (attendanceRate !== null && attendanceRate >= 85) {
     unlockedLicenseIds.push('punctual_civic_badge');
     unlockedLicenseNamesTh.push('ตราพลเมืองตรงเวลา (เช็คชื่อ ≥ 85%)');
   }
@@ -9397,19 +9400,22 @@ export const computeAcademicCityPerks = (input: StudentAcademicInput): AcademicC
   }
 
   const dailyScholarshipCoins = Math.round(
-    60 + gpax * 35 + (attendanceRate >= 85 ? 50 : 20) + Math.min(80, netBehaviorScore * 2)
+    60 +
+      gpax * 35 +
+      (attendanceRate === null ? 0 : attendanceRate >= 85 ? 50 : 20) +
+      Math.min(80, netBehaviorScore * 2)
   );
 
   const tierLabelTh =
-    gpax >= 3.5 && attendanceRate >= 92
+    gpax >= 3.5 && attendanceRate !== null && attendanceRate >= 92
       ? 'ระดับเกียรตินิยม (Honors Scholar)'
-      : gpax >= 3.0 || attendanceRate >= 85
+      : gpax >= 3.0 || (attendanceRate !== null && attendanceRate >= 85)
         ? 'ระดับพลเมืองดีเด่น (Merit Citizen)'
         : 'ระดับมาตรฐาน (Active Learner)';
 
   return {
     gpax: Number(gpax.toFixed(2)),
-    attendanceRate: Math.round(attendanceRate),
+    attendanceRate: attendanceRate === null ? null : Math.round(attendanceRate),
     netBehaviorScore,
     loanInterestDiscountPct: clamp(loanDiscount, 0, 5),
     dailyScholarshipCoins,
@@ -9448,7 +9454,7 @@ export const claimAcademicScholarship = (
       state,
       'city_hall',
       'success',
-      `รับทุนการศึกษา ${perks.tierLabelTh} (GPAX ${perks.gpax.toFixed(2)} · เข้าเรียน ${perks.attendanceRate}%) +${perks.dailyScholarshipCoins}🪙`
+      `รับทุนการศึกษา ${perks.tierLabelTh} (GPAX ${perks.gpax.toFixed(2)} · เข้าเรียน ${perks.attendanceRate === null ? 'ไม่มีข้อมูล' : `${perks.attendanceRate}%`}) +${perks.dailyScholarshipCoins}🪙`
     ),
     updatedAt: new Date().toISOString(),
   };

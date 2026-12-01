@@ -1139,6 +1139,16 @@ describe('lifeCityEngine — complete city simulation', () => {
     assert.equal(perks.loanInterestDiscountPct, 5);
     assert.ok(perks.unlockedLicenseIds.length === 3);
 
+    const unknownAttendance = computeAcademicCityPerks({
+      gpax: 0,
+      attendanceRate: null,
+      meritPoints: 0,
+      demeritPoints: 0,
+    });
+    assert.equal(unknownAttendance.attendanceRate, null);
+    assert.equal(unknownAttendance.loanInterestDiscountPct, 0);
+    assert.equal(unknownAttendance.unlockedLicenseIds.includes('punctual_civic_badge'), false);
+
     const scholRes = claimAcademicScholarship(state, {
       gpax: 3.75,
       attendanceRate: 96,

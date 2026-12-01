@@ -875,7 +875,9 @@ export const CityGovernanceAndSeasonsModal: React.FC<CityGovernanceAndSeasonsMod
                     </div>
                     <div className="game-slot rounded-xl p-2">
                       <p className="text-[10px] text-[#6E5C46]">มาเรียน</p>
-                      <p className="text-sm font-black text-emerald-800">{academicPerks.attendanceRate}%</p>
+                      <p className="text-sm font-black text-emerald-800">
+                        {academicPerks.attendanceRate === null ? 'ไม่มีข้อมูล' : `${academicPerks.attendanceRate}%`}
+                      </p>
                     </div>
                     <div className="game-slot rounded-xl p-2">
                       <p className="text-[10px] text-[#6E5C46]">ลดดอกเบี้ย</p>

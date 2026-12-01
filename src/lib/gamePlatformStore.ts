@@ -178,6 +178,7 @@ export async function listTournamentEntries(tournamentId: string): Promise<GameT
 
 export async function recordLearningEvent(params: {
   schoolId: string;
+  studentId?: string;
   eventType:
     | 'mission_started'
     | 'mission_completed'
@@ -204,6 +205,7 @@ export async function recordLearningEvent(params: {
   const { error } = await client.from('game_learning_events').insert({
     school_id: params.schoolId,
     user_id: userId,
+    student_id: params.studentId || null,
     event_type: params.eventType,
     mission_id: params.missionId || null,
     tournament_id: params.tournamentId || null,

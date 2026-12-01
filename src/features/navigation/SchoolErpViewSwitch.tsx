@@ -823,6 +823,7 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                   assignments={viewAssignments}
                   behaviorRecords={viewBehaviorRecords}
                   questions={schoolQuestions}
+                  timetableSlots={viewTimetableSlots}
                   playerScores={viewPlayerScores}
                   rewardItems={rewardItems}
                   onEarnRewards={props.onEarnRewards}

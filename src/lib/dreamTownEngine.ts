@@ -1911,13 +1911,13 @@ export interface SchoolHonorBadgeInfo {
 }
 
 export function computeSchoolHonorBadge(input: {
-  attendanceRate: number;
+  attendanceRate: number | null;
   gpax: number;
   meritPoints: number;
   demeritPoints: number;
 }): SchoolHonorBadgeInfo {
   const netMerit = Math.max(0, input.meritPoints - input.demeritPoints);
-  if (input.attendanceRate >= 94 && netMerit >= 22 && input.gpax >= 3.3) {
+  if (input.attendanceRate !== null && input.attendanceRate >= 94 && netMerit >= 22 && input.gpax >= 3.3) {
     return {
       tier: 'merit_gold',
       titleTh: 'ธงเกียรติยศทองคำประจำเมือง',
@@ -1933,7 +1933,7 @@ export function computeSchoolHonorBadge(input: {
       colorHex: '#6366f1',
     };
   }
-  if (input.attendanceRate >= 88) {
+  if (input.attendanceRate !== null && input.attendanceRate >= 88) {
     return {
       tier: 'attendance_star',
       titleTh: 'ดาวเด่นมาเรียนสม่ำเสมอ',

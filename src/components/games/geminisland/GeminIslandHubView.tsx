@@ -68,6 +68,8 @@ import type {
   RewardRedemptionRequest,
   SchoolFeatureFlags,
   Student,
+  QuizQuestion,
+  TimetableSlot,
 } from '../../../types';
 import { sendEduVerseNotification } from '../../../lib/pushNotifications';
 import {
@@ -242,6 +244,7 @@ import { ThaiHouseTraditionWarningModal } from './ThaiHouseTraditionWarningModal
 import { DreamTownMenuModal, type DreamMenuTab } from './DreamTownMenuModal';
 import { MyHomeHubDrawer } from './MyHomeHubDrawer';
 import { CityGameWheelOverlay } from './CityGameWheelOverlay';
+import { LearningPassportModal } from './LearningPassportModal';
 import { TownMinimapRadar, type PlayerRadarTelemetry } from './TownMinimapRadar';
 import { VirtualThumbstick } from './VirtualThumbstick';
 import type { DreamRoomGuestProfile } from '../voxel/DreamRoom3DModal';
@@ -306,6 +309,8 @@ export interface GeminIslandHubViewProps {
   currentUser: AuthUser | null;
   schoolId: string;
   students: Student[];
+  questions?: QuizQuestion[];
+  timetableSlots?: TimetableSlot[];
   attendance?: AttendanceRecord[];
   behaviorRecords?: BehaviorRecord[];
   lang: AppLanguage;
@@ -381,6 +386,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   currentUser,
   schoolId,
   students,
+  questions = [],
+  timetableSlots = [],
   attendance = [],
   behaviorRecords = [],
   lang,
@@ -944,6 +951,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const [survivalModalOpen, setSurvivalModalOpen] = useState<boolean>(false);
   const [showWorkplaceMiniGame, setShowWorkplaceMiniGame] = useState<boolean>(false);
   const [showGameWheel, setShowGameWheel] = useState<boolean>(false);
+  const [learningPassportOpen, setLearningPassportOpen] = useState(false);
   const [qualityMode, setQualityMode] = useState<'high' | 'eco'>(() => {
     try {
       const saved = window.localStorage.getItem('lifetown_graphics_quality_v1');
@@ -959,29 +967,35 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const [underworldModalTab, setUnderworldModalTab] = useState<UnderworldLotteryTab | null>(null);
   const [governanceModalTab, setGovernanceModalTab] = useState<GovernanceModalTab | null>(null);
 
-  const studentAcademicInput: StudentAcademicInput = useMemo(() => {
-    const matchedStudent =
+  const learningStudent = useMemo(
+    () =>
       students.find((s) => s.id === currentUser?.studentRecordId) ||
       students.find(
         (s) => `${s.firstNameTh} ${s.lastNameTh}`.trim() === (currentUser?.fullNameTh || '').trim()
       ) ||
-      students[0];
+      students[0],
+    [students, currentUser?.studentRecordId, currentUser?.fullNameTh]
+  );
+
+  const studentAcademicInput: StudentAcademicInput = useMemo(() => {
+    const matchedStudent = learningStudent;
     if (!matchedStudent) {
-      return { gpax: 3.15, attendanceRate: 92, meritPoints: 18, demeritPoints: 0 };
+      return { gpax: 0, attendanceRate: null, meritPoints: 0, demeritPoints: 0 };
     }
     const myAttendance = attendance.filter((a) => a.studentId === matchedStudent.id);
     const presentCount = myAttendance.filter((a) => a.status === 'present' || a.status === 'late').length;
-    const attendanceRate = myAttendance.length > 0 ? Math.round((presentCount / myAttendance.length) * 100) : 92;
+    const attendanceRate =
+      myAttendance.length > 0 ? Math.round((presentCount / myAttendance.length) * 100) : null;
     const myBehavior = behaviorRecords.filter((b) => b.studentId === matchedStudent.id);
     const meritPoints = myBehavior.filter((b) => b.type === 'merit').reduce((sum, b) => sum + (b.points || 0), 0);
     const demeritPoints = myBehavior.filter((b) => b.type === 'demerit').reduce((sum, b) => sum + (b.points || 0), 0);
     return {
-      gpax: matchedStudent.gpa && matchedStudent.gpa > 0 ? matchedStudent.gpa : 3.2,
+      gpax: matchedStudent.gpa && matchedStudent.gpa > 0 ? matchedStudent.gpa : 0,
       attendanceRate,
-      meritPoints: meritPoints || Math.max(12, Math.round((matchedStudent.behaviorScore || 80) * 0.25)),
+      meritPoints,
       demeritPoints,
     };
-  }, [students, currentUser?.studentRecordId, currentUser?.fullNameTh, attendance, behaviorRecords]);
+  }, [learningStudent, attendance, behaviorRecords]);
 
   const academicPerks = useMemo(
     () => computeAcademicCityPerks(studentAcademicInput),
@@ -5157,6 +5171,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           hasActiveThiefOrScam={Boolean(
             cityState.activeThief || cityState.activeScam || cityState.activeMultiStepScam
           )}
+          showLearningPassport={Boolean(currentUser && currentUser.role !== 'parent')}
           activeSeasonTheme={dreamTownState.activeSeasonTheme || 'normal'}
           deliveryMissionActive={Boolean(deliveryMission)}
           onClose={() => setShowGameWheel(false)}
@@ -5179,6 +5194,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           }}
           onOpenSurvival={() => setSurvivalModalOpen(true)}
           onOpenPlaybook={() => setShowPlaybookModal(true)}
+          onOpenLearningPassport={() => setLearningPassportOpen(true)}
           onTriggerNextAction={() => {
             if (nextBestAction.switchToFarm && onSwitchToFarmPlots) {
               onSwitchToFarmPlots();
@@ -5296,6 +5312,27 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         }}
         onClose={() => setGovernanceModalTab(null)}
       />
+
+      {currentUser && (
+        <LearningPassportModal
+          open={learningPassportOpen}
+          onClose={() => setLearningPassportOpen(false)}
+          schoolId={effectiveSchoolId}
+          userId={currentUser.id}
+          studentId={learningStudent?.id}
+          studentName={
+            learningStudent
+              ? `${learningStudent.firstNameTh} ${learningStudent.lastNameTh}`.trim()
+              : currentUser.fullNameTh || currentUser.fullNameEn || 'นักเรียน'
+          }
+          studentGradeLevel={learningStudent?.gradeLevel || ''}
+          questions={questions}
+          timetableSlots={timetableSlots}
+          students={students}
+          isStaff={['super_admin', 'admin', 'teacher'].includes(currentUser.role)}
+          onEarnRewards={onEarnRewards}
+        />
+      )}
 
       {activeChest && activeChestQuestion && (
         <TreasureQuizPopup

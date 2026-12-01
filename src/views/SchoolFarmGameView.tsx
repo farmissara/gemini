@@ -39,6 +39,7 @@ import type {
   RewardItem,
   School,
   Student,
+  TimetableSlot,
   UserRole,
 } from '../types';
 import { emitAppToast } from '../components/common/ToastProvider';
@@ -209,6 +210,7 @@ interface SchoolFarmGameViewProps {
   assignments?: Assignment[];
   behaviorRecords?: BehaviorRecord[];
   questions?: QuizQuestion[];
+  timetableSlots?: TimetableSlot[];
   playerScores?: PlayerScore[];
   rewardItems?: RewardItem[];
   onEarnRewards?: (userId: string, exp: number, gems: number, isWin: boolean) => void;
@@ -373,6 +375,7 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
   assignments = [],
   behaviorRecords = [],
   questions = [],
+  timetableSlots = [],
   playerScores = [],
   rewardItems = [],
   onEarnRewards,
@@ -1986,6 +1989,8 @@ export const SchoolFarmGameView: React.FC<SchoolFarmGameViewProps> = ({
           currentUser={currentUser}
           schoolId={schoolId}
           students={students}
+          questions={questions}
+          timetableSlots={timetableSlots}
           attendance={attendance}
           behaviorRecords={behaviorRecords}
           lang={lang}

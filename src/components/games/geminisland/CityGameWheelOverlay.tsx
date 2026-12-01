@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Compass,
   Crown,
+  GraduationCap,
   Gamepad2,
   Hammer,
   HeartPulse,
@@ -44,6 +45,7 @@ interface CityGameWheelOverlayProps {
   ambienceOn: boolean;
   totalReadyQuests: number;
   hasActiveThiefOrScam: boolean;
+  showLearningPassport?: boolean;
   activeSeasonTheme?: TownSeasonTheme;
   deliveryMissionActive?: boolean;
   onClose: () => void;
@@ -57,6 +59,7 @@ interface CityGameWheelOverlayProps {
   onOpenDreamMenu: () => void;
   onOpenSurvival: () => void;
   onOpenPlaybook: () => void;
+  onOpenLearningPassport: () => void;
   onTriggerNextAction: () => void;
   onTriggerStarterStep: (step: StarterProgressStep) => void;
   onToggleCameraPreset: () => void;
@@ -76,6 +79,7 @@ export const CityGameWheelOverlay: React.FC<CityGameWheelOverlayProps> = ({
   ambienceOn,
   totalReadyQuests,
   hasActiveThiefOrScam,
+  showLearningPassport = true,
   activeSeasonTheme = 'normal',
   deliveryMissionActive = false,
   onClose,
@@ -89,6 +93,7 @@ export const CityGameWheelOverlay: React.FC<CityGameWheelOverlayProps> = ({
   onOpenDreamMenu,
   onOpenSurvival,
   onOpenPlaybook,
+  onOpenLearningPassport,
   onTriggerNextAction,
   onTriggerStarterStep,
   onToggleCameraPreset,
@@ -299,6 +304,24 @@ export const CityGameWheelOverlay: React.FC<CityGameWheelOverlayProps> = ({
                     </span>
                   )}
                 </button>
+
+                {showLearningPassport && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenLearningPassport();
+                    }}
+                    className="game-card rounded-2xl p-2.5 flex flex-col items-center justify-center gap-1.5 text-center hover:-translate-y-0.5 transition cursor-pointer min-h-[78px]"
+                  >
+                    <span className="w-10 h-10 rounded-2xl bg-cyan-100 text-cyan-800 flex items-center justify-center">
+                      <GraduationCap className="w-5 h-5" />
+                    </span>
+                    <span className="text-[11px] font-black text-[#2C2218] leading-tight">
+                      เรียนวันนี้
+                    </span>
+                  </button>
+                )}
               </div>
 
               {/* Timed 3D Street Delivery Mission + Thai Festival Theme Switcher */}
