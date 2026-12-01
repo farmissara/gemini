@@ -774,73 +774,8 @@ async function createApp() {
   });
 
   // 6. LifeTown Cyber Literacy AI Scammer Simulator
-  app.post('/api/city-ai/scam-chat', async (req: Request, res: Response) => {
-    const authHeader = req.get('authorization') || '';
-    const token = authHeader.match(/^Bearer\s+(.+)$/i)?.[1] || '';
-
-    let ai: GoogleGenAI | null = null;
-    let usingSchoolAiQuota = false;
-
-    try {
-      const rateKey = token ? `token:${token.slice(-16)}` : `ip:${req.ip || 'local'}`;
-      const rateCheck = await consumeAiCall(rateKey);
-      if (!rateCheck.allowed) {
-        return res.status(429).json({
-          error: 'AI_RATE_LIMITED',
-          message: `ใช้งาน AI บ่อยเกินไป กรุณารอสักครู่ (${rateCheck.retryAfterSeconds} วินาที)`,
-          retryAfterSeconds: rateCheck.retryAfterSeconds,
-        });
-      }
-    } catch (rateErr) {
-      console.warn('[City AI] Rate check error:', rateErr instanceof Error ? rateErr.message : String(rateErr));
-    }
-
-    if (token) {
-      const url = getServerEnv('SUPABASE_URL') || getServerEnv('VITE_SUPABASE_URL');
-      const anonKey =
-        getServerEnv('SUPABASE_ANON_KEY') ||
-        getServerEnv('SUPABASE_PUBLISHABLE_KEY') ||
-        getServerEnv('VITE_SUPABASE_ANON_KEY') ||
-        getServerEnv('VITE_SUPABASE_PUBLISHABLE_KEY');
-      const serviceKey = getServerEnv('SUPABASE_SERVICE_ROLE_KEY');
-      if (url && anonKey && serviceKey) {
-        try {
-          const authClient = createClient(url, anonKey, {
-            auth: { persistSession: false, autoRefreshToken: false },
-            global: { headers: { Authorization: `Bearer ${token}` } },
-          });
-          const adminClient = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-          const { data: authData } = await authClient.auth.getUser(token);
-          if (authData?.user) {
-            const { data: profile } = await adminClient
-              .from('user_profiles')
-              .select('school_id, status')
-              .eq('id', authData.user.id)
-              .maybeSingle();
-            if (profile?.status === 'active' && profile.school_id) {
-              const prep = await prepareSchoolAiRequest(req, profile.school_id, authData.user.id, getServerEnv);
-              if (prep.allowed) {
-                ai = getSchoolAiContext(req)?.client || null;
-                usingSchoolAiQuota = Boolean(ai);
-              }
-            }
-          }
-        } catch (err) {
-          console.warn('[City AI] Supabase AI lookup failed, checking env key:', err instanceof Error ? err.message : String(err));
-        }
-      }
-    }
-
-    if (!ai) {
-      const serverApiKey = getServerEnv('GEMINI_API_KEY');
-      if (serverApiKey) {
-        ai = new GoogleGenAI({
-          apiKey: serverApiKey,
-          httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-        });
-      }
-    }
-
+  app.post('/api/city-ai/scam-chat', requireActiveSupabaseUser, async (req: Request, res: Response) => {
+    const ai = getSchoolAiContext(req)?.client;
     if (!ai) {
       return res.status(503).json({
         error: 'SCHOOL_AI_KEY_NOT_CONFIGURED',
@@ -867,9 +802,7 @@ async function createApp() {
         return res.status(400).json({ error: 'INVALID_REQUEST', message: 'ข้อความหรือประวัติสนทนายาวเกินกำหนด' });
       }
 
-      if (usingSchoolAiQuota) {
-        if (!(await reserveCareerQuestAiQuota(req, res))) return;
-      }
+      if (!(await reserveCareerQuestAiQuota(req, res))) return;
 
       const scenarioPrompts: Record<string, string> = {
         call_center_police: 'แก๊งคอลเซ็นเตอร์แอบอ้างเป็นเจ้าหน้าที่ตำรวจ/DSI แจ้งว่าบัญชีผู้เล่นพัวพันคดีฟอกเงิน ต้องโอนเงินมาตรวจสอบผ่านลิงก์ด่วน',
@@ -928,15 +861,11 @@ async function createApp() {
         },
       });
 
-      if (usingSchoolAiQuota) {
-        await finishSchoolAiRequest(req, response.usageMetadata, 'succeeded', getServerEnv);
-      }
+      await finishSchoolAiRequest(req, response.usageMetadata, 'succeeded', getServerEnv);
       const parsed = JSON.parse((response.text || '{}').trim());
       return res.json({ result: parsed });
     } catch (err) {
-      if (usingSchoolAiQuota) {
-        await finishSchoolAiRequest(req, null, 'failed', getServerEnv);
-      }
+      await finishSchoolAiRequest(req, null, 'failed', getServerEnv);
       return handleGeminiError(res, err);
     }
   });

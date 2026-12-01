@@ -865,9 +865,9 @@ export const CareerQuestView: React.FC<CareerQuestViewProps> = ({
               onNavigate(targetAppTab as NavTab);
             }
           }}
-          onReward={(exp, gems) => {
-            if (onEarnRewards) onEarnRewards(effectiveUserId, exp, gems, true);
-          }}
+          onReward={onEarnRewards
+            ? (exp, gems) => onEarnRewards(effectiveUserId, exp, gems, true)
+            : undefined}
         />
       )}
 
@@ -2036,9 +2036,9 @@ export const CareerQuestView: React.FC<CareerQuestViewProps> = ({
                         onNavigate(targetAppTab as NavTab);
                       }
                     }}
-                    onReward={(exp, gems) => {
-                      if (onEarnRewards) onEarnRewards(effectiveUserId, exp, gems, true);
-                    }}
+                    onReward={onEarnRewards
+                      ? (exp, gems) => onEarnRewards(effectiveUserId, exp, gems, true)
+                      : undefined}
                   />
                 ) : (
                   <MultiplayerPlatformCenter

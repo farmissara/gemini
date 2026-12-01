@@ -22,6 +22,8 @@ export async function loadSupabasePatchMigrationSql(): Promise<string> {
     lifeCityEconomyRpcMigrationSql,
     curriculumMissionsMigrationSql,
     multiplayerGuildTournamentMigrationSql,
+    lifeTownLearningEventsStaffScopeMigrationSql,
+    hardenGameSubmissionsMigrationSql,
   ] = await Promise.all([
     import('../../supabase/migrations/20261111000002_patch_all_latest_migrations.sql?raw'),
     import('../../supabase/migrations/20261125_course_classification.sql?raw'),
@@ -40,6 +42,8 @@ export async function loadSupabasePatchMigrationSql(): Promise<string> {
     import('../../supabase/migrations/20261201000001_life_city_economy_rpc.sql?raw'),
     import('../../supabase/migrations/20261201000002_curriculum_missions.sql?raw'),
     import('../../supabase/migrations/20261201000003_multiplayer_guild_tournament.sql?raw'),
+    import('../../supabase/migrations/20261201000004_lifetown_learning_events_staff_scope.sql?raw'),
+    import('../../supabase/migrations/20261201000005_harden_game_submissions.sql?raw'),
   ]);
 
   return [
@@ -60,6 +64,8 @@ export async function loadSupabasePatchMigrationSql(): Promise<string> {
     lifeCityEconomyRpcMigrationSql.default,
     curriculumMissionsMigrationSql.default,
     multiplayerGuildTournamentMigrationSql.default,
+    lifeTownLearningEventsStaffScopeMigrationSql.default,
+    hardenGameSubmissionsMigrationSql.default,
   ].join('\n\n');
 }
 

@@ -1577,10 +1577,15 @@ export interface CurriculumMissionProgress {
   missionId: string;
   userId: string;
   studentId?: string;
-  status: 'not_started' | 'in_progress' | 'completed';
+  studentName?: string;
+  status: 'not_started' | 'in_progress' | 'pending_review' | 'completed';
   score: number;
   attempts: number;
   completedAt?: string;
+  submittedAt?: string;
+  submissionNote?: string;
+  reviewedBy?: string;
+  rewardClaimedAt?: string;
   evidenceUrls: string[];
   teacherComment?: string;
 }

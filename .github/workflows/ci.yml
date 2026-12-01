@@ -39,6 +39,8 @@ jobs:
         run: npx supabase start
       - name: Apply migrations to a fresh database
         run: npx supabase db reset --no-seed --yes
+      - name: Audit game-data RLS and write privileges
+        run: npx supabase db query --file supabase/diagnostics/game_integrity_guardrails.sql
       - name: Stop local Supabase
         if: always()
         run: npx supabase stop --no-backup

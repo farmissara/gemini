@@ -10,8 +10,6 @@ import {
 } from 'lucide-react';
 import type { AppLanguage, AuthUser, PlayerScore, Student } from '../../types';
 import { CAMPUS_DATA_UPDATED_EVENT } from '../../lib/campusDataStore';
-import { readCityAccountBundle } from '../../lib/cityAccountSync';
-import { getMaxEnergyForState } from '../../lib/lifeCityEngine';
 
 export type QuickWarpTarget = 'dashboard' | 'classroom' | 'school_farm' | 'island';
 
@@ -36,6 +34,16 @@ export function useLiveIslandTelemetry(params: {
   const effectiveSchoolId = schoolId || currentUser?.schoolId || 'default-school';
   const effectiveUserId = currentUser?.id || 'guest-farmer';
   const [syncTick, setSyncTick] = useState(0);
+  const [snapshot, setSnapshot] = useState<IslandTelemetrySnapshot>({
+    level: 1,
+    exp: 0,
+    gems: 0,
+    coins: 0,
+    energy: 0,
+    maxEnergy: 100,
+    day: 1,
+    hasPlayerScore: false,
+  });
 
   useEffect(() => {
     const bump = () => setSyncTick((v) => v + 1);
@@ -47,25 +55,43 @@ export function useLiveIslandTelemetry(params: {
     };
   }, []);
 
-  void syncTick;
-  const playerScore = playerScores.find((p) => p.userId === currentUser?.id);
-  const exp = playerScore?.exp || 0;
-  const gems = playerScore?.gems || 0;
-  const level = Math.floor(exp / 500) + 1;
+  useEffect(() => {
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void Promise.all([
+        import('../../lib/cityAccountSync'),
+        import('../../lib/lifeCityEngine'),
+      ]).then(([cityAccountSync, lifeCityEngine]) => {
+        if (!active) return;
+        const playerScore = playerScores.find((p) => p.userId === currentUser?.id);
+        const exp = playerScore?.exp || 0;
+        const bundle = cityAccountSync.readCityAccountBundle(
+          effectiveSchoolId,
+          effectiveUserId,
+          currentUser,
+          students
+        );
+        setSnapshot({
+          level: Math.floor(exp / 500) + 1,
+          exp,
+          gems: playerScore?.gems || 0,
+          coins: bundle.farmState.coins,
+          energy: bundle.cityState.energy,
+          maxEnergy: lifeCityEngine.getMaxEnergyForState(bundle.cityState),
+          day: bundle.cityState.day,
+          hasPlayerScore: Boolean(playerScore),
+        });
+      }).catch((error: unknown) => {
+        console.error('[Quick Warp] Could not load game telemetry:', error);
+      });
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [effectiveSchoolId, effectiveUserId, currentUser, students, playerScores, syncTick]);
 
-  const bundle = readCityAccountBundle(effectiveSchoolId, effectiveUserId, currentUser, students);
-  const maxEnergy = getMaxEnergyForState(bundle.cityState);
-
-  return {
-    level,
-    exp,
-    gems,
-    coins: bundle.farmState.coins,
-    energy: bundle.cityState.energy,
-    maxEnergy,
-    day: bundle.cityState.day,
-    hasPlayerScore: Boolean(playerScore),
-  };
+  return snapshot;
 }
 
 interface QuickWarpMenuProps {

@@ -4,7 +4,6 @@ import type {
   LearningStrandId,
 } from '../types';
 import { getSupabaseClient } from './supabase';
-import { recordLearningEvent } from './gamePlatformStore';
 
 const LOCAL_PREFIX = 'eduverse_curriculum_missions_v1_';
 const PROGRESS_PREFIX = 'eduverse_curriculum_progress_v1_';
@@ -165,6 +164,10 @@ export async function loadMissionProgress(
     score: Number(row.score || 0),
     attempts: Number(row.attempts || 0),
     completedAt: row.completed_at || undefined,
+    submittedAt: row.submitted_at || undefined,
+    submissionNote: row.submission_note || undefined,
+    reviewedBy: row.reviewed_by || undefined,
+    rewardClaimedAt: row.reward_claimed_at || undefined,
     evidenceUrls: Array.isArray(row.evidence_urls) ? row.evidence_urls : [],
     teacherComment: row.teacher_comment || undefined,
   }));
@@ -172,28 +175,91 @@ export async function loadMissionProgress(
   return progress;
 }
 
-export async function completeCurriculumMission(params: {
-  schoolId: string;
-  missionId: string;
-  score: number;
-  evidenceUrls?: string[];
-}): Promise<{ completed: boolean; expReward: number; gemsReward: number; score: number }> {
+export async function loadMissionReviewQueue(
+  schoolId: string
+): Promise<CurriculumMissionProgress[]> {
   const client = getSupabaseClient();
   if (!client) throw new Error('ไม่สามารถเชื่อมต่อ Supabase');
-  const { data, error } = await client.rpc('complete_game_mission', {
+  const { data, error } = await client
+    .from('game_mission_progress')
+    .select('mission_id,user_id,student_id,status,score,attempts,completed_at,submitted_at,submission_note,reviewed_by,reward_claimed_at,evidence_urls,teacher_comment')
+    .eq('school_id', schoolId)
+    .eq('status', 'pending_review')
+    .order('submitted_at', { ascending: true });
+  if (error) throw new Error(`โหลดรายการรอตรวจไม่สำเร็จ: ${error.message}`);
+
+  const progress = (data || []).map((row): CurriculumMissionProgress => ({
+    missionId: row.mission_id,
+    userId: row.user_id,
+    studentId: row.student_id || undefined,
+    status: row.status,
+    score: Number(row.score || 0),
+    attempts: Number(row.attempts || 0),
+    completedAt: row.completed_at || undefined,
+    submittedAt: row.submitted_at || undefined,
+    submissionNote: row.submission_note || undefined,
+    reviewedBy: row.reviewed_by || undefined,
+    rewardClaimedAt: row.reward_claimed_at || undefined,
+    evidenceUrls: Array.isArray(row.evidence_urls) ? row.evidence_urls : [],
+    teacherComment: row.teacher_comment || undefined,
+  }));
+  const userIds = [...new Set(progress.map((item) => item.userId))];
+  if (userIds.length === 0) return progress;
+
+  const { data: profiles, error: profileError } = await client
+    .from('user_profiles')
+    .select('id,full_name_th')
+    .eq('school_id', schoolId)
+    .in('id', userIds);
+  if (profileError) throw new Error(`โหลดชื่อนักเรียนไม่สำเร็จ: ${profileError.message}`);
+  const names = new Map((profiles || []).map((profile) => [profile.id, profile.full_name_th]));
+  return progress.map((item) => ({ ...item, studentName: names.get(item.userId) || undefined }));
+}
+
+export async function submitCurriculumMissionForReview(params: {
+  schoolId: string;
+  missionId: string;
+  submissionNote: string;
+}): Promise<void> {
+  const client = getSupabaseClient();
+  if (!client) throw new Error('ไม่สามารถเชื่อมต่อ Supabase');
+  const { error } = await client.rpc('submit_game_mission_for_review', {
     p_school_id: params.schoolId,
     p_mission_id: params.missionId,
-    p_score: Math.max(0, Math.min(100, Math.round(params.score))),
-    p_evidence_urls: params.evidenceUrls || [],
+    p_submission_note: params.submissionNote.trim(),
   });
   if (error) throw new Error(error.message);
-  const result = data as { completed: boolean; expReward: number; gemsReward: number; score: number };
-  await recordLearningEvent({
-    schoolId: params.schoolId,
-    eventType: result.completed ? 'mission_completed' : 'mission_failed',
-    missionId: params.missionId,
-    score: result.score,
-    payload: { expReward: result.expReward, gemsReward: result.gemsReward },
+}
+
+export async function reviewCurriculumMission(params: {
+  schoolId: string;
+  missionId: string;
+  userId: string;
+  approved: boolean;
+  comment: string;
+}): Promise<void> {
+  const client = getSupabaseClient();
+  if (!client) throw new Error('ไม่สามารถเชื่อมต่อ Supabase');
+  const { error } = await client.rpc('review_game_mission_submission', {
+    p_school_id: params.schoolId,
+    p_mission_id: params.missionId,
+    p_user_id: params.userId,
+    p_approved: params.approved,
+    p_comment: params.comment.trim(),
   });
-  return result;
+  if (error) throw new Error(error.message);
+}
+
+export async function claimCurriculumMissionReward(params: {
+  schoolId: string;
+  missionId: string;
+}): Promise<{ claimed: boolean; expReward: number; gemsReward: number; claimedAt?: string }> {
+  const client = getSupabaseClient();
+  if (!client) throw new Error('ไม่สามารถเชื่อมต่อ Supabase');
+  const { data, error } = await client.rpc('claim_game_mission_reward', {
+    p_school_id: params.schoolId,
+    p_mission_id: params.missionId,
+  });
+  if (error) throw new Error(error.message);
+  return data as { claimed: boolean; expReward: number; gemsReward: number; claimedAt?: string };
 }

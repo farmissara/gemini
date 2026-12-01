@@ -65,8 +65,22 @@ export default defineConfig(() => {
             /\.(?:js|mjs|css|map|png|jpg|jpeg|svg|ico|webp|woff2?)$/i,
           ],
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,svg,woff,woff2}', 'pwa-*.png', 'apple-touch-icon.png', 'favicon.png'],
+          globPatterns: ['**/*.{css,html,ico,svg,woff,woff2}', 'pwa-*.png', 'apple-touch-icon.png', 'favicon.png'],
           runtimeCaching: [
+            {
+              urlPattern: /\/assets\/.*\.(?:js|mjs)$/,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'app-code-cache',
+                expiration: {
+                  maxEntries: 160,
+                  maxAgeSeconds: 60 * 60 * 24 * 90,
+                },
+                cacheableResponse: {
+                  statuses: [200],
+                },
+              },
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',

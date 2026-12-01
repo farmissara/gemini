@@ -69,8 +69,12 @@ export const MultiplayerPlatformCenter: React.FC<MultiplayerPlatformCenterProps>
 
   const handleJoinGuild = async () => {
     if (!selectedGuild) return;
-    const joined = await joinGameGuild(schoolId, selectedGuild.id, currentUser?.studentRecordId);
-    setNotice(joined ? `เข้าร่วม Guild "${selectedGuild.nameTh}" สำเร็จ` : 'เข้าร่วม Guild ไม่สำเร็จ');
+    try {
+      const joined = await joinGameGuild(schoolId, selectedGuild.id);
+      setNotice(joined ? `เข้าร่วม Guild "${selectedGuild.nameTh}" สำเร็จ` : 'เข้าร่วม Guild ไม่สำเร็จ');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'เข้าร่วม Guild ไม่สำเร็จ');
+    }
   };
 
   const handleCreateTournament = async () => {

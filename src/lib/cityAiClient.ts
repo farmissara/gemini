@@ -29,19 +29,13 @@ export async function sendCityAiScamChatTurn(
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
-
-  try {
-    const client = getSupabaseClient();
-    if (client) {
-      const { data } = await client.auth.getSession();
-      const token = data.session?.access_token;
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
-      }
-    }
-  } catch {
-    // Proceed without bearer token; server checks env key fallback
-  }
+  const client = getSupabaseClient();
+  if (!client) throw new Error('กรุณาเข้าสู่ระบบก่อนใช้งาน AI');
+  const { data: sessionData, error } = await client.auth.getSession();
+  if (error) throw new Error(`ตรวจสอบเซสชันไม่สำเร็จ: ${error.message}`);
+  const token = sessionData.session?.access_token;
+  if (!token) throw new Error('กรุณาเข้าสู่ระบบก่อนใช้งาน AI');
+  headers.Authorization = `Bearer ${token}`;
 
   const response = await fetch('/api/city-ai/scam-chat', {
     method: 'POST',
@@ -49,13 +43,13 @@ export async function sendCityAiScamChatTurn(
     body: JSON.stringify(payload),
   });
 
-  const data = (await response.json().catch(() => null)) as
+  const responseData = (await response.json().catch(() => null)) as
     | { result?: CityAiScamTurnResponse; message?: string; error?: string }
     | null;
 
-  if (!response.ok || !data?.result) {
-    throw new Error(data?.message || `AI Scam Simulator error (${response.status})`);
+  if (!response.ok || !responseData?.result) {
+    throw new Error(responseData?.message || `AI Scam Simulator error (${response.status})`);
   }
 
-  return data.result;
+  return responseData.result;
 }

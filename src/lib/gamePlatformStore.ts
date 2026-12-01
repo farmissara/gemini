@@ -74,46 +74,40 @@ export async function createGameGuild(
   const { data: session } = await client.auth.getSession();
   const userId = session.session?.user?.id;
   if (!userId) throw new Error('กรุณาเข้าสู่ระบบ');
-  const { data, error } = await client
-    .from('game_guilds')
-    .insert({
-      school_id: schoolId,
-      name_th: nameTh.trim().slice(0, 80),
-      grade_level: gradeLevel || null,
-      owner_user_id: userId,
-    })
-    .select('*')
-    .single();
+  const { data, error } = await client.rpc('create_game_guild', {
+    p_school_id: schoolId,
+    p_name_th: nameTh.trim().slice(0, 80),
+    p_grade_level: gradeLevel || null,
+  });
   if (error) throw new Error(error.message);
+  const created = data as { id: string; schoolId: string; nameTh: string };
   return {
-    id: data.id,
-    schoolId: data.school_id,
-    nameTh: data.name_th,
-    gradeLevel: data.grade_level || undefined,
-    ownerUserId: data.owner_user_id,
-    status: data.status,
-    memberLimit: data.member_limit,
-    guildXp: data.guild_xp,
+    id: created.id,
+    schoolId: created.schoolId,
+    nameTh: created.nameTh,
+    gradeLevel,
+    ownerUserId: userId,
+    status: 'active',
+    memberLimit: 40,
+    guildXp: 0,
   };
 }
 
 export async function joinGameGuild(
   schoolId: string,
-  guildId: string,
-  studentId?: string
+  guildId: string
 ): Promise<boolean> {
   const client = getSupabaseClient();
   if (!client) return false;
   const { data: session } = await client.auth.getSession();
   const userId = session.session?.user?.id;
-  if (!userId) return false;
-  const { error } = await client.from('game_guild_members').upsert({
-    guild_id: guildId,
-    school_id: schoolId,
-    user_id: userId,
-    student_id: studentId || null,
-  }, { onConflict: 'guild_id,user_id' });
-  return !error;
+  if (!userId) throw new Error('กรุณาเข้าสู่ระบบ');
+  const { data, error } = await client.rpc('join_game_guild', {
+    p_school_id: schoolId,
+    p_guild_id: guildId,
+  });
+  if (error) throw new Error(error.message);
+  return Boolean((data as { joined?: boolean } | null)?.joined);
 }
 
 export async function createGameTournament(params: {

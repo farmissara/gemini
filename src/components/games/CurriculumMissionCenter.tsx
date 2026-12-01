@@ -15,9 +15,12 @@ import type {
   CurriculumMissionProgress,
 } from '../../types';
 import {
-  completeCurriculumMission,
+  claimCurriculumMissionReward,
   loadCurriculumMissions,
   loadMissionProgress,
+  loadMissionReviewQueue,
+  reviewCurriculumMission,
+  submitCurriculumMissionForReview,
 } from '../../lib/curriculumMissionStore';
 
 interface CurriculumMissionCenterProps {
@@ -42,22 +45,49 @@ export const CurriculumMissionCenter: React.FC<CurriculumMissionCenterProps> = (
   const [loading, setLoading] = useState(true);
   const [workingId, setWorkingId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
+  const [reviewQueue, setReviewQueue] = useState<CurriculumMissionProgress[]>([]);
+  const [submissionNotes, setSubmissionNotes] = useState<Record<string, string>>({});
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      loadCurriculumMissions(schoolId),
-      loadMissionProgress(schoolId, userId),
-    ]).then(([nextMissions, nextProgress]) => {
-      if (!active) return;
-      setMissions(nextMissions);
-      setProgress(nextProgress);
-      setLoading(false);
-    });
+    const load = async () => {
+      setLoading(true);
+      try {
+        const [nextMissions, loadedProgress, nextReviewQueue] = await Promise.all([
+          loadCurriculumMissions(schoolId),
+          loadMissionProgress(schoolId, userId),
+          isStaff ? loadMissionReviewQueue(schoolId) : Promise.resolve([]),
+        ]);
+        const nextProgress = [...loadedProgress];
+        if (!isStaff && onReward) {
+          for (const item of nextProgress) {
+            if (item.status !== 'completed' || item.rewardClaimedAt) continue;
+            const reward = await claimCurriculumMissionReward({
+              schoolId,
+              missionId: item.missionId,
+            });
+            if (!reward.claimed) continue;
+            onReward(reward.expReward, reward.gemsReward);
+            item.rewardClaimedAt = reward.claimedAt || new Date().toISOString();
+          }
+        }
+        if (!active) return;
+        setMissions(nextMissions);
+        setProgress(nextProgress);
+        setReviewQueue(nextReviewQueue);
+      } catch (error) {
+        if (active) {
+          setNotice(error instanceof Error ? error.message : 'โหลดภารกิจไม่สำเร็จ');
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void load();
     return () => {
       active = false;
     };
-  }, [schoolId, userId]);
+  }, [schoolId, userId, isStaff, onReward]);
 
   const progressByMission = useMemo(
     () => new Map(progress.map((item) => [item.missionId, item])),
@@ -76,38 +106,62 @@ export const CurriculumMissionCenter: React.FC<CurriculumMissionCenterProps> = (
     onOpenMission?.(mission.targetAppTab);
   };
 
-  const handleReportScore = async (mission: CurriculumMission) => {
+  const handleSubmitForReview = async (mission: CurriculumMission) => {
+    const submissionNote = (submissionNotes[mission.id] || '').trim();
+    if (submissionNote.length < 20) {
+      setNotice('กรุณาสรุปสิ่งที่ทำหรือสิ่งที่เรียนรู้อย่างน้อย 20 ตัวอักษรก่อนส่ง');
+      return;
+    }
     setWorkingId(mission.id);
     setNotice('');
     try {
-      const result = await completeCurriculumMission({
+      await submitCurriculumMissionForReview({
         schoolId,
         missionId: mission.id,
-        score: mission.targetScore,
-        evidenceUrls: [],
+        submissionNote,
       });
       setProgress((prev) => [
         ...prev.filter((item) => item.missionId !== mission.id),
         {
           missionId: mission.id,
           userId,
-          status: result.completed ? 'completed' : 'in_progress',
-          score: result.score,
-          attempts: 1,
+          status: 'pending_review',
+          score: 0,
+          attempts: (progressByMission.get(mission.id)?.attempts || 0) + 1,
+          submittedAt: new Date().toISOString(),
+          submissionNote,
           evidenceUrls: [],
-          completedAt: result.completed ? new Date().toISOString() : undefined,
         },
       ]);
-      if (result.completed) {
-        onReward?.(result.expReward, result.gemsReward);
-      }
-      setNotice(
-        result.completed
-          ? `ภารกิจสำเร็จ รับ +${result.expReward} EXP และ +${result.gemsReward} เพชร`
-          : 'บันทึกผลลัพธ์แล้ว ยังต้องทำคะแนนเพิ่ม'
-      );
+      setSubmissionNotes((prev) => ({ ...prev, [mission.id]: '' }));
+      setNotice('ส่งผลภารกิจให้ครูตรวจแล้ว จะได้รับรางวัลเมื่อครูอนุมัติ');
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'ไม่สามารถบันทึกภารกิจได้');
+    } finally {
+      setWorkingId(null);
+    }
+  };
+
+  const handleReview = async (item: CurriculumMissionProgress, approved: boolean) => {
+    const key = `${item.missionId}:${item.userId}`;
+    setWorkingId(key);
+    setNotice('');
+    try {
+      await reviewCurriculumMission({
+        schoolId,
+        missionId: item.missionId,
+        userId: item.userId,
+        approved,
+        comment: approved ? 'ผ่านการตรวจสอบแล้ว' : 'กรุณาปรับปรุงผลงานแล้วส่งใหม่',
+      });
+      setReviewQueue((prev) => prev.filter(
+        (queued) => queued.missionId !== item.missionId || queued.userId !== item.userId
+      ));
+      setNotice(approved
+        ? 'อนุมัติภารกิจแล้ว นักเรียนจะได้รับรางวัลเมื่อเปิดหน้าภารกิจ'
+        : 'ส่งกลับให้นักเรียนปรับปรุงแล้ว');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'ตรวจภารกิจไม่สำเร็จ');
     } finally {
       setWorkingId(null);
     }
@@ -158,11 +212,61 @@ export const CurriculumMissionCenter: React.FC<CurriculumMissionCenterProps> = (
         </p>
       )}
 
+      {isStaff && (
+        <section className="rounded-2xl border border-amber-300/50 bg-amber-500/5 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-black text-[var(--color-text-title)]">ภารกิจที่รอตรวจ</h3>
+            <span className="rounded-lg bg-amber-500/10 px-2 py-1 text-xs font-bold text-amber-800">
+              {reviewQueue.length} รายการ
+            </span>
+          </div>
+          {reviewQueue.length === 0 ? (
+            <p className="text-xs text-[var(--color-text-muted)]">ไม่มีรายการรอตรวจ</p>
+          ) : (
+            <div className="space-y-2">
+              {reviewQueue.map((item) => {
+                const mission = missions.find((candidate) => candidate.id === item.missionId);
+                const key = `${item.missionId}:${item.userId}`;
+                return (
+                  <article key={key} className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-3 space-y-2">
+                    <div className="text-xs font-bold text-[var(--color-text-title)]">
+                      {item.studentName || item.userId} · {mission?.titleTh || 'ภารกิจ'}
+                    </div>
+                    <p className="whitespace-pre-wrap text-xs text-[var(--color-text-body)]">
+                      {item.submissionNote || 'ไม่มีรายละเอียดผลงาน'}
+                    </p>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={workingId === key}
+                        onClick={() => void handleReview(item, true)}
+                        className="h-8 rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
+                      >
+                        อนุมัติ
+                      </button>
+                      <button
+                        type="button"
+                        disabled={workingId === key}
+                        onClick={() => void handleReview(item, false)}
+                        className="h-8 rounded-lg border border-amber-400/60 px-3 text-xs font-bold text-amber-800 disabled:opacity-50 cursor-pointer"
+                      >
+                        ส่งกลับแก้ไข
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         {missions.map((mission) => {
           const item = progressByMission.get(mission.id);
           const completed = item?.status === 'completed';
           const inProgress = item?.status === 'in_progress';
+          const pendingReview = item?.status === 'pending_review';
           return (
             <article
               key={mission.id}
@@ -188,7 +292,7 @@ export const CurriculumMissionCenter: React.FC<CurriculumMissionCenterProps> = (
                   </span>
                 ) : (
                   <span className="w-8 h-8 rounded-xl border border-amber-300/60 bg-amber-400/10 text-amber-700 flex items-center justify-center shrink-0">
-                    {inProgress ? <Clock3 className="w-4 h-4" /> : <Sparkles className="w-4 h-4" />}
+                    {inProgress || pendingReview ? <Clock3 className="w-4 h-4" /> : <Sparkles className="w-4 h-4" />}
                   </span>
                 )}
               </div>
@@ -218,6 +322,32 @@ export const CurriculumMissionCenter: React.FC<CurriculumMissionCenterProps> = (
                 </span>
               </div>
 
+              {item?.teacherComment && (
+                <p className="rounded-lg bg-sky-500/8 px-2.5 py-2 text-xs text-sky-800">
+                  ความเห็นครู: {item.teacherComment}
+                </p>
+              )}
+              {pendingReview && (
+                <p className="rounded-lg bg-amber-500/8 px-2.5 py-2 text-xs text-amber-800">
+                  ส่งแล้ว รอครูตรวจ · {item.submissionNote}
+                </p>
+              )}
+              {!isStaff && !completed && !pendingReview && (
+                <label className="block space-y-1 text-xs font-bold text-[var(--color-text-body)]">
+                  สรุปสิ่งที่ทำหรือสิ่งที่ได้เรียนรู้
+                  <textarea
+                    value={submissionNotes[mission.id] || ''}
+                    onChange={(event) => setSubmissionNotes((prev) => ({
+                      ...prev,
+                      [mission.id]: event.target.value.slice(0, 2000),
+                    }))}
+                    maxLength={2000}
+                    rows={3}
+                    className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] p-2 text-xs font-normal"
+                    placeholder="อธิบายผลงานหรือสิ่งที่เรียนรู้ ครูจะตรวจสอบก่อนให้รางวัล"
+                  />
+                </label>
+              )}
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -230,11 +360,11 @@ export const CurriculumMissionCenter: React.FC<CurriculumMissionCenterProps> = (
                 {!isStaff && (
                   <button
                     type="button"
-                    disabled={workingId === mission.id || completed}
-                    onClick={() => void handleReportScore(mission)}
+                    disabled={workingId === mission.id || completed || pendingReview}
+                    onClick={() => void handleSubmitForReview(mission)}
                     className="h-9 px-3 rounded-xl border border-emerald-300/60 text-emerald-700 text-xs font-black disabled:opacity-50 cursor-pointer"
                   >
-                    {completed ? 'สำเร็จ' : 'รายงานผล'}
+                    {completed ? 'สำเร็จ' : pendingReview ? 'รอตรวจ' : 'ส่งให้ครูตรวจ'}
                   </button>
                 )}
               </div>
