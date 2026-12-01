@@ -958,6 +958,9 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const [showWorkplaceMiniGame, setShowWorkplaceMiniGame] = useState<boolean>(false);
   const [showGameWheel, setShowGameWheel] = useState<boolean>(false);
   const [learningPassportOpen, setLearningPassportOpen] = useState(false);
+  const [learningPassportInitialTab, setLearningPassportInitialTab] = useState<
+    'daily' | 'onet' | undefined
+  >();
   const [qualityMode, setQualityMode] = useState<'high' | 'eco'>(() => {
     try {
       const saved = window.localStorage.getItem('lifetown_graphics_quality_v1');
@@ -4012,6 +4015,14 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                   onBuySeed={handleBuySeedInCity}
                   onOpenGovernanceModal={(tab) => setGovernanceModalTab(tab)}
                   onOpenCentralExamHub={onOpenCentralExamHub}
+                  onOpenLearningPassport={
+                    currentUser?.role === 'student'
+                      ? () => {
+                          setLearningPassportInitialTab('onet');
+                          setLearningPassportOpen(true);
+                        }
+                      : undefined
+                  }
                   onOpenCareerQuest={onOpenCareerQuest}
                   onOpenSchoolLandPlot={() => setDrawerMode('school_land')}
                   academicLoanDiscountPct={academicPerks.loanInterestDiscountPct}
@@ -5285,7 +5296,10 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           }}
           onOpenSurvival={() => setSurvivalModalOpen(true)}
           onOpenPlaybook={() => setShowPlaybookModal(true)}
-          onOpenLearningPassport={() => setLearningPassportOpen(true)}
+          onOpenLearningPassport={() => {
+            setLearningPassportInitialTab(undefined);
+            setLearningPassportOpen(true);
+          }}
           onTriggerNextAction={() => {
             if (nextBestAction.switchToFarm && onSwitchToFarmPlots) {
               onSwitchToFarmPlots();
@@ -5408,6 +5422,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
         <LearningPassportModal
           open={learningPassportOpen}
           onClose={() => setLearningPassportOpen(false)}
+          initialTab={learningPassportInitialTab}
           schoolId={effectiveSchoolId}
           userId={currentUser.id}
           studentId={learningStudent?.id}

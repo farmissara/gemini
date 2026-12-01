@@ -251,6 +251,7 @@ export interface LifeCityDistrictPanelProps {
   initialCommunitySubTab?: 'leaderboard' | 'p2p' | 'achievements' | 'feed';
   onOpenGovernanceModal?: (tab: GovernanceModalTab) => void;
   onOpenCentralExamHub?: () => void;
+  onOpenLearningPassport?: () => void;
   onOpenCareerQuest?: () => void;
   onOpenSchoolLandPlot?: () => void;
   academicLoanDiscountPct?: number;
@@ -276,6 +277,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
   initialCommunitySubTab,
   onOpenGovernanceModal,
   onOpenCentralExamHub,
+  onOpenLearningPassport,
   onOpenCareerQuest,
   onOpenSchoolLandPlot,
   academicLoanDiscountPct = 0,
@@ -2557,6 +2559,15 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
               >
                 ติวเข้มเตรียมสอบ (-{getWorkEnergyCost(cityState, 16)} ⚡)
               </button>
+              {onOpenLearningPassport && (
+                <button
+                  type="button"
+                  onClick={onOpenLearningPassport}
+                  className="game-btn-cream w-full min-h-[38px] rounded-lg text-xs font-black cursor-pointer"
+                >
+                  ฝึกแนว O-NET ใน LifeTown · ไม่ใช้พลังงาน
+                </button>
+              )}
             </div>
 
             <div className="game-card p-3.5 rounded-xl space-y-2.5 flex flex-col justify-between">

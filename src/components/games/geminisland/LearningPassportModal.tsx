@@ -46,6 +46,7 @@ interface LearningPassportModalProps {
   timetableSlots: TimetableSlot[];
   students: Student[];
   isStaff: boolean;
+  initialTab?: PassportTab;
   onEarnRewards: (userId: string, exp: number, gems: number, isWin: boolean) => void;
 }
 
@@ -75,6 +76,7 @@ export const LearningPassportModal: React.FC<LearningPassportModalProps> = ({
   timetableSlots,
   students,
   isStaff,
+  initialTab,
   onEarnRewards,
 }) => {
   const [tab, setTab] = useState<PassportTab>('daily');
@@ -164,8 +166,8 @@ export const LearningPassportModal: React.FC<LearningPassportModalProps> = ({
     setOrderInput([]);
     setStatementInput([]);
     setCompletionNotice('');
-    setTab(isStaff ? 'report' : 'daily');
-  }, [open, schoolId, userId, isStaff]);
+    setTab(initialTab || (isStaff ? 'report' : 'daily'));
+  }, [open, schoolId, userId, isStaff, initialTab]);
 
   useEffect(() => {
     if (!open || tab !== 'report' || !isStaff) return;
