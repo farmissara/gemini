@@ -89,6 +89,7 @@ const RealWorldSnapQuestView = lazyNamed(() => import('../../views/RealWorldSnap
 const AdminSuperAdminDeskView = lazyNamed(() => import('../../views/AdminSuperAdminDeskView'), 'AdminSuperAdminDeskView');
 const CentralExamHubView = lazyNamed(() => import('../../views/CentralExamHubView'), 'CentralExamHubView');
 const CareerQuestView = lazyNamed(() => import('../../views/CareerQuestView'), 'CareerQuestView');
+const SchoolOperationsView = lazyNamed(() => import('../../views/SchoolOperationsView'), 'SchoolOperationsView');
 
 export interface SchoolErpViewSwitchProps {
   programMode: AppProgramMode;
@@ -693,6 +694,7 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
               {currentTab === 'teachers' && ['super_admin', 'admin', 'teacher'].includes(currentRole) && (
                 <TeachersView
                   teachers={viewTeachers}
+                  leaveRequests={viewLeaveRequests}
                   lang={lang}
                   currentRole={currentRole}
                   schoolId={activeSchool.id}
@@ -1303,6 +1305,18 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                       });
                     }
                   }}
+                />
+              )}
+
+              {currentTab === 'school_operations' && ['super_admin', 'admin', 'teacher'].includes(currentRole) && (
+                <SchoolOperationsView
+                  schoolId={activeSchool.id}
+                  academicYear={systemConfig.academicYear}
+                  students={viewStudents}
+                  teachers={viewTeachers}
+                  currentRole={currentRole}
+                  lang={lang}
+                  onAddStudent={currentRole === 'teacher' ? undefined : props.onAddStudent}
                 />
               )}
             </>

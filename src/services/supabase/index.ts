@@ -1,6 +1,7 @@
 export {
   getSupabaseCredentials,
   getSupabaseClient,
+  isMissingTableError,
   saveCustomSupabaseCredentials,
   clearCustomSupabaseCredentials,
   testSupabaseConnection,

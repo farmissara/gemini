@@ -79,5 +79,9 @@ export function mapTeacherToDb(teacher: Teacher, schoolId: string) {
     pa_score: teacher.paScore ?? null,
     self_development_plan: teacher.selfDevelopmentPlan || null,
     pa_portfolio: teacher.paPortfolio || [],
+    teacher_license_expiry: teacher.teacherLicenseExpiry || null,
+    employment_type: teacher.employmentType || null,
+    start_working_date: teacher.startWorkingDate || null,
+    annual_leave_quotas: teacher.annualLeaveQuotas || null,
   };
 }

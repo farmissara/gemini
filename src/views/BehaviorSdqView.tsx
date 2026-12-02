@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { logSensitiveDataAccess } from '../lib/pdpaCompliance';
 import { 
   ShieldCheck, 
   AlertTriangle, 
@@ -78,6 +79,20 @@ export const BehaviorSdqView: React.FC<BehaviorSdqViewProps> = ({
   const demeritPresets = presets.behaviorDemeritPresets;
 
   const [activeTab, setActiveTab] = useState<'merit' | 'sdq' | 'cct_poverty' | 'obec_care_steps'>('merit');
+
+  useEffect(() => {
+    if (activeTab === 'sdq' || activeTab === 'cct_poverty') {
+      logSensitiveDataAccess({
+        schoolId,
+        actorName: currentUserName?.trim() || (currentRole === 'teacher' ? 'ครูผู้สอน / ครูที่ปรึกษา' : 'ฝ่ายกิจการนักเรียน'),
+        actorRole: currentRole,
+        action: 'sensitive_data_view',
+        targetLabel: activeTab === 'sdq' ? 'ผลคัดกรองสุขภาพจิต SDQ' : 'ข้อมูลครัวเรือนทุนเสมอภาค (กสศ.)',
+        details: `เปิดดูข้อมูลอ่อนไหวนักเรียน (${activeTab}) จำนวน ${students.length} คน`,
+        throttleKey: `behavior:${schoolId}:${activeTab}:${currentUserName || currentRole}`,
+      });
+    }
+  }, [activeTab, schoolId, currentRole, currentUserName, students.length]);
   const [searchTerm, setSearchTerm] = useState('');
   const [sdqStatusFilter, setSdqStatusFilter] = useState<'all' | 'normal' | 'risk' | 'problem'>('all');
   const [showAddRecordModal, setShowAddRecordModal] = useState(false);

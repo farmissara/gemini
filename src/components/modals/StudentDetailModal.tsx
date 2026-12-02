@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Student, Course, GradeRecord, AttendanceRecord, StudentStatus, GradingSystem } from '../../types';
+import { Student, Course, GradeRecord, AttendanceRecord, StudentStatus, GradingSystem, AuthUser, UserRole, StudentPdpaConsentRecord } from '../../types';
 import { 
   X, 
   Award, 
@@ -22,6 +22,8 @@ import {
   Copy,
   Compass,
   Sparkles,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { ImageCaptureUploadModal } from './ImageCaptureUploadModal';
 import { BaseModal } from '../common/BaseModal';
@@ -40,6 +42,13 @@ import {
 import { getSharedCareerSnapshotForStudent, loadSchoolSharedCareerQuests } from '../../lib/careerQuestStore';
 import { POPULAR_CAREERS } from '../../data/careerQuestData';
 import type { StudentCareerQuestState } from '../../types';
+import {
+  DEFAULT_PDPA_PURPOSES,
+  loadPdpaConsents,
+  logSensitiveDataAccess,
+  maskNationalId,
+  PDPA_PURPOSES,
+} from '../../lib/pdpaCompliance';
 
 interface StudentDetailModalProps {
   student: Student;
@@ -53,6 +62,8 @@ interface StudentDetailModalProps {
   onOpenMoeDocumentCenter?: (student: Student) => void;
   onUpdateStudent?: (student: Student) => void;
   gradingSystem?: GradingSystem;
+  currentUser?: AuthUser;
+  currentRole?: UserRole;
 }
 
 export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
@@ -67,7 +78,23 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
   onOpenMoeDocumentCenter,
   onUpdateStudent,
   gradingSystem = 'thai',
+  currentUser,
+  currentRole = 'teacher',
 }) => {
+  const [revealNationalId, setRevealNationalId] = useState(false);
+  const [pdpaRecord, setPdpaRecord] = useState<StudentPdpaConsentRecord | null>(null);
+
+  useEffect(() => {
+    setRevealNationalId(false);
+    if (!student.schoolId) return;
+    let active = true;
+    void loadPdpaConsents(student.schoolId).then((rows) => {
+      if (active) setPdpaRecord(rows.find((r) => r.studentId === student.id) || null);
+    });
+    return () => {
+      active = false;
+    };
+  }, [student.id, student.schoolId]);
   useEffect(() => {
     if (onLoadAttendanceHistory) void onLoadAttendanceHistory(null, null, student.id);
   }, [onLoadAttendanceHistory, student.id]);
@@ -289,9 +316,65 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                   {currentStatusConfig.labelTh}
                 </span>
               </div>
-              <p className="text-xs text-slate-200 font-thai">
-                {student.firstNameTh} {student.lastNameTh} • เลขประจำตัวประชาชน: {student.nationalId || 'N/A'}
+              <p className="text-xs text-slate-200 font-thai flex flex-wrap items-center gap-1.5">
+                <span>
+                  {student.firstNameTh} {student.lastNameTh} • เลขประจำตัวประชาชน:{' '}
+                  <span className="font-mono">
+                    {revealNationalId ? student.nationalId || 'N/A' : maskNationalId(student.nationalId)}
+                  </span>
+                </span>
+                {student.nationalId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !revealNationalId;
+                      setRevealNationalId(next);
+                      if (next && student.schoolId) {
+                        logSensitiveDataAccess({
+                          schoolId: student.schoolId,
+                          actorName: currentUser?.fullNameTh || currentUser?.fullNameEn || currentUser?.email || 'บุคลากร',
+                          actorRole: currentRole,
+                          action: 'sensitive_data_view',
+                          targetLabel: `${student.studentIdNumber} (${student.firstNameTh} ${student.lastNameTh})`,
+                          details: 'เปิดดูเลขบัตรประชาชน 13 หลักเต็มในประวัติส่วนตัวนักเรียน',
+                          throttleKey: `nid:${student.id}:${currentUser?.id || currentRole}`,
+                        });
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-800/80 hover:bg-slate-700 text-[10px] text-sky-200 cursor-pointer"
+                  >
+                    {revealNationalId ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                    <span>{revealNationalId ? 'ซ่อนเลข' : 'แสดงเลขเต็ม'}</span>
+                  </button>
+                )}
               </p>
+              <div className="flex flex-wrap items-center gap-1 mt-1">
+                {PDPA_PURPOSES.map((p) => {
+                  const status = pdpaRecord?.purposes[p.key] ?? DEFAULT_PDPA_PURPOSES[p.key];
+                  return (
+                    <span
+                      key={p.key}
+                      className={`text-[10px] px-1.5 py-0.5 rounded border font-semibold ${
+                        status === 'granted'
+                          ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
+                          : status === 'withdrawn'
+                            ? 'bg-rose-950/60 border-rose-500/40 text-rose-200'
+                            : 'bg-amber-950/60 border-amber-500/40 text-amber-200'
+                      }`}
+                      title={`PDPA: ${p.labelTh}`}
+                    >
+                      {p.key === 'health_sdq'
+                        ? 'สุขภาพ/SDQ'
+                        : p.key === 'photo_attendance'
+                          ? 'ภาพถ่าย'
+                          : p.key === 'official_id_moe'
+                            ? 'ปพ./DMC'
+                            : 'AI'}
+                      : {status === 'granted' ? '✓' : status === 'withdrawn' ? '✕' : 'รอ'}
+                    </span>
+                  );
+                })}
+              </div>
               <p className="text-xs text-slate-200 mt-1 flex items-center gap-2">
                 <span>{student.gradeLevel} • {student.room}</span>
                 {onUpdateStudent && (

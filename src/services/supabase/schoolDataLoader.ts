@@ -20,6 +20,7 @@ import { loadCachedSchoolPeriods } from '../../lib/schoolCustomPresets';
 import { sanitizeSchoolCampusGates } from '../../lib/schoolGps';
 import { DEFAULT_SCHOOL_PERIODS } from '../../lib/schoolPeriods';
 import { enrichAttendanceRecordsFromRosters } from '../../lib/schoolAttendanceMonitor';
+import { mergeTeachersWithHrCache } from '../../lib/schoolHrAndOpsStore';
 import { parseSlotTeachersFromRaw } from '../../lib/timetableTeachers';
 import { getSupabaseClient, isMissingTableError } from './client';
 import {
@@ -143,8 +144,10 @@ async function loadSchoolDataFromSupabase(schoolId: string): Promise<SchoolData>
     'id, school_id, student_id, course_id, academic_year, semester, midterm_score, final_score, assignment_score, quiz_score, total_score, letter_grade, grade_point';
   const ANNOUNCEMENTS_SELECT =
     'id, school_id, title, content, category, target_audience, published_at, author, author_role, pinned, resend_email_sent';
-  const TEACHERS_SELECT =
+  const TEACHERS_LEGACY_SELECT =
     'id, school_id, teacher_id_number, full_name_th, full_name_en, gender, email, phone, avatar_url, academic_degree, major, minor, academic_standing, position_title, reports_to_teacher_id, department, teacher_license_no, teaching_subjects, homeroom_classes, teaching_grades, is_school_admin, other_skills, certifications, teaching_experience_years, pa_score, self_development_plan, pa_portfolio';
+  const TEACHERS_EXTENDED_SELECT =
+    `${TEACHERS_LEGACY_SELECT}, teacher_license_expiry, employment_type, start_working_date, annual_leave_quotas`;
 
   const attendanceLoadedRange = getRecentAttendanceRange();
   const schoolDataQueries = [
@@ -276,29 +279,51 @@ async function loadSchoolDataFromSupabase(schoolId: string): Promise<SchoolData>
     ),
   ]);
 
-  const teacherResult = await client
+  let teacherSelectColumns = TEACHERS_EXTENDED_SELECT;
+  let teacherResult = await client
     .from('teachers')
-    .select(TEACHERS_SELECT)
+    .select(teacherSelectColumns)
     .eq('school_id', schoolId)
     .order('id', { ascending: true })
     .range(0, SUPABASE_PAGE_SIZE - 1);
+
+  if (
+    teacherResult.error &&
+    (teacherResult.error.code === '42703' ||
+      teacherResult.error.code === 'PGRST204' ||
+      /teacher_license_expiry|employment_type|start_working_date|annual_leave_quotas/i.test(
+        teacherResult.error.message || '',
+      ))
+  ) {
+    teacherSelectColumns = TEACHERS_LEGACY_SELECT;
+    teacherResult = await client
+      .from('teachers')
+      .select(teacherSelectColumns)
+      .eq('school_id', schoolId)
+      .order('id', { ascending: true })
+      .range(0, SUPABASE_PAGE_SIZE - 1);
+  }
+
   if (teacherResult.error) {
     if (!isMissingTableError(teacherResult.error)) {
       throw new Error(`Could not load teachers: ${teacherResult.error.message}`);
     }
     console.warn('Teachers table is not installed yet; loading the rest of the school data.');
   }
-  const teacherRows = teacherResult.error
+  const teacherRows: Record<string, any>[] = teacherResult.error
     ? []
-    : await fetchRemainingPages(
-        teacherResult.data || [],
+    : await fetchRemainingPages<Record<string, any>>(
+        (teacherResult.data || []) as unknown as Record<string, any>[],
         (from, to) =>
           client
             .from('teachers')
-            .select(TEACHERS_SELECT)
+            .select(teacherSelectColumns)
             .eq('school_id', schoolId)
             .order('id', { ascending: true })
-            .range(from, to),
+            .range(from, to) as unknown as PromiseLike<{
+            data: Record<string, any>[] | null;
+            error: { message: string } | null;
+          }>,
         'Could not load teachers',
       );
   const schoolPeriodsResult = await client
@@ -361,7 +386,7 @@ async function loadSchoolDataFromSupabase(schoolId: string): Promise<SchoolData>
     })),
     schoolId,
   );
-  const teachers: Teacher[] = teacherRows.map((row) => ({
+  const rawTeachers: Teacher[] = teacherRows.map((row) => ({
     id: row.id,
     schoolId: row.school_id,
     teacherIdNumber: row.teacher_id_number || '',
@@ -379,6 +404,10 @@ async function loadSchoolDataFromSupabase(schoolId: string): Promise<SchoolData>
     reportsToTeacherId: row.reports_to_teacher_id || undefined,
     department: row.department || '',
     teacherLicenseNo: row.teacher_license_no || '',
+    teacherLicenseExpiry: row.teacher_license_expiry || undefined,
+    employmentType: row.employment_type || undefined,
+    startWorkingDate: row.start_working_date || undefined,
+    annualLeaveQuotas: row.annual_leave_quotas || undefined,
     teachingSubjects: Array.isArray(row.teaching_subjects) ? row.teaching_subjects : [],
     homeroomClasses: Array.isArray(row.homeroom_classes) ? row.homeroom_classes : [],
     teachingGrades: Array.isArray(row.teaching_grades) ? row.teaching_grades : [],
@@ -390,6 +419,7 @@ async function loadSchoolDataFromSupabase(schoolId: string): Promise<SchoolData>
     selfDevelopmentPlan: row.self_development_plan || undefined,
     paPortfolio: Array.isArray(row.pa_portfolio) ? row.pa_portfolio : [],
   }));
+  const teachers: Teacher[] = mergeTeachersWithHrCache(schoolId, rawTeachers);
 
   const students: Student[] = studentRows.map((row) => ({
     id: row.id,

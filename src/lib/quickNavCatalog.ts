@@ -167,6 +167,15 @@ export const QUICK_NAV_CATALOG: QuickNavEntry[] = [
     roles: ['super_admin', 'admin', 'teacher'],
   },
   {
+    tab: 'school_operations',
+    labelTh: 'ห้องสมุด พัสดุ-ครุภัณฑ์ & รับสมัครนักเรียน',
+    labelEn: 'Library, Assets & Admissions',
+    categoryTh: 'งานสนับสนุน',
+    categoryEn: 'Operations',
+    keywords: ['library', 'asset', 'admission', 'ห้องสมุด', 'ยืมคืน', 'พัสดุ', 'ครุภัณฑ์', 'รับสมัคร'],
+    roles: ['super_admin', 'admin', 'teacher'],
+  },
+  {
     tab: 'executive_monitor',
     labelTh: 'รายงานผู้บริหาร (Executive Monitor)',
     labelEn: 'Executive Monitor',

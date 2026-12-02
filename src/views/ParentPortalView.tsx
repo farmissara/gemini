@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import AttendancePhoto from '../components/AttendancePhoto';
 import { ModuleTourTrigger } from '../components/guide/GuideTourContext';
 import { StatusBadge } from '../components/common/StatusBadge';
@@ -18,7 +18,10 @@ import {
   HomeworkSubmission,
   InfirmaryVisit,
   ConsentForm,
-  ConsentResponse
+  ConsentResponse,
+  PdpaConsentStatus,
+  PdpaPurposeKey,
+  StudentPdpaConsentRecord,
 } from '../types';
 import { 
   UserCheck, 
@@ -58,6 +61,12 @@ import { getModuleTone } from '../lib/moduleTheme';
 import { isSchoolPolicyEnabled, SchoolPolicyId } from '../lib/schoolPermissions';
 import { getSharedCareerSnapshotForStudent, loadSchoolSharedCareerQuests } from '../lib/careerQuestStore';
 import { POPULAR_CAREERS } from '../data/careerQuestData';
+import {
+  DEFAULT_PDPA_PURPOSES,
+  loadPdpaConsents,
+  PDPA_PURPOSES,
+  savePdpaConsent,
+} from '../lib/pdpaCompliance';
 import type { StudentCareerQuestState } from '../types';
 
 interface ParentPortalViewProps {
@@ -101,6 +110,17 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
   const [childCareerSnapshot, setChildCareerSnapshot] = useState<StudentCareerQuestState | null>(null);
   const [consentForms, setConsentForms] = useState<ConsentForm[]>(() => getConsentForms(schoolId));
   const [consentResponses, setConsentResponses] = useState<ConsentResponse[]>(() => getConsentResponses(schoolId));
+  const [pdpaConsents, setPdpaConsents] = useState<StudentPdpaConsentRecord[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    void loadPdpaConsents(schoolId).then((rows) => {
+      if (active) setPdpaConsents(rows);
+    });
+    return () => {
+      active = false;
+    };
+  }, [schoolId]);
 
   React.useEffect(() => {
     setConsentForms(getConsentForms(schoolId));
@@ -975,6 +995,89 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
                   </div>
                 );
               })}
+          </div>
+
+          {/* PDPA Guardian Privacy Consents */}
+          <div className="pt-4 border-t border-[var(--color-border)] space-y-3">
+            <div>
+              <h4 className="text-sm font-bold text-[var(--color-text-title)]">
+                ความยินยอมคุ้มครองข้อมูลส่วนบุคคล (PDPA) ของบุตรหลาน
+              </h4>
+              <p className="text-xs text-[var(--color-text-muted)]">
+                ผู้ปกครองสามารถกำหนดหรือปรับเปลี่ยนความยินยอมแยกตามวัตถุประสงค์ได้ตลอดเวลา
+              </p>
+            </div>
+            {(() => {
+              const currentRec = pdpaConsents.find((c) => c.studentId === student.id);
+              const purposes = currentRec?.purposes || DEFAULT_PDPA_PURPOSES;
+              const updatePurpose = async (pKey: PdpaPurposeKey, nextStatus: PdpaConsentStatus) => {
+                const updated: StudentPdpaConsentRecord = {
+                  id: currentRec?.id || `pdpa-${student.id}`,
+                  schoolId,
+                  studentId: student.id,
+                  guardianName: student.guardianName || 'ผู้ปกครอง',
+                  guardianRelation: student.guardianRelation || 'ผู้ปกครอง',
+                  purposes: { ...purposes, [pKey]: nextStatus },
+                  consentDate: new Date().toISOString().slice(0, 10),
+                  updatedBy: student.guardianName || 'ผู้ปกครอง',
+                  updatedAt: new Date().toISOString(),
+                };
+                const nextList = await savePdpaConsent(updated, {
+                  name: student.guardianName || 'ผู้ปกครอง',
+                  role: 'parent',
+                });
+                setPdpaConsents(nextList);
+              };
+
+              return (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {PDPA_PURPOSES.map((purpose) => {
+                    const status = purposes[purpose.key] || 'pending';
+                    return (
+                      <div
+                        key={purpose.key}
+                        className="p-3.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] space-y-2 text-xs"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="font-bold text-[var(--color-text-title)]">{purpose.labelTh}</div>
+                            <p className="text-[11px] text-[var(--color-text-muted)] mt-0.5">{purpose.descTh}</p>
+                          </div>
+                          <StatusBadge
+                            status={status === 'granted' ? 'success' : status === 'withdrawn' ? 'danger' : 'warning'}
+                            label={status === 'granted' ? 'ยินยอม' : status === 'withdrawn' ? 'ถอนสิทธิ์' : 'รอดำเนินการ'}
+                          />
+                        </div>
+                        <div className="flex items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => void updatePurpose(purpose.key, 'granted')}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer ${
+                              status === 'granted'
+                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                : 'bg-[var(--color-card)] text-[var(--color-text-body)] border-[var(--color-border)]'
+                            }`}
+                          >
+                            ยินยอม
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void updatePurpose(purpose.key, 'withdrawn')}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer ${
+                              status === 'withdrawn'
+                                ? 'bg-rose-600 text-white border-rose-600'
+                                : 'bg-[var(--color-card)] text-[var(--color-text-body)] border-[var(--color-border)]'
+                            }`}
+                          >
+                            ถอนความยินยอม
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}

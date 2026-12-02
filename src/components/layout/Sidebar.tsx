@@ -79,6 +79,7 @@ export type NavTab =
   | 'obec_executive_dashboard'
   | 'pp6_executive_dashboard'
   | 'admin_superadmin_desk'
+  | 'school_operations'
   | 'dashboard'
   | 'students'
   | 'teachers'
@@ -183,6 +184,7 @@ const FOCUS_TEACHER_TABS = new Set<NavTab>([
   'central_exam_hub',
   'behavior_sdq',
   'announcements',
+  'school_operations',
 ]);
 
 // Focused school administration tools for Admins (removes duplicate sub-tab links & student arcade)
@@ -203,6 +205,7 @@ const ADMIN_FOCUS_TABS = new Set<NavTab>([
   'behavior_sdq',
   'infirmary',
   'announcements',
+  'school_operations',
   'system_settings',
   'admin_superadmin_desk',
 ]);
@@ -666,6 +669,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
       shortLabelEn: 'Admin',
       icon: SlidersHorizontal,
       items: [
+        {
+          id: 'school_operations',
+          labelTh: 'ห้องสมุด · พัสดุ · รับสมัครนักเรียน',
+          labelEn: 'Library, Assets & Admissions',
+          shortLabelTh: 'สนับสนุนฯ',
+          shortLabelEn: 'Ops',
+          icon: Package,
+          roles: ['super_admin', 'admin', 'teacher'],
+        },
         {
           id: 'system_settings',
           labelTh: focusMode && supportsFocusMode ? 'ตั้งค่าระบบ (GPS · สิทธิ์ · เวลา)' : 'ศูนย์ควบคุมระบบโรงเรียน',

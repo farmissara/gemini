@@ -93,6 +93,7 @@ import { TableActionMenu, TableActionItem } from '../components/common/TableActi
 import { StatusBadge } from '../components/common/StatusBadge';
 import { PaginatedTableRows } from '../components/common/PaginatedTableRows';
 import { ModuleTourTrigger } from '../components/guide/GuideTourContext';
+import { PdpaCompliancePanel } from '../components/admin/PdpaCompliancePanel';
 
 export type SystemSettingsTab =
   | 'control_overview'
@@ -103,6 +104,7 @@ export type SystemSettingsTab =
   | 'game_controls'
   | 'student_accounts'
   | 'student_login_config'
+  | 'pdpa_compliance'
   | 'saas_audit';
 
 interface SystemSettingsViewProps {
@@ -821,6 +823,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
         { id: 'control_overview', label: lang === 'th' ? 'ภาพรวมระบบ' : 'Overview', icon: LayoutGrid },
         { id: 'school_permissions', label: lang === 'th' ? 'สิทธิ์บทบาท' : 'Permissions', icon: Shield, adminOnly: true },
         { id: 'game_controls', label: lang === 'th' ? 'เปิด-ปิดเกมส์' : 'Game Controls', icon: Gamepad2, adminOnly: true },
+        { id: 'pdpa_compliance', label: lang === 'th' ? 'PDPA ความยินยอม & Audit' : 'PDPA & Privacy', icon: Lock, adminOnly: true },
         { id: 'saas_audit', label: lang === 'th' ? 'แพ็กเกจ AI & Audit Log' : 'Packages & Audit', icon: Sliders, adminOnly: true },
       ],
     },
@@ -1082,6 +1085,16 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
             detail: `นักเรียนในระบบ ${students.length} คน · สร้างบัญชีเป็นชุด ออกรหัสชั่วคราว และตั้งค่าลิงก์ล็อกอินโรงเรียน`,
             icon: KeyRound,
             actionLabel: 'จัดการบัญชีนักเรียน',
+          },
+          {
+            id: 'pdpa_compliance',
+            category: 'คุ้มครองข้อมูลเด็ก (PDPA)',
+            title: 'ความยินยอมผู้ปกครอง & บันทึกดูข้อมูลอ่อนไหว',
+            statusLabel: 'พร้อมกำกับดูแล',
+            ready: true,
+            detail: 'ปิดบังเลขบัตร 13 หลักอัตโนมัติ เก็บความยินยอมผู้ปกครอง 4 วัตถุประสงค์ และบันทึก Audit การเปิดดูข้อมูลสุขภาพ/SDQ',
+            icon: Lock,
+            actionLabel: 'จัดการ PDPA & Audit',
           },
           {
             id: 'saas_audit',
@@ -2868,6 +2881,20 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
           />
         )}
 
+      {/* TAB 8B: PDPA Consent Management & Sensitive Audit */}
+      {activeTab === 'pdpa_compliance' &&
+        ['admin', 'super_admin'].includes(currentRole) && (
+          <div className="animate-in fade-in duration-200">
+            <PdpaCompliancePanel
+              schoolId={activeSchool.id}
+              students={students}
+              currentUser={currentUser}
+              currentRole={currentRole}
+              lang={lang}
+            />
+          </div>
+        )}
+
       {/* TAB 9: SaaS Leveled Packages, AI Access Control & Audit Log */}
       {activeTab === 'saas_audit' &&
         ['admin', 'super_admin'].includes(currentRole) && (() => {
@@ -2911,6 +2938,11 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                     <option value="feature_flags_update">ตั้งค่าโมดูลโรงเรียน</option>
                     <option value="selfie_photo_cleanup">ลบรูปเซลฟี่เช็คชื่อ</option>
                     <option value="quiz_grade_sync">ส่ง Quiz เข้าสมุดคะแนน</option>
+                    <option value="sensitive_data_view">เปิดดูข้อมูลอ่อนไหว (PDPA)</option>
+                    <option value="sensitive_data_export">ส่งออกข้อมูลอ่อนไหว / สพฐ.</option>
+                    <option value="pdpa_consent_updated">อัปเดตความยินยอม PDPA</option>
+                    <option value="auto_backup_run">รัน Cloud Snapshot</option>
+                    <option value="auto_backup_policy_update">ตั้งค่าสำรองอัตโนมัติ (Cloud)</option>
                   </select>
                 </div>
 

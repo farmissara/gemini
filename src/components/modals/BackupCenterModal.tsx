@@ -1,13 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  CalendarClock,
   CloudUpload,
   DatabaseBackup,
   Download,
   FileUp,
   FolderArchive,
   LoaderCircle,
+  Play,
   RotateCcw,
+  Save,
   ShieldCheck,
 } from 'lucide-react';
 import { getSupabaseClient } from '../../lib/supabase';
@@ -18,14 +21,15 @@ import {
   MAX_ENCRYPTED_BACKUP_BYTES,
   MIN_BACKUP_PASSPHRASE_LENGTH,
 } from '../../lib/backupEncryption';
-import type { School } from '../../types';
+import { appendAuditLog } from '../../lib/auditLog';
+import type { BackupScheduleConfig, BackupSnapshotRecord, School } from '../../types';
 import { ConfirmActionModal } from './ConfirmActionModal';
 import { emitAppToast } from '../common/ToastProvider';
 import { BaseModal } from '../common/BaseModal';
 
 type Props = { isSuperAdmin: boolean; schools: School[]; activeSchoolId: string; onClose: () => void };
 type BackupScopeChoice = 'school' | 'all';
-type ModalTab = 'backup' | 'restore';
+type ModalTab = 'backup' | 'restore' | 'auto_cloud';
 type RestoreMode = 'restore' | 'drill';
 type DrillStatus = { enabled: boolean; environment: string; targetProject: string | null };
 
@@ -79,6 +83,26 @@ export const BackupCenterModal: React.FC<Props> = ({
   const [pendingRestoreCheck, setPendingRestoreCheck] = useState<Report | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  // Automated Cloud backup state
+  const [schedulePolicy, setSchedulePolicy] = useState<BackupScheduleConfig>({
+    schoolId: activeSchoolId,
+    enabled: false,
+    frequency: 'daily',
+    dayOfWeek: 0,
+    runHourUtc: 19,
+    retentionCount: 14,
+    includeStorage: true,
+    lastRunStatus: 'never',
+    updatedBy: '',
+    updatedAt: '',
+  });
+  const [snapshots, setSnapshots] = useState<BackupSnapshotRecord[]>([]);
+  const [cloudLoading, setCloudLoading] = useState(false);
+  const [cloudSaving, setCloudSaving] = useState(false);
+  const [cloudRunning, setCloudRunning] = useState(false);
+  const [cloudError, setCloudError] = useState('');
+  const [cloudMigrationNotice, setCloudMigrationNotice] = useState('');
+
   const selectedSchool = useMemo(
     () => schools.find((school) => school.id === schoolId),
     [schools, schoolId]
@@ -119,6 +143,68 @@ export const BackupCenterModal: React.FC<Props> = ({
     }
     return response;
   }, []);
+
+  const jsonRequest = useCallback(
+    async (path: string, method: 'GET' | 'PUT' | 'POST', payloadBody?: Record<string, unknown>) => {
+      const client = getSupabaseClient();
+      if (!client) throw new Error('ไม่พบการเชื่อมต่อ Supabase');
+      const { data } = await client.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) throw new Error('เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่');
+      const response = await fetch(path, {
+        method,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(payloadBody ? { 'Content-Type': 'application/json' } : {}),
+        },
+        ...(payloadBody ? { body: JSON.stringify(payloadBody) } : {}),
+      });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(json.message || json.error || `คำขอล้มเหลว (${response.status})`);
+      }
+      return json;
+    },
+    [],
+  );
+
+  const cloudQueryString = useMemo(() => {
+    const effectiveScope = !isSuperAdmin || scopeChoice === 'school' ? 'school' : 'all';
+    return effectiveScope === 'all'
+      ? '?scope=all'
+      : `?scope=school&schoolId=${encodeURIComponent(schoolId)}`;
+  }, [isSuperAdmin, scopeChoice, schoolId]);
+
+  const loadCloudBackupState = useCallback(async () => {
+    setCloudLoading(true);
+    setCloudError('');
+    setCloudMigrationNotice('');
+    try {
+      const [schedRes, snapRes] = await Promise.all([
+        jsonRequest(`/api/backup/schedule${cloudQueryString}`, 'GET'),
+        jsonRequest(`/api/backup/snapshots${cloudQueryString}`, 'GET'),
+      ]);
+      if (schedRes.policy) setSchedulePolicy(schedRes.policy as BackupScheduleConfig);
+      if (Array.isArray(snapRes.snapshots)) setSnapshots(snapRes.snapshots as BackupSnapshotRecord[]);
+      if (schedRes.schemaReady === false || snapRes.schemaReady === false) {
+        setCloudMigrationNotice(
+          schedRes.migrationMessage ||
+            snapRes.migrationMessage ||
+            'กรุณารัน supabase/migrations/20261202000001_school_hr_ops_pdpa_backup.sql เพื่อเปิดใช้งาน Auto Cloud Backup',
+        );
+      }
+    } catch (err) {
+      setCloudError(err instanceof Error ? err.message : 'โหลดข้อมูลสำรองอัตโนมัติไม่สำเร็จ');
+    } finally {
+      setCloudLoading(false);
+    }
+  }, [cloudQueryString, jsonRequest]);
+
+  useEffect(() => {
+    if (activeTab === 'auto_cloud') {
+      void loadCloudBackupState();
+    }
+  }, [activeTab, loadCloudBackupState]);
 
   useEffect(() => {
     if (!isSuperAdmin) return;
@@ -247,6 +333,86 @@ export const BackupCenterModal: React.FC<Props> = ({
     }
   };
 
+  const handleSaveCloudPolicy = async () => {
+    setCloudSaving(true);
+    setCloudError('');
+    try {
+      const res = await jsonRequest(`/api/backup/schedule${cloudQueryString}`, 'PUT', {
+        enabled: schedulePolicy.enabled,
+        frequency: schedulePolicy.frequency,
+        dayOfWeek: schedulePolicy.dayOfWeek,
+        runHourUtc: schedulePolicy.runHourUtc,
+        retentionCount: schedulePolicy.retentionCount,
+        includeStorage: schedulePolicy.includeStorage,
+      });
+      if (res.policy) setSchedulePolicy(res.policy as BackupSnapshotRecord extends never ? never : BackupScheduleConfig);
+      if (schoolId) {
+        appendAuditLog(schoolId, {
+          actorName: isSuperAdmin ? 'Super Admin' : 'Admin โรงเรียน',
+          actorRole: isSuperAdmin ? 'super_admin' : 'admin',
+          actionType: 'auto_backup_policy_update',
+          targetLabel: `Auto Cloud Backup (${scopeChoice === 'all' ? 'system' : schoolId})`,
+          details: `${schedulePolicy.enabled ? 'เปิด' : 'ปิด'}สำรองอัตโนมัติ (${schedulePolicy.frequency} เวลา ${String(schedulePolicy.runHourUtc).padStart(2, '0')}:00 UTC เก็บ ${schedulePolicy.retentionCount} รอบ)`,
+        });
+      }
+      emitAppToast({ tone: 'success', message: 'บันทึกนโยบายสำรองอัตโนมัติ (Cloud) แล้ว' });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'บันทึกไม่สำเร็จ';
+      setCloudError(msg);
+      emitAppToast({ tone: 'error', message: msg });
+    } finally {
+      setCloudSaving(false);
+    }
+  };
+
+  const handleRunCloudSnapshotNow = async () => {
+    setCloudRunning(true);
+    setCloudError('');
+    try {
+      const res = await jsonRequest(`/api/backup/snapshots/run${cloudQueryString}`, 'POST', {
+        includeStorage: schedulePolicy.includeStorage,
+      });
+      if (res.snapshot) {
+        await loadCloudBackupState();
+      }
+      if (schoolId) {
+        appendAuditLog(schoolId, {
+          actorName: isSuperAdmin ? 'Super Admin' : 'Admin โรงเรียน',
+          actorRole: isSuperAdmin ? 'super_admin' : 'admin',
+          actionType: 'auto_backup_run',
+          targetLabel: `Cloud Snapshot (${scopeChoice === 'all' ? 'system' : schoolId})`,
+          details: 'สร้าง Cloud Snapshot สำรองข้อมูลบนเซิร์ฟเวอร์เรียบร้อยแล้ว',
+        });
+      }
+      emitAppToast({ tone: 'success', message: 'สร้าง Cloud Snapshot เรียบร้อยแล้ว' });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'สร้าง Snapshot ไม่สำเร็จ';
+      setCloudError(msg);
+      emitAppToast({ tone: 'error', message: msg });
+    } finally {
+      setCloudRunning(false);
+    }
+  };
+
+  const handleDownloadSnapshot = async (snapshot: BackupSnapshotRecord) => {
+    try {
+      const response = await request(`/api/backup/snapshots/${encodeURIComponent(snapshot.id)}/download${cloudQueryString}`);
+      const text = await response.text();
+      const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `baanpakkru-snapshot-${snapshot.createdAt.slice(0, 10)}-${snapshot.id.slice(-6)}.json`;
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      emitAppToast({
+        tone: 'error',
+        message: err instanceof Error ? err.message : 'ดาวน์โหลด Snapshot ไม่สำเร็จ',
+      });
+    }
+  };
+
   const restoreScopeLabel =
     pendingRestoreCheck?.scope?.type === 'system'
       ? 'ทั้งระบบ'
@@ -309,6 +475,18 @@ export const BackupCenterModal: React.FC<Props> = ({
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>กู้คืนข้อมูลทันที</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('auto_cloud')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer transition ${
+              activeTab === 'auto_cloud'
+                ? 'bg-[var(--color-primary-light)] text-[var(--color-primary-text)]'
+                : 'text-[var(--color-text-muted)] hover:bg-[var(--color-card-subtle)]'
+            }`}
+          >
+            <CalendarClock className="h-3.5 w-3.5" />
+            <span>สำรองอัตโนมัติ (Cloud)</span>
           </button>
         </div>
 
@@ -557,6 +735,214 @@ export const BackupCenterModal: React.FC<Props> = ({
                       <FileUp className="h-4 w-4" />
                       <span>{restoreMode === 'drill' ? 'ตรวจสอบและซ้อมกู้คืน' : 'ตรวจสอบไฟล์สำรอง'}</span>
                     </button>
+                  </div>
+                </section>
+              </div>
+            )}
+
+            {/* TAB 3: AUTO CLOUD BACKUP SCHEDULER & SNAPSHOTS */}
+            {activeTab === 'auto_cloud' && (
+              <div className="space-y-4">
+                {cloudMigrationNotice && (
+                  <div className="rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs text-amber-950 dark:text-amber-100">
+                    {cloudMigrationNotice}
+                  </div>
+                )}
+                {cloudError && (
+                  <div className="rounded-xl border border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/40 p-3 text-xs text-rose-900 dark:text-rose-100">
+                    {cloudError}
+                  </div>
+                )}
+
+                <section className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-4 space-y-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-bold text-[var(--color-text-title)]">
+                        ตั้งเวลาสำรองข้อมูลอัตโนมัติขึ้น Cloud Snapshot
+                      </h3>
+                      <p className="text-[11px] text-[var(--color-text-muted)]">
+                        ระบบเซิร์ฟเวอร์ตรวจสอบรอบเวลาและสร้างจุดกู้คืนอัตโนมัติพร้อมจำกัดจำนวนฉบับย้อนหลัง
+                      </p>
+                    </div>
+                    <label className="inline-flex items-center gap-2 font-bold text-[var(--color-text-title)] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={schedulePolicy.enabled}
+                        onChange={(e) =>
+                          setSchedulePolicy((prev) => ({ ...prev, enabled: e.target.checked }))
+                        }
+                      />
+                      <span>{schedulePolicy.enabled ? 'เปิดใช้งานอัตโนมัติ' : 'ปิดอยู่'}</span>
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <label className="block font-semibold text-[var(--color-text-body)]">
+                      ความถี่
+                      <select
+                        value={schedulePolicy.frequency}
+                        onChange={(e) =>
+                          setSchedulePolicy((prev) => ({
+                            ...prev,
+                            frequency: e.target.value === 'weekly' ? 'weekly' : 'daily',
+                          }))
+                        }
+                        className="mt-1 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-2.5 py-2 text-xs text-[var(--color-text-title)]"
+                      >
+                        <option value="daily">ทุกวัน (Daily)</option>
+                        <option value="weekly">ทุกสัปดาห์ (Weekly)</option>
+                      </select>
+                    </label>
+
+                    {schedulePolicy.frequency === 'weekly' && (
+                      <label className="block font-semibold text-[var(--color-text-body)]">
+                        วันในสัปดาห์
+                        <select
+                          value={schedulePolicy.dayOfWeek}
+                          onChange={(e) =>
+                            setSchedulePolicy((prev) => ({ ...prev, dayOfWeek: Number(e.target.value) }))
+                          }
+                          className="mt-1 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-2.5 py-2 text-xs text-[var(--color-text-title)]"
+                        >
+                          <option value={0}>วันอาทิตย์</option>
+                          <option value={1}>วันจันทร์</option>
+                          <option value={2}>วันอังคาร</option>
+                          <option value={3}>วันพุธ</option>
+                          <option value={4}>วันพฤหัสบดี</option>
+                          <option value={5}>วันศุกร์</option>
+                          <option value={6}>วันเสาร์</option>
+                        </select>
+                      </label>
+                    )}
+
+                    <label className="block font-semibold text-[var(--color-text-body)]">
+                      เวลาเริ่ม (UTC / ไทย +7 ชม.)
+                      <select
+                        value={schedulePolicy.runHourUtc}
+                        onChange={(e) =>
+                          setSchedulePolicy((prev) => ({ ...prev, runHourUtc: Number(e.target.value) }))
+                        }
+                        className="mt-1 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-2.5 py-2 text-xs text-[var(--color-text-title)]"
+                      >
+                        {Array.from({ length: 24 }, (_, h) => (
+                          <option key={h} value={h}>
+                            {String(h).padStart(2, '0')}:00 UTC ({String((h + 7) % 24).padStart(2, '0')}:00 น. ไทย)
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="block font-semibold text-[var(--color-text-body)]">
+                      เก็บย้อนหลังสูงสุด (ฉบับ)
+                      <input
+                        type="number"
+                        min={1}
+                        max={60}
+                        value={schedulePolicy.retentionCount}
+                        onChange={(e) =>
+                          setSchedulePolicy((prev) => ({
+                            ...prev,
+                            retentionCount: Math.max(1, Math.min(60, Number(e.target.value) || 14)),
+                          }))
+                        }
+                        className="mt-1 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-2.5 py-2 text-xs text-[var(--color-text-title)]"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <label className="inline-flex items-center gap-2 text-xs text-[var(--color-text-body)] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={schedulePolicy.includeStorage}
+                        onChange={(e) =>
+                          setSchedulePolicy((prev) => ({ ...prev, includeStorage: e.target.checked }))
+                        }
+                      />
+                      <span>รวมไฟล์แนบและโลโก้จาก Storage Bucket (แนะนำเปิดไว้)</span>
+                    </label>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={cloudSaving || cloudLoading}
+                        onClick={() => void handleSaveCloudPolicy()}
+                        className="btn-tool-neutral px-3 py-1.5 text-xs disabled:opacity-50"
+                      >
+                        <Save className="h-3.5 w-3.5" />
+                        <span>{cloudSaving ? 'กำลังบันทึก...' : 'บันทึกนโยบายอัตโนมัติ'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={cloudRunning || cloudLoading}
+                        onClick={() => void handleRunCloudSnapshotNow()}
+                        className="btn-action-primary px-3 py-1.5 text-xs disabled:opacity-50"
+                      >
+                        <Play className="h-3.5 w-3.5" />
+                        <span>{cloudRunning ? 'กำลังสร้าง Snapshot...' : 'รัน Cloud Snapshot ทันที'}</span>
+                      </button>
+                    </div>
+                  </div>
+                </section>
+
+                <section className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] overflow-hidden">
+                  <div className="px-4 py-3 border-b border-[var(--color-border)] flex items-center justify-between">
+                    <h4 className="text-xs font-bold text-[var(--color-text-title)]">
+                      ประวัติ Cloud Snapshots ({snapshots.length} ฉบับ)
+                    </h4>
+                    {schedulePolicy.lastRunAt && (
+                      <span className="text-[11px] text-[var(--color-text-muted)]">
+                        รันล่าสุด: {new Date(schedulePolicy.lastRunAt).toLocaleString('th-TH')}
+                      </span>
+                    )}
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="table-comfortable w-full text-xs text-left">
+                      <thead className="bg-[var(--color-card-subtle)] text-[11px] font-bold text-[var(--color-text-muted)]">
+                        <tr>
+                          <th className="px-4 py-2.5">วันที่-เวลาสร้าง</th>
+                          <th className="px-3 py-2.5">รูปแบบ</th>
+                          <th className="px-3 py-2.5">ขนาด &amp; ไฟล์แนบ</th>
+                          <th className="px-3 py-2.5">SHA-256</th>
+                          <th className="px-3 py-2.5 text-right">ดาวน์โหลด</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--color-border)]">
+                        {snapshots.map((snap) => (
+                          <tr key={snap.id} className="hover:bg-[var(--color-card-subtle)]">
+                            <td className="px-4 py-2.5 font-mono text-[11px] text-[var(--color-text-title)]">
+                              {new Date(snap.createdAt).toLocaleString('th-TH')}
+                            </td>
+                            <td className="px-3 py-2.5">
+                              {snap.triggerType === 'scheduled' ? 'อัตโนมัติตามรอบ' : 'สั่งสร้างทันที'}
+                            </td>
+                            <td className="px-3 py-2.5">
+                              {(snap.sizeBytes / 1024).toFixed(1)} KB • Storage {snap.storageFilesCount} ไฟล์
+                            </td>
+                            <td className="px-3 py-2.5 font-mono text-[10px] text-[var(--color-text-muted)]">
+                              {snap.sha256.slice(0, 12)}...
+                            </td>
+                            <td className="px-3 py-2.5 text-right">
+                              <button
+                                type="button"
+                                onClick={() => void handleDownloadSnapshot(snap)}
+                                className="btn-tool-neutral px-2.5 py-1 text-[11px]"
+                              >
+                                <Download className="h-3.5 w-3.5" />
+                                <span>JSON</span>
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                        {!cloudLoading && snapshots.length === 0 && (
+                          <tr>
+                            <td colSpan={5} className="px-4 py-8 text-center text-[var(--color-text-muted)]">
+                              ยังไม่มีประวัติ Cloud Snapshot — กดปุ่ม &ldquo;รัน Cloud Snapshot ทันที&rdquo; หรือเปิดกำหนดการอัตโนมัติ
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
                   </div>
                 </section>
               </div>

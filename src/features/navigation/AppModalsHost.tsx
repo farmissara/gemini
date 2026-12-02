@@ -254,6 +254,8 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = (props) => {
                 : undefined
             }
             gradingSystem={systemConfig.gradingSystem}
+            currentUser={currentUser}
+            currentRole={currentRole}
             onUpdateStudent={currentRole === 'teacher' ? undefined : (updated) => {
               props.onUpdateStudent(updated);
               setSelectedStudentForProfile(updated);
@@ -284,8 +286,12 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = (props) => {
             timetableSlots={viewTimetableSlotsAllTerms}
             schoolPeriods={schoolPeriods}
             activeSchoolId={activeSchool.id}
+            school={activeSchool}
             academicYear={timetableAcademicYear}
             semester={timetableSemester}
+            gradingSystem={systemConfig.gradingSystem}
+            currentUser={currentUser}
+            currentRole={currentRole}
             lang={lang}
             initialTab={importExportInitialTab}
             onOpenBackupCenter={currentRole === 'admin' || currentRole === 'super_admin' ? () => {

@@ -160,6 +160,13 @@ const TOOL_CATALOG: Record<string, FocusToolMeta> = {
     icon: ShieldAlert,
     roles: ['super_admin', 'admin'],
   },
+  school_operations: {
+    id: 'school_operations',
+    labelTh: 'ห้องสมุด พัสดุ & รับสมัคร',
+    labelEn: 'Ops & Library',
+    icon: Package,
+    roles: ['super_admin', 'admin', 'teacher'],
+  },
   system_settings: {
     id: 'system_settings',
     labelTh: 'ตั้งค่าระบบ',

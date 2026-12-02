@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Teacher, AppLanguage, UserRole, TeacherPortfolioWork } from '../types';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Teacher, AppLanguage, UserRole, TeacherPortfolioWork, LeaveRequest } from '../types';
 import { ModuleTourTrigger } from '../components/guide/GuideTourContext';
 import { FutureNavIcon } from '../components/common/FutureIcon';
 import { BaseModal } from '../components/common/BaseModal';
@@ -66,9 +66,12 @@ import { TableActionMenu, TableActionItem } from '../components/common/TableActi
 import { PaginatedTableRows } from '../components/common/PaginatedTableRows';
 import { EmptyState } from '../components/common/EmptyState';
 import { StatusBadge } from '../components/common/StatusBadge';
+import { TeacherHrAndDutyPanel } from '../components/admin/TeacherHrAndDutyPanel';
+import { analyzeTeacherLicenseExpiry, mergeTeachersWithHrCache } from '../lib/schoolHrAndOpsStore';
 
 interface TeachersViewProps {
   teachers: Teacher[];
+  leaveRequests?: LeaveRequest[];
   lang: AppLanguage;
   currentRole: UserRole;
   schoolId?: string;
@@ -101,7 +104,8 @@ const getSubordinateTeacherIds = (teachers: Teacher[], teacherId: string): Set<s
 };
 
 export const TeachersView: React.FC<TeachersViewProps> = ({
-  teachers,
+  teachers: rawTeachers,
+  leaveRequests = [],
   lang,
   currentRole,
   schoolId = 'default-school',
@@ -114,6 +118,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
   onUpdateStaffPositionOptions,
   academicYear = '2569',
 }) => {
+  const teachers = useMemo(() => mergeTeachersWithHrCache(schoolId, rawTeachers), [schoolId, rawTeachers]);
   const { presets, updatePresets } = useSchoolCustomPresets(schoolId);
   const [searchTerm, setSearchTerm] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('all');
@@ -131,7 +136,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
   const [selectedTeacherForDetail, setSelectedTeacherForDetail] = useState<Teacher | null>(null);
   const [detailTab, setDetailTab] = useState<'profile' | 'pa_portfolio' | 'teaching_analytics'>('profile');
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
-  const [staffPage, setStaffPage] = useState<'directory' | 'organization'>('directory');
+  const [staffPage, setStaffPage] = useState<'directory' | 'organization' | 'hr_compliance' | 'duty_roster'>('directory');
   const [teacherAccounts, setTeacherAccounts] = useState<StaffParentAccountLink[]>([]);
   const [accountsLoading, setAccountsLoading] = useState(false);
   const [showAccountsPanel, setShowAccountsPanel] = useState(false);
@@ -706,6 +711,26 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                 <Building2 className="h-3.5 w-3.5" />
                 <span>ผังองค์กร</span>
               </button>
+              <button
+                type="button"
+                aria-pressed={staffPage === 'hr_compliance'}
+                data-active={staffPage === 'hr_compliance'}
+                onClick={() => setStaffPage('hr_compliance')}
+                className="seg-tab-btn"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span>ทะเบียน HR &amp; วันลา</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={staffPage === 'duty_roster'}
+                data-active={staffPage === 'duty_roster'}
+                onClick={() => setStaffPage('duty_roster')}
+                className="seg-tab-btn"
+              >
+                <Calendar className="h-3.5 w-3.5" />
+                <span>ตารางเวรครู</span>
+              </button>
             </div>
             <ModuleTourTrigger moduleId="teachers" lang={lang} />
             {canManage && (
@@ -801,6 +826,18 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
               setStaffPage('directory');
               handleOpenEdit(teacher);
             } : undefined}
+          />
+        </div>
+      ) : staffPage === 'hr_compliance' || staffPage === 'duty_roster' ? (
+        <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+          <TeacherHrAndDutyPanel
+            mode={staffPage}
+            schoolId={schoolId}
+            teachers={teachers}
+            leaveRequests={leaveRequests}
+            canManage={canManage}
+            lang={lang}
+            onUpdateTeacher={onUpdateTeacher}
           />
         </div>
       ) : (
@@ -1478,7 +1515,26 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                       </div>
                       <div>
                         <span className="text-[var(--color-text-muted)] block">เลขที่ใบอนุญาตประกอบวิชาชีพครู:</span>
-                        <span className="font-mono text-[var(--color-text-title)]">{selectedTeacherForDetail.teacherLicenseNo}</span>
+                        <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                          <span className="font-mono text-[var(--color-text-title)]">{selectedTeacherForDetail.teacherLicenseNo || '-'}</span>
+                          {(() => {
+                            const lic = analyzeTeacherLicenseExpiry(selectedTeacherForDetail.teacherLicenseExpiry);
+                            return (
+                              <StatusBadge
+                                status={
+                                  lic.status === 'valid'
+                                    ? 'success'
+                                    : lic.status === 'expiring_soon'
+                                      ? 'warning'
+                                      : lic.status === 'expired'
+                                        ? 'danger'
+                                        : 'neutral'
+                                }
+                                label={lic.labelTh}
+                              />
+                            );
+                          })()}
+                        </div>
                       </div>
                       <div>
                         <span className="text-[var(--color-text-muted)] block">กลุ่มสาระการเรียนรู้:</span>
@@ -2140,6 +2196,33 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                     placeholder="กรอกเลขที่ใบอนุญาต"
                     className="w-full px-3 py-2 text-xs rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)]"
                   />
+                </div>
+                <div>
+                  <label className="block text-[var(--color-text-title)] font-bold mb-1">วันหมดอายุใบประกอบวิชาชีพ</label>
+                  <input
+                    type="date"
+                    value={formData.teacherLicenseExpiry || ''}
+                    onChange={(e) => setFormData({ ...formData, teacherLicenseExpiry: e.target.value })}
+                    className="w-full px-3 py-2 text-xs rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[var(--color-text-title)] font-bold mb-1">ประเภทการจ้างบุคลากร</label>
+                  <select
+                    value={formData.employmentType || 'civil_servant'}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        employmentType: e.target.value as NonNullable<Teacher['employmentType']>,
+                      })
+                    }
+                    className="w-full px-3 py-2 text-xs rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)]"
+                  >
+                    <option value="civil_servant">ข้าราชการครู</option>
+                    <option value="government_employee">พนักงานราชการ</option>
+                    <option value="school_employee">ลูกจ้างโรงเรียน</option>
+                    <option value="contract">ครูอัตราจ้าง</option>
+                  </select>
                 </div>
               </div>
 

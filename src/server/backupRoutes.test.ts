@@ -4,6 +4,8 @@ import {
   formatBackupSchemaError,
   getBackupDrillTargetError,
   getSupabaseProjectRef,
+  isScheduledBackupDue,
+  validateBackupScheduleInput,
 } from './backupRoutes.ts';
 
 test('only allows restore drills on a different explicitly marked staging project', () => {
@@ -47,5 +49,76 @@ test('preserves the original error for failures that are not missing-table error
       message: 'permission denied',
     }),
     'school_campus_records: permission denied'
+  );
+});
+
+test('validateBackupScheduleInput validates bounds and normalizes valid policies', () => {
+  const normalized = validateBackupScheduleInput({
+    enabled: true,
+    frequency: 'weekly',
+    dayOfWeek: 5,
+    runHourUtc: 19,
+    retentionCount: 20,
+    includeStorage: false,
+  });
+  assert.deepEqual(normalized, {
+    enabled: true,
+    frequency: 'weekly',
+    dayOfWeek: 5,
+    runHourUtc: 19,
+    retentionCount: 20,
+    includeStorage: false,
+  });
+
+  assert.throws(() => validateBackupScheduleInput({ dayOfWeek: 7 }), /วันในสัปดาห์/);
+  assert.throws(() => validateBackupScheduleInput({ runHourUtc: 24 }), /ชั่วโมงสำรองอัตโนมัติ/);
+  assert.throws(() => validateBackupScheduleInput({ retentionCount: 0 }), /จำนวนรอบการเก็บ/);
+});
+
+test('isScheduledBackupDue enforces enabled flag, UTC schedule hour, weekly day, and deduplication', () => {
+  const wedAt20Utc = new Date('2026-12-02T20:15:00Z'); // Wednesday (UTC day 3)
+  assert.equal(
+    isScheduledBackupDue({ enabled: false, frequency: 'daily', dayOfWeek: 3, runHourUtc: 19 }, wedAt20Utc),
+    false
+  );
+  assert.equal(
+    isScheduledBackupDue({ enabled: true, frequency: 'daily', dayOfWeek: 3, runHourUtc: 21 }, wedAt20Utc),
+    false
+  );
+  assert.equal(
+    isScheduledBackupDue({ enabled: true, frequency: 'daily', dayOfWeek: 3, runHourUtc: 19 }, wedAt20Utc),
+    true
+  );
+  // Already ran today after runHourUtc -> not due again
+  assert.equal(
+    isScheduledBackupDue(
+      {
+        enabled: true,
+        frequency: 'daily',
+        dayOfWeek: 3,
+        runHourUtc: 19,
+        lastRunAt: '2026-12-02T19:05:00Z',
+      },
+      wedAt20Utc
+    ),
+    false
+  );
+  // Weekly: wrong day -> false; matching day after cooldown -> true
+  assert.equal(
+    isScheduledBackupDue({ enabled: true, frequency: 'weekly', dayOfWeek: 0, runHourUtc: 19 }, wedAt20Utc),
+    false
+  );
+  assert.equal(
+    isScheduledBackupDue(
+      {
+        enabled: true,
+        frequency: 'weekly',
+        dayOfWeek: 3,
+        runHourUtc: 19,
+        lastRunAt: '2026-11-25T19:10:00Z',
+      },
+      wedAt20Utc
+    ),
+    true
   );
 });

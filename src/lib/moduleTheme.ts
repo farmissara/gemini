@@ -72,6 +72,7 @@ export const MODULE_TONE_MAP: Record<NavTab, ModuleTone> = {
   admin_student_accounts: 'tone-7',
   admin_saas_audit: 'tone-7',
   admin_superadmin_desk: 'tone-7',
+  school_operations: 'tone-7',
   system_settings: 'tone-7',
 
   // tone-8 (Orange): Executive Reports & Quality Analytics

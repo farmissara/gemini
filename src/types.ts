@@ -243,6 +243,15 @@ export interface Teacher {
   paScore?: number; // คะแนนประเมิน PA
   selfDevelopmentPlan?: string; // แผนพัฒนาตนเอง (ID Plan)
   nfcCardUid?: string; // รหัสบัตรประจำตัว NFC / RFID
+  // Extended HR, License Expiry, Employment Type & Annual Leave Quotas
+  teacherLicenseExpiry?: string; // YYYY-MM-DD วันหมดอายุใบประกอบวิชาชีพ
+  employmentType?: 'civil_servant' | 'government_employee' | 'school_employee' | 'contract';
+  startWorkingDate?: string; // YYYY-MM-DD
+  annualLeaveQuotas?: {
+    sickDays: number;
+    personalDays: number;
+    otherDays: number;
+  };
 }
 
 export interface Student {
@@ -1374,7 +1383,8 @@ export type SchoolFeatureFlagKey =
   | 'ai_diagnostic'
   | 'socratic_tutor'
   | 'realworld_quests'
-  | 'career_quest';
+  | 'career_quest'
+  | 'school_operations';
 
 export type GameControlId =
   | 'school_farm'
@@ -1458,6 +1468,11 @@ export interface AuditLogEntry {
     | 'consent_created'
     | 'quiz_grade_sync'
     | 'selfie_photo_cleanup'
+    | 'sensitive_data_view'
+    | 'sensitive_data_export'
+    | 'pdpa_consent_updated'
+    | 'auto_backup_run'
+    | 'auto_backup_policy_update'
     | 'system_setting';
   targetLabel: string;
   details: string;
@@ -1694,4 +1709,137 @@ export interface StudentCareerQuestState {
   lastReadinessLevel?: string;
   updatedAt: string;
 }
+
+// 15. School HR Duty Roster & Support Operations (Library, Assets, Admissions)
+export interface TeacherDutyShift {
+  id: string;
+  schoolId: string;
+  date: string; // YYYY-MM-DD
+  shiftNameTh: string; // e.g. เวรประตูหน้าเช้า, เวรโรงอาหาร, เวรรักษาการณ์กลางวัน
+  locationTh: string;
+  roleInShift: 'head' | 'gate' | 'canteen' | 'guard';
+  teacherId: string;
+  teacherName: string;
+  timeRange: string; // e.g. 07:00 - 08:30
+  status: 'scheduled' | 'checked_in' | 'swapped';
+  notes?: string;
+  updatedAt: string;
+}
+
+export interface LibraryBook {
+  id: string;
+  schoolId: string;
+  isbn: string;
+  title: string;
+  author: string;
+  category: string;
+  shelfCode: string;
+  totalCopies: number;
+  availableCopies: number;
+  updatedAt: string;
+}
+
+export interface LibraryLoan {
+  id: string;
+  schoolId: string;
+  bookId: string;
+  bookTitle: string;
+  borrowerType: 'student' | 'teacher';
+  borrowerId: string;
+  borrowerName: string;
+  borrowedAt: string; // YYYY-MM-DD
+  dueAt: string; // YYYY-MM-DD
+  returnedAt?: string;
+  status: 'borrowed' | 'returned' | 'overdue';
+  notes?: string;
+}
+
+export interface SchoolAsset {
+  id: string;
+  schoolId: string;
+  assetCode: string;
+  name: string;
+  category: 'education' | 'computer' | 'office' | 'building' | 'other';
+  location: string;
+  custodianName: string;
+  acquiredDate: string;
+  unitValue: number;
+  quantity: number;
+  condition: 'normal' | 'damaged' | 'repairing' | 'disposed';
+  notes?: string;
+  updatedAt: string;
+}
+
+export interface AdmissionApplicant {
+  id: string;
+  schoolId: string;
+  applicationNo: string;
+  academicYear: string;
+  prefixTh: string;
+  firstNameTh: string;
+  lastNameTh: string;
+  nationalId?: string;
+  dateOfBirth: string;
+  gender: 'male' | 'female' | 'other';
+  applyingGradeLevel: string;
+  programTrack?: string;
+  previousSchool?: string;
+  guardianName: string;
+  guardianPhone: string;
+  examScore?: number;
+  documentsComplete: boolean;
+  status: 'applied' | 'exam_scheduled' | 'passed' | 'waitlist' | 'rejected' | 'enrolled';
+  enrolledStudentId?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// 16. PDPA Consent & Automated Cloud Backup
+export type PdpaPurposeKey = 'health_sdq' | 'photo_attendance' | 'official_id_moe' | 'external_ai';
+export type PdpaConsentStatus = 'granted' | 'withdrawn' | 'pending';
+
+export interface StudentPdpaConsentRecord {
+  id: string;
+  schoolId: string;
+  studentId: string;
+  guardianName: string;
+  guardianRelation: string;
+  purposes: Record<PdpaPurposeKey, PdpaConsentStatus>;
+  consentDate: string;
+  note?: string;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface BackupScheduleConfig {
+  schoolId: string; // 'all' or specific schoolId
+  enabled: boolean;
+  frequency: 'daily' | 'weekly';
+  dayOfWeek: number; // 0 (Sunday) - 6 (Saturday)
+  runHourUtc: number; // 0-23
+  retentionCount: number; // e.g. 7, 14, 30
+  includeStorage: boolean;
+  lastRunAt?: string | null;
+  lastRunStatus?: 'success' | 'failed' | 'never';
+  lastRunMessage?: string | null;
+  updatedBy?: string;
+  updatedAt: string;
+}
+
+export interface BackupSnapshotRecord {
+  id: string;
+  schoolId: string;
+  scopeType: 'school' | 'system';
+  triggerType: 'scheduled' | 'manual';
+  createdAt: string;
+  createdBy: string;
+  sizeBytes: number;
+  sha256: string;
+  tableCounts: Record<string, number>;
+  storageFilesCount: number;
+  status: 'ready' | 'failed';
+  notes?: string;
+}
+
 

@@ -281,6 +281,15 @@ export const FEATURE_FLAG_LABELS: FeatureFlagDescriptor[] = [
     descTh: 'บัตรประจำตัวนักเรียนพร้อม QR Code ประจำตัว',
     tabIds: ['student_id_cards'],
   },
+  {
+    key: 'school_operations',
+    category: 'academics',
+    minLevel: 'level_1',
+    labelTh: 'ห้องสมุด พัสดุ-ครุภัณฑ์ & รับสมัครนักเรียน',
+    labelEn: 'Library, Assets & Admissions',
+    descTh: 'ระบบยืม-คืนหนังสือ ทะเบียนครุภัณฑ์โรงเรียน และรับสมัครนักเรียนใหม่พร้อมโอนเข้าทะเบียน',
+    tabIds: ['school_operations'],
+  },
 
   // Category 2: Attendance, Care & Health (Level 2)
   {
@@ -477,6 +486,7 @@ const LEVEL_1_FEATURES: Record<SchoolFeatureFlagKey, boolean> = {
   homework: true,
   announcements: true,
   student_id_cards: true,
+  school_operations: true,
   attendance: false,
   mobile_checkin: false,
   behavior_sdq: false,

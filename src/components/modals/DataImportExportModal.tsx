@@ -22,15 +22,20 @@ import {
 import {
   AttendanceRecord,
   AppLanguage,
+  AuthUser,
   Course,
   GradeRecord,
+  GradingSystem,
   QuizQuestion,
+  School,
   SchoolPeriodTime,
   Student,
   Teacher,
   TimetableSlot,
+  UserRole,
 } from '../../types';
 import { SmartEntityMapperPanel } from './SmartEntityMapperPanel';
+import { GovtExportPanel } from './GovtExportPanel';
 import { BaseModal } from '../common/BaseModal';
 
 export type ImportExportTab =
@@ -45,7 +50,8 @@ export type ImportExportTab =
   | 'onet' // สทศ. O-NET ป.6/ม.3/ม.6
   | 'pp3' // ปพ.3 ออนไลน์ ใบจบรวม
   | 'timetable' // ตารางเรียนและตารางสอน (พร้อมครูสอนคู่)
-  | 'questions'; // คลังข้อสอบ
+  | 'questions' // คลังข้อสอบ
+  | 'govt_export'; // ส่งออกมาตรฐานภาครัฐ (DMC / SchoolMIS / สทศ.)
 
 interface DataImportExportModalProps {
   students: Student[];
@@ -57,8 +63,12 @@ interface DataImportExportModalProps {
   timetableSlots?: TimetableSlot[];
   schoolPeriods?: SchoolPeriodTime[];
   activeSchoolId?: string;
+  school?: Pick<School, 'id' | 'code' | 'nameTh' | 'nameEn'>;
   academicYear?: string;
   semester?: string;
+  gradingSystem?: GradingSystem;
+  currentUser?: AuthUser | null;
+  currentRole?: UserRole;
   lang: AppLanguage;
   onImportStudents: (newStudents: Student[]) => void;
   onImportTeachers: (newTeachers: Teacher[]) => Promise<void> | void;
@@ -87,6 +97,7 @@ const VALID_TABS: ImportExportTab[] = [
   'timetable',
   'questions',
   'enrollment',
+  'govt_export',
 ];
 
 export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
@@ -98,8 +109,12 @@ export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
   timetableSlots = [],
   schoolPeriods = [],
   activeSchoolId = 'sch-bkk-01',
+  school,
   academicYear = '2569',
   semester = '1',
+  gradingSystem = 'thai',
+  currentUser,
+  currentRole = 'admin',
   lang = 'th',
   onImportStudents,
   onImportTeachers,
@@ -598,6 +613,19 @@ export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
             <FileText className="w-4 h-4 text-orange-600" />
             <span>ปพ.3 ออนไลน์</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('govt_export')}
+            className={`py-3 px-3 border-b-2 transition whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
+              activeTab === 'govt_export'
+                ? 'border-emerald-700 text-emerald-700 dark:text-emerald-400 bg-[var(--color-card)] rounded-t-xl'
+                : 'border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+            }`}
+          >
+            <FileSpreadsheet className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+            <span>ส่งออกภาครัฐ (DMC/SchoolMIS/สทศ.)</span>
+          </button>
         </div>
 
         {/* Modal Scrollable Body */}
@@ -946,6 +974,23 @@ export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
               onImportValid={async (recs) => {
                 await onImportTimetableSlots?.(recs as TimetableSlot[]);
               }}
+              onToast={showToast}
+            />
+          )}
+
+          {/* TAB 10: GOVERNMENT EXPORTS (DMC / SchoolMIS / SGS / สทศ.) */}
+          {activeTab === 'govt_export' && (
+            <GovtExportPanel
+              students={students}
+              teachers={teachers}
+              courses={courses}
+              grades={grades}
+              school={school || { id: activeSchoolId, code: '', nameTh: '', nameEn: '' }}
+              academicYear={academicYear}
+              semester={semester}
+              gradingSystem={gradingSystem}
+              currentUser={currentUser}
+              currentRole={currentRole}
               onToast={showToast}
             />
           )}

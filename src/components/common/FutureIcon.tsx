@@ -234,6 +234,14 @@ export const FutureNavIcon: React.FC<FutureNavIconProps> = ({
           </>
         );
 
+      case 'school_operations':
+        return (
+          <>
+            <path d="M4 7.5L12 3.5L20 7.5V16.5L12 20.5L4 16.5V7.5Z" fill={`url(#${gradId})`} fillOpacity={fillOpacity} stroke="currentColor" strokeWidth="1.85" strokeLinejoin="round" />
+            <path d="M4 7.5L12 11.5L20 7.5M12 11.5V20.5" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" />
+          </>
+        );
+
       case 'realtime_daily':
         return (
           <>

@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { logSensitiveDataAccess } from '../lib/pdpaCompliance';
 import { 
   HeartPulse, 
   Thermometer, 
@@ -93,6 +94,18 @@ export const InfirmaryHealthView: React.FC<InfirmaryHealthViewProps> = ({
   );
   const [notifyParent, setNotifyParent] = useState(true);
   const [infirmaryTab, setInfirmaryTab] = useState<'visits' | 'beds' | 'allergies'>('visits');
+
+  useEffect(() => {
+    logSensitiveDataAccess({
+      schoolId,
+      actorName: currentUserName?.trim() || (currentRole === 'teacher' ? 'ครูเวรห้องพยาบาล' : 'เจ้าหน้าที่ห้องพยาบาล'),
+      actorRole: currentRole,
+      action: 'sensitive_data_view',
+      targetLabel: 'เวชระเบียนห้องพยาบาลและประวัติแพ้ยา',
+      details: `เปิดดูข้อมูลสุขภาพห้องพยาบาล (${infirmaryTab})`,
+      throttleKey: `infirmary:${schoolId}:${infirmaryTab}:${currentUserId}`,
+    });
+  }, [schoolId, infirmaryTab, currentUserId, currentUserName, currentRole]);
 
   // Filtered visits
   const filteredVisits = visits.filter((v) => {

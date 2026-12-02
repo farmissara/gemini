@@ -17,9 +17,9 @@ const DIRECT_SCHOOL_TABLES = [
   'arcade_reward_redemptions', 'attendance', 'audit_logs',
   'courses', 'grades', 'homework_submissions', 'learning_indicator_sets',
   'learning_indicators', 'leave_requests', 'parent_notifications', 'parent_student_links',
-  'period_attendance', 'school_assignments', 'school_campus_gates', 'school_campus_records', 'school_exam_entitlements',
-  'school_lesson_completions', 'school_lms_lessons', 'school_moe_qualitative', 'school_package_orders',
-  'school_period_times', 'school_questions', 'school_student_records', 'school_ai_requests',
+  'period_attendance', 'school_admissions', 'school_assets', 'school_assignments', 'school_campus_gates', 'school_campus_records', 'school_exam_entitlements',
+  'school_hr_duty_shifts', 'school_lesson_completions', 'school_library_books', 'school_library_loans', 'school_lms_lessons', 'school_moe_qualitative', 'school_package_orders',
+  'school_pdpa_consents', 'school_period_times', 'school_questions', 'school_student_records', 'school_ai_requests',
   'staff_parent_invitations', 'student_account_invitations', 'student_career_quests',
   'student_learning_indicator_scores', 'students', 'teachers', 'timetable_slots',
 ] as const;
@@ -35,7 +35,9 @@ const RESTORE_ORDER = [
   'moe_standard_catalog', 'package_catalog', 'school_period_times', 'learning_indicator_sets',
   'learning_indicators', 'school_questions', 'school_lms_lessons',
   'school_campus_gates', 'school_campus_records', 'school_exam_entitlements', 'school_package_orders',
-  'school_moe_qualitative', 'school_student_records', 'student_account_invitations', 'staff_parent_invitations',
+  'school_moe_qualitative', 'school_student_records', 'school_hr_duty_shifts',
+  'school_library_books', 'school_library_loans', 'school_assets', 'school_admissions', 'school_pdpa_consents',
+  'student_account_invitations', 'staff_parent_invitations',
   'parent_student_links', 'parent_notification_preferences', 'announcements', 'timetable_slots',
   'school_assignments', 'attendance', 'period_attendance', 'grades', 'homework_submissions',
   'leave_requests', 'student_career_quests', 'student_learning_indicator_scores',
@@ -46,6 +48,7 @@ const RESTORE_ORDER = [
 const OMITTED_TABLES: Record<string, string> = {
   parent_push_subscriptions: 'มี endpoint และกุญแจ push ที่เป็นข้อมูลรับรองเฉพาะอุปกรณ์ จึงไม่ส่งออก/นำเข้าข้ามระบบ',
   school_ai_secrets: 'Gemini API keys เป็นข้อมูลลับและไม่รวมในไฟล์สำรอง โรงเรียนต้องตั้งค่าคีย์ใหม่หลังย้ายหรือกู้คืนระบบ',
+  school_backup_snapshots: 'ประวัติ Cloud Snapshot แยกเก็บเป็นคลังสำรองต่างหาก เพื่อไม่ให้ซ้อนทับซ้ำในไฟล์สำรอง',
 };
 const STORAGE_BUCKETS = ['school-logos', 'school-attachments', 'attendance-selfies'] as const;
 const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
@@ -53,7 +56,80 @@ const PAGE_SIZE = 500;
 const BACKUP_TABLE_MIGRATIONS: Record<string, string> = {
   school_campus_records: '20261129000001_campus_moe_persistence.sql',
   school_moe_qualitative: '20261129000001_campus_moe_persistence.sql',
+  school_hr_duty_shifts: '20261202000001_school_hr_ops_pdpa_backup.sql',
+  school_library_books: '20261202000001_school_hr_ops_pdpa_backup.sql',
+  school_library_loans: '20261202000001_school_hr_ops_pdpa_backup.sql',
+  school_assets: '20261202000001_school_hr_ops_pdpa_backup.sql',
+  school_admissions: '20261202000001_school_hr_ops_pdpa_backup.sql',
+  school_pdpa_consents: '20261202000001_school_hr_ops_pdpa_backup.sql',
+  school_backup_policies: '20261202000001_school_hr_ops_pdpa_backup.sql',
+  school_backup_snapshots: '20261202000001_school_hr_ops_pdpa_backup.sql',
 };
+
+export interface ValidatedBackupSchedule {
+  enabled: boolean;
+  frequency: 'daily' | 'weekly';
+  dayOfWeek: number;
+  runHourUtc: number;
+  retentionCount: number;
+  includeStorage: boolean;
+}
+
+export function validateBackupScheduleInput(raw: unknown): ValidatedBackupSchedule {
+  const input = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const enabled = Boolean(input.enabled);
+  const frequency = input.frequency === 'weekly' ? 'weekly' : 'daily';
+  const dayOfWeek = Math.trunc(Number(input.dayOfWeek ?? 0));
+  const runHourUtc = Math.trunc(Number(input.runHourUtc ?? 19));
+  const retentionCount = Math.trunc(Number(input.retentionCount ?? 14));
+  const includeStorage = input.includeStorage === undefined ? true : Boolean(input.includeStorage);
+
+  if (!Number.isFinite(dayOfWeek) || dayOfWeek < 0 || dayOfWeek > 6) {
+    throw new Error('วันในสัปดาห์สำหรับสำรองข้อมูลต้องอยู่ระหว่าง 0 ถึง 6');
+  }
+  if (!Number.isFinite(runHourUtc) || runHourUtc < 0 || runHourUtc > 23) {
+    throw new Error('ชั่วโมงสำรองอัตโนมัติ (UTC) ต้องอยู่ระหว่าง 0 ถึง 23');
+  }
+  if (!Number.isFinite(retentionCount) || retentionCount < 1 || retentionCount > 60) {
+    throw new Error('จำนวนรอบการเก็บ Snapshot ย้อนหลังต้องอยู่ระหว่าง 1 ถึง 60 ฉบับ');
+  }
+  return { enabled, frequency, dayOfWeek, runHourUtc, retentionCount, includeStorage };
+}
+
+export function isScheduledBackupDue(
+  policy: {
+    enabled: boolean;
+    frequency: 'daily' | 'weekly';
+    dayOfWeek: number;
+    runHourUtc: number;
+    lastRunAt?: string | null;
+  },
+  now: Date = new Date(),
+): boolean {
+  if (!policy.enabled) return false;
+  if (policy.frequency === 'weekly' && now.getUTCDay() !== policy.dayOfWeek) {
+    return false;
+  }
+  if (now.getUTCHours() < policy.runHourUtc) {
+    return false;
+  }
+  if (policy.lastRunAt) {
+    const last = new Date(policy.lastRunAt);
+    if (!Number.isNaN(last.getTime())) {
+      const sameUtcDay =
+        last.getUTCFullYear() === now.getUTCFullYear() &&
+        last.getUTCMonth() === now.getUTCMonth() &&
+        last.getUTCDate() === now.getUTCDate();
+      if (sameUtcDay && last.getUTCHours() >= policy.runHourUtc) {
+        return false;
+      }
+      if (policy.frequency === 'weekly' && now.getTime() - last.getTime() < 5 * 24 * 60 * 60 * 1000) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
 
 export function getSupabaseProjectRef(url: string): string {
   return new URL(url).hostname.split('.')[0];
@@ -260,7 +336,13 @@ function safeAccount(user: User, role?: string) {
   };
 }
 
-async function buildBackupWithAdmin(admin: SupabaseClient, scope: { type: 'system' | 'school'; schoolId: string | null }, url: string) {
+async function buildBackupWithAdmin(
+  admin: SupabaseClient,
+  scope: { type: 'system' | 'school'; schoolId: string | null },
+  url: string,
+  options: { includeStorage?: boolean } = {},
+) {
+  const includeStorage = options.includeStorage !== false;
   const tables: Record<string, unknown[]> = {};
   const counts: Record<string, number> = {};
   const profileIds = scope.type === 'school' && scope.schoolId
@@ -295,7 +377,7 @@ async function buildBackupWithAdmin(admin: SupabaseClient, scope: { type: 'syste
     return safeAccount(user, profile?.role);
   });
   const projectRef = getSupabaseProjectRef(url);
-  const storageFiles = await listStorageFiles(admin, scope);
+  const storageFiles = includeStorage ? await listStorageFiles(admin, scope) : [];
   const tableChecksums = Object.fromEntries(Object.entries(tables).map(([table, rows]) => [
     table, createHash('sha256').update(JSON.stringify(rows)).digest('hex'),
   ]));
@@ -313,6 +395,94 @@ async function buildBackupWithAdmin(admin: SupabaseClient, scope: { type: 'syste
     exclusions: OMITTED_TABLES,
     security: { passwordsIncluded: false, restoreMode: 'merge-only' },
     manifest: { algorithm: 'sha256', tableChecksums, backupDigest },
+  };
+}
+
+function getPolicyKeyForScope(scope: { type: 'system' | 'school'; schoolId: string | null }): string {
+  return scope.type === 'system' ? '__system__' : String(scope.schoolId || '');
+}
+
+async function executeAndStoreSnapshot(
+  admin: SupabaseClient,
+  url: string,
+  params: {
+    scope: { type: 'system' | 'school'; schoolId: string | null };
+    triggerType: 'manual' | 'scheduled';
+    createdBy: string;
+    includeStorage: boolean;
+    retentionCount: number;
+  },
+) {
+  const policySchoolId = getPolicyKeyForScope(params.scope);
+  const backup = await buildBackupWithAdmin(admin, params.scope, url, {
+    includeStorage: params.includeStorage,
+  });
+  const serialized = JSON.stringify(backup);
+  const sizeBytes = Buffer.byteLength(serialized, 'utf8');
+  if (sizeBytes > MAX_BACKUP_BYTES) {
+    throw new Error('ขนาด Snapshot เกินขีดจำกัด 50 MB (แนะนำปิดการแนบ Storage หรือแยกสำรองรายโรงเรียน)');
+  }
+  const sha256 = createHash('sha256').update(serialized, 'utf8').digest('hex');
+  const snapshotId = `snap-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const nowIso = new Date().toISOString();
+
+  const { error: insertErr } = await admin.from('school_backup_snapshots').insert({
+    id: snapshotId,
+    school_id: policySchoolId,
+    scope_type: params.scope.type,
+    trigger_type: params.triggerType,
+    created_at: nowIso,
+    created_by: params.createdBy,
+    size_bytes: sizeBytes,
+    sha256,
+    table_counts: backup.counts,
+    storage_files_count: backup.storageFiles.length,
+    status: 'ready',
+    payload_json: backup,
+  });
+  if (insertErr) {
+    throw new Error(formatBackupSchemaError('school_backup_snapshots', insertErr));
+  }
+
+  // Enforce retention count per scope
+  const { data: allSnapshots } = await admin
+    .from('school_backup_snapshots')
+    .select('id, created_at')
+    .eq('school_id', policySchoolId)
+    .eq('scope_type', params.scope.type)
+    .order('created_at', { ascending: false });
+
+  const retentionLimit = Math.max(1, Math.min(60, params.retentionCount || 14));
+  const toPrune = (allSnapshots || []).slice(retentionLimit).map((r) => String(r.id));
+  if (toPrune.length > 0) {
+    await admin.from('school_backup_snapshots').delete().in('id', toPrune);
+  }
+
+  await admin
+    .from('school_backup_policies')
+    .upsert(
+      {
+        school_id: policySchoolId,
+        last_run_at: nowIso,
+        last_run_status: 'success',
+        last_run_message: `สำรองข้อมูลสำเร็จ (${(sizeBytes / 1024).toFixed(1)} KB)`,
+        updated_at: nowIso,
+      },
+      { onConflict: 'school_id' },
+    );
+
+  return {
+    id: snapshotId,
+    schoolId: policySchoolId,
+    scopeType: params.scope.type,
+    triggerType: params.triggerType,
+    createdAt: nowIso,
+    createdBy: params.createdBy,
+    sizeBytes,
+    sha256,
+    tableCounts: backup.counts,
+    storageFilesCount: backup.storageFiles.length,
+    status: 'ready' as const,
   };
 }
 
@@ -615,6 +785,260 @@ export function createBackupRouter(getEnv: EnvReader) {
     await restoreBackup(backup, access, res);
   });
 
+  router.get('/schedule', async (req: Request, res: Response) => {
+    const access = await resolveAccess(req, res, getEnv);
+    if (!access) return;
+    const scope = determineScope(access, new URLSearchParams(req.query as Record<string, string>), res);
+    if (!scope) return;
+    const policyKey = getPolicyKeyForScope(scope);
+    const defaultPolicy = {
+      schoolId: policyKey,
+      enabled: false,
+      frequency: 'daily' as const,
+      dayOfWeek: 0,
+      runHourUtc: 19,
+      retentionCount: 14,
+      includeStorage: true,
+      lastRunAt: undefined as string | undefined,
+      lastRunStatus: 'never' as const,
+      lastRunMessage: undefined as string | undefined,
+      updatedBy: '',
+      updatedAt: new Date().toISOString(),
+    };
+
+    const { data, error } = await access.admin
+      .from('school_backup_policies')
+      .select('*')
+      .eq('school_id', policyKey)
+      .maybeSingle();
+
+    if (error) {
+      const missingTable = error.code === 'PGRST205' || error.message.includes('school_backup_policies');
+      if (missingTable) {
+        res.json({
+          schemaReady: false,
+          migrationMessage: formatBackupSchemaError('school_backup_policies', error),
+          policy: defaultPolicy,
+        });
+        return;
+      }
+      res.status(502).json({ error: 'SCHEDULE_LOAD_FAILED', message: error.message });
+      return;
+    }
+
+    res.json({
+      schemaReady: true,
+      policy: data
+        ? {
+            schoolId: String(data.school_id),
+            enabled: Boolean(data.enabled),
+            frequency: data.frequency === 'weekly' ? 'weekly' : 'daily',
+            dayOfWeek: Number(data.day_of_week ?? 0),
+            runHourUtc: Number(data.run_hour_utc ?? 19),
+            retentionCount: Number(data.retention_count ?? 14),
+            includeStorage: Boolean(data.include_storage ?? true),
+            lastRunAt: data.last_run_at || undefined,
+            lastRunStatus: data.last_run_status || 'never',
+            lastRunMessage: data.last_run_message || undefined,
+            updatedBy: String(data.updated_by || ''),
+            updatedAt: String(data.updated_at || new Date().toISOString()),
+          }
+        : defaultPolicy,
+    });
+  });
+
+  router.put('/schedule', async (req: Request, res: Response) => {
+    const access = await resolveAccess(req, res, getEnv);
+    if (!access) return;
+    const scope = determineScope(access, new URLSearchParams(req.query as Record<string, string>), res);
+    if (!scope) return;
+    const policyKey = getPolicyKeyForScope(scope);
+
+    let validated: ValidatedBackupSchedule;
+    try {
+      validated = validateBackupScheduleInput(req.body);
+    } catch (err) {
+      res.status(400).json({ error: 'INVALID_SCHEDULE', message: err instanceof Error ? err.message : 'ค่ากำหนดเวลาไม่ถูกต้อง' });
+      return;
+    }
+
+    const actorName = String(access.user.email || access.user.id);
+    const nowIso = new Date().toISOString();
+    const { data, error } = await access.admin
+      .from('school_backup_policies')
+      .upsert(
+        {
+          school_id: policyKey,
+          enabled: validated.enabled,
+          frequency: validated.frequency,
+          day_of_week: validated.dayOfWeek,
+          run_hour_utc: validated.runHourUtc,
+          retention_count: validated.retentionCount,
+          include_storage: validated.includeStorage,
+          updated_by: actorName,
+          updated_at: nowIso,
+        },
+        { onConflict: 'school_id' },
+      )
+      .select('*')
+      .single();
+
+    if (error) {
+      const missingTable = error.code === 'PGRST205' || error.message.includes('school_backup_policies');
+      res.status(missingTable ? 409 : 502).json({
+        error: missingTable ? 'MIGRATION_REQUIRED' : 'SCHEDULE_SAVE_FAILED',
+        message: formatBackupSchemaError('school_backup_policies', error),
+      });
+      return;
+    }
+
+    res.json({
+      ok: true,
+      policy: {
+        schoolId: String(data.school_id),
+        enabled: Boolean(data.enabled),
+        frequency: data.frequency === 'weekly' ? 'weekly' : 'daily',
+        dayOfWeek: Number(data.day_of_week ?? 0),
+        runHourUtc: Number(data.run_hour_utc ?? 19),
+        retentionCount: Number(data.retention_count ?? 14),
+        includeStorage: Boolean(data.include_storage ?? true),
+        lastRunAt: data.last_run_at || undefined,
+        lastRunStatus: data.last_run_status || 'never',
+        lastRunMessage: data.last_run_message || undefined,
+        updatedBy: String(data.updated_by || ''),
+        updatedAt: String(data.updated_at || nowIso),
+      },
+    });
+  });
+
+  router.get('/snapshots', async (req: Request, res: Response) => {
+    const access = await resolveAccess(req, res, getEnv);
+    if (!access) return;
+    const scope = determineScope(access, new URLSearchParams(req.query as Record<string, string>), res);
+    if (!scope) return;
+    const policyKey = getPolicyKeyForScope(scope);
+
+    const { data, error } = await access.admin
+      .from('school_backup_snapshots')
+      .select('id, school_id, scope_type, trigger_type, created_at, created_by, size_bytes, sha256, table_counts, storage_files_count, status, notes')
+      .eq('school_id', policyKey)
+      .eq('scope_type', scope.type)
+      .order('created_at', { ascending: false })
+      .limit(60);
+
+    if (error) {
+      const missingTable = error.code === 'PGRST205' || error.message.includes('school_backup_snapshots');
+      if (missingTable) {
+        res.json({
+          schemaReady: false,
+          migrationMessage: formatBackupSchemaError('school_backup_snapshots', error),
+          snapshots: [],
+        });
+        return;
+      }
+      res.status(502).json({ error: 'SNAPSHOTS_LOAD_FAILED', message: error.message });
+      return;
+    }
+
+    res.json({
+      schemaReady: true,
+      snapshots: (data || []).map((row) => ({
+        id: String(row.id),
+        schoolId: String(row.school_id),
+        scopeType: row.scope_type === 'system' ? 'system' : 'school',
+        triggerType: row.trigger_type === 'scheduled' ? 'scheduled' : 'manual',
+        createdAt: String(row.created_at),
+        createdBy: String(row.created_by || ''),
+        sizeBytes: Number(row.size_bytes || 0),
+        sha256: String(row.sha256 || ''),
+        tableCounts: (row.table_counts || {}) as Record<string, number>,
+        storageFilesCount: Number(row.storage_files_count || 0),
+        status: row.status === 'failed' ? 'failed' : 'ready',
+        notes: row.notes || undefined,
+      })),
+    });
+  });
+
+  router.post('/snapshots/run', async (req: Request, res: Response) => {
+    const access = await resolveAccess(req, res, getEnv);
+    if (!access) return;
+    const scope = determineScope(access, new URLSearchParams(req.query as Record<string, string>), res);
+    if (!scope) return;
+    const url = getEnv('SUPABASE_URL') || getEnv('VITE_SUPABASE_URL');
+    const policyKey = getPolicyKeyForScope(scope);
+
+    try {
+      const { data: policyRow } = await access.admin
+        .from('school_backup_policies')
+        .select('include_storage, retention_count')
+        .eq('school_id', policyKey)
+        .maybeSingle();
+
+      const bodyIncludeStorage = (req.body as Record<string, unknown> | undefined)?.includeStorage;
+      const includeStorage =
+        typeof bodyIncludeStorage === 'boolean'
+          ? bodyIncludeStorage
+          : Boolean(policyRow?.include_storage ?? true);
+      const retentionCount = Number(policyRow?.retention_count ?? 14);
+
+      const snapshot = await executeAndStoreSnapshot(access.admin, url, {
+        scope,
+        triggerType: 'manual',
+        createdBy: String(access.user.email || access.user.id),
+        includeStorage,
+        retentionCount,
+      });
+
+      res.status(201).json({ ok: true, snapshot });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'สร้าง Cloud Snapshot ไม่สำเร็จ';
+      const isSchema = msg.includes('school_backup_snapshots') || msg.includes('migration');
+      res.status(isSchema ? 409 : 502).json({
+        error: isSchema ? 'MIGRATION_REQUIRED' : 'SNAPSHOT_RUN_FAILED',
+        message: msg,
+      });
+    }
+  });
+
+  router.get('/snapshots/:id/download', async (req: Request, res: Response) => {
+    const access = await resolveAccess(req, res, getEnv);
+    if (!access) return;
+    const scope = determineScope(access, new URLSearchParams(req.query as Record<string, string>), res);
+    if (!scope) return;
+    const policyKey = getPolicyKeyForScope(scope);
+    const snapshotId = String(req.params.id || '').trim();
+    if (!snapshotId) {
+      res.status(400).json({ error: 'SNAPSHOT_ID_REQUIRED', message: 'ระบุรหัส Snapshot' });
+      return;
+    }
+
+    const { data, error } = await access.admin
+      .from('school_backup_snapshots')
+      .select('id, school_id, scope_type, created_at, payload_json')
+      .eq('id', snapshotId)
+      .eq('school_id', policyKey)
+      .maybeSingle();
+
+    if (error) {
+      res.status(502).json({ error: 'SNAPSHOT_DOWNLOAD_FAILED', message: error.message });
+      return;
+    }
+    if (!data || !data.payload_json) {
+      res.status(404).json({ error: 'SNAPSHOT_NOT_FOUND', message: 'ไม่พบไฟล์ Snapshot ในขอบเขตโรงเรียนนี้' });
+      return;
+    }
+
+    const serialized = JSON.stringify(data.payload_json);
+    const filenameScope = scope.type === 'system' ? 'system' : policyKey.replace(/[^a-zA-Z0-9_-]/g, '_');
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="baanpakkru-snapshot-${filenameScope}-${String(data.created_at).slice(0, 10)}.json"`,
+    );
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(serialized);
+  });
+
   router.post('/drill/restore', async (req: Request, res: Response) => {
     const access = await resolveAccess(req, res, getEnv);
     if (!access) return;
@@ -628,6 +1052,83 @@ export function createBackupRouter(getEnv: EnvReader) {
   });
 
   return router;
+}
+
+export function startScheduledBackupScheduler(getEnv: EnvReader): () => void {
+  const CHECK_INTERVAL_MS = 15 * 60 * 1000;
+  let running = false;
+
+  const tick = async () => {
+    if (running) return;
+    running = true;
+    try {
+      const url = getEnv('SUPABASE_URL') || getEnv('VITE_SUPABASE_URL');
+      const serviceKey = getEnv('SUPABASE_SERVICE_ROLE_KEY');
+      if (!url || !serviceKey) return;
+
+      const admin = createClient(url, serviceKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const { data: policies, error } = await admin
+        .from('school_backup_policies')
+        .select('*')
+        .eq('enabled', true);
+
+      if (error || !policies?.length) return;
+
+      const now = new Date();
+      for (const row of policies) {
+        const due = isScheduledBackupDue(
+          {
+            enabled: Boolean(row.enabled),
+            frequency: row.frequency === 'weekly' ? 'weekly' : 'daily',
+            dayOfWeek: Number(row.day_of_week ?? 0),
+            runHourUtc: Number(row.run_hour_utc ?? 19),
+            lastRunAt: row.last_run_at || null,
+          },
+          now,
+        );
+        if (!due) continue;
+
+        const schoolKey = String(row.school_id || '');
+        const scope =
+          schoolKey === '__system__'
+            ? { type: 'system' as const, schoolId: null }
+            : { type: 'school' as const, schoolId: schoolKey };
+
+        try {
+          await executeAndStoreSnapshot(admin, url, {
+            scope,
+            triggerType: 'scheduled',
+            createdBy: 'auto-scheduler',
+            includeStorage: Boolean(row.include_storage ?? true),
+            retentionCount: Number(row.retention_count ?? 14),
+          });
+        } catch (err) {
+          await admin
+            .from('school_backup_policies')
+            .update({
+              last_run_at: new Date().toISOString(),
+              last_run_status: 'failed',
+              last_run_message: err instanceof Error ? err.message : 'Automated backup failed',
+              updated_at: new Date().toISOString(),
+            })
+            .eq('school_id', schoolKey);
+        }
+      }
+    } catch {
+      // ignore background tick errors when schema isn't migrated yet
+    } finally {
+      running = false;
+    }
+  };
+
+  const timer = setInterval(() => {
+    void tick();
+  }, CHECK_INTERVAL_MS);
+  if (typeof timer.unref === 'function') timer.unref();
+
+  return () => clearInterval(timer);
 }
 
 async function restoreBackup(

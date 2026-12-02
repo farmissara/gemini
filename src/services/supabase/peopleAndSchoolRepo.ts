@@ -7,6 +7,7 @@ import type {
 import { saveCachedSchoolPeriods } from '../../lib/schoolCustomPresets';
 import { compressImageFileToBlob } from '../../lib/imageCompression';
 import { sanitizeSchoolCampusGates } from '../../lib/schoolGps';
+import { saveTeacherHrMetaCache } from '../../lib/schoolHrAndOpsStore';
 import { getSupabaseClient, isMissingTableError } from './client';
 import { mapTeacherToDb } from './mappers';
 
@@ -120,12 +121,37 @@ export async function saveSchoolCampusGates(
 
 export async function saveTeachersToDb(schoolId: string, teachers: Teacher[]): Promise<void> {
   if (teachers.length === 0) return;
+  for (const teacher of teachers) {
+    saveTeacherHrMetaCache(schoolId, teacher);
+  }
   const client = getSupabaseClient();
   if (!client) throw new Error('Supabase is not configured.');
 
-  const { error } = await client
+  const mappedRows = teachers.map((teacher) => mapTeacherToDb(teacher, schoolId));
+  let { error } = await client
     .from('teachers')
-    .upsert(teachers.map((teacher) => mapTeacherToDb(teacher, schoolId)), { onConflict: 'id' });
+    .upsert(mappedRows, { onConflict: 'id' });
+
+  const isMissingHrColumn =
+    error &&
+    (error.code === '42703' ||
+      error.code === 'PGRST204' ||
+      /teacher_license_expiry|employment_type|start_working_date|annual_leave_quotas/i.test(error.message || ''));
+
+  if (isMissingHrColumn) {
+    const legacyRows = mappedRows.map(
+      ({
+        teacher_license_expiry: _exp,
+        employment_type: _emp,
+        start_working_date: _start,
+        annual_leave_quotas: _quota,
+        ...legacy
+      }) => legacy,
+    );
+    const retry = await client.from('teachers').upsert(legacyRows, { onConflict: 'id' });
+    error = retry.error;
+  }
+
   if (error) {
     if (isMissingTableError(error)) {
       throw new Error('ตาราง teachers ยังไม่มีใน Supabase กรุณารัน SQL Migration เพิ่มตาราง teachers');
