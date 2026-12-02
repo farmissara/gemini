@@ -43,6 +43,7 @@ import { CityCrimeEncounterModal } from './CityCrimeEncounterModal';
 import type { GovernanceModalTab } from './CityGovernanceAndSeasonsModal';
 import { SystemPopupShell } from './geminisland/SystemPopupShell';
 import { ThaiHouseTraditionWarningModal } from './geminisland/ThaiHouseTraditionWarningModal';
+import { getMergedCareers } from '../../lib/lifeTownTemplates';
 import {
   CROP_CATALOG,
   getTownLevelFromXp,
@@ -397,7 +398,9 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
     careerAlignment?.cityCareerIds.includes(cityState.careerId)
   );
 
-  const activeCareer = CAREER_DEF_MAP[cityState.careerId];
+  const mergedCareers = useMemo(() => getMergedCareers(LIFE_CITY_CAREERS), []);
+  const activeCareer =
+    mergedCareers.find((c) => c.id === cityState.careerId) || CAREER_DEF_MAP[cityState.careerId];
   const currentSeason = getCitySeasonForDay(cityState.day);
   const currentTimeMeta = CITY_TIME_OF_DAY_META[cityState.timeOfDay || 'morning'];
   const illnessInfo = ILLNESS_META[cityState.illness];
@@ -2766,7 +2769,7 @@ export const LifeCityDistrictPanel: React.FC<LifeCityDistrictPanelProps> = ({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {LIFE_CITY_CAREERS.filter(
+            {mergedCareers.filter(
               (c) => jobSectorFilter === 'all' || c.jobSector === jobSectorFilter
             ).map((career) => {
               const selected = cityState.careerId === career.id;

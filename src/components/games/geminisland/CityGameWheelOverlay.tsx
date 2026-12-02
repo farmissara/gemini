@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   ArrowRight,
   ArrowUpCircle,
+  Box,
   Briefcase,
   Building2,
   Camera,
@@ -10,6 +11,7 @@ import {
   Crown,
   GraduationCap,
   Gamepad2,
+  Gift,
   Hammer,
   HeartPulse,
   HelpCircle,
@@ -42,12 +44,15 @@ interface CityGameWheelOverlayProps {
   cameraPreset: 'diorama' | 'follow';
   showTouchPad: boolean;
   qualityMode: 'high' | 'eco';
+  viewRenderMode?: '3d' | '2d_lite';
   ambienceOn: boolean;
   totalReadyQuests: number;
   hasActiveThiefOrScam: boolean;
   showLearningPassport?: boolean;
   activeSeasonTheme?: TownSeasonTheme;
   deliveryMissionActive?: boolean;
+  readyFunCount?: number;
+  onOpenKidAdventure?: () => void;
   onClose: () => void;
   onOpenMyHome: () => void;
   onOpenWorkDistrict: () => void;
@@ -65,6 +70,7 @@ interface CityGameWheelOverlayProps {
   onToggleCameraPreset: () => void;
   onToggleTouchPad: () => void;
   onToggleQualityMode: () => void;
+  onToggleViewRenderMode?: () => void;
   onToggleAmbience: () => void;
   onChangeSeasonTheme?: (season: TownSeasonTheme) => void;
   onStartDeliveryMission?: () => void;
@@ -76,12 +82,15 @@ export const CityGameWheelOverlay: React.FC<CityGameWheelOverlayProps> = ({
   cameraPreset,
   showTouchPad,
   qualityMode,
+  viewRenderMode = '3d',
   ambienceOn,
   totalReadyQuests,
   hasActiveThiefOrScam,
   showLearningPassport = true,
   activeSeasonTheme = 'normal',
   deliveryMissionActive = false,
+  readyFunCount = 0,
+  onOpenKidAdventure,
   onClose,
   onOpenMyHome,
   onOpenWorkDistrict,
@@ -99,6 +108,7 @@ export const CityGameWheelOverlay: React.FC<CityGameWheelOverlayProps> = ({
   onToggleCameraPreset,
   onToggleTouchPad,
   onToggleQualityMode,
+  onToggleViewRenderMode,
   onToggleAmbience,
   onChangeSeasonTheme,
   onStartDeliveryMission,
@@ -322,6 +332,29 @@ export const CityGameWheelOverlay: React.FC<CityGameWheelOverlayProps> = ({
                     </span>
                   </button>
                 )}
+
+                {onOpenKidAdventure && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenKidAdventure();
+                    }}
+                    className="relative game-card rounded-2xl p-2.5 flex flex-col items-center justify-center gap-1.5 text-center hover:-translate-y-0.5 transition cursor-pointer min-h-[78px]"
+                  >
+                    <span className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                      <Gift className="w-5 h-5" />
+                    </span>
+                    <span className="text-[11px] font-black text-[#2C2218] leading-tight">
+                      วงล้อ/ของขวัญ
+                    </span>
+                    {readyFunCount > 0 && (
+                      <span className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-400 text-[#2C2218] text-[10px] font-black font-mono flex items-center justify-center tabular-nums">
+                        {readyFunCount}
+                      </span>
+                    )}
+                  </button>
+                )}
               </div>
 
               {/* Timed 3D Street Delivery Mission + Thai Festival Theme Switcher */}
@@ -401,6 +434,24 @@ export const CityGameWheelOverlay: React.FC<CityGameWheelOverlayProps> = ({
                     <Gamepad2 className="w-3.5 h-3.5" />
                     <span>จอย 360° {showTouchPad ? 'เปิด' : 'ปิด'}</span>
                   </button>
+
+                  {onToggleViewRenderMode && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onToggleViewRenderMode();
+                        onClose();
+                      }}
+                      className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl cursor-pointer ${
+                        viewRenderMode === '2d_lite'
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-white/80 hover:bg-white text-[#2C2218]'
+                      }`}
+                    >
+                      <Box className="w-3.5 h-3.5" />
+                      <span>{viewRenderMode === '2d_lite' ? 'สลับเป็น 3D' : 'โหมด 2D Lite'}</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"

@@ -5,11 +5,18 @@ import {
   Building2,
   Check,
   CheckCircle2,
+  ChefHat,
   Compass,
+  Cpu,
+  Gift,
   HelpCircle,
   Landmark,
+  Palette,
+  Rocket,
+  Shield,
   Sparkles,
   Sprout,
+  Stethoscope,
   Store,
   Wallet,
   X,
@@ -21,6 +28,7 @@ import {
   type LifeCityCareerId,
   type LifeCityState,
 } from '../../../lib/lifeCityEngine';
+import { getMergedCareers } from '../../../lib/lifeTownTemplates';
 import { CROP_MAP, type SchoolFarmState } from '../../../lib/schoolFarmEngine';
 import type { IslandLandmarkId } from './islandProceduralAssets';
 import { SystemPopupShell } from './SystemPopupShell';
@@ -308,14 +316,41 @@ export const StarterQuestStrip: React.FC<StarterQuestStripProps> = ({
 
 type SectorFilter = 'all' | 'public_service' | 'business_tech' | 'craft_food';
 
+const getCareerRoleIcon = (careerId: LifeCityCareerId): React.ReactNode => {
+  switch (careerId) {
+    case 'doctor_medic':
+      return <Stethoscope className="w-5 h-5" />;
+    case 'police_officer':
+      return <Shield className="w-5 h-5" />;
+    case 'banker_finance':
+      return <Landmark className="w-5 h-5" />;
+    case 'architect_builder':
+      return <Building2 className="w-5 h-5" />;
+    case 'business_ceo':
+      return <Rocket className="w-5 h-5" />;
+    case 'software_dev':
+      return <Cpu className="w-5 h-5" />;
+    case 'digital_creator':
+      return <Palette className="w-5 h-5" />;
+    case 'chef_cafe':
+      return <ChefHat className="w-5 h-5" />;
+    case 'smart_farmer':
+      return <Sprout className="w-5 h-5" />;
+    case 'ecommerce_merchant':
+      return <Store className="w-5 h-5" />;
+    default:
+      return <Sparkles className="w-5 h-5" />;
+  }
+};
+
 const SECTOR_META: Array<{
   id: SectorFilter;
   labelTh: string;
   subTh: string;
 }> = [
-  { id: 'public_service', labelTh: 'งานประจำ & ราชการ', subTh: 'หมอ ตำรวจ ธนาคาร ครู จิตอาสา' },
-  { id: 'business_tech', labelTh: 'ธุรกิจ เทค & สร้างเมือง', subTh: 'สถาปนิก CEO วิศวกรAI ครีเอเตอร์ EV' },
-  { id: 'craft_food', labelTh: 'ค้าขาย บริการ & ฟาร์มเสริม', subTh: 'อีคอมเมิร์ซ เชฟ ท่องเที่ยว ประมง ฟาร์ม' },
+  { id: 'business_tech', labelTh: 'นักสร้าง & เทคโนโลยี', subTh: 'สถาปนิก วิศวกรAI ครีเอเตอร์ CEO EV' },
+  { id: 'public_service', labelTh: 'ฮีโร่ดูแลเมือง', subTh: 'หมอ ตำรวจ ธนาคาร ครู จิตอาสา' },
+  { id: 'craft_food', labelTh: 'เชฟ ค้าขาย & ฟาร์ม', subTh: 'เชฟ อีคอมเมิร์ซ ท่องเที่ยว ประมง ฟาร์ม' },
   { id: 'all', labelTh: 'ดูทั้งหมด (16)', subTh: 'รวมทุกอาชีพในเมือง' },
 ];
 
@@ -337,22 +372,25 @@ export const LifePathStarterModal: React.FC<LifePathStarterModalProps> = ({
   const [sector, setSector] = useState<SectorFilter>('business_tech');
   const [pickedId, setPickedId] = useState<LifeCityCareerId>(currentCareerId || 'architect_builder');
 
-  const visibleCareers = useMemo(() => {
-    if (sector === 'all') return LIFE_CITY_CAREERS;
-    return LIFE_CITY_CAREERS.filter((c) => c.jobSector === sector);
-  }, [sector]);
+  const allCareers = useMemo(() => getMergedCareers(LIFE_CITY_CAREERS), []);
 
-  const pickedCareer = CAREER_DEF_MAP[pickedId] || LIFE_CITY_CAREERS[0];
+  const visibleCareers = useMemo(() => {
+    if (sector === 'all') return allCareers;
+    return allCareers.filter((c) => c.jobSector === sector);
+  }, [sector, allCareers]);
+
+  const pickedCareer =
+    allCareers.find((c) => c.id === pickedId) || CAREER_DEF_MAP[pickedId] || allCareers[0];
 
   if (!open) return null;
 
   return (
     <SystemPopupShell
       maxWidthClass="max-w-3xl"
-      eyebrow="หน้าต่างระบบ · เลือกสายชีวิตเริ่มต้น"
-      title="อยากใช้ชีวิตแบบไหนในเมืองจำลอง?"
-      subtitle={`เริ่มต้นด้วยทุน ${startingCoins.toLocaleString()} เหรียญ · เปลี่ยนอาชีพทีหลังได้ฟรี`}
-      icon={<Sparkles className="w-4 h-4 text-amber-300" />}
+      eyebrow="ผจญภัยสู่เกาะความฝัน · เลือกบทบาทฮีโร่ของคุณ"
+      title="วันนี้จะเป็นฮีโร่สายไหนในเมือง LifeTown?"
+      subtitle={`รับทุนเริ่ม ${startingCoins.toLocaleString()}🪙 + ตั๋วหมุนวงล้อฟรี 1 ใบ! (เปลี่ยนบทบาททีหลังได้ฟรี)`}
+      icon={<Gift className="w-4 h-4 text-amber-300" />}
       topBar={
         <div className="game-tab-tray p-1 rounded-2xl flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           {SECTOR_META.map((tab) => {
@@ -362,7 +400,7 @@ export const LifePathStarterModal: React.FC<LifePathStarterModalProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setSector(tab.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap cursor-pointer ${
+                className={`min-h-[36px] px-3 rounded-xl text-xs font-black whitespace-nowrap shrink-0 cursor-pointer ${
                   active ? 'game-btn-sky' : 'game-btn-cream'
                 }`}
               >
@@ -376,7 +414,7 @@ export const LifePathStarterModal: React.FC<LifePathStarterModalProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="min-w-0">
             <p className="text-xs font-black text-white truncate">
-              สายที่เลือก: <span className="text-cyan-300">{pickedCareer.nameTh}</span>
+              บทบาทที่เลือก: <span className="text-cyan-300">{pickedCareer.nameTh}</span>
             </p>
             <p className="text-[11px] text-slate-200/85 truncate">{pickedCareer.perkTh}</p>
           </div>
@@ -384,17 +422,17 @@ export const LifePathStarterModal: React.FC<LifePathStarterModalProps> = ({
             <button
               type="button"
               onClick={onSkip}
-              className="game-btn-cream h-9 px-3.5 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap"
+              className="game-btn-cream min-h-[40px] px-3.5 rounded-xl text-xs font-black cursor-pointer whitespace-nowrap shrink-0"
             >
-              ข้ามไปเดินชมเมือง
+              เดินเล่นดูก่อน
             </button>
             <button
               type="button"
               onClick={() => onSelectCareer(pickedCareer)}
-              className="game-btn-emerald h-9 px-4 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="game-btn-emerald min-h-[40px] px-4 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
             >
               <Check className="w-4 h-4 shrink-0" />
-              <span>เริ่มเล่นสายนี้เลย</span>
+              <span>ออกผจญภัยเลย!</span>
             </button>
           </div>
         </div>
@@ -418,21 +456,28 @@ export const LifePathStarterModal: React.FC<LifePathStarterModalProps> = ({
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-start gap-2.5 min-w-0">
                 <span
-                  className="w-3 h-8 rounded-lg shrink-0 mt-0.5 border border-white/40"
-                  style={{ backgroundColor: career.accentColor }}
-                />
+                  className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border border-white/30"
+                  style={{
+                    backgroundColor: `${career.accentColor}2E`,
+                    color: career.accentColor,
+                  }}
+                >
+                  {getCareerRoleIcon(career.id)}
+                </span>
                 <div className="min-w-0">
                   <p className="text-xs sm:text-sm font-black text-white truncate">
                     {career.nameTh}
                   </p>
                   <p className="text-[10.5px] font-semibold text-slate-300 truncate">
-                    {career.workplaceNameTh}
+                    ประจำที่ {career.workplaceNameTh}
                   </p>
                 </div>
               </div>
               <div className="game-slot px-2 py-1 rounded-xl text-right shrink-0 font-mono tabular-nums">
-                <p className="text-xs font-black text-emerald-300">+{career.baseSalary}/กะ</p>
-                <p className="text-[10px] font-bold text-amber-200">โบนัส +{career.signingBonusCoins}</p>
+                <p className="text-xs font-black text-emerald-300">+{career.baseSalary}🪙</p>
+                <p className="text-[10px] font-bold text-amber-200">
+                  รับขวัญ +{career.signingBonusCoins}
+                </p>
               </div>
             </div>
             <p className="text-[11px] text-slate-200/90 leading-snug line-clamp-2">

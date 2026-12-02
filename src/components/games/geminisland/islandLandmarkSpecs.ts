@@ -36,6 +36,10 @@ import {
 } from '../../../lib/lifeCityEngine';
 import { LANDMARK_BANNER_IMAGES } from './districtVisualAssets';
 import { LANDMARK_MAP, type IslandLandmarkId } from './islandProceduralAssets';
+import {
+  buildInspectorSpecFromTemplate,
+  getRegisteredBuildingTemplates,
+} from '../../../lib/lifeTownTemplates';
 
 export interface LandmarkQuickAction {
   id: string;
@@ -115,6 +119,17 @@ export function buildLandmarkInspectorSpec(params: BuildLandmarkSpecParams): Lan
     careerAlignment,
     currentRole,
   } = params;
+
+  const customTemplate = getRegisteredBuildingTemplates().find(
+    (b) => b.id === (landmarkId as string)
+  );
+  if (customTemplate) {
+    return buildInspectorSpecFromTemplate(customTemplate, {
+      cityState,
+      coins: farmState.coins,
+      onRunCityAction,
+    });
+  }
 
   const lm = LANDMARK_MAP[landmarkId];
   const coins = farmState.coins;

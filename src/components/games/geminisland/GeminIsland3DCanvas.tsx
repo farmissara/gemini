@@ -11,6 +11,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Home, Sprout } from 'lucide-react';
 import { mapPointerDelta, mapPointerToNdc } from '../../../lib/screenOrientation';
 import { isTownWorldStyle } from '../../../lib/dreamTownEngine';
+import { computeMobileRendererSettings } from '../../../lib/lifeTownTemplates';
 import type { AttendanceRecord, Student } from '../../../types';
 import type {
   AvatarWardrobeConfig,
@@ -701,11 +702,24 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     if (!container) return;
 
     const isSoftwareGl = detectSoftwareWebGL();
+    const isTouchMobile =
+      (typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(pointer: coarse)').matches) ||
+      (typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) <= 820);
+    const initialQuality = isSoftwareGl ? 'eco' : qualityModeRef.current;
+    const initialRenderSettings = computeMobileRendererSettings({
+      qualityMode: initialQuality,
+      isTouchDevice: isTouchMobile,
+      isSoftwareGl,
+      devicePixelRatio: typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
+    });
+
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
-        powerPreference: isSoftwareGl ? 'low-power' : 'high-performance',
+        antialias: !isSoftwareGl && initialQuality === 'high',
+        powerPreference: isSoftwareGl || initialQuality === 'eco' ? 'low-power' : 'high-performance',
         alpha: false,
       });
     } catch {
@@ -715,19 +729,12 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
 
     const initW = container.clientWidth || 800;
     const initH = container.clientHeight || 600;
-    const initialQuality = isSoftwareGl ? 'eco' : qualityModeRef.current;
-    renderer.setPixelRatio(
-      isSoftwareGl
-        ? 1
-        : initialQuality === 'eco'
-          ? Math.min(window.devicePixelRatio || 1, 1.15)
-          : Math.min(window.devicePixelRatio || 1, 2)
-    );
+    renderer.setPixelRatio(initialRenderSettings.pixelRatio);
     renderer.setSize(initW, initH);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.02;
-    renderer.shadowMap.enabled = !isSoftwareGl && initialQuality === 'high';
+    renderer.shadowMap.enabled = initialRenderSettings.enableShadows;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     container.innerHTML = '';
@@ -829,11 +836,15 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     scene.add(rimLight);
 
     // Build LifeTown 3D Scenic Valley World (PBR textures + Water.js reflections + hero landmarks)
-    const maxAniso = isSoftwareGl ? 1 : Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const maxAniso = Math.min(
+      initialRenderSettings.maxAnisotropy,
+      renderer.capabilities.getMaxAnisotropy() || 1
+    );
     const built = buildLifeTownWorld(cityState, { isSoftwareGl, maxAniso });
     scene.add(built.worldGroup);
 
-    // Post-Processing Composer (GTAO Ambient Occlusion + Selective Bloom + ACES OutputPass) on GPU
+    // Post-Processing Composer (GTAO + Bloom + OutputPass) is created ONLY in 'high' quality mode
+    // so mobile / eco mode avoids heavy HalfFloat render-targets and 12-sample AO overhead.
     let composer: EffectComposer | null = null;
     let renderPass: RenderPass | null = null;
     let gtaoPass: GTAOPass | null = null;
@@ -842,35 +853,47 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     let composerTarget: THREE.WebGLRenderTarget | null = null;
     let appliedQuality = initialQuality;
 
-    if (!isSoftwareGl) {
+    const disposeComposer = () => {
+      gtaoPass?.dispose();
+      bloomPass?.dispose();
+      outputPass?.dispose();
+      renderPass?.dispose();
+      composerTarget?.dispose();
+      composer?.dispose();
+      composer = null;
+      renderPass = null;
+      gtaoPass = null;
+      bloomPass = null;
+      outputPass = null;
+      composerTarget = null;
+    };
+
+    const ensureComposer = (w: number, h: number, pixelRatio: number) => {
+      if (isSoftwareGl || composer) return;
       try {
-        composerTarget = new THREE.WebGLRenderTarget(initW, initH, {
+        composerTarget = new THREE.WebGLRenderTarget(w, h, {
           type: THREE.HalfFloatType,
         });
         composer = new EffectComposer(renderer, composerTarget);
-        composer.setPixelRatio(
-          initialQuality === 'eco'
-            ? Math.min(window.devicePixelRatio || 1, 1.15)
-            : Math.min(window.devicePixelRatio || 1, 2)
-        );
-        composer.setSize(initW, initH);
+        composer.setPixelRatio(pixelRatio);
+        composer.setSize(w, h);
 
         renderPass = new RenderPass(scene, camera);
         composer.addPass(renderPass);
 
-        gtaoPass = new GTAOPass(scene, camera, initW, initH);
+        gtaoPass = new GTAOPass(scene, camera, w, h);
         gtaoPass.output = GTAOPass.OUTPUT.Default;
         gtaoPass.blendIntensity = 0.56;
         gtaoPass.updateGtaoMaterial({
           radius: 0.72,
           distanceExponent: 1.5,
           thickness: 1.15,
-          samples: 12,
+          samples: isTouchMobile ? 8 : 12,
         });
         composer.addPass(gtaoPass);
 
         bloomPass = new UnrealBloomPass(
-          new THREE.Vector2(initW, initH),
+          new THREE.Vector2(w, h),
           initialPalette.bloomStrength,
           0.38,
           0.92
@@ -880,14 +903,12 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         outputPass = new OutputPass();
         composer.addPass(outputPass);
       } catch {
-        composer?.dispose();
-        composerTarget?.dispose();
-        composer = null;
-        gtaoPass = null;
-        bloomPass = null;
-        outputPass = null;
-        composerTarget = null;
+        disposeComposer();
       }
+    };
+
+    if (initialRenderSettings.enablePostProcessing) {
+      ensureComposer(initW, initH, initialRenderSettings.pixelRatio);
     }
 
     // Custom Town-to-City Player Roads & Buildings Layer
@@ -1877,7 +1898,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     let requestedEcoMode = false;
     const tick = () => {
       if (disposed) return;
-      if (pausedRef.current) {
+      if (pausedRef.current || (typeof document !== 'undefined' && document.hidden)) {
         loopRunning = false;
         return;
       }
@@ -1915,19 +1936,26 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       const currentQuality = isSoftwareGl ? 'eco' : qualityModeRef.current;
       const useHighQuality = currentQuality === 'high';
       if (currentQuality !== appliedQuality) {
-        const pixelRatio =
-          currentQuality === 'eco'
-            ? Math.min(window.devicePixelRatio || 1, 1.15)
-            : Math.min(window.devicePixelRatio || 1, 2);
+        const nextSettings = computeMobileRendererSettings({
+          qualityMode: currentQuality,
+          isTouchDevice: isTouchMobile,
+          isSoftwareGl,
+          devicePixelRatio: typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
+        });
         const width = container.clientWidth || 800;
         const height = container.clientHeight || 600;
-        renderer.setPixelRatio(pixelRatio);
+        renderer.setPixelRatio(nextSettings.pixelRatio);
         renderer.setSize(width, height, false);
-        renderer.shadowMap.enabled = currentQuality === 'high';
-        sunLight.castShadow = currentQuality === 'high';
-        if (composer) {
-          composer.setPixelRatio(pixelRatio);
-          composer.setSize(width, height);
+        renderer.shadowMap.enabled = nextSettings.enableShadows;
+        sunLight.castShadow = nextSettings.enableShadows;
+        if (nextSettings.enablePostProcessing) {
+          ensureComposer(width, height, nextSettings.pixelRatio);
+          if (composer) {
+            composer.setPixelRatio(nextSettings.pixelRatio);
+            composer.setSize(width, height);
+          }
+        } else {
+          disposeComposer();
         }
         appliedQuality = currentQuality;
       }
@@ -2673,13 +2701,25 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     };
 
     resumeTickRef.current = () => {
-      if (disposed || loopRunning || pausedRef.current) return;
+      if (disposed || loopRunning || pausedRef.current || (typeof document !== 'undefined' && document.hidden)) {
+        return;
+      }
       prevTime = performance.now();
       loopRunning = true;
       rafId = requestAnimationFrame(tick);
     };
 
-    if (!pausedRef.current) {
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        loopRunning = false;
+        cancelAnimationFrame(rafId);
+      } else {
+        resumeTickRef.current?.();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    if (!pausedRef.current && !document.hidden) {
       rafId = requestAnimationFrame(tick);
     } else {
       loopRunning = false;
@@ -2687,6 +2727,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
 
     return () => {
       disposed = true;
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       rebuildTownTrafficRef.current = null;
       resumeTickRef.current = null;
       controlsRef.current = null;
@@ -2712,12 +2753,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       envTarget.dispose();
       sky.geometry.dispose();
       sky.material.dispose();
-      gtaoPass?.dispose();
-      bloomPass?.dispose();
-      outputPass?.dispose();
-      renderPass?.dispose();
-      composerTarget?.dispose();
-      composer?.dispose();
+      disposeComposer();
       built.dispose();
       customTownTracker.dispose();
       playerHouseDecorTracker.dispose();
