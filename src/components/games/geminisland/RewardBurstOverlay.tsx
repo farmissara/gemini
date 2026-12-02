@@ -8,6 +8,7 @@ export interface RewardBurstItem {
   xp?: number;
   gems?: number;
   energy?: number;
+  comboStreak?: number;
   isLevelUp?: boolean;
 }
 
@@ -36,6 +37,12 @@ export const RewardBurstOverlay: React.FC<RewardBurstOverlayProps> = ({ items })
             <Award className="w-4 h-4 text-slate-950 shrink-0" />
           ) : (
             <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
+          )}
+
+          {(item.comboStreak || 0) >= 2 && (
+            <span className="px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[10px] font-mono font-black shrink-0 tabular-nums">
+              x{item.comboStreak}
+            </span>
           )}
 
           <span className="truncate max-w-[180px] sm:max-w-[260px]">{item.titleTh}</span>

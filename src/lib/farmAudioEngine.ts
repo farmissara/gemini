@@ -21,7 +21,11 @@ export type FarmSfxType =
   | 'wheelTick'
   | 'gift'
   | 'siren'
-  | 'systemDing';
+  | 'systemDing'
+  | 'jump'
+  | 'boost'
+  | 'firework'
+  | 'combo';
 
 export type MusicMoodMode = 'day' | 'evening_lofi' | 'rush';
 
@@ -598,6 +602,25 @@ class FarmAudioEngine {
           // Soft crystal glass "Ding!" (pure sine harmonics routed through safety limiter)
           this.playTone(ctx, 1046.5, now, 0.36, 'sine', 0.032, undefined, sfxBus, 0.014);
           this.playTone(ctx, 1567.98, now + 0.06, 0.44, 'sine', 0.026, undefined, sfxBus, 0.016);
+          break;
+        case 'jump':
+          this.playTone(ctx, 330, now, 0.13, 'sine', 0.04, 680, sfxBus, 0.012);
+          break;
+        case 'boost':
+          this.playFilteredNoise(ctx, now, 0.22, 'bandpass', 520, 1450, 0.038, sfxBus);
+          this.playTone(ctx, 440, now, 0.14, 'triangle', 0.035, 880, sfxBus, 0.014);
+          this.playTone(ctx, 659.25, now + 0.07, 0.18, 'sine', 0.032, 1046.5, sfxBus, 0.014);
+          break;
+        case 'combo':
+          [659.25, 880.0, 1174.66].forEach((f, i) => {
+            this.playTone(ctx, f, now + i * 0.04, 0.14, 'sine', 0.038, undefined, sfxBus, 0.012);
+          });
+          break;
+        case 'firework':
+          this.playFilteredNoise(ctx, now, 0.28, 'bandpass', 900, 320, 0.04, sfxBus);
+          [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
+            this.playTone(ctx, f, now + i * 0.045, 0.24, 'sine', 0.034, undefined, sfxBus, 0.016);
+          });
           break;
       }
     } catch {

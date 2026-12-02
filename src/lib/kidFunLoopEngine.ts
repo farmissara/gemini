@@ -460,17 +460,47 @@ export function saveKidModeEnabled(enabled: boolean): void {
   }
 }
 
+export function computeCoinRushComboBonus(comboStreak: number): number {
+  if (comboStreak <= 1) return 0;
+  if (comboStreak === 2) return 5;
+  if (comboStreak === 3) return 10;
+  if (comboStreak === 4) return 15;
+  return 25;
+}
+
+export function getNextNearestCoinRush(
+  collectedIds: string[],
+  playerX = 0,
+  playerZ = 8
+): CoinRushSpawnDef | null {
+  const collectedSet = new Set(collectedIds);
+  let best: CoinRushSpawnDef | null = null;
+  let bestDist = Infinity;
+  for (let i = 0; i < ISLAND_COIN_RUSH_SPAWNS.length; i++) {
+    const s = ISLAND_COIN_RUSH_SPAWNS[i];
+    if (collectedSet.has(s.id)) continue;
+    const d = Math.hypot(s.x - playerX, s.z - playerZ);
+    if (d < bestDist) {
+      bestDist = d;
+      best = s;
+    }
+  }
+  return best;
+}
+
 export function collectCoinRushItem(
   funState: KidFunLoopState,
   cityState: LifeCityState,
   spawnId: string,
-  todayKey: string = getLocalDateKey()
+  todayKey: string = getLocalDateKey(),
+  comboStreak = 1
 ): {
   ok: boolean;
   errorTh?: string;
   funState: KidFunLoopState;
   cityResult?: CityActionResult;
   completedAll?: boolean;
+  comboBonus?: number;
 } {
   const dated = normalizeCoinRushForDate(funState, todayKey);
   const spawn = ISLAND_COIN_RUSH_SPAWNS.find((s) => s.id === spawnId);
@@ -483,10 +513,11 @@ export function collectCoinRushItem(
 
   const nextCollected = [...dated.collectedRushIds, spawnId];
   const completedAll = nextCollected.length >= ISLAND_COIN_RUSH_SPAWNS.length;
+  const comboBonus = computeCoinRushComboBonus(comboStreak);
   const bonusCoins = completedAll ? 80 : 0;
   const bonusXp = completedAll ? 20 : 0;
   const bonusGems = completedAll ? 1 : 0;
-  const totalCoins = spawn.rewardCoins + bonusCoins;
+  const totalCoins = spawn.rewardCoins + comboBonus + bonusCoins;
   const totalXp = spawn.rewardXp + bonusXp;
 
   const nextFun: KidFunLoopState = {
@@ -503,6 +534,7 @@ export function collectCoinRushItem(
     updatedAt: new Date().toISOString(),
   };
 
+  const comboTag = comboStreak >= 2 ? ` · COMBO x${comboStreak}` : '';
   const cityResult: CityActionResult = {
     ok: true,
     state: nextCity,
@@ -511,7 +543,7 @@ export function collectCoinRushItem(
     gemGain: bonusGems,
     messageTh: completedAll
       ? `เก็บครบ ${ISLAND_COIN_RUSH_SPAWNS.length}/${ISLAND_COIN_RUSH_SPAWNS.length} รอบเกาะ! โบนัส +${totalCoins}🪙 · +1💎 · +1 ตั๋ววงล้อ`
-      : `เก็บ${spawn.labelTh}! (+${totalCoins}🪙 · ${nextCollected.length}/${ISLAND_COIN_RUSH_SPAWNS.length})`,
+      : `เก็บ${spawn.labelTh}${comboTag}! (+${totalCoins}🪙 · ${nextCollected.length}/${ISLAND_COIN_RUSH_SPAWNS.length})`,
   };
 
   return {
@@ -519,6 +551,7 @@ export function collectCoinRushItem(
     funState: nextFun,
     cityResult,
     completedAll,
+    comboBonus,
   };
 }
 

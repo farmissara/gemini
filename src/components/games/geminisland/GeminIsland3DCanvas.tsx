@@ -48,6 +48,7 @@ import {
   buildCheckedInStudentRig,
   buildCitizenNpcMeshes,
   buildCoinRushLayer,
+  buildJumpPadLayer,
   buildLifeTownWorld,
   buildPlacedTownItemMesh,
   buildPlayerAvatarRig,
@@ -60,12 +61,14 @@ import {
   buildVolunteerLitterLayer,
   canalCenterZAtX,
   clampToIsland,
+  createBurstParticlePool,
   groundHeightAt,
   ISLAND_LANDMARKS,
   IslandAssetTracker,
   type CheckedInStudentRigHandle,
   type CoinRushMeshHandle,
   type IslandLandmarkId,
+  type JumpPadMeshHandle,
   type LitterMeshHandle,
   type TreasureChestHandle,
   LANDMARK_MAP,
@@ -137,6 +140,10 @@ interface GeminIsland3DCanvasProps {
   onNearbyLitterChange?: (litterId: string | null) => void;
   collectedRushIds?: string[];
   onCollectRushCoin?: (spawnId: string) => void;
+  jumpNonce?: number;
+  boostNonce?: number;
+  fireworkNonce?: number;
+  onJumpPadBounce?: () => void;
 }
 
 // Pre-allocated scratch math vectors (zero allocations inside RAF loop)
@@ -337,6 +344,10 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   onNearbyLitterChange,
   collectedRushIds = [],
   onCollectRushCoin,
+  jumpNonce = 0,
+  boostNonce = 0,
+  fireworkNonce = 0,
+  onJumpPadBounce,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const labelRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -405,6 +416,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     onNearbyChestChange,
     onNearbyLitterChange,
     onCollectRushCoin,
+    onJumpPadBounce,
   });
   callbacksRef.current = {
     onSelectLandmark,
@@ -424,6 +436,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     onNearbyChestChange,
     onNearbyLitterChange,
     onCollectRushCoin,
+    onJumpPadBounce,
   };
   const calmedGhostIdsRef = useRef<Set<string>>(new Set(cityState.calmedGhostIdsToday || []));
   calmedGhostIdsRef.current = new Set(cityState.calmedGhostIdsToday || []);
@@ -554,6 +567,39 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       rotateStepCommandRef.current = cameraRotateCommand;
     }
   }, [cameraRotateCommand]);
+
+  const arcadeInputRef = useRef<{
+    pendingJump: boolean;
+    pendingBoost: boolean;
+    pendingFirework: boolean;
+  }>({
+    pendingJump: false,
+    pendingBoost: false,
+    pendingFirework: false,
+  });
+  const lastJumpNonceRef = useRef<number>(jumpNonce);
+  useEffect(() => {
+    if (jumpNonce > 0 && jumpNonce !== lastJumpNonceRef.current) {
+      lastJumpNonceRef.current = jumpNonce;
+      arcadeInputRef.current.pendingJump = true;
+    }
+  }, [jumpNonce]);
+
+  const lastBoostNonceRef = useRef<number>(boostNonce);
+  useEffect(() => {
+    if (boostNonce > 0 && boostNonce !== lastBoostNonceRef.current) {
+      lastBoostNonceRef.current = boostNonce;
+      arcadeInputRef.current.pendingBoost = true;
+    }
+  }, [boostNonce]);
+
+  const lastFireworkNonceRef = useRef<number>(fireworkNonce);
+  useEffect(() => {
+    if (fireworkNonce > 0 && fireworkNonce !== lastFireworkNonceRef.current) {
+      lastFireworkNonceRef.current = fireworkNonce;
+      arcadeInputRef.current.pendingFirework = true;
+    }
+  }, [fireworkNonce]);
 
   const checkedInStudents = useMemo(
     () => deriveCheckedInStudentProfiles(students, attendance, { maxAgents: 14 }),
@@ -1450,13 +1496,29 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     deliveryBeaconGroup.visible = false;
     scene.add(deliveryBeaconGroup);
 
-    // Keyboard WASD / Arrow state
+    // Bouncy Jump Pads & Zero-GC Pre-allocated 3D Burst Particle Pool
+    const jumpPadRes = buildJumpPadLayer(livingEventsTracker);
+    scene.add(jumpPadRes.group);
+    const jumpPadHandles: JumpPadMeshHandle[] = jumpPadRes.handles;
+    const burstPool = createBurstParticlePool(livingEventsTracker);
+    scene.add(burstPool.group);
+
+    // Keyboard WASD / Arrow / Arcade Jump & Boost state
     const pressedKeys = new Set<string>();
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.key === 'v' || e.key === 'V') {
         callbacksRef.current.onToggleVehicleRide?.();
+        return;
+      }
+      if (e.code === 'Space' || e.key === ' ') {
+        e.preventDefault();
+        arcadeInputRef.current.pendingJump = true;
+        return;
+      }
+      if (e.key === 'Shift') {
+        arcadeInputRef.current.pendingBoost = true;
         return;
       }
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'W', 'a', 'A', 's', 'S', 'd', 'D'].includes(e.key)) {
@@ -1948,6 +2010,10 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     let fpsSampleFrames = 0;
     let lowFpsSamples = 0;
     let requestedEcoMode = false;
+    let playerAirY = 0;
+    let playerVelY = 0;
+    let boostUntilMs = 0;
+    let lastBoostTrailMs = 0;
     const tick = () => {
       if (disposed) return;
       if (pausedRef.current || (typeof document !== 'undefined' && document.hidden)) {
@@ -2323,7 +2389,53 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         }
       }
 
-      // 3. Player Avatar Locomotion (Camera-Relative WASD/Arrows + Floating Touch Stick + Tap-Ground Target)
+      // 3. Player Avatar Locomotion + Arcade Jump / Boost / Jump Pad Physics
+      const isBoosting = now < boostUntilMs;
+      const boostMult = isBoosting ? 1.75 : 1.0;
+
+      if (arcadeInputRef.current.pendingBoost) {
+        arcadeInputRef.current.pendingBoost = false;
+        boostUntilMs = now + 2600;
+        const boostGroundY = groundHeightAt(playerPosRef.current.x, playerPosRef.current.z);
+        burstPool.trigger(
+          playerPosRef.current.x,
+          boostGroundY + playerAirY + 0.65,
+          playerPosRef.current.z,
+          '#38bdf8',
+          12,
+          2.8
+        );
+      }
+
+      if (arcadeInputRef.current.pendingFirework) {
+        arcadeInputRef.current.pendingFirework = false;
+        const fwGroundY = groundHeightAt(playerPosRef.current.x, playerPosRef.current.z);
+        burstPool.trigger(
+          playerPosRef.current.x - 1.1,
+          fwGroundY + playerAirY + 3.4,
+          playerPosRef.current.z + 0.5,
+          '#facc15',
+          10,
+          3.6
+        );
+        burstPool.trigger(
+          playerPosRef.current.x + 1.2,
+          fwGroundY + playerAirY + 4.3,
+          playerPosRef.current.z - 0.6,
+          '#f472b6',
+          10,
+          3.8
+        );
+        burstPool.trigger(
+          playerPosRef.current.x,
+          fwGroundY + playerAirY + 5.0,
+          playerPosRef.current.z,
+          '#38bdf8',
+          10,
+          4.0
+        );
+      }
+
       let ix = inputDirRef.current.x;
       let iz = inputDirRef.current.y;
       if (pressedKeys.has('a') || pressedKeys.has('arrowleft')) ix -= 1;
@@ -2334,7 +2446,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       const inputMag = Math.hypot(ix, iz);
       const hasManualInput = inputMag > 0.08;
       let isMoving = false;
-      const speed = 10.5 * simEnvRef.current.speedMult;
+      const speed = 10.5 * simEnvRef.current.speedMult * boostMult;
 
       if (hasManualInput) {
         walkToRef.current = null;
@@ -2419,7 +2531,74 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       }
 
       const py = groundHeightAt(playerPosRef.current.x, playerPosRef.current.z);
-      playerRig.root.position.set(playerPosRef.current.x, py, playerPosRef.current.z);
+
+      if (arcadeInputRef.current.pendingJump) {
+        arcadeInputRef.current.pendingJump = false;
+        if (playerAirY <= 0.1) {
+          playerVelY = 11.6;
+          playerAirY = 0.08;
+          burstPool.trigger(playerPosRef.current.x, py + 0.16, playerPosRef.current.z, '#e0f2fe', 6, 1.8);
+        }
+      }
+
+      for (let i = 0; i < jumpPadHandles.length; i++) {
+        const pad = jumpPadHandles[i];
+        pad.halo.scale.setScalar(1 + Math.sin(tSec * 4.2 + pad.phaseOffset) * 0.1);
+        if (pad.bouncePhase > 0) {
+          pad.bouncePhase = Math.max(0, pad.bouncePhase - dt * 3.5);
+          const springOffset = Math.sin(pad.bouncePhase * Math.PI) * 0.24;
+          pad.disc.position.y = 0.32 + springOffset;
+          pad.springCore.scale.y = 1 + springOffset * 2.2;
+        } else {
+          pad.disc.position.y = 0.32;
+          pad.springCore.scale.y = 1;
+        }
+        const distToPad = Math.hypot(playerPosRef.current.x - pad.x, playerPosRef.current.z - pad.z);
+        if (distToPad <= 1.75 && playerAirY < 0.75 && playerVelY <= 0.5) {
+          playerVelY = 16.4;
+          playerAirY = Math.max(playerAirY, 0.2);
+          pad.bouncePhase = 1.0;
+          burstPool.trigger(pad.x, pad.baseY + 0.45, pad.z, '#22d3ee', 14, 3.8);
+          callbacksRef.current.onJumpPadBounce?.();
+        }
+      }
+
+      if (playerAirY > 0 || playerVelY > 0) {
+        playerVelY -= 31 * dt;
+        playerAirY += playerVelY * dt;
+        if (playerAirY <= 0) {
+          if (playerVelY < -6) {
+            burstPool.trigger(playerPosRef.current.x, py + 0.12, playerPosRef.current.z, '#fde68a', 5, 1.6);
+          }
+          playerAirY = 0;
+          playerVelY = 0;
+        }
+      }
+
+      if (isBoosting && isMoving && now - lastBoostTrailMs > 155) {
+        lastBoostTrailMs = now;
+        burstPool.trigger(
+          playerPosRef.current.x,
+          py + playerAirY + 0.45,
+          playerPosRef.current.z,
+          '#38bdf8',
+          4,
+          1.2
+        );
+      }
+
+      const wNow = container.clientWidth || 800;
+      const hNow = container.clientHeight || 600;
+      const baseFov = wNow > hNow && hNow <= 560 && wNow / Math.max(1, hNow) > 1.7 ? 51 : 46;
+      const desiredFov = isBoosting ? baseFov + 5.5 : baseFov;
+      if (Math.abs(camera.fov - desiredFov) > 0.05) {
+        camera.fov = THREE.MathUtils.damp(camera.fov, desiredFov, 7.5, dt);
+        camera.updateProjectionMatrix();
+      }
+
+      const rideBounce =
+        playerRig.isRiding && isMoving && playerAirY === 0 ? Math.abs(Math.sin(tSec * 18)) * 0.025 : 0;
+      playerRig.root.position.set(playerPosRef.current.x, py + playerAirY + rideBounce, playerPosRef.current.z);
       playerRig.root.rotation.y = playerPosRef.current.yaw;
 
       const radarTarget = playerRadarPropRef.current;
@@ -2432,31 +2611,31 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
 
       if (playerRig.isRiding) {
         if (isMoving) {
-          const wheelSpin = dt * 11 * simEnvRef.current.speedMult;
+          const wheelSpin = dt * 11 * simEnvRef.current.speedMult * boostMult;
           for (let w = 0; w < playerRig.vehicleWheels.length; w++) {
             playerRig.vehicleWheels[w].rotation.x += wheelSpin;
           }
-          playerRig.root.position.y = py + Math.abs(Math.sin(tSec * 18)) * 0.025;
         }
-      } else if (isMoving) {
-        const swing = Math.sin(tSec * 12) * 0.55;
+      } else if (isMoving || playerAirY > 0.05) {
+        const swing = playerAirY > 0.05 ? Math.sin(tSec * 16) * 0.35 : Math.sin(tSec * 12) * 0.55;
         playerRig.leftLeg.rotation.x = swing;
         playerRig.rightLeg.rotation.x = -swing;
-        playerRig.leftArm.rotation.x = -swing * 0.8;
-        playerRig.rightArm.rotation.x = swing * 0.8;
+        playerRig.leftArm.rotation.x = playerAirY > 0.05 ? -0.9 : -swing * 0.8;
+        playerRig.rightArm.rotation.x = playerAirY > 0.05 ? -0.9 : swing * 0.8;
       } else {
         playerRig.leftLeg.rotation.x = THREE.MathUtils.lerp(playerRig.leftLeg.rotation.x, 0, dt * 8);
         playerRig.rightLeg.rotation.x = THREE.MathUtils.lerp(playerRig.rightLeg.rotation.x, 0, dt * 8);
         playerRig.leftArm.rotation.x = THREE.MathUtils.lerp(playerRig.leftArm.rotation.x, 0, dt * 8);
         playerRig.rightArm.rotation.x = THREE.MathUtils.lerp(playerRig.rightArm.rotation.x, 0, dt * 8);
       }
+      const petAirEcho = playerAirY > 0.05 ? Math.min(0.42, playerAirY * 0.1) + Math.sin(tSec * 15) * 0.12 : 0;
       if (isMoving) {
-        playerRig.petGroup.position.y = Math.abs(Math.sin(tSec * 10.5)) * 0.26;
+        playerRig.petGroup.position.y = Math.abs(Math.sin(tSec * 10.5)) * 0.26 + petAirEcho;
         playerRig.petGroup.position.z = -0.82 - Math.sin(tSec * 6) * 0.12;
         playerRig.petGroup.rotation.z = Math.sin(tSec * 9.5) * 0.08;
         playerRig.petGroup.rotation.y = Math.sin(tSec * 4) * 0.1;
       } else {
-        playerRig.petGroup.position.y = Math.abs(Math.sin(tSec * 3.8)) * 0.1;
+        playerRig.petGroup.position.y = Math.abs(Math.sin(tSec * 3.8)) * 0.1 + petAirEcho;
         playerRig.petGroup.position.z = THREE.MathUtils.lerp(playerRig.petGroup.position.z, -0.78, dt * 6);
         playerRig.petGroup.rotation.z = THREE.MathUtils.lerp(playerRig.petGroup.rotation.z, 0, dt * 6);
         playerRig.petGroup.rotation.y = Math.sin(tSec * 1.6) * 0.28;
@@ -2525,19 +2704,42 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         const lh = litterHandles[i];
         lh.sparkleRing.scale.setScalar(1 + Math.sin(tSec * 4.2 + lh.phase) * 0.12);
       }
+      const magnetRadius = isBoosting ? 5.8 : 4.1;
       for (let i = 0; i < coinRushHandles.length; i++) {
         const cr = coinRushHandles[i];
-        cr.spinner.rotation.y = tSec * 2.6 + cr.phase;
-        cr.spinner.position.y = cr.baseSpinY + Math.sin(tSec * 3.4 + cr.phase) * 0.22;
+        cr.spinner.rotation.y = tSec * 2.9 + cr.phase;
+        cr.spinner.position.y = cr.baseSpinY + Math.sin(tSec * 3.6 + cr.phase) * 0.22;
         cr.ring.scale.setScalar(1 + Math.sin(tSec * 4.5 + cr.phase) * 0.12);
         if (!pendingRushIdsRef.current.has(cr.spawnId)) {
-          const distToCoin = Math.hypot(playerPosRef.current.x - cr.x, playerPosRef.current.z - cr.z);
-          if (distToCoin <= 2.35) {
+          const distToCoin = Math.hypot(
+            playerPosRef.current.x - cr.group.position.x,
+            playerPosRef.current.z - cr.group.position.z
+          );
+          if (distToCoin <= magnetRadius && distToCoin > 1.85) {
+            const pull = Math.min(1, dt * (isBoosting ? 10 : 7));
+            cr.group.position.x = THREE.MathUtils.lerp(cr.group.position.x, playerPosRef.current.x, pull);
+            cr.group.position.z = THREE.MathUtils.lerp(cr.group.position.z, playerPosRef.current.z, pull);
+            cr.group.position.y = THREE.MathUtils.lerp(cr.group.position.y, py + playerAirY + 0.65, pull);
+          }
+          const finalDist = Math.hypot(
+            playerPosRef.current.x - cr.group.position.x,
+            playerPosRef.current.z - cr.group.position.z
+          );
+          if (finalDist <= 2.15) {
             pendingRushIdsRef.current.add(cr.spawnId);
+            burstPool.trigger(
+              cr.group.position.x,
+              cr.group.position.y + 0.9,
+              cr.group.position.z,
+              cr.baseSpinY > 1.15 ? '#38bdf8' : '#facc15',
+              12,
+              2.8
+            );
             callbacksRef.current.onCollectRushCoin?.(cr.spawnId);
           }
         }
       }
+      burstPool.update(dt);
 
       // 5. Nearby Landmark, Resident House, Chest, Litter & Delivery Target Detection
       let closestId: IslandLandmarkId | null = null;
@@ -2693,7 +2895,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         if (labelsHidden) {
           playerTagRef.current.style.opacity = '0';
         } else {
-          _projVec.set(playerPosRef.current.x, py + 2.65, playerPosRef.current.z);
+          _projVec.set(playerPosRef.current.x, py + playerAirY + 2.65, playerPosRef.current.z);
           _projVec.project(camera);
           if (_projVec.z >= -1 && _projVec.z <= 1) {
             const sx = (_projVec.x * 0.5 + 0.5) * w;

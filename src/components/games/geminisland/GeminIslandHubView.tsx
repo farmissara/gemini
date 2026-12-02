@@ -248,8 +248,10 @@ import { LifeTown2DLiteBoard } from './LifeTown2DLiteBoard';
 import { KidAdventureModal, type KidAdventureTab } from './KidAdventureModal';
 import { RewardBurstOverlay, type RewardBurstItem } from './RewardBurstOverlay';
 import {
+  claimFunFeverChest,
   collectCoinRushItem,
   countReadyKidFunRewards,
+  getNextNearestCoinRush,
   incrementFunFeverPoint,
   ISLAND_COIN_RUSH_SPAWNS,
   loadKidFunLoopState,
@@ -593,6 +595,12 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const [kidAdventureTab, setKidAdventureTab] = useState<KidAdventureTab>('wheel');
   const [rewardBursts, setRewardBursts] = useState<RewardBurstItem[]>([]);
   const burstTimersRef = useRef<number[]>([]);
+  const [jumpNonce, setJumpNonce] = useState(0);
+  const [boostNonce, setBoostNonce] = useState(0);
+  const [fireworkNonce, setFireworkNonce] = useState(0);
+  const [comboCount, setComboCount] = useState(0);
+  const comboRef = useRef(0);
+  const comboTimerRef = useRef<number | null>(null);
 
   const handleToggleKidMode = useCallback(() => {
     setIsKidMode((prev) => {
@@ -618,6 +626,10 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
     return () => {
       burstTimersRef.current.forEach((id) => window.clearTimeout(id));
       burstTimersRef.current = [];
+      if (comboTimerRef.current !== null) {
+        window.clearTimeout(comboTimerRef.current);
+        comboTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -639,6 +651,29 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
       setRewardBursts((prev) => prev.filter((item) => item.id !== id));
     }, 1900);
     burstTimersRef.current.push(tid);
+  }, []);
+
+  const handleTriggerJump = useCallback(() => {
+    triggerHaptic('light');
+    farmAudio.playSfx('jump');
+    setJumpNonce((n) => n + 1);
+  }, []);
+
+  const handleTriggerBoost = useCallback(() => {
+    triggerHaptic('light');
+    farmAudio.playSfx('boost');
+    setBoostNonce((n) => n + 1);
+  }, []);
+
+  const handleTriggerFireworks = useCallback(() => {
+    triggerHaptic('success');
+    farmAudio.playSfx('firework');
+    setFireworkNonce((n) => n + 1);
+  }, []);
+
+  const handleJumpPadBounce = useCallback(() => {
+    triggerHaptic('success');
+    farmAudio.playSfx('jump');
   }, []);
 
   const handleApplyCityResult = useCallback(
@@ -780,19 +815,97 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
 
   const handleCollectRushCoin = useCallback(
     (spawnId: string) => {
+      const nextCombo = comboRef.current + 1;
       const outcome = collectCoinRushItem(
         funLoopStateRef.current,
         cityStateRef.current,
-        spawnId
+        spawnId,
+        undefined,
+        nextCombo
       );
       if (!outcome.ok || !outcome.cityResult) return;
+      comboRef.current = nextCombo;
+      setComboCount(nextCombo);
+      if (comboTimerRef.current !== null) {
+        window.clearTimeout(comboTimerRef.current);
+      }
+      comboTimerRef.current = window.setTimeout(() => {
+        comboRef.current = 0;
+        setComboCount(0);
+        comboTimerRef.current = null;
+      }, 14000);
+
       updateFunLoopState(outcome.funState);
       triggerHaptic(outcome.completedAll ? 'success' : 'light');
-      farmAudio.playSfx(outcome.completedAll ? 'golden' : 'coin');
+      farmAudio.playSfx(outcome.completedAll ? 'golden' : nextCombo >= 2 ? 'combo' : 'coin');
+      if (outcome.completedAll) {
+        setFireworkNonce((n) => n + 1);
+      }
       handleApplyCityResult(outcome.cityResult);
+      pushRewardBurst({
+        titleTh: outcome.completedAll
+          ? 'เก็บเหรียญครบ 10/10 แล้ว!'
+          : nextCombo >= 2
+            ? `คอมโบเก็บเหรียญ!`
+            : 'เก็บเหรียญพิเศษ!',
+        coins: outcome.cityResult.coinDelta,
+        xp: outcome.cityResult.xpGain,
+        comboStreak: nextCombo,
+      });
     },
-    [updateFunLoopState, handleApplyCityResult]
+    [updateFunLoopState, handleApplyCityResult, pushRewardBurst]
   );
+
+  const handleFindNearestRushCoin = useCallback(() => {
+    triggerHaptic('light');
+    const nearest = getNextNearestCoinRush(
+      funLoopStateRef.current.collectedRushIds,
+      playerRadarRef.current.x,
+      playerRadarRef.current.z
+    );
+    if (!nearest) {
+      farmAudio.playSfx('golden');
+      setFireworkNonce((n) => n + 1);
+      openKidAdventure('wheel');
+      return;
+    }
+    farmAudio.playSfx('tap');
+    setWarpTarget({
+      x: nearest.x,
+      z: nearest.z,
+      focusX: nearest.x,
+      focusZ: nearest.z,
+      cameraOffsetX: 6.5,
+      cameraOffsetY: 10.5,
+      cameraOffsetZ: 11.5,
+      nonce: Date.now(),
+    });
+    emitAppToast({
+      tone: 'info',
+      title: `นำทางไป ${nearest.labelTh}`,
+      message: `วิ่งตามแสงนำไปเก็บ (${funLoopStateRef.current.collectedRushIds.length}/${ISLAND_COIN_RUSH_SPAWNS.length})`,
+    });
+  }, [openKidAdventure]);
+
+  const handleQuickClaimFever = useCallback(() => {
+    if (funLoopStateRef.current.feverPoints < 4) {
+      openKidAdventure('wheel');
+      return;
+    }
+    const outcome = claimFunFeverChest(funLoopStateRef.current, cityStateRef.current);
+    if (!outcome.ok || !outcome.cityResult) return;
+    updateFunLoopState(outcome.funState);
+    triggerHaptic('success');
+    farmAudio.playSfx('firework');
+    setFireworkNonce((n) => n + 1);
+    handleApplyCityResult(outcome.cityResult, { skipFever: true });
+    pushRewardBurst({
+      titleTh: 'โบนัส Fun Fever เต็ม 4/4!',
+      coins: outcome.cityResult.coinDelta,
+      xp: outcome.cityResult.xpGain,
+      isLevelUp: true,
+    });
+  }, [openKidAdventure, updateFunLoopState, handleApplyCityResult, pushRewardBurst]);
 
   // Island Navigation, Floating Spatial Inspector & Optional Expanded Drawer State
   const [drawerMode, setDrawerMode] = useState<DrawerMode>(() =>
@@ -1162,15 +1275,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
     [studentAcademicInput]
   );
 
-  // Onboarding & Smart Guidance State
-  const [showLifePathModal, setShowLifePathModal] = useState<boolean>(() => {
-    if (typeof window === 'undefined' || initialDistrict) return false;
-    try {
-      return window.localStorage.getItem('dreamtown_lifepath_chosen_v1') !== '1';
-    } catch {
-      return false;
-    }
-  });
+  // Onboarding & Smart Guidance State (start directly inside live 3D island without modal blocker)
+  const [showLifePathModal, setShowLifePathModal] = useState<boolean>(false);
   const [showPlaybookModal, setShowPlaybookModal] = useState<boolean>(false);
   const [nearbyResidentId, setNearbyResidentId] = useState<string | null>(null);
   const [deliveryMission, setDeliveryMission] = useState<TownDeliveryMission | null>(null);
@@ -2467,6 +2573,7 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
             funLoopState={funLoopState}
             readyFunCount={readyFunInfo.total}
             onOpenKidAdventure={openKidAdventure}
+            onQuickClaimFever={handleQuickClaimFever}
             onQuickPetAction={() => {
               const res = interactWithCityPet(cityStateRef.current);
               handleApplyCityResult(res);
@@ -2634,20 +2741,76 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               onNearbyLitterChange={setNearbyLitterId}
               collectedRushIds={funLoopState.collectedRushIds}
               onCollectRushCoin={handleCollectRushCoin}
+              jumpNonce={jumpNonce}
+              boostNonce={boostNonce}
+              fireworkNonce={fireworkNonce}
+              onJumpPadBounce={handleJumpPadBounce}
             />
           </Suspense>
         )}
       </div>
 
-      {/* Top resources stay visible; secondary controls live in the three-dot menu. */}
-      <div className="pointer-events-none absolute top-0 left-0 right-0 z-30 px-2 py-2 sm:px-4 sm:py-2.5 flex items-center justify-end gap-1.5 min-w-0">
+      {/* Top resources + live Coin Rush & Fun Fever HUD stay compact and actionable */}
+      <div className="pointer-events-none absolute top-0 left-0 right-0 z-30 px-2 py-2 sm:px-4 sm:py-2.5 flex items-center justify-between gap-1.5 min-w-0">
+        <div className="pointer-events-auto flex items-center gap-1.5 min-w-0">
+          {!zenHud && viewRenderMode === '3d' && (
+            <>
+              <button
+                type="button"
+                onClick={handleFindNearestRushCoin}
+                title="นำทางไปยังเหรียญหรือดาวที่ใกล้ที่สุด"
+                aria-label={`นำทางเก็บเหรียญ Coin Rush ${funLoopState.collectedRushIds.length}/${ISLAND_COIN_RUSH_SPAWNS.length}`}
+                className="h-9 px-2.5 rounded-full bg-slate-950/80 hover:bg-slate-900 border border-amber-300/50 text-white flex items-center gap-1.5 text-[11px] font-bold tabular-nums cursor-pointer shadow-md transition whitespace-nowrap"
+              >
+                <Coins className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                <span>
+                  {funLoopState.collectedRushIds.length}/{ISLAND_COIN_RUSH_SPAWNS.length}
+                </span>
+                {comboCount >= 2 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black leading-none">
+                    x{comboCount}
+                  </span>
+                )}
+                <MapPin className="w-3 h-3 text-cyan-300 shrink-0" />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleQuickClaimFever}
+                title={
+                  funLoopState.feverPoints >= 4
+                    ? 'แถบ Fun Fever เต็มแล้ว! แตะรับ +90🪙 และตั๋วหมุนฟรี'
+                    : `Fun Fever ${funLoopState.feverPoints}/4 — เล่นกิจกรรมเพื่อรับโบนัส`
+                }
+                aria-label={`Fun Fever ${funLoopState.feverPoints}/4`}
+                className={`h-9 px-2.5 rounded-full border text-[11px] font-bold tabular-nums flex items-center gap-1 cursor-pointer shadow-md transition whitespace-nowrap ${
+                  funLoopState.feverPoints >= 4
+                    ? 'bg-amber-400 hover:bg-amber-300 border-amber-100 text-slate-950 font-black'
+                    : 'bg-slate-950/80 hover:bg-slate-900 border-rose-300/45 text-rose-200'
+                }`}
+              >
+                <Flame
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    funLoopState.feverPoints >= 4 ? 'text-rose-600' : 'text-rose-400'
+                  }`}
+                />
+                <span>
+                  {funLoopState.feverPoints >= 4
+                    ? 'รับโบนัส!'
+                    : `${funLoopState.feverPoints}/4`}
+                </span>
+              </button>
+            </>
+          )}
+        </div>
+
         <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
           {!zenHud && (
             <button
               type="button"
               onClick={() => setSurvivalModalOpen(true)}
               title={`พลังชีวิต ${cityState.health}% · ความเครียด ${cityState.stress}% — แตะเพื่อดูงบประมาณและสุขภาพ`}
-              className="relative h-9 px-2.5 sm:px-3 rounded-full bg-slate-950/25 hover:bg-slate-950/40 backdrop-blur-[2px] border border-white/10 text-white flex items-center gap-1.5 sm:gap-2.5 text-[11px] sm:text-xs font-mono font-bold tabular-nums cursor-pointer shadow-sm transition whitespace-nowrap"
+              className="relative h-9 px-2.5 sm:px-3 rounded-full bg-slate-950/75 hover:bg-slate-900 border border-white/20 text-white flex items-center gap-1.5 sm:gap-2.5 text-[11px] sm:text-xs font-mono font-bold tabular-nums cursor-pointer shadow-sm transition whitespace-nowrap"
             >
               {!hasExternalHud && (
                 <>
@@ -2684,10 +2847,10 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 : 'สลับกลับเป็นโหมดเมือง 3D'
             }
             aria-label={viewRenderMode === '3d' ? 'สลับเป็นโหมด 2D Lite' : 'สลับเป็นโหมด 3D'}
-            className={`h-9 px-2.5 sm:px-3 rounded-full backdrop-blur-sm border text-[11px] font-black flex items-center gap-1.5 cursor-pointer shrink-0 shadow-md transition whitespace-nowrap ${
+            className={`h-9 px-2.5 sm:px-3 rounded-full border text-[11px] font-black flex items-center gap-1.5 cursor-pointer shrink-0 shadow-md transition whitespace-nowrap ${
               viewRenderMode === '2d_lite'
-                ? 'bg-emerald-400/90 hover:bg-emerald-300 border-emerald-200 text-slate-950'
-                : 'bg-slate-950/55 hover:bg-slate-950/75 border-cyan-300/40 text-cyan-200'
+                ? 'bg-emerald-400 hover:bg-emerald-300 border-emerald-200 text-slate-950'
+                : 'bg-slate-950/80 hover:bg-slate-900 border-cyan-300/45 text-cyan-200'
             }`}
           >
             <Box className="w-3.5 h-3.5 shrink-0" />
@@ -4048,8 +4211,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                 </button>
               </div>
 
-              {/* Bottom-Right: Minimal Circular Game Orbs (No cluttered text-pill stacks) */}
-              <div className="pointer-events-auto flex items-end gap-2.5">
+              {/* Bottom-Right: Tactile Arcade Orbs + Circular Game Orbs */}
+              <div className="pointer-events-auto flex items-end gap-1.5 sm:gap-2.5">
                 {(cityState.activeThief ||
                   cityState.activeScam ||
                   cityState.activeMultiStepScam ||
@@ -4064,11 +4227,56 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
                     }}
                     title="มีเหตุการณ์โจร/มิจฉาชีพ — แตะเพื่อจัดการ"
                     aria-label="จัดการเหตุการณ์โจรหรือมิจฉาชีพ"
-                    className="w-11 h-11 rounded-full bg-rose-600 hover:bg-rose-500 border-2 border-white text-white flex items-center justify-center cursor-pointer shadow-xl animate-pulse"
+                    className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-rose-600 hover:bg-rose-500 border-2 border-white text-white flex items-center justify-center cursor-pointer shadow-xl"
                   >
                     <ShieldAlert className="w-5 h-5" />
                   </button>
                 )}
+
+                <button
+                  type="button"
+                  onClick={handleTriggerFireworks}
+                  title="จุดพลุฉลองบนเกาะ!"
+                  aria-label="จุดพลุฉลอง"
+                  className="group flex flex-col items-center gap-0.5 cursor-pointer focus:outline-none"
+                >
+                  <span className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-rose-500/90 hover:bg-rose-400 border-2 border-amber-200 text-white flex items-center justify-center shadow-lg group-hover:scale-105 transition">
+                    <PartyPopper className="w-4 h-4 sm:w-5 sm:h-5" />
+                  </span>
+                  <span className="text-[10px] font-black text-white [text-shadow:0_1px_3px_rgba(15,23,42,0.95)] whitespace-nowrap">
+                    พลุ
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleTriggerBoost}
+                  title="พุ่งเร็ว (Shift) — เพิ่มความเร็วและดึงดูดเหรียญรอบตัว!"
+                  aria-label="พุ่งเร็ว"
+                  className="group flex flex-col items-center gap-0.5 cursor-pointer focus:outline-none"
+                >
+                  <span className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-cyan-500/90 hover:bg-cyan-400 border-2 border-white text-slate-950 flex items-center justify-center shadow-lg group-hover:scale-105 transition">
+                    <Zap className="w-4 h-4 sm:w-5 sm:h-5" />
+                  </span>
+                  <span className="text-[10px] font-black text-white [text-shadow:0_1px_3px_rgba(15,23,42,0.95)] whitespace-nowrap">
+                    พุ่งเร็ว
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleTriggerJump}
+                  title="กระโดด (Space)"
+                  aria-label="กระโดด"
+                  className="group flex flex-col items-center gap-0.5 cursor-pointer focus:outline-none"
+                >
+                  <span className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-emerald-500/90 hover:bg-emerald-400 border-2 border-white text-slate-950 flex items-center justify-center shadow-lg group-hover:scale-105 transition">
+                    <ArrowUpCircle className="w-4 h-4 sm:w-5 sm:h-5" />
+                  </span>
+                  <span className="text-[10px] font-black text-white [text-shadow:0_1px_3px_rgba(15,23,42,0.95)] whitespace-nowrap">
+                    กระโดด
+                  </span>
+                </button>
 
                 <button
                   type="button"

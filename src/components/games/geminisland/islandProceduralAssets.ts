@@ -6664,8 +6664,269 @@ export function buildCoinRushLayer(
   return { group: layer, hitboxes, handles };
 }
 
+export interface JumpPadDef {
+  id: string;
+  labelTh: string;
+  x: number;
+  z: number;
+  accentHex: string;
+}
 
+export const ISLAND_JUMP_PADS: JumpPadDef[] = [
+  { id: 'pad_plaza', labelTh: 'แท่นเด้งจัตุรัสกลาง', x: 5.2, z: 6.2, accentHex: '#22d3ee' },
+  { id: 'pad_meadow', labelTh: 'แท่นเด้งทุ่งสวนเหนือ', x: -5.5, z: -8.5, accentHex: '#a3e635' },
+  { id: 'pad_canal', labelTh: 'แท่นเด้งริมคลองอาเขต', x: 8.5, z: 13.5, accentHex: '#f472b6' },
+];
 
+export interface JumpPadMeshHandle {
+  padId: string;
+  x: number;
+  z: number;
+  baseY: number;
+  group: THREE.Group;
+  disc: THREE.Mesh;
+  halo: THREE.Mesh;
+  springCore: THREE.Mesh;
+  bouncePhase: number;
+  phaseOffset: number;
+}
 
+export function buildJumpPadLayer(tracker: IslandAssetTracker): {
+  group: THREE.Group;
+  handles: JumpPadMeshHandle[];
+} {
+  const layer = new THREE.Group();
+  const handles: JumpPadMeshHandle[] = [];
 
+  const rimMat = tracker.mat({ color: '#1e293b', roughness: 0.45, metalness: 0.35 });
+  const steelMat = tracker.mat({ color: '#94a3b8', roughness: 0.3, metalness: 0.72 });
 
+  const rimGeo = tracker.trackGeo(new THREE.CylinderGeometry(1.38, 1.52, 0.24, 24));
+  const springGeo = tracker.trackGeo(new THREE.CylinderGeometry(0.62, 0.75, 0.22, 16));
+  const discGeo = tracker.trackGeo(new THREE.CylinderGeometry(1.12, 1.16, 0.14, 24));
+  const haloGeo = tracker.trackGeo(new THREE.RingGeometry(1.48, 1.76, 28));
+  haloGeo.rotateX(-Math.PI / 2);
+
+  ISLAND_JUMP_PADS.forEach((pad, idx) => {
+    const gy = groundHeightAt(pad.x, pad.z);
+    const g = new THREE.Group();
+    g.position.set(pad.x, gy, pad.z);
+
+    // 1. Rubber/metal outer rim grounded flush on terrain
+    const rim = new THREE.Mesh(rimGeo, rimMat);
+    rim.position.y = 0.12;
+    rim.castShadow = true;
+    rim.receiveShadow = true;
+    g.add(rim);
+
+    // 2. Inner spring cylinder core
+    const springCore = new THREE.Mesh(springGeo, steelMat);
+    springCore.position.y = 0.24;
+    g.add(springCore);
+
+    // 3. Glowing neon bounce pad top disc
+    const discMat = tracker.mat({
+      color: pad.accentHex,
+      emissive: pad.accentHex,
+      emissiveIntensity: 0.75,
+      roughness: 0.22,
+      metalness: 0.18,
+    });
+    const disc = new THREE.Mesh(discGeo, discMat);
+    disc.position.y = 0.32;
+    disc.castShadow = true;
+    g.add(disc);
+
+    // 4. Pulsing ground energy ring
+    const haloMat = tracker.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: pad.accentHex,
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+      })
+    );
+    const halo = new THREE.Mesh(haloGeo, haloMat);
+    halo.position.y = 0.05;
+    g.add(halo);
+
+    layer.add(g);
+    handles.push({
+      padId: pad.id,
+      x: pad.x,
+      z: pad.z,
+      baseY: gy,
+      group: g,
+      disc,
+      halo,
+      springCore,
+      bouncePhase: 0,
+      phaseOffset: idx * 1.1,
+    });
+  });
+
+  return { group: layer, handles };
+}
+
+interface BurstSparkSlot {
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  vx: number;
+  vy: number;
+  vz: number;
+  age: number;
+  life: number;
+  active: boolean;
+}
+
+interface BurstRingSlot {
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  age: number;
+  life: number;
+  maxScale: number;
+  active: boolean;
+}
+
+export interface BurstParticlePool {
+  group: THREE.Group;
+  trigger: (x: number, y: number, z: number, colorHex?: string, count?: number, ringScale?: number) => void;
+  update: (dt: number) => void;
+}
+
+export function createBurstParticlePool(tracker: IslandAssetTracker): BurstParticlePool {
+  const group = new THREE.Group();
+  const sparkGeo = tracker.trackGeo(new THREE.OctahedronGeometry(0.18, 0));
+  const ringGeo = tracker.trackGeo(new THREE.RingGeometry(0.55, 0.85, 24));
+  ringGeo.rotateX(-Math.PI / 2);
+
+  const sparks: BurstSparkSlot[] = [];
+  for (let i = 0; i < 30; i += 1) {
+    const mat = tracker.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: '#facc15',
+        transparent: true,
+        opacity: 0,
+      })
+    );
+    const mesh = new THREE.Mesh(sparkGeo, mat);
+    mesh.visible = false;
+    group.add(mesh);
+    sparks.push({
+      mesh,
+      mat,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      age: 0,
+      life: 0.65,
+      active: false,
+    });
+  }
+
+  const rings: BurstRingSlot[] = [];
+  for (let i = 0; i < 4; i += 1) {
+    const mat = tracker.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: '#38bdf8',
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+      })
+    );
+    const mesh = new THREE.Mesh(ringGeo, mat);
+    mesh.visible = false;
+    group.add(mesh);
+    rings.push({
+      mesh,
+      mat,
+      age: 0,
+      life: 0.55,
+      maxScale: 3.2,
+      active: false,
+    });
+  }
+
+  let sparkCursor = 0;
+  let ringCursor = 0;
+
+  const trigger = (
+    x: number,
+    y: number,
+    z: number,
+    colorHex = '#facc15',
+    count = 10,
+    ringScale = 3.0
+  ) => {
+    const clampedCount = Math.min(sparks.length, Math.max(3, count));
+    for (let i = 0; i < clampedCount; i += 1) {
+      const slot = sparks[sparkCursor];
+      sparkCursor = (sparkCursor + 1) % sparks.length;
+      const angle = (i / clampedCount) * Math.PI * 2 + Math.random() * 0.45;
+      const speed = 3.2 + Math.random() * 4.4;
+      slot.vx = Math.cos(angle) * speed;
+      slot.vy = 4.5 + Math.random() * 5.2;
+      slot.vz = Math.sin(angle) * speed;
+      slot.age = 0;
+      slot.life = 0.55 + Math.random() * 0.35;
+      slot.active = true;
+      slot.mat.color.set(colorHex);
+      slot.mat.opacity = 1;
+      slot.mesh.position.set(x, y, z);
+      slot.mesh.scale.setScalar(1.0);
+      slot.mesh.visible = true;
+    }
+
+    const ring = rings[ringCursor];
+    ringCursor = (ringCursor + 1) % rings.length;
+    ring.age = 0;
+    ring.life = 0.52;
+    ring.maxScale = ringScale;
+    ring.active = true;
+    ring.mat.color.set(colorHex);
+    ring.mat.opacity = 0.9;
+    ring.mesh.position.set(x, Math.max(y, groundHeightAt(x, z) + 0.08), z);
+    ring.mesh.scale.setScalar(0.45);
+    ring.mesh.visible = true;
+  };
+
+  const update = (dt: number) => {
+    const safeDt = Math.min(0.05, Math.max(0.001, dt));
+    for (let i = 0; i < sparks.length; i += 1) {
+      const s = sparks[i];
+      if (!s.active) continue;
+      s.age += safeDt;
+      if (s.age >= s.life) {
+        s.active = false;
+        s.mesh.visible = false;
+        continue;
+      }
+      s.vy -= 14.5 * safeDt;
+      s.mesh.position.x += s.vx * safeDt;
+      s.mesh.position.y += s.vy * safeDt;
+      s.mesh.position.z += s.vz * safeDt;
+      s.mesh.rotation.x += 6.5 * safeDt;
+      s.mesh.rotation.y += 7.2 * safeDt;
+      const t = s.age / s.life;
+      s.mat.opacity = Math.max(0, 1 - t);
+      s.mesh.scale.setScalar(Math.max(0.15, 1.15 - t * 0.85));
+    }
+
+    for (let i = 0; i < rings.length; i += 1) {
+      const r = rings[i];
+      if (!r.active) continue;
+      r.age += safeDt;
+      if (r.age >= r.life) {
+        r.active = false;
+        r.mesh.visible = false;
+        continue;
+      }
+      const t = r.age / r.life;
+      const sc = 0.45 + (r.maxScale - 0.45) * (1 - (1 - t) * (1 - t));
+      r.mesh.scale.setScalar(sc);
+      r.mat.opacity = Math.max(0, 0.85 * (1 - t));
+    }
+  };
+
+  return { group, trigger, update };
+}

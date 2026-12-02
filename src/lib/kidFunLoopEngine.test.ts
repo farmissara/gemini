@@ -84,17 +84,23 @@ test('kidFunLoopEngine — coin rush spawns award coins on touch and give bonus 
   let fun = createDefaultKidFunLoopState('sch-1', 'kid-4');
   const firstId = ISLAND_COIN_RUSH_SPAWNS[0].id;
 
-  const first = collectCoinRushItem(fun, city, firstId, '2026-12-01');
+  const first = collectCoinRushItem(fun, city, firstId, '2026-12-01', 1);
   assert.equal(first.ok, true);
   assert.equal(first.completedAll, false);
+  assert.equal(first.comboBonus, 0);
   fun = first.funState;
 
-  const dup = collectCoinRushItem(fun, city, firstId, '2026-12-01');
+  const dup = collectCoinRushItem(fun, city, firstId, '2026-12-01', 2);
   assert.equal(dup.ok, false);
 
-  let lastResult = first;
-  for (let i = 1; i < ISLAND_COIN_RUSH_SPAWNS.length; i++) {
-    lastResult = collectCoinRushItem(fun, city, ISLAND_COIN_RUSH_SPAWNS[i].id, '2026-12-01');
+  const second = collectCoinRushItem(fun, city, ISLAND_COIN_RUSH_SPAWNS[1].id, '2026-12-01', 3);
+  assert.equal(second.ok, true);
+  assert.equal(second.comboBonus, 10);
+  fun = second.funState;
+
+  let lastResult = second;
+  for (let i = 2; i < ISLAND_COIN_RUSH_SPAWNS.length; i++) {
+    lastResult = collectCoinRushItem(fun, city, ISLAND_COIN_RUSH_SPAWNS[i].id, '2026-12-01', i + 1);
     fun = lastResult.funState;
   }
 
@@ -103,4 +109,5 @@ test('kidFunLoopEngine — coin rush spawns award coins on touch and give bonus 
   assert.equal(lastResult.cityResult?.gemGain, 1);
   assert.equal(fun.wheelSpinsAvailable, 2);
 });
+
 
