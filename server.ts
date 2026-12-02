@@ -13,6 +13,7 @@ import { createSchoolAiRouter, finishSchoolAiRequest, getSchoolAiContext, prepar
 import { createProfileAvatarRouter } from './src/server/profileAvatarRoutes.ts';
 import { createSelfieCleanupRouter, startSelfieCleanupScheduler } from './src/server/selfieCleanupRoutes.ts';
 import { createLearningAiRouter } from './src/server/learningAiRoutes.ts';
+import { createPushRouter } from './src/server/pushRoutes.ts';
 
 const viteEnv = loadEnv(process.env.NODE_ENV || 'development', process.cwd(), '');
 
@@ -281,12 +282,17 @@ async function createApp() {
   app.use('/api/student-credentials', createStudentCredentialsRouter(getServerEnv));
   app.use('/api/school-ai', createSchoolAiRouter(getServerEnv));
   app.use('/api/attendance/cleanup-selfies', createSelfieCleanupRouter(getServerEnv));
+  app.use('/api/push', createPushRouter(getServerEnv));
 
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({
       ok: true,
       schoolAiMode: 'per_school',
       schoolAiEncryptionConfigured: Boolean(getServerEnv('SCHOOL_AI_ENCRYPTION_KEY')),
+      pushConfigured: Boolean(
+        (getServerEnv('VAPID_PUBLIC_KEY') || getServerEnv('VITE_VAPID_PUBLIC_KEY')) &&
+        getServerEnv('VAPID_PRIVATE_KEY')
+      ),
       supabaseConfigured: Boolean(
         (getServerEnv('SUPABASE_URL') || getServerEnv('VITE_SUPABASE_URL')) &&
         (getServerEnv('SUPABASE_ANON_KEY') || getServerEnv('SUPABASE_PUBLISHABLE_KEY') ||

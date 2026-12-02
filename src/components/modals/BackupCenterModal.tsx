@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   CalendarClock,
   CloudUpload,
+  Copy,
   DatabaseBackup,
   Download,
   FileUp,
@@ -13,7 +14,7 @@ import {
   Save,
   ShieldCheck,
 } from 'lucide-react';
-import { getSupabaseClient } from '../../lib/supabase';
+import { getSupabaseClient, loadHrOpsPdpaBackupMigrationSql } from '../../lib/supabase';
 import {
   decryptBackup,
   encryptBackup,
@@ -744,8 +745,30 @@ export const BackupCenterModal: React.FC<Props> = ({
             {activeTab === 'auto_cloud' && (
               <div className="space-y-4">
                 {cloudMigrationNotice && (
-                  <div className="rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs text-amber-950 dark:text-amber-100">
-                    {cloudMigrationNotice}
+                  <div className="rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs text-amber-950 dark:text-amber-100 flex flex-wrap items-center justify-between gap-2">
+                    <span>{cloudMigrationNotice}</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const sql = await loadHrOpsPdpaBackupMigrationSql();
+                          await navigator.clipboard.writeText(sql);
+                          emitAppToast({
+                            tone: 'success',
+                            message: 'คัดลอก SQL Migration (HR / Ops / PDPA / Cloud Backup) แล้ว — นำไปวางและกด Run ใน Supabase SQL Editor ได้ทันที',
+                          });
+                        } catch {
+                          emitAppToast({
+                            tone: 'error',
+                            message: 'คัดลอกไม่สำเร็จ กรุณาเปิดไฟล์ supabase/migrations/20261202000001_school_hr_ops_pdpa_backup.sql',
+                          });
+                        }
+                      }}
+                      className="btn-tool-neutral px-3 py-1.5 text-[11px] font-bold shrink-0"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      <span>คัดลอก SQL Migration</span>
+                    </button>
                   </div>
                 )}
                 {cloudError && (

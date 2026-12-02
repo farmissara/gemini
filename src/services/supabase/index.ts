@@ -9,6 +9,7 @@ export {
 export {
   loadSupabaseSchemaSql,
   loadSupabasePatchMigrationSql,
+  loadHrOpsPdpaBackupMigrationSql,
   loadStaffInviteRpcSql,
 } from '../../lib/sqlMigrations';
 export {

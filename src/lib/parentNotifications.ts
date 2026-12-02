@@ -1,5 +1,59 @@
 import { getSupabaseClient } from './supabase';
-import { EduVerseNotification } from './pushNotifications';
+import {
+  EduVerseNotification,
+  subscribeCurrentDeviceToWebPush,
+  unsubscribeCurrentDeviceFromWebPush,
+} from './pushNotifications';
+
+async function updateDeviceSubscription(action: 'subscribe' | 'unsubscribe', subscription: PushSubscription): Promise<void> {
+  const client = getClient();
+  const { data, error } = await client.functions.invoke('parent-private-push', {
+    body: {
+      action,
+      subscription: subscription.toJSON(),
+    },
+  });
+  if (error) throw new Error(`Could not ${action === 'subscribe' ? 'register' : 'remove'} this device: ${error.message}`);
+  if (data?.error) throw new Error(data.error);
+}
+
+async function removeParentPushSubscriptions(): Promise<void> {
+  const client = getClient();
+  const { data, error } = await client.functions.invoke('parent-private-push', {
+    body: { action: 'disable-all' },
+  });
+  if (error) throw new Error(`Could not remove registered devices: ${error.message}`);
+  if (data?.error) throw new Error(data.error);
+}
+
+export async function enableParentPushNotifications(): Promise<void> {
+  await subscribeCurrentDeviceToWebPush();
+
+  // Also ensure parent notification preferences & Edge Function registration stay synced when available.
+  try {
+    const registration = await navigator.serviceWorker.getRegistration('/') || await navigator.serviceWorker.ready;
+    const subscription = await registration.pushManager.getSubscription();
+    if (subscription) {
+      await updateDeviceSubscription('subscribe', subscription).catch(() => undefined);
+    }
+    const preferences = await loadParentNotificationPreferences();
+    await saveParentNotificationPreferences({ ...preferences, pushEnabled: true });
+  } catch (err) {
+    console.warn('Parent push preference sync warning:', err);
+  }
+}
+
+export async function disableParentPushNotifications(): Promise<void> {
+  try {
+    const preferences = await loadParentNotificationPreferences();
+    await saveParentNotificationPreferences({ ...preferences, pushEnabled: false });
+  } catch {
+    // ignore if preferences row not created yet
+  }
+
+  await removeParentPushSubscriptions().catch(() => undefined);
+  await unsubscribeCurrentDeviceFromWebPush(true);
+}
 
 export interface ParentNotificationPreferences {
   pushEnabled: boolean;
@@ -106,75 +160,6 @@ export async function saveParentNotificationPreferences(
   if (error) throw new Error(`Could not save notification preferences: ${error.message}`);
 }
 
-function decodeBase64Url(value: string): Uint8Array {
-  const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
-  const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
-  const raw = atob(padded);
-  return Uint8Array.from(raw, (character) => character.charCodeAt(0));
-}
-
-async function updateDeviceSubscription(action: 'subscribe' | 'unsubscribe', subscription: PushSubscription): Promise<void> {
-  const client = getClient();
-  const { data, error } = await client.functions.invoke('parent-private-push', {
-    body: {
-      action,
-      subscription: subscription.toJSON(),
-    },
-  });
-  if (error) throw new Error(`Could not ${action === 'subscribe' ? 'register' : 'remove'} this device: ${error.message}`);
-  if (data?.error) throw new Error(data.error);
-}
-
-async function removeParentPushSubscriptions(): Promise<void> {
-  const client = getClient();
-  const { data, error } = await client.functions.invoke('parent-private-push', {
-    body: { action: 'disable-all' },
-  });
-  if (error) throw new Error(`Could not remove registered devices: ${error.message}`);
-  if (data?.error) throw new Error(data.error);
-}
-
-export async function enableParentPushNotifications(): Promise<void> {
-  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
-    throw new Error('This browser does not support installed-app notifications.');
-  }
-  const publicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined;
-  if (!publicKey) throw new Error('App notifications are not configured. Set VITE_VAPID_PUBLIC_KEY and deploy again.');
-
-  const permission = Notification.permission === 'granted'
-    ? 'granted'
-    : await Notification.requestPermission();
-  if (permission !== 'granted') throw new Error('Allow notifications in this browser to receive child updates.');
-
-  const registration = await navigator.serviceWorker.ready;
-  const subscription = await registration.pushManager.getSubscription()
-    || await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: decodeBase64Url(publicKey) as BufferSource,
-    });
-
-  await updateDeviceSubscription('subscribe', subscription);
-  try {
-    const preferences = await loadParentNotificationPreferences();
-    await saveParentNotificationPreferences({ ...preferences, pushEnabled: true });
-  } catch (error) {
-    await updateDeviceSubscription('unsubscribe', subscription);
-    await subscription.unsubscribe();
-    throw error;
-  }
-}
-
-export async function disableParentPushNotifications(): Promise<void> {
-  const preferences = await loadParentNotificationPreferences();
-  await saveParentNotificationPreferences({ ...preferences, pushEnabled: false });
-
-  await removeParentPushSubscriptions();
-  const registration = await navigator.serviceWorker.ready;
-  const subscription = await registration.pushManager.getSubscription();
-  if (!subscription) return;
-  const removed = await subscription.unsubscribe();
-  if (!removed) throw new Error('The browser did not remove the push subscription.');
-}
 
 export async function markParentNotificationsRead(): Promise<void> {
   const client = getClient();

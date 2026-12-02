@@ -133,6 +133,8 @@ export async function dispatchGradeAlert(
     schoolId,
     targetStudentIds: [student.id, ...(student.studentIdNumber ? [student.studentIdNumber] : [])],
     targetRoles: ['student', 'parent', 'teacher', 'admin', 'super_admin'],
+    dispatchRemotePush: true,
+    excludeSelf: true,
     metadata: {
       alertType: 'grade_update',
       schoolId,

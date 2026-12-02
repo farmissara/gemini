@@ -376,6 +376,8 @@ export function reviewCorrectionRequest(params: {
     targetUserIds: [nextItem.requesterId],
     targetStudentIds: nextItem.requesterRole === 'student' ? [nextItem.requesterId] : undefined,
     targetRoles: ['student', 'parent', 'teacher', 'admin', 'super_admin'],
+    dispatchRemotePush: true,
+    excludeSelf: true,
     metadata: { correctionRequestId: nextItem.id, stage: nextItem.stage },
   }).catch((err) => {
     console.warn('[AttendanceCorrections] Failed to send correction review notification:', err);

@@ -46,6 +46,7 @@ const RESTORE_ORDER = [
   'admin_coordination_messages', 'parent_notifications', 'audit_logs', 'super_admin_settings',
 ];
 const OMITTED_TABLES: Record<string, string> = {
+  app_push_subscriptions: 'มี endpoint และกุญแจ push ที่เป็นข้อมูลรับรองเฉพาะอุปกรณ์ จึงไม่ส่งออก/นำเข้าข้ามระบบ',
   parent_push_subscriptions: 'มี endpoint และกุญแจ push ที่เป็นข้อมูลรับรองเฉพาะอุปกรณ์ จึงไม่ส่งออก/นำเข้าข้ามระบบ',
   school_ai_secrets: 'Gemini API keys เป็นข้อมูลลับและไม่รวมในไฟล์สำรอง โรงเรียนต้องตั้งค่าคีย์ใหม่หลังย้ายหรือกู้คืนระบบ',
   school_backup_snapshots: 'ประวัติ Cloud Snapshot แยกเก็บเป็นคลังสำรองต่างหาก เพื่อไม่ให้ซ้อนทับซ้ำในไฟล์สำรอง',

@@ -24,6 +24,10 @@ export async function loadSupabasePatchMigrationSql(): Promise<string> {
     multiplayerGuildTournamentMigrationSql,
     lifeTownLearningEventsStaffScopeMigrationSql,
     hardenGameSubmissionsMigrationSql,
+    campusMoePersistenceMigrationSql,
+    campusFarmCitySyncMigrationSql,
+    schoolHrOpsPdpaBackupMigrationSql,
+    allRolesWebPushMigrationSql,
   ] = await Promise.all([
     import('../../supabase/migrations/20261111000002_patch_all_latest_migrations.sql?raw'),
     import('../../supabase/migrations/20261125_course_classification.sql?raw'),
@@ -44,6 +48,10 @@ export async function loadSupabasePatchMigrationSql(): Promise<string> {
     import('../../supabase/migrations/20261201000003_multiplayer_guild_tournament.sql?raw'),
     import('../../supabase/migrations/20261201000004_lifetown_learning_events_staff_scope.sql?raw'),
     import('../../supabase/migrations/20261201000005_harden_game_submissions.sql?raw'),
+    import('../../supabase/migrations/20261129000001_campus_moe_persistence.sql?raw'),
+    import('../../supabase/migrations/20261129000002_campus_farm_city_sync.sql?raw'),
+    import('../../supabase/migrations/20261202000001_school_hr_ops_pdpa_backup.sql?raw'),
+    import('../../supabase/migrations/20261202000002_all_roles_web_push.sql?raw'),
   ]);
 
   return [
@@ -66,7 +74,21 @@ export async function loadSupabasePatchMigrationSql(): Promise<string> {
     multiplayerGuildTournamentMigrationSql.default,
     lifeTownLearningEventsStaffScopeMigrationSql.default,
     hardenGameSubmissionsMigrationSql.default,
+    campusMoePersistenceMigrationSql.default,
+    campusFarmCitySyncMigrationSql.default,
+    schoolHrOpsPdpaBackupMigrationSql.default,
+    allRolesWebPushMigrationSql.default,
   ].join('\n\n');
+}
+
+export async function loadHrOpsPdpaBackupMigrationSql(): Promise<string> {
+  const mod = await import('../../supabase/migrations/20261202000001_school_hr_ops_pdpa_backup.sql?raw');
+  return mod.default;
+}
+
+export async function loadAllRolesWebPushMigrationSql(): Promise<string> {
+  const mod = await import('../../supabase/migrations/20261202000002_all_roles_web_push.sql?raw');
+  return mod.default;
 }
 
 export async function loadStaffInviteRpcSql(): Promise<string> {

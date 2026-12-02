@@ -174,143 +174,83 @@ ALTER TABLE public.school_backup_snapshots ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS school_hr_duty_shifts_tenant_all ON public.school_hr_duty_shifts;
 CREATE POLICY school_hr_duty_shifts_tenant_all ON public.school_hr_duty_shifts
   FOR ALL USING (
-    EXISTS (
-      SELECT 1 FROM public.user_profiles up
-      WHERE up.id = auth.uid() AND up.status = 'active'
-        AND (up.role = 'super_admin' OR (up.school_id = school_hr_duty_shifts.school_id AND up.role IN ('admin', 'teacher')))
-    )
+    public.has_school_role(school_id, ARRAY['super_admin', 'admin', 'teacher'])
   ) WITH CHECK (
-    EXISTS (
-      SELECT 1 FROM public.user_profiles up
-      WHERE up.id = auth.uid() AND up.status = 'active'
-        AND (up.role = 'super_admin' OR (up.school_id = school_hr_duty_shifts.school_id AND up.role IN ('admin', 'teacher')))
-    )
+    public.has_school_role(school_id, ARRAY['super_admin', 'admin', 'teacher'])
   );
 
 DROP POLICY IF EXISTS school_library_books_tenant_all ON public.school_library_books;
 CREATE POLICY school_library_books_tenant_all ON public.school_library_books
   FOR ALL USING (
-    EXISTS (
-      SELECT 1 FROM public.user_profiles up
-      WHERE up.id = auth.uid() AND up.status = 'active'
-        AND (up.role = 'super_admin' OR up.school_id = school_library_books.school_id)
-    )
+    public.has_school_role(school_id, ARRAY['super_admin', 'admin', 'teacher', 'student', 'parent'])
   ) WITH CHECK (
-    EXISTS (
-      SELECT 1 FROM public.user_profiles up
-      WHERE up.id = auth.uid() AND up.status = 'active'
-        AND (up.role = 'super_admin' OR (up.school_id = school_library_books.school_id AND up.role IN ('admin', 'teacher')))
-    )
+    public.has_school_role(school_id, ARRAY['super_admin', 'admin', 'teacher'])
   );
 
 DROP POLICY IF EXISTS school_library_loans_tenant_all ON public.school_library_loans;
 CREATE POLICY school_library_loans_tenant_all ON public.school_library_loans
   FOR ALL USING (
-    EXISTS (
-      SELECT 1 FROM public.user_profiles up
-      WHERE up.id = auth.uid() AND up.status = 'active'
-        AND (up.role = 'super_admin' OR (up.school_id = school_library_loans.school_id AND up.role IN ('admin', 'teacher')))
-    )
+    public.has_school_role(school_id, ARRAY['super_admin', 'admin', 'teacher'])
   ) WITH CHECK (
-    EXISTS (
-      SELECT 1 FROM public.user_profiles up
-      WHERE up.id = auth.uid() AND up.status = 'active'
-        AND (up.role = 'super_admin' OR (up.school_id = school_library_loans.school_id AND up.role IN ('admin', 'teacher')))
-    )
+    public.has_school_role(school_id, ARRAY['super_admin', 'admin', 'teacher'])
   );
 
 DROP POLICY IF EXISTS school_assets_tenant_all ON public.school_assets;
 CREATE POLICY school_assets_tenant_all ON public.school_assets
   FOR ALL USING (
-    EXISTS (
-      SELECT 1 FROM public.user_profiles up
-      WHERE up.id = auth.uid() AND up.status = 'active'
-        AND (up.role = 'super_admin' OR (up.school_id = school_assets.school_id AND up.role IN ('admin', 'teacher')))
-    )
+    public.has_school_role(school_id, ARRAY['super_admin', 'admin', 'teacher'])
   ) WITH CHECK (
-    EXISTS (
-      SELECT 1 FROM public.user_profiles up
-      WHERE up.id = auth.uid() AND up.status = 'active'
-        AND (up.role = 'super_admin' OR (up.school_id = school_assets.school_id AND up.role IN ('admin', 'teacher')))
-    )
+    public.has_school_role(school_id, ARRAY['super_admin', 'admin', 'teacher'])
   );
 
 DROP POLICY IF EXISTS school_admissions_tenant_all ON public.school_admissions;
 CREATE POLICY school_admissions_tenant_all ON public.school_admissions
   FOR ALL USING (
-    EXISTS (
-      SELECT 1 FROM public.user_profiles up
-      WHERE up.id = auth.uid() AND up.status = 'active'
-        AND (up.role = 'super_admin' OR (up.school_id = school_admissions.school_id AND up.role IN ('admin', 'teacher')))
-    )
+    public.has_school_role(school_id, ARRAY['super_admin', 'admin', 'teacher'])
   ) WITH CHECK (
-    EXISTS (
-      SELECT 1 FROM public.user_profiles up
-      WHERE up.id = auth.uid() AND up.status = 'active'
-        AND (up.role = 'super_admin' OR (up.school_id = school_admissions.school_id AND up.role IN ('admin', 'teacher')))
-    )
+    public.has_school_role(school_id, ARRAY['super_admin', 'admin', 'teacher'])
   );
 
 DROP POLICY IF EXISTS school_pdpa_consents_tenant_all ON public.school_pdpa_consents;
 CREATE POLICY school_pdpa_consents_tenant_all ON public.school_pdpa_consents
   FOR ALL USING (
-    EXISTS (
-      SELECT 1 FROM public.user_profiles up
-      WHERE up.id = auth.uid() AND up.status = 'active'
-        AND (
-          up.role = 'super_admin'
-          OR (up.school_id = school_pdpa_consents.school_id AND up.role IN ('admin', 'teacher'))
-          OR (up.role = 'parent' AND EXISTS (
-            SELECT 1 FROM public.parent_student_links psl
-            WHERE psl.parent_profile_id = auth.uid() AND psl.student_id = school_pdpa_consents.student_id
-          ))
-        )
+    public.has_school_role(school_id, ARRAY['super_admin', 'admin', 'teacher'])
+    OR (
+      public.has_school_role(school_id, ARRAY['parent'])
+      AND EXISTS (
+        SELECT 1 FROM public.parent_student_links psl
+        WHERE psl.profile_id = auth.uid()
+          AND psl.school_id = school_pdpa_consents.school_id
+          AND psl.student_id = school_pdpa_consents.student_id
+      )
     )
   ) WITH CHECK (
-    EXISTS (
-      SELECT 1 FROM public.user_profiles up
-      WHERE up.id = auth.uid() AND up.status = 'active'
-        AND (
-          up.role = 'super_admin'
-          OR (up.school_id = school_pdpa_consents.school_id AND up.role IN ('admin', 'teacher'))
-          OR (up.role = 'parent' AND EXISTS (
-            SELECT 1 FROM public.parent_student_links psl
-            WHERE psl.parent_profile_id = auth.uid() AND psl.student_id = school_pdpa_consents.student_id
-          ))
-        )
+    public.has_school_role(school_id, ARRAY['super_admin', 'admin', 'teacher'])
+    OR (
+      public.has_school_role(school_id, ARRAY['parent'])
+      AND EXISTS (
+        SELECT 1 FROM public.parent_student_links psl
+        WHERE psl.profile_id = auth.uid()
+          AND psl.school_id = school_pdpa_consents.school_id
+          AND psl.student_id = school_pdpa_consents.student_id
+      )
     )
   );
 
 DROP POLICY IF EXISTS school_backup_policies_admin_all ON public.school_backup_policies;
 CREATE POLICY school_backup_policies_admin_all ON public.school_backup_policies
   FOR ALL USING (
-    EXISTS (
-      SELECT 1 FROM public.user_profiles up
-      WHERE up.id = auth.uid() AND up.status = 'active'
-        AND (up.role = 'super_admin' OR (up.role = 'admin' AND up.school_id = school_backup_policies.school_id))
-    )
+    public.has_school_role(school_id, ARRAY['super_admin', 'admin'])
   ) WITH CHECK (
-    EXISTS (
-      SELECT 1 FROM public.user_profiles up
-      WHERE up.id = auth.uid() AND up.status = 'active'
-        AND (up.role = 'super_admin' OR (up.role = 'admin' AND up.school_id = school_backup_policies.school_id))
-    )
+    public.has_school_role(school_id, ARRAY['super_admin', 'admin'])
   );
 
 DROP POLICY IF EXISTS school_backup_snapshots_admin_all ON public.school_backup_snapshots;
 CREATE POLICY school_backup_snapshots_admin_all ON public.school_backup_snapshots
   FOR ALL USING (
-    EXISTS (
-      SELECT 1 FROM public.user_profiles up
-      WHERE up.id = auth.uid() AND up.status = 'active'
-        AND (up.role = 'super_admin' OR (up.role = 'admin' AND up.school_id = school_backup_snapshots.school_id))
-    )
+    public.has_school_role(school_id, ARRAY['super_admin', 'admin'])
   ) WITH CHECK (
-    EXISTS (
-      SELECT 1 FROM public.user_profiles up
-      WHERE up.id = auth.uid() AND up.status = 'active'
-        AND (up.role = 'super_admin' OR (up.role = 'admin' AND up.school_id = school_backup_snapshots.school_id))
-    )
+    public.has_school_role(school_id, ARRAY['super_admin', 'admin'])
   );
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON

@@ -2161,6 +2161,8 @@ export function useSchoolDataManager({
           schoolId: activeSchool.id,
           targetStudentIds: Array.from(new Set(dispatchedItems.map((d) => d.grade.studentId))),
           targetRoles: ['student', 'parent', 'teacher', 'admin', 'super_admin'],
+          dispatchRemotePush: true,
+          excludeSelf: true,
           metadata: {
             alertType: 'grade_update',
             count: dispatchedItems.length,
@@ -2359,6 +2361,7 @@ export function useSchoolDataManager({
       title: isCheckOut ? '🔔 บันทึกสแกนเลิกเรียนสำเร็จ' : '🔔 บันทึกการเข้าเรียนสำเร็จ',
       body: `${personName} • สถานะ: ${statusLabel} เวลา ${nowTime}`,
       category: 'attendance',
+      priority: status === 'absent' || status === 'late' ? 'urgent' : 'normal',
       tag: `att-${studentId}-${todayStr}`,
       schoolId: activeSchool.id,
       targetStudentIds: st ? [st.id, st.studentIdNumber || ''].filter(Boolean) : undefined,
@@ -2366,6 +2369,8 @@ export function useSchoolDataManager({
         ? [tc.id, ...(isCurrentActor && currentUser ? [currentUser.id] : [])]
         : (isCurrentActor && currentUser ? [currentUser.id] : undefined),
       targetRoles: st ? ['student', 'parent', 'teacher', 'admin', 'super_admin'] : ['teacher', 'admin', 'super_admin'],
+      dispatchRemotePush: Boolean(st || tc),
+      excludeSelf: true,
       data: { studentId, status, date: todayStr },
     });
 
@@ -2636,6 +2641,8 @@ export function useSchoolDataManager({
           schoolId: activeSchool.id,
           targetStudentIds: student ? [student.id, student.studentIdNumber || ''].filter(Boolean) : [firstRec.studentId],
           targetRoles: ['student', 'parent', 'teacher', 'admin', 'super_admin'],
+          dispatchRemotePush: true,
+          excludeSelf: true,
         }).catch(() => {});
       } else {
         sendEduVerseNotification({
@@ -2646,6 +2653,8 @@ export function useSchoolDataManager({
           schoolId: activeSchool.id,
           targetStudentIds: Array.from(new Set(taggedRecords.map((r) => r.studentId))),
           targetRoles: ['student', 'parent', 'teacher', 'admin', 'super_admin'],
+          dispatchRemotePush: true,
+          excludeSelf: true,
         }).catch(() => {});
       }
     }
@@ -2697,9 +2706,24 @@ export function useSchoolDataManager({
       });
     }
 
-    if (status === 'approved') {
-      const targetReq = leaveRequests.find((r) => r.id === reqId);
-      if (targetReq) {
+    const targetReq = leaveRequests.find((r) => r.id === reqId);
+    if (targetReq) {
+      const approved = status === 'approved';
+      void sendEduVerseNotification({
+        title: approved ? '✅ อนุมัติคำขอลาเรียบร้อยแล้ว' : '❌ ไม่อนุมัติคำขอลา',
+        body: `${targetReq.userName} (${targetReq.startDate} – ${targetReq.endDate})${remarks ? ` • ${remarks}` : ''} โดย ${approverName}`,
+        category: 'attendance',
+        priority: 'urgent',
+        tag: `leave-status-${reqId}`,
+        schoolId: activeSchool.id,
+        targetUserIds: [targetReq.userId],
+        targetStudentIds: targetReq.userRole === 'student' ? [targetReq.userId] : undefined,
+        targetRoles: targetReq.userRole === 'student' ? ['student', 'parent'] : ['teacher', 'admin', 'super_admin'],
+        dispatchRemotePush: true,
+        excludeSelf: true,
+      });
+
+      if (approved) {
         const todayStr = getLocalDateString();
         if (targetReq.startDate <= todayStr && targetReq.endDate >= todayStr) {
           const attStatus: AttendanceStatus = targetReq.leaveType === 'sick' ? 'sick' : 'leave';
@@ -2843,6 +2867,8 @@ export function useSchoolDataManager({
       schoolId: activeSchool.id,
       isBroadcast: true,
       targetRoles: audienceRoles,
+      dispatchRemotePush: true,
+      excludeSelf: true,
       sourceKind: 'announcement',
     });
   };
@@ -3851,6 +3877,8 @@ export function useSchoolDataManager({
           schoolId: activeSchool.id,
           targetStudentIds: Array.from(new Set(syncedRecords.map((r) => r.grade.studentId))),
           targetRoles: ['student', 'parent', 'teacher', 'admin', 'super_admin'],
+          dispatchRemotePush: true,
+          excludeSelf: true,
           metadata: {
             alertType: 'grade_update',
             courseId,

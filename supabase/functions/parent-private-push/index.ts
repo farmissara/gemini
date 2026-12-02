@@ -25,12 +25,18 @@ function isAllowedPushEndpoint(value: unknown): value is string {
   if (typeof value !== 'string') return false;
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' && !url.username && !url.password && (!url.port || url.port === '443') && [
-      'fcm.googleapis.com',
-      'updates.push.services.mozilla.com',
-      'push.services.mozilla.com',
-      'web.push.apple.com',
-    ].includes(url.hostname);
+    if (url.protocol !== 'https:' || url.username || url.password || (url.port && url.port !== '443')) {
+      return false;
+    }
+    const host = url.hostname.toLowerCase();
+    return (
+      host === 'fcm.googleapis.com' ||
+      host === 'updates.push.services.mozilla.com' ||
+      host === 'push.services.mozilla.com' ||
+      host === 'web.push.apple.com' ||
+      host.endsWith('.push.apple.com') ||
+      host.endsWith('.notify.windows.com')
+    );
   } catch {
     return false;
   }
@@ -281,10 +287,16 @@ Deno.serve(async (request) => {
   }
 
   webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
+  const safeTitle = title.slice(0, 120) || 'BaanPakKru (บ้านพักครู)';
+  const safeBody = body.replace(/\b\d{13}\b/g, 'เลขประจำตัว ***').slice(0, 260) || 'มีการแจ้งเตือนใหม่เกี่ยวกับบุตรหลาน';
   const privatePayload = JSON.stringify({
-    title: 'EduVerse',
-    body: 'มีการแจ้งเตือนใหม่เกี่ยวกับบุตรหลาน',
+    title: safeTitle,
+    body: safeBody,
     url: '/',
+    category,
+    tag: `parent-${category}-${eventId}`.slice(0, 80),
+    urgent: category === 'attendance',
+    vibrate: category === 'attendance' ? [260, 100, 260, 100, 300] : [200, 100, 200],
   });
   let delivered = 0;
   let failures = 0;
@@ -299,7 +311,7 @@ Deno.serve(async (request) => {
       await webpush.sendNotification({
         endpoint: subscription.endpoint,
         keys: { p256dh: subscription.p256dh, auth: subscription.auth },
-      }, privatePayload, { TTL: 60 * 60, urgency: 'normal' });
+      }, privatePayload, { TTL: 60 * 60, urgency: 'high' });
       delivered += 1;
     } catch (error) {
       const statusCode = typeof error === 'object' && error && 'statusCode' in error

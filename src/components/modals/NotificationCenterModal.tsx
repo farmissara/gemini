@@ -15,20 +15,25 @@ import {
   AlertCircle,
   CalendarDays,
   Megaphone,
+  Timer,
 } from 'lucide-react';
 import {
   EduVerseNotification,
   NotificationSettings,
+  DeviceWebPushStatus,
   getScopedNotificationsForUser,
   markScopedNotificationsReadForUser,
   clearScopedNotificationsForUser,
   dismissScopedNotificationForUser,
   getNotificationSettings,
   saveNotificationSettings,
-  requestPushPermission,
   getPushPermissionState,
   sendEduVerseNotification,
   isPushNotificationSupported,
+  getDeviceWebPushStatus,
+  subscribeCurrentDeviceToWebPush,
+  unsubscribeCurrentDeviceFromWebPush,
+  sendTestServerWebPush,
 } from '../../lib/pushNotifications';
 import { Announcement, AppLanguage, AuthUser } from '../../types';
 import {
@@ -72,12 +77,22 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
   const [parentError, setParentError] = useState('');
   const [parentBusy, setParentBusy] = useState(false);
   const [permission, setPermission] = useState<NotificationPermission>('default');
+  const [pushStatus, setPushStatus] = useState<DeviceWebPushStatus | null>(null);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushError, setPushError] = useState('');
+  const [pushFeedback, setPushFeedback] = useState('');
   const [activeTab, setActiveTab] = useState<'list' | 'settings'>('list');
   const [testSentNotice, setTestSentNotice] = useState(false);
   const actionSequenceRef = useRef(0);
 
   const effectiveSchoolId = schoolId || currentUser.schoolId;
   const canSimulateNotifications = !import.meta.env.PROD && ['admin', 'super_admin', 'teacher'].includes(currentUser.role);
+
+  const refreshPushStatus = useCallback(async () => {
+    const status = await getDeviceWebPushStatus();
+    setPushStatus(status);
+    setPermission(status.permission);
+  }, []);
 
   const loadScopedNotifications = useCallback(() => {
     return getScopedNotificationsForUser({
@@ -92,6 +107,9 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
   useEffect(() => {
     if (!isOpen) return;
     setPermission(getPushPermissionState());
+    setPushError('');
+    setPushFeedback('');
+    void refreshPushStatus();
     if (currentUser.role === 'parent') {
       const seqAtStart = actionSequenceRef.current;
       setParentError('');
@@ -122,7 +140,7 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
       setSettings(getNotificationSettings());
       onUnreadCountChange?.(scoped.filter((item) => !item.read).length);
     }
-  }, [isOpen, currentUser.role, loadScopedNotifications, onUnreadCountChange]);
+  }, [isOpen, currentUser.role, loadScopedNotifications, onUnreadCountChange, refreshPushStatus]);
 
   useEffect(() => {
     if (!isOpen || currentUser.role !== 'parent') return;
@@ -180,25 +198,83 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
   const handleRequestPermission = async () => {
     if (currentUser.role === 'parent') {
       await handleToggleParentPush();
+      await refreshPushStatus();
       return;
     }
-    const res = await requestPushPermission();
-    setPermission(res);
-    if (res === 'granted') {
+    setPushBusy(true);
+    setPushError('');
+    setPushFeedback('');
+    try {
+      const res = await subscribeCurrentDeviceToWebPush();
+      setPermission(res.permission);
       const updated = { ...settings, enabled: true };
       setSettings(updated);
       saveNotificationSettings(updated);
+      await refreshPushStatus();
+      setPushFeedback(
+        lang === 'th'
+          ? `ลงทะเบียนอุปกรณ์ (${res.deviceLabel}) สำเร็จ พร้อมแจ้งเตือน Pop-up + เสียง + สั่น แม้ปิดแอป`
+          : `Device registered (${res.deviceLabel}) for background push alerts.`
+      );
       await sendEduVerseNotification({
-        title: lang === 'th' ? 'เปิดการแจ้งเตือน EduVerse สำเร็จ' : 'EduVerse Notifications Enabled',
+        title: lang === 'th' ? 'เปิดรับแจ้งเตือน BaanPakKru สำเร็จ' : 'BaanPakKru Notifications Enabled',
         body:
           lang === 'th'
-            ? 'คุณจะได้รับการแจ้งเตือนเวลาเข้า-ออก การบ้านใหม่ และประกาศจากโรงเรียนเฉพาะบัญชีของคุณ'
-            : 'You will receive alerts for your attendance, homework, and school bulletins.',
+            ? 'อุปกรณ์นี้พร้อมรับ Pop-up เสียง และสั่นเตือนแม้ปิดหน้าจอหรือไม่ได้เปิดแอป'
+            : 'This device is now registered for background pop-up, sound, and vibration alerts.',
         category: 'system',
         schoolId: effectiveSchoolId,
         targetUserIds: [currentUser.id],
       });
       setNotifications(loadScopedNotifications());
+    } catch (err) {
+      setPushError(err instanceof Error ? err.message : 'เปิดรับแจ้งเตือนบนเครื่องนี้ไม่สำเร็จ');
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const handleDisableDevicePush = async () => {
+    setPushBusy(true);
+    setPushError('');
+    setPushFeedback('');
+    try {
+      await unsubscribeCurrentDeviceFromWebPush(false);
+      const updated = { ...settings, enabled: false };
+      setSettings(updated);
+      saveNotificationSettings(updated);
+      await refreshPushStatus();
+      setPushFeedback(lang === 'th' ? 'ปิดรับแจ้งเตือนพื้นหลังบนอุปกรณ์นี้แล้ว' : 'Background push disabled on this device.');
+    } catch (err) {
+      setPushError(err instanceof Error ? err.message : 'ปิดรับแจ้งเตือนไม่สำเร็จ');
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const handleServerPushTest = async (delaySeconds: 0 | 5) => {
+    setPushBusy(true);
+    setPushError('');
+    setPushFeedback('');
+    try {
+      const result = await sendTestServerWebPush({ delaySeconds });
+      if (result.scheduled) {
+        setPushFeedback(
+          lang === 'th'
+            ? `ตั้งเวลาส่งแจ้งเตือนจริงในอีก ${result.delaySeconds} วินาที — กดปุ่มโฮมหรือล็อกหน้าจอตอนนี้ได้เลย`
+            : `Real background push scheduled in ${result.delaySeconds}s — lock your phone or close the app now.`
+        );
+      } else {
+        setPushFeedback(
+          lang === 'th'
+            ? `ส่งแจ้งเตือนจริงไปยังอุปกรณ์ที่ลงทะเบียนแล้ว (${result.delivered ?? 1} เครื่อง)`
+            : `Real push dispatched to ${result.delivered ?? 1} device(s).`
+        );
+      }
+    } catch (err) {
+      setPushError(err instanceof Error ? err.message : 'ส่งแจ้งเตือนทดสอบไม่สำเร็จ');
+    } finally {
+      setPushBusy(false);
     }
   };
 
@@ -440,6 +516,14 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
     key: keyof NotificationSettings | 'category',
     subKey?: keyof NotificationSettings['categories']
   ) => {
+    if (key === 'enabled') {
+      if (!settings.enabled || !pushStatus?.browserSubscribed) {
+        void handleRequestPermission();
+      } else {
+        void handleDisableDevicePush();
+      }
+      return;
+    }
     let next: NotificationSettings;
     if (key === 'category' && subKey) {
       next = {
@@ -525,30 +609,49 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
       }
     >
 
-        {/* Permission Request Banner */}
-        {currentUser.role !== 'parent' && permission !== 'granted' && isPushNotificationSupported() && (
+        {/* iOS Home Screen Requirement Guidance */}
+        {pushStatus?.isIOS && !pushStatus.isStandalone && (
+          <div className="px-3.5 py-2.5 bg-indigo-50 dark:bg-indigo-950/60 border-b border-indigo-200 dark:border-indigo-800 text-[11px] text-indigo-900 dark:text-indigo-200 shrink-0 leading-relaxed">
+            <strong>{lang === 'th' ? 'คำแนะนำสำหรับ iPhone / iPad:' : 'iPhone / iPad Tip:'}</strong>{' '}
+            {lang === 'th'
+              ? 'หากต้องการให้แจ้งเตือนเด้ง Pop-up + เสียง + สั่นขณะไม่ได้เปิดแอป กรุณาเปิดผ่าน Safari แล้วกด แชร์ → เพิ่มไปยังหน้าจอโฮม จากนั้นเปิดแอปจากไอคอนบนหน้าจอโฮม'
+              : 'Add this app to your Home Screen via Safari Share menu, then open it from the Home Screen icon to enable background push notifications.'}
+          </div>
+        )}
+
+        {/* Permission / Device Registration Request Banner (All non-parent roles) */}
+        {currentUser.role !== 'parent' && (permission !== 'granted' || (pushStatus && !pushStatus.browserSubscribed && pushStatus.serverConfigured)) && isPushNotificationSupported() && (
           <div className="p-3 bg-amber-50 dark:bg-amber-950/60 border-b border-amber-200 dark:border-amber-800 flex items-center justify-between gap-3 text-xs shrink-0">
             <div className="flex items-center gap-2 text-amber-900 dark:text-amber-200">
               <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
               <span>
                 {lang === 'th'
-                  ? 'ยังไม่ได้เปิดรับการแจ้งเตือนบนอุปกรณ์นี้'
-                  : 'Push notifications are not active on this device'}
+                  ? 'ยังไม่ได้เปิดรับแจ้งเตือน Pop-up/เสียง/สั่นบนเครื่องนี้ (รับได้แม้ปิดแอป)'
+                  : 'Background push notifications are not active on this device'}
               </span>
             </div>
             <button
               type="button"
-              onClick={handleRequestPermission}
-              className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shrink-0 transition cursor-pointer shadow-xs"
+              disabled={pushBusy}
+              onClick={() => void handleRequestPermission()}
+              className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-bold text-xs shrink-0 transition cursor-pointer shadow-xs"
             >
-              {lang === 'th' ? 'อนุญาตการแจ้งเตือน' : 'Enable Push'}
+              {pushBusy
+                ? lang === 'th' ? 'กำลังเปิด...' : 'Enabling...'
+                : lang === 'th' ? 'เปิดแจ้งเตือนบนเครื่องนี้' : 'Enable Push'}
             </button>
           </div>
         )}
 
-        {currentUser.role === 'parent' && parentError && (
-          <div className="px-4 py-2 border-b border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200 text-xs">
-            {parentError}
+        {(pushError || (currentUser.role === 'parent' && parentError)) && (
+          <div className="px-4 py-2 border-b border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200 text-xs shrink-0">
+            {pushError || parentError}
+          </div>
+        )}
+
+        {pushFeedback && (
+          <div className="px-4 py-2 border-b border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200 text-xs font-medium shrink-0">
+            {pushFeedback}
           </div>
         )}
 
@@ -754,26 +857,26 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                 <Smartphone className="w-5 h-5 text-[var(--color-primary-text)] shrink-0 mt-0.5" />
                 <div>
                   <h4 className="font-bold text-[var(--color-text-title)]">
-                    {lang === 'th' ? 'แจ้งเตือนส่วนตัวผ่านแอป' : 'Private app notifications'}
+                    {lang === 'th' ? 'แจ้งเตือนบนมือถือแบบ Pop-up + เสียง + สั่น (แม้ปิดแอป)' : 'Background Mobile Push Alerts'}
                   </h4>
                   <p className="mt-1 text-[11px] leading-relaxed text-[var(--color-text-muted)]">
                     {lang === 'th'
-                      ? 'ระบบจะแจ้งเฉพาะข้อมูลของนักเรียนที่โรงเรียนผูกกับบัญชีนี้ และประกาศจากทางโรงเรียนเท่านั้น'
-                      : 'Only linked student alerts and school announcements are displayed.'}
+                      ? 'รับแจ้งเตือนทันทีเมื่อบุตรหลานเช็คชื่อเข้า-ออก ผลคะแนน หรือประกาศโรงเรียนโดยไม่ต้องเปิด LINE (ลงทะเบียนแล้ว ' + (pushStatus?.serverDeviceCount ?? 0) + ' เครื่อง)'
+                      : 'Receive pop-up, sound, and vibration alerts even when the app is closed.'}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
-                disabled={parentBusy}
-                onClick={() => void handleToggleParentPush()}
-                className={`w-full px-4 py-2.5 rounded-xl font-bold text-xs transition disabled:opacity-50 ${
+                disabled={parentBusy || pushBusy}
+                onClick={() => void handleToggleParentPush().then(() => refreshPushStatus())}
+                className={`w-full px-4 py-2.5 rounded-xl font-bold text-xs transition disabled:opacity-50 cursor-pointer ${
                   parentPreferences.pushEnabled
                     ? 'bg-rose-100 text-rose-800 border border-rose-200 dark:bg-rose-950 dark:text-rose-200 dark:border-rose-800'
                     : 'bg-[var(--color-primary)] text-white'
                 }`}
               >
-                {parentBusy
+                {parentBusy || pushBusy
                   ? lang === 'th'
                     ? 'กำลังบันทึก...'
                     : 'Saving...'
@@ -782,9 +885,32 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                       ? 'ปิดการแจ้งเตือนผ่านแอปสำหรับบัญชีนี้'
                       : 'Turn off app notifications'
                     : lang === 'th'
-                      ? 'เปิดการแจ้งเตือนผ่านแอปสำหรับบัญชีนี้'
-                      : 'Enable app notifications'}
+                      ? 'เปิดรับการแจ้งเตือนบนอุปกรณ์นี้ (Pop-up + เสียง + สั่น)'
+                      : 'Enable app notifications on this device'}
               </button>
+
+              {pushStatus?.browserSubscribed && pushStatus?.serverConfigured && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={pushBusy}
+                    onClick={() => void handleServerPushTest(0)}
+                    className="px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] hover:bg-[var(--color-card-subtle)] text-[var(--color-text-title)] font-semibold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5 text-[var(--color-primary-text)]" />
+                    <span>{lang === 'th' ? 'ทดสอบแจ้งเตือนทันที' : 'Test Push Now'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pushBusy}
+                    onClick={() => void handleServerPushTest(5)}
+                    className="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Timer className="w-3.5 h-3.5" />
+                    <span>{lang === 'th' ? 'ทดสอบตอนปิดแอป (รอ 5 วิ)' : 'Test Closed App (5s)'}</span>
+                  </button>
+                </div>
+              )}
             </section>
 
             <section className="space-y-2.5">
@@ -825,28 +951,76 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
 
         {activeTab === 'settings' && currentUser.role !== 'parent' && (
           <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4 text-xs">
-            <div className="p-3.5 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] flex items-center justify-between gap-3">
-              <div>
-                <span className="font-bold text-[var(--color-text-title)] block">
-                  {lang === 'th' ? 'เปิดรับการแจ้งเตือนทั้งหมด' : 'Enable Push Notifications'}
-                </span>
-                <span className="text-[11px] text-[var(--color-text-muted)]">
-                  {lang === 'th' ? 'แจ้งเตือนเด้งหน้าจอเมื่อมีรายการของบัญชีคุณ' : 'Receive push alerts on this device'}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleToggleSetting('enabled')}
-                className={`w-12 h-6 rounded-full transition-colors relative cursor-pointer ${
-                  settings.enabled ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-700'
-                }`}
-              >
-                <span
-                  className={`w-5 h-5 rounded-full bg-white shadow-md absolute top-0.5 transition-transform ${
-                    settings.enabled ? 'right-0.5' : 'left-0.5'
+            <div className="p-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <span className="font-bold text-[var(--color-text-title)] block">
+                    {lang === 'th' ? 'แจ้งเตือนพื้นหลังบนมือถือ (แม้ปิดแอป)' : 'Background Mobile Push'}
+                  </span>
+                  <span className="text-[11px] text-[var(--color-text-muted)]">
+                    {pushStatus?.browserSubscribed
+                      ? lang === 'th'
+                        ? `ลงทะเบียนเครื่องนี้แล้ว (${pushStatus.serverDeviceCount} อุปกรณ์ในบัญชี) — เด้ง Pop-up + เสียง + สั่น`
+                        : `Registered on this device (${pushStatus.serverDeviceCount} total)`
+                      : lang === 'th'
+                        ? 'รับการแจ้งเตือนเข้าเครื่องทันทีแม้ไม่ได้เปิดแอปและไม่ใช้ LINE'
+                        : 'Receive pop-up, sound, and vibration alerts even when closed'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={pushBusy}
+                  onClick={() => handleToggleSetting('enabled')}
+                  className={`w-12 h-6 rounded-full transition-colors relative cursor-pointer shrink-0 disabled:opacity-50 ${
+                    settings.enabled && pushStatus?.browserSubscribed ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-700'
                   }`}
-                />
-              </button>
+                >
+                  <span
+                    className={`w-5 h-5 rounded-full bg-white shadow-md absolute top-0.5 transition-transform ${
+                      settings.enabled && pushStatus?.browserSubscribed ? 'right-0.5' : 'left-0.5'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {pushStatus && !pushStatus.serverConfigured && (
+                <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded-xl px-3 py-2">
+                  {lang === 'th'
+                    ? 'ยังไม่ได้ตั้งค่า VAPID_PUBLIC_KEY และ VAPID_PRIVATE_KEY บนเซิร์ฟเวอร์ (ดูคู่มือหลังบันทึก)'
+                    : 'Server VAPID keys are not configured yet.'}
+                </p>
+              )}
+
+              {pushStatus?.migrationRequired && (
+                <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded-xl px-3 py-2">
+                  {lang === 'th'
+                    ? 'กรุณารันไฟล์ SQL 20261202000002_all_roles_web_push.sql ใน Supabase ก่อนลงทะเบียนอุปกรณ์'
+                    : 'Run 20261202000002_all_roles_web_push.sql in Supabase first.'}
+                </p>
+              )}
+
+              {pushStatus?.browserSubscribed && pushStatus?.serverConfigured && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={pushBusy}
+                    onClick={() => void handleServerPushTest(0)}
+                    className="px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] hover:bg-[var(--color-card-subtle)] text-[var(--color-text-title)] font-semibold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5 text-[var(--color-primary-text)]" />
+                    <span>{lang === 'th' ? 'ทดสอบแจ้งเตือนทันที' : 'Test Push Now'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pushBusy}
+                    onClick={() => void handleServerPushTest(5)}
+                    className="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Timer className="w-3.5 h-3.5" />
+                    <span>{lang === 'th' ? 'ทดสอบตอนปิดแอป (รอ 5 วิ)' : 'Test Closed App (5s)'}</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="space-y-2.5">

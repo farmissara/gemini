@@ -604,6 +604,368 @@ export function playNotificationChime() {
   }
 }
 
+function decodeBase64UrlToUint8Array(value: string): Uint8Array {
+  const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
+  const raw = atob(padded);
+  return Uint8Array.from(raw, (character) => character.charCodeAt(0));
+}
+
+function isStandalonePwaRuntime(): boolean {
+  if (typeof window === 'undefined') return false;
+  const iosStandalone = Boolean((window.navigator as { standalone?: boolean }).standalone);
+  const displayStandalone = Boolean(window.matchMedia?.('(display-mode: standalone)').matches);
+  return iosStandalone || displayStandalone;
+}
+
+function isIosDeviceRuntime(): boolean {
+  if (typeof window === 'undefined') return false;
+  return /iphone|ipad|ipod/i.test(window.navigator.userAgent || '');
+}
+
+function buildFriendlyDeviceLabel(): string {
+  if (typeof window === 'undefined') return 'Web Browser';
+  const ua = window.navigator.userAgent || '';
+  const standaloneSuffix = isStandalonePwaRuntime() ? ' (PWA App)' : '';
+  if (/iphone/i.test(ua)) return `iPhone Safari${standaloneSuffix}`;
+  if (/ipad/i.test(ua)) return `iPad Safari${standaloneSuffix}`;
+  if (/android/i.test(ua)) {
+    if (/samsungbrowser/i.test(ua)) return `Android Samsung Internet${standaloneSuffix}`;
+    if (/edg/i.test(ua)) return `Android Edge${standaloneSuffix}`;
+    return `Android Chrome${standaloneSuffix}`;
+  }
+  if (/macintosh|mac os/i.test(ua)) return `macOS Browser${standaloneSuffix}`;
+  if (/windows/i.test(ua)) return `Windows Browser${standaloneSuffix}`;
+  return `Desktop Browser${standaloneSuffix}`;
+}
+
+async function getSupabaseAccessToken(): Promise<string | null> {
+  if (typeof window === 'undefined') return null;
+  try {
+    const { getSupabaseClient } = await import('./supabase');
+    const client = getSupabaseClient();
+    if (!client) return null;
+    const { data } = await client.auth.getSession();
+    return data.session?.access_token || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function ensurePushServiceWorkerRegistration(): Promise<ServiceWorkerRegistration | null> {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return null;
+
+  let registration = await navigator.serviceWorker.getRegistration('/');
+  if (!registration) {
+    registration = await navigator.serviceWorker.getRegistration();
+  }
+  if (!registration) {
+    try {
+      registration = await navigator.serviceWorker.register('/push-sw.js', { scope: '/' });
+    } catch (err) {
+      console.warn('Could not register /push-sw.js:', err);
+      return null;
+    }
+  }
+
+  if (registration.active) return registration;
+
+  try {
+    const ready = await Promise.race<ServiceWorkerRegistration | null>([
+      navigator.serviceWorker.ready,
+      new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 4000)),
+    ]);
+    return ready || registration;
+  } catch {
+    return registration;
+  }
+}
+
+export interface DeviceWebPushStatus {
+  supported: boolean;
+  permission: NotificationPermission;
+  serverConfigured: boolean;
+  publicKey: string | null;
+  browserSubscribed: boolean;
+  serverDeviceCount: number;
+  devices: Array<{ id: string; deviceLabel: string; pushHost: string; updatedAt: string }>;
+  migrationRequired: boolean;
+  isStandalone: boolean;
+  isIOS: boolean;
+}
+
+export async function fetchServerWebPushPublicConfig(): Promise<{ configured: boolean; publicKey: string | null }> {
+  const buildKey = ((import.meta as { env?: Record<string, string | undefined> }).env?.VITE_VAPID_PUBLIC_KEY || '').trim();
+  try {
+    const resp = await fetch('/api/push/config', { method: 'GET' });
+    if (resp.ok) {
+      const data = await resp.json() as { configured?: boolean; publicKey?: string | null };
+      const key = (data.publicKey || buildKey || '').trim() || null;
+      return { configured: Boolean(data.configured && key), publicKey: key };
+    }
+  } catch {
+    // Fall back to build-time key if API unavailable
+  }
+  return { configured: Boolean(buildKey), publicKey: buildKey || null };
+}
+
+export async function getDeviceWebPushStatus(): Promise<DeviceWebPushStatus> {
+  const supported =
+    typeof window !== 'undefined' &&
+    'Notification' in window &&
+    'serviceWorker' in navigator &&
+    'PushManager' in window;
+  const permission = getPushPermissionState();
+  const isStandalone = isStandalonePwaRuntime();
+  const isIOS = isIosDeviceRuntime();
+
+  const config = await fetchServerWebPushPublicConfig();
+  let browserSubscribed = false;
+  if (supported) {
+    try {
+      const reg = await navigator.serviceWorker.getRegistration('/');
+      const sub = reg ? await reg.pushManager.getSubscription() : null;
+      browserSubscribed = Boolean(sub);
+    } catch {
+      browserSubscribed = false;
+    }
+  }
+
+  const token = await getSupabaseAccessToken();
+  if (!token) {
+    return {
+      supported,
+      permission,
+      serverConfigured: config.configured,
+      publicKey: config.publicKey,
+      browserSubscribed,
+      serverDeviceCount: 0,
+      devices: [],
+      migrationRequired: false,
+      isStandalone,
+      isIOS,
+    };
+  }
+
+  try {
+    const resp = await fetch('/api/push/status', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (resp.ok) {
+      const data = await resp.json() as {
+        configured?: boolean;
+        migrationRequired?: boolean;
+        deviceCount?: number;
+        devices?: Array<{ id: string; deviceLabel: string; pushHost: string; updatedAt: string }>;
+      };
+      return {
+        supported,
+        permission,
+        serverConfigured: Boolean(data.configured ?? config.configured),
+        publicKey: config.publicKey,
+        browserSubscribed,
+        serverDeviceCount: typeof data.deviceCount === 'number' ? data.deviceCount : 0,
+        devices: Array.isArray(data.devices) ? data.devices : [],
+        migrationRequired: Boolean(data.migrationRequired),
+        isStandalone,
+        isIOS,
+      };
+    }
+  } catch {
+    // ignore network status check failure
+  }
+
+  return {
+    supported,
+    permission,
+    serverConfigured: config.configured,
+    publicKey: config.publicKey,
+    browserSubscribed,
+    serverDeviceCount: 0,
+    devices: [],
+    migrationRequired: false,
+    isStandalone,
+    isIOS,
+  };
+}
+
+export async function subscribeCurrentDeviceToWebPush(): Promise<{
+  ok: boolean;
+  permission: NotificationPermission;
+  deviceLabel: string;
+}> {
+  if (typeof window === 'undefined' || !('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+    if (isIosDeviceRuntime() && !isStandalonePwaRuntime()) {
+      throw new Error('บน iPhone/iPad กรุณากด "เพิ่มไปยังหน้าจอโฮม (Add to Home Screen)" ใน Safari แล้วเปิดแอปจากหน้าจอโฮมก่อนเปิดแจ้งเตือน');
+    }
+    throw new Error('เบราว์เซอร์หรืออุปกรณ์นี้ยังไม่รองรับ Web Push Notification');
+  }
+
+  const config = await fetchServerWebPushPublicConfig();
+  if (!config.publicKey) {
+    throw new Error('ยังไม่ได้ตั้งค่า VAPID Key บนเซิร์ฟเวอร์ (VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY)');
+  }
+
+  const permission =
+    Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+  if (permission !== 'granted') {
+    throw new Error('กรุณากด "อนุญาต (Allow)" การแจ้งเตือนในเบราว์เซอร์หรือการตั้งค่าเครื่อง');
+  }
+
+  const registration = await ensurePushServiceWorkerRegistration();
+  if (!registration) {
+    throw new Error('ไม่สามารถเริ่ม Service Worker สำหรับรับแจ้งเตือนพื้นหลังได้');
+  }
+
+  let subscription = await registration.pushManager.getSubscription();
+  if (!subscription) {
+    subscription = await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: decodeBase64UrlToUint8Array(config.publicKey) as BufferSource,
+    });
+  }
+
+  const token = await getSupabaseAccessToken();
+  const deviceLabel = buildFriendlyDeviceLabel();
+  if (token) {
+    const resp = await fetch('/api/push/subscribe', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        subscription: subscription.toJSON(),
+        deviceLabel,
+      }),
+    });
+    const payload = await resp.json().catch(() => ({})) as { message?: string };
+    if (!resp.ok) {
+      throw new Error(payload.message || 'ลงทะเบียนรับแจ้งเตือนกับเซิร์ฟเวอร์ไม่สำเร็จ');
+    }
+  }
+
+  const current = getNotificationSettings();
+  saveNotificationSettings({ ...current, enabled: true });
+
+  return { ok: true, permission, deviceLabel };
+}
+
+export async function unsubscribeCurrentDeviceFromWebPush(allDevices = false): Promise<void> {
+  if (typeof window === 'undefined') return;
+  let endpoint: string | undefined;
+
+  if ('serviceWorker' in navigator) {
+    const reg = await navigator.serviceWorker.getRegistration('/');
+    const sub = reg ? await reg.pushManager.getSubscription() : null;
+    if (sub) {
+      endpoint = sub.endpoint;
+      await sub.unsubscribe().catch(() => false);
+    }
+  }
+
+  const token = await getSupabaseAccessToken();
+  if (token && (allDevices || endpoint)) {
+    await fetch('/api/push/unsubscribe', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ endpoint, all: allDevices }),
+    }).catch(() => undefined);
+  }
+
+  const current = getNotificationSettings();
+  saveNotificationSettings({ ...current, enabled: false });
+}
+
+export async function sendTestServerWebPush(params?: {
+  delaySeconds?: number;
+  title?: string;
+  body?: string;
+}): Promise<{ ok: boolean; scheduled: boolean; delaySeconds: number; delivered?: number; deviceCount?: number }> {
+  const token = await getSupabaseAccessToken();
+  if (!token) {
+    throw new Error('กรุณาเข้าสู่ระบบด้วยบัญชี Supabase ก่อนทดสอบส่งแจ้งเตือนพื้นหลัง');
+  }
+  const resp = await fetch('/api/push/test', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      delaySeconds: params?.delaySeconds ?? 0,
+      title: params?.title,
+      body: params?.body,
+    }),
+  });
+  const payload = await resp.json().catch(() => ({})) as {
+    ok?: boolean;
+    scheduled?: boolean;
+    delaySeconds?: number;
+    delivered?: number;
+    deviceCount?: number;
+    message?: string;
+  };
+  if (!resp.ok) {
+    throw new Error(payload.message || 'ส่งแจ้งเตือนทดสอบจากเซิร์ฟเวอร์ไม่สำเร็จ');
+  }
+  return {
+    ok: Boolean(payload.ok),
+    scheduled: Boolean(payload.scheduled),
+    delaySeconds: payload.delaySeconds ?? 0,
+    delivered: payload.delivered,
+    deviceCount: payload.deviceCount,
+  };
+}
+
+export async function dispatchServerWebPush(params: {
+  schoolId?: string;
+  title: string;
+  body: string;
+  category: 'attendance' | 'homework' | 'announcement' | 'system';
+  url?: string;
+  priority?: 'normal' | 'urgent';
+  tag?: string;
+  targetUserIds?: string[];
+  targetStudentIds?: string[];
+  targetRoles?: UserRole[];
+  isBroadcast?: boolean;
+  excludeSelf?: boolean;
+}): Promise<void> {
+  if (typeof window === 'undefined' || !params.schoolId) return;
+  const token = await getSupabaseAccessToken();
+  if (!token) return;
+
+  try {
+    await fetch('/api/push/dispatch', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        schoolId: params.schoolId,
+        title: params.title,
+        body: params.body,
+        category: params.category,
+        url: params.url || '/',
+        priority: params.priority || 'normal',
+        tag: params.tag,
+        targetUserIds: params.targetUserIds,
+        targetStudentIds: params.targetStudentIds,
+        targetRoles: params.targetRoles,
+        isBroadcast: params.isBroadcast,
+        excludeSelf: params.excludeSelf ?? false,
+      }),
+    });
+  } catch {
+    // Never interrupt primary school workflow if background push dispatch fails offline
+  }
+}
+
 // Dispatch Web Push + In-App notification
 export async function sendEduVerseNotification(params: {
   title: string;
@@ -618,6 +980,8 @@ export async function sendEduVerseNotification(params: {
   targetStudentIds?: string[];
   targetRoles?: UserRole[];
   isBroadcast?: boolean;
+  dispatchRemotePush?: boolean;
+  excludeSelf?: boolean;
   sourceKind?: 'push' | 'announcement' | 'holiday';
   data?: Record<string, any>;
   metadata?: Record<string, any>;
@@ -688,12 +1052,30 @@ export async function sendEduVerseNotification(params: {
   // Dispatch custom window event so UI badges update instantly
   emitNotificationStateChanged(notifItem as unknown as Record<string, unknown>);
 
-  // 2. Play sound if configured
+  // 2. Dispatch real background Web Push to registered devices when requested
+  if (params.dispatchRemotePush && resolvedSchoolId && params.sourceKind !== 'holiday') {
+    void dispatchServerWebPush({
+      schoolId: resolvedSchoolId,
+      title: params.title,
+      body: params.body,
+      category: params.category,
+      url: params.url || '/',
+      priority: params.priority || 'normal',
+      tag: notifItem.id,
+      targetUserIds: notifItem.targetUserIds,
+      targetStudentIds: notifItem.targetStudentIds,
+      targetRoles: notifItem.targetRoles,
+      isBroadcast: notifItem.isBroadcast,
+      excludeSelf: params.excludeSelf,
+    });
+  }
+
+  // 3. Play sound if configured
   if (settings.sound) {
     playNotificationChime();
   }
 
-  // 3. Trigger haptic vibration on mobile
+  // 4. Trigger haptic vibration on mobile
   if (settings.vibrate && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
     try {
       navigator.vibrate([120, 80, 120]);
@@ -702,7 +1084,7 @@ export async function sendEduVerseNotification(params: {
     }
   }
 
-  // 4. Fire Web Push Notification (Desktop / Android / iOS Standalone)
+  // 5. Fire local Web Notification (Desktop / Android / iOS Standalone)
   if (
     settings.enabled &&
     (params.category === 'system' || settings.categories[params.category]) &&
@@ -710,18 +1092,22 @@ export async function sendEduVerseNotification(params: {
     Notification.permission === 'granted'
   ) {
     try {
-      if ('serviceWorker' in navigator) {
-        const registration = await navigator.serviceWorker.ready;
-        if (registration) {
-          registration.showNotification(params.title, {
-            body: params.body,
-            icon: '/pwa-192x192.png',
-            badge: '/pwa-192x192.png',
-            tag: notifItem.id,
-            data: { url: notifItem.url },
-          } as any);
-          return notifItem;
-        }
+      const registration = await ensurePushServiceWorkerRegistration();
+      if (registration) {
+        await registration.showNotification(params.title, {
+          body: params.body,
+          icon: '/pwa-192x192.png',
+          badge: '/pwa-192x192.png',
+          tag: notifItem.id,
+          renotify: true,
+          silent: !settings.sound,
+          vibrate: settings.vibrate
+            ? (params.priority === 'urgent' ? [260, 100, 260, 100, 300] : [200, 100, 200])
+            : undefined,
+          requireInteraction: params.priority === 'urgent',
+          data: { url: notifItem.url },
+        } as NotificationOptions);
+        return notifItem;
       }
 
       new Notification(params.title, {
