@@ -1,13 +1,22 @@
+import crypto from 'node:crypto';
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import test from 'node:test';
 import express from 'express';
+import type * as WebPushModule from 'web-push';
 import {
   createPushRouter,
+  getVapidConfig,
   isAllowedPushEndpoint,
+  normalizeBase64UrlKey,
+  normalizeVapidSubject,
   resolvePushTargetScope,
   sanitizePushMessagePayload,
   sanitizePushUrl,
 } from './pushRoutes.ts';
+
+const require = createRequire(import.meta.url);
+const webpush = require('web-push') as typeof WebPushModule;
 
 test('isAllowedPushEndpoint allows trusted push providers and rejects SSRF targets', () => {
   assert.equal(isAllowedPushEndpoint('https://fcm.googleapis.com/fcm/send/abc123'), true);
@@ -82,12 +91,61 @@ test('resolvePushTargetScope enforces role and school tenant isolation', () => {
   assert.equal(superAdminScope.schoolId, 'sch-2');
 });
 
-test('GET /api/push/config exposes only public VAPID key and never private key', async () => {
+test('normalizeVapidSubject and normalizeBase64UrlKey handle bare emails, quotes, and padding', () => {
+  assert.equal(normalizeVapidSubject('chacol.ya02@gmail.com'), 'mailto:chacol.ya02@gmail.com');
+  assert.equal(normalizeVapidSubject('"mailto: admin@school.ac.th"'), 'mailto:admin@school.ac.th');
+  assert.equal(normalizeVapidSubject('https://baanpakkru.app'), 'https://baanpakkru.app');
+  assert.equal(normalizeVapidSubject('not-valid-subject'), 'mailto:notifications@baanpakkru.app');
+
+  assert.equal(normalizeBase64UrlKey(' "Abc+Def/Ghi=" \n'), 'Abc-Def_Ghi');
+});
+
+test('getVapidConfig validates real VAPID keys and works with web-push@4.0.0 generateRequestDetails', () => {
+  const keys = webpush.generateVAPIDKeys();
+  const deviceCurve = crypto.createECDH('prime256v1');
+  deviceCurve.generateKeys();
+  const p256dh = deviceCurve.getPublicKey().toString('base64url');
+  const authSecret = crypto.randomBytes(16).toString('base64url');
+
+  const envMap: Record<string, string> = {
+    VAPID_PUBLIC_KEY: `"${keys.publicKey}="`,
+    VAPID_PRIVATE_KEY: ` ${keys.privateKey} `,
+    VAPID_SUBJECT: 'admin@school.test',
+  };
+  const vapid = getVapidConfig((name) => envMap[name] || '');
+  assert.equal(vapid.configured, true);
+  assert.equal(vapid.valid, true);
+  assert.equal(vapid.subject, 'mailto:admin@school.test');
+  assert.equal(vapid.publicKey, keys.publicKey);
+  assert.equal(vapid.privateKey, keys.privateKey);
+
+  const details = webpush.generateRequestDetails(
+    {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/test-token',
+      keys: { p256dh, auth: authSecret },
+    },
+    JSON.stringify({ title: 'Test', body: 'Hello' }),
+    {
+      TTL: 3600,
+      urgency: 'high',
+      vapidDetails: {
+        subject: vapid.subject,
+        publicKey: vapid.publicKey,
+        privateKey: vapid.privateKey,
+      },
+    }
+  );
+  assert.equal(typeof details.headers.Authorization, 'string');
+  assert.ok(String(details.headers.Authorization).includes(keys.publicKey));
+});
+
+test('GET /api/push/config exposes only valid public VAPID key and never private key', async () => {
+  const keys = webpush.generateVAPIDKeys();
   const app = express();
   const envMap: Record<string, string> = {
-    VAPID_PUBLIC_KEY: 'BPublicTestKey123',
-    VAPID_PRIVATE_KEY: 'SuperSecretPrivateKey456',
-    VAPID_SUBJECT: 'mailto:admin@school.test',
+    VAPID_PUBLIC_KEY: keys.publicKey,
+    VAPID_PRIVATE_KEY: keys.privateKey,
+    VAPID_SUBJECT: 'admin@school.test',
   };
   app.use('/api/push', createPushRouter((name) => envMap[name] || ''));
 
@@ -98,10 +156,10 @@ test('GET /api/push/config exposes only public VAPID key and never private key',
     const resp = await fetch(`http://127.0.0.1:${port}/api/push/config`);
     assert.equal(resp.status, 200);
     const body = await resp.text();
-    assert.equal(body.includes('SuperSecretPrivateKey456'), false);
+    assert.equal(body.includes(keys.privateKey), false);
     const parsed = JSON.parse(body) as { configured: boolean; publicKey: string | null };
     assert.equal(parsed.configured, true);
-    assert.equal(parsed.publicKey, 'BPublicTestKey123');
+    assert.equal(parsed.publicKey, keys.publicKey);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }

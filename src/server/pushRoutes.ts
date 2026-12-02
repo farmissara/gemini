@@ -153,12 +153,80 @@ export function resolvePushTargetScope(
   return { allowed: true, schoolId: actor.schoolId };
 }
 
-function getVapidConfig(getEnv: EnvReader) {
-  const publicKey = (getEnv('VAPID_PUBLIC_KEY') || getEnv('VITE_VAPID_PUBLIC_KEY')).trim();
-  const privateKey = getEnv('VAPID_PRIVATE_KEY').trim();
-  const subject = getEnv('VAPID_SUBJECT').trim() || 'mailto:notifications@baanpakkru.app';
+export function normalizeBase64UrlKey(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^['"]|['"]$/g, '')
+    .replace(/\s+/g, '')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/g, '');
+}
+
+export function normalizeVapidSubject(raw: string): string {
+  const cleaned = raw.trim().replace(/^['"]|['"]$/g, '').trim();
+  if (!cleaned) return 'mailto:notifications@baanpakkru.app';
+
+  let candidate = cleaned;
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate)) {
+    candidate = `mailto:${candidate}`;
+  } else if (/^mailto:/i.test(candidate)) {
+    candidate = `mailto:${candidate.slice('mailto:'.length).replace(/\s+/g, '')}`;
+  }
+
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'mailto:') {
+      return candidate;
+    }
+  } catch {
+    // Fall through to default valid mailto subject
+  }
+  return 'mailto:notifications@baanpakkru.app';
+}
+
+export interface ValidatedVapidConfig {
+  configured: boolean;
+  valid: boolean;
+  publicKey: string;
+  privateKey: string;
+  subject: string;
+  validationError?: string;
+}
+
+export function getVapidConfig(getEnv: EnvReader): ValidatedVapidConfig {
+  const publicKey = normalizeBase64UrlKey(getEnv('VAPID_PUBLIC_KEY') || getEnv('VITE_VAPID_PUBLIC_KEY'));
+  const privateKey = normalizeBase64UrlKey(getEnv('VAPID_PRIVATE_KEY'));
+  const subject = normalizeVapidSubject(getEnv('VAPID_SUBJECT'));
   const configured = Boolean(publicKey && privateKey);
-  return { configured, publicKey, privateKey, subject };
+
+  if (!configured) {
+    return { configured: false, valid: false, publicKey, privateKey, subject };
+  }
+
+  if (!/^[A-Za-z0-9\-_]+$/.test(publicKey) || Buffer.from(publicKey, 'base64url').length !== 65) {
+    return {
+      configured: true,
+      valid: false,
+      publicKey,
+      privateKey,
+      subject,
+      validationError: 'ค่า VAPID_PUBLIC_KEY บนเซิร์ฟเวอร์ไม่ถูกต้อง (ต้องเป็น Base64URL ความยาว 65 bytes ไม่มีเครื่องหมาย = หรือช่องว่าง)',
+    };
+  }
+
+  if (!/^[A-Za-z0-9\-_]+$/.test(privateKey) || Buffer.from(privateKey, 'base64url').length !== 32) {
+    return {
+      configured: true,
+      valid: false,
+      publicKey,
+      privateKey,
+      subject,
+      validationError: 'ค่า VAPID_PRIVATE_KEY บนเซิร์ฟเวอร์ไม่ถูกต้อง (ต้องเป็น Base64URL ความยาว 32 bytes ไม่มีเครื่องหมาย = หรือช่องว่าง)',
+    };
+  }
+
+  return { configured: true, valid: true, publicKey, privateKey, subject };
 }
 
 function createSupabaseClients(getEnv: EnvReader, token: string) {
@@ -277,13 +345,18 @@ async function deliverWebPushBatch(params: {
   subscriptions: StoredPushSubscription[];
   message: SanitizedPushMessage;
   vapid: { publicKey: string; privateKey: string; subject: string };
-}): Promise<{ delivered: number; failures: number; removedExpired: number }> {
+}): Promise<{
+  delivered: number;
+  failures: number;
+  removedExpired: number;
+  lastErrorStatus?: number;
+  lastErrorSummary?: string;
+}> {
   const { serviceClient, subscriptions, message, vapid } = params;
   if (subscriptions.length === 0) {
     return { delivered: 0, failures: 0, removedExpired: 0 };
   }
 
-  webpush.setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey);
   const payload = JSON.stringify({
     title: message.title,
     body: message.body,
@@ -306,6 +379,8 @@ async function deliverWebPushBatch(params: {
   let delivered = 0;
   let failures = 0;
   let removedExpired = 0;
+  let lastErrorStatus: number | undefined;
+  let lastErrorSummary: string | undefined;
 
   await Promise.all(
     Array.from(deduped.values()).map(async (sub) => {
@@ -316,7 +391,15 @@ async function deliverWebPushBatch(params: {
             keys: { p256dh: sub.p256dh, auth: sub.auth },
           },
           payload,
-          { TTL: 3600, urgency: 'high' }
+          {
+            TTL: 3600,
+            urgency: 'high',
+            vapidDetails: {
+              subject: vapid.subject,
+              publicKey: vapid.publicKey,
+              privateKey: vapid.privateKey,
+            },
+          }
         );
         delivered += 1;
       } catch (err) {
@@ -324,6 +407,12 @@ async function deliverWebPushBatch(params: {
           typeof err === 'object' && err && 'statusCode' in err
             ? Number((err as { statusCode: unknown }).statusCode)
             : 0;
+        const errMsg = err instanceof Error ? err.message : String(err);
+        const errBody =
+          typeof err === 'object' && err && 'body' in err && typeof (err as { body?: unknown }).body === 'string'
+            ? (err as { body: string }).body.slice(0, 120)
+            : '';
+
         if (statusCode === 404 || statusCode === 410) {
           removedExpired += 1;
           await Promise.all([
@@ -332,12 +421,19 @@ async function deliverWebPushBatch(params: {
           ]);
         } else {
           failures += 1;
+          if (statusCode > 0) lastErrorStatus = statusCode;
+          lastErrorSummary = statusCode > 0 ? `HTTP ${statusCode}${errBody ? `: ${errBody}` : ''}` : errMsg.slice(0, 120);
+          console.error('[WebPush] Delivery error:', {
+            statusCode: statusCode || undefined,
+            message: errMsg,
+            body: errBody || undefined,
+          });
         }
       }
     })
   );
 
-  return { delivered, failures, removedExpired };
+  return { delivered, failures, removedExpired, lastErrorStatus, lastErrorSummary };
 }
 
 export function createPushRouter(getEnv: EnvReader) {
@@ -346,421 +442,509 @@ export function createPushRouter(getEnv: EnvReader) {
   router.get('/config', (_req: Request, res: Response) => {
     const vapid = getVapidConfig(getEnv);
     res.json({
-      configured: vapid.configured,
-      publicKey: vapid.configured ? vapid.publicKey : null,
+      configured: vapid.configured && vapid.valid,
+      publicKey: vapid.configured && vapid.valid ? vapid.publicKey : null,
     });
   });
 
   router.get('/status', async (req: Request, res: Response) => {
-    const auth = await authenticateActiveActor(req, res, getEnv);
-    if (!auth) return;
+    try {
+      const auth = await authenticateActiveActor(req, res, getEnv);
+      if (!auth) return;
 
-    const vapid = getVapidConfig(getEnv);
-    const { data, error } = await auth.serviceClient
-      .from('app_push_subscriptions')
-      .select('id, endpoint, device_label, enabled, updated_at')
-      .eq('profile_id', auth.actor.id)
-      .eq('enabled', true)
-      .order('updated_at', { ascending: false });
+      const vapid = getVapidConfig(getEnv);
+      const { data, error } = await auth.serviceClient
+        .from('app_push_subscriptions')
+        .select('id, endpoint, device_label, enabled, updated_at')
+        .eq('profile_id', auth.actor.id)
+        .eq('enabled', true)
+        .order('updated_at', { ascending: false });
 
-    if (error && isMissingTableError(error)) {
-      res.json({
-        configured: vapid.configured,
-        migrationRequired: true,
-        migrationFile: '20261202000002_all_roles_web_push.sql',
-        deviceCount: 0,
-        devices: [],
-      });
-      return;
-    }
-    if (error) {
-      res.status(500).json({ error: 'PUSH_STATUS_FAILED', message: 'ไม่สามารถโหลดสถานะอุปกรณ์รับแจ้งเตือนได้' });
-      return;
-    }
-
-    const devices = (data || []).map((row) => {
-      let host = 'push-service';
-      try {
-        host = new URL(String(row.endpoint)).hostname;
-      } catch {
-        // ignore parse fallback
+      if (error && isMissingTableError(error)) {
+        res.json({
+          configured: vapid.configured && vapid.valid,
+          migrationRequired: true,
+          migrationFile: '20261202000002_all_roles_web_push.sql',
+          deviceCount: 0,
+          devices: [],
+        });
+        return;
       }
-      return {
-        id: row.id,
-        deviceLabel: row.device_label || 'อุปกรณ์ที่ลงทะเบียน',
-        pushHost: host,
-        updatedAt: row.updated_at,
-      };
-    });
+      if (error) {
+        res.status(500).json({ error: 'PUSH_STATUS_FAILED', message: 'ไม่สามารถโหลดสถานะอุปกรณ์รับแจ้งเตือนได้' });
+        return;
+      }
 
-    res.json({
-      configured: vapid.configured,
-      migrationRequired: false,
-      deviceCount: devices.length,
-      devices,
-    });
+      const devices = (data || []).map((row) => {
+        let host = 'push-service';
+        try {
+          host = new URL(String(row.endpoint)).hostname;
+        } catch {
+          // ignore parse fallback
+        }
+        return {
+          id: row.id,
+          deviceLabel: row.device_label || 'อุปกรณ์ที่ลงทะเบียน',
+          pushHost: host,
+          updatedAt: row.updated_at,
+        };
+      });
+
+      res.json({
+        configured: vapid.configured && vapid.valid,
+        migrationRequired: false,
+        deviceCount: devices.length,
+        devices,
+      });
+    } catch (err) {
+      console.error('[WebPush] /status error:', err);
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'PUSH_STATUS_ERROR', message: 'เกิดข้อผิดพลาดขณะตรวจสอบสถานะการแจ้งเตือน' });
+      }
+    }
   });
 
   router.post('/subscribe', async (req: Request, res: Response) => {
-    const auth = await authenticateActiveActor(req, res, getEnv);
-    if (!auth) return;
+    try {
+      const auth = await authenticateActiveActor(req, res, getEnv);
+      if (!auth) return;
 
-    const sub = req.body?.subscription as Record<string, unknown> | undefined;
-    const endpoint = sub?.endpoint;
-    if (!isAllowedPushEndpoint(endpoint)) {
-      res.status(400).json({ error: 'INVALID_ENDPOINT', message: 'Push endpoint จากเบราว์เซอร์นี้ไม่รองรับ' });
-      return;
-    }
+      const sub = req.body?.subscription as Record<string, unknown> | undefined;
+      const endpoint = sub?.endpoint;
+      if (!isAllowedPushEndpoint(endpoint)) {
+        res.status(400).json({ error: 'INVALID_ENDPOINT', message: 'Push endpoint จากเบราว์เซอร์นี้ไม่รองรับ' });
+        return;
+      }
 
-    const keys = sub?.keys && typeof sub.keys === 'object' ? (sub.keys as Record<string, unknown>) : null;
-    const p256dh = typeof keys?.p256dh === 'string' ? keys.p256dh.trim() : '';
-    const authKey = typeof keys?.auth === 'string' ? keys.auth.trim() : '';
-    if (!p256dh || !authKey || p256dh.length > 512 || authKey.length > 256) {
-      res.status(400).json({ error: 'INVALID_KEYS', message: 'ข้อมูลกุญแจเข้ารหัส Push ของอุปกรณ์ไม่ครบถ้วน' });
-      return;
-    }
+      const keys = sub?.keys && typeof sub.keys === 'object' ? (sub.keys as Record<string, unknown>) : null;
+      const p256dh = typeof keys?.p256dh === 'string' ? keys.p256dh.trim() : '';
+      const authKey = typeof keys?.auth === 'string' ? keys.auth.trim() : '';
+      if (!p256dh || !authKey || p256dh.length > 512 || authKey.length > 256) {
+        res.status(400).json({ error: 'INVALID_KEYS', message: 'ข้อมูลกุญแจเข้ารหัส Push ของอุปกรณ์ไม่ครบถ้วน' });
+        return;
+      }
 
-    const deviceLabel =
-      typeof req.body?.deviceLabel === 'string'
-        ? stripControlChars(req.body.deviceLabel).slice(0, 80)
-        : '';
+      const deviceLabel =
+        typeof req.body?.deviceLabel === 'string'
+          ? stripControlChars(req.body.deviceLabel).slice(0, 80)
+          : '';
 
-    const { data: existing, error: existingError } = await auth.serviceClient
-      .from('app_push_subscriptions')
-      .select('profile_id')
-      .eq('endpoint', endpoint)
-      .maybeSingle();
-
-    if (existingError && isMissingTableError(existingError)) {
-      res.status(503).json({
-        error: 'MIGRATION_REQUIRED',
-        migrationRequired: true,
-        migrationFile: '20261202000002_all_roles_web_push.sql',
-        message: 'กรุณารัน SQL Migration 20261202000002_all_roles_web_push.sql ใน Supabase ก่อน',
-      });
-      return;
-    }
-    if (existingError) {
-      res.status(500).json({ error: 'PUSH_LOOKUP_FAILED', message: 'ไม่สามารถตรวจสอบสิทธิ์อุปกรณ์ได้' });
-      return;
-    }
-    if (existing && existing.profile_id !== auth.actor.id) {
-      res.status(409).json({
-        error: 'ENDPOINT_OWNED_BY_OTHER',
-        message: 'เบราว์เซอร์บนเครื่องนี้ถูกผูกกับบัญชีอื่นไว้ กรุณาปิดแจ้งเตือนในบัญชีเดิมก่อน',
-      });
-      return;
-    }
-
-    const nowIso = new Date().toISOString();
-    const { error: upsertError } = await auth.serviceClient
-      .from('app_push_subscriptions')
-      .upsert(
-        {
-          profile_id: auth.actor.id,
-          school_id: auth.actor.schoolId,
-          role: auth.actor.role,
-          endpoint,
-          p256dh,
-          auth: authKey,
-          device_label: deviceLabel || null,
-          enabled: true,
-          updated_at: nowIso,
-        },
-        { onConflict: 'endpoint' }
-      );
-
-    if (upsertError) {
-      res.status(500).json({ error: 'PUSH_SUBSCRIBE_FAILED', message: 'บันทึกการลงทะเบียนอุปกรณ์ไม่สำเร็จ' });
-      return;
-    }
-
-    // Best-effort sync for parent accounts so private child push also reaches this device.
-    if (auth.actor.role === 'parent') {
-      const { data: existingParentSub } = await auth.serviceClient
-        .from('parent_push_subscriptions')
+      const { data: existing, error: existingError } = await auth.serviceClient
+        .from('app_push_subscriptions')
         .select('profile_id')
         .eq('endpoint', endpoint)
         .maybeSingle();
 
-      if (!existingParentSub || existingParentSub.profile_id === auth.actor.id) {
-        await auth.serviceClient
-          .from('parent_push_subscriptions')
-          .upsert(
-            {
-              profile_id: auth.actor.id,
-              endpoint,
-              p256dh,
-              auth: authKey,
-              updated_at: nowIso,
-            },
-            { onConflict: 'endpoint' }
-          );
+      if (existingError && isMissingTableError(existingError)) {
+        res.status(503).json({
+          error: 'MIGRATION_REQUIRED',
+          migrationRequired: true,
+          migrationFile: '20261202000002_all_roles_web_push.sql',
+          message: 'กรุณารัน SQL Migration 20261202000002_all_roles_web_push.sql ใน Supabase ก่อน',
+        });
+        return;
       }
-      await auth.serviceClient
-        .from('parent_notification_preferences')
+      if (existingError) {
+        res.status(500).json({ error: 'PUSH_LOOKUP_FAILED', message: 'ไม่สามารถตรวจสอบสิทธิ์อุปกรณ์ได้' });
+        return;
+      }
+      if (existing && existing.profile_id !== auth.actor.id) {
+        res.status(409).json({
+          error: 'ENDPOINT_OWNED_BY_OTHER',
+          message: 'เบราว์เซอร์บนเครื่องนี้ถูกผูกกับบัญชีอื่นไว้ กรุณาปิดแจ้งเตือนในบัญชีเดิมก่อน',
+        });
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      const { error: upsertError } = await auth.serviceClient
+        .from('app_push_subscriptions')
         .upsert(
           {
             profile_id: auth.actor.id,
-            push_enabled: true,
+            school_id: auth.actor.schoolId,
+            role: auth.actor.role,
+            endpoint,
+            p256dh,
+            auth: authKey,
+            device_label: deviceLabel || null,
+            enabled: true,
             updated_at: nowIso,
           },
-          { onConflict: 'profile_id' }
+          { onConflict: 'endpoint' }
         );
-    }
 
-    res.json({ ok: true });
-  });
-
-  router.post('/unsubscribe', async (req: Request, res: Response) => {
-    const auth = await authenticateActiveActor(req, res, getEnv);
-    if (!auth) return;
-
-    const removeAll = req.body?.all === true;
-    const endpoint = req.body?.endpoint;
-
-    if (!removeAll && !isAllowedPushEndpoint(endpoint)) {
-      res.status(400).json({ error: 'INVALID_ENDPOINT', message: 'ระบุ endpoint ไม่ถูกต้อง' });
-      return;
-    }
-
-    let query = auth.serviceClient
-      .from('app_push_subscriptions')
-      .delete()
-      .eq('profile_id', auth.actor.id);
-    if (!removeAll && typeof endpoint === 'string') {
-      query = query.eq('endpoint', endpoint);
-    }
-    const { error } = await query;
-    if (error && !isMissingTableError(error)) {
-      res.status(500).json({ error: 'PUSH_UNSUBSCRIBE_FAILED', message: 'ยกเลิกการรับแจ้งเตือนไม่สำเร็จ' });
-      return;
-    }
-
-    if (auth.actor.role === 'parent') {
-      let parentQuery = auth.serviceClient
-        .from('parent_push_subscriptions')
-        .delete()
-        .eq('profile_id', auth.actor.id);
-      if (!removeAll && typeof endpoint === 'string') {
-        parentQuery = parentQuery.eq('endpoint', endpoint);
+      if (upsertError) {
+        res.status(500).json({ error: 'PUSH_SUBSCRIBE_FAILED', message: 'บันทึกการลงทะเบียนอุปกรณ์ไม่สำเร็จ' });
+        return;
       }
-      await parentQuery;
-      if (removeAll) {
+
+      // Best-effort sync for parent accounts so private child push also reaches this device.
+      if (auth.actor.role === 'parent') {
+        const { data: existingParentSub } = await auth.serviceClient
+          .from('parent_push_subscriptions')
+          .select('profile_id')
+          .eq('endpoint', endpoint)
+          .maybeSingle();
+
+        if (!existingParentSub || existingParentSub.profile_id === auth.actor.id) {
+          await auth.serviceClient
+            .from('parent_push_subscriptions')
+            .upsert(
+              {
+                profile_id: auth.actor.id,
+                endpoint,
+                p256dh,
+                auth: authKey,
+                updated_at: nowIso,
+              },
+              { onConflict: 'endpoint' }
+            );
+        }
         await auth.serviceClient
           .from('parent_notification_preferences')
           .upsert(
             {
               profile_id: auth.actor.id,
-              push_enabled: false,
-              updated_at: new Date().toISOString(),
+              push_enabled: true,
+              updated_at: nowIso,
             },
             { onConflict: 'profile_id' }
           );
       }
-    }
 
-    res.json({ ok: true });
+      res.json({ ok: true });
+    } catch (err) {
+      console.error('[WebPush] /subscribe error:', err);
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'PUSH_SUBSCRIBE_ERROR', message: 'เกิดข้อผิดพลาดระหว่างลงทะเบียนรับแจ้งเตือน' });
+      }
+    }
+  });
+
+  router.post('/unsubscribe', async (req: Request, res: Response) => {
+    try {
+      const auth = await authenticateActiveActor(req, res, getEnv);
+      if (!auth) return;
+
+      const removeAll = req.body?.all === true;
+      const endpoint = req.body?.endpoint;
+
+      if (!removeAll && !isAllowedPushEndpoint(endpoint)) {
+        res.status(400).json({ error: 'INVALID_ENDPOINT', message: 'ระบุ endpoint ไม่ถูกต้อง' });
+        return;
+      }
+
+      let query = auth.serviceClient
+        .from('app_push_subscriptions')
+        .delete()
+        .eq('profile_id', auth.actor.id);
+      if (!removeAll && typeof endpoint === 'string') {
+        query = query.eq('endpoint', endpoint);
+      }
+      const { error } = await query;
+      if (error && !isMissingTableError(error)) {
+        res.status(500).json({ error: 'PUSH_UNSUBSCRIBE_FAILED', message: 'ยกเลิกการรับแจ้งเตือนไม่สำเร็จ' });
+        return;
+      }
+
+      if (auth.actor.role === 'parent') {
+        let parentQuery = auth.serviceClient
+          .from('parent_push_subscriptions')
+          .delete()
+          .eq('profile_id', auth.actor.id);
+        if (!removeAll && typeof endpoint === 'string') {
+          parentQuery = parentQuery.eq('endpoint', endpoint);
+        }
+        await parentQuery;
+        if (removeAll) {
+          await auth.serviceClient
+            .from('parent_notification_preferences')
+            .upsert(
+              {
+                profile_id: auth.actor.id,
+                push_enabled: false,
+                updated_at: new Date().toISOString(),
+              },
+              { onConflict: 'profile_id' }
+            );
+        }
+      }
+
+      res.json({ ok: true });
+    } catch (err) {
+      console.error('[WebPush] /unsubscribe error:', err);
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'PUSH_UNSUBSCRIBE_ERROR', message: 'เกิดข้อผิดพลาดระหว่างปิดรับแจ้งเตือน' });
+      }
+    }
   });
 
   router.post('/test', async (req: Request, res: Response) => {
-    const auth = await authenticateActiveActor(req, res, getEnv);
-    if (!auth) return;
+    try {
+      const auth = await authenticateActiveActor(req, res, getEnv);
+      if (!auth) return;
 
-    const vapid = getVapidConfig(getEnv);
-    if (!vapid.configured) {
-      res.status(503).json({
-        error: 'VAPID_NOT_CONFIGURED',
-        message: 'เซิร์ฟเวอร์ยังไม่ได้ตั้งค่า VAPID_PUBLIC_KEY และ VAPID_PRIVATE_KEY',
-      });
-      return;
-    }
-
-    const rate = consumeDispatchRateLimit(`test:${auth.actor.id}`);
-    if (!rate.allowed) {
-      res.setHeader('Retry-After', String(rate.retryAfterSeconds));
-      res.status(429).json({ error: 'RATE_LIMITED', message: 'ทดสอบส่งถี่เกินไป กรุณารอสักครู่' });
-      return;
-    }
-
-    const delaySecondsRaw = Number(req.body?.delaySeconds ?? 0);
-    const delaySeconds = Number.isFinite(delaySecondsRaw)
-      ? Math.min(15, Math.max(0, Math.round(delaySecondsRaw)))
-      : 0;
-
-    const message = sanitizePushMessagePayload({
-      title: req.body?.title || '🔔 ทดสอบแจ้งเตือน BaanPakKru (บ้านพักครู)',
-      body:
-        req.body?.body ||
-        (delaySeconds > 0
-          ? `ข้อความนี้ส่งมาขณะปิดแอป/ล็อกหน้าจอ (${delaySeconds} วินาที) พร้อมเสียงและสั่นเตือน`
-          : 'ทดสอบ Pop-up + เสียง + สั่นบนอุปกรณ์ของคุณสำเร็จ'),
-      url: '/',
-      category: 'system',
-      priority: 'urgent',
-      tag: `test-${auth.actor.id.slice(0, 8)}-${Date.now()}`,
-    })!;
-
-    const [{ data: appSubs, error: appSubErr }, { data: parentSubs }] = await Promise.all([
-      auth.serviceClient
-        .from('app_push_subscriptions')
-        .select('id, endpoint, p256dh, auth')
-        .eq('profile_id', auth.actor.id)
-        .eq('enabled', true),
-      auth.actor.role === 'parent'
-        ? auth.serviceClient
-            .from('parent_push_subscriptions')
-            .select('id, endpoint, p256dh, auth')
-            .eq('profile_id', auth.actor.id)
-        : Promise.resolve({ data: [] as Array<{ id: string; endpoint: string; p256dh: string; auth: string }> }),
-    ]);
-
-    if (appSubErr && isMissingTableError(appSubErr)) {
-      res.status(503).json({
-        error: 'MIGRATION_REQUIRED',
-        migrationRequired: true,
-        migrationFile: '20261202000002_all_roles_web_push.sql',
-        message: 'กรุณารัน SQL Migration 20261202000002_all_roles_web_push.sql ใน Supabase ก่อน',
-      });
-      return;
-    }
-
-    const combined: StoredPushSubscription[] = [
-      ...(appSubs || []).map((s) => ({ ...s, source: 'app' as const })),
-      ...(parentSubs || []).map((s) => ({ ...s, source: 'parent' as const })),
-    ];
-
-    if (combined.length === 0) {
-      res.status(404).json({
-        error: 'NO_SUBSCRIPTIONS',
-        message: 'ยังไม่พบอุปกรณ์ที่ลงทะเบียนรับแจ้งเตือนสำหรับบัญชีนี้ กรุณากดเปิดรับแจ้งเตือนก่อน',
-      });
-      return;
-    }
-
-    if (delaySeconds > 0) {
-      setTimeout(() => {
-        void deliverWebPushBatch({
-          serviceClient: auth.serviceClient,
-          subscriptions: combined,
-          message,
-          vapid,
-        }).catch((err) => {
-          console.error('[WebPush] Delayed test delivery error:', err);
+      const vapid = getVapidConfig(getEnv);
+      if (!vapid.configured) {
+        res.status(503).json({
+          error: 'VAPID_NOT_CONFIGURED',
+          message: 'เซิร์ฟเวอร์ยังไม่ได้ตั้งค่า VAPID_PUBLIC_KEY และ VAPID_PRIVATE_KEY',
         });
-      }, delaySeconds * 1000);
+        return;
+      }
+      if (!vapid.valid) {
+        res.status(503).json({
+          error: 'INVALID_VAPID_CONFIG',
+          message: vapid.validationError || 'ค่า VAPID key บนเซิร์ฟเวอร์ไม่ถูกต้อง',
+        });
+        return;
+      }
 
-      res.status(202).json({
-        ok: true,
-        scheduled: true,
-        delaySeconds,
-        deviceCount: combined.length,
+      const rate = consumeDispatchRateLimit(`test:${auth.actor.id}`);
+      if (!rate.allowed) {
+        res.setHeader('Retry-After', String(rate.retryAfterSeconds));
+        res.status(429).json({ error: 'RATE_LIMITED', message: 'ทดสอบส่งถี่เกินไป กรุณารอสักครู่' });
+        return;
+      }
+
+      const delaySecondsRaw = Number(req.body?.delaySeconds ?? 0);
+      const delaySeconds = Number.isFinite(delaySecondsRaw)
+        ? Math.min(15, Math.max(0, Math.round(delaySecondsRaw)))
+        : 0;
+
+      const message = sanitizePushMessagePayload({
+        title: req.body?.title || '🔔 ทดสอบแจ้งเตือน BaanPakKru (บ้านพักครู)',
+        body:
+          req.body?.body ||
+          (delaySeconds > 0
+            ? `ข้อความนี้ส่งมาขณะปิดแอป/ล็อกหน้าจอ (${delaySeconds} วินาที) พร้อมเสียงและสั่นเตือน`
+            : 'ทดสอบ Pop-up + เสียง + สั่นบนอุปกรณ์ของคุณสำเร็จ'),
+        url: '/',
+        category: 'system',
+        priority: 'urgent',
+        tag: `test-${auth.actor.id.slice(0, 8)}-${Date.now()}`,
+      })!;
+
+      const [{ data: appSubs, error: appSubErr }, { data: parentSubs }] = await Promise.all([
+        auth.serviceClient
+          .from('app_push_subscriptions')
+          .select('id, endpoint, p256dh, auth')
+          .eq('profile_id', auth.actor.id)
+          .eq('enabled', true),
+        auth.actor.role === 'parent'
+          ? auth.serviceClient
+              .from('parent_push_subscriptions')
+              .select('id, endpoint, p256dh, auth')
+              .eq('profile_id', auth.actor.id)
+          : Promise.resolve({ data: [] as Array<{ id: string; endpoint: string; p256dh: string; auth: string }> }),
+      ]);
+
+      if (appSubErr && isMissingTableError(appSubErr)) {
+        res.status(503).json({
+          error: 'MIGRATION_REQUIRED',
+          migrationRequired: true,
+          migrationFile: '20261202000002_all_roles_web_push.sql',
+          message: 'กรุณารัน SQL Migration 20261202000002_all_roles_web_push.sql ใน Supabase ก่อน',
+        });
+        return;
+      }
+
+      const combined: StoredPushSubscription[] = [
+        ...(appSubs || []).map((s) => ({ ...s, source: 'app' as const })),
+        ...(parentSubs || []).map((s) => ({ ...s, source: 'parent' as const })),
+      ];
+
+      if (combined.length === 0) {
+        res.status(404).json({
+          error: 'NO_SUBSCRIPTIONS',
+          message: 'ยังไม่พบอุปกรณ์ที่ลงทะเบียนรับแจ้งเตือนสำหรับบัญชีนี้ กรุณากดเปิดรับแจ้งเตือนก่อน',
+        });
+        return;
+      }
+
+      if (delaySeconds > 0) {
+        setTimeout(() => {
+          void deliverWebPushBatch({
+            serviceClient: auth.serviceClient,
+            subscriptions: combined,
+            message,
+            vapid,
+          }).catch((err) => {
+            console.error('[WebPush] Delayed test delivery error:', err);
+          });
+        }, delaySeconds * 1000);
+
+        res.status(202).json({
+          ok: true,
+          scheduled: true,
+          delaySeconds,
+          deviceCount: combined.length,
+        });
+        return;
+      }
+
+      const result = await deliverWebPushBatch({
+        serviceClient: auth.serviceClient,
+        subscriptions: combined,
+        message,
+        vapid,
       });
-      return;
-    }
 
-    const result = await deliverWebPushBatch({
-      serviceClient: auth.serviceClient,
-      subscriptions: combined,
-      message,
-      vapid,
-    });
-    res.json({ ok: true, scheduled: false, ...result });
+      if (result.delivered === 0) {
+        if (result.removedExpired > 0 && result.failures === 0) {
+          res.status(410).json({
+            error: 'SUBSCRIPTION_EXPIRED',
+            message: 'โทเค็นรับแจ้งเตือนของอุปกรณ์นี้หมดอายุแล้ว กรุณากดปิดแล้วเปิด "แจ้งเตือนพื้นหลังบนมือถือ" ใหม่อีกครั้ง',
+          });
+          return;
+        }
+        if (result.failures > 0) {
+          const isAuthMismatch = result.lastErrorStatus === 401 || result.lastErrorStatus === 403;
+          res.status(502).json({
+            error: isAuthMismatch ? 'VAPID_KEY_MISMATCH' : 'PUSH_DELIVERY_FAILED',
+            statusCode: result.lastErrorStatus,
+            message: isAuthMismatch
+              ? `Push Service ปฏิเสธคีย์ VAPID (HTTP ${result.lastErrorStatus}) กรุณากดปิดแล้วเปิดสวิตช์แจ้งเตือนบนอุปกรณ์นี้อีกครั้ง หรือตรวจว่า VAPID_PUBLIC_KEY และ VAPID_PRIVATE_KEY เป็นคู่เดียวกัน`
+              : `ส่งแจ้งเตือนทดสอบไม่สำเร็จ (${result.lastErrorSummary || 'Push service error'})`,
+          });
+          return;
+        }
+      }
+
+      res.json({ ok: true, scheduled: false, ...result });
+    } catch (err) {
+      console.error('[WebPush] /test error:', err);
+      if (!res.headersSent) {
+        const msg = err instanceof Error ? err.message : String(err);
+        res.status(500).json({
+          error: 'PUSH_TEST_ERROR',
+          message: `ส่งแจ้งเตือนทดสอบจากเซิร์ฟเวอร์ไม่สำเร็จ (${msg.slice(0, 140)})`,
+        });
+      }
+    }
   });
 
   router.post('/dispatch', async (req: Request, res: Response) => {
-    const auth = await authenticateActiveActor(req, res, getEnv);
-    if (!auth) return;
+    try {
+      const auth = await authenticateActiveActor(req, res, getEnv);
+      if (!auth) return;
 
-    const scope = resolvePushTargetScope(auth.actor, req.body?.schoolId);
-    if (!scope.allowed || !scope.schoolId) {
-      res.status(scope.statusCode || 403).json({ error: 'DISPATCH_FORBIDDEN', message: scope.error });
-      return;
-    }
+      const scope = resolvePushTargetScope(auth.actor, req.body?.schoolId);
+      if (!scope.allowed || !scope.schoolId) {
+        res.status(scope.statusCode || 403).json({ error: 'DISPATCH_FORBIDDEN', message: scope.error });
+        return;
+      }
 
-    const vapid = getVapidConfig(getEnv);
-    if (!vapid.configured) {
-      res.json({ ok: false, configured: false, delivered: 0, failures: 0 });
-      return;
-    }
+      const vapid = getVapidConfig(getEnv);
+      if (!vapid.configured || !vapid.valid) {
+        res.json({ ok: false, configured: false, delivered: 0, failures: 0, message: vapid.validationError });
+        return;
+      }
 
-    const rate = consumeDispatchRateLimit(`dispatch:${auth.actor.id}`);
-    if (!rate.allowed) {
-      res.setHeader('Retry-After', String(rate.retryAfterSeconds));
-      res.status(429).json({ error: 'RATE_LIMITED', message: 'ส่งแจ้งเตือนถี่เกินกำหนด กรุณารอสักครู่' });
-      return;
-    }
+      const rate = consumeDispatchRateLimit(`dispatch:${auth.actor.id}`);
+      if (!rate.allowed) {
+        res.setHeader('Retry-After', String(rate.retryAfterSeconds));
+        res.status(429).json({ error: 'RATE_LIMITED', message: 'ส่งแจ้งเตือนถี่เกินกำหนด กรุณารอสักครู่' });
+        return;
+      }
 
-    const message = sanitizePushMessagePayload(req.body);
-    if (!message) {
-      res.status(400).json({ error: 'INVALID_PAYLOAD', message: 'ต้องระบุ title และ body ของแจ้งเตือน' });
-      return;
-    }
+      const message = sanitizePushMessagePayload(req.body);
+      if (!message) {
+        res.status(400).json({ error: 'INVALID_PAYLOAD', message: 'ต้องระบุ title และ body ของแจ้งเตือน' });
+        return;
+      }
 
-    const targetRoles = Array.isArray(req.body?.targetRoles)
-      ? (req.body.targetRoles as unknown[])
-          .filter((r): r is string => typeof r === 'string' && VALID_ROLES.has(r))
-      : [];
-    const targetUserIds = Array.isArray(req.body?.targetUserIds)
-      ? (req.body.targetUserIds as unknown[])
-          .filter((id): id is string => typeof id === 'string' && Boolean(id.trim()))
-          .map((id) => id.trim())
-          .slice(0, 200)
-      : [];
-    const targetStudentIds = Array.isArray(req.body?.targetStudentIds)
-      ? (req.body.targetStudentIds as unknown[])
-          .filter((id): id is string => typeof id === 'string' && Boolean(id.trim()))
-          .map((id) => id.trim())
-          .slice(0, 200)
-      : [];
-    const excludeSelf = req.body?.excludeSelf === true;
+      const targetRoles = Array.isArray(req.body?.targetRoles)
+        ? (req.body.targetRoles as unknown[])
+            .filter((r): r is string => typeof r === 'string' && VALID_ROLES.has(r))
+        : [];
+      const targetUserIds = Array.isArray(req.body?.targetUserIds)
+        ? (req.body.targetUserIds as unknown[])
+            .filter((id): id is string => typeof id === 'string' && Boolean(id.trim()))
+            .map((id) => id.trim())
+            .slice(0, 200)
+        : [];
+      const targetStudentIds = Array.isArray(req.body?.targetStudentIds)
+        ? (req.body.targetStudentIds as unknown[])
+            .filter((id): id is string => typeof id === 'string' && Boolean(id.trim()))
+            .map((id) => id.trim())
+            .slice(0, 200)
+        : [];
+      const excludeSelf = req.body?.excludeSelf === true;
 
-    const recipientProfileIds = new Set<string>(targetUserIds);
+      const recipientProfileIds = new Set<string>(targetUserIds);
 
-    // Resolve student profiles & linked parent profiles within the target school.
-    if (targetStudentIds.length > 0) {
-      const [{ data: studentProfiles }, { data: parentLinks }] = await Promise.all([
-        auth.serviceClient
-          .from('user_profiles')
-          .select('id, role')
-          .eq('school_id', scope.schoolId)
-          .eq('status', 'active')
-          .in('student_record_id', targetStudentIds),
-        auth.serviceClient
-          .from('parent_student_links')
-          .select('profile_id')
-          .eq('school_id', scope.schoolId)
-          .in('student_id', targetStudentIds),
-      ]);
+      // Resolve student profiles & linked parent profiles within the target school.
+      if (targetStudentIds.length > 0) {
+        const [{ data: studentProfiles }, { data: parentLinks }] = await Promise.all([
+          auth.serviceClient
+            .from('user_profiles')
+            .select('id, role')
+            .eq('school_id', scope.schoolId)
+            .eq('status', 'active')
+            .in('student_record_id', targetStudentIds),
+          auth.serviceClient
+            .from('parent_student_links')
+            .select('profile_id')
+            .eq('school_id', scope.schoolId)
+            .in('student_id', targetStudentIds),
+        ]);
 
-      for (const sp of studentProfiles || []) {
-        if (targetRoles.length === 0 || targetRoles.includes(String(sp.role))) {
-          recipientProfileIds.add(String(sp.id));
+        for (const sp of studentProfiles || []) {
+          if (targetRoles.length === 0 || targetRoles.includes(String(sp.role))) {
+            recipientProfileIds.add(String(sp.id));
+          }
+        }
+        for (const link of parentLinks || []) {
+          if (targetRoles.length === 0 || targetRoles.includes('parent')) {
+            recipientProfileIds.add(String(link.profile_id));
+          }
         }
       }
-      for (const link of parentLinks || []) {
-        if (targetRoles.length === 0 || targetRoles.includes('parent')) {
-          recipientProfileIds.add(String(link.profile_id));
+
+      const subscriptions: StoredPushSubscription[] = [];
+
+      const isTargetedScope = targetUserIds.length > 0 || targetStudentIds.length > 0;
+
+      if (recipientProfileIds.size > 0) {
+        if (excludeSelf) recipientProfileIds.delete(auth.actor.id);
+        const ids = Array.from(recipientProfileIds);
+        if (ids.length > 0) {
+          let query = auth.serviceClient
+            .from('app_push_subscriptions')
+            .select('id, profile_id, role, endpoint, p256dh, auth')
+            .eq('school_id', scope.schoolId)
+            .eq('enabled', true)
+            .in('profile_id', ids);
+          if (targetRoles.length > 0) {
+            query = query.in('role', targetRoles);
+          }
+          const { data: appSubs, error: appErr } = await query;
+          if (appErr && isMissingTableError(appErr)) {
+            res.json({ ok: false, migrationRequired: true, delivered: 0, failures: 0 });
+            return;
+          }
+          for (const s of appSubs || []) {
+            subscriptions.push({
+              source: 'app',
+              id: s.id,
+              endpoint: s.endpoint,
+              p256dh: s.p256dh,
+              auth: s.auth,
+            });
+          }
         }
-      }
-    }
-
-    const subscriptions: StoredPushSubscription[] = [];
-
-    const isTargetedScope = targetUserIds.length > 0 || targetStudentIds.length > 0;
-
-    if (recipientProfileIds.size > 0) {
-      if (excludeSelf) recipientProfileIds.delete(auth.actor.id);
-      const ids = Array.from(recipientProfileIds);
-      if (ids.length > 0) {
+      } else if ((!isTargetedScope && targetRoles.length > 0) || req.body?.isBroadcast === true) {
+        const rolesToNotify = targetRoles.length > 0 ? targetRoles : Array.from(VALID_ROLES);
         let query = auth.serviceClient
           .from('app_push_subscriptions')
           .select('id, profile_id, role, endpoint, p256dh, auth')
           .eq('school_id', scope.schoolId)
           .eq('enabled', true)
-          .in('profile_id', ids);
-        if (targetRoles.length > 0) {
-          query = query.in('role', targetRoles);
+          .in('role', rolesToNotify);
+        if (excludeSelf) {
+          query = query.neq('profile_id', auth.actor.id);
         }
         const { data: appSubs, error: appErr } = await query;
         if (appErr && isMissingTableError(appErr)) {
@@ -777,46 +961,26 @@ export function createPushRouter(getEnv: EnvReader) {
           });
         }
       }
-    } else if ((!isTargetedScope && targetRoles.length > 0) || req.body?.isBroadcast === true) {
-      const rolesToNotify = targetRoles.length > 0 ? targetRoles : Array.from(VALID_ROLES);
-      let query = auth.serviceClient
-        .from('app_push_subscriptions')
-        .select('id, profile_id, role, endpoint, p256dh, auth')
-        .eq('school_id', scope.schoolId)
-        .eq('enabled', true)
-        .in('role', rolesToNotify);
-      if (excludeSelf) {
-        query = query.neq('profile_id', auth.actor.id);
-      }
-      const { data: appSubs, error: appErr } = await query;
-      if (appErr && isMissingTableError(appErr)) {
-        res.json({ ok: false, migrationRequired: true, delivered: 0, failures: 0 });
-        return;
-      }
-      for (const s of appSubs || []) {
-        subscriptions.push({
-          source: 'app',
-          id: s.id,
-          endpoint: s.endpoint,
-          p256dh: s.p256dh,
-          auth: s.auth,
-        });
+
+      const result = await deliverWebPushBatch({
+        serviceClient: auth.serviceClient,
+        subscriptions,
+        message,
+        vapid,
+      });
+
+      res.json({
+        ok: true,
+        configured: true,
+        targetSubscriptions: subscriptions.length,
+        ...result,
+      });
+    } catch (err) {
+      console.error('[WebPush] /dispatch error:', err);
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'PUSH_DISPATCH_ERROR', message: 'เกิดข้อผิดพลาดขณะจัดส่งแจ้งเตือนพื้นหลัง' });
       }
     }
-
-    const result = await deliverWebPushBatch({
-      serviceClient: auth.serviceClient,
-      subscriptions,
-      message,
-      vapid,
-    });
-
-    res.json({
-      ok: true,
-      configured: true,
-      targetSubscriptions: subscriptions.length,
-      ...result,
-    });
   });
 
   return router;

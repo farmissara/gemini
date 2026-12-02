@@ -605,10 +605,30 @@ export function playNotificationChime() {
 }
 
 function decodeBase64UrlToUint8Array(value: string): Uint8Array {
-  const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
+  const base64 = value.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/g, '');
   const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
   const raw = atob(padded);
   return Uint8Array.from(raw, (character) => character.charCodeAt(0));
+}
+
+function uint8ArraysEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function doesSubscriptionMatchPublicKey(sub: PushSubscription, expectedPublicKey: string): boolean {
+  try {
+    const rawAppKey = sub.options?.applicationServerKey;
+    if (!rawAppKey) return true;
+    const currentBytes = new Uint8Array(rawAppKey);
+    const expectedBytes = decodeBase64UrlToUint8Array(expectedPublicKey);
+    return uint8ArraysEqual(currentBytes, expectedBytes);
+  } catch {
+    return true;
+  }
 }
 
 function isStandalonePwaRuntime(): boolean {
@@ -817,11 +837,16 @@ export async function subscribeCurrentDeviceToWebPush(): Promise<{
     throw new Error('ไม่สามารถเริ่ม Service Worker สำหรับรับแจ้งเตือนพื้นหลังได้');
   }
 
+  const targetKeyBytes = decodeBase64UrlToUint8Array(config.publicKey);
   let subscription = await registration.pushManager.getSubscription();
+  if (subscription && !doesSubscriptionMatchPublicKey(subscription, config.publicKey)) {
+    await subscription.unsubscribe().catch(() => false);
+    subscription = null;
+  }
   if (!subscription) {
     subscription = await registration.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey: decodeBase64UrlToUint8Array(config.publicKey) as BufferSource,
+      applicationServerKey: targetKeyBytes as BufferSource,
     });
   }
 
@@ -889,28 +914,61 @@ export async function sendTestServerWebPush(params?: {
   if (!token) {
     throw new Error('กรุณาเข้าสู่ระบบด้วยบัญชี Supabase ก่อนทดสอบส่งแจ้งเตือนพื้นหลัง');
   }
-  const resp = await fetch('/api/push/test', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({
-      delaySeconds: params?.delaySeconds ?? 0,
-      title: params?.title,
-      body: params?.body,
-    }),
-  });
-  const payload = await resp.json().catch(() => ({})) as {
-    ok?: boolean;
-    scheduled?: boolean;
-    delaySeconds?: number;
-    delivered?: number;
-    deviceCount?: number;
-    message?: string;
+
+  const executeTest = async () => {
+    const resp = await fetch('/api/push/test', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        delaySeconds: params?.delaySeconds ?? 0,
+        title: params?.title,
+        body: params?.body,
+      }),
+    });
+    const rawText = await resp.text().catch(() => '');
+    let payload: {
+      ok?: boolean;
+      scheduled?: boolean;
+      delaySeconds?: number;
+      delivered?: number;
+      deviceCount?: number;
+      error?: string;
+      message?: string;
+    } = {};
+    try {
+      payload = rawText ? (JSON.parse(rawText) as typeof payload) : {};
+    } catch {
+      payload = {};
+    }
+    return { resp, payload };
   };
+
+  let { resp, payload } = await executeTest();
+
+  // If browser held a stale/expired subscription or mismatched VAPID public key,
+  // transparently refresh the browser push subscription once and retry.
+  if (
+    !resp.ok &&
+    (payload.error === 'VAPID_KEY_MISMATCH' || payload.error === 'SUBSCRIPTION_EXPIRED' || payload.error === 'NO_SUBSCRIPTIONS') &&
+    typeof window !== 'undefined' &&
+    'Notification' in window &&
+    Notification.permission === 'granted'
+  ) {
+    try {
+      await subscribeCurrentDeviceToWebPush();
+      ({ resp, payload } = await executeTest());
+    } catch {
+      // Keep original server error if auto-resubscribe fails
+    }
+  }
+
   if (!resp.ok) {
-    throw new Error(payload.message || 'ส่งแจ้งเตือนทดสอบจากเซิร์ฟเวอร์ไม่สำเร็จ');
+    throw new Error(
+      payload.message || `ส่งแจ้งเตือนทดสอบจากเซิร์ฟเวอร์ไม่สำเร็จ (HTTP ${resp.status})`
+    );
   }
   return {
     ok: Boolean(payload.ok),

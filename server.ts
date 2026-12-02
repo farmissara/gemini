@@ -876,6 +876,16 @@ async function createApp() {
     }
   });
 
+  app.use('/api', (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    console.error('[BaanPakKru API] Unhandled route error:', err);
+    if (res.headersSent) return;
+    const msg = err instanceof Error ? err.message : String(err);
+    res.status(500).json({
+      error: 'INTERNAL_SERVER_ERROR',
+      message: msg ? `เกิดข้อผิดพลาดบนเซิร์ฟเวอร์ (${msg.slice(0, 140)})` : 'เกิดข้อผิดพลาดบนเซิร์ฟเวอร์',
+    });
+  });
+
   const httpServer = http.createServer(app);
   const distDir = path.resolve(import.meta.dirname || process.cwd(), 'dist');
   const isProd =
