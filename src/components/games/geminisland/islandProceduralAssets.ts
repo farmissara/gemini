@@ -6552,6 +6552,119 @@ export function buildVolunteerLitterLayer(
   return { group: layer, hitboxes, handles };
 }
 
+export interface CoinRushMeshHandle {
+  spawnId: string;
+  x: number;
+  z: number;
+  group: THREE.Group;
+  spinner: THREE.Mesh;
+  ring: THREE.Mesh;
+  baseSpinY: number;
+  phase: number;
+}
+
+export interface CoinRushSpawnInput {
+  id: string;
+  kind: 'coin' | 'star';
+  x: number;
+  z: number;
+}
+
+export function buildCoinRushLayer(
+  tracker: IslandAssetTracker,
+  spawns: CoinRushSpawnInput[],
+  collectedIds: string[]
+): {
+  group: THREE.Group;
+  hitboxes: THREE.Mesh[];
+  handles: CoinRushMeshHandle[];
+} {
+  const layer = new THREE.Group();
+  const hitboxes: THREE.Mesh[] = [];
+  const handles: CoinRushMeshHandle[] = [];
+  const collectedSet = new Set(collectedIds);
+
+  const coinGeo = tracker.trackGeo(new THREE.CylinderGeometry(0.46, 0.46, 0.14, 18));
+  coinGeo.rotateX(Math.PI / 2);
+  const coinMat = tracker.mat({
+    color: '#facc15',
+    emissive: '#f59e0b',
+    emissiveIntensity: 0.65,
+    metalness: 0.72,
+    roughness: 0.22,
+  });
+
+  const starGeo = tracker.trackGeo(new THREE.OctahedronGeometry(0.46, 0));
+  const starMat = tracker.mat({
+    color: '#38bdf8',
+    emissive: '#0ea5e9',
+    emissiveIntensity: 0.85,
+    metalness: 0.38,
+    roughness: 0.18,
+  });
+
+  const ringGeo = tracker.trackGeo(new THREE.RingGeometry(0.65, 0.88, 22));
+  ringGeo.rotateX(-Math.PI / 2);
+  const goldRingMat = tracker.trackMat(
+    new THREE.MeshBasicMaterial({
+      color: '#fde047',
+      transparent: true,
+      opacity: 0.78,
+      side: THREE.DoubleSide,
+    })
+  );
+  const starRingMat = tracker.trackMat(
+    new THREE.MeshBasicMaterial({
+      color: '#38bdf8',
+      transparent: true,
+      opacity: 0.82,
+      side: THREE.DoubleSide,
+    })
+  );
+
+  const hitboxGeo = tracker.trackGeo(new THREE.CylinderGeometry(1.15, 1.15, 2.2, 10));
+  const hitboxMat = tracker.trackMat(new THREE.MeshBasicMaterial({ visible: false }));
+
+  spawns.forEach((spawn, idx) => {
+    if (collectedSet.has(spawn.id)) return;
+    const gy = groundHeightAt(spawn.x, spawn.z);
+    const g = new THREE.Group();
+    g.position.set(spawn.x, gy, spawn.z);
+
+    const isStar = spawn.kind === 'star';
+    const spinner = new THREE.Mesh(isStar ? starGeo : coinGeo, isStar ? starMat : coinMat);
+    const baseSpinY = isStar ? 1.25 : 1.05;
+    spinner.position.y = baseSpinY;
+    spinner.castShadow = true;
+    g.add(spinner);
+
+    const ring = new THREE.Mesh(ringGeo, isStar ? starRingMat : goldRingMat);
+    ring.position.y = 0.08;
+    g.add(ring);
+
+    const hitbox = new THREE.Mesh(hitboxGeo, hitboxMat);
+    hitbox.position.y = 1.0;
+    hitbox.userData.rushCoinId = spawn.id;
+    g.add(hitbox);
+    hitboxes.push(hitbox);
+
+    layer.add(g);
+    handles.push({
+      spawnId: spawn.id,
+      x: spawn.x,
+      z: spawn.z,
+      group: g,
+      spinner,
+      ring,
+      baseSpinY,
+      phase: idx * 0.75,
+    });
+  });
+
+  return { group: layer, hitboxes, handles };
+}
+
+
 
 
 

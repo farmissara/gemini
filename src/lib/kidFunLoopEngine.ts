@@ -41,6 +41,16 @@ export interface KidStickerDef {
   evaluateProgress: (cityState: LifeCityState, farmState: SchoolFarmState) => number;
 }
 
+export interface CoinRushSpawnDef {
+  id: string;
+  labelTh: string;
+  kind: 'coin' | 'star';
+  x: number;
+  z: number;
+  rewardCoins: number;
+  rewardXp: number;
+}
+
 export interface KidFunLoopState {
   version: 1;
   schoolId: string;
@@ -54,10 +64,25 @@ export interface KidFunLoopState {
   feverPoints: number; // 0..4
   feverChestsClaimed: number;
   claimedStickerIds: string[];
+  coinRushDateKey: string | null;
+  collectedRushIds: string[];
   updatedAt: string;
 }
 
 export const FUN_FEVER_MAX_POINTS = 4;
+
+export const ISLAND_COIN_RUSH_SPAWNS: CoinRushSpawnDef[] = [
+  { id: 'rush_plaza_center', labelTh: 'เหรียญลานกลางเมือง', kind: 'coin', x: 0, z: 3.5, rewardCoins: 15, rewardXp: 3 },
+  { id: 'rush_east_road', labelTh: 'เหรียญถนนตะวันออก', kind: 'coin', x: 7.5, z: 5.5, rewardCoins: 15, rewardXp: 3 },
+  { id: 'rush_west_road', labelTh: 'เหรียญถนนตะวันตก', kind: 'coin', x: -7.5, z: 5.5, rewardCoins: 15, rewardXp: 3 },
+  { id: 'rush_market_gate', labelTh: 'เหรียญหน้าตลาดกลาง', kind: 'coin', x: -13.5, z: 1.5, rewardCoins: 15, rewardXp: 3 },
+  { id: 'rush_arcade_star', labelTh: 'ดาวนำโชคอารีน่า', kind: 'star', x: 14.0, z: 10.5, rewardCoins: 35, rewardXp: 10 },
+  { id: 'rush_north_park', labelTh: 'เหรียญสวนทิศเหนือ', kind: 'coin', x: 3.0, z: -10.5, rewardCoins: 15, rewardXp: 3 },
+  { id: 'rush_cafe_corner', labelTh: 'เหรียญมุมคาเฟ่', kind: 'coin', x: 11.5, z: -3.0, rewardCoins: 15, rewardXp: 3 },
+  { id: 'rush_home_lane', labelTh: 'เหรียญทางเข้าหมู่บ้าน', kind: 'coin', x: -16.0, z: 15.0, rewardCoins: 15, rewardXp: 3 },
+  { id: 'rush_bridge_south', labelTh: 'เหรียญสะพานริมคลอง', kind: 'coin', x: -2.0, z: 17.5, rewardCoins: 15, rewardXp: 3 },
+  { id: 'rush_temple_star', labelTh: 'ดาวมงคลสวนสงบ', kind: 'star', x: 18.5, z: -13.5, rewardCoins: 35, rewardXp: 10 },
+];
 
 export const DAILY_GIFT_CALENDAR: DailyGiftTier[] = [
   {
@@ -353,7 +378,21 @@ export function createDefaultKidFunLoopState(
     feverPoints: 0,
     feverChestsClaimed: 0,
     claimedStickerIds: [],
+    coinRushDateKey: null,
+    collectedRushIds: [],
     updatedAt: new Date().toISOString(),
+  };
+}
+
+export function normalizeCoinRushForDate(
+  funState: KidFunLoopState,
+  todayKey: string = getLocalDateKey()
+): KidFunLoopState {
+  if (funState.coinRushDateKey === todayKey) return funState;
+  return {
+    ...funState,
+    coinRushDateKey: todayKey,
+    collectedRushIds: [],
   };
 }
 
@@ -364,7 +403,7 @@ export function loadKidFunLoopState(schoolId: string, userId: string): KidFunLoo
     const raw = window.localStorage.getItem(storageKey(schoolId, userId));
     if (!raw) return base;
     const parsed = JSON.parse(raw) as Partial<KidFunLoopState>;
-    return {
+    const hydrated: KidFunLoopState = {
       ...base,
       ...parsed,
       claimedStreakDays: Array.isArray(parsed.claimedStreakDays)
@@ -373,10 +412,14 @@ export function loadKidFunLoopState(schoolId: string, userId: string): KidFunLoo
       claimedStickerIds: Array.isArray(parsed.claimedStickerIds)
         ? parsed.claimedStickerIds
         : [],
+      collectedRushIds: Array.isArray(parsed.collectedRushIds)
+        ? parsed.collectedRushIds
+        : [],
       wheelSpinsAvailable: Math.max(0, Number(parsed.wheelSpinsAvailable ?? base.wheelSpinsAvailable)),
       feverPoints: Math.max(0, Math.min(FUN_FEVER_MAX_POINTS, Number(parsed.feverPoints || 0))),
       streakCount: Math.max(0, Math.min(7, Number(parsed.streakCount || 0))),
     };
+    return normalizeCoinRushForDate(hydrated);
   } catch {
     return base;
   }
@@ -392,6 +435,91 @@ export function saveKidFunLoopState(state: KidFunLoopState): void {
   } catch {
     // Ignore localStorage quota failures
   }
+}
+
+const KID_MODE_STORAGE_KEY = 'lifetown_kid_mode_v1';
+
+export function loadKidModeEnabled(defaultOn = true): boolean {
+  if (typeof window === 'undefined') return defaultOn;
+  try {
+    const saved = window.localStorage.getItem(KID_MODE_STORAGE_KEY);
+    if (saved === '1') return true;
+    if (saved === '0') return false;
+    return defaultOn;
+  } catch {
+    return defaultOn;
+  }
+}
+
+export function saveKidModeEnabled(enabled: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(KID_MODE_STORAGE_KEY, enabled ? '1' : '0');
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function collectCoinRushItem(
+  funState: KidFunLoopState,
+  cityState: LifeCityState,
+  spawnId: string,
+  todayKey: string = getLocalDateKey()
+): {
+  ok: boolean;
+  errorTh?: string;
+  funState: KidFunLoopState;
+  cityResult?: CityActionResult;
+  completedAll?: boolean;
+} {
+  const dated = normalizeCoinRushForDate(funState, todayKey);
+  const spawn = ISLAND_COIN_RUSH_SPAWNS.find((s) => s.id === spawnId);
+  if (!spawn) {
+    return { ok: false, errorTh: 'ไม่พบเหรียญหรือดาวที่เก็บ', funState: dated };
+  }
+  if (dated.collectedRushIds.includes(spawnId)) {
+    return { ok: false, errorTh: 'เก็บเหรียญนี้ไปแล้ววันนี้', funState: dated };
+  }
+
+  const nextCollected = [...dated.collectedRushIds, spawnId];
+  const completedAll = nextCollected.length >= ISLAND_COIN_RUSH_SPAWNS.length;
+  const bonusCoins = completedAll ? 80 : 0;
+  const bonusXp = completedAll ? 20 : 0;
+  const bonusGems = completedAll ? 1 : 0;
+  const totalCoins = spawn.rewardCoins + bonusCoins;
+  const totalXp = spawn.rewardXp + bonusXp;
+
+  const nextFun: KidFunLoopState = {
+    ...dated,
+    coinRushDateKey: todayKey,
+    collectedRushIds: nextCollected,
+    wheelSpinsAvailable: dated.wheelSpinsAvailable + (completedAll ? 1 : 0),
+    updatedAt: new Date().toISOString(),
+  };
+
+  const nextCity: LifeCityState = {
+    ...cityState,
+    happiness: Math.min(100, cityState.happiness + (spawn.kind === 'star' ? 3 : 1)),
+    updatedAt: new Date().toISOString(),
+  };
+
+  const cityResult: CityActionResult = {
+    ok: true,
+    state: nextCity,
+    coinDelta: totalCoins,
+    xpGain: totalXp,
+    gemGain: bonusGems,
+    messageTh: completedAll
+      ? `เก็บครบ ${ISLAND_COIN_RUSH_SPAWNS.length}/${ISLAND_COIN_RUSH_SPAWNS.length} รอบเกาะ! โบนัส +${totalCoins}🪙 · +1💎 · +1 ตั๋ววงล้อ`
+      : `เก็บ${spawn.labelTh}! (+${totalCoins}🪙 · ${nextCollected.length}/${ISLAND_COIN_RUSH_SPAWNS.length})`,
+  };
+
+  return {
+    ok: true,
+    funState: nextFun,
+    cityResult,
+    completedAll,
+  };
 }
 
 export function canClaimDailyGiftToday(

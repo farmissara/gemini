@@ -47,6 +47,7 @@ import {
   applyStudentLifeAnimation,
   buildCheckedInStudentRig,
   buildCitizenNpcMeshes,
+  buildCoinRushLayer,
   buildLifeTownWorld,
   buildPlacedTownItemMesh,
   buildPlayerAvatarRig,
@@ -63,12 +64,14 @@ import {
   ISLAND_LANDMARKS,
   IslandAssetTracker,
   type CheckedInStudentRigHandle,
+  type CoinRushMeshHandle,
   type IslandLandmarkId,
   type LitterMeshHandle,
   type TreasureChestHandle,
   LANDMARK_MAP,
 } from './islandProceduralAssets';
 import { ISLAND_LITTER_SPOTS, ISLAND_TREASURE_CHESTS } from './islandActivitiesData';
+import { ISLAND_COIN_RUSH_SPAWNS } from '../../../lib/kidFunLoopEngine';
 import type { PlayerRadarTelemetry } from './TownMinimapRadar';
 import { recordGameTelemetry } from '../../../lib/gameTelemetry';
 
@@ -132,6 +135,8 @@ interface GeminIsland3DCanvasProps {
   onAutoQualityDowngrade?: () => void;
   onNearbyChestChange?: (chestId: string | null) => void;
   onNearbyLitterChange?: (litterId: string | null) => void;
+  collectedRushIds?: string[];
+  onCollectRushCoin?: (spawnId: string) => void;
 }
 
 // Pre-allocated scratch math vectors (zero allocations inside RAF loop)
@@ -330,6 +335,8 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   onAutoQualityDowngrade,
   onNearbyChestChange,
   onNearbyLitterChange,
+  collectedRushIds = [],
+  onCollectRushCoin,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const labelRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -397,6 +404,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     onAutoQualityDowngrade,
     onNearbyChestChange,
     onNearbyLitterChange,
+    onCollectRushCoin,
   });
   callbacksRef.current = {
     onSelectLandmark,
@@ -415,12 +423,20 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     onAutoQualityDowngrade,
     onNearbyChestChange,
     onNearbyLitterChange,
+    onCollectRushCoin,
   };
   const calmedGhostIdsRef = useRef<Set<string>>(new Set(cityState.calmedGhostIdsToday || []));
   calmedGhostIdsRef.current = new Set(cityState.calmedGhostIdsToday || []);
   const pendingGhostIdsRef = useRef<Set<string>>(new Set());
   for (const ghostId of calmedGhostIdsRef.current) {
     pendingGhostIdsRef.current.delete(ghostId);
+  }
+  const collectedRushIdsKey = collectedRushIds.join(',');
+  const collectedRushIdsRef = useRef<string[]>(collectedRushIds);
+  collectedRushIdsRef.current = collectedRushIds;
+  const pendingRushIdsRef = useRef<Set<string>>(new Set());
+  for (const rushId of collectedRushIds) {
+    pendingRushIdsRef.current.delete(rushId);
   }
 
   const effectiveTownLayout = townLayout || cityState.townLayout;
@@ -609,7 +625,11 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     rebuildTownTraffic: (season: TownSeasonTheme) => void;
     rebuildCitizenNpcs: (season: TownSeasonTheme) => void;
     rebuildCheckedInStudents: (profiles: CheckedInStudentProfile[], wps: BuildingWaypoint[]) => void;
-    rebuildExploreActivities: (openedChestIds: string[], collectedLitterIds: string[]) => void;
+    rebuildExploreActivities: (
+      openedChestIds: string[],
+      collectedLitterIds: string[],
+      rushCollectedIds?: string[]
+    ) => void;
     clearPreview: () => void;
   } | null>(null);
   const rebuildTownTrafficRef = useRef<((season: TownSeasonTheme) => void) | null>(null);
@@ -672,9 +692,10 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
   useEffect(() => {
     dynamicRigRef.current?.rebuildExploreActivities(
       openedChestIdsRef.current,
-      collectedLitterIdsRef.current
+      collectedLitterIdsRef.current,
+      collectedRushIdsRef.current
     );
-  }, [openedChestIdsKey, collectedLitterIdsKey]);
+  }, [openedChestIdsKey, collectedLitterIdsKey, collectedRushIdsKey]);
 
   useEffect(() => {
     if (interactionMode === 'explore' || interactionMode === 'upgrade_prop') {
@@ -1132,29 +1153,43 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
     );
     scene.add(playerRig.root);
 
-    // 8-Strand Treasure Chests & Volunteer Litter Cleanup Layers
+    // 8-Strand Treasure Chests, Volunteer Litter & Tactile Coin Rush Layers
     const exploreActivityGroup = new THREE.Group();
     scene.add(exploreActivityGroup);
     let exploreActivityTracker = new IslandAssetTracker();
     let chestHitboxes: THREE.Mesh[] = [];
     let litterHitboxes: THREE.Mesh[] = [];
+    let coinRushHitboxes: THREE.Mesh[] = [];
     let chestHandles: TreasureChestHandle[] = [];
     let litterHandles: LitterMeshHandle[] = [];
+    let coinRushHandles: CoinRushMeshHandle[] = [];
 
-    const rebuildExploreActivities = (openedIds: string[], collectedIds: string[]) => {
+    const rebuildExploreActivities = (
+      openedIds: string[],
+      collectedIds: string[],
+      rushCollectedIds: string[] = collectedRushIdsRef.current
+    ) => {
       exploreActivityGroup.clear();
       exploreActivityTracker.dispose();
       exploreActivityTracker = new IslandAssetTracker();
       const chestRes = buildTreasureChestLayer(exploreActivityTracker, ISLAND_TREASURE_CHESTS, openedIds);
       const litterRes = buildVolunteerLitterLayer(exploreActivityTracker, ISLAND_LITTER_SPOTS, collectedIds);
+      const coinRes = buildCoinRushLayer(exploreActivityTracker, ISLAND_COIN_RUSH_SPAWNS, rushCollectedIds);
       exploreActivityGroup.add(chestRes.group);
       exploreActivityGroup.add(litterRes.group);
+      exploreActivityGroup.add(coinRes.group);
       chestHitboxes = chestRes.hitboxes;
       litterHitboxes = litterRes.hitboxes;
+      coinRushHitboxes = coinRes.hitboxes;
       chestHandles = chestRes.handles;
       litterHandles = litterRes.handles;
+      coinRushHandles = coinRes.handles;
     };
-    rebuildExploreActivities(openedChestIdsRef.current, collectedLitterIdsRef.current);
+    rebuildExploreActivities(
+      openedChestIdsRef.current,
+      collectedLitterIdsRef.current,
+      collectedRushIdsRef.current
+    );
 
     dynamicRigRef.current = {
       rebuildPlayer: (
@@ -1732,6 +1767,23 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
             walkToRef.current = { x: chestDef.x, z: chestDef.z + 2.1 };
           }
           callbacksRef.current.onSelectTreasureChest?.(chestId);
+          return;
+        }
+      }
+
+      const rushHits = raycaster.intersectObjects(coinRushHitboxes, false);
+      if (rushHits.length > 0) {
+        const rushId = rushHits[0].object.userData.rushCoinId as string | undefined;
+        if (rushId) {
+          const spawnDef = ISLAND_COIN_RUSH_SPAWNS.find((s) => s.id === rushId);
+          if (spawnDef) {
+            walkToRef.current = { x: spawnDef.x, z: spawnDef.z };
+            const d = Math.hypot(playerPosRef.current.x - spawnDef.x, playerPosRef.current.z - spawnDef.z);
+            if (d <= 3.2 && !pendingRushIdsRef.current.has(rushId)) {
+              pendingRushIdsRef.current.add(rushId);
+              callbacksRef.current.onCollectRushCoin?.(rushId);
+            }
+          }
           return;
         }
       }
@@ -2398,7 +2450,17 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
         playerRig.leftArm.rotation.x = THREE.MathUtils.lerp(playerRig.leftArm.rotation.x, 0, dt * 8);
         playerRig.rightArm.rotation.x = THREE.MathUtils.lerp(playerRig.rightArm.rotation.x, 0, dt * 8);
       }
-      playerRig.petGroup.position.y = Math.abs(Math.sin(tSec * 4.5)) * 0.14;
+      if (isMoving) {
+        playerRig.petGroup.position.y = Math.abs(Math.sin(tSec * 10.5)) * 0.26;
+        playerRig.petGroup.position.z = -0.82 - Math.sin(tSec * 6) * 0.12;
+        playerRig.petGroup.rotation.z = Math.sin(tSec * 9.5) * 0.08;
+        playerRig.petGroup.rotation.y = Math.sin(tSec * 4) * 0.1;
+      } else {
+        playerRig.petGroup.position.y = Math.abs(Math.sin(tSec * 3.8)) * 0.1;
+        playerRig.petGroup.position.z = THREE.MathUtils.lerp(playerRig.petGroup.position.z, -0.78, dt * 6);
+        playerRig.petGroup.rotation.z = THREE.MathUtils.lerp(playerRig.petGroup.rotation.z, 0, dt * 6);
+        playerRig.petGroup.rotation.y = Math.sin(tSec * 1.6) * 0.28;
+      }
 
       // 4. Quick Warp & 45-degree Step Orbit Camera Glide
       if (rotateStepCommandRef.current) {
@@ -2448,7 +2510,7 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
 
       controls.update();
 
-      // Animate floating Treasure Chest crystals & Volunteer Litter eco-rings
+      // Animate floating Treasure Chest crystals, Volunteer Litter & Coin Rush pickups
       for (let i = 0; i < chestHandles.length; i++) {
         const ch = chestHandles[i];
         if (ch.crystal && !ch.opened) {
@@ -2462,6 +2524,19 @@ export const GeminIsland3DCanvas: React.FC<GeminIsland3DCanvasProps> = ({
       for (let i = 0; i < litterHandles.length; i++) {
         const lh = litterHandles[i];
         lh.sparkleRing.scale.setScalar(1 + Math.sin(tSec * 4.2 + lh.phase) * 0.12);
+      }
+      for (let i = 0; i < coinRushHandles.length; i++) {
+        const cr = coinRushHandles[i];
+        cr.spinner.rotation.y = tSec * 2.6 + cr.phase;
+        cr.spinner.position.y = cr.baseSpinY + Math.sin(tSec * 3.4 + cr.phase) * 0.22;
+        cr.ring.scale.setScalar(1 + Math.sin(tSec * 4.5 + cr.phase) * 0.12);
+        if (!pendingRushIdsRef.current.has(cr.spawnId)) {
+          const distToCoin = Math.hypot(playerPosRef.current.x - cr.x, playerPosRef.current.z - cr.z);
+          if (distToCoin <= 2.35) {
+            pendingRushIdsRef.current.add(cr.spawnId);
+            callbacksRef.current.onCollectRushCoin?.(cr.spawnId);
+          }
+        }
       }
 
       // 5. Nearby Landmark, Resident House, Chest, Litter & Delivery Target Detection

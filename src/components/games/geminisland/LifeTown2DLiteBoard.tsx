@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   Award,
   Box,
+  Coins,
   Compass,
   Flame,
   Gift,
@@ -12,8 +13,10 @@ import {
   MapPin,
   PawPrint,
   Search,
+  Shirt,
   Sparkles,
   Sprout,
+  Users,
   Volume2,
   Zap,
 } from 'lucide-react';
@@ -25,6 +28,7 @@ import {
 import type { SchoolFarmState } from '../../../lib/schoolFarmEngine';
 import {
   FUN_FEVER_MAX_POINTS,
+  ISLAND_COIN_RUSH_SPAWNS,
   KID_STICKER_ALBUM,
   type KidFunLoopState,
 } from '../../../lib/kidFunLoopEngine';
@@ -57,6 +61,9 @@ export interface LifeTown2DLiteBoardProps {
   readyFunCount?: number;
   onOpenKidAdventure?: (tab?: KidAdventureTab) => void;
   onQuickPetAction?: () => void;
+  onCollectRushCoin?: (spawnId: string) => void;
+  onOpenNeighbors?: () => void;
+  onOpenWardrobe?: () => void;
   onSwitchTo3D: () => void;
   onSelectLandmark: (id: IslandLandmarkId) => void;
   onOpenTreasureChest: (chestId: string) => void;
@@ -87,6 +94,9 @@ export const LifeTown2DLiteBoard: React.FC<LifeTown2DLiteBoardProps> = ({
   readyFunCount = 0,
   onOpenKidAdventure,
   onQuickPetAction,
+  onCollectRushCoin,
+  onOpenNeighbors,
+  onOpenWardrobe,
   onSwitchTo3D,
   onSelectLandmark,
   onOpenTreasureChest,
@@ -119,6 +129,14 @@ export const LifeTown2DLiteBoard: React.FC<LifeTown2DLiteBoardProps> = ({
 
   const nextChest = unopenedChests[0] || null;
   const nextLitter = uncollectedLitter[0] || null;
+  const collectedRushSet = useMemo(
+    () => new Set(funLoopState?.collectedRushIds || []),
+    [funLoopState?.collectedRushIds]
+  );
+  const nextRushCoin = useMemo(
+    () => ISLAND_COIN_RUSH_SPAWNS.find((s) => !collectedRushSet.has(s.id)) || null,
+    [collectedRushSet]
+  );
 
   const renderLandmarkCard = (lm: IslandLandmarkDef) => {
     const isSelected = selectedLandmarkId === lm.id;
@@ -370,6 +388,28 @@ export const LifeTown2DLiteBoard: React.FC<LifeTown2DLiteBoardProps> = ({
             )}
           </button>
 
+          {onOpenNeighbors && (
+            <button
+              type="button"
+              onClick={onOpenNeighbors}
+              className="min-h-[42px] rounded-2xl bg-slate-900/80 hover:bg-slate-800 border border-white/10 p-2.5 flex items-center gap-2 text-left cursor-pointer transition"
+            >
+              <Users className="w-4 h-4 text-pink-300 shrink-0" />
+              <span className="text-xs font-black truncate">บ้านเพื่อน & ไลก์</span>
+            </button>
+          )}
+
+          {onOpenWardrobe && (
+            <button
+              type="button"
+              onClick={onOpenWardrobe}
+              className="min-h-[42px] rounded-2xl bg-slate-900/80 hover:bg-slate-800 border border-white/10 p-2.5 flex items-center gap-2 text-left cursor-pointer transition"
+            >
+              <Shirt className="w-4 h-4 text-violet-300 shrink-0" />
+              <span className="text-xs font-black truncate">แต่งตัวฮีโร่</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onOpenDreamMenu}
@@ -398,9 +438,29 @@ export const LifeTown2DLiteBoard: React.FC<LifeTown2DLiteBoardProps> = ({
           </button>
         </section>
 
-        {/* Instant Island Activities in 2D Lite (Chests & Volunteer Cleanup) */}
-        {(nextChest || nextLitter) && (
-          <section className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        {/* Instant Island Activities in 2D Lite (Coin Rush, Chests & Volunteer Cleanup) */}
+        {(nextRushCoin || nextChest || nextLitter) && (
+          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {nextRushCoin && onCollectRushCoin && (
+              <div className="rounded-2xl bg-yellow-950/40 border border-yellow-300/35 p-3 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-black text-yellow-200 truncate flex items-center gap-1">
+                    <Coins className="w-3.5 h-3.5 shrink-0" />
+                    <span>เก็บเหรียญรอบเกาะ ({collectedRushSet.size}/{ISLAND_COIN_RUSH_SPAWNS.length})</span>
+                  </p>
+                  <p className="text-[11px] text-yellow-100/80 truncate">
+                    {nextRushCoin.labelTh} · +{nextRushCoin.rewardCoins}🪙 · ครบ 10 จุดแถมตั๋ววงล้อ!
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onCollectRushCoin(nextRushCoin.id)}
+                  className="h-8 px-3 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 text-xs font-black shrink-0 cursor-pointer"
+                >
+                  เก็บเลย
+                </button>
+              </div>
+            )}
             {nextChest && (
               <div className="rounded-2xl bg-amber-950/40 border border-amber-300/30 p-3 flex items-center justify-between gap-3">
                 <div className="min-w-0">

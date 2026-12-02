@@ -21,8 +21,10 @@ import {
   Package,
   Route,
   ShieldAlert,
+  Shirt,
   Sparkles,
   Ticket,
+  Users,
   Volume2,
   VolumeX,
   Zap,
@@ -52,6 +54,11 @@ interface CityGameWheelOverlayProps {
   activeSeasonTheme?: TownSeasonTheme;
   deliveryMissionActive?: boolean;
   readyFunCount?: number;
+  kidMode?: boolean;
+  onToggleKidMode?: () => void;
+  onOpenNeighbors?: () => void;
+  onOpenWardrobe?: () => void;
+  onOpenArcadeHub?: () => void;
   onOpenKidAdventure?: () => void;
   onClose: () => void;
   onOpenMyHome: () => void;
@@ -90,6 +97,11 @@ export const CityGameWheelOverlay: React.FC<CityGameWheelOverlayProps> = ({
   activeSeasonTheme = 'normal',
   deliveryMissionActive = false,
   readyFunCount = 0,
+  kidMode = true,
+  onToggleKidMode,
+  onOpenNeighbors,
+  onOpenWardrobe,
+  onOpenArcadeHub,
   onOpenKidAdventure,
   onClose,
   onOpenMyHome,
@@ -243,21 +255,39 @@ export const CityGameWheelOverlay: React.FC<CityGameWheelOverlayProps> = ({
                   </span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenLottery();
-                  }}
-                  className="game-card rounded-2xl p-2.5 flex flex-col items-center justify-center gap-1.5 text-center hover:-translate-y-0.5 transition cursor-pointer min-h-[78px]"
-                >
-                  <span className="w-10 h-10 rounded-2xl bg-orange-100 text-orange-700 flex items-center justify-center">
-                    <Ticket className="w-5 h-5" />
-                  </span>
-                  <span className="text-[11px] font-black text-[#2C2218] leading-tight">
-                    หวย & บ่อน
-                  </span>
-                </button>
+                {kidMode && onOpenNeighbors ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenNeighbors();
+                    }}
+                    className="game-card rounded-2xl p-2.5 flex flex-col items-center justify-center gap-1.5 text-center hover:-translate-y-0.5 transition cursor-pointer min-h-[78px]"
+                  >
+                    <span className="w-10 h-10 rounded-2xl bg-pink-100 text-pink-700 flex items-center justify-center">
+                      <Users className="w-5 h-5" />
+                    </span>
+                    <span className="text-[11px] font-black text-[#2C2218] leading-tight">
+                      บ้านเพื่อน/ไลก์
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenLottery();
+                    }}
+                    className="game-card rounded-2xl p-2.5 flex flex-col items-center justify-center gap-1.5 text-center hover:-translate-y-0.5 transition cursor-pointer min-h-[78px]"
+                  >
+                    <span className="w-10 h-10 rounded-2xl bg-orange-100 text-orange-700 flex items-center justify-center">
+                      <Ticket className="w-5 h-5" />
+                    </span>
+                    <span className="text-[11px] font-black text-[#2C2218] leading-tight">
+                      หวย & บ่อน
+                    </span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -271,28 +301,46 @@ export const CityGameWheelOverlay: React.FC<CityGameWheelOverlayProps> = ({
                     <ShieldAlert className="w-5 h-5" />
                   </span>
                   <span className="text-[11px] font-black text-[#2C2218] leading-tight">
-                    จับโจร/กลโกง
+                    {kidMode ? 'ฮีโร่จับโจร' : 'จับโจร/กลโกง'}
                   </span>
                   {hasActiveThiefOrScam && (
                     <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white" />
                   )}
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenGovernance();
-                  }}
-                  className="game-card rounded-2xl p-2.5 flex flex-col items-center justify-center gap-1.5 text-center hover:-translate-y-0.5 transition cursor-pointer min-h-[78px]"
-                >
-                  <span className="w-10 h-10 rounded-2xl bg-violet-100 text-violet-700 flex items-center justify-center">
-                    <Crown className="w-5 h-5" />
-                  </span>
-                  <span className="text-[11px] font-black text-[#2C2218] leading-tight">
-                    สภาเมือง/AI
-                  </span>
-                </button>
+                {kidMode && onOpenWardrobe ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenWardrobe();
+                    }}
+                    className="game-card rounded-2xl p-2.5 flex flex-col items-center justify-center gap-1.5 text-center hover:-translate-y-0.5 transition cursor-pointer min-h-[78px]"
+                  >
+                    <span className="w-10 h-10 rounded-2xl bg-violet-100 text-violet-700 flex items-center justify-center">
+                      <Shirt className="w-5 h-5" />
+                    </span>
+                    <span className="text-[11px] font-black text-[#2C2218] leading-tight">
+                      แต่งตัวเท่ๆ
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenGovernance();
+                    }}
+                    className="game-card rounded-2xl p-2.5 flex flex-col items-center justify-center gap-1.5 text-center hover:-translate-y-0.5 transition cursor-pointer min-h-[78px]"
+                  >
+                    <span className="w-10 h-10 rounded-2xl bg-violet-100 text-violet-700 flex items-center justify-center">
+                      <Crown className="w-5 h-5" />
+                    </span>
+                    <span className="text-[11px] font-black text-[#2C2218] leading-tight">
+                      สภาเมือง/AI
+                    </span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -353,6 +401,23 @@ export const CityGameWheelOverlay: React.FC<CityGameWheelOverlayProps> = ({
                         {readyFunCount}
                       </span>
                     )}
+                  </button>
+                )}
+                {onOpenArcadeHub && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenArcadeHub();
+                    }}
+                    className="game-card rounded-2xl p-2.5 flex flex-col items-center justify-center gap-1.5 text-center hover:-translate-y-0.5 transition cursor-pointer min-h-[78px]"
+                  >
+                    <span className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                      <Gamepad2 className="w-5 h-5" />
+                    </span>
+                    <span className="text-[11px] font-black text-[#2C2218] leading-tight">
+                      มินิเกมส์
+                    </span>
                   </button>
                 )}
               </div>
@@ -479,6 +544,21 @@ export const CityGameWheelOverlay: React.FC<CityGameWheelOverlayProps> = ({
                     <span>เสียง</span>
                   </button>
 
+                  {onToggleKidMode && (
+                    <button
+                      type="button"
+                      onClick={onToggleKidMode}
+                      className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl cursor-pointer ${
+                        kidMode
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'bg-white/80 hover:bg-white text-[#2C2218]'
+                      }`}
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>{kidMode ? 'โหมดเด็ก: เปิด' : 'โหมดผู้ใหญ่ (เต็ม)'}</span>
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     onClick={() => {
@@ -488,7 +568,7 @@ export const CityGameWheelOverlay: React.FC<CityGameWheelOverlayProps> = ({
                     className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/80 hover:bg-white text-[#2C2218] cursor-pointer"
                   >
                     <HeartPulse className="w-3.5 h-3.5 text-rose-600" />
-                    <span>สุขภาพ/บิล</span>
+                    <span>{kidMode ? 'พลังชีวิต' : 'สุขภาพ/บิล'}</span>
                   </button>
 
                   <button

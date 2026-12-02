@@ -248,10 +248,14 @@ import { LifeTown2DLiteBoard } from './LifeTown2DLiteBoard';
 import { KidAdventureModal, type KidAdventureTab } from './KidAdventureModal';
 import { RewardBurstOverlay, type RewardBurstItem } from './RewardBurstOverlay';
 import {
+  collectCoinRushItem,
   countReadyKidFunRewards,
   incrementFunFeverPoint,
+  ISLAND_COIN_RUSH_SPAWNS,
   loadKidFunLoopState,
+  loadKidModeEnabled,
   saveKidFunLoopState,
+  saveKidModeEnabled,
   type KidFunLoopState,
 } from '../../../lib/kidFunLoopEngine';
 import {
@@ -578,10 +582,33 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
   const [funLoopState, setFunLoopState] = useState<KidFunLoopState>(() =>
     loadKidFunLoopState(effectiveSchoolId, effectiveUserId)
   );
+  const [isKidMode, setIsKidMode] = useState<boolean>(() =>
+    loadKidModeEnabled(
+      currentUser?.role !== 'teacher' &&
+        currentUser?.role !== 'admin' &&
+        currentUser?.role !== 'super_admin'
+    )
+  );
   const [showKidAdventureModal, setShowKidAdventureModal] = useState(false);
   const [kidAdventureTab, setKidAdventureTab] = useState<KidAdventureTab>('wheel');
   const [rewardBursts, setRewardBursts] = useState<RewardBurstItem[]>([]);
   const burstTimersRef = useRef<number[]>([]);
+
+  const handleToggleKidMode = useCallback(() => {
+    setIsKidMode((prev) => {
+      const next = !prev;
+      saveKidModeEnabled(next);
+      farmAudio.playSfx('tap');
+      emitAppToast({
+        tone: 'info',
+        title: next ? 'เปิดโหมดเด็ก (เล่นง่าย สนุกไว)' : 'เปิดโหมดเต็ม (ธุรกิจและการเงินครบ)',
+        message: next
+          ? 'เน้นเกมส์ แต่งตัว สัตว์เลี้ยง และเยี่ยมบ้านเพื่อน'
+          : 'แสดงระบบหวย/บ่อน สภาเมือง และสินเชื่อครบทุกเมนู',
+      });
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     setFunLoopState(loadKidFunLoopState(effectiveSchoolId, effectiveUserId));
@@ -746,6 +773,25 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
       onEarnRewards,
       pushRewardBurst,
     ]
+  );
+
+  const funLoopStateRef = useRef(funLoopState);
+  funLoopStateRef.current = funLoopState;
+
+  const handleCollectRushCoin = useCallback(
+    (spawnId: string) => {
+      const outcome = collectCoinRushItem(
+        funLoopStateRef.current,
+        cityStateRef.current,
+        spawnId
+      );
+      if (!outcome.ok || !outcome.cityResult) return;
+      updateFunLoopState(outcome.funState);
+      triggerHaptic(outcome.completedAll ? 'success' : 'light');
+      farmAudio.playSfx(outcome.completedAll ? 'golden' : 'coin');
+      handleApplyCityResult(outcome.cityResult);
+    },
+    [updateFunLoopState, handleApplyCityResult]
   );
 
   // Island Navigation, Floating Spatial Inspector & Optional Expanded Drawer State
@@ -2425,6 +2471,15 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               const res = interactWithCityPet(cityStateRef.current);
               handleApplyCityResult(res);
             }}
+            onCollectRushCoin={handleCollectRushCoin}
+            onOpenNeighbors={() => {
+              setDreamMenuInitialTab('neighbors');
+              setDrawerMode('dream_menu');
+            }}
+            onOpenWardrobe={() => {
+              setDreamMenuInitialTab('wardrobe');
+              setDrawerMode('dream_menu');
+            }}
             onSwitchTo3D={handleToggleViewRenderMode}
             onSelectLandmark={(id) => {
               setSelectedPlacedItemId(null);
@@ -2577,6 +2632,8 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
               }}
               onNearbyChestChange={setNearbyChestId}
               onNearbyLitterChange={setNearbyLitterId}
+              collectedRushIds={funLoopState.collectedRushIds}
+              onCollectRushCoin={handleCollectRushCoin}
             />
           </Suspense>
         )}
@@ -4882,6 +4939,17 @@ export const GeminIslandHubView: React.FC<GeminIslandHubViewProps> = ({
           activeSeasonTheme={dreamTownState.activeSeasonTheme || 'normal'}
           deliveryMissionActive={Boolean(deliveryMission)}
           readyFunCount={readyFunInfo.total}
+          kidMode={isKidMode}
+          onToggleKidMode={handleToggleKidMode}
+          onOpenNeighbors={() => {
+            setDreamMenuInitialTab('neighbors');
+            setDrawerMode('dream_menu');
+          }}
+          onOpenWardrobe={() => {
+            setDreamMenuInitialTab('wardrobe');
+            setDrawerMode('dream_menu');
+          }}
+          onOpenArcadeHub={() => handleSelectLandmark('arcade', true)}
           onOpenKidAdventure={() => openKidAdventure('wheel')}
           onClose={() => setShowGameWheel(false)}
           onOpenMyHome={() => handleSelectLandmark('lifestyle', true)}

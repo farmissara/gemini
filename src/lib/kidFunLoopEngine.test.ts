@@ -4,10 +4,12 @@ import {
   claimDailyLoginGift,
   claimFunFeverChest,
   claimKidStickerReward,
+  collectCoinRushItem,
   countReadyKidFunRewards,
   createDefaultKidFunLoopState,
   FUN_FEVER_MAX_POINTS,
   incrementFunFeverPoint,
+  ISLAND_COIN_RUSH_SPAWNS,
   spinLuckyMysteryWheel,
 } from './kidFunLoopEngine.ts';
 import { normalizeLifeCityState } from './lifeCityEngine.ts';
@@ -76,3 +78,29 @@ test('kidFunLoopEngine — sticker album tracks city progress and awards sticker
   const repeat = claimKidStickerReward(claimPet.funState, city, farm, 'pet_bestie');
   assert.equal(repeat.ok, false);
 });
+
+test('kidFunLoopEngine — coin rush spawns award coins on touch and give bonus gem + spin when 10/10 cleared', () => {
+  const city = normalizeLifeCityState({}, 'sch-1', 'kid-4');
+  let fun = createDefaultKidFunLoopState('sch-1', 'kid-4');
+  const firstId = ISLAND_COIN_RUSH_SPAWNS[0].id;
+
+  const first = collectCoinRushItem(fun, city, firstId, '2026-12-01');
+  assert.equal(first.ok, true);
+  assert.equal(first.completedAll, false);
+  fun = first.funState;
+
+  const dup = collectCoinRushItem(fun, city, firstId, '2026-12-01');
+  assert.equal(dup.ok, false);
+
+  let lastResult = first;
+  for (let i = 1; i < ISLAND_COIN_RUSH_SPAWNS.length; i++) {
+    lastResult = collectCoinRushItem(fun, city, ISLAND_COIN_RUSH_SPAWNS[i].id, '2026-12-01');
+    fun = lastResult.funState;
+  }
+
+  assert.equal(lastResult.ok, true);
+  assert.equal(lastResult.completedAll, true);
+  assert.equal(lastResult.cityResult?.gemGain, 1);
+  assert.equal(fun.wheelSpinsAvailable, 2);
+});
+
