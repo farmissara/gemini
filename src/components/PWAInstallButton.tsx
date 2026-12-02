@@ -16,6 +16,7 @@ import { usePWAInstall } from '../hooks/usePWAInstall';
 import { AppLanguage } from '../types';
 import { QrCodeMatrix } from './QrCodeMatrix';
 import { BaseModal } from './common/BaseModal';
+import { BaanPakKruLogo } from './common/BaanPakKruLogo';
 
 interface PWAInstallButtonProps {
   lang?: AppLanguage;
@@ -575,7 +576,8 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         typeof document !== 'undefined' &&
         createPortal(
           <div className="fixed bottom-5 right-5 z-[110] flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-700 text-white text-xs font-bold shadow-xl">
-            <CheckCircle2 className="w-4 h-4" />
+            <BaanPakKruLogo size={18} />
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>{lang === 'th' ? 'ติดตั้งแอป BaanPakKru บนอุปกรณ์เรียบร้อยแล้ว!' : 'BaanPakKru installed successfully!'}</span>
           </div>,
           document.body

@@ -21,9 +21,12 @@ self.addEventListener('push', (event) => {
     }
   }
 
-  const title = typeof payload.title === 'string' && payload.title.trim()
+  const rawTitle = typeof payload.title === 'string' && payload.title.trim()
     ? payload.title.trim()
     : 'BaanPakKru (บ้านพักครู)';
+  const title = /baanpakkru|บ้านพักครู/i.test(rawTitle)
+    ? rawTitle
+    : `BaanPakKru · ${rawTitle}`;
   const body = typeof payload.body === 'string' && payload.body.trim()
     ? payload.body.trim()
     : 'มีการแจ้งเตือนใหม่จากโรงเรียน';
@@ -41,7 +44,7 @@ self.addEventListener('push', (event) => {
   const options = {
     body,
     icon: '/pwa-192x192.png',
-    badge: '/pwa-192x192.png',
+    badge: '/pwa-badge-96x96.png',
     tag,
     renotify: true,
     silent: false,

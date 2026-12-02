@@ -49,6 +49,7 @@ import {
   saveParentNotificationPreferences,
 } from '../../lib/parentNotifications';
 import { BaseModal } from '../common/BaseModal';
+import { BaanPakKruLogo } from '../common/BaanPakKruLogo';
 
 interface NotificationCenterModalProps {
   isOpen: boolean;
@@ -554,7 +555,7 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
       maxWidthClass="max-w-lg"
       heightClass="max-h-[85dvh]"
       bodyClassName="flex-1 min-h-0 flex flex-col overflow-hidden"
-      icon={<BellRing className="w-5 h-5" />}
+      icon={<BaanPakKruLogo size={24} />}
       title={
         <span className="inline-flex items-center gap-2">
           <span>{lang === 'th' ? 'การแจ้งเตือนของคุณ' : 'Your Notifications'}</span>

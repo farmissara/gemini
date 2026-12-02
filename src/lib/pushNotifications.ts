@@ -1150,12 +1150,15 @@ export async function sendEduVerseNotification(params: {
     Notification.permission === 'granted'
   ) {
     try {
+      const displayTitle = /baanpakkru|บ้านพักครู/i.test(params.title)
+        ? params.title
+        : `BaanPakKru · ${params.title}`;
       const registration = await ensurePushServiceWorkerRegistration();
       if (registration) {
-        await registration.showNotification(params.title, {
+        await registration.showNotification(displayTitle, {
           body: params.body,
           icon: '/pwa-192x192.png',
-          badge: '/pwa-192x192.png',
+          badge: '/pwa-badge-96x96.png',
           tag: notifItem.id,
           renotify: true,
           silent: !settings.sound,
@@ -1168,7 +1171,7 @@ export async function sendEduVerseNotification(params: {
         return notifItem;
       }
 
-      new Notification(params.title, {
+      new Notification(displayTitle, {
         body: params.body,
         icon: '/pwa-192x192.png',
       });

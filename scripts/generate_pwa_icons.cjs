@@ -177,6 +177,56 @@ function drawBaanPakKruIcon(x, y, width, height, isMaskable = false) {
   return [bgR, bgG, bgB, 255];
 }
 
+// Draw monochrome white-on-transparent notification badge silhouette (alpha mask for Android status bar & push header)
+function drawBaanPakKruNotificationBadge(x, y, width, height) {
+  const scale = 0.88 * (width / 512);
+  const cx = width / 2;
+  const cy = height / 2;
+  const vx = 256 + (x - cx) / scale;
+  const vy = 256 + (y - cy) / scale;
+
+  // 1. Open book porch at bottom (separated by a clean transparent gap)
+  if (vx >= 96 && vx <= 416 && vy >= 376 && vy <= 454) {
+    const halfDist = Math.abs(vx - 256) / 160;
+    const topY = 402 - Math.sin(halfDist * Math.PI) * 22;
+    const botY = topY + 46;
+    if (vy >= topY && vy <= botY) {
+      // Transparent center spine notch so the open-book shape is unmistakable
+      if (Math.abs(vx - 256) <= 8) {
+        return [0, 0, 0, 0];
+      }
+      return [255, 255, 255, 255];
+    }
+  }
+
+  // 2. Bold gable roof silhouette
+  const dRoofLeft = pointToSegmentDist(vx, vy, 82, 258, 256, 102);
+  const dRoofRight = pointToSegmentDist(vx, vy, 256, 102, 430, 258);
+  if (Math.min(dRoofLeft, dRoofRight) <= 22) {
+    return [255, 255, 255, 255];
+  }
+
+  // 3. Chimney on right slope
+  if (inRoundedRect(vx, vy, 332, 122, 42, 74, 6)) {
+    return [255, 255, 255, 255];
+  }
+
+  // 4. House body with transparent 4-pane window cutout
+  const roofPeakYAtX = 148 + Math.abs(vx - 256) * (96 / 114);
+  if (vx >= 142 && vx <= 370 && vy >= roofPeakYAtX && vy <= 368) {
+    if (inRoundedRect(vx, vy, 206, 228, 100, 92, 14)) {
+      // Keep window crossbars solid white, punch out the 4 panes as transparent
+      if (Math.abs(vx - 256) <= 6 || Math.abs(vy - 274) <= 6) {
+        return [255, 255, 255, 255];
+      }
+      return [0, 0, 0, 0];
+    }
+    return [255, 255, 255, 255];
+  }
+
+  return [0, 0, 0, 0];
+}
+
 const publicDir = path.resolve(__dirname, '../public');
 if (!fs.existsSync(publicDir)) {
   fs.mkdirSync(publicDir, { recursive: true });
@@ -192,6 +242,9 @@ fs.writeFileSync(path.join(publicDir, 'pwa-512x512.png'), png512);
 
 const pngMaskable = createPng(512, 512, (x, y, w, h) => drawBaanPakKruIcon(x, y, w, h, true));
 fs.writeFileSync(path.join(publicDir, 'pwa-maskable-512x512.png'), pngMaskable);
+
+const pngBadge = createPng(96, 96, (x, y, w, h) => drawBaanPakKruNotificationBadge(x, y, w, h));
+fs.writeFileSync(path.join(publicDir, 'pwa-badge-96x96.png'), pngBadge);
 
 const pngApple = createPng(180, 180, (x, y, w, h) => drawBaanPakKruIcon(x, y, w, h, false));
 fs.writeFileSync(path.join(publicDir, 'apple-touch-icon.png'), pngApple);

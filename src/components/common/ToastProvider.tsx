@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
+import { BaanPakKruLogo } from './BaanPakKruLogo';
 
 export type ToastTone = 'success' | 'error' | 'warning' | 'info';
 
@@ -205,6 +206,12 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               <div className="flex items-start gap-2.5 pl-1">
                 <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${meta.iconClass}`} aria-hidden="true" />
                 <div className="min-w-0 flex-1">
+                  <div className="mb-1 flex items-center gap-1.5">
+                    <BaanPakKruLogo size={14} />
+                    <span className="text-[10px] font-bold tracking-tight text-[var(--color-primary-text)]">
+                      BaanPakKru · บ้านพักครู
+                    </span>
+                  </div>
                   {item.title && (
                     <div className="text-xs font-bold text-[var(--color-text-title)] leading-snug">
                       {item.title}
