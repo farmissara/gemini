@@ -18,29 +18,35 @@ if ('serviceWorker' in navigator && import.meta.env.DEV) {
   }).catch(() => undefined);
 } else if ('serviceWorker' in navigator) {
   const hadController = Boolean(navigator.serviceWorker.controller);
-  let swUpdateReloadPending = false;
+  let swRefreshing = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (hadController && swUpdateReloadPending) {
-      swUpdateReloadPending = false;
-      window.location.reload();
+    if (!hadController || swRefreshing) return;
+    try {
+      const lastReload = Number(window.sessionStorage.getItem('pwa_sw_reloaded_at') || '0');
+      if (Date.now() - lastReload < 15_000) return;
+      window.sessionStorage.setItem('pwa_sw_reloaded_at', String(Date.now()));
+    } catch {
+      // ignore sessionStorage errors
     }
+    swRefreshing = true;
+    window.location.reload();
   });
 
   const updateSW = registerSW({
     immediate: true,
     onNeedRefresh() {
-      // A new version is ready: switch to it right away and reload once it takes control
-      swUpdateReloadPending = true;
       void updateSW(true);
     },
     onRegisteredSW(_swUrl, registration) {
       if (!registration) return;
-      // Look for a newer deploy every 30 minutes and whenever the app comes back to the foreground
+      // Check immediately on boot, on resume from background (iOS/Android PWA), and every 15 minutes
       const check = () => { void registration.update().catch(() => undefined); };
-      window.setInterval(check, 30 * 60 * 1000);
+      check();
+      window.setInterval(check, 15 * 60 * 1000);
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') check();
       });
+      window.addEventListener('pageshow', check);
     },
     onOfflineReady() {
       console.log('[PWA] BaanPakKru (บ้านพักครู) is ready for offline operation.');

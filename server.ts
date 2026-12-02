@@ -892,7 +892,15 @@ async function createApp() {
     app.use(express.static(distDir, {
       setHeaders: (res, filePath) => {
         const base = path.basename(filePath);
-        if (base === 'index.html' || base === 'sw.js' || base === 'push-sw.js' || base === 'manifest.webmanifest') {
+        if (
+          base === 'index.html' ||
+          base === 'sw.js' ||
+          base === 'push-sw.js' ||
+          base === 'manifest.webmanifest' ||
+          base === 'apple-touch-icon.png' ||
+          base === 'icon.svg' ||
+          /^pwa-.*\.png$/i.test(base)
+        ) {
           res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
         }
       },
