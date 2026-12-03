@@ -9,6 +9,10 @@ interface PagedListProps<T> {
   nextLabel?: string;
   paginationLabel?: string;
   navClassName?: string;
+  controlledPage?: number;
+  totalCount?: number;
+  onPageChange?: (nextPage: number) => void;
+  isLoadingPage?: boolean;
 }
 
 export function PagedList<T>({
@@ -19,23 +23,49 @@ export function PagedList<T>({
   previousLabel = 'ก่อนหน้า',
   nextLabel = 'ถัดไป',
   paginationLabel = 'Pagination',
-  navClassName = ''
+  navClassName = '',
+  controlledPage,
+  totalCount,
+  onPageChange,
+  isLoadingPage = false,
 }: PagedListProps<T>) {
-  const [page, setPage] = useState(0);
+  const [internalPage, setInternalPage] = useState(0);
+  const isServerControlled =
+    typeof controlledPage === 'number' &&
+    typeof totalCount === 'number' &&
+    typeof onPageChange === 'function';
+
   const safePageSize = Math.max(1, pageSize);
-  const pageCount = Math.max(1, Math.ceil(items.length / safePageSize));
+  const effectiveTotal = isServerControlled ? totalCount : items.length;
+  const pageCount = Math.max(1, Math.ceil(effectiveTotal / safePageSize));
 
   useEffect(() => {
-    setPage((currentPage) => Math.min(currentPage, pageCount - 1));
-  }, [pageCount]);
+    if (!isServerControlled) {
+      setInternalPage((currentPage) => Math.min(currentPage, pageCount - 1));
+    }
+  }, [pageCount, isServerControlled]);
 
   if (items.length === 0) {
     return <>{emptyState}</>;
   }
 
-  const currentPage = Math.min(page, pageCount - 1);
+  const currentPage = Math.max(
+    0,
+    Math.min(isServerControlled ? controlledPage : internalPage, pageCount - 1),
+  );
   const startIndex = currentPage * safePageSize;
-  const pageItems = items.slice(startIndex, startIndex + safePageSize);
+  const pageItems = isServerControlled
+    ? items
+    : items.slice(startIndex, startIndex + safePageSize);
+
+  const handleSetPage = (nextPage: number) => {
+    const clamped = Math.max(0, Math.min(pageCount - 1, nextPage));
+    if (isServerControlled && onPageChange) {
+      onPageChange(clamped);
+    } else {
+      setInternalPage(clamped);
+    }
+  };
 
   return (
     <div className="space-y-2.5">
@@ -44,19 +74,20 @@ export function PagedList<T>({
         <nav aria-label={paginationLabel} className={`flex flex-wrap items-center justify-center gap-3 pt-2 ${navClassName}`.trim()}>
           <button
             type="button"
-            onClick={() => setPage((currentPage) => Math.max(0, currentPage - 1))}
-            disabled={currentPage === 0}
+            onClick={() => handleSetPage(currentPage - 1)}
+            disabled={currentPage === 0 || isLoadingPage}
             className="rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-3.5 py-1.5 text-xs font-semibold text-[var(--color-text-body)] hover:bg-[var(--color-card-subtle)] disabled:cursor-not-allowed disabled:opacity-45 transition cursor-pointer whitespace-nowrap"
           >
             {previousLabel}
           </button>
           <span aria-live="polite" className="min-w-[3.5rem] text-center text-[11px] font-semibold text-[var(--color-text-muted)] tabular-nums">
             {currentPage + 1} / {pageCount}
+            {isServerControlled ? ` (${effectiveTotal})` : ''}
           </span>
           <button
             type="button"
-            onClick={() => setPage((currentPage) => Math.min(pageCount - 1, currentPage + 1))}
-            disabled={currentPage === pageCount - 1}
+            onClick={() => handleSetPage(currentPage + 1)}
+            disabled={currentPage === pageCount - 1 || isLoadingPage}
             className="rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-3.5 py-1.5 text-xs font-semibold text-[var(--color-text-body)] hover:bg-[var(--color-card-subtle)] disabled:cursor-not-allowed disabled:opacity-45 transition cursor-pointer whitespace-nowrap"
           >
             {nextLabel}
@@ -66,3 +97,4 @@ export function PagedList<T>({
     </div>
   );
 }
+

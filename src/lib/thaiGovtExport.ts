@@ -1,4 +1,4 @@
-import * as XLSX from 'xlsx';
+import { loadXlsx } from './lazyXlsx';
 import type { Course, GradeRecord, GradingSystem, School, Student, Teacher } from '../types';
 import { calculateStudentAcademicSummary, getStudentPrefixTh, resolveEffectiveGrade } from './moeGrading';
 import { COURSE_LEARNING_AREA_OPTIONS, getCourseType, inferCourseLearningArea } from './courseClassification';
@@ -282,12 +282,13 @@ export function buildSgsNietsGpaxRows(
   });
 }
 
-export function downloadGovtExportFile(
+export async function downloadGovtExportFile(
   format: GovtExportFormatId,
   fileFormat: 'xlsx' | 'csv',
   rows: Record<string, string | number>[],
   schoolCode: string = 'school'
-): void {
+): Promise<void> {
+  const XLSX = await loadXlsx();
   const safeRows = rows.length > 0 ? rows : [{ info: 'ไม่พบข้อมูลสำหรับส่งออก' }];
   const ws = XLSX.utils.json_to_sheet(safeRows);
   const dateStamp = new Date().toISOString().slice(0, 10);

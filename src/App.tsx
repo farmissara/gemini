@@ -30,19 +30,30 @@ import {
   readSavedNavState,
   syncUrlNavParams,
   writeSavedNavState,
+  type HistoryNavSnapshot,
 } from './features/navigation/navPersistence';
+import { NavigationProvider } from './features/navigation/NavigationContext';
 import { MobileBottomNav } from './features/navigation/MobileBottomNav';
 import { SchoolErpViewSwitch } from './features/navigation/SchoolErpViewSwitch';
 import { AppModalsHost } from './features/navigation/AppModalsHost';
 import { BiometricLockScreen } from './features/auth/BiometricLockScreen';
 import { useScheduleNotificationWatcher } from './features/school/useScheduleNotificationWatcher';
 import { useSchoolScope } from './features/school/useSchoolScope';
+import { SchoolDataProvider } from './features/school/SchoolDataContext';
 import {
   getAcademicYearStartDate,
   useSchoolDataManager,
   type ConfirmModalConfig,
   type NavCallbacks,
 } from './features/school/useSchoolDataManager';
+import {
+  CommandPaletteModal,
+  OPEN_GLOBAL_SEARCH_EVENT,
+} from './components/layout/CommandPaletteModal';
+import {
+  clearAllUnsavedDirtySources,
+  hasAnyUnsavedChanges,
+} from './hooks/useUnsavedChangesGuard';
 
 import { lazyNamedWithRetry } from './lib/lazyWithRetry';
 
@@ -73,7 +84,10 @@ export const App: React.FC = () => {
   const [showNotificationModal, setShowNotificationModal] = useState(false);
   const [showCentralExamPopup, setShowCentralExamPopup] = useState(false);
   const [showSchemaMigrationModal, setShowSchemaMigrationModal] = useState(false);
+  const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [dismissedPortraitGameTip, setDismissedPortraitGameTip] = useState(false);
+  const hasMountedNavHistoryRef = useRef(false);
+  const isPoppingNavHistoryRef = useRef(false);
 
   const navCallbacksRef = useRef<NavCallbacks>({
     onLoginNavigate: () => {},
@@ -92,6 +106,24 @@ export const App: React.FC = () => {
       getSchoolFeatureFlags(data.activeSchool.id, data.activeSchool.schoolTier || 'enterprise'))
     : undefined;
 
+  const requestUnsavedConfirm = (proceed: () => void) => {
+    setConfirmModal({
+      title: prefs.lang === 'th' ? 'มีการแก้ไขที่ยังไม่บันทึก' : 'Unsaved Changes',
+      description:
+        prefs.lang === 'th'
+          ? 'คุณมีข้อมูลที่แก้ไขค้างไว้และยังไม่ได้บันทึก ต้องการละทิ้งการแก้ไขและเปลี่ยนหน้าหรือไม่?'
+          : 'You have unsaved edits on this page. Discard changes and leave?',
+      confirmLabel: prefs.lang === 'th' ? 'ละทิ้งและเปลี่ยนหน้า' : 'Discard & Leave',
+      cancelLabel: prefs.lang === 'th' ? 'อยู่หน้านี้ต่อ' : 'Stay Here',
+      tone: 'warning',
+      onConfirm: () => {
+        setConfirmModal(null);
+        clearAllUnsavedDirtySources();
+        proceed();
+      },
+    });
+  };
+
   const nav = useTabNavigation({
     deepLinkParams,
     currentRole: data.currentRole,
@@ -103,6 +135,7 @@ export const App: React.FC = () => {
     onSetSuperAdminSchoolView: data.setIsSuperAdminSchoolView,
     onOpenBackupCenter: () => setShowBackupCenterModal(true),
     onSyncError: data.setDataSyncError,
+    onRequestConfirmUnsaved: requestUnsavedConfirm,
   });
 
   navCallbacksRef.current = {
@@ -158,7 +191,10 @@ export const App: React.FC = () => {
   };
 
   useEffect(() => {
-    if (!data.currentUser) return;
+    if (!data.currentUser) {
+      hasMountedNavHistoryRef.current = false;
+      return;
+    }
     writeSavedNavState({
       userId: data.currentUser.id,
       currentTab: nav.currentTab,
@@ -170,10 +206,23 @@ export const App: React.FC = () => {
       isSuperAdminSchoolView: data.isSuperAdminSchoolView,
       schoolId: data.activeSchool.id || undefined,
     });
+    const shouldPush =
+      !prefs.shouldShowMobileView &&
+      hasMountedNavHistoryRef.current &&
+      !isPoppingNavHistoryRef.current;
+    hasMountedNavHistoryRef.current = true;
+    isPoppingNavHistoryRef.current = false;
     syncUrlNavParams({
       currentTab: nav.currentTab,
       programMode: nav.programMode,
       isMobileView: prefs.shouldShowMobileView,
+      pushHistory: shouldPush,
+      snapshot: {
+        dashboardInitialSubTab: nav.dashboardInitialSubTab,
+        systemSettingsInitialTab: nav.systemSettingsInitialTab,
+        superAdminSubTab: nav.superAdminSubTab,
+        studentsSubTab: nav.studentsSubTab,
+      },
     });
   }, [
     data.currentUser?.id,
@@ -186,6 +235,171 @@ export const App: React.FC = () => {
     nav.superAdminSubTab,
     nav.studentsSubTab,
     prefs.shouldShowMobileView,
+  ]);
+
+  // Global Ctrl+K / Cmd+K Command Palette listener across Desktop & Mobile
+  useEffect(() => {
+    if (!data.currentUser) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setShowCommandPalette((prev) => !prev);
+      }
+    };
+    const handleOpenCommandPalette = () => setShowCommandPalette(true);
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener(OPEN_GLOBAL_SEARCH_EVENT, handleOpenCommandPalette);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener(OPEN_GLOBAL_SEARCH_EVENT, handleOpenCommandPalette);
+    };
+  }, [data.currentUser]);
+
+  // Browser / Mobile Back button support (close topmost overlay first, then navigate back)
+  useEffect(() => {
+    if (!data.currentUser || typeof window === 'undefined') return;
+    const restoreCurrentHistoryEntry = () => {
+      syncUrlNavParams({
+        currentTab: nav.currentTab,
+        programMode: nav.programMode,
+        isMobileView: prefs.shouldShowMobileView,
+        pushHistory: true,
+        snapshot: {
+          dashboardInitialSubTab: nav.dashboardInitialSubTab,
+          systemSettingsInitialTab: nav.systemSettingsInitialTab,
+          superAdminSubTab: nav.superAdminSubTab,
+          studentsSubTab: nav.studentsSubTab,
+        },
+      });
+    };
+
+    const handlePopState = (event: PopStateEvent) => {
+      if (showCommandPalette) {
+        setShowCommandPalette(false);
+        restoreCurrentHistoryEntry();
+        return;
+      }
+      if (confirmModal) {
+        setConfirmModal(null);
+        restoreCurrentHistoryEntry();
+        return;
+      }
+      if (selectedStudentForReport) {
+        setSelectedStudentForReport(null);
+        restoreCurrentHistoryEntry();
+        return;
+      }
+      if (selectedStudentForProfile) {
+        setSelectedStudentForProfile(null);
+        restoreCurrentHistoryEntry();
+        return;
+      }
+      if (showProfileModal) {
+        setShowProfileModal(false);
+        restoreCurrentHistoryEntry();
+        return;
+      }
+      if (showSchoolSwitcher) {
+        setShowSchoolSwitcher(false);
+        restoreCurrentHistoryEntry();
+        return;
+      }
+      if (showImportExportModal) {
+        setShowImportExportModal(false);
+        restoreCurrentHistoryEntry();
+        return;
+      }
+      if (showBackupCenterModal) {
+        setShowBackupCenterModal(false);
+        restoreCurrentHistoryEntry();
+        return;
+      }
+      if (showGuideModal) {
+        setShowGuideModal(false);
+        restoreCurrentHistoryEntry();
+        return;
+      }
+      if (showOnboardingTutorModal) {
+        setShowOnboardingTutorModal(false);
+        restoreCurrentHistoryEntry();
+        return;
+      }
+      if (showGpsModal) {
+        setShowGpsModal(false);
+        restoreCurrentHistoryEntry();
+        return;
+      }
+      if (showNotificationModal) {
+        setShowNotificationModal(false);
+        restoreCurrentHistoryEntry();
+        return;
+      }
+      if (showSchemaMigrationModal) {
+        setShowSchemaMigrationModal(false);
+        restoreCurrentHistoryEntry();
+        return;
+      }
+      if (showCentralExamPopup) {
+        setShowCentralExamPopup(false);
+        restoreCurrentHistoryEntry();
+        return;
+      }
+      if (prefs.isMobileMenuOpen) {
+        prefs.setIsMobileMenuOpen(false);
+        restoreCurrentHistoryEntry();
+        return;
+      }
+
+      if (prefs.shouldShowMobileView) return;
+
+      const state = event.state as HistoryNavSnapshot | null;
+      if (!state?.eduverseNav) return;
+
+      const applyHistoryState = () => {
+        isPoppingNavHistoryRef.current = true;
+        if (state.programMode) nav.setProgramMode(state.programMode);
+        if (state.dashboardInitialSubTab) nav.setDashboardInitialSubTab(state.dashboardInitialSubTab);
+        if (state.systemSettingsInitialTab) nav.setSystemSettingsInitialTab(state.systemSettingsInitialTab);
+        if (state.superAdminSubTab) nav.setSuperAdminSubTab(state.superAdminSubTab);
+        if (state.studentsSubTab) nav.setStudentsSubTab(state.studentsSubTab);
+        if (state.currentTab) nav.setCurrentTab(state.currentTab);
+      };
+
+      if (hasAnyUnsavedChanges()) {
+        restoreCurrentHistoryEntry();
+        requestUnsavedConfirm(applyHistoryState);
+        return;
+      }
+
+      applyHistoryState();
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [
+    data.currentUser,
+    prefs.shouldShowMobileView,
+    prefs.isMobileMenuOpen,
+    showCommandPalette,
+    confirmModal,
+    selectedStudentForReport,
+    selectedStudentForProfile,
+    showProfileModal,
+    showSchoolSwitcher,
+    showImportExportModal,
+    showBackupCenterModal,
+    showGuideModal,
+    showOnboardingTutorModal,
+    showGpsModal,
+    showNotificationModal,
+    showSchemaMigrationModal,
+    showCentralExamPopup,
+    nav.currentTab,
+    nav.programMode,
+    nav.dashboardInitialSubTab,
+    nav.systemSettingsInitialTab,
+    nav.superAdminSubTab,
+    nav.studentsSubTab,
   ]);
 
   // Load LMS lessons once the active school data is ready (used by ERP Dashboard, Mobile Shell, and LMS mode)
@@ -448,10 +662,46 @@ export const App: React.FC = () => {
     />
   );
 
+  const commandPalette = (
+    <CommandPaletteModal
+      isOpen={showCommandPalette}
+      onClose={() => setShowCommandPalette(false)}
+      lang={prefs.lang}
+      currentRole={data.currentRole}
+      isSuperAdminSchoolView={data.isSuperAdminSchoolView}
+      featureFlags={scope.activeFeatureFlags}
+      currentUser={data.currentUser}
+      schoolId={data.activeSchool.id}
+      students={scope.viewStudents}
+      teachers={scope.viewTeachers}
+      courses={scope.viewCourses}
+      onNavigateTab={(tab) => {
+        if (prefs.shouldShowMobileView) {
+          prefs.setDeviceViewPreference('desktop');
+        }
+        nav.handleChangeProgramMode('school_erp');
+        nav.navigateToAppTab(tab);
+      }}
+      onOpenStudentProfile={setSelectedStudentForProfile}
+      onSelectTeacher={() => {
+        if (prefs.shouldShowMobileView) prefs.setDeviceViewPreference('desktop');
+        nav.handleChangeProgramMode('school_erp');
+        nav.navigateToAppTab('teachers');
+      }}
+      onSelectCourse={() => {
+        if (prefs.shouldShowMobileView) prefs.setDeviceViewPreference('desktop');
+        nav.handleChangeProgramMode('school_erp');
+        nav.navigateToAppTab('courses');
+      }}
+    />
+  );
+
   // Mobile App Shell View
   if (prefs.shouldShowMobileView) {
     return (
-      <div className="h-dvh overflow-hidden bg-[var(--color-canvas)] text-[var(--color-text-body)] font-sans">
+      <SchoolDataProvider value={data}>
+        <NavigationProvider value={nav}>
+          <div className="h-dvh overflow-hidden bg-[var(--color-canvas)] text-[var(--color-text-body)] font-sans">
         <ViewErrorBoundary resetKey={`mobile-shell:${data.activeSchool.id}`} lang={prefs.lang} viewName="MobileAppShell">
           <Suspense fallback={<div className="p-4"><PageSkeleton compact rows={5} /></div>}>
             <MobileAppShell
@@ -585,9 +835,12 @@ export const App: React.FC = () => {
               onCreateCustomReward={data.handleCreateCustomReward}
             />
             {sharedModalsHost}
+            {commandPalette}
           </Suspense>
         </ViewErrorBoundary>
       </div>
+        </NavigationProvider>
+      </SchoolDataProvider>
     );
   }
 
@@ -646,7 +899,9 @@ export const App: React.FC = () => {
   };
 
   return (
-    <GuideTourProvider
+    <SchoolDataProvider value={data}>
+      <NavigationProvider value={nav}>
+        <GuideTourProvider
       currentRole={data.currentRole}
       currentTab={nav.programMode === 'lms_classroom' ? 'lms_classroom' : nav.programMode === 'parent_portal' ? 'parent_portal' : nav.currentTab}
       lang={prefs.lang}
@@ -1105,8 +1360,11 @@ export const App: React.FC = () => {
         />
 
         {sharedModalsHost}
+        {commandPalette}
       </div>
     </GuideTourProvider>
+      </NavigationProvider>
+    </SchoolDataProvider>
   );
 };
 

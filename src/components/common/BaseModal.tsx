@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
@@ -25,6 +25,44 @@ interface BaseModalProps {
   children: React.ReactNode;
 }
 
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
+let activeScrollLockCount = 0;
+let previousBodyOverflow = '';
+
+function acquireBodyScrollLock(): () => void {
+  if (typeof document === 'undefined') return () => {};
+  if (activeScrollLockCount === 0) {
+    previousBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+  }
+  activeScrollLockCount += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    activeScrollLockCount = Math.max(0, activeScrollLockCount - 1);
+    if (activeScrollLockCount === 0) {
+      document.body.style.overflow = previousBodyOverflow;
+    }
+  };
+}
+
+function getFocusableElements(container: HTMLElement | null): HTMLElement[] {
+  if (!container) return [];
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter((el) => {
+    if (el.hasAttribute('disabled') || el.getAttribute('aria-hidden') === 'true') return false;
+    return true;
+  });
+}
+
 export const BaseModal: React.FC<BaseModalProps> = ({
   isOpen,
   onClose,
@@ -47,18 +85,83 @@ export const BaseModal: React.FC<BaseModalProps> = ({
   closeDisabled = false,
   children,
 }) => {
+  const modalRef = useRef<HTMLElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  const titleId = useId();
+
   useEffect(() => {
-    if (!isOpen) return;
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!isOpen || typeof document === 'undefined') return;
+
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+    const releaseScrollLock = acquireBodyScrollLock();
+
+    const rafId = window.requestAnimationFrame(() => {
+      const container = modalRef.current;
+      if (!container) return;
+      if (container.contains(document.activeElement)) return;
+      const focusables = getFocusableElements(container);
+      const preferredTarget =
+        container.querySelector<HTMLElement>('[data-autofocus="true"]') ||
+        focusables.find((el) => el.getAttribute('aria-label') !== 'ปิดหน้าต่าง') ||
+        focusables[0] ||
+        container;
+      preferredTarget.focus({ preventScroll: true });
+    });
+
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !closeDisabled) {
-        onClose();
+        event.stopPropagation();
+        onCloseRef.current();
+        return;
+      }
+
+      if (event.key === 'Tab') {
+        const container = modalRef.current;
+        if (!container) return;
+        const focusables = getFocusableElements(container);
+        if (focusables.length === 0) {
+          event.preventDefault();
+          container.focus();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+
+        if (event.shiftKey) {
+          if (!active || active === first || !container.contains(active)) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (!active || active === last || !container.contains(active)) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
+
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose, closeDisabled]);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('keydown', handleKeyDown);
+      releaseScrollLock();
+      const prev = previousFocusRef.current;
+      if (prev && typeof prev.focus === 'function' && document.contains(prev)) {
+        window.requestAnimationFrame(() => prev.focus({ preventScroll: true }));
+      }
+    };
+  }, [isOpen, closeDisabled]);
 
   if (!isOpen || typeof document === 'undefined') return null;
+
+  const hasVisibleTitle = !hideHeader && Boolean(title);
 
   return createPortal(
     <div
@@ -68,10 +171,13 @@ export const BaseModal: React.FC<BaseModalProps> = ({
       }}
     >
       <section
+        ref={modalRef}
+        tabIndex={-1}
         role={role}
         aria-modal="true"
-        aria-label={typeof title === 'string' && title ? title : undefined}
-        className={`modal-enter w-full ${fullscreen ? 'max-w-none h-dvh max-h-dvh rounded-none border-0' : `${maxWidthClass} ${heightClass} rounded-t-2xl sm:rounded-2xl border border-[var(--color-border)]`} flex flex-col overflow-hidden bg-[var(--color-card)] text-[var(--color-text-body)] shadow-2xl ${surfaceClassName}`}
+        aria-labelledby={hasVisibleTitle ? titleId : undefined}
+        aria-label={!hasVisibleTitle && typeof title === 'string' && title ? title : undefined}
+        className={`modal-enter w-full ${fullscreen ? 'max-w-none h-dvh max-h-dvh rounded-none border-0' : `${maxWidthClass} ${heightClass} rounded-t-2xl sm:rounded-2xl border border-[var(--color-border)]`} flex flex-col overflow-hidden bg-[var(--color-card)] text-[var(--color-text-body)] shadow-2xl focus:outline-none ${surfaceClassName}`}
       >
         {showMobileHandle && (
           <div className="no-print pt-2 pb-0.5 flex justify-center sm:hidden shrink-0">
@@ -88,7 +194,7 @@ export const BaseModal: React.FC<BaseModalProps> = ({
                 </div>
               )}
               <div className="min-w-0">
-                <h2 className="text-sm sm:text-base font-bold text-[var(--color-text-title)] truncate">
+                <h2 id={titleId} className="text-sm sm:text-base font-bold text-[var(--color-text-title)] truncate">
                   {title}
                 </h2>
                 {subtitle && (
@@ -127,3 +233,4 @@ export const BaseModal: React.FC<BaseModalProps> = ({
     document.body,
   );
 };
+

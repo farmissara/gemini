@@ -79,6 +79,7 @@ import { buildPersonalDailyAttendanceRows } from '../lib/personalAttendanceHisto
 import { sendEduVerseNotification } from '../lib/pushNotifications';
 import { TableActionMenu } from '../components/common/TableActionMenu';
 import { StatusBadge } from '../components/common/StatusBadge';
+import { getSupabaseClient, queryAttendancePaginated } from '../lib/supabase';
 
 interface AttendanceViewProps {
   students: Student[];
@@ -450,6 +451,100 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
     }
     return filteredLogs;
   }, [filteredLogs, logScopeFilter, loggedInProfile, currentUser]);
+
+  const ATTENDANCE_LOG_PAGE_SIZE = 6;
+  const [attendanceServerPage, setAttendanceServerPage] = useState(0);
+  const [attendanceServerRows, setAttendanceServerRows] = useState<AttendanceRecord[] | null>(null);
+  const [attendanceServerTotal, setAttendanceServerTotal] = useState<number | null>(null);
+  const [isAttendancePageLoading, setIsAttendancePageLoading] = useState(false);
+
+  const canUseAttendanceServerPagination =
+    Boolean(getSupabaseClient()) &&
+    Boolean(activeSchool?.id) &&
+    !isRestrictedViewer &&
+    classFilter === 'all' &&
+    teacherFilter === 'all' &&
+    courseFilter === 'all' &&
+    (logScopeFilter === 'all' || (logScopeFilter === 'mine' && Boolean(loggedInProfile.targetId)));
+
+  useEffect(() => {
+    setAttendanceServerPage(0);
+  }, [
+    activeSchool?.id,
+    startDateFilter,
+    endDateFilter,
+    classFilter,
+    teacherFilter,
+    courseFilter,
+    logScopeFilter,
+  ]);
+
+  useEffect(() => {
+    const client = getSupabaseClient();
+    const schoolId = activeSchool?.id;
+    if (!client || !schoolId || !canUseAttendanceServerPagination) {
+      setAttendanceServerRows(null);
+      setAttendanceServerTotal(null);
+      setIsAttendancePageLoading(false);
+      return;
+    }
+
+    let active = true;
+    setIsAttendancePageLoading(true);
+    const queryBase = {
+      schoolId,
+      startDate: startDateFilter || undefined,
+      endDate: endDateFilter || undefined,
+      studentId: logScopeFilter === 'mine' ? loggedInProfile.targetId : undefined,
+      pageSize: ATTENDANCE_LOG_PAGE_SIZE,
+    };
+
+    const timer = window.setTimeout(() => {
+      void queryAttendancePaginated({
+        ...queryBase,
+        page: attendanceServerPage + 1,
+      })
+        .then((res) => {
+          if (!active) return;
+          if (res.fromServer) {
+            setAttendanceServerRows(res.rows);
+            setAttendanceServerTotal(res.total);
+            if ((attendanceServerPage + 1) * ATTENDANCE_LOG_PAGE_SIZE < res.total) {
+              void queryAttendancePaginated({
+                ...queryBase,
+                page: attendanceServerPage + 2,
+              }).catch(() => {});
+            }
+          } else {
+            setAttendanceServerRows(null);
+            setAttendanceServerTotal(null);
+          }
+        })
+        .catch(() => {
+          if (active) {
+            setAttendanceServerRows(null);
+            setAttendanceServerTotal(null);
+          }
+        })
+        .finally(() => {
+          if (active) setIsAttendancePageLoading(false);
+        });
+    }, 200);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [
+    activeSchool?.id,
+    canUseAttendanceServerPagination,
+    startDateFilter,
+    endDateFilter,
+    logScopeFilter,
+    loggedInProfile.targetId,
+    attendanceServerPage,
+    attendance.length,
+  ]);
 
   const applyQuickDatePreset = (preset: 'today' | '7d' | 'month' | 'all') => {
     const today = getLocalDateString();
@@ -1650,15 +1745,34 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                 />
               ) : (
                 <div className="divide-y divide-[var(--color-border)]">
-                  {displayedFilteredLogs.length === 0 ? (
-                    <EmptyState
-                      compact
-                      icon={QrCode}
-                      title={logScopeFilter === 'mine' ? 'ไม่พบบันทึกเช็คชื่อของบัญชีคุณในวันนี้' : 'ไม่พบบันทึกการเข้าเรียนในวันที่เลือก'}
-                      description="ลองเปลี่ยนช่วงวันที่ ระดับชั้น หรือสลับดูรายการทั้งหมด"
-                    />
-                  ) : (
-                    <PagedList items={displayedFilteredLogs} pageSize={6} renderItem={(log) => {
+                  {(() => {
+                    const usingServerLogs =
+                      canUseAttendanceServerPagination &&
+                      attendanceServerRows !== null &&
+                      typeof attendanceServerTotal === 'number' &&
+                      (attendanceServerRows.length > 0 || attendanceServerTotal === 0 || displayedFilteredLogs.length === 0);
+                    const activeLogs = usingServerLogs ? attendanceServerRows : displayedFilteredLogs;
+
+                    if (activeLogs.length === 0 && !isAttendancePageLoading) {
+                      return (
+                        <EmptyState
+                          compact
+                          icon={QrCode}
+                          title={logScopeFilter === 'mine' ? 'ไม่พบบันทึกเช็คชื่อของบัญชีคุณในวันนี้' : 'ไม่พบบันทึกการเข้าเรียนในวันที่เลือก'}
+                          description="ลองเปลี่ยนช่วงวันที่ ระดับชั้น หรือสลับดูรายการทั้งหมด"
+                        />
+                      );
+                    }
+
+                    return (
+                    <PagedList
+                      items={activeLogs}
+                      pageSize={ATTENDANCE_LOG_PAGE_SIZE}
+                      controlledPage={usingServerLogs ? attendanceServerPage : undefined}
+                      totalCount={usingServerLogs ? attendanceServerTotal : undefined}
+                      onPageChange={usingServerLogs ? setAttendanceServerPage : undefined}
+                      isLoadingPage={usingServerLogs ? isAttendancePageLoading : false}
+                      renderItem={(log) => {
                       const student = students.find(s => s.id === log.studentId);
                       const name = log.userName || (student ? `${student.firstNameTh} ${student.lastNameTh}` : log.studentId);
                       const photoSrc = log.photoUrl || log.userAvatar || student?.avatarUrl;
@@ -1748,7 +1862,8 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                         </div>
                       );
                     }} />
-                  )}
+                    );
+                  })()}
                 </div>
               )}
 

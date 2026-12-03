@@ -1,4 +1,4 @@
-import * as XLSX from 'xlsx';
+import { loadXlsx } from './lazyXlsx';
 import {
   AttendanceRecord,
   AttendanceStatus,
@@ -257,6 +257,7 @@ export async function readSpreadsheetFile(file: File): Promise<ParsedSpreadsheet
   let matrix: unknown[][] = [];
 
   if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls')) {
+    const XLSX = await loadXlsx();
     const buffer = await file.arrayBuffer();
     const wb = XLSX.read(buffer, { type: 'array' });
     const firstSheet = wb.SheetNames[0];
@@ -455,12 +456,14 @@ function isValidCalendarDate(year: number, month: number, day: number): boolean 
 
 function normalizeSpreadsheetDate(raw: unknown): string | null {
   if (typeof raw === 'number' && Number.isFinite(raw) && raw > 25000 && raw < 90000) {
-    const parsed = XLSX.SSF.parse_date_code(raw);
-    if (parsed && parsed.y && parsed.m && parsed.d) {
-      let y = parsed.y;
+    const parsedDate = new Date(Date.UTC(1899, 11, 30) + Math.floor(raw) * 86400000);
+    if (!Number.isNaN(parsedDate.getTime())) {
+      let y = parsedDate.getUTCFullYear();
+      const m = parsedDate.getUTCMonth() + 1;
+      const d = parsedDate.getUTCDate();
       if (y > 2400) y -= 543;
-      if (isValidCalendarDate(y, parsed.m, parsed.d)) {
-        return `${String(y).padStart(4, '0')}-${String(parsed.m).padStart(2, '0')}-${String(parsed.d).padStart(2, '0')}`;
+      if (isValidCalendarDate(y, m, d)) {
+        return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
       }
     }
   }
@@ -1264,17 +1267,18 @@ function buildRowsForEntityExport(
   });
 }
 
-export function exportEntityData(
+export async function exportEntityData(
   entity: ManagedImportEntity,
   format: 'xlsx' | 'csv',
   records: any[],
   context?: { students?: Student[]; courses?: Course[] }
-): void {
+): Promise<void> {
   const schema = ENTITY_IMPORT_SCHEMAS[entity];
   const rows = buildRowsForEntityExport(entity, records, context);
   const dateTag = getLocalDateString();
 
   if (format === 'xlsx') {
+    const XLSX = await loadXlsx();
     const sheet = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, sheet, schema.titleEn);
@@ -1293,10 +1297,10 @@ export function exportEntityData(
   );
 }
 
-export function downloadEntityTemplate(
+export async function downloadEntityTemplate(
   entity: ManagedImportEntity,
   format: 'xlsx' | 'csv'
-): void {
+): Promise<void> {
   const schema = ENTITY_IMPORT_SCHEMAS[entity];
   const sampleRow: Record<string, string> = {};
   schema.fields.forEach((f) => {
@@ -1304,6 +1308,7 @@ export function downloadEntityTemplate(
   });
 
   if (format === 'xlsx') {
+    const XLSX = await loadXlsx();
     const sheet = XLSX.utils.json_to_sheet([sampleRow]);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, sheet, 'Template');
@@ -1321,11 +1326,11 @@ export function downloadEntityTemplate(
   );
 }
 
-export function exportFailedRowsReport(
+export async function exportFailedRowsReport(
   entity: ManagedImportEntity,
   failedRows: FailedImportRow[],
   format: 'xlsx' | 'csv' = 'xlsx'
-): void {
+): Promise<void> {
   if (failedRows.length === 0) return;
   const rows = failedRows.map((item) => ({
     'แถวที่ (Row)': item.rowNumber,
@@ -1348,6 +1353,7 @@ export function exportFailedRowsReport(
     return;
   }
 
+  const XLSX = await loadXlsx();
   const sheet = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, sheet, 'Failed_Rows');

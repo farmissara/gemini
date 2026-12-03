@@ -103,6 +103,8 @@ import { EmptyState } from '../components/common/EmptyState';
 import { emitAppToast } from '../components/common/ToastProvider';
 import { StatusBadge, type StatusBadgeStatus } from '../components/common/StatusBadge';
 import { StudentsAnalyticsTab } from '../features/students/StudentsAnalyticsTab';
+import { studentFormSchema, validateWithSchema } from '../lib/formValidation';
+import { useUnsavedChangesGuard } from '../hooks/useUnsavedChangesGuard';
 
 const StudentAvatar: React.FC<{
   src?: string;
@@ -805,41 +807,89 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
     }
   }, [availableRooms, roomFilter]);
 
+  const SERVER_PAGE_SIZE = 12;
+  const [serverPage, setServerPage] = useState(0);
   const [serverMatchedTotal, setServerMatchedTotal] = useState<number | null>(null);
+  const [serverPageRows, setServerPageRows] = useState<Student[] | null>(null);
+  const [isServerPageLoading, setIsServerPageLoading] = useState(false);
+
+  const canUseServerPagination =
+    Boolean(getSupabaseClient()) &&
+    Boolean(activeSchool?.id) &&
+    sortBy === 'default' &&
+    !gradeFilter.startsWith('cat_') &&
+    statusFilter !== 'transferred';
+
+  useEffect(() => {
+    setServerPage(0);
+  }, [activeSchool?.id, searchTerm, gradeFilter, roomFilter, statusFilter, sortBy]);
 
   useEffect(() => {
     const client = getSupabaseClient();
     const schoolId = activeSchool?.id;
-    if (!client || !schoolId) {
-      setServerMatchedTotal(null);
+    if (!client || !schoolId || !canUseServerPagination) {
+      setServerPageRows(null);
+      if (!client || !schoolId) setServerMatchedTotal(null);
+      setIsServerPageLoading(false);
       return;
     }
     let active = true;
+    setIsServerPageLoading(true);
+    const queryBase = {
+      schoolId,
+      search: searchTerm.trim() || undefined,
+      gradeLevel: gradeFilter !== 'all' ? gradeFilter : 'ALL',
+      room: roomFilter !== 'all' ? roomFilter : 'ALL',
+      status: statusFilter !== 'all' ? statusFilter : 'ALL',
+      pageSize: SERVER_PAGE_SIZE,
+    };
+
     const timer = window.setTimeout(() => {
       void queryStudentsPaginated({
-        schoolId,
-        search: searchTerm.trim() || undefined,
-        gradeLevel: gradeFilter !== 'all' && !gradeFilter.startsWith('cat_') ? gradeFilter : 'ALL',
-        room: roomFilter !== 'all' ? roomFilter : 'ALL',
-        status: statusFilter !== 'all' && statusFilter !== 'transferred' ? statusFilter : 'ALL',
-        page: 1,
-        pageSize: 30,
+        ...queryBase,
+        page: serverPage + 1,
       })
         .then((res) => {
-          if (active && res.fromServer) {
+          if (!active) return;
+          if (res.fromServer) {
             setServerMatchedTotal(res.total);
+            setServerPageRows(res.rows);
+            // Prefetch next page silently when available
+            if ((serverPage + 1) * SERVER_PAGE_SIZE < res.total) {
+              void queryStudentsPaginated({
+                ...queryBase,
+                page: serverPage + 2,
+              }).catch(() => {});
+            }
+          } else {
+            setServerPageRows(null);
           }
         })
         .catch(() => {
-          if (active) setServerMatchedTotal(null);
+          if (active) {
+            setServerMatchedTotal(null);
+            setServerPageRows(null);
+          }
+        })
+        .finally(() => {
+          if (active) setIsServerPageLoading(false);
         });
-    }, 320);
+    }, 220);
 
     return () => {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [activeSchool?.id, searchTerm, gradeFilter, roomFilter, statusFilter]);
+  }, [
+    activeSchool?.id,
+    canUseServerPagination,
+    searchTerm,
+    gradeFilter,
+    roomFilter,
+    statusFilter,
+    serverPage,
+    students.length,
+  ]);
 
   const filteredStudents = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
@@ -1052,17 +1102,38 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
     setGuardiansList(prev => prev.map(g => ({ ...g, isPrimary: g.id === id })));
   };
 
+  useUnsavedChangesGuard(
+    'students-add-edit-modal',
+    showAddModal && Boolean(formData.firstNameTh.trim() || formData.lastNameTh.trim() || formData.studentIdNumber.trim()),
+  );
+
   const handleSaveStudent = (e: React.FormEvent) => {
     e.preventDefault();
     setStudentFormError(null);
-    if (!formData.firstNameTh.trim()) {
-      setStudentFormError('กรุณากรอกชื่อนักเรียน');
-      return;
-    }
     const idCheck = validateStudentIdAgainstPolicy(formData.studentIdNumber, studentIdPolicy);
     if (!idCheck.valid) {
       setStudentFormStep(1);
       setStudentFormError(idCheck.reasonTh || 'รหัสนักเรียนไม่ตรงตามเงื่อนไขของโรงเรียน');
+      return;
+    }
+
+    const schemaCheck = validateWithSchema(studentFormSchema, {
+      studentIdNumber: formData.studentIdNumber,
+      nationalId: formData.nationalId,
+      firstNameTh: formData.firstNameTh,
+      lastNameTh: formData.lastNameTh,
+      firstNameEn: formData.firstNameEn,
+      lastNameEn: formData.lastNameEn,
+      gradeLevel: formData.gradeLevel,
+      room: formData.room,
+      guardianName: formData.guardianName,
+      guardianPhone: formData.guardianPhone,
+      guardianEmail: formData.guardianEmail,
+      gpa: Number(formData.gpa) || 0,
+    });
+    if (!schemaCheck.success) {
+      setStudentFormStep(1);
+      setStudentFormError(schemaCheck.firstError || 'กรุณาตรวจสอบข้อมูลนักเรียนให้ถูกต้อง');
       return;
     }
 
@@ -1746,17 +1817,33 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--color-border)]">
-                <PaginatedTableRows
-                  items={filteredStudents}
-                  colSpan={7}
-                  pageSize={12}
-                  emptyState={(
-                    <EmptyState
-                      icon={Users}
-                      title={students.length === 0 ? 'ยังไม่มีข้อมูลนักเรียนในระบบ' : 'ไม่พบนักเรียนที่ตรงกับตัวกรอง'}
-                      description="ลองปรับคำค้นหา ระดับชั้น หรือห้องเรียน หรือกดเพิ่มนักเรียนใหม่"
-                    />
-                  )}
+                {(() => {
+                  const localById = new Map(students.map((s) => [s.id, s]));
+                  const usingServerPage =
+                    canUseServerPagination &&
+                    serverPageRows !== null &&
+                    typeof serverMatchedTotal === 'number' &&
+                    (serverPageRows.length > 0 || serverMatchedTotal === 0 || filteredStudents.length === 0);
+                  const activeTableItems = usingServerPage
+                    ? serverPageRows.map((row) => localById.get(row.id) || row)
+                    : filteredStudents;
+
+                  return (
+                    <PaginatedTableRows
+                      items={activeTableItems}
+                      colSpan={7}
+                      pageSize={SERVER_PAGE_SIZE}
+                      controlledPage={usingServerPage ? serverPage : undefined}
+                      totalCount={usingServerPage ? serverMatchedTotal : undefined}
+                      onPageChange={usingServerPage ? setServerPage : undefined}
+                      isLoadingPage={usingServerPage ? isServerPageLoading : false}
+                      emptyState={(
+                        <EmptyState
+                          icon={Users}
+                          title={students.length === 0 ? 'ยังไม่มีข้อมูลนักเรียนในระบบ' : 'ไม่พบนักเรียนที่ตรงกับตัวกรอง'}
+                          description="ลองปรับคำค้นหา ระดับชั้น หรือห้องเรียน หรือกดเพิ่มนักเรียนใหม่"
+                        />
+                      )}
                   renderRow={(student) => {
                     const statusKey = (student.status || 'active') as StudentStatus;
                     const statusCfg = STUDENT_STATUS_DETAILS[statusKey] || STUDENT_STATUS_DETAILS.active;
@@ -1987,7 +2074,9 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                       </tr>
                     );
                   }}
-                />
+                    />
+                  );
+                })()}
               </tbody>
             </table>
           </div>

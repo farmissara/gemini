@@ -30,10 +30,20 @@
     display: flex;
     flex-direction: column;
   }
+  /* Accessible keyboard focus indicators across workspace, navbar, mobile shell, and portals */
+  :is(button, a[href], summary, [role="button"], [role="option"]):focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--tone, var(--color-primary)) 72%, transparent);
+    outline-offset: 2px;
+  }
+
+  :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]), select, textarea):focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--tone, var(--color-primary)) 45%, transparent);
+    outline-offset: 1px;
+  }
 }
 
 /* ========================================================
-   BALANCED EYE-CARE COLOR THEMES (ถนอมสายตา ไม่แสบตา ไม่สะท้อนแสง)
+   DESIGN TOKENS: BALANCED EYE-CARE COLOR PALETTES
    ======================================================== */
 
 :root {
@@ -1169,7 +1179,7 @@ textarea::placeholder {
   scrollbar-width: none;
 }
 
-/* Custom subtle scrollbars */
+/* Custom subtle theme-aware scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -1180,17 +1190,12 @@ textarea::placeholder {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: color-mix(in srgb, var(--color-text-muted) 32%, transparent);
   border-radius: 9999px;
 }
 
-.theme-dark ::-webkit-scrollbar-thumb,
-.theme-sapphire ::-webkit-scrollbar-thumb {
-  background: #475569;
-}
-
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: color-mix(in srgb, var(--color-text-muted) 52%, transparent);
 }
 
 /* ========================================================
@@ -2644,22 +2649,6 @@ textarea::placeholder {
 
 .app-workspace table :is(td, th) {
   font-variant-numeric: tabular-nums;
-}
-
-/* Subtle custom scrollbars matching active light/dark theme */
-.app-workspace *::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-.app-workspace *::-webkit-scrollbar-track {
-  background: transparent;
-}
-.app-workspace *::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--color-text-muted) 28%, transparent);
-  border-radius: 9999px;
-}
-.app-workspace *::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--color-text-muted) 48%, transparent);
 }
 
 @keyframes boothFloatSparkle {

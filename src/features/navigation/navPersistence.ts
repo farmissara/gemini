@@ -203,13 +203,25 @@ export function writeSavedNavState(patch: Partial<PersistedNavState>): void {
   }
 }
 
-export function syncUrlNavParams(params: {
+export interface HistoryNavSnapshot {
+  eduverseNav: true;
+  currentTab?: NavTab;
+  programMode?: AppProgramMode;
+  mobileTab?: MobileTab;
+  studentsSubTab?: StudentsViewSubTab;
+  dashboardInitialSubTab?: DashboardSubTab;
+  systemSettingsInitialTab?: SystemSettingsTab;
+  superAdminSubTab?: SuperAdminSubTab;
+  isMobileView?: boolean;
+}
+
+export function buildRelativeNavUrl(params: {
   currentTab?: NavTab;
   programMode?: AppProgramMode;
   mobileTab?: MobileTab;
   isMobileView?: boolean;
-}): void {
-  if (typeof window === 'undefined') return;
+}): string | null {
+  if (typeof window === 'undefined') return null;
   try {
     const url = new URL(window.location.href);
     // Preserve explicit check-in QR deep links untouched
@@ -218,7 +230,7 @@ export function syncUrlNavParams(params: {
       url.searchParams.has('courseId') ||
       url.searchParams.has('code')
     ) {
-      return;
+      return null;
     }
 
     if (params.currentTab) {
@@ -235,10 +247,37 @@ export function syncUrlNavParams(params: {
       url.searchParams.delete('mtab');
     }
 
-    const nextRelativeUrl = `${url.pathname}${url.search}${url.hash}`;
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return null;
+  }
+}
+
+export function syncUrlNavParams(params: {
+  currentTab?: NavTab;
+  programMode?: AppProgramMode;
+  mobileTab?: MobileTab;
+  isMobileView?: boolean;
+  pushHistory?: boolean;
+  snapshot?: Omit<HistoryNavSnapshot, 'eduverseNav'>;
+}): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const nextRelativeUrl = buildRelativeNavUrl(params);
+    if (!nextRelativeUrl) return;
     const currentRelativeUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-    if (nextRelativeUrl !== currentRelativeUrl) {
-      window.history.replaceState(null, '', nextRelativeUrl);
+    const statePayload: HistoryNavSnapshot = {
+      eduverseNav: true,
+      currentTab: params.currentTab,
+      programMode: params.programMode,
+      mobileTab: params.mobileTab,
+      isMobileView: params.isMobileView,
+      ...(params.snapshot || {}),
+    };
+    if (params.pushHistory && nextRelativeUrl !== currentRelativeUrl) {
+      window.history.pushState(statePayload, '', nextRelativeUrl);
+    } else if (nextRelativeUrl !== currentRelativeUrl) {
+      window.history.replaceState(statePayload, '', nextRelativeUrl);
     }
   } catch {
     // Ignore history API restrictions in sandboxed frames
@@ -260,3 +299,4 @@ export function clearSavedNavState(): void {
     // Ignore cleanup errors
   }
 }
+

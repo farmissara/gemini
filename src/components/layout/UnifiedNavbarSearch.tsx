@@ -37,9 +37,8 @@ import { resolveLinkedStudentsForUser } from '../../lib/attendanceScope';
 import type { NavTab } from './Sidebar';
 import type { SchoolFeatureFlags } from '../../types';
 import { getQuickNavEntries } from '../../lib/quickNavCatalog';
+import { OPEN_GLOBAL_SEARCH_EVENT } from './CommandPaletteModal';
 import { Compass } from 'lucide-react';
-
-const OPEN_GLOBAL_SEARCH_EVENT = 'eduverse:open-global-search';
 
 export type UnifiedSearchScope = 'all' | 'pages' | 'students' | 'teachers' | 'courses';
 
@@ -220,7 +219,7 @@ export const UnifiedNavbarSearch: React.FC<UnifiedNavbarSearchProps> = ({
     deptFilter !== 'all' ||
     courseTeacherFilter !== 'all';
 
-  // Close popover on click outside & support Ctrl/Cmd+K shortcut
+  // Close popover on click outside & Escape
   useEffect(() => {
     const handleOutside = (event: MouseEvent) => {
       const target = event.target as Node | null;
@@ -229,26 +228,16 @@ export const UnifiedNavbarSearch: React.FC<UnifiedNavbarSearchProps> = ({
       }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        setIsOpen(true);
-        inputRef.current?.focus();
-      } else if (event.key === 'Escape' && isOpen) {
+      if (event.key === 'Escape' && isOpen) {
         setIsOpen(false);
         inputRef.current?.blur();
       }
     };
-    const handleOpenSearchEvent = () => {
-      setIsOpen(true);
-      window.setTimeout(() => inputRef.current?.focus(), 40);
-    };
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleKeyDown);
-    window.addEventListener(OPEN_GLOBAL_SEARCH_EVENT, handleOpenSearchEvent);
     return () => {
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener(OPEN_GLOBAL_SEARCH_EVENT, handleOpenSearchEvent);
     };
   }, [isOpen]);
 
@@ -271,15 +260,15 @@ export const UnifiedNavbarSearch: React.FC<UnifiedNavbarSearchProps> = ({
 
   return (
     <div ref={containerRef} className="relative flex items-center min-w-0 max-w-full" data-guide-id="nav-quick-search">
-      {/* Compact Trigger Button on Small-Medium Viewports */}
+      {/* Compact Trigger Button on Small-Medium Viewports (opens accessible Command Palette) */}
       <button
         type="button"
         onClick={() => {
-          setIsOpen((prev) => !prev);
-          setTimeout(() => inputRef.current?.focus(), 40);
+          setIsOpen(false);
+          window.dispatchEvent(new CustomEvent(OPEN_GLOBAL_SEARCH_EVENT));
         }}
         className="xl:hidden inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-body)] hover:bg-[var(--color-primary-light)] text-[11px] font-semibold cursor-pointer shrink-0"
-        title={lang === 'th' ? 'ค้นหาข้ามโมดูล (นักเรียน, ครู, รายวิชา)' : 'Search students, teachers, courses'}
+        title={lang === 'th' ? 'ค้นหาด่วน & กระโดดข้ามเมนู (Ctrl+K)' : 'Quick Search & Command Palette (Ctrl+K)'}
       >
         <Search className="w-3.5 h-3.5 text-[var(--color-primary-text)]" />
         <span className="hidden lg:inline">{lang === 'th' ? 'ค้นหา' : 'Search'}</span>

@@ -141,8 +141,8 @@ export const AttendanceImportModal: React.FC<AttendanceImportModalProps> = ({
     }
   };
 
-  const handleDownloadXlsx = () => {
-    const fileName = downloadAttendanceExcelTemplate(students, templateRoom, templateDate);
+  const handleDownloadXlsx = async () => {
+    const fileName = await downloadAttendanceExcelTemplate(students, templateRoom, templateDate);
     setStatusNotice({
       type: 'success',
       text: lang === 'th'

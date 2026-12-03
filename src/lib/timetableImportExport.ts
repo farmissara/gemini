@@ -1,4 +1,4 @@
-import * as XLSX from 'xlsx';
+import { loadXlsx } from './lazyXlsx';
 import { DayOfWeek, SchoolPeriodTime, TimetableSlot } from '../types';
 import { getLocalDateString } from './date';
 import { isCustomHexColor, TIMETABLE_COLOR_PRESETS } from './timetableColors';
@@ -122,7 +122,8 @@ export function exportTimetableCsv(slots: TimetableSlot[], baseFilename?: string
   );
 }
 
-export function exportTimetableXlsx(slots: TimetableSlot[], baseFilename?: string): void {
+export async function exportTimetableXlsx(slots: TimetableSlot[], baseFilename?: string): Promise<void> {
+  const XLSX = await loadXlsx();
   const exportRows = buildTimetableExportRows(slots).map((row) => ({
     'ปีการศึกษา (academicYear)': row.academicYear,
     'ภาคเรียน (semester)': row.semester,
@@ -205,7 +206,7 @@ export function downloadTimetableTemplateCsv(academicYear = '2569', semester = '
   exportTimetableCsv(sampleRows, 'template_timetable_schedule');
 }
 
-export function downloadTimetableTemplateXlsx(academicYear = '2569', semester = '1'): void {
+export function downloadTimetableTemplateXlsx(academicYear = '2569', semester = '1'): Promise<void> {
   const sampleRows: TimetableSlot[] = [
     {
       id: 'sample-1',
@@ -243,7 +244,7 @@ export function downloadTimetableTemplateXlsx(academicYear = '2569', semester = 
       credits: 1.5,
     },
   ];
-  exportTimetableXlsx(sampleRows, 'template_timetable_schedule');
+  return exportTimetableXlsx(sampleRows, 'template_timetable_schedule');
 }
 
 function normalizeHeader(value: unknown): string {
@@ -295,6 +296,7 @@ export async function parseTimetableImportFile(
   const lowerName = file.name.toLowerCase();
 
   if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls')) {
+    const XLSX = await loadXlsx();
     const buffer = await file.arrayBuffer();
     const workbook = XLSX.read(buffer, { type: 'array' });
     const firstSheetName = workbook.SheetNames[0];

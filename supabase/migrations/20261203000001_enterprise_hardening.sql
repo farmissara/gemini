@@ -1,3 +1,5 @@
+BEGIN;
+
 -- Enterprise Hardening Migration:
 -- 1. Distributed scheduler leader locks (multi-instance cron deduplication)
 -- 2. Idempotent payment webhook events
@@ -135,6 +137,7 @@ END $$;
 CREATE OR REPLACE FUNCTION public.touch_updated_at_column()
 RETURNS TRIGGER
 LANGUAGE plpgsql
+SET search_path = public
 AS $$
 BEGIN
   NEW.updated_at = now();
@@ -171,3 +174,5 @@ CREATE INDEX IF NOT EXISTS idx_grades_school_year_sem_course
   ON public.grades (school_id, academic_year DESC, semester DESC, course_id);
 
 NOTIFY pgrst, 'reload schema';
+
+COMMIT;

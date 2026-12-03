@@ -22,6 +22,10 @@ import {
   isTabEnabledByFeatureFlags,
 } from '../../lib/schoolFeatureFlags';
 import { readSavedNavState } from './navPersistence';
+import {
+  clearAllUnsavedDirtySources,
+  hasAnyUnsavedChanges,
+} from '../../hooks/useUnsavedChangesGuard';
 
 export interface GradebookJumpTarget {
   courseId?: string;
@@ -80,6 +84,7 @@ interface UseTabNavigationParams {
   onSetSuperAdminSchoolView: (value: boolean) => void;
   onOpenBackupCenter?: () => void;
   onSyncError: (message: string | null) => void;
+  onRequestConfirmUnsaved?: (proceed: () => void) => void;
 }
 
 export function useTabNavigation({
@@ -93,6 +98,7 @@ export function useTabNavigation({
   onSetSuperAdminSchoolView,
   onOpenBackupCenter,
   onSyncError,
+  onRequestConfirmUnsaved,
 }: UseTabNavigationParams) {
   const [initialSavedNav] = useState(() => (deepLinkParams ? null : readSavedNavState()));
 
@@ -181,7 +187,19 @@ export function useTabNavigation({
     }
   }, [programMode, currentTab, activeFeatureFlags, currentRole, isSuperAdminSchoolView]);
 
+  const runWithUnsavedGuard = (action: () => void) => {
+    if (!hasAnyUnsavedChanges() || !onRequestConfirmUnsaved) {
+      action();
+      return;
+    }
+    onRequestConfirmUnsaved(() => {
+      clearAllUnsavedDirtySources();
+      action();
+    });
+  };
+
   const handleChangeProgramMode = (nextMode: AppProgramMode) => {
+    if (nextMode === programMode) return;
     if (!isAllowedProgramModeForRole(currentRole, nextMode)) return;
     if (!isProgramModeEnabledByFeatureFlags(nextMode, activeFeatureFlags)) {
       const requiredLevel = nextMode === 'parent_portal' ? 'level_2' : 'level_3';
@@ -190,14 +208,20 @@ export function useTabNavigation({
       );
       return;
     }
-    setProgramMode(nextMode);
+    runWithUnsavedGuard(() => {
+      setProgramMode(nextMode);
+    });
   };
 
   const navigateToAppTab = (tab: NavTab) => {
-    setIsGamePlaying(false);
-    if (tab !== 'mobile_checkin') {
-      setTimetableCheckinTarget(null);
+    if (tab === currentTab && programMode === 'school_erp' && tab !== 'super_admin_console' && tab !== 'dashboard' && tab !== 'system_settings' && tab !== 'students') {
+      return;
     }
+    runWithUnsavedGuard(() => {
+      setIsGamePlaying(false);
+      if (tab !== 'mobile_checkin') {
+        setTimetableCheckinTarget(null);
+      }
 
     const requiredGlobalPermission: Partial<Record<NavTab, keyof RolePermissionConfig['permissions']>> = {
       behavior_sdq: 'manageSdq',
@@ -468,7 +492,8 @@ export function useTabNavigation({
       setCurrentTab('students');
       return;
     }
-    setCurrentTab(tab);
+      setCurrentTab(tab);
+    });
   };
 
   const handleOpenExamPaymentSettings = () => {

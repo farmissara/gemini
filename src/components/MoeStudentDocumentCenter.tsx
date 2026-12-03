@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppLanguage,
   AttendanceRecord,
@@ -79,6 +79,13 @@ import { getStudentShortPrefixTh } from '../lib/moeGrading';
 import { ConfirmActionModal } from './modals/ConfirmActionModal';
 import { CoreSubjectsReportCardView } from './CoreSubjectsReportCardView';
 import { TableActionMenu, TableActionItem } from './common/TableActionMenu';
+import { sanitizeDocumentHtml } from '../lib/htmlSanitizer';
+import {
+  gradeScoresSchema,
+  studentFormSchema,
+  validateWithSchema,
+} from '../lib/formValidation';
+import { useUnsavedChangesGuard } from '../hooks/useUnsavedChangesGuard';
 
 export type MoeDocViewSelection = MoeDocumentType | 'core_report_card';
 
@@ -214,9 +221,12 @@ export const MoeStudentDocumentCenter: React.FC<MoeStudentDocumentCenterProps> =
   const [newStuGuardianName, setNewStuGuardianName] = useState('');
   const [newStuGuardianPhone, setNewStuGuardianPhone] = useState('');
 
-  // Confirm delete student or grade
+  // Confirm delete student or discard unsaved edits
   const [confirmDeleteStudent, setConfirmDeleteStudent] = useState<Student | null>(null);
   const [isDeletingStudent, setIsDeletingStudent] = useState(false);
+  const [quickAddFormError, setQuickAddFormError] = useState<string | null>(null);
+  const [pendingDiscardStudentId, setPendingDiscardStudentId] = useState<string | null>(null);
+  const initialDraftSignatureRef = useRef<string>('');
 
   useEffect(() => {
     setRegistryMap(loadSchoolRegistryMap(schoolId));
@@ -258,10 +268,37 @@ export const MoeStudentDocumentCenter: React.FC<MoeStudentDocumentCenterProps> =
     }
   }, [initialWorkspaceMode, initialEditorSectionTab, jumpRequestKey]);
 
-  const handleChooseStudent = (id: string) => {
+  const currentDraftSignature = useMemo(() => {
+    if (!studentDraft || !registryDraft || !qualDraft) return '';
+    return JSON.stringify({
+      studentDraft,
+      registryDraft,
+      qualDraft,
+      gradeDrafts,
+      removedGradeIds,
+    });
+  }, [studentDraft, registryDraft, qualDraft, gradeDrafts, removedGradeIds]);
+
+  const hasUnsavedDraftChanges =
+    Boolean(initialDraftSignatureRef.current) &&
+    Boolean(currentDraftSignature) &&
+    currentDraftSignature !== initialDraftSignatureRef.current;
+
+  useUnsavedChangesGuard('moe-student-document-center', hasUnsavedDraftChanges);
+
+  const commitStudentSelection = (id: string) => {
     setInternalStudentId(id);
     onSelectStudentId?.(id);
     setStatusBanner(null);
+  };
+
+  const handleChooseStudent = (id: string) => {
+    if (id === activeStudentId) return;
+    if (hasUnsavedDraftChanges) {
+      setPendingDiscardStudentId(id);
+      return;
+    }
+    commitStudentSelection(id);
   };
 
   const gradeLevelOptions = useMemo(() => {
@@ -358,6 +395,13 @@ export const MoeStudentDocumentCenter: React.FC<MoeStudentDocumentCenterProps> =
     setGradeDrafts(drafts);
     setRemovedGradeIds([]);
     setCourseToAddId('');
+    initialDraftSignatureRef.current = JSON.stringify({
+      studentDraft: { ...selectedStudent },
+      registryDraft: reg,
+      qualDraft: qual,
+      gradeDrafts: drafts,
+      removedGradeIds: [],
+    });
   }, [selectedStudent, schoolId, registryMap, qualitativeMap, grades, courses]);
 
   const availableCoursesToAdd = useMemo(() => {
@@ -455,6 +499,11 @@ export const MoeStudentDocumentCenter: React.FC<MoeStudentDocumentCenterProps> =
     return buildMoeDocumentHtml(activeMoeDocType, activeDossier);
   }, [activeDossier, activeDocView, activeMoeDocType]);
 
+  const sanitizedPreviewHtml = useMemo(
+    () => sanitizeDocumentHtml(previewHtml),
+    [previewHtml],
+  );
+
   const handleOpenAddStudentModal = () => {
     const nextNum = 69001 + students.length;
     setNewStuPrefix('ด.ช.');
@@ -469,19 +518,39 @@ export const MoeStudentDocumentCenter: React.FC<MoeStudentDocumentCenterProps> =
     setNewStuRoom(roomFilter !== 'all' ? roomFilter : 'ม.1/1');
     setNewStuGuardianName('');
     setNewStuGuardianPhone('');
+    setQuickAddFormError(null);
     setShowAddStudentModal(true);
   };
 
   const handleCreateQuickStudent = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!onAddStudent || !newStuFirstNameTh.trim() || !newStuLastNameTh.trim()) return;
+    if (!onAddStudent) return;
+    setQuickAddFormError(null);
+    const idNumber = newStuIdNumber.trim() || `${Date.now().toString().slice(-6)}`;
+    const validation = validateWithSchema(studentFormSchema, {
+      studentIdNumber: idNumber,
+      nationalId: newStuNationalId,
+      firstNameTh: newStuFirstNameTh,
+      lastNameTh: newStuLastNameTh,
+      firstNameEn: newStuFirstNameEn,
+      lastNameEn: newStuLastNameEn,
+      gradeLevel: newStuGradeLevel.trim() || 'มัธยมศึกษาปีที่ 1 (M.1)',
+      room: newStuRoom.trim() || 'ม.1/1',
+      guardianName: newStuGuardianName,
+      guardianPhone: newStuGuardianPhone,
+      gpa: 0,
+    });
+    if (!validation.success) {
+      setQuickAddFormError(validation.firstError || 'ข้อมูลนักเรียนไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง');
+      return;
+    }
     const id = `std-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const firstEn = newStuFirstNameEn.trim() || newStuFirstNameTh.trim();
     const lastEn = newStuLastNameEn.trim() || newStuLastNameTh.trim();
     const created: Student = {
       id,
       schoolId,
-      studentIdNumber: newStuIdNumber.trim() || `${Date.now().toString().slice(-6)}`,
+      studentIdNumber: idNumber,
       nationalId: newStuNationalId.trim() || undefined,
       prefixTh: newStuPrefix.trim() || undefined,
       firstNameTh: newStuFirstNameTh.trim(),
@@ -578,8 +647,41 @@ export const MoeStudentDocumentCenter: React.FC<MoeStudentDocumentCenterProps> =
 
   const handleSaveAllToStudentDatabase = async () => {
     if (!selectedStudent || !studentDraft || !registryDraft || !qualDraft) return;
-    setIsSavingAll(true);
     setStatusBanner(null);
+
+    const studentCheck = validateWithSchema(studentFormSchema, {
+      studentIdNumber: studentDraft.studentIdNumber,
+      nationalId: studentDraft.nationalId || '',
+      firstNameTh: studentDraft.firstNameTh,
+      lastNameTh: studentDraft.lastNameTh,
+      firstNameEn: studentDraft.firstNameEn,
+      lastNameEn: studentDraft.lastNameEn,
+      gradeLevel: studentDraft.gradeLevel,
+      room: studentDraft.room,
+      guardianName: studentDraft.guardianName,
+      guardianPhone: studentDraft.guardianPhone,
+      guardianEmail: studentDraft.guardianEmail,
+      gpa: studentDraft.gpa,
+    });
+    if (!studentCheck.success) {
+      setStatusBanner({ type: 'error', message: studentCheck.firstError || 'ข้อมูลนักเรียนไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง' });
+      return;
+    }
+
+    for (const draft of gradeDrafts) {
+      const scoreCheck = validateWithSchema(gradeScoresSchema, {
+        midtermScore: draft.midtermScore,
+        finalScore: draft.finalScore,
+        assignmentScore: draft.assignmentScore,
+        quizScore: draft.quizScore,
+      });
+      if (!scoreCheck.success) {
+        setStatusBanner({ type: 'error', message: scoreCheck.firstError || 'คะแนนไม่ถูกต้องตามช่วงที่กำหนด' });
+        return;
+      }
+    }
+
+    setIsSavingAll(true);
     try {
       // 1. Delete any course grades the teacher removed in this session
       if (removedGradeIds.length > 0 && onDeleteGrade) {
@@ -653,6 +755,13 @@ export const MoeStudentDocumentCenter: React.FC<MoeStudentDocumentCenterProps> =
       });
 
       setRemovedGradeIds([]);
+      initialDraftSignatureRef.current = JSON.stringify({
+        studentDraft,
+        registryDraft,
+        qualDraft,
+        gradeDrafts,
+        removedGradeIds: [],
+      });
       setRegistryMap(loadSchoolRegistryMap(schoolId));
       setQualitativeMap(loadQualitativeAssessments(schoolId, academicYear, semester));
       setStatusBanner({
@@ -1201,7 +1310,7 @@ export const MoeStudentDocumentCenter: React.FC<MoeStudentDocumentCenterProps> =
                 <div className="flex-1 min-h-0 overflow-y-auto bg-slate-100 dark:bg-slate-900/70 p-3 sm:p-5 print:p-0 print:bg-white">
                   <div
                     className="mx-auto max-w-[820px] bg-white text-slate-900 border border-slate-300 shadow-md rounded-sm overflow-hidden print:shadow-none print:border-none"
-                    dangerouslySetInnerHTML={{ __html: previewHtml }}
+                    dangerouslySetInnerHTML={{ __html: sanitizedPreviewHtml }}
                   />
                 </div>
               </div>
@@ -1948,6 +2057,11 @@ export const MoeStudentDocumentCenter: React.FC<MoeStudentDocumentCenterProps> =
           onSubmit={handleCreateQuickStudent}
           className="space-y-4"
         >
+            {quickAddFormError && (
+              <p role="alert" className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
+                {quickAddFormError}
+              </p>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <label className="space-y-1">
@@ -2155,6 +2269,24 @@ export const MoeStudentDocumentCenter: React.FC<MoeStudentDocumentCenterProps> =
           isBusy={isDeletingStudent}
           onCancel={() => !isDeletingStudent && setConfirmDeleteStudent(null)}
           onConfirm={handleConfirmDeleteStudentAction}
+        />
+      )}
+
+      {/* Unsaved Drafts Discard Confirmation Modal */}
+      {pendingDiscardStudentId && (
+        <ConfirmActionModal
+          isOpen={true}
+          title="มีการแก้ไขข้อมูลที่ยังไม่บันทึก"
+          description="คุณได้แก้ไขข้อมูลทะเบียนหรือคะแนนของนักเรียนคนนี้ไว้และยังไม่ได้กดบันทึก ต้องการละทิ้งการแก้ไขเพื่อเปลี่ยนนักเรียนหรือไม่?"
+          confirmLabel="ละทิ้งการแก้ไข"
+          cancelLabel="อยู่แก้ไขต่อ"
+          tone="warning"
+          onCancel={() => setPendingDiscardStudentId(null)}
+          onConfirm={() => {
+            const targetId = pendingDiscardStudentId;
+            setPendingDiscardStudentId(null);
+            commitStudentSelection(targetId);
+          }}
         />
       )}
     </div>

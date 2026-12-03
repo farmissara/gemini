@@ -106,6 +106,10 @@ import {
   loadSchoolRegistrySigners,
 } from '../lib/studentRegistryStore';
 import { GradebookPp3Tab, GradebookOnetTab } from '../features/gradebook/GradebookPp3AndOnetTabs';
+import { useOptionalSchoolData } from '../features/school/SchoolDataContext';
+import { getSupabaseClient, queryGradesPaginated } from '../lib/supabase';
+import { gradeScoresSchema, validateWithSchema } from '../lib/formValidation';
+import { useUnsavedChangesGuard } from '../hooks/useUnsavedChangesGuard';
 
 interface CourseScoreWeights {
   midterm: number;
@@ -537,15 +541,114 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
     onetRows.length > 0
       ? (onetRows.reduce((sum, row) => sum + row.avgNumber, 0) / onetRows.length).toFixed(1)
       : null;
+  const schoolDataCtx = useOptionalSchoolData();
+  const gradeConflicts = schoolDataCtx?.gradeConflicts || [];
+
   const gradePageSize = 15;
   const pp5PageSize = 15;
   const pp6CoursePageSize = 5;
-  const gradePageCount = Math.max(1, Math.ceil(filteredGradebookRows.length / gradePageSize));
+
+  const [serverGradePageRows, setServerGradePageRows] = useState<GradeRecord[] | null>(null);
+  const [serverGradePageTotal, setServerGradePageTotal] = useState<number | null>(null);
+  const [isServerGradePageLoading, setIsServerGradePageLoading] = useState(false);
+
+  const canUseServerGradePagination =
+    activeTab === 'gradebook' &&
+    Boolean(getSupabaseClient()) &&
+    Boolean(school?.id) &&
+    Boolean(selectedCourse?.id) &&
+    !studentSearchTerm.trim() &&
+    gradeStatusFilter === 'all' &&
+    gradeRoomFilter === 'all' &&
+    gradeLevelFilter === 'all' &&
+    gradeEligibilityFilter === 'all';
+
+  useEffect(() => {
+    const client = getSupabaseClient();
+    const schoolId = school?.id;
+    const courseId = selectedCourse?.id;
+    if (!client || !schoolId || !courseId || !canUseServerGradePagination) {
+      setServerGradePageRows(null);
+      setServerGradePageTotal(null);
+      setIsServerGradePageLoading(false);
+      return;
+    }
+
+    let active = true;
+    setIsServerGradePageLoading(true);
+    const queryBase = {
+      schoolId,
+      courseId,
+      academicYear: systemConfig.academicYear || school?.academicYear || undefined,
+      semester: systemConfig.currentSemester || school?.currentSemester || undefined,
+      pageSize: gradePageSize,
+    };
+
+    const timer = window.setTimeout(() => {
+      void queryGradesPaginated({
+        ...queryBase,
+        page: gradePage + 1,
+      })
+        .then((res) => {
+          if (!active) return;
+          if (res.fromServer) {
+            setServerGradePageRows(res.rows);
+            setServerGradePageTotal(res.total);
+            if ((gradePage + 1) * gradePageSize < res.total) {
+              void queryGradesPaginated({
+                ...queryBase,
+                page: gradePage + 2,
+              }).catch(() => {});
+            }
+          } else {
+            setServerGradePageRows(null);
+            setServerGradePageTotal(null);
+          }
+        })
+        .catch(() => {
+          if (active) {
+            setServerGradePageRows(null);
+            setServerGradePageTotal(null);
+          }
+        })
+        .finally(() => {
+          if (active) setIsServerGradePageLoading(false);
+        });
+    }, 200);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [
+    canUseServerGradePagination,
+    school?.id,
+    school?.academicYear,
+    school?.currentSemester,
+    systemConfig.academicYear,
+    systemConfig.currentSemester,
+    selectedCourse?.id,
+    gradePage,
+    grades.length,
+  ]);
+
+  const effectiveGradeTotal =
+    canUseServerGradePagination && typeof serverGradePageTotal === 'number'
+      ? Math.max(serverGradePageTotal, filteredGradebookRows.length)
+      : filteredGradebookRows.length;
+  const gradePageCount = Math.max(1, Math.ceil(effectiveGradeTotal / gradePageSize));
   const pp5PageCount = Math.max(1, Math.ceil(courseGrades.length / pp5PageSize));
   const pp6CoursePageCount = Math.max(1, Math.ceil(courses.length / pp6CoursePageSize));
   const currentGradePage = Math.min(gradePage, gradePageCount - 1);
   const currentPp5Page = Math.min(pp5Page, pp5PageCount - 1);
   const currentPp6CoursePage = Math.min(pp6CoursePage, pp6CoursePageCount - 1);
+
+  useUnsavedChangesGuard(
+    'gradebook-new-grade-form',
+    showAddGradeForm &&
+      Boolean(newGradeStudentId) &&
+      newMidtermScore + newFinalScore + newAssignmentScore + newQuizScore > 0,
+  );
 
   const renderPageControls = (
     page: number,
@@ -1105,6 +1208,20 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
     const final = clampScore(newFinalScore, 40);
     const assignment = clampScore(newAssignmentScore, 20);
     const quiz = clampScore(newQuizScore, 10);
+    const scoreCheck = validateWithSchema(gradeScoresSchema, {
+      midtermScore: midterm,
+      finalScore: final,
+      assignmentScore: assignment,
+      quizScore: quiz,
+    });
+    if (!scoreCheck.success) {
+      emitAppToast({
+        title: 'คะแนนไม่ถูกต้อง',
+        message: scoreCheck.firstError || 'กรุณาตรวจสอบคะแนนให้ถูกต้อง',
+        tone: 'error',
+      });
+      return;
+    }
     const total = computeWeightedTotal(midterm, final, assignment, quiz, activeCourseWeights);
     const graded = courseIsActivity
       ? { letter: total >= 50 ? 'ผ' : 'มผ', point: 0 }
@@ -1763,6 +1880,73 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
             </div>
           }
         />
+      )}
+
+      {/* Optimistic Grade Conflict Resolution Banner */}
+      {gradeConflicts.length > 0 && (
+        <div
+          role="alert"
+          className="shrink-0 rounded-2xl border border-amber-400/70 bg-amber-50 dark:bg-amber-950/40 px-4 py-3 text-xs space-y-2 print:hidden"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-bold text-amber-900 dark:text-amber-200">
+              <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span>พบการแก้ไขคะแนนชนกันกับเซิร์ฟเวอร์ ({gradeConflicts.length} รายการ)</span>
+            </div>
+            <span className="text-[11px] text-amber-800/80 dark:text-amber-300/80">
+              เลือกเวอร์ชันที่ต้องการเก็บไว้ก่อนดำเนินการต่อ
+            </span>
+          </div>
+          <div className="space-y-1.5">
+            {gradeConflicts.map((conflict) => {
+              const stu = studentsById.get(conflict.localGrade.studentId);
+              const crs = courses.find((c) => c.id === conflict.localGrade.courseId);
+              const stuName = stu ? `${stu.firstNameTh} ${stu.lastNameTh}` : conflict.localGrade.studentId;
+              const courseLabel = crs ? `${crs.code} ${crs.titleTh}` : conflict.localGrade.courseId;
+              return (
+                <div
+                  key={conflict.gradeId}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/70 dark:border-amber-800/70 bg-white/80 dark:bg-slate-900/60 px-3 py-2"
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold text-[var(--color-text-title)] truncate">
+                      {stuName} · {courseLabel}
+                    </div>
+                    <div className="text-[11px] text-[var(--color-text-muted)] tabular-nums">
+                      ของคุณ: <strong className="text-[var(--color-text-title)]">{conflict.localGrade.totalScore} ({conflict.localGrade.letterGrade})</strong>
+                      {' · '}
+                      บนเซิร์ฟเวอร์ล่าสุด: <strong className="text-amber-700 dark:text-amber-300">{conflict.remoteGrade.totalScore} ({conflict.remoteGrade.letterGrade})</strong>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => schoolDataCtx?.resolveGradeConflict(conflict.gradeId, 'use_remote')}
+                      className="px-2.5 py-1 rounded-lg border border-amber-400 bg-white dark:bg-slate-800 text-amber-900 dark:text-amber-200 font-semibold hover:bg-amber-100/60 cursor-pointer"
+                    >
+                      ใช้ค่าล่าสุดจากเซิร์ฟเวอร์
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => schoolDataCtx?.resolveGradeConflict(conflict.gradeId, 'keep_local')}
+                      className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold cursor-pointer"
+                    >
+                      เขียนทับด้วยค่าของฉัน
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => schoolDataCtx?.dismissGradeConflict(conflict.gradeId)}
+                      aria-label="ปิดการแจ้งเตือนรายการนี้"
+                      className="p-1 rounded-lg text-[var(--color-text-muted)] hover:text-[var(--color-text-title)] cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       )}
 
       {/* Single-Row Slim Course & Student Search / Collapsible Filter Toolbar */}
@@ -2600,22 +2784,42 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--color-border)]">
-                {filteredGradebookRows.length === 0 ? (
-                  <tr>
-                    <td colSpan={10} className="p-4">
-                      <EmptyState
-                        compact
-                        icon={Award}
-                        title={gradebookRows.length === 0 ? 'ยังไม่มีข้อมูลผลการเรียนในรายวิชานี้' : 'ไม่พบรายการที่ตรงกับตัวกรองที่เลือก'}
-                        description="ลองปรับคำค้นหา ตัวกรองห้อง หรือเลือกรายวิชาอื่น"
-                      />
-                    </td>
-                  </tr>
-                ) : (
-                  filteredGradebookRows.map(({ grade, student, eligibility }, index) => {
-                    const isVisible = index >= currentGradePage * gradePageSize && index < (currentGradePage + 1) * gradePageSize;
+                {(() => {
+                  const usingServerRows =
+                    canUseServerGradePagination &&
+                    serverGradePageRows !== null &&
+                    serverGradePageRows.length > 0 &&
+                    filteredGradebookRows.length >= serverGradePageRows.length;
+                  const localRowByGradeId = new Map(
+                    filteredGradebookRows.map((entry) => [entry.grade.id, entry]),
+                  );
+                  const visibleGradebookRows = usingServerRows
+                    ? serverGradePageRows
+                        .map((srv) => localRowByGradeId.get(srv.id))
+                        .filter((entry): entry is (typeof filteredGradebookRows)[number] => Boolean(entry))
+                    : filteredGradebookRows.slice(
+                        currentGradePage * gradePageSize,
+                        (currentGradePage + 1) * gradePageSize,
+                      );
+
+                  if (filteredGradebookRows.length === 0) {
                     return (
-                      <tr key={grade.id} className={`${isVisible ? '' : 'hidden'} group hover:bg-[var(--color-card-subtle)] transition-colors`}>
+                      <tr>
+                        <td colSpan={10} className="p-4">
+                          <EmptyState
+                            compact
+                            icon={Award}
+                            title={gradebookRows.length === 0 ? 'ยังไม่มีข้อมูลผลการเรียนในรายวิชานี้' : 'ไม่พบรายการที่ตรงกับตัวกรองที่เลือก'}
+                            description="ลองปรับคำค้นหา ตัวกรองห้อง หรือเลือกรายวิชาอื่น"
+                          />
+                        </td>
+                      </tr>
+                    );
+                  }
+
+                  return visibleGradebookRows.map(({ grade, student, eligibility }) => {
+                    return (
+                      <tr key={grade.id} className="group hover:bg-[var(--color-card-subtle)] transition-colors">
                         <td className="py-3 px-3 sticky left-0 z-10 bg-[var(--color-card)] group-hover:bg-[var(--color-card-subtle)]">
                           <div className="flex items-center gap-2.5">
                             <img
@@ -2890,8 +3094,8 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
                         </td>
                       </tr>
                     );
-                  })
-                )}
+                  });
+                })()}
               </tbody>
             </table>
           </div>
@@ -3100,7 +3304,12 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
               })
             )}
           </div>
-          {renderPageControls(currentGradePage, filteredGradebookRows.length, gradePageSize, setGradePage, 'Gradebook pages')}
+          {renderPageControls(currentGradePage, effectiveGradeTotal, gradePageSize, setGradePage, 'Gradebook pages')}
+          {isServerGradePageLoading && (
+            <p className="text-[11px] text-[var(--color-text-muted)] text-center print:hidden">
+              กำลังดึงข้อมูลผลการเรียนหน้า {currentGradePage + 1}...
+            </p>
+          )}
           </div>
         </div>
       )}

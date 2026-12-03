@@ -1,0 +1,1030 @@
+import { useCallback } from 'react';
+import type React from 'react';
+import type {
+  AttendanceCheckType,
+  AttendanceRecord,
+  AttendanceStatus,
+  AttendanceUserType,
+  AuthUser,
+  BehaviorRecord,
+  CampusGateGeofence,
+  Course,
+  InfirmaryVisit,
+  LeaveRequest,
+  LeaveStatus,
+  PeriodAttendanceRecord,
+  PlayerScore,
+  School,
+  SchoolFeatureFlags,
+  SdqAssessment,
+  Student,
+  SystemConfig,
+  Teacher,
+} from '../../types';
+import { getLocalDateString } from '../../lib/date';
+import { appendAuditLog } from '../../lib/auditLog';
+import { enqueueOfflineAction, isOnlineNow, type OfflineQueueItem } from '../../lib/offlineSync';
+import { sendEduVerseNotification } from '../../lib/pushNotifications';
+import { sendPrivateParentNotification } from '../../lib/parentNotifications';
+import { emitAppToast } from '../../components/common/ToastProvider';
+import {
+  applyAttendanceStreakGoldenBonus,
+  computeStudentPresentStreak,
+  normalizeFarmState,
+  type SchoolFarmState,
+} from '../../lib/schoolFarmEngine';
+import { loadSchoolFarmState, saveSchoolFarmState } from '../../lib/campusDataStore';
+import { isValidCoordinatePair, sanitizeSchoolCampusGates } from '../../lib/schoolGps';
+import { getSchoolFeatureFlags } from '../../lib/schoolFeatureFlags';
+import { normalizeSelfieRetentionMinutes } from '../../lib/selfieCleanupLogic';
+import { cleanupDueAttendanceSelfiesOnServer } from '../../services/supabase/selfieCleanupClient';
+import { saveSchoolStudentRecord } from '../../lib/studentRecordsPersistence';
+import {
+  formatAttendanceSyncErrorMessage,
+  getSupabaseClient,
+  isNetworkAttendanceSyncError,
+  isNonRetryableAttendanceSyncError,
+  removeAttendanceSelfiePhoto,
+  saveLeaveRequestToDb,
+  savePeriodAttendanceBatchToDb,
+  saveQueuedAttendanceToDb,
+  saveSchoolCampusGates,
+  saveSchoolGpsCoordinates,
+  updateLeaveRequestStatusInDb,
+  uploadSchoolAttachment,
+} from '../../lib/supabase';
+import { writeCampusGatesCache } from '../../services/storage/localStorageService';
+
+export interface CoreSyncSnapshotLike {
+  attendance: AttendanceRecord[];
+}
+
+export interface UseAttendanceAndCareHandlersParams {
+  activeSchool: School;
+  setActiveSchool: React.Dispatch<React.SetStateAction<School>>;
+  setSchools: React.Dispatch<React.SetStateAction<School[]>>;
+  setSystemConfig: React.Dispatch<React.SetStateAction<SystemConfig>>;
+  currentUser: AuthUser | null;
+  featureFlagsBySchool: Record<string, SchoolFeatureFlags>;
+  attendance: AttendanceRecord[];
+  setAttendance: React.Dispatch<React.SetStateAction<AttendanceRecord[]>>;
+  setPeriodAttendance: React.Dispatch<React.SetStateAction<PeriodAttendanceRecord[]>>;
+  leaveRequests: LeaveRequest[];
+  setLeaveRequests: React.Dispatch<React.SetStateAction<LeaveRequest[]>>;
+  setCampusGates: React.Dispatch<React.SetStateAction<CampusGateGeofence[]>>;
+  setBehaviorRecords: React.Dispatch<React.SetStateAction<BehaviorRecord[]>>;
+  setSdqAssessments: React.Dispatch<React.SetStateAction<SdqAssessment[]>>;
+  setInfirmaryVisits: React.Dispatch<React.SetStateAction<InfirmaryVisit[]>>;
+  playerScores: PlayerScore[];
+  setPlayerScores: React.Dispatch<React.SetStateAction<PlayerScore[]>>;
+  students: Student[];
+  courses: Course[];
+  activeSchoolStudents: Student[];
+  activeSchoolTeachers: Teacher[];
+  skipNextOfflineRowSyncRef: React.MutableRefObject<boolean>;
+  lastSyncedRowsBySchoolRef: React.MutableRefObject<Map<string, any>>;
+  setDataSyncError: React.Dispatch<React.SetStateAction<string | null>>;
+  setDataSyncWarnings: React.Dispatch<React.SetStateAction<string[]>>;
+}
+
+export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandlersParams) {
+  const {
+    activeSchool,
+    setActiveSchool,
+    setSchools,
+    setSystemConfig,
+    currentUser,
+    featureFlagsBySchool,
+    attendance,
+    setAttendance,
+    setPeriodAttendance,
+    leaveRequests,
+    setLeaveRequests,
+    setCampusGates,
+    setBehaviorRecords,
+    setSdqAssessments,
+    setInfirmaryVisits,
+    playerScores,
+    setPlayerScores,
+    students,
+    courses,
+    activeSchoolStudents,
+    activeSchoolTeachers,
+    skipNextOfflineRowSyncRef,
+    lastSyncedRowsBySchoolRef,
+    setDataSyncError,
+    setDataSyncWarnings,
+  } = params;
+
+  const handleCleanupDueSelfies = useCallback(async (options?: {
+    silent?: boolean;
+    retentionMinutes?: number;
+  }) => {
+    const targetSchoolId = activeSchool.id;
+    if (!targetSchoolId) {
+      return {
+        deletedPhotosCount: 0,
+        clearedRecordsCount: 0,
+        matchedByCheckoutCount: 0,
+        matchedPreviousDaysCount: 0,
+      };
+    }
+
+    const schoolFlags = featureFlagsBySchool[targetSchoolId] || getSchoolFeatureFlags(targetSchoolId, activeSchool.schoolTier || 'enterprise');
+    const retentionMinutes =
+      options?.retentionMinutes !== undefined
+        ? normalizeSelfieRetentionMinutes(options.retentionMinutes)
+        : normalizeSelfieRetentionMinutes(schoolFlags.selfieRetentionAfterCheckoutMinutes);
+
+    const serverResult = await cleanupDueAttendanceSelfiesOnServer({
+      schoolId: targetSchoolId,
+      retentionMinutes,
+      includePreviousDays: true,
+    });
+    const clearedIds = serverResult.deletedRecordIds;
+
+    if (clearedIds.length > 0) {
+      const clearedIdSet = new Set(clearedIds);
+      setAttendance((prev) =>
+        prev.map((record) =>
+          clearedIdSet.has(record.id)
+            ? { ...record, photoUrl: undefined, photoStoragePath: undefined }
+            : record,
+        ),
+      );
+
+      const previousSnapshot = lastSyncedRowsBySchoolRef.current.get(targetSchoolId);
+      if (previousSnapshot) {
+        lastSyncedRowsBySchoolRef.current.set(targetSchoolId, {
+          ...previousSnapshot,
+          attendance: previousSnapshot.attendance.map((record: AttendanceRecord) =>
+            clearedIdSet.has(record.id)
+              ? { ...record, photoUrl: undefined, photoStoragePath: undefined }
+              : record,
+          ),
+        });
+      }
+    }
+
+    if (!options?.silent && currentUser && serverResult.clearedRecordsCount > 0) {
+      appendAuditLog(targetSchoolId, {
+        actorName: currentUser.fullNameTh || currentUser.fullNameEn || currentUser.email,
+        actorRole: currentUser.role,
+        actionType: 'selfie_photo_cleanup',
+        targetLabel: `${serverResult.clearedRecordsCount} รายการ`,
+        details: `ลบรูปเซลฟี่ที่ครบกำหนดแล้ว ${serverResult.deletedPhotosCount} ไฟล์ (${serverResult.clearedRecordsCount} รายการ · หลังเช็คเอาท์ ${retentionMinutes} นาที) โดยคงประวัติเวลาเช็คชื่อไว้ครบถ้วน`,
+      });
+    }
+
+    return {
+      deletedPhotosCount: serverResult.deletedPhotosCount,
+      clearedRecordsCount: serverResult.clearedRecordsCount,
+      matchedByCheckoutCount: serverResult.matchedByCheckoutCount,
+      matchedPreviousDaysCount: serverResult.matchedPreviousDaysCount,
+    };
+  }, [activeSchool.id, activeSchool.schoolTier, currentUser, featureFlagsBySchool, lastSyncedRowsBySchoolRef, setAttendance]);
+
+  const handleRecordAttendance = async (
+    studentId: string,
+    status: AttendanceStatus,
+    remarks: string,
+    method?: AttendanceRecord['checkinMethod'],
+    extra?: {
+      recordType?: AttendanceCheckType;
+      photoUrl?: string;
+      location?: AttendanceRecord['location'];
+      userType?: AttendanceUserType;
+      teacherId?: string;
+      userName?: string;
+      userRole?: string;
+      userAvatar?: string;
+      userDepartmentOrRoom?: string;
+      date?: string;
+      time?: string;
+      recordId?: string;
+      photoStoragePath?: string;
+      recordedBy?: string;
+      recordedByRole?: string;
+      confirmedByHomeroom?: boolean;
+      confirmedByTeacherName?: string;
+      correctionRequestId?: string;
+      skipRemoteSync?: boolean;
+    },
+  ): Promise<boolean> => {
+    const todayStr = extra?.date || getLocalDateString();
+    const nowTime = extra?.time
+      ? (extra.time.length === 5 ? `${extra.time}:00` : extra.time)
+      : new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const attendanceRecordId = extra?.recordId || `att-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    skipNextOfflineRowSyncRef.current = ['super_admin', 'admin', 'teacher'].includes(currentUser?.role || '');
+
+    let rolledBackCheckInSnapshot: { id: string; checkOutTime?: string } | null = null;
+    setAttendance((prev) => {
+      const isCheckOut = extra?.recordType === 'check_out';
+      const isCurrentUser = currentUser && (currentUser.id === studentId || currentUser.studentRecordId === studentId);
+      const st = activeSchoolStudents.find((s) => s.id === studentId);
+      const tc = activeSchoolTeachers.find((t) => t.id === studentId || t.id === extra?.teacherId);
+
+      const resolvedUserType: AttendanceUserType = extra?.userType || (tc || (isCurrentUser && currentUser?.role !== 'student') ? 'teacher' : 'student');
+      const resolvedName = extra?.userName || (isCurrentUser ? currentUser.fullNameTh : (st ? `${st.firstNameTh} ${st.lastNameTh}` : (tc ? tc.fullNameTh : 'ผู้ใช้งาน')));
+      const resolvedRole = extra?.userRole || (isCurrentUser
+        ? (currentUser.role === 'super_admin' ? 'ผู้ดูแลระบบสูงสุด (Super Admin)' : currentUser.role === 'admin' ? 'ผู้บริหาร/ผู้ดูแลระบบ (Admin)' : currentUser.role === 'teacher' ? (currentUser.academicStanding || 'ครูผู้สอน') : `นักเรียน (${currentUser.gradeLevel || 'ม.4'})`)
+        : (st ? `นักเรียน (${st.gradeLevel})` : (tc ? tc.academicStanding : 'ครู/บุคลากร')));
+      const resolvedAvatar = extra?.photoUrl || extra?.userAvatar || (isCurrentUser ? currentUser.avatarUrl : (st ? st.avatarUrl : (tc ? tc.avatarUrl : 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200')));
+      const resolvedDeptOrRoom = extra?.userDepartmentOrRoom || (isCurrentUser ? (currentUser.department || currentUser.room || '') : (st ? st.room : (tc ? tc.department : '')));
+
+      const newRecord: AttendanceRecord = {
+        id: attendanceRecordId,
+        schoolId: activeSchool.id,
+        studentId,
+        teacherId: extra?.teacherId || (resolvedUserType === 'teacher' ? studentId : undefined),
+        userType: resolvedUserType,
+        userName: resolvedName,
+        userRole: resolvedRole,
+        userAvatar: resolvedAvatar,
+        userDepartmentOrRoom: resolvedDeptOrRoom,
+        recordType: extra?.recordType || 'check_in',
+        date: todayStr,
+        time: nowTime,
+        status,
+        remarks,
+        checkinMethod: method || (extra?.photoUrl ? 'selfie_geofence' : 'qr_scanner'),
+        photoUrl: extra?.photoUrl,
+        photoStoragePath: extra?.photoStoragePath,
+        location: extra?.location,
+        recordedBy: extra?.recordedBy,
+        recordedByRole: extra?.recordedByRole,
+        confirmedByHomeroom: extra?.confirmedByHomeroom,
+        confirmedByTeacherName: extra?.confirmedByTeacherName,
+        correctionRequestId: extra?.correctionRequestId,
+      };
+
+      if (isCheckOut) {
+        const checkInIdx = prev.findIndex((a) => a.studentId === studentId && a.date === todayStr && a.recordType !== 'check_out');
+        if (checkInIdx >= 0) {
+          rolledBackCheckInSnapshot = {
+            id: prev[checkInIdx].id,
+            checkOutTime: prev[checkInIdx].checkOutTime,
+          };
+          const updated = [...prev];
+          updated[checkInIdx] = { ...updated[checkInIdx], checkOutTime: nowTime };
+          return [newRecord, ...updated];
+        }
+      }
+
+      return [newRecord, ...prev];
+    });
+
+    const isCheckOut = extra?.recordType === 'check_out';
+    const st = activeSchoolStudents.find((s) => s.id === studentId);
+    const tc = activeSchoolTeachers.find((t) => t.id === studentId || t.id === extra?.teacherId);
+    const personName = extra?.userName || (st ? `${st.firstNameTh} ${st.lastNameTh}` : (tc ? tc.fullNameTh : 'นักเรียน/บุคลากร'));
+    const queuedRecord = {
+      id: attendanceRecordId,
+      schoolId: activeSchool.id,
+      studentId,
+      date: todayStr,
+      time: nowTime,
+      status,
+      checkinMethod: method || (extra?.photoUrl ? 'selfie_geofence' : 'qr_scanner'),
+      remarks,
+      recordType: extra?.recordType || 'check_in',
+      userName: personName,
+      photoUrl: extra?.photoStoragePath || undefined,
+    };
+
+    const supabaseClient = getSupabaseClient();
+    if (supabaseClient && !extra?.skipRemoteSync) {
+      if (!isOnlineNow()) {
+        enqueueOfflineAction({
+          actionType: 'attendance',
+          userId: currentUser?.id || '',
+          schoolId: activeSchool.id,
+          description: `เช็คชื่อรอซิงค์: ${personName}`,
+          payload: {
+            studentId,
+            status,
+            remarks,
+            method: queuedRecord.checkinMethod,
+            extra: { ...extra, date: todayStr, recordId: attendanceRecordId, userName: personName },
+          },
+        });
+      } else {
+        try {
+          await saveQueuedAttendanceToDb(queuedRecord);
+        } catch (error: unknown) {
+          const online = isOnlineNow();
+          if (isNetworkAttendanceSyncError(error, online)) {
+            enqueueOfflineAction({
+              actionType: 'attendance',
+              userId: currentUser?.id || '',
+              schoolId: activeSchool.id,
+              description: `เช็คชื่อรอซิงค์: ${personName}`,
+              payload: {
+                studentId,
+                status,
+                remarks,
+                method: queuedRecord.checkinMethod,
+                extra: { ...extra, date: todayStr, recordId: attendanceRecordId, userName: personName },
+              },
+            });
+            setDataSyncError(error instanceof Error ? error.message : String(error));
+          } else {
+            setAttendance((prev) =>
+              prev
+                .filter((record) => record.id !== attendanceRecordId)
+                .map((record) =>
+                  rolledBackCheckInSnapshot && record.id === rolledBackCheckInSnapshot.id
+                    ? { ...record, checkOutTime: rolledBackCheckInSnapshot.checkOutTime }
+                    : record,
+                ),
+            );
+            void removeAttendanceSelfiePhoto(extra?.photoStoragePath);
+            setDataSyncError(formatAttendanceSyncErrorMessage(error));
+            return false;
+          }
+        }
+      }
+    }
+
+    const statusLabel = status === 'present' ? 'มาเรียน (ตรงเวลา)' : status === 'late' ? 'มาสาย' : 'ลา';
+    const isCurrentActor = currentUser && (currentUser.id === studentId || currentUser.studentRecordId === studentId);
+    sendEduVerseNotification({
+      title: isCheckOut ? '🔔 บันทึกสแกนเลิกเรียนสำเร็จ' : '🔔 บันทึกการเข้าเรียนสำเร็จ',
+      body: `${personName} • สถานะ: ${statusLabel} เวลา ${nowTime}`,
+      category: 'attendance',
+      priority: status === 'absent' || status === 'late' ? 'urgent' : 'normal',
+      tag: `att-${studentId}-${todayStr}`,
+      schoolId: activeSchool.id,
+      targetStudentIds: st ? [st.id, st.studentIdNumber || ''].filter(Boolean) : undefined,
+      targetUserIds: tc
+        ? [tc.id, ...(isCurrentActor && currentUser ? [currentUser.id] : [])]
+        : (isCurrentActor && currentUser ? [currentUser.id] : undefined),
+      targetRoles: st ? ['student', 'parent', 'teacher', 'admin', 'super_admin'] : ['teacher', 'admin', 'super_admin'],
+      dispatchRemotePush: Boolean(st || tc),
+      excludeSelf: true,
+      data: { studentId, status, date: todayStr },
+    });
+
+    if (st && currentUser && ['admin', 'super_admin', 'teacher'].includes(currentUser.role)) {
+      const privateTitle = isCheckOut ? 'บันทึกการออกจากโรงเรียนแล้ว' : 'บันทึกการเข้าโรงเรียนแล้ว';
+      void sendPrivateParentNotification({
+        schoolId: activeSchool.id,
+        studentId: st.id,
+        eventId: attendanceRecordId,
+        category: 'attendance',
+        title: privateTitle,
+        body: `${st.firstNameTh} ${st.lastNameTh} • ${statusLabel} เวลา ${nowTime}`,
+      }).catch((error: unknown) => {
+        console.error('Could not send private attendance notification to linked parents:', error);
+      });
+    }
+
+    if (!isCheckOut && (status === 'present' || status === 'late')) {
+      const candidateIds = new Set<string>(
+        [
+          studentId,
+          st?.id,
+          st?.studentIdNumber,
+          isCurrentActor ? currentUser?.id : undefined,
+          isCurrentActor ? currentUser?.studentRecordId : undefined,
+        ].filter((v): v is string => Boolean(v)),
+      );
+      const recordStreak = status === 'present'
+        ? computeStudentPresentStreak(attendance, candidateIds, [todayStr])
+        : 0;
+
+      const matchedScore = playerScores.find(
+        (p) =>
+          p.studentId === studentId ||
+          p.userId === studentId ||
+          (st && (p.studentId === st.id || p.userId === st.id)),
+      );
+      const resolvedStreak =
+        status === 'present'
+          ? Math.max(recordStreak, (matchedScore?.attendanceStreak ?? matchedScore?.streak ?? 0) + 1)
+          : (matchedScore?.attendanceStreak ?? matchedScore?.streak ?? 0);
+
+      setPlayerScores((prev) =>
+        prev.map((p) => {
+          const isMatch =
+            p.studentId === studentId ||
+            p.userId === studentId ||
+            (st && (p.studentId === st.id || p.userId === st.id));
+          if (!isMatch) return p;
+          const isPresent = status === 'present';
+          return {
+            ...p,
+            attendanceDays: (p.attendanceDays ?? 0) + 1,
+            attendanceStreak: isPresent
+              ? Math.max(recordStreak, (p.attendanceStreak ?? p.streak) + 1)
+              : p.attendanceStreak ?? p.streak,
+            exp: p.exp + (isPresent ? 35 : 15),
+            gems: p.gems + (isPresent ? 5 : 2),
+          };
+        }),
+      );
+
+      if (status === 'present' && resolvedStreak > 5 && activeSchool.id) {
+        const farmTargetIds = Array.from(
+          new Set(
+            [
+              matchedScore?.userId,
+              isCurrentActor && currentUser?.id ? currentUser.id : undefined,
+              !matchedScore?.userId && !(isCurrentActor && currentUser?.id) ? st?.id || studentId : undefined,
+            ].filter((v): v is string => Boolean(v)),
+          ),
+        );
+        let grantedAny = false;
+        for (const farmUserId of farmTargetIds) {
+          const rawFarm = loadSchoolFarmState<Partial<SchoolFarmState>>(activeSchool.id, farmUserId);
+          const normalized = normalizeFarmState(rawFarm, {
+            schoolId: activeSchool.id,
+            userId: farmUserId,
+            studentId: st?.id || studentId,
+            ownerName: personName,
+            ownerRoom: st ? `${st.gradeLevel} ${st.room}` : (extra?.userDepartmentOrRoom || tc?.department),
+          });
+          const bonusRes = applyAttendanceStreakGoldenBonus(normalized, resolvedStreak, todayStr);
+          saveSchoolFarmState(activeSchool.id, farmUserId, bonusRes.state, st?.id || studentId);
+          if (bonusRes.granted) grantedAny = true;
+        }
+        if (grantedAny) {
+          emitAppToast({
+            title: '✨ ปลดล็อกโบนัสปุ๋ยทองคำฟาร์ม (โตไว ×2)!',
+            message: `${personName} เช็คชื่อตรงเวลาต่อเนื่อง ${resolvedStreak} วัน รับปุ๋ยทองคำ +2 ถุงเข้าฐานข้อมูลฟาร์มแล้ว`,
+            tone: 'success',
+          });
+        }
+      }
+    }
+    return true;
+  };
+
+  const handleBulkImportAttendance = (records: AttendanceRecord[]) => {
+    if (records.length === 0) return;
+    const taggedRecords: AttendanceRecord[] = records.map((rec) => ({
+      ...rec,
+      schoolId: rec.schoolId || activeSchool.id,
+    }));
+
+    const combinedAttendance = [...taggedRecords, ...attendance];
+    setAttendance(combinedAttendance);
+
+    const bonusByStudent = new Map<string, { present: number; late: number; latestPresentDate: string }>();
+    for (const rec of taggedRecords) {
+      if (rec.recordType === 'check_out') continue;
+      if (rec.status !== 'present' && rec.status !== 'late') continue;
+      const entry = bonusByStudent.get(rec.studentId) || {
+        present: 0,
+        late: 0,
+        latestPresentDate: '',
+      };
+      if (rec.status === 'present') {
+        entry.present += 1;
+        if (!entry.latestPresentDate || rec.date > entry.latestPresentDate) {
+          entry.latestPresentDate = rec.date;
+        }
+      } else {
+        entry.late += 1;
+      }
+      bonusByStudent.set(rec.studentId, entry);
+    }
+
+    if (bonusByStudent.size > 0) {
+      const updatedStreaks = new Map<string, number>();
+      for (const [sid, bonus] of bonusByStudent.entries()) {
+        if (bonus.present <= 0) continue;
+        const st = activeSchoolStudents.find((s) => s.id === sid || s.studentIdNumber === sid);
+        const candidateIds = new Set<string>(
+          [sid, st?.id, st?.studentIdNumber].filter((v): v is string => Boolean(v)),
+        );
+        const recordStreak = computeStudentPresentStreak(combinedAttendance, candidateIds);
+        const matchedScore = playerScores.find(
+          (p) =>
+            p.studentId === sid ||
+            p.userId === sid ||
+            (st && (p.studentId === st.id || p.userId === st.id)),
+        );
+        const resolvedStreak = Math.max(
+          recordStreak,
+          (matchedScore?.attendanceStreak ?? matchedScore?.streak ?? 0) + bonus.present,
+        );
+        updatedStreaks.set(sid, resolvedStreak);
+
+        if (resolvedStreak > 5 && activeSchool.id) {
+          const farmUserId = matchedScore?.userId || st?.id || sid;
+          const rawFarm = loadSchoolFarmState<Partial<SchoolFarmState>>(activeSchool.id, farmUserId);
+          const ownerName = st ? `${st.firstNameTh} ${st.lastNameTh}` : 'นักเรียน';
+          const normalized = normalizeFarmState(rawFarm, {
+            schoolId: activeSchool.id,
+            userId: farmUserId,
+            studentId: st?.id || sid,
+            ownerName,
+            ownerRoom: st ? `${st.gradeLevel} ${st.room}` : undefined,
+          });
+          const bonusRes = applyAttendanceStreakGoldenBonus(
+            normalized,
+            resolvedStreak,
+            bonus.latestPresentDate || getLocalDateString(),
+          );
+          saveSchoolFarmState(activeSchool.id, farmUserId, bonusRes.state, st?.id || sid);
+        }
+      }
+
+      setPlayerScores((prev) =>
+        prev.map((p) => {
+          const matchedEntry =
+            bonusByStudent.get(p.studentId || '') ||
+            bonusByStudent.get(p.userId);
+          if (!matchedEntry) return p;
+          const streakKey = p.studentId && updatedStreaks.has(p.studentId) ? p.studentId : p.userId;
+          const resolved = updatedStreaks.get(streakKey);
+          return {
+            ...p,
+            attendanceDays: (p.attendanceDays ?? 0) + matchedEntry.present + matchedEntry.late,
+            attendanceStreak:
+              resolved !== undefined
+                ? resolved
+                : (p.attendanceStreak ?? p.streak) + matchedEntry.present,
+            exp: p.exp + matchedEntry.present * 35 + matchedEntry.late * 15,
+            gems: p.gems + matchedEntry.present * 5 + matchedEntry.late * 2,
+          };
+        }),
+      );
+    }
+
+    sendEduVerseNotification({
+      title: '📥 นำเข้าข้อมูลการเข้าเรียนสำเร็จ',
+      body: `นำเข้าบันทึกการเช็คชื่อจำนวน ${taggedRecords.length} รายการจากไฟล์ Excel/CSV เรียบร้อยแล้ว`,
+      category: 'attendance',
+      tag: `att-import-${Date.now()}`,
+      schoolId: activeSchool.id,
+      targetRoles: ['teacher', 'admin', 'super_admin'],
+    });
+  };
+
+  const handleRecordPeriodAttendance = (records: PeriodAttendanceRecord[]) => {
+    const taggedRecords = records.map((r) => ({ ...r, schoolId: activeSchool.id }));
+    setPeriodAttendance((prev) => {
+      const updated = [...prev];
+      for (const rec of taggedRecords) {
+        const idx = updated.findIndex(
+          (p) =>
+            p.id === rec.id ||
+            (p.studentId === rec.studentId &&
+              p.courseId === rec.courseId &&
+              p.date === rec.date &&
+              p.periodNumber === rec.periodNumber &&
+              (p.recordType || 'check_in') === (rec.recordType || 'check_in')),
+        );
+        if (idx >= 0) updated[idx] = rec;
+        else updated.push(rec);
+      }
+      return updated;
+    });
+
+    if (activeSchool.id && taggedRecords.length > 0) {
+      const firstRec = taggedRecords[0];
+      const queuePeriodAttendance = () => {
+        if (!currentUser?.id) return;
+        enqueueOfflineAction({
+          actionType: 'period_attendance',
+          userId: currentUser.id,
+          schoolId: activeSchool.id,
+          description: `เช็คชื่อรายคาบรอซิงค์: ${firstRec.courseCode || firstRec.courseId} คาบ ${firstRec.periodNumber} (${taggedRecords.length} คน)`,
+          payload: { records: taggedRecords },
+        });
+      };
+
+      if (!isOnlineNow()) {
+        queuePeriodAttendance();
+      } else {
+        void savePeriodAttendanceBatchToDb(activeSchool.id, taggedRecords).catch((error: unknown) => {
+          queuePeriodAttendance();
+          setDataSyncError(error instanceof Error ? error.message : String(error));
+        });
+      }
+    }
+
+    if (taggedRecords.length > 0) {
+      const firstRec = taggedRecords[0];
+      const isCheckout = firstRec.recordType === 'check_out';
+      const course = courses.find((c) => c.id === firstRec.courseId);
+      const student = students.find((s) => s.id === firstRec.studentId);
+      const studentName = student ? `${student.firstNameTh} ${student.lastNameTh}` : 'นักเรียน';
+
+      if (taggedRecords.length === 1) {
+        const singleTitle = isCheckout
+          ? '🔴 เช็คชื่อออกคาบเรียนสำเร็จ (Check-out)'
+          : firstRec.status === 'absent'
+            ? '⚠️ บันทึกขาดเรียนรายคาบ'
+            : firstRec.status === 'excused'
+              ? '📝 บันทึกลารายคาบ'
+              : firstRec.status === 'late'
+                ? '🟡 บันทึกมาสายรายคาบ'
+                : '🟢 เช็คชื่อเข้าคาบเรียนสำเร็จ (มาเรียน)';
+        sendEduVerseNotification({
+          title: singleTitle,
+          body: `${studentName} • วิชา ${firstRec.courseCode || course?.code} คาบที่ ${firstRec.periodNumber} (${firstRec.timeSlot})`,
+          category: 'attendance',
+          priority: firstRec.status === 'absent' ? 'urgent' : 'normal',
+          schoolId: activeSchool.id,
+          targetStudentIds: student ? [student.id, student.studentIdNumber || ''].filter(Boolean) : [firstRec.studentId],
+          targetRoles: ['student', 'parent', 'teacher', 'admin', 'super_admin'],
+          dispatchRemotePush: true,
+          excludeSelf: true,
+        }).catch(() => {});
+      } else {
+        sendEduVerseNotification({
+          title: '📋 บันทึกเช็คชื่อทั้งคาบเรียนสำเร็จ',
+          body: `วิชา ${firstRec.courseCode || course?.code} คาบที่ ${firstRec.periodNumber} บันทึกรายชื่อแล้ว ${taggedRecords.length} คน`,
+          category: 'attendance',
+          priority: 'normal',
+          schoolId: activeSchool.id,
+          targetStudentIds: Array.from(new Set(taggedRecords.map((r) => r.studentId))),
+          targetRoles: ['student', 'parent', 'teacher', 'admin', 'super_admin'],
+          dispatchRemotePush: true,
+          excludeSelf: true,
+        }).catch(() => {});
+      }
+    }
+  };
+
+  const handleAddLeaveRequest = (req: LeaveRequest) => {
+    const taggedReq: LeaveRequest = { ...req, schoolId: activeSchool.id };
+    setLeaveRequests((prev) => [taggedReq, ...prev]);
+
+    if (activeSchool.id) {
+      void (async () => {
+        try {
+          let finalAttachmentUrl = taggedReq.attachmentUrl;
+          if (finalAttachmentUrl && finalAttachmentUrl.startsWith('data:')) {
+            const uploadedUrl = await uploadSchoolAttachment(activeSchool.id, 'leave-attachments', finalAttachmentUrl);
+            if (uploadedUrl) {
+              finalAttachmentUrl = uploadedUrl;
+              setLeaveRequests((prev) =>
+                prev.map((item) => (item.id === taggedReq.id ? { ...item, attachmentUrl: uploadedUrl } : item)),
+              );
+            }
+          }
+          await saveLeaveRequestToDb(activeSchool.id, {
+            ...taggedReq,
+            attachmentUrl: finalAttachmentUrl,
+          });
+        } catch (error) {
+          setDataSyncError(error instanceof Error ? error.message : String(error));
+        }
+      })();
+    }
+  };
+
+  const handleUpdateLeaveStatus = (reqId: string, status: LeaveStatus, remarks?: string) => {
+    const approverName = currentUser?.fullNameTh || currentUser?.fullNameEn || 'ฝ่ายบริหารวิชาการ';
+    setLeaveRequests((prev) => prev.map((req) => {
+      if (req.id !== reqId) return req;
+      return {
+        ...req,
+        status,
+        approvalRemarks: remarks || req.approvalRemarks,
+        approvedBy: approverName,
+      };
+    }));
+
+    if (activeSchool.id) {
+      void updateLeaveRequestStatusInDb(activeSchool.id, reqId, status, approverName, remarks).catch((error: unknown) => {
+        setDataSyncError(error instanceof Error ? error.message : String(error));
+      });
+    }
+
+    const targetReq = leaveRequests.find((r) => r.id === reqId);
+    if (targetReq) {
+      const approved = status === 'approved';
+      void sendEduVerseNotification({
+        title: approved ? '✅ อนุมัติคำขอลาเรียบร้อยแล้ว' : '❌ ไม่อนุมัติคำขอลา',
+        body: `${targetReq.userName} (${targetReq.startDate} – ${targetReq.endDate})${remarks ? ` • ${remarks}` : ''} โดย ${approverName}`,
+        category: 'attendance',
+        priority: 'urgent',
+        tag: `leave-status-${reqId}`,
+        schoolId: activeSchool.id,
+        targetUserIds: [targetReq.userId],
+        targetStudentIds: targetReq.userRole === 'student' ? [targetReq.userId] : undefined,
+        targetRoles: targetReq.userRole === 'student' ? ['student', 'parent'] : ['teacher', 'admin', 'super_admin'],
+        dispatchRemotePush: true,
+        excludeSelf: true,
+      });
+
+      if (approved) {
+        const todayStr = getLocalDateString();
+        if (targetReq.startDate <= todayStr && targetReq.endDate >= todayStr) {
+          const attStatus: AttendanceStatus = targetReq.leaveType === 'sick' ? 'sick' : 'leave';
+          void handleRecordAttendance(
+            targetReq.userId,
+            attStatus,
+            `อนุมัติใบลาออนไลน์: ${targetReq.reason} (${targetReq.leaveType === 'sick' ? 'ลาป่วย' : 'ลากิจ'})`,
+            'manual',
+            {
+              recordType: 'check_in',
+              userName: targetReq.userName,
+              userRole: targetReq.userRole === 'student' ? 'นักเรียน' : 'ครู',
+              userDepartmentOrRoom: targetReq.gradeLevelOrDepartment,
+              userType: targetReq.userRole,
+            },
+          );
+        }
+      }
+    }
+  };
+
+  const handleUpdateCampusGates = (gates: CampusGateGeofence[]) => {
+    const cleaned = sanitizeSchoolCampusGates(gates, activeSchool.id);
+    setCampusGates(cleaned);
+    writeCampusGatesCache(activeSchool.id, cleaned);
+
+    const primaryGate = cleaned.find((g) => g.isPrimary || g.isActive) || cleaned[0];
+    if (primaryGate && isValidCoordinatePair(primaryGate.lat, primaryGate.lng)) {
+      const gateLat = primaryGate.lat;
+      const gateLng = primaryGate.lng;
+      setActiveSchool((prev) => ({
+        ...prev,
+        latitude: gateLat,
+        longitude: gateLng,
+        geofenceRadiusMeters: primaryGate.radiusMeters,
+      }));
+      setSchools((prev) =>
+        prev.map((s) =>
+          s.id === activeSchool.id
+            ? { ...s, latitude: gateLat, longitude: gateLng, geofenceRadiusMeters: primaryGate.radiusMeters }
+            : s,
+        ),
+      );
+      setSystemConfig((prev) => ({
+        ...prev,
+        latitude: gateLat,
+        longitude: gateLng,
+        geofenceRadiusMeters: primaryGate.radiusMeters,
+      }));
+    }
+  };
+
+  const handleSaveCampusGates = async (gates: CampusGateGeofence[]) => {
+    if (!currentUser || !['admin', 'super_admin'].includes(currentUser.role)) {
+      throw new Error('เฉพาะผู้ดูแลระบบโรงเรียนเท่านั้นที่มีสิทธิ์แก้ไขพิกัดและจุดเช็คชื่อ');
+    }
+    const cleaned = sanitizeSchoolCampusGates(gates, activeSchool.id);
+    const savedToDatabase = await saveSchoolCampusGates(activeSchool.id, cleaned);
+    handleUpdateCampusGates(cleaned);
+    return savedToDatabase;
+  };
+
+  const handleUpdateSchoolCoordinates = (lat: number, lng: number, radiusMeters: number) => {
+    if (!isValidCoordinatePair(lat, lng)) return;
+    const safeRadius = Number.isFinite(radiusMeters) && radiusMeters > 0 ? Math.round(radiusMeters) : 150;
+    setActiveSchool((prev) => ({ ...prev, latitude: lat, longitude: lng, geofenceRadiusMeters: safeRadius }));
+    setSchools((prev) =>
+      prev.map((s) =>
+        s.id === activeSchool.id
+          ? { ...s, latitude: lat, longitude: lng, geofenceRadiusMeters: safeRadius }
+          : s,
+      ),
+    );
+    setSystemConfig((prev) => ({ ...prev, latitude: lat, longitude: lng, geofenceRadiusMeters: safeRadius }));
+
+    if (activeSchool.id) {
+      saveSchoolGpsCoordinates(activeSchool.id, lat, lng, safeRadius).catch((err) => {
+        console.warn('Could not sync school coordinates to Supabase:', err);
+      });
+    }
+    setCampusGates((prevGates) => {
+      const cleanedPrev = sanitizeSchoolCampusGates(prevGates, activeSchool.id);
+      let nextGates: CampusGateGeofence[];
+      if (cleanedPrev.length === 0) {
+        nextGates = [
+          {
+            id: `gate_${activeSchool.id}_1`,
+            schoolId: activeSchool.id,
+            nameTh: `ประตูหลัก ${activeSchool.nameTh}`,
+            nameEn: `Main Gate ${activeSchool.nameEn}`,
+            lat,
+            lng,
+            latitude: lat,
+            longitude: lng,
+            radiusMeters: safeRadius,
+            isPrimary: true,
+            isActive: true,
+            type: 'main_gate',
+          },
+        ];
+      } else {
+        nextGates = cleanedPrev.map((g, idx) =>
+          g.isPrimary || idx === 0
+            ? { ...g, lat, lng, latitude: lat, longitude: lng, radiusMeters: safeRadius }
+            : g,
+        );
+      }
+      writeCampusGatesCache(activeSchool.id, nextGates);
+      if (activeSchool.id) {
+        saveSchoolCampusGates(activeSchool.id, nextGates).catch((err) => {
+          console.warn('Could not sync updated primary gate to Supabase:', err);
+        });
+      }
+      return nextGates;
+    });
+  };
+
+  const handleQuickCheckIn = (studentId: string) => {
+    void handleRecordAttendance(studentId, 'present', 'สแกนบัตรผ่านประตูอัตโนมัติ (Gate Turnstile)');
+  };
+
+  // Behavior, SDQ & Infirmary
+  const handleAddBehaviorRecord = (record: BehaviorRecord) => {
+    const taggedRecord = { ...record, schoolId: activeSchool.id };
+    setBehaviorRecords((prev) => [taggedRecord, ...prev]);
+    if (activeSchool.id) {
+      void saveSchoolStudentRecord({
+        schoolId: activeSchool.id,
+        recordKind: 'behavior',
+        recordId: record.id,
+        studentId: record.studentId,
+        record: taggedRecord,
+      }).catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        setDataSyncError(message);
+        setDataSyncWarnings((prev) => [...new Set([...prev, message])]);
+      });
+    }
+  };
+
+  const handleAddSdqAssessment = (sdq: SdqAssessment) => {
+    const taggedAssessment = { ...sdq, schoolId: activeSchool.id };
+    setSdqAssessments((prev) => [taggedAssessment, ...prev]);
+    if (activeSchool.id) {
+      void saveSchoolStudentRecord({
+        schoolId: activeSchool.id,
+        recordKind: 'sdq',
+        recordId: sdq.id,
+        studentId: sdq.studentId,
+        ownerUserId: currentUser?.id,
+        record: taggedAssessment,
+      }).catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        setDataSyncError(message);
+        setDataSyncWarnings((prev) => [...new Set([...prev, message])]);
+      });
+    }
+  };
+
+  const handleAddInfirmaryVisit = (visit: InfirmaryVisit) => {
+    const taggedVisit = { ...visit, schoolId: activeSchool.id };
+    setInfirmaryVisits((prev) => [taggedVisit, ...prev]);
+    if (activeSchool.id) {
+      void saveSchoolStudentRecord({
+        schoolId: activeSchool.id,
+        recordKind: 'infirmary',
+        recordId: visit.id,
+        studentId: visit.studentId,
+        record: taggedVisit,
+      }).catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        setDataSyncError(message);
+        setDataSyncWarnings((prev) => [...new Set([...prev, message])]);
+        enqueueOfflineAction({
+          actionType: 'health_visit',
+          userId: currentUser?.id || '',
+          schoolId: activeSchool.id,
+          description: `ห้องพยาบาลรอซิงค์: ${taggedVisit.studentName}`,
+          payload: taggedVisit,
+        });
+      });
+    }
+  };
+
+  const handleSyncOfflineItem = async (item: OfflineQueueItem): Promise<boolean> => {
+    try {
+      const payload = item.payload as Record<string, any> | null;
+      if (!payload) {
+        setDataSyncError('ไม่พบข้อมูลของรายการที่ค้างอยู่ในคิวออฟไลน์');
+        return false;
+      }
+      if (item.actionType === 'attendance' && payload.studentId) {
+        const extra = (payload.extra || {}) as Parameters<typeof handleRecordAttendance>[4];
+        const createdAt = new Date(item.createdAt);
+        const date = extra?.date || createdAt.toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' });
+        const time = createdAt.toLocaleTimeString('th-TH', {
+          timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+        });
+        const status = (payload.status as AttendanceStatus) || 'present';
+        const checkinMethod = (payload.method as AttendanceRecord['checkinMethod']) || 'qr_scanner';
+        const remarks = String(payload.remarks || 'ซิงก์จากโหมดออฟไลน์');
+        const recordType = extra?.recordType || 'check_in';
+        const userName = extra?.userName || extra?.recordedBy || currentUser?.fullNameTh || '';
+        await saveQueuedAttendanceToDb({
+          id: item.id,
+          schoolId: item.schoolId,
+          studentId: String(payload.studentId),
+          date,
+          time,
+          status,
+          checkinMethod,
+          remarks,
+          recordType,
+          userName,
+        });
+        skipNextOfflineRowSyncRef.current = ['super_admin', 'admin', 'teacher'].includes(currentUser?.role || '');
+        setAttendance((previous) => [
+          {
+            id: item.id,
+            schoolId: item.schoolId,
+            studentId: String(payload.studentId),
+            date,
+            time,
+            status,
+            checkinMethod,
+            remarks,
+            recordType,
+            userName,
+          },
+          ...previous.filter((record) => record.id !== item.id),
+        ]);
+        return true;
+      }
+      if (item.actionType === 'period_attendance' && Array.isArray(payload.records)) {
+        const queuedRecords = (payload.records as PeriodAttendanceRecord[]).map((rec) => ({
+          ...rec,
+          schoolId: rec.schoolId || item.schoolId,
+        }));
+        if (queuedRecords.length > 0) {
+          await savePeriodAttendanceBatchToDb(item.schoolId, queuedRecords);
+          setPeriodAttendance((previous) => {
+            const updated = [...previous];
+            for (const rec of queuedRecords) {
+              const idx = updated.findIndex(
+                (p) =>
+                  p.id === rec.id ||
+                  (p.studentId === rec.studentId &&
+                    p.courseId === rec.courseId &&
+                    p.date === rec.date &&
+                    p.periodNumber === rec.periodNumber &&
+                    (p.recordType || 'check_in') === (rec.recordType || 'check_in')),
+              );
+              if (idx >= 0) updated[idx] = rec;
+              else updated.push(rec);
+            }
+            return updated;
+          });
+        }
+        return true;
+      }
+      if (item.actionType === 'health_visit') {
+        const visit = payload as unknown as InfirmaryVisit;
+        await saveSchoolStudentRecord({
+          schoolId: item.schoolId,
+          recordKind: 'infirmary',
+          recordId: visit.id,
+          studentId: visit.studentId,
+          ownerUserId: currentUser?.id,
+          record: { ...visit, schoolId: item.schoolId },
+        });
+        setInfirmaryVisits((previous) => [
+          { ...visit, schoolId: item.schoolId },
+          ...previous.filter((record) => record.id !== visit.id),
+        ]);
+        void sendEduVerseNotification({
+          title: 'ซิงค์ข้อมูลห้องพยาบาลแล้ว',
+          body: 'นำเข้ารายการห้องพยาบาลจากโหมดออฟไลน์สำเร็จ',
+          category: 'system',
+          tag: `offline-health-${Date.now()}`,
+          schoolId: activeSchool.id,
+          targetRoles: ['teacher', 'admin', 'super_admin'],
+        });
+        return true;
+      }
+      setDataSyncError('ชนิดข้อมูลออฟไลน์นี้ยังไม่สามารถซิงค์อัตโนมัติได้');
+      return false;
+    } catch (error: unknown) {
+      if (isNonRetryableAttendanceSyncError(error)) {
+        setDataSyncError(formatAttendanceSyncErrorMessage(error));
+      } else {
+        setDataSyncError('เกิดข้อผิดพลาดระหว่างส่งข้อมูลคิวออฟไลน์ขึ้นระบบ');
+      }
+      return false;
+    }
+  };
+
+  return {
+    handleCleanupDueSelfies,
+    handleRecordAttendance,
+    handleBulkImportAttendance,
+    handleRecordPeriodAttendance,
+    handleAddLeaveRequest,
+    handleUpdateLeaveStatus,
+    handleUpdateCampusGates,
+    handleSaveCampusGates,
+    handleUpdateSchoolCoordinates,
+    handleQuickCheckIn,
+    handleAddBehaviorRecord,
+    handleAddSdqAssessment,
+    handleAddInfirmaryVisit,
+    handleSyncOfflineItem,
+  };
+}

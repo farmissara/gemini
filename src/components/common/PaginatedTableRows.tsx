@@ -7,6 +7,10 @@ export interface PaginatedTableRowsProps<T> {
   pageSize?: number;
   emptyState?: React.ReactNode;
   keepAllInDomForPrint?: boolean;
+  controlledPage?: number;
+  totalCount?: number;
+  onPageChange?: (nextPage: number) => void;
+  isLoadingPage?: boolean;
 }
 
 export const PaginatedTableRows = <T,>({
@@ -16,12 +20,34 @@ export const PaginatedTableRows = <T,>({
   pageSize = 8,
   emptyState,
   keepAllInDomForPrint = false,
+  controlledPage,
+  totalCount,
+  onPageChange,
+  isLoadingPage = false,
 }: PaginatedTableRowsProps<T>) => {
-  const [page, setPage] = useState(0);
-  const pageCount = Math.max(1, Math.ceil(items.length / pageSize));
-  const currentPage = Math.min(page, pageCount - 1);
+  const [internalPage, setInternalPage] = useState(0);
+  const isServerControlled =
+    typeof controlledPage === 'number' &&
+    typeof totalCount === 'number' &&
+    typeof onPageChange === 'function';
+
+  const effectiveTotal = isServerControlled ? totalCount : items.length;
+  const pageCount = Math.max(1, Math.ceil(effectiveTotal / pageSize));
+  const currentPage = Math.max(
+    0,
+    Math.min(isServerControlled ? controlledPage : internalPage, pageCount - 1),
+  );
   const startIndex = currentPage * pageSize;
   const endIndex = startIndex + pageSize;
+
+  const handleSetPage = (nextPage: number) => {
+    const clamped = Math.max(0, Math.min(nextPage, pageCount - 1));
+    if (isServerControlled && onPageChange) {
+      onPageChange(clamped);
+    } else {
+      setInternalPage(clamped);
+    }
+  };
 
   if (items.length === 0) {
     if (!emptyState) return null;
@@ -36,31 +62,34 @@ export const PaginatedTableRows = <T,>({
 
   return (
     <>
-      {keepAllInDomForPrint
-        ? items.map((item, idx) => {
-            const isVisibleOnScreen = idx >= startIndex && idx < endIndex;
-            return renderRow(item, idx, isVisibleOnScreen ? '' : 'hidden print:table-row');
-          })
-        : items.slice(startIndex, endIndex).map((item, localIdx) => renderRow(item, startIndex + localIdx, ''))}
+      {isServerControlled
+        ? items.map((item, localIdx) => renderRow(item, startIndex + localIdx, ''))
+        : keepAllInDomForPrint
+          ? items.map((item, idx) => {
+              const isVisibleOnScreen = idx >= startIndex && idx < endIndex;
+              return renderRow(item, idx, isVisibleOnScreen ? '' : 'hidden print:table-row');
+            })
+          : items.slice(startIndex, endIndex).map((item, localIdx) => renderRow(item, startIndex + localIdx, ''))}
       {pageCount > 1 && (
         <tr className="print:hidden">
           <td colSpan={colSpan} className="p-2">
             <div className="flex items-center justify-between gap-2 text-xs">
               <button
                 type="button"
-                disabled={currentPage === 0}
-                onClick={() => setPage(currentPage - 1)}
+                disabled={currentPage === 0 || isLoadingPage}
+                onClick={() => handleSetPage(currentPage - 1)}
                 className="px-3 py-1 rounded border border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-body)] hover:bg-[var(--color-card-subtle)] disabled:opacity-40 cursor-pointer whitespace-nowrap"
               >
                 ก่อนหน้า
               </button>
               <span className="text-[11px] text-[var(--color-text-muted)] tabular-nums">
-                {currentPage + 1} / {pageCount} · {items.length} รายการ
+                {currentPage + 1} / {pageCount} · {effectiveTotal} รายการ
+                {isLoadingPage ? ' · กำลังโหลด...' : ''}
               </span>
               <button
                 type="button"
-                disabled={currentPage === pageCount - 1}
-                onClick={() => setPage(currentPage + 1)}
+                disabled={currentPage === pageCount - 1 || isLoadingPage}
+                onClick={() => handleSetPage(currentPage + 1)}
                 className="px-3 py-1 rounded border border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-body)] hover:bg-[var(--color-card-subtle)] disabled:opacity-40 cursor-pointer whitespace-nowrap"
               >
                 ถัดไป
@@ -72,3 +101,4 @@ export const PaginatedTableRows = <T,>({
     </>
   );
 };
+

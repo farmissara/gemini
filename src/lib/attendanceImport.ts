@@ -1,4 +1,4 @@
-import * as XLSX from 'xlsx';
+import { loadXlsx } from './lazyXlsx';
 import {
   AttendanceCheckType,
   AttendanceRecord,
@@ -103,11 +103,13 @@ export function normalizeImportDate(rawValue: unknown, fallbackDate: string): { 
   }
 
   if (typeof rawValue === 'number' && Number.isFinite(rawValue) && rawValue > 20000 && rawValue < 90000) {
-    const parsed = XLSX.SSF.parse_date_code(rawValue);
-    if (parsed && parsed.y && parsed.m && parsed.d) {
-      const y = normalizeYearToCe(parsed.y);
+    const parsedDate = new Date(Date.UTC(1899, 11, 30) + Math.floor(rawValue) * 86400000);
+    if (!Number.isNaN(parsedDate.getTime())) {
+      const y = normalizeYearToCe(parsedDate.getUTCFullYear());
+      const m = parsedDate.getUTCMonth() + 1;
+      const d = parsedDate.getUTCDate();
       return {
-        value: `${y}-${String(parsed.m).padStart(2, '0')}-${String(parsed.d).padStart(2, '0')}`,
+        value: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
       };
     }
   }
@@ -284,6 +286,7 @@ export async function parseAttendanceImportFile(
     const text = await file.text();
     matrix = readCsvMatrix(text);
   } else {
+    const XLSX = await loadXlsx();
     const buffer = await file.arrayBuffer();
     const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
     const firstSheetName = workbook.SheetNames[0];
@@ -481,11 +484,12 @@ export function buildTemplateRows(
   }));
 }
 
-export function downloadAttendanceExcelTemplate(
+export async function downloadAttendanceExcelTemplate(
   students: Student[],
   roomFilter = 'all',
   dateStr = getLocalDateString()
-): string {
+): Promise<string> {
+  const XLSX = await loadXlsx();
   const rows = buildTemplateRows(students, roomFilter, dateStr);
   const worksheet = XLSX.utils.json_to_sheet(rows);
   worksheet['!cols'] = [

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import * as XLSX from 'xlsx';
+import { loadXlsx } from '../lib/lazyXlsx';
 import {
   BookOpen,
   CheckCircle2,
@@ -702,6 +702,7 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
     setSaving(true);
     setError('');
     try {
+      const XLSX = await loadXlsx();
       const buffer = await file.arrayBuffer();
       const workbook = XLSX.read(buffer, { type: 'array', cellDates: false });
       const rows: unknown[][] = workbook.SheetNames.length
@@ -775,7 +776,8 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
     }
   };
 
-  const downloadIndicatorTemplate = () => {
+  const downloadIndicatorTemplate = async () => {
+    const XLSX = await loadXlsx();
     const rows = [
       ['รหัสตัวชี้วัด', 'รหัสมาตรฐาน', 'ชื่อตัวชี้วัด', 'คะแนนเต็ม', 'ประเภท (ระหว่างทาง/ปลายทาง)', 'เกณฑ์ผ่าน (%)'],
       ['ว 1.1 (1)', standardCode || 'ว 1.1', 'ตัวอย่างตัวชี้วัดมาตรฐาน สพฐ.', 5, 'ระหว่างทาง', 50],
@@ -1026,8 +1028,9 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
     );
   };
 
-  const exportUnitIndicatorsExcel = () => {
+  const exportUnitIndicatorsExcel = async () => {
     if (sets.length === 0) return;
+    const XLSX = await loadXlsx();
     const headers = [
       'รหัสนักเรียน',
       'ชื่อ-นามสกุล',

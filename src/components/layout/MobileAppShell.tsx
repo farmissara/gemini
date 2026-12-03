@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   BarChart3,
@@ -29,6 +29,7 @@ import {
   readSavedNavState,
   syncUrlNavParams,
   writeSavedNavState,
+  type HistoryNavSnapshot,
 } from '../../features/navigation/navPersistence';
 import {
   filterAttendanceForUser,
@@ -309,6 +310,15 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
     () => readSavedNavState(currentUser?.id)?.mobileTimetableMode || 'day'
   );
 
+  const [mobileCalendarMonthCursor, setMobileCalendarMonthCursor] = useState<{ year: number; month: number }>(() => ({
+    year: Number(todayBangkokStr.slice(0, 4)),
+    month: Number(todayBangkokStr.slice(5, 7)) - 1,
+  }));
+  const [showMobileCalendarSync, setShowMobileCalendarSync] = useState(false);
+
+  const hasMountedMobileNavRef = useRef(false);
+  const isPoppingMobileNavRef = useRef(false);
+
   useEffect(() => {
     if (!currentUser?.id) return;
     writeSavedNavState({
@@ -316,16 +326,55 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       mobileTab: activeTab,
       mobileTimetableMode,
     });
+    const shouldPush = hasMountedMobileNavRef.current && !isPoppingMobileNavRef.current;
+    hasMountedMobileNavRef.current = true;
+    isPoppingMobileNavRef.current = false;
     syncUrlNavParams({
       mobileTab: activeTab,
       isMobileView: true,
+      pushHistory: shouldPush,
     });
   }, [currentUser?.id, activeTab, mobileTimetableMode]);
-  const [mobileCalendarMonthCursor, setMobileCalendarMonthCursor] = useState<{ year: number; month: number }>(() => ({
-    year: Number(todayBangkokStr.slice(0, 4)),
-    month: Number(todayBangkokStr.slice(5, 7)) - 1,
-  }));
-  const [showMobileCalendarSync, setShowMobileCalendarSync] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handlePopState = (event: PopStateEvent) => {
+      if (selectedAnnouncement) {
+        setSelectedAnnouncement(null);
+        syncUrlNavParams({ mobileTab: activeTab, isMobileView: true, pushHistory: true });
+        return;
+      }
+      if (mobilePeriodRosterTarget) {
+        setMobilePeriodRosterTarget(null);
+        syncUrlNavParams({ mobileTab: activeTab, isMobileView: true, pushHistory: true });
+        return;
+      }
+      if (showMobileCalendarSync) {
+        setShowMobileCalendarSync(false);
+        syncUrlNavParams({ mobileTab: activeTab, isMobileView: true, pushHistory: true });
+        return;
+      }
+      if (activeGameView !== 'hub') {
+        setActiveGameView('hub');
+        syncUrlNavParams({ mobileTab: activeTab, isMobileView: true, pushHistory: true });
+        return;
+      }
+      const state = event.state as HistoryNavSnapshot | null;
+      const targetMobileTab = state?.mobileTab || (activeTab !== 'home' ? 'home' : undefined);
+      if (targetMobileTab && targetMobileTab !== activeTab) {
+        isPoppingMobileNavRef.current = true;
+        setActiveTab(targetMobileTab);
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [
+    activeTab,
+    activeGameView,
+    selectedAnnouncement,
+    mobilePeriodRosterTarget,
+    showMobileCalendarSync,
+  ]);
   const [holidaySyncTick, setHolidaySyncTick] = useState(0);
   const [holidaySyncStatus, setHolidaySyncStatus] = useState<HolidaySyncStatus | null>(() =>
     getPublicHolidaySyncStatus(currentBangkokYear)
