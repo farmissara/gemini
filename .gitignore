@@ -12,3 +12,5 @@ supabase-local/
 supabase/.temp/
 *.zip
 public/assets/aistudio/*.zip
+test-results/
+playwright-report/
