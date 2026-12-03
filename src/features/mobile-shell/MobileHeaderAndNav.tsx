@@ -53,8 +53,8 @@ export const MobileSubPageHeader: React.FC<MobileSubPageHeaderProps> = ({
   backLabel,
   actions,
 }) => (
-  <div className="flex items-center justify-between gap-2 min-h-[34px]">
-    <div className="flex items-center gap-1.5 min-w-0 flex-1">
+  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 min-h-[34px]">
+    <div className="flex items-center gap-1.5 min-w-[140px] flex-1">
       {onBack && (
         <button
           type="button"
@@ -71,7 +71,7 @@ export const MobileSubPageHeader: React.FC<MobileSubPageHeaderProps> = ({
           <FutureNavIcon tab={iconTab} size={14} active />
         </span>
       )}
-      <div className="min-w-0 flex items-baseline gap-1.5">
+      <div className="min-w-0 flex-1 flex items-baseline gap-1.5">
         <h2 className="text-sm font-bold text-[var(--color-text-title)] truncate whitespace-nowrap leading-tight">
           {title}
         </h2>
@@ -82,7 +82,7 @@ export const MobileSubPageHeader: React.FC<MobileSubPageHeaderProps> = ({
         )}
       </div>
     </div>
-    {actions && <div className="flex items-center gap-1.5 shrink-0">{actions}</div>}
+    {actions && <div className="flex flex-wrap items-center gap-1.5 shrink-0 max-w-full">{actions}</div>}
   </div>
 );
 
@@ -301,6 +301,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
               lang={lang}
               variant={isIslandActive ? 'island' : 'compact'}
               onWarpToIsland={!isIslandActive && onQuickWarp ? () => onQuickWarp('island') : undefined}
+              className={isIslandActive ? '' : 'hidden sm:inline-flex'}
             />
           )}
 

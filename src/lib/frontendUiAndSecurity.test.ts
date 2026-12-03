@@ -48,7 +48,9 @@ const { sanitizeDocumentHtml } = await import('./htmlSanitizer');
 const {
   validateThaiNationalIdChecksum,
   studentFormSchema,
+  teacherFormSchema,
   gradeScoresSchema,
+  attendanceRecordSchema,
   validateWithSchema,
 } = await import('./formValidation');
 const {
@@ -120,6 +122,37 @@ test('formValidation validates Thai 13-digit national ID MOD-11 checksum, studen
     quizScore: 15,
   });
   assert.equal(overflowGrades.success, false);
+
+  const validTeacher = validateWithSchema(teacherFormSchema, {
+    teacherIdNumber: 'TCH-2026-001',
+    fullNameTh: 'นางสาวกัลยา ใจดี',
+    department: 'กลุ่มสาระคณิตศาสตร์',
+    email: 'kanlaya@school.ac.th',
+    phone: '089-111-2222',
+  });
+  assert.equal(validTeacher.success, true);
+
+  const invalidTeacherEmail = validateWithSchema(teacherFormSchema, {
+    teacherIdNumber: 'TCH-2026-001',
+    fullNameTh: 'นางสาวกัลยา ใจดี',
+    department: 'กลุ่มสาระคณิตศาสตร์',
+    email: 'not-an-email',
+  });
+  assert.equal(invalidTeacherEmail.success, false);
+
+  const validAttendance = validateWithSchema(attendanceRecordSchema, {
+    studentId: 'stu-1',
+    status: 'present',
+    remarks: 'มาทันเวลา',
+  });
+  assert.equal(validAttendance.success, true);
+
+  const overlongRemarks = validateWithSchema(attendanceRecordSchema, {
+    studentId: 'stu-1',
+    status: 'late',
+    remarks: 'ก'.repeat(305),
+  });
+  assert.equal(overlongRemarks.success, false);
 });
 
 test('useUnsavedChangesGuard tracks dirty sources and notifies subscribers', () => {

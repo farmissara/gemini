@@ -2593,14 +2593,14 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       {/* Top Header (Desktop Only — Mobile merges tabs & actions into 1 compact top bar) */}
       {!embeddedMobile && (
         <div className="space-y-0 border-b border-[var(--color-border)]">
-          <div className="pb-3 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
+          <div className="pb-3 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1 basis-[220px]">
               <div className="w-9 h-9 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-primary-text)] flex items-center justify-center shrink-0">
                 <Smartphone className="w-4.5 h-4.5" />
               </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="text-lg font-bold tracking-tight text-[var(--color-text-title)] truncate">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-x-2 gap-y-0.5 flex-wrap min-w-0">
+                  <h1 className="text-base sm:text-lg font-bold tracking-tight text-[var(--color-text-title)] leading-snug break-words">
                     {subTab === 'period_checkin'
                       ? lang === 'th'
                         ? 'เช็คชื่อเข้า/ออกคาบเรียน'
@@ -2620,7 +2620,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 max-w-full">
               {showAttendanceAudienceSwitch && onAttendanceAudienceChange && (
                 <AttendanceAudienceSwitch
                   active="staff"
@@ -2823,56 +2823,61 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
             </div>
           )}
 
-          {initialSubTab !== 'leave_request' && (
-            <nav
-              data-guide-id="mobile-checkin-tabs"
-              aria-label="Attendance sub-navigation"
-              className="w-full min-w-0 flex items-center gap-1 p-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] overflow-x-auto no-scrollbar"
-            >
-              {[
-                { id: 'selfie_mobile', icon: Camera, labelTh: 'ลงเวลา', labelEn: 'Clock', staffOnly: false },
-                { id: 'history', icon: Clock, labelTh: 'ประวัติ', labelEn: 'History', staffOnly: false },
-                {
-                  id: 'leave_request',
-                  icon: FileText,
-                  labelTh: 'ใบลา',
-                  labelEn: 'Leave',
-                  badge: scopedLeaveRequests.filter((r) => r.status === 'pending').length,
-                  staffOnly: false,
-                },
-                { id: 'teacher_proxy', icon: UserCheck, labelTh: 'เข้า/ออก รร.', labelEn: 'School', staffOnly: true },
-                { id: 'period_checkin', icon: Users, labelTh: 'เข้า/ออกคาบ', labelEn: 'Periods', staffOnly: false },
-                { id: 'daily_report', icon: ClipboardCheck, labelTh: 'รายงาน', labelEn: 'Daily', staffOnly: true },
-                {
-                  id: 'corrections',
-                  icon: FileEdit,
-                  labelTh: 'แก้เวลา',
-                  labelEn: 'Adjust',
-                  badge: pendingCorrectionCount,
-                  staffOnly: false,
-                },
-              ]
-                .filter((tab) => {
-                  if (
-                    filterTabsByAudience &&
-                    showAttendanceAudienceSwitch &&
-                    isStaffUser &&
-                    !(
-                      activeAttendanceAudience === 'students'
-                        ? ['teacher_proxy', 'period_checkin', 'daily_report', 'corrections'].includes(tab.id)
-                        : ['selfie_mobile', 'history', 'leave_request', 'corrections'].includes(tab.id)
-                    )
-                  ) {
-                    return false;
-                  }
-                  if (hideStaffOverviewTabs && isStaffUser && tab.id === 'daily_report') {
-                    return false;
-                  }
-                  return tab.id === 'daily_report'
-                    ? canViewDailyReport
-                    : isStaffUser || !tab.staffOnly;
-                })
-                .map((tab) => {
+          {initialSubTab !== 'leave_request' && (() => {
+            const visibleMobileTabs = [
+              { id: 'selfie_mobile', icon: Camera, labelTh: 'ลงเวลา', labelEn: 'Clock', staffOnly: false },
+              { id: 'history', icon: Clock, labelTh: 'ประวัติ', labelEn: 'History', staffOnly: false },
+              {
+                id: 'leave_request',
+                icon: FileText,
+                labelTh: 'ใบลา',
+                labelEn: 'Leave',
+                badge: scopedLeaveRequests.filter((r) => r.status === 'pending').length,
+                staffOnly: false,
+              },
+              { id: 'teacher_proxy', icon: UserCheck, labelTh: 'เข้า/ออก รร.', labelEn: 'School', staffOnly: true },
+              { id: 'period_checkin', icon: Users, labelTh: 'เข้า/ออกคาบ', labelEn: 'Periods', staffOnly: false },
+              { id: 'daily_report', icon: ClipboardCheck, labelTh: 'รายงาน', labelEn: 'Daily', staffOnly: true },
+              {
+                id: 'corrections',
+                icon: FileEdit,
+                labelTh: 'แก้เวลา',
+                labelEn: 'Adjust',
+                badge: pendingCorrectionCount,
+                staffOnly: false,
+              },
+            ].filter((tab) => {
+              if (
+                filterTabsByAudience &&
+                showAttendanceAudienceSwitch &&
+                isStaffUser &&
+                !(
+                  activeAttendanceAudience === 'students'
+                    ? ['teacher_proxy', 'period_checkin', 'daily_report', 'corrections'].includes(tab.id)
+                    : ['selfie_mobile', 'history', 'leave_request', 'corrections'].includes(tab.id)
+                )
+              ) {
+                return false;
+              }
+              if (hideStaffOverviewTabs && isStaffUser && tab.id === 'daily_report') {
+                return false;
+              }
+              return tab.id === 'daily_report'
+                ? canViewDailyReport
+                : isStaffUser || !tab.staffOnly;
+            });
+            const compactEqualFit = visibleMobileTabs.length <= 5;
+            return (
+              <nav
+                data-guide-id="mobile-checkin-tabs"
+                aria-label="Attendance sub-navigation"
+                className={`w-full min-w-0 p-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] ${
+                  compactEqualFit
+                    ? 'grid grid-flow-col auto-cols-fr gap-0.5 sm:flex sm:items-center sm:gap-1'
+                    : 'flex items-center gap-1 overflow-x-auto no-scrollbar'
+                }`}
+              >
+                {visibleMobileTabs.map((tab) => {
                   const isActive = subTab === tab.id;
                   return (
                     <button
@@ -2883,28 +2888,35 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                         setSubTab(tab.id as AttendanceSubTab);
                         if (tab.id === 'leave_request') setLeaveFormStep(1);
                       }}
-                      className={`flex-1 min-w-fit inline-flex items-center justify-center gap-1.5 min-h-[34px] px-2.5 rounded-lg text-xs whitespace-nowrap cursor-pointer transition active:scale-[0.97] ${
+                      className={`inline-flex items-center justify-center rounded-lg cursor-pointer transition active:scale-[0.97] ${
+                        compactEqualFit
+                          ? 'min-w-0 flex-col sm:flex-row gap-0.5 sm:gap-1.5 min-h-[42px] sm:min-h-[34px] px-1 sm:px-2.5 py-1 sm:py-0 text-[10.5px] sm:text-xs sm:flex-1 overflow-hidden'
+                          : 'flex-1 min-w-fit gap-1.5 min-h-[34px] px-2.5 text-xs whitespace-nowrap'
+                      } ${
                         isActive
                           ? 'bg-[var(--color-card)] text-[var(--color-primary-text)] font-bold border border-[var(--color-border)] shadow-2xs'
                           : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)] font-medium border border-transparent'
                       }`}
                     >
                       <tab.icon className="w-3.5 h-3.5 shrink-0" />
-                      <span>{lang === 'th' ? tab.labelTh : tab.labelEn}</span>
-                      {tab.badge ? (
-                        <span
-                          className={`text-[11px] font-bold tabular-nums ${
-                            isActive ? 'text-[var(--color-primary-text)]' : 'text-amber-600 dark:text-amber-300'
-                          }`}
-                        >
-                          ({tab.badge})
-                        </span>
-                      ) : null}
+                      <span className={`inline-flex items-center justify-center gap-0.5 min-w-0 max-w-full ${compactEqualFit ? 'leading-tight' : ''}`}>
+                        <span className="truncate">{lang === 'th' ? tab.labelTh : tab.labelEn}</span>
+                        {tab.badge ? (
+                          <span
+                            className={`text-[10px] sm:text-[11px] font-bold tabular-nums shrink-0 ${
+                              isActive ? 'text-[var(--color-primary-text)]' : 'text-amber-600 dark:text-amber-300'
+                            }`}
+                          >
+                            ({tab.badge})
+                          </span>
+                        ) : null}
+                      </span>
                     </button>
                   );
                 })}
-            </nav>
-          )}
+              </nav>
+            );
+          })()}
         </div>
       )}
 

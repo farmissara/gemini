@@ -1156,38 +1156,38 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
             }`}
           >
             <div className="saas-card-header">
-              <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1 basis-[180px]">
                 <img
                   src={selectedStudent?.avatarUrl}
                   alt={selectedStudent?.firstNameTh}
                   className="w-9 h-9 rounded-lg object-cover border border-[var(--color-border)] shrink-0"
                 />
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <p className="type-card-title truncate">
                     {selectedStudent?.firstNameTh} {selectedStudent?.lastNameTh}
                   </p>
-                  <p className="type-meta font-mono">
+                  <p className="type-meta font-mono truncate">
                     {selectedStudent?.studentIdNumber} · {selectedStudent?.room}
                   </p>
                 </div>
               </div>
-              <div className="seg-tab-group">
+              <div className="seg-tab-group max-w-full w-full sm:w-auto">
                 <button
                   type="button"
                   data-active={periodCheckType === 'check_in'}
                   onClick={() => setPeriodCheckType('check_in')}
-                  className="seg-tab-btn flex items-center gap-1"
+                  className="seg-tab-btn flex-1 sm:flex-initial flex items-center gap-1"
                 >
-                  <LogIn className="w-3.5 h-3.5" />
+                  <LogIn className="w-3.5 h-3.5 shrink-0" />
                   <span>เข้าคาบเรียน</span>
                 </button>
                 <button
                   type="button"
                   data-active={periodCheckType === 'check_out'}
                   onClick={() => setPeriodCheckType('check_out')}
-                  className="seg-tab-btn flex items-center gap-1"
+                  className="seg-tab-btn flex-1 sm:flex-initial flex items-center gap-1"
                 >
-                  <LogOut className="w-3.5 h-3.5" />
+                  <LogOut className="w-3.5 h-3.5 shrink-0" />
                   <span>ออกคาบเรียน</span>
                 </button>
               </div>

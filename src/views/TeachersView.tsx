@@ -68,6 +68,7 @@ import { EmptyState } from '../components/common/EmptyState';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { TeacherHrAndDutyPanel } from '../components/admin/TeacherHrAndDutyPanel';
 import { analyzeTeacherLicenseExpiry, mergeTeachersWithHrCache } from '../lib/schoolHrAndOpsStore';
+import { teacherFormSchema, validateWithSchema } from '../lib/formValidation';
 
 interface TeachersViewProps {
   teachers: Teacher[];
@@ -342,11 +343,26 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
       setTeacherFormStep(1);
       return;
     }
-    if (!formData.fullNameTh?.trim()) {
-      setFormError('กรุณากรอกชื่อ-สกุล (ภาษาไทย)');
-      setTeacherFormStep(1);
+    const resolvedTeacherIdNumber =
+      formData.teacherIdNumber?.trim() ||
+      editingTeacher?.teacherIdNumber ||
+      `TCH-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const resolvedDepartment =
+      formData.department?.trim() || departments[0] || 'ฝ่ายบริหารงานทั่วไป';
+    const teacherValidation = validateWithSchema(teacherFormSchema, {
+      teacherIdNumber: resolvedTeacherIdNumber,
+      fullNameTh: formData.fullNameTh || '',
+      fullNameEn: formData.fullNameEn || '',
+      department: resolvedDepartment,
+      email: formData.email || '',
+      phone: formData.phone || '',
+    });
+    if (!teacherValidation.success) {
+      setFormError(teacherValidation.firstError || 'ข้อมูลบุคลากรไม่ถูกต้องตามรูปแบบที่กำหนด');
+      setTeacherFormStep(teacherValidation.errors.email || teacherValidation.errors.phone ? 2 : 1);
       return;
     }
+    const validatedFullNameTh = teacherValidation.data?.fullNameTh ?? (formData.fullNameTh || '').trim();
     const reportsToTeacherId = formData.reportsToTeacherId?.trim() || undefined;
     if (reportsToTeacherId) {
       const managerExists = teachers.some((teacher) => teacher.id === reportsToTeacherId);
@@ -375,7 +391,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
         ...formData,
         reportsToTeacherId,
         positionTitle: formData.positionTitle?.trim() || '',
-        fullNameTh: formData.fullNameTh.trim(),
+        fullNameTh: validatedFullNameTh,
         fullNameEn: formData.fullNameEn?.trim() || '',
         email: formData.email?.trim() || '',
         phone: formData.phone?.trim() || '',
@@ -415,9 +431,9 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
     } else {
       const newTeacher: Teacher = {
         id: `tch-${Date.now()}`,
-        teacherIdNumber: formData.teacherIdNumber?.trim() || `TCH-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
-        fullNameTh: formData.fullNameTh.trim(),
-        fullNameEn: formData.fullNameEn?.trim() || formData.fullNameTh.trim(),
+        teacherIdNumber: resolvedTeacherIdNumber,
+        fullNameTh: validatedFullNameTh,
+        fullNameEn: formData.fullNameEn?.trim() || validatedFullNameTh,
         positionTitle: formData.positionTitle?.trim() || '',
         reportsToTeacherId,
         gender: formData.gender || 'male',

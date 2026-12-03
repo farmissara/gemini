@@ -10,7 +10,7 @@ services:
     healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
-        value: 24.22.1
+        value: 24
       - key: SUPABASE_URL
         value: https://fjjxsljqzwxboqupoloe.supabase.co
       - key: VITE_SUPABASE_URL

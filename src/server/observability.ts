@@ -163,6 +163,39 @@ export function requestTracingMiddleware(req: Request, res: Response, next: Next
   next();
 }
 
+export function createSecurityHeadersMiddleware(options?: { isProd?: boolean }) {
+  const isProd = Boolean(options?.isProd);
+  const scriptSrc = isProd
+    ? "script-src 'self' 'unsafe-inline' https://apis.google.com https://accounts.google.com"
+    : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://accounts.google.com";
+  const connectSrc = isProd
+    ? "connect-src 'self' https: wss:"
+    : "connect-src 'self' https: wss: ws:";
+  const csp = [
+    "default-src 'self'",
+    "base-uri 'self'",
+    "object-src 'none'",
+    "img-src 'self' data: blob: https:",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    scriptSrc,
+    connectSrc,
+    "media-src 'self' data: blob:",
+    "worker-src 'self' blob:",
+  ].join('; ');
+
+  return (req: Request, res: Response, next: NextFunction): void => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(self), payment=()');
+    res.setHeader('Content-Security-Policy', csp);
+    if (isProd && (req.secure || req.get('x-forwarded-proto') === 'https')) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    next();
+  };
+}
+
 async function forwardErrorToExternalSink(getEnv: EnvReader, entry: StructuredLogEntry): Promise<void> {
   const webhookUrl = getEnv('OBSERVABILITY_WEBHOOK_URL');
   if (webhookUrl && isAllowedTelemetryWebhookUrl(webhookUrl)) {

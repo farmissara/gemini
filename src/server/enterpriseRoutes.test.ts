@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import type http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import express from 'express';
 import {
@@ -9,6 +12,7 @@ import {
   getRateLimiterMode,
 } from './rateLimiter.ts';
 import {
+  createSecurityHeadersMiddleware,
   createTelemetryRouter,
   isAllowedTelemetryWebhookUrl,
   redactSensitiveText,
@@ -153,6 +157,53 @@ test('ServerJobQueue retries transient failures and moves exhausted jobs to dead
   assert.equal(stats.recentDeadLetters[0]?.name, 'always-fails');
   assert.equal(stats.recentDeadLetters[0]?.status, 'dead_letter');
   queue.shutdown();
+
+  const snapshotFile = path.join(os.tmpdir(), `job-queue-test-${Date.now()}.json`);
+  try {
+    const persistentQueue = new ServerJobQueue({ snapshotPath: snapshotFile });
+    persistentQueue.enqueue({
+      name: 'persisted-fail',
+      delayMs: 5,
+      maxAttempts: 1,
+      handler: async () => {
+        throw new Error('persisted error');
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    persistentQueue.shutdown();
+
+    const restoredQueue = new ServerJobQueue({ snapshotPath: snapshotFile });
+    const restoredStats = restoredQueue.getStats();
+    assert.equal(restoredStats.snapshotEnabled, true);
+    assert.equal(restoredStats.deadLetterCount, 1);
+    assert.equal(restoredStats.recentDeadLetters[0]?.name, 'persisted-fail');
+    restoredQueue.shutdown();
+  } finally {
+    fs.rmSync(snapshotFile, { force: true });
+  }
+});
+
+test('createSecurityHeadersMiddleware sets hardened headers and production HSTS without blocking iframes', async () => {
+  await withServer(
+    (app) => {
+      app.disable('x-powered-by');
+      app.use(createSecurityHeadersMiddleware({ isProd: true }));
+      app.get('/api/ping', (_req, res) => res.json({ ok: true }));
+    },
+    async (baseUrl) => {
+      const resp = await fetch(`${baseUrl}/api/ping`, {
+        headers: { 'x-forwarded-proto': 'https' },
+      });
+      assert.equal(resp.status, 200);
+      assert.equal(resp.headers.get('x-content-type-options'), 'nosniff');
+      assert.equal(resp.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+      assert.ok(resp.headers.get('permissions-policy')?.includes('camera=(self)'));
+      assert.ok(resp.headers.get('content-security-policy')?.includes("default-src 'self'"));
+      assert.ok(resp.headers.get('strict-transport-security')?.includes('max-age=31536000'));
+      assert.equal(resp.headers.get('x-frame-options'), null);
+      assert.equal(resp.headers.get('x-powered-by'), null);
+    },
+  );
 });
 
 test('paymentWebhookRoutes validates HMAC-SHA256 signatures and rejects unauthorized calls', async () => {

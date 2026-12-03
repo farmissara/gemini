@@ -16,6 +16,7 @@ import { createLearningAiRouter } from './src/server/learningAiRoutes.ts';
 import { createPushRouter } from './src/server/pushRoutes.ts';
 import { consumeDistributedRateLimit, getRateLimiterMode } from './src/server/rateLimiter.ts';
 import {
+  createSecurityHeadersMiddleware,
   createTelemetryRouter,
   getRecentErrorSummary,
   getRequestId,
@@ -220,11 +221,7 @@ async function requireActiveSupabaseUser(req: Request, res: Response, next: Next
 async function createApp() {
   const app = express();
   app.disable('x-powered-by');
-  app.use((_req: Request, res: Response, next: NextFunction) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    next();
-  });
+  app.use(createSecurityHeadersMiddleware({ isProd: process.env.NODE_ENV === 'production' }));
   app.use(requestTracingMiddleware);
   app.use('/api/backup', backupRawParser());
   app.use('/api/payments', paymentWebhookRawParser(), createPaymentWebhookRouter(getServerEnv));

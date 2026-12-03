@@ -135,7 +135,9 @@ export default defineConfig(() => {
       rollupOptions: {
         output: {
           manualChunks(id) {
+            if (id.includes('/src/data/')) return 'data-catalogs';
             if (!id.includes('node_modules')) return undefined;
+            if (id.includes('/react-dom/') || id.includes('/react/') || id.includes('/scheduler/')) return 'vendor-react';
             if (id.includes('/three/')) return 'vendor-three';
             if (id.includes('/xlsx/')) return 'vendor-xlsx';
             if (id.includes('/recharts/') || id.includes('/d3-')) return 'vendor-charts';
@@ -143,7 +145,8 @@ export default defineConfig(() => {
             if (id.includes('/@supabase/')) return 'vendor-supabase';
             if (id.includes('/firebase/')) return 'vendor-firebase';
             if (id.includes('/lucide-react/')) return 'vendor-icons';
-            if (id.includes('/motion/')) return 'vendor-motion';
+            if (id.includes('/motion/') || id.includes('/framer-motion/')) return 'vendor-motion';
+            if (id.includes('/zod/') || id.includes('/dompurify/')) return 'vendor-validation';
             return undefined;
           },
         },

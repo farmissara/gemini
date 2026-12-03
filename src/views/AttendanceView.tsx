@@ -1,10 +1,12 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import AttendancePhoto from '../components/AttendancePhoto';
 import { 
-  Student, 
-  Teacher,
+  AttendanceCheckType,
   AttendanceRecord, 
   AttendanceStatus, 
+  AttendanceUserType,
+  Student, 
+  Teacher,
   LeaveRequest, 
   LeaveStatus, 
   CampusGateGeofence,
@@ -92,11 +94,31 @@ interface AttendanceViewProps {
   currentRole?: UserRole;
   lang?: AppLanguage;
   onRecordAttendance: (
-    studentId: string, 
-    status: AttendanceStatus, 
+    studentId: string,
+    status: AttendanceStatus,
     remarks: string,
     method?: AttendanceRecord['checkinMethod'],
-    extra?: any
+    extra?: {
+      recordType?: AttendanceCheckType;
+      photoUrl?: string;
+      location?: AttendanceRecord['location'];
+      userType?: AttendanceUserType;
+      teacherId?: string;
+      userName?: string;
+      userRole?: string;
+      userAvatar?: string;
+      userDepartmentOrRoom?: string;
+      date?: string;
+      time?: string;
+      recordId?: string;
+      photoStoragePath?: string;
+      recordedBy?: string;
+      recordedByRole?: string;
+      confirmedByHomeroom?: boolean;
+      confirmedByTeacherName?: string;
+      correctionRequestId?: string;
+      skipRemoteSync?: boolean;
+    }
   ) => void | Promise<boolean>;
   onBulkImportAttendance?: (records: AttendanceRecord[]) => void;
   onUpdateLeaveStatus?: (reqId: string, status: LeaveStatus, remarks?: string) => void;

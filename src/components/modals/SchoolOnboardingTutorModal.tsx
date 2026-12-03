@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { AppLanguage, School } from '../../types';
 import { BaseModal } from '../common/BaseModal';
+import type { NavTab } from '../layout/Sidebar';
 
 interface SchoolOnboardingTutorModalProps {
   isOpen: boolean;
@@ -33,7 +34,7 @@ interface SchoolOnboardingTutorModalProps {
   teachersCount: number;
   coursesCount: number;
   lang: AppLanguage;
-  onNavigateToTab: (tab: any) => void;
+  onNavigateToTab: (tab: NavTab) => void;
   onOpenImportExport: (tab?: string) => void;
 }
 

@@ -10,6 +10,8 @@ export type OfflineActionType =
   | 'health_visit'
   | 'homework_submission';
 
+export type OfflineQueuePayload = object;
+
 export interface OfflineQueueItem {
   id: string;
   idempotencyKey?: string;
@@ -17,7 +19,7 @@ export interface OfflineQueueItem {
   actionType: OfflineActionType;
   schoolId: string;
   description: string;
-  payload: any;
+  payload: OfflineQueuePayload;
   createdAt: string;
   retryCount: number;
   status: 'pending' | 'syncing' | 'failed' | 'synced';
@@ -76,9 +78,17 @@ export function enqueueOfflineAction(params: {
   userId: string;
   schoolId: string;
   description: string;
-  payload: any;
+  payload: OfflineQueuePayload;
 }): OfflineQueueItem {
   const payload = params.payload;
+  type ComparablePayload = {
+    id?: string;
+    studentId?: string;
+    status?: string;
+    remarks?: string;
+    extra?: { date?: string; recordType?: string };
+  };
+  const payloadObj = (payload && typeof payload === 'object' ? payload : {}) as ComparablePayload;
   if (!params.userId) {
     console.warn('Offline action was not queued because no authenticated account owns it.');
     return {
@@ -105,16 +115,17 @@ export function enqueueOfflineAction(params: {
     if (item.idempotencyKey && item.idempotencyKey === idempotencyKey) {
       return Date.now() - new Date(item.createdAt).getTime() < 60_000;
     }
+    const itemPayload = (item.payload && typeof item.payload === 'object' ? item.payload : {}) as ComparablePayload;
     if (params.actionType === 'attendance') {
-      const queuedDate = item.payload?.extra?.date || new Date(item.createdAt).toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' });
+      const queuedDate = itemPayload.extra?.date || new Date(item.createdAt).toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' });
       return Date.now() - new Date(item.createdAt).getTime() < 10_000 &&
-        item.payload?.studentId === payload?.studentId &&
-        item.payload?.status === payload?.status &&
-        item.payload?.extra?.recordType === payload?.extra?.recordType &&
-        queuedDate === (payload?.extra?.date || queuedDate) &&
-        item.payload?.remarks === payload?.remarks;
+        itemPayload.studentId === payloadObj.studentId &&
+        itemPayload.status === payloadObj.status &&
+        itemPayload.extra?.recordType === payloadObj.extra?.recordType &&
+        queuedDate === (payloadObj.extra?.date || queuedDate) &&
+        itemPayload.remarks === payloadObj.remarks;
     }
-    return params.actionType === 'health_visit' && item.payload?.id === payload?.id;
+    return params.actionType === 'health_visit' && itemPayload.id === payloadObj.id;
   });
   if (existing) return existing;
 

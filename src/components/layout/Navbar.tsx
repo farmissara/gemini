@@ -347,7 +347,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           canWarpIsland={canWarpIsland}
           onWarp={onQuickWarp}
           variant={isIslandActive ? 'island' : 'default'}
-          className="shrink-0"
+          className="hidden sm:inline-flex shrink-0"
         />
       )}
 

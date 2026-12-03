@@ -596,7 +596,7 @@ export const AttendanceCorrectionHub: React.FC<AttendanceCorrectionHubProps> = (
       {/* 2. REQUEST TIME CORRECTION + HIERARCHICAL APPROVAL QUEUE */}
       <div className="saas-card">
         <div className="saas-card-header">
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1 basis-[200px]">
             <h3 className="type-section-title flex items-center gap-1.5">
               <FileEdit className="w-4 h-4 text-[var(--color-primary-text)] shrink-0" />
               <span>คำขอแก้ไขปรับปรุงเวลา (อนุมัติตามลำดับชั้น)</span>
@@ -608,9 +608,9 @@ export const AttendanceCorrectionHub: React.FC<AttendanceCorrectionHubProps> = (
           <button
             type="button"
             onClick={() => setShowRequestForm((v) => !v)}
-            className="btn-action-primary min-h-[40px] px-3.5 py-2 shrink-0"
+            className="btn-action-primary min-h-[40px] px-3.5 py-2 shrink-0 max-w-full"
           >
-            {showRequestForm ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+            {showRequestForm ? <X className="w-3.5 h-3.5 shrink-0" /> : <Plus className="w-3.5 h-3.5 shrink-0" />}
             <span>{showRequestForm ? 'ซ่อนฟอร์ม' : 'ขอแก้ไขปรับปรุงเวลา'}</span>
           </button>
         </div>

@@ -679,8 +679,8 @@ export const SelfieAttendanceTab: React.FC<SelfieAttendanceTabProps> = ({
       <div className={`${embeddedMobile ? 'flex-1 min-h-0 flex flex-col' : 'lg:col-span-7 flex flex-col'}`}>
         <div className={`w-full rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] relative flex flex-col overflow-hidden shadow-xs ${embeddedMobile ? 'flex-1 min-h-0' : ''}`}>
           {/* Studio Top Control Bar: Check-in/Out + Gate (+ Back / Creative toggle on mobile capture) */}
-          <div className={`bg-[var(--color-card)] border-b border-[var(--color-border)] flex items-center justify-between gap-1.5 shrink-0 ${embeddedMobile ? 'px-2.5 py-1.5' : 'px-3 py-2 flex-wrap gap-2'}`}>
-            <div className="flex items-center gap-1.5 min-w-0">
+          <div className={`bg-[var(--color-card)] border-b border-[var(--color-border)] flex flex-wrap items-center justify-between gap-1.5 shrink-0 ${embeddedMobile ? 'px-2.5 py-1.5' : 'px-3 py-2 gap-2'}`}>
+            <div className="flex items-center gap-1.5 min-w-0 shrink-0">
               {embeddedMobile && (
                 <button
                   type="button"
@@ -1019,7 +1019,7 @@ export const SelfieAttendanceTab: React.FC<SelfieAttendanceTabProps> = ({
               {isFlashActive && <div className="absolute inset-0 bg-white z-40 animate-out fade-out duration-200" />}
 
               {cameraNotice && !cameraError && !capturedPhotoUrl && (
-                <div className="absolute left-3 right-28 top-2.5 z-20 px-3 py-1 rounded-lg bg-black/65 border border-white/10 text-slate-200 text-[11px] text-center backdrop-blur-md pointer-events-none truncate">
+                <div className="absolute left-3 right-32 top-2.5 z-20 px-3 py-1 rounded-lg bg-black/65 border border-white/10 text-slate-200 text-[11px] text-center backdrop-blur-md pointer-events-none truncate">
                   {cameraNotice}
                 </div>
               )}

@@ -54,6 +54,7 @@ import {
   uploadSchoolAttachment,
 } from '../../lib/supabase';
 import { writeCampusGatesCache } from '../../services/storage/localStorageService';
+import { attendanceRecordSchema, validateWithSchema } from '../../lib/formValidation';
 
 export interface CoreSyncSnapshotLike {
   attendance: AttendanceRecord[];
@@ -211,6 +212,19 @@ export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandler
       skipRemoteSync?: boolean;
     },
   ): Promise<boolean> => {
+    const attendanceValidation = validateWithSchema(attendanceRecordSchema, {
+      studentId,
+      status,
+      remarks: remarks || '',
+    });
+    if (!attendanceValidation.success) {
+      emitAppToast({
+        tone: 'error',
+        message: attendanceValidation.firstError || 'ข้อมูลการเช็คชื่อไม่ถูกต้อง',
+      });
+      return false;
+    }
+    const safeRemarks = attendanceValidation.data?.remarks ?? remarks;
     const todayStr = extra?.date || getLocalDateString();
     const nowTime = extra?.time
       ? (extra.time.length === 5 ? `${extra.time}:00` : extra.time)
@@ -247,7 +261,7 @@ export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandler
         date: todayStr,
         time: nowTime,
         status,
-        remarks,
+        remarks: safeRemarks,
         checkinMethod: method || (extra?.photoUrl ? 'selfie_geofence' : 'qr_scanner'),
         photoUrl: extra?.photoUrl,
         photoStoragePath: extra?.photoStoragePath,
@@ -287,7 +301,7 @@ export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandler
       time: nowTime,
       status,
       checkinMethod: method || (extra?.photoUrl ? 'selfie_geofence' : 'qr_scanner'),
-      remarks,
+      remarks: safeRemarks,
       recordType: extra?.recordType || 'check_in',
       userName: personName,
       photoUrl: extra?.photoStoragePath || undefined,
@@ -304,7 +318,7 @@ export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandler
           payload: {
             studentId,
             status,
-            remarks,
+            remarks: safeRemarks,
             method: queuedRecord.checkinMethod,
             extra: { ...extra, date: todayStr, recordId: attendanceRecordId, userName: personName },
           },

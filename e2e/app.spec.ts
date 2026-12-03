@@ -16,11 +16,20 @@ test.describe('BaanPakKru Frontend Smoke & E2E', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('exposes PWA manifest, service worker, and hardened health API headers', async ({ request }) => {
+  test('exposes PWA manifest, service worker, readiness endpoint, and hardened health API headers', async ({ request }) => {
     const healthRes = await request.get('/api/health');
     expect(healthRes.ok()).toBeTruthy();
     const healthHeaders = healthRes.headers();
     expect(healthHeaders['x-content-type-options']).toBe('nosniff');
+    expect(healthHeaders['referrer-policy']).toBe('strict-origin-when-cross-origin');
+    expect(healthHeaders['permissions-policy']).toContain('camera=(self)');
+    expect(healthHeaders['content-security-policy']).toContain("default-src 'self'");
+    expect(healthHeaders['x-powered-by']).toBeUndefined();
+
+    const readyRes = await request.get('/api/ready');
+    expect([200, 503]).toContain(readyRes.status());
+    const readyJson = await readyRes.json();
+    expect(typeof readyJson.ok).toBe('boolean');
 
     const manifestRes = await request.get('/manifest.webmanifest');
     expect(manifestRes.ok()).toBeTruthy();
@@ -32,7 +41,7 @@ test.describe('BaanPakKru Frontend Smoke & E2E', () => {
     expect(swRes.ok()).toBeTruthy();
   });
 
-  test('supports accessible keyboard navigation on auth screen', async ({ page }) => {
+  test('supports accessible keyboard navigation and interactive mode switching on auth screen', async ({ page }) => {
     await page.goto('/');
     const inputs = page.locator('input');
     const count = await inputs.count();
@@ -41,5 +50,18 @@ test.describe('BaanPakKru Frontend Smoke & E2E', () => {
     await page.keyboard.press('Tab');
     const activeTag = await page.evaluate(() => document.activeElement?.tagName || '');
     expect(['INPUT', 'BUTTON', 'A', 'SELECT']).toContain(activeTag);
+
+    await page.getByRole('button', { name: /ลงทะเบียนโรงเรียน|Register School/i }).first().click();
+    await expect(page.locator('select')).toHaveCount(2);
+
+    await page.getByRole('button', { name: /เข้าสู่ระบบ|Sign In/i }).first().click();
+    await page.getByRole('button', { name: /รหัสโรงเรียน \/ นักเรียน|School Code \/ Student ID/i }).click();
+    await expect(page.locator('#school-code-lookup-input')).toBeVisible();
+
+    await page.getByRole('button', { name: /อีเมลบัญชี|Account Email/i }).click();
+    await page.getByRole('button', { name: /ลืมรหัสผ่าน\?|Forgot Password\?/i }).click();
+    await expect(page.locator('[role="dialog"]')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[role="dialog"]')).toHaveCount(0);
   });
 });

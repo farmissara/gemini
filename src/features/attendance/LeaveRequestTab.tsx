@@ -161,14 +161,14 @@ export const LeaveRequestTab: React.FC<LeaveRequestTabProps> = ({
         {/* Left Form */}
         <div className="lg:col-span-7 saas-card text-[var(--color-text-body)]">
           <div className="saas-card-header">
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1 basis-[200px]">
               <FileText className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <div>
-                <h3 className="type-section-title">ยื่นใบลาออนไลน์</h3>
+              <div className="min-w-0">
+                <h3 className="type-section-title truncate">ยื่นใบลาออนไลน์</h3>
                 <p className="type-meta">ขอลาป่วย ลากิจ หรือไปราชการ พร้อมแนบหลักฐาน</p>
               </div>
             </div>
-            <div className="flex items-center gap-1.5 type-meta">
+            <div className="flex items-center gap-1.5 type-meta shrink-0">
               <span className={leaveFormStep === 1 ? 'font-bold text-emerald-700 dark:text-emerald-300' : ''}>
                 1. รายละเอียด
               </span>
