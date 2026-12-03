@@ -37,7 +37,18 @@ import { loadSchoolFarmState, saveSchoolFarmState } from '../../lib/campusDataSt
 import { isValidCoordinatePair, sanitizeSchoolCampusGates } from '../../lib/schoolGps';
 import { getSchoolFeatureFlags } from '../../lib/schoolFeatureFlags';
 import { normalizeSelfieRetentionMinutes } from '../../lib/selfieCleanupLogic';
+import {
+  detectConsecutiveAbsentStudents,
+  hasApprovedLeaveForDate,
+  normalizeAttendanceAlertPolicy,
+  selectNotifiableAbsentStudents,
+} from '../../lib/attendanceAlertsLogic';
 import { cleanupDueAttendanceSelfiesOnServer } from '../../services/supabase/selfieCleanupClient';
+import {
+  dispatchRecordedAbsenceAlertsOnServer,
+  runAbsenceAlertSweepOnServer,
+  type AbsenceAlertSweepClientResult,
+} from '../../services/supabase/absenceAlertClient';
 import { saveSchoolStudentRecord } from '../../lib/studentRecordsPersistence';
 import {
   formatAttendanceSyncErrorMessage,
@@ -184,6 +195,38 @@ export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandler
       matchedPreviousDaysCount: serverResult.matchedPreviousDaysCount,
     };
   }, [activeSchool.id, activeSchool.schoolTier, currentUser, featureFlagsBySchool, lastSyncedRowsBySchoolRef, setAttendance]);
+
+  const handleRunAbsenceAlertSweep = useCallback(async (options?: {
+    dryRun?: boolean;
+    notifyParents?: boolean;
+    notifyStaff?: boolean;
+    targetStudentIds?: string[];
+  }): Promise<AbsenceAlertSweepClientResult> => {
+    if (!activeSchool.id) {
+      throw new Error('กรุณาเลือกโรงเรียนก่อนตรวจสอบการเช็คชื่อ');
+    }
+    const res = await runAbsenceAlertSweepOnServer({
+      schoolId: activeSchool.id,
+      dryRun: options?.dryRun,
+      notifyParents: options?.notifyParents,
+      notifyStaff: options?.notifyStaff,
+      targetStudentIds: options?.targetStudentIds,
+    });
+    if (!res.dryRun && currentUser && (res.parentNotificationsStored > 0 || res.staffNotified)) {
+      appendAuditLog(activeSchool.id, {
+        actorName: currentUser.fullNameTh || currentUser.fullNameEn || currentUser.email,
+        actorRole: currentUser.role,
+        actionType: 'absence_alert_sweep',
+        targetLabel: res.dateStr,
+        details: `ตรวจสอบนักเรียนยังไม่สแกนเข้าเรียน ${res.missingStudentsCount} คน • ส่งแจ้งผู้ปกครอง ${res.parentNotificationsStored} รายการ`,
+      });
+    }
+    return res;
+  }, [activeSchool.id, currentUser]);
+
+  const handleRegisterSubmittedLeaveRequest = useCallback((req: LeaveRequest) => {
+    setLeaveRequests((prev) => [req, ...prev.filter((item) => item.id !== req.id)]);
+  }, [setLeaveRequests]);
 
   const handleRecordAttendance = async (
     studentId: string,
@@ -361,10 +404,23 @@ export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandler
       }
     }
 
-    const statusLabel = status === 'present' ? 'มาเรียน (ตรงเวลา)' : status === 'late' ? 'มาสาย' : 'ลา';
+    const statusLabel =
+      status === 'present'
+        ? 'มาเรียน (ตรงเวลา)'
+        : status === 'late'
+          ? 'มาสาย'
+          : status === 'sick'
+            ? 'ลาป่วย'
+            : status === 'leave'
+              ? 'ลากิจ / ลา'
+              : 'ขาดเรียน';
     const isCurrentActor = currentUser && (currentUser.id === studentId || currentUser.studentRecordId === studentId);
     sendEduVerseNotification({
-      title: isCheckOut ? '🔔 บันทึกสแกนเลิกเรียนสำเร็จ' : '🔔 บันทึกการเข้าเรียนสำเร็จ',
+      title: isCheckOut
+        ? '🔔 บันทึกสแกนเลิกเรียนสำเร็จ'
+        : status === 'absent'
+          ? '⚠️ บันทึกสถานะขาดเรียน'
+          : '🔔 บันทึกการเข้าเรียนสำเร็จ',
       body: `${personName} • สถานะ: ${statusLabel} เวลา ${nowTime}`,
       category: 'attendance',
       priority: status === 'absent' || status === 'late' ? 'urgent' : 'normal',
@@ -381,17 +437,46 @@ export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandler
     });
 
     if (st && currentUser && ['admin', 'super_admin', 'teacher'].includes(currentUser.role)) {
-      const privateTitle = isCheckOut ? 'บันทึกการออกจากโรงเรียนแล้ว' : 'บันทึกการเข้าโรงเรียนแล้ว';
-      void sendPrivateParentNotification({
-        schoolId: activeSchool.id,
-        studentId: st.id,
-        eventId: attendanceRecordId,
-        category: 'attendance',
-        title: privateTitle,
-        body: `${st.firstNameTh} ${st.lastNameTh} • ${statusLabel} เวลา ${nowTime}`,
-      }).catch((error: unknown) => {
-        console.error('Could not send private attendance notification to linked parents:', error);
-      });
+      const schoolFlags = featureFlagsBySchool[activeSchool.id] || getSchoolFeatureFlags(activeSchool.id, activeSchool.schoolTier || 'enterprise');
+      const alertPolicy = normalizeAttendanceAlertPolicy(schoolFlags);
+      if (status === 'absent') {
+        const excusedByLeave = hasApprovedLeaveForDate(st, leaveRequests, todayStr);
+        if (!excusedByLeave && alertPolicy.autoNotifyParentOnAbsent) {
+          void dispatchRecordedAbsenceAlertsOnServer({
+            schoolId: activeSchool.id,
+            items: [
+              {
+                studentId: st.id,
+                eventId: `absent:${todayStr}`,
+                date: todayStr,
+                title: `⚠️ แจ้งเตือนบุตรหลานขาดเรียน: ${st.firstNameTh} ${st.lastNameTh}`,
+                body: `บันทึกสถานะขาดเรียนของ ${st.firstNameTh} ${st.lastNameTh} (${st.gradeLevel} ห้อง ${st.room}) วันที่ ${todayStr} เวลา ${nowTime} หากลาป่วย/ลากิจสามารถแจ้งเหตุผลได้ทันที`,
+              },
+            ],
+          }).catch(() => {
+            void sendPrivateParentNotification({
+              schoolId: activeSchool.id,
+              studentId: st.id,
+              eventId: `absent:${todayStr}`,
+              category: 'attendance',
+              title: `⚠️ แจ้งเตือนบุตรหลานขาดเรียน: ${st.firstNameTh} ${st.lastNameTh}`,
+              body: `${st.firstNameTh} ${st.lastNameTh} • ขาดเรียน วันที่ ${todayStr} เวลา ${nowTime}`,
+            }).catch(() => {});
+          });
+        }
+      } else {
+        const privateTitle = isCheckOut ? 'บันทึกการออกจากโรงเรียนแล้ว' : 'บันทึกการเข้าโรงเรียนแล้ว';
+        void sendPrivateParentNotification({
+          schoolId: activeSchool.id,
+          studentId: st.id,
+          eventId: attendanceRecordId,
+          category: 'attendance',
+          title: privateTitle,
+          body: `${st.firstNameTh} ${st.lastNameTh} • ${statusLabel} เวลา ${nowTime}`,
+        }).catch((error: unknown) => {
+          console.error('Could not send private attendance notification to linked parents:', error);
+        });
+      }
     }
 
     if (!isCheckOut && (status === 'present' || status === 'late')) {
@@ -568,9 +653,67 @@ export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandler
       );
     }
 
+    const schoolFlags = activeSchool.id
+      ? (featureFlagsBySchool[activeSchool.id] || getSchoolFeatureFlags(activeSchool.id, activeSchool.schoolTier || 'enterprise'))
+      : undefined;
+    const alertPolicy = normalizeAttendanceAlertPolicy(schoolFlags);
+
+    const notifiableAbsents = selectNotifiableAbsentStudents({
+      students: activeSchoolStudents,
+      records: taggedRecords,
+      gateAttendance: attendance,
+      leaveRequests,
+      excludePresentGateAttendance: true,
+    });
+
+    if (activeSchool.id && alertPolicy.autoNotifyParentOnAbsent && notifiableAbsents.length > 0) {
+      const alertItems = notifiableAbsents.map(({ student, record }) => {
+        const fullName = `${student.firstNameTh} ${student.lastNameTh}`.trim() || student.studentIdNumber;
+        return {
+          studentId: student.id,
+          eventId: `absent:${record.date}`,
+          date: record.date,
+          title: `⚠️ แจ้งเตือนบุตรหลานขาดเรียน: ${fullName}`,
+          body: `ครูประจำชั้นบันทึกสถานะขาดเรียนของ ${fullName} (${student.gradeLevel} ห้อง ${student.room}) วันที่ ${record.date} หากลาป่วย/ลากิจสามารถส่งเหตุผลถึงครูได้ทันที`,
+        };
+      });
+      void dispatchRecordedAbsenceAlertsOnServer({
+        schoolId: activeSchool.id,
+        items: alertItems,
+      }).catch(() => {});
+    }
+
+    const todayStr = taggedRecords[0]?.date || getLocalDateString();
+    const consecutiveMatches = detectConsecutiveAbsentStudents({
+      students: activeSchoolStudents,
+      attendance: combinedAttendance,
+      leaveRequests,
+      upToDateStr: todayStr,
+      thresholdDays: alertPolicy.consecutiveAbsenceAlertDays,
+      schoolId: activeSchool.id,
+    });
+    if (consecutiveMatches.length > 0 && activeSchool.id) {
+      const summaryNames = consecutiveMatches
+        .slice(0, 3)
+        .map((m) => `${m.student.firstNameTh} ${m.student.lastNameTh} (${m.streakDays} วันติด)`)
+        .join(', ');
+      void sendEduVerseNotification({
+        title: `🚨 เตือนขาดเรียนต่อเนื่อง ${consecutiveMatches.length} คน`,
+        body: `พบนักเรียนขาดเรียนติดต่อกันตั้งแต่ ${alertPolicy.consecutiveAbsenceAlertDays} วันเรียนขึ้นไป: ${summaryNames}`,
+        category: 'attendance',
+        priority: 'urgent',
+        tag: `consec-absent-${activeSchool.id}-${todayStr}`,
+        dedupeByTag: true,
+        schoolId: activeSchool.id,
+        targetRoles: ['teacher', 'admin', 'super_admin'],
+        dispatchRemotePush: true,
+        excludeSelf: true,
+      });
+    }
+
     sendEduVerseNotification({
-      title: '📥 นำเข้าข้อมูลการเข้าเรียนสำเร็จ',
-      body: `นำเข้าบันทึกการเช็คชื่อจำนวน ${taggedRecords.length} รายการจากไฟล์ Excel/CSV เรียบร้อยแล้ว`,
+      title: '📥 บันทึก/นำเข้าข้อมูลการเข้าเรียนสำเร็จ',
+      body: `บันทึกข้อมูลเช็คชื่อจำนวน ${taggedRecords.length} รายการ${notifiableAbsents.length > 0 ? ` (ขาดเรียน ${notifiableAbsents.length} คน)` : ''} เรียบร้อยแล้ว`,
       category: 'attendance',
       tag: `att-import-${Date.now()}`,
       schoolId: activeSchool.id,
@@ -628,6 +771,36 @@ export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandler
       const student = students.find((s) => s.id === firstRec.studentId);
       const studentName = student ? `${student.firstNameTh} ${student.lastNameTh}` : 'นักเรียน';
 
+      const schoolFlags = activeSchool.id
+        ? (featureFlagsBySchool[activeSchool.id] || getSchoolFeatureFlags(activeSchool.id, activeSchool.schoolTier || 'enterprise'))
+        : undefined;
+      const alertPolicy = normalizeAttendanceAlertPolicy(schoolFlags);
+      const notifiablePeriodAbsents = !isCheckout
+        ? selectNotifiableAbsentStudents({
+            students: activeSchoolStudents.length > 0 ? activeSchoolStudents : students,
+            records: taggedRecords,
+            leaveRequests,
+            excludePresentGateAttendance: false,
+          })
+        : [];
+
+      if (activeSchool.id && alertPolicy.autoNotifyParentOnAbsent && notifiablePeriodAbsents.length > 0) {
+        const courseLabel = firstRec.courseCode || course?.code || course?.titleTh || 'รายวิชา';
+        void dispatchRecordedAbsenceAlertsOnServer({
+          schoolId: activeSchool.id,
+          items: notifiablePeriodAbsents.map(({ student: absentStu, record }) => {
+            const fullName = `${absentStu.firstNameTh} ${absentStu.lastNameTh}`.trim() || absentStu.studentIdNumber;
+            return {
+              studentId: absentStu.id,
+              eventId: `period-absent:${record.date}:${record.courseId || courseLabel}:p${record.periodNumber ?? firstRec.periodNumber}`,
+              date: record.date,
+              title: `⚠️ แจ้งเตือนขาดเรียนรายคาบ: ${fullName}`,
+              body: `${fullName} ไม่เข้าเรียนวิชา ${courseLabel} คาบที่ ${record.periodNumber ?? firstRec.periodNumber} (${firstRec.timeSlot}) วันที่ ${record.date}`,
+            };
+          }),
+        }).catch(() => {});
+      }
+
       if (taggedRecords.length === 1) {
         const singleTitle = isCheckout
           ? '🔴 เช็คชื่อออกคาบเรียนสำเร็จ (Check-out)'
@@ -652,9 +825,9 @@ export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandler
       } else {
         sendEduVerseNotification({
           title: '📋 บันทึกเช็คชื่อทั้งคาบเรียนสำเร็จ',
-          body: `วิชา ${firstRec.courseCode || course?.code} คาบที่ ${firstRec.periodNumber} บันทึกรายชื่อแล้ว ${taggedRecords.length} คน`,
+          body: `วิชา ${firstRec.courseCode || course?.code} คาบที่ ${firstRec.periodNumber} บันทึกรายชื่อแล้ว ${taggedRecords.length} คน${notifiablePeriodAbsents.length > 0 ? ` (ขาดเรียน ${notifiablePeriodAbsents.length} คน)` : ''}`,
           category: 'attendance',
-          priority: 'normal',
+          priority: notifiablePeriodAbsents.length > 0 ? 'urgent' : 'normal',
           schoolId: activeSchool.id,
           targetStudentIds: Array.from(new Set(taggedRecords.map((r) => r.studentId))),
           targetRoles: ['student', 'parent', 'teacher', 'admin', 'super_admin'],
@@ -1027,6 +1200,8 @@ export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandler
 
   return {
     handleCleanupDueSelfies,
+    handleRunAbsenceAlertSweep,
+    handleRegisterSubmittedLeaveRequest,
     handleRecordAttendance,
     handleBulkImportAttendance,
     handleRecordPeriodAttendance,

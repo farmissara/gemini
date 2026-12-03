@@ -10,6 +10,7 @@ import {
   saveSchoolFeatureFlags,
 } from './schoolFeatureFlags';
 import { normalizeSelfieRetentionMinutes } from './selfieCleanupLogic';
+import { normalizeAttendanceAlertPolicy } from './attendanceAlertsLogic';
 import type {
   PackageLevelConfig,
   PackageLevelId,
@@ -167,9 +168,11 @@ export async function loadSchoolFeatureFlagsFromDb(
       return localFlags;
     }
 
+    const policy = normalizeAttendanceAlertPolicy(rawFlags);
     const merged: SchoolFeatureFlags = {
       ...basePreset,
       ...rawFlags,
+      ...policy,
       tier,
       allowStudentsAi:
         typeof row.ai_student_enabled === 'boolean'
@@ -200,8 +203,10 @@ export async function saveSchoolFeatureFlagsToDb(
   flags: SchoolFeatureFlags
 ): Promise<{ savedToSupabase: boolean; warning?: string }> {
   const normalizedTier = normalizeSchoolTier(flags.tier);
+  const policy = normalizeAttendanceAlertPolicy(flags);
   const normalized: SchoolFeatureFlags = {
     ...flags,
+    ...policy,
     tier: normalizedTier,
     autoDeleteSelfiesAfterCheckout: flags.autoDeleteSelfiesAfterCheckout !== false,
     selfieRetentionAfterCheckoutMinutes: normalizeSelfieRetentionMinutes(

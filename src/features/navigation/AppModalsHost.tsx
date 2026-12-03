@@ -12,6 +12,7 @@ import type {
   CentralExamPack,
   Course,
   GradeRecord,
+  LeaveRequest,
   PortfolioItem,
   QuizQuestion,
   School,
@@ -135,6 +136,7 @@ export interface AppModalsHostProps {
   onClaimAllFreeCentralPacks: () => Promise<void>;
   onPurchaseCentralPack: (pack: CentralExamPack, method: 'promptpay' | 'invoice', slipUrl?: string) => Promise<void>;
   onSyncOfflineItem: (item: OfflineQueueItem) => Promise<boolean>;
+  onParentLeaveSubmitted?: (req: LeaveRequest) => void;
 }
 
 export const AppModalsHost: React.FC<AppModalsHostProps> = (props) => {
@@ -383,7 +385,9 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = (props) => {
             currentUser={currentUser}
             schoolId={activeSchool.id}
             ownStudentIds={ownStudentIds}
+            linkedStudents={viewStudents}
             announcements={viewAnnouncements}
+            onParentLeaveSubmitted={props.onParentLeaveSubmitted}
             onUnreadCountChange={setUnreadNotifCount}
             onClose={() => {
               setShowNotificationModal(false);

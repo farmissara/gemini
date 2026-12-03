@@ -4,6 +4,7 @@ import type { NavTab } from '../../components/layout/Sidebar';
 import type { DashboardSubTab } from '../../views/DashboardView';
 import type { StudentsMoeJumpTarget, StudentsViewSubTab } from '../../views/StudentsView';
 import type { SystemSettingsTab } from '../../views/SystemSettingsView';
+import type { AbsenceAlertSweepClientResult } from '../../services/supabase/absenceAlertClient';
 import type { DeepLinkParams } from './useDeepLinkParams';
 import type { GradebookJumpTarget, SuperAdminSubTab, TimetableCheckinTarget } from './useTabNavigation';
 import type {
@@ -208,6 +209,12 @@ export interface SchoolErpViewSwitchProps {
     matchedByCheckoutCount: number;
     matchedPreviousDaysCount: number;
   }>;
+  onRunAbsenceAlertSweep?: (options?: {
+    dryRun?: boolean;
+    notifyParents?: boolean;
+    notifyStaff?: boolean;
+    targetStudentIds?: string[];
+  }) => Promise<AbsenceAlertSweepClientResult>;
   onUpdateCampusGates: (gates: CampusGateGeofence[]) => void;
   onSaveCampusGates: (gates: CampusGateGeofence[]) => Promise<boolean>;
   onUpdateSchoolCoordinates: (lat: number, lng: number, radiusMeters: number) => void;
@@ -544,6 +551,7 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                   featureFlags={activeFeatureFlags}
                   onUpdateFeatureFlags={(flags) => props.onUpdateSchoolFeatureFlags(activeSchool.id, flags)}
                   onCleanupDueSelfies={props.onCleanupDueSelfies}
+                  onRunAbsenceAlertSweep={props.onRunAbsenceAlertSweep}
                   onOpenBackupCenter={props.onOpenBackupCenter}
                   initialTab={systemSettingsInitialTab}
                   onTabChange={setSystemSettingsInitialTab}

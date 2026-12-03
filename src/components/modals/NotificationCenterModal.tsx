@@ -16,6 +16,7 @@ import {
   CalendarDays,
   Megaphone,
   Timer,
+  FileText,
 } from 'lucide-react';
 import {
   EduVerseNotification,
@@ -35,7 +36,9 @@ import {
   unsubscribeCurrentDeviceFromWebPush,
   sendTestServerWebPush,
 } from '../../lib/pushNotifications';
-import { Announcement, AppLanguage, AuthUser } from '../../types';
+import { Announcement, AppLanguage, AuthUser, LeaveRequest, Student } from '../../types';
+import { getLocalDateString } from '../../lib/date';
+import { submitParentExcuseOnServer } from '../../services/supabase/absenceAlertClient';
 import {
   DEFAULT_PARENT_NOTIFICATION_PREFERENCES,
   ParentNotificationPreferences,
@@ -57,7 +60,9 @@ interface NotificationCenterModalProps {
   currentUser: AuthUser;
   schoolId?: string;
   ownStudentIds?: string[];
+  linkedStudents?: Student[];
   announcements?: Announcement[];
+  onParentLeaveSubmitted?: (req: LeaveRequest) => void;
   onUnreadCountChange?: (count: number) => void;
   lang?: AppLanguage;
 }
@@ -68,7 +73,9 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
   currentUser,
   schoolId,
   ownStudentIds = [],
+  linkedStudents = [],
   announcements = [],
+  onParentLeaveSubmitted,
   onUnreadCountChange,
   lang = 'th',
 }) => {
@@ -84,6 +91,14 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
   const [pushFeedback, setPushFeedback] = useState('');
   const [activeTab, setActiveTab] = useState<'list' | 'settings'>('list');
   const [testSentNotice, setTestSentNotice] = useState(false);
+  const [excuseOpenNotifId, setExcuseOpenNotifId] = useState<string | null>(null);
+  const [excuseStudentId, setExcuseStudentId] = useState<string>('');
+  const [excuseLeaveType, setExcuseLeaveType] = useState<'sick' | 'personal'>('sick');
+  const [excuseDate, setExcuseDate] = useState<string>(() => getLocalDateString());
+  const [excuseReason, setExcuseReason] = useState<string>('');
+  const [excuseSubmitting, setExcuseSubmitting] = useState<boolean>(false);
+  const [excuseError, setExcuseError] = useState<string>('');
+  const [excuseSubmittedMap, setExcuseSubmittedMap] = useState<Record<string, boolean>>({});
   const actionSequenceRef = useRef(0);
 
   const effectiveSchoolId = schoolId || currentUser.schoolId;
@@ -842,6 +857,194 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                       <p className="text-[11px] text-[var(--color-text-body)] mt-0.5 leading-relaxed">
                         {notif.body}
                       </p>
+
+                      {currentUser.role === 'parent' &&
+                        notif.category === 'attendance' &&
+                        linkedStudents.length > 0 &&
+                        /ขาด|ยังไม่พบการเข้าเรียน|ยังไม่สแกน|absent/i.test(`${notif.title} ${notif.body}`) && (
+                          <div className="mt-2.5 pt-2 border-t border-[var(--color-border)]/70">
+                            {excuseSubmittedMap[notif.id] ? (
+                              <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                <span>
+                                  {lang === 'th'
+                                    ? 'ส่งคำชี้แจง/ใบลาถึงครูประจำชั้นแล้ว'
+                                    : 'Excuse / leave request sent to teacher'}
+                                </span>
+                              </p>
+                            ) : excuseOpenNotifId === notif.id ? (
+                              <form
+                                onSubmit={async (event) => {
+                                  event.preventDefault();
+                                  if (excuseSubmitting) return;
+                                  const targetStudentId =
+                                    excuseStudentId ||
+                                    (typeof notif.metadata?.studentId === 'string' ? notif.metadata.studentId : '') ||
+                                    linkedStudents[0]?.id ||
+                                    '';
+                                  if (!targetStudentId) {
+                                    setExcuseError('ไม่พบข้อมูลนักเรียนที่เชื่อมโยง');
+                                    return;
+                                  }
+                                  if (!excuseReason.trim()) {
+                                    setExcuseError('กรุณาระบุสาเหตุหรือข้อความชี้แจงถึงครู');
+                                    return;
+                                  }
+                                  setExcuseSubmitting(true);
+                                  setExcuseError('');
+                                  try {
+                                    const createdLeave = await submitParentExcuseOnServer({
+                                      schoolId: notif.schoolId || effectiveSchoolId,
+                                      studentId: targetStudentId,
+                                      leaveType: excuseLeaveType,
+                                      startDate: excuseDate || getLocalDateString(),
+                                      endDate: excuseDate || getLocalDateString(),
+                                      reason: excuseReason.trim(),
+                                    });
+                                    onParentLeaveSubmitted?.(createdLeave);
+                                    setExcuseSubmittedMap((prev) => ({ ...prev, [notif.id]: true }));
+                                    setExcuseOpenNotifId(null);
+                                    setExcuseReason('');
+                                  } catch (err) {
+                                    setExcuseError(err instanceof Error ? err.message : 'ส่งคำชี้แจงไม่สำเร็จ');
+                                  } finally {
+                                    setExcuseSubmitting(false);
+                                  }
+                                }}
+                                className="space-y-2.5 p-2.5 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[11px] font-bold text-[var(--color-text-title)]">
+                                    {lang === 'th' ? 'แจ้งเหตุผล / ยื่นใบลาออนไลน์' : 'Submit Absence Excuse / Leave'}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setExcuseOpenNotifId(null);
+                                      setExcuseError('');
+                                    }}
+                                    className="text-[11px] text-[var(--color-text-muted)] hover:text-[var(--color-text-title)] cursor-pointer"
+                                  >
+                                    {lang === 'th' ? 'ยกเลิก' : 'Cancel'}
+                                  </button>
+                                </div>
+
+                                {linkedStudents.length > 1 && (
+                                  <div>
+                                    <label className="block text-[10px] font-semibold text-[var(--color-text-muted)] mb-0.5">
+                                      {lang === 'th' ? 'เลือกนักเรียน' : 'Student'}
+                                    </label>
+                                    <select
+                                      value={excuseStudentId}
+                                      onChange={(e) => setExcuseStudentId(e.target.value)}
+                                      className="w-full px-2.5 py-1.5 text-[11px] rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-title)]"
+                                    >
+                                      {linkedStudents.map((stu) => (
+                                        <option key={stu.id} value={stu.id}>
+                                          {`${stu.firstNameTh || ''} ${stu.lastNameTh || ''}`.trim() ||
+                                            `${stu.firstNameEn || ''} ${stu.lastNameEn || ''}`.trim() ||
+                                            stu.studentIdNumber}{' '}
+                                          ({stu.gradeLevel}/{stu.room})
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                )}
+
+                                <div className="grid grid-cols-2 gap-2">
+                                  <div>
+                                    <label className="block text-[10px] font-semibold text-[var(--color-text-muted)] mb-0.5">
+                                      {lang === 'th' ? 'ประเภทการลา' : 'Leave Type'}
+                                    </label>
+                                    <select
+                                      value={excuseLeaveType}
+                                      onChange={(e) => setExcuseLeaveType(e.target.value as 'sick' | 'personal')}
+                                      className="w-full px-2.5 py-1.5 text-[11px] rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-title)]"
+                                    >
+                                      <option value="sick">{lang === 'th' ? 'ลาป่วย' : 'Sick Leave'}</option>
+                                      <option value="personal">{lang === 'th' ? 'ลากิจ' : 'Personal Leave'}</option>
+                                    </select>
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] font-semibold text-[var(--color-text-muted)] mb-0.5">
+                                      {lang === 'th' ? 'วันที่' : 'Date'}
+                                    </label>
+                                    <input
+                                      type="date"
+                                      value={excuseDate}
+                                      onChange={(e) => setExcuseDate(e.target.value)}
+                                      className="w-full px-2.5 py-1.5 text-[11px] rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-title)]"
+                                    />
+                                  </div>
+                                </div>
+
+                                <div>
+                                  <textarea
+                                    rows={2}
+                                    value={excuseReason}
+                                    onChange={(e) => setExcuseReason(e.target.value)}
+                                    placeholder={
+                                      lang === 'th'
+                                        ? 'เช่น น้องมีไข้ขอลาป่วย 1 วัน / เดินทางมาสายเนื่องจากรถติด'
+                                        : 'Reason for absence or late arrival...'
+                                    }
+                                    className="w-full px-2.5 py-1.5 text-[11px] rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-title)] focus:outline-none focus:ring-1 focus:ring-emerald-600"
+                                  />
+                                </div>
+
+                                {excuseError && (
+                                  <p role="alert" className="text-[11px] text-rose-600 dark:text-rose-400">
+                                    {excuseError}
+                                  </p>
+                                )}
+
+                                <div className="flex justify-end">
+                                  <button
+                                    type="submit"
+                                    disabled={excuseSubmitting}
+                                    className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                                  >
+                                    <Send className="w-3 h-3" />
+                                    <span>
+                                      {excuseSubmitting
+                                        ? lang === 'th'
+                                          ? 'กำลังส่ง...'
+                                          : 'Submitting...'
+                                        : lang === 'th'
+                                          ? 'ส่งคำชี้แจงให้ครู'
+                                          : 'Send to Teacher'}
+                                    </span>
+                                  </button>
+                                </div>
+                              </form>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const metaStudentId =
+                                    typeof notif.metadata?.studentId === 'string' &&
+                                    linkedStudents.some((s) => s.id === notif.metadata?.studentId)
+                                      ? notif.metadata.studentId
+                                      : linkedStudents[0]?.id || '';
+                                  const parsedNotifDate =
+                                    !Number.isNaN(parsedDate.getTime())
+                                      ? getLocalDateString(parsedDate)
+                                      : getLocalDateString();
+                                  setExcuseOpenNotifId(notif.id);
+                                  setExcuseStudentId(metaStudentId);
+                                  setExcuseLeaveType('sick');
+                                  setExcuseDate(parsedNotifDate);
+                                  setExcuseReason('');
+                                  setExcuseError('');
+                                }}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-800 text-[11px] font-semibold text-amber-800 dark:text-amber-200 cursor-pointer transition"
+                              >
+                                <FileText className="w-3.5 h-3.5" />
+                                <span>{lang === 'th' ? 'แจ้งเหตุผล / ยื่นใบลา' : 'Reply / Submit Leave'}</span>
+                              </button>
+                            )}
+                          </div>
+                        )}
                     </div>
                   );
                 })

@@ -64,6 +64,8 @@ export interface ParentNotificationPreferences {
 
 interface ParentNotificationRow {
   id: string;
+  school_id?: string | null;
+  student_id?: string | null;
   category: EduVerseNotification['category'];
   title: string;
   body: string;
@@ -87,12 +89,14 @@ function getClient() {
 function mapNotification(row: ParentNotificationRow): EduVerseNotification {
   return {
     id: row.id,
+    schoolId: row.school_id || undefined,
     category: row.category,
     title: row.title,
     body: row.body,
     timestamp: row.created_at,
     read: Boolean(row.read_at),
     priority: 'normal',
+    metadata: row.student_id ? { studentId: row.student_id } : undefined,
   };
 }
 
@@ -101,7 +105,7 @@ export async function listParentNotifications(): Promise<EduVerseNotification[]>
   if (!client) return [];
   const { data, error } = await client
     .from('parent_notifications')
-    .select('id, category, title, body, created_at, read_at')
+    .select('id, school_id, student_id, category, title, body, created_at, read_at')
     .order('created_at', { ascending: false })
     .limit(100);
   if (error) {

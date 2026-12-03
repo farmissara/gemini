@@ -5,6 +5,7 @@ import type * as WebPushModule from 'web-push';
 import { consumeDistributedRateLimit } from './rateLimiter.ts';
 import { serverJobQueue } from './jobQueue.ts';
 import { dispatchResendFallbackEmails, recordNotificationDeliveryLog } from './notificationDeliveryQueue.ts';
+import { isRealEmailAddress } from '../lib/attendanceAlertsLogic.ts';
 
 const require = createRequire(import.meta.url);
 const webpush = require('web-push') as typeof WebPushModule;
@@ -320,7 +321,7 @@ function isMissingTableError(error: { code?: string; message?: string } | null |
   );
 }
 
-interface StoredPushSubscription {
+export interface StoredPushSubscription {
   source: 'app' | 'parent';
   id: string;
   endpoint: string;
@@ -328,7 +329,7 @@ interface StoredPushSubscription {
   auth: string;
 }
 
-async function deliverWebPushBatch(params: {
+export async function deliverWebPushBatch(params: {
   serviceClient: SupabaseClient;
   subscriptions: StoredPushSubscription[];
   message: SanitizedPushMessage;
@@ -990,7 +991,7 @@ export function createPushRouter(getEnv: EnvReader) {
           .in('id', profileIds);
         for (const row of emailProfiles || []) {
           const emailVal = typeof (row as { email?: unknown }).email === 'string' ? String((row as { email?: string }).email) : '';
-          if (emailVal) {
+          if (isRealEmailAddress(emailVal)) {
             emailTargets.push({
               email: emailVal,
               name: typeof row.full_name_th === 'string' ? row.full_name_th : undefined,

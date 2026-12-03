@@ -96,6 +96,15 @@ import {
   saveSchoolFeatureFlags,
 } from '../lib/schoolFeatureFlags';
 import { normalizeSelfieRetentionMinutes } from '../lib/selfieCleanupLogic';
+import {
+  normalizeAbsenceGraceMinutes,
+  normalizeAttendanceAlertPolicy,
+  normalizeConsecutiveAbsenceDays,
+} from '../lib/attendanceAlertsLogic';
+import {
+  runAbsenceAlertSweepOnServer,
+  type AbsenceAlertSweepClientResult,
+} from '../services/supabase/absenceAlertClient';
 import { getSchoolRolePolicies, saveSchoolRolePolicies, type SchoolPolicyId } from '../lib/schoolPermissions';
 import { useSchoolCustomPresets } from '../lib/schoolCustomPresets';
 import { TableActionMenu, TableActionItem } from '../components/common/TableActionMenu';
@@ -151,6 +160,12 @@ interface SystemSettingsViewProps {
     matchedByCheckoutCount: number;
     matchedPreviousDaysCount: number;
   }>;
+  onRunAbsenceAlertSweep?: (options?: {
+    dryRun?: boolean;
+    notifyParents?: boolean;
+    notifyStaff?: boolean;
+    targetStudentIds?: string[];
+  }) => Promise<AbsenceAlertSweepClientResult>;
   initialTab?: SystemSettingsTab;
   onTabChange?: (tab: SystemSettingsTab) => void;
   onNavigateModule?: (tab: NavTab) => void;
@@ -183,6 +198,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
   featureFlags: externalFeatureFlags,
   onUpdateFeatureFlags,
   onCleanupDueSelfies,
+  onRunAbsenceAlertSweep,
   initialTab,
   onTabChange,
   onNavigateModule,
@@ -214,6 +230,12 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isCleaningSelfies, setIsCleaningSelfies] = useState(false);
   const [selfieCleanupFeedback, setSelfieCleanupFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [absenceSweepPreview, setAbsenceSweepPreview] = useState<AbsenceAlertSweepClientResult | null>(null);
+  const [isRunningAbsenceSweep, setIsRunningAbsenceSweep] = useState(false);
+  const [absenceSweepFeedback, setAbsenceSweepFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
   } | null>(null);
@@ -997,6 +1019,77 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
     }
   };
 
+  const attendanceAlertPolicy = useMemo(
+    () => normalizeAttendanceAlertPolicy(localFlags),
+    [localFlags],
+  );
+
+  const updateAttendancePolicyFlags = (partial: Partial<SchoolFeatureFlags>, feedbackMsg?: string) => {
+    const nextFlags: SchoolFeatureFlags = {
+      ...localFlags,
+      schoolStartTime: generalConfig.schoolStartTime,
+      lateCutoffTime: generalConfig.lateCutoffTime,
+      absenceCutoffTime: generalConfig.absenceCutoffTime,
+      checkoutStartTime: generalConfig.checkoutStartTime,
+      ...partial,
+    };
+    setLocalFlags(nextFlags);
+    saveSchoolFeatureFlags(activeSchool.id, nextFlags);
+    onUpdateFeatureFlags?.(nextFlags);
+    if (feedbackMsg) {
+      setQuickSwitchMessage(feedbackMsg);
+      window.setTimeout(() => setQuickSwitchMessage(null), 3000);
+    }
+  };
+
+  const handleRunAbsenceSweepNow = async (dryRun: boolean) => {
+    if (isRunningAbsenceSweep) return;
+    setIsRunningAbsenceSweep(true);
+    setAbsenceSweepFeedback(null);
+    try {
+      const result = onRunAbsenceAlertSweep
+        ? await onRunAbsenceAlertSweep({
+            dryRun,
+            notifyParents: !dryRun,
+            notifyStaff: !dryRun,
+          })
+        : await runAbsenceAlertSweepOnServer({
+            schoolId: activeSchool.id,
+            dryRun,
+            notifyParents: !dryRun,
+            notifyStaff: !dryRun,
+          });
+      setAbsenceSweepPreview(result);
+      if (!result.isInstructionalDay) {
+        setAbsenceSweepFeedback({
+          type: 'success',
+          text: `วันนี้ (${result.dateStr}) เป็น${result.holidayNameTh || 'วันหยุดเรียน'} ระบบงดส่งแจ้งเตือนขาดเรียนอัตโนมัติ`,
+        });
+      } else if (dryRun) {
+        setAbsenceSweepFeedback({
+          type: 'success',
+          text: `ตรวจพบนักเรียนที่ยังไม่สแกนเข้าเรียนและไม่ได้ยื่นใบลา ${result.missingStudentsCount} คน${
+            result.consecutiveAbsentCount > 0 ? ` · ขาดต่อเนื่อง ${result.consecutiveAbsentCount} คน` : ''
+          }`,
+        });
+      } else {
+        setAbsenceSweepFeedback({
+          type: 'success',
+          text: `ส่งแจ้งเตือนแล้ว: ผู้ปกครอง ${result.parentNotificationsStored} รายการ (Push ${result.parentPushDelivered} · Email ${result.parentEmailSent})${
+            result.staffNotified ? ` · แจ้งครู/แอดมิน (Push ${result.staffPushDelivered} · Email ${result.staffEmailSent})` : ''
+          }`,
+        });
+      }
+    } catch (error) {
+      setAbsenceSweepFeedback({
+        type: 'error',
+        text: error instanceof Error ? error.message : 'ไม่สามารถตรวจสอบรายชื่อนักเรียนยังไม่สแกนเข้าเรียนได้',
+      });
+    } finally {
+      setIsRunningAbsenceSweep(false);
+    }
+  };
+
   const handleSave = async () => {
     setSaveError(null);
     const semesterOptions = [...new Set(generalConfig.semesterOptions.map((term) => term.trim()).filter(Boolean))];
@@ -1032,6 +1125,21 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
           staffPositionOptions,
         });
       }
+      const syncedFlags: SchoolFeatureFlags = {
+        ...localFlags,
+        schoolStartTime: generalConfig.schoolStartTime,
+        lateCutoffTime: generalConfig.lateCutoffTime,
+        absenceCutoffTime: generalConfig.absenceCutoffTime,
+        checkoutStartTime: generalConfig.checkoutStartTime,
+        absenceAlertGraceMinutes: attendanceAlertPolicy.absenceAlertGraceMinutes,
+        autoNotifyParentOnAbsent: attendanceAlertPolicy.autoNotifyParentOnAbsent,
+        autoNotifyMissingCheckinAfterCutoff: attendanceAlertPolicy.autoNotifyMissingCheckinAfterCutoff,
+        autoNotifyParentsMissingCheckin: attendanceAlertPolicy.autoNotifyParentsMissingCheckin,
+        consecutiveAbsenceAlertDays: attendanceAlertPolicy.consecutiveAbsenceAlertDays,
+      };
+      setLocalFlags(syncedFlags);
+      saveSchoolFeatureFlags(activeSchool.id, syncedFlags);
+      onUpdateFeatureFlags?.(syncedFlags);
       onUpdateConfig(updated);
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
@@ -1729,6 +1837,266 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                 />
               </div>
             </div>
+
+            <div className="pt-4 border-t border-[var(--color-border)] space-y-4">
+              <div className="flex items-center gap-2 text-[var(--color-text-title)]">
+                <BellRing className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                <h4 className="font-bold text-xs sm:text-sm">
+                  {lang === 'th'
+                    ? 'ระบบแจ้งเตือนขาดเรียนอัตโนมัติ & ช่วงผ่อนผัน (เว้นวันหยุดและผู้ที่ยื่นใบลา)'
+                    : 'Automated Absence Alerts & Grace Period (School-Day Aware)'}
+                </h4>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-[var(--color-text-muted)]">
+                    {lang === 'th' ? 'ช่วงผ่อนผันหลังเวลาตัดขาดเรียน (Grace Period)' : 'Grace Period After Absence Cutoff'}
+                  </label>
+                  <select
+                    value={attendanceAlertPolicy.absenceAlertGraceMinutes}
+                    onChange={(e) =>
+                      updateAttendancePolicyFlags(
+                        { absenceAlertGraceMinutes: normalizeAbsenceGraceMinutes(Number(e.target.value)) },
+                        `ตั้งช่วงผ่อนผันก่อนแจ้งเตือนอัตโนมัติเป็น ${normalizeAbsenceGraceMinutes(Number(e.target.value))} นาทีแล้ว`,
+                      )
+                    }
+                    className="w-full px-3 py-2 text-xs rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] focus:outline-none focus:ring-2 focus:ring-emerald-600 font-semibold"
+                  >
+                    {[0, 10, 15, 20, 30, 45, 60].map((min) => (
+                      <option key={min} value={min}>
+                        {min === 0 ? '0 นาที (ตรวจทันทีเมื่อพ้นเวลาตัดขาดเรียน)' : `${min} นาที`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-[var(--color-text-muted)]">
+                    {lang === 'th' ? 'แจ้งเตือนเฝ้าระวังเมื่อขาดเรียนติดต่อกัน' : 'Consecutive Absence Early Warning'}
+                  </label>
+                  <select
+                    value={attendanceAlertPolicy.consecutiveAbsenceAlertDays}
+                    onChange={(e) =>
+                      updateAttendancePolicyFlags(
+                        { consecutiveAbsenceAlertDays: normalizeConsecutiveAbsenceDays(Number(e.target.value)) },
+                        `ตั้งเกณฑ์แจ้งเตือนขาดเรียนต่อเนื่องเป็น ${normalizeConsecutiveAbsenceDays(Number(e.target.value))} วันเรียนแล้ว`,
+                      )
+                    }
+                    className="w-full px-3 py-2 text-xs rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] focus:outline-none focus:ring-2 focus:ring-emerald-600 font-semibold"
+                  >
+                    {[2, 3, 4, 5].map((days) => (
+                      <option key={days} value={days}>
+                        {days} วันเรียนติดต่อกัน
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
+                  <div>
+                    <p className="text-xs font-bold text-[var(--color-text-title)]">
+                      {lang === 'th' ? 'แจ้งเตือนผู้ปกครองทันทีเมื่อครูบันทึกขาดเรียน' : 'Notify parents immediately when teacher marks absent'}
+                    </p>
+                    <p className="text-[11px] text-[var(--color-text-muted)]">
+                      {lang === 'th'
+                        ? 'ส่งเข้าศูนย์แจ้งเตือนผู้ปกครอง + Web Push (ใช้ได้แม้ผู้ปกครองไม่มีอีเมล) และ Email สำรองเมื่อมีการเช็คชื่อโฮมรูมหรือรายคาบ'
+                        : 'Sends private parent notification + Web Push (works without email) on homeroom or period absence.'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateAttendancePolicyFlags(
+                        { autoNotifyParentOnAbsent: !attendanceAlertPolicy.autoNotifyParentOnAbsent },
+                        !attendanceAlertPolicy.autoNotifyParentOnAbsent
+                          ? 'เปิดการแจ้งเตือนผู้ปกครองทันทีเมื่อครูบันทึกขาดเรียนแล้ว'
+                          : 'ปิดการแจ้งเตือนผู้ปกครองทันทีเมื่อครูบันทึกขาดเรียนแล้ว',
+                      )
+                    }
+                    aria-pressed={attendanceAlertPolicy.autoNotifyParentOnAbsent}
+                    className="shrink-0 cursor-pointer text-emerald-600 dark:text-emerald-400"
+                  >
+                    {attendanceAlertPolicy.autoNotifyParentOnAbsent ? (
+                      <ToggleRight className="w-8 h-8 text-emerald-600" />
+                    ) : (
+                      <ToggleLeft className="w-8 h-8 text-[var(--color-text-muted)]" />
+                    )}
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
+                  <div>
+                    <p className="text-xs font-bold text-[var(--color-text-title)]">
+                      {lang === 'th' ? 'แจ้งเตือนครูและผู้บริหารอัตโนมัติหลังพ้นเวลาตัดขาดเรียน' : 'Auto-alert staff after cutoff + grace'}
+                    </p>
+                    <p className="text-[11px] text-[var(--color-text-muted)]">
+                      {lang === 'th'
+                        ? 'ระบบตรวจสอบอัตโนมัติวันเปิดเรียนปกติ (ข้ามวันเสาร์-อาทิตย์ วันหยุดราชการ และนักเรียนที่ยื่นใบลาอนุมัติแล้ว)'
+                        : 'Runs automatically on instructional days after cutoff + grace, excluding weekends, holidays, and approved leaves.'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateAttendancePolicyFlags(
+                        { autoNotifyMissingCheckinAfterCutoff: !attendanceAlertPolicy.autoNotifyMissingCheckinAfterCutoff },
+                        !attendanceAlertPolicy.autoNotifyMissingCheckinAfterCutoff
+                          ? 'เปิดระบบแจ้งเตือนครูและผู้บริหารหลังพ้นเวลาตัดขาดเรียนแล้ว'
+                          : 'ปิดระบบแจ้งเตือนครูและผู้บริหารหลังพ้นเวลาตัดขาดเรียนแล้ว',
+                      )
+                    }
+                    aria-pressed={attendanceAlertPolicy.autoNotifyMissingCheckinAfterCutoff}
+                    className="shrink-0 cursor-pointer"
+                  >
+                    {attendanceAlertPolicy.autoNotifyMissingCheckinAfterCutoff ? (
+                      <ToggleRight className="w-8 h-8 text-emerald-600" />
+                    ) : (
+                      <ToggleLeft className="w-8 h-8 text-[var(--color-text-muted)]" />
+                    )}
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
+                  <div>
+                    <p className="text-xs font-bold text-[var(--color-text-title)]">
+                      {lang === 'th' ? 'แจ้งเตือนผู้ปกครองอัตโนมัติเมื่อนักเรียนยังไม่สแกนเข้าเรียน' : 'Auto-notify parents for missing check-in after cutoff'}
+                    </p>
+                    <p className="text-[11px] text-[var(--color-text-muted)]">
+                      {lang === 'th'
+                        ? 'ส่งข้อความเตือนผู้ปกครองพร้อมปุ่ม "แจ้งเหตุผล / ยื่นใบลา" ออนไลน์ทันที (ส่งไม่ซ้ำในวันเดียวกัน)'
+                        : 'Sends deduplicated private alerts with an inline excuse/leave reply button for parents.'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateAttendancePolicyFlags(
+                        { autoNotifyParentsMissingCheckin: !attendanceAlertPolicy.autoNotifyParentsMissingCheckin },
+                        !attendanceAlertPolicy.autoNotifyParentsMissingCheckin
+                          ? 'เปิดการแจ้งเตือนผู้ปกครองอัตโนมัติเมื่อเด็กยังไม่สแกนเข้าเรียนแล้ว'
+                          : 'ปิดการแจ้งเตือนผู้ปกครองอัตโนมัติเมื่อเด็กยังไม่สแกนเข้าเรียนแล้ว',
+                      )
+                    }
+                    aria-pressed={attendanceAlertPolicy.autoNotifyParentsMissingCheckin}
+                    className="shrink-0 cursor-pointer"
+                  >
+                    {attendanceAlertPolicy.autoNotifyParentsMissingCheckin ? (
+                      <ToggleRight className="w-8 h-8 text-emerald-600" />
+                    ) : (
+                      <ToggleLeft className="w-8 h-8 text-[var(--color-text-muted)]" />
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-[var(--color-card)] rounded-2xl p-5 border border-[var(--color-border)] shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2 text-[var(--color-text-title)]">
+                  <ShieldAlert className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                  <h4 className="font-bold text-sm">
+                    {lang === 'th' ? 'ตรวจสอบนักเรียนยังไม่สแกนเข้าเรียนวันนี้' : 'Check Missing Student Check-Ins Today'}
+                  </h4>
+                </div>
+                <p className="text-[11px] text-[var(--color-text-muted)]">
+                  {lang === 'th'
+                    ? `เกณฑ์ปัจจุบัน: หลัง ${generalConfig.absenceCutoffTime} น. + ผ่อนผัน ${attendanceAlertPolicy.absenceAlertGraceMinutes} นาที (ข้ามวันหยุดและใบลาอนุมัติอัตโนมัติ)`
+                    : `Rule: after ${generalConfig.absenceCutoffTime} + ${attendanceAlertPolicy.absenceAlertGraceMinutes}m grace (skips holidays & approved leaves)`}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isRunningAbsenceSweep}
+                  onClick={() => void handleRunAbsenceSweepNow(true)}
+                  className="px-3.5 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:bg-[var(--color-border)]/40 text-xs font-semibold text-[var(--color-text-title)] flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isRunningAbsenceSweep ? 'animate-spin' : ''}`} />
+                  <span>{lang === 'th' ? 'ตรวจรายชื่อตอนนี้ (ดูตัวอย่าง)' : 'Preview Missing List'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isRunningAbsenceSweep}
+                  onClick={() => void handleRunAbsenceSweepNow(false)}
+                  className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer disabled:opacity-60"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>{lang === 'th' ? 'ส่งแจ้งเตือนทันที' : 'Send Alerts Now'}</span>
+                </button>
+              </div>
+            </div>
+
+            {absenceSweepFeedback && (
+              <div
+                role="status"
+                className={`px-3.5 py-2.5 rounded-xl border text-xs font-medium ${
+                  absenceSweepFeedback.type === 'error'
+                    ? 'border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200'
+                    : 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200'
+                }`}
+              >
+                {absenceSweepFeedback.text}
+              </div>
+            )}
+
+            {absenceSweepPreview && (
+              <div className="space-y-3 pt-1">
+                <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] font-semibold text-[var(--color-text-title)]">
+                    <Calendar className="w-3.5 h-3.5 text-emerald-600" />
+                    {absenceSweepPreview.dateStr} ({absenceSweepPreview.nowTimeBangkok} น.)
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-semibold border ${
+                      absenceSweepPreview.isInstructionalDay
+                        ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+                        : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200'
+                    }`}
+                  >
+                    {absenceSweepPreview.isInstructionalDay
+                      ? 'วันเปิดเรียนปกติ'
+                      : absenceSweepPreview.holidayNameTh || 'วันหยุดเรียน'}
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 font-semibold text-rose-800 dark:text-rose-200">
+                    ยังไม่สแกนเข้าเรียน {absenceSweepPreview.missingStudentsCount} คน
+                  </span>
+                </div>
+
+                {absenceSweepPreview.missingStudents.length > 0 && (
+                  <div className="max-h-48 overflow-y-auto rounded-xl border border-[var(--color-border)] divide-y divide-[var(--color-border)]">
+                    {absenceSweepPreview.missingStudents.slice(0, 30).map((student) => (
+                      <div key={student.studentId} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-[var(--color-text-title)]">{student.fullName}</span>
+                        <span className="text-[11px] text-[var(--color-text-muted)] font-mono">
+                          {student.gradeLevel}/{student.room} · {student.studentIdNumber}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {absenceSweepPreview.consecutiveAbsentStudents.length > 0 && (
+                  <div className="p-3 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 space-y-1.5">
+                    <p className="text-xs font-bold text-amber-900 dark:text-amber-200">
+                      นักเรียนที่ขาดเรียนติดต่อกัน ≥ {absenceSweepPreview.consecutiveThresholdDays} วันเรียน ({absenceSweepPreview.consecutiveAbsentCount} คน)
+                    </p>
+                    <div className="space-y-1">
+                      {absenceSweepPreview.consecutiveAbsentStudents.slice(0, 10).map((item) => (
+                        <div key={item.studentId} className="text-[11px] text-amber-900 dark:text-amber-100 flex items-center justify-between gap-2">
+                          <span className="font-semibold">{item.fullName} ({item.gradeLevel}/{item.room})</span>
+                          <span className="font-mono">ขาด {item.streakDays} วันติด</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {saveError && <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{saveError}</p>}

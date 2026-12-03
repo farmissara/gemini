@@ -12,6 +12,7 @@ import { createStudentCredentialsRouter } from './src/server/studentCredentialsR
 import { createSchoolAiRouter, finishSchoolAiRequest, getSchoolAiContext, prepareSchoolAiRequest, reserveSchoolAiRequest } from './src/server/schoolAiRoutes.ts';
 import { createProfileAvatarRouter } from './src/server/profileAvatarRoutes.ts';
 import { createSelfieCleanupRouter, startSelfieCleanupScheduler } from './src/server/selfieCleanupRoutes.ts';
+import { createAbsenceAlertRouter, startAbsenceAlertScheduler } from './src/server/absenceAlertRoutes.ts';
 import { createLearningAiRouter } from './src/server/learningAiRoutes.ts';
 import { createPushRouter } from './src/server/pushRoutes.ts';
 import { consumeDistributedRateLimit, getRateLimiterMode } from './src/server/rateLimiter.ts';
@@ -239,6 +240,7 @@ async function createApp() {
   app.use('/api/student-credentials', createStudentCredentialsRouter(getServerEnv));
   app.use('/api/school-ai', createSchoolAiRouter(getServerEnv));
   app.use('/api/attendance/cleanup-selfies', createSelfieCleanupRouter(getServerEnv));
+  app.use('/api/attendance/absence-alerts', createAbsenceAlertRouter(getServerEnv));
   app.use('/api/push', createPushRouter(getServerEnv));
   app.use('/api/telemetry', createTelemetryRouter(getServerEnv));
   app.use('/api/auth', createSessionRouter(getServerEnv));
@@ -963,6 +965,7 @@ async function createApp() {
 
   let stopSelfieCleanup: (() => void) | undefined;
   let stopScheduledBackup: (() => void) | undefined;
+  let stopAbsenceAlerts: (() => void) | undefined;
 
   httpServer.listen(PORT, HOST, () => {
     logStructured('info', 'server_started', {
@@ -971,12 +974,14 @@ async function createApp() {
     });
     stopSelfieCleanup = startSelfieCleanupScheduler(getServerEnv);
     stopScheduledBackup = startScheduledBackupScheduler(getServerEnv);
+    stopAbsenceAlerts = startAbsenceAlertScheduler(getServerEnv);
   });
 
   const gracefulShutdown = (signal: string) => {
     logStructured('info', 'server_shutdown_requested', { message: `Received ${signal}` });
     stopSelfieCleanup?.();
     stopScheduledBackup?.();
+    stopAbsenceAlerts?.();
     serverJobQueue.shutdown();
     httpServer.close(() => {
       process.exit(0);

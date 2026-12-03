@@ -658,6 +658,7 @@ export const App: React.FC = () => {
       onClaimFreeCentralPack={data.handleClaimFreeCentralPack}
       onClaimAllFreeCentralPacks={data.handleClaimAllFreeCentralPacks}
       onPurchaseCentralPack={data.handlePurchaseCentralPack}
+      onParentLeaveSubmitted={data.handleRegisterSubmittedLeaveRequest}
       onSyncOfflineItem={data.handleSyncOfflineItem}
     />
   );
@@ -1274,6 +1275,7 @@ export const App: React.FC = () => {
                 onToggleSchoolStatus={data.handleToggleSchoolStatus}
                 onUpdateSchoolFeatureFlags={data.handleUpdateSchoolFeatureFlags}
                 onCleanupDueSelfies={data.handleCleanupDueSelfies}
+                onRunAbsenceAlertSweep={data.handleRunAbsenceAlertSweep}
                 onUpdateCampusGates={data.handleUpdateCampusGates}
                 onSaveCampusGates={data.handleSaveCampusGates}
                 onUpdateSchoolCoordinates={data.handleUpdateSchoolCoordinates}

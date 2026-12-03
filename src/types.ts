@@ -1405,6 +1405,15 @@ export interface SchoolFeatureFlags extends Record<SchoolFeatureFlagKey, boolean
   allowStudentsAi: boolean;
   autoDeleteSelfiesAfterCheckout?: boolean;
   selfieRetentionAfterCheckoutMinutes?: number;
+  schoolStartTime?: string;
+  lateCutoffTime?: string;
+  absenceCutoffTime?: string;
+  checkoutStartTime?: string;
+  absenceAlertGraceMinutes?: number;
+  autoNotifyParentOnAbsent?: boolean;
+  autoNotifyMissingCheckinAfterCutoff?: boolean;
+  autoNotifyParentsMissingCheckin?: boolean;
+  consecutiveAbsenceAlertDays?: number;
   gameControls?: Partial<Record<GameControlId, boolean>>;
 }
 
@@ -1468,6 +1477,7 @@ export interface AuditLogEntry {
     | 'consent_created'
     | 'quiz_grade_sync'
     | 'selfie_photo_cleanup'
+    | 'absence_alert_sweep'
     | 'sensitive_data_view'
     | 'sensitive_data_export'
     | 'pdpa_consent_updated'

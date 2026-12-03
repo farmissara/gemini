@@ -10,6 +10,15 @@ import type {
   UserRole,
 } from '../types';
 import { DEFAULT_SELFIE_RETENTION_MINUTES, normalizeSelfieRetentionMinutes } from './selfieCleanupLogic';
+import {
+  DEFAULT_ABSENCE_CUTOFF_TIME,
+  DEFAULT_ABSENCE_GRACE_MINUTES,
+  DEFAULT_CHECKOUT_START_TIME,
+  DEFAULT_CONSECUTIVE_ABSENCE_DAYS,
+  DEFAULT_LATE_CUTOFF_TIME,
+  DEFAULT_SCHOOL_START_TIME,
+  normalizeAttendanceAlertPolicy,
+} from './attendanceAlertsLogic';
 
 const FEATURE_FLAGS_PREFIX = 'eduverse_feature_flags_v1_';
 const PACKAGE_CATALOG_STORAGE_KEY = 'eduverse_package_catalog_v1';
@@ -668,17 +677,38 @@ export function buildFlagsFromLevel(
     allowStudentsAi: allowStudentsAi !== undefined ? allowStudentsAi : anyAiEnabled,
     autoDeleteSelfiesAfterCheckout,
     selfieRetentionAfterCheckoutMinutes: normalizeSelfieRetentionMinutes(selfieRetentionAfterCheckoutMinutes),
+    schoolStartTime: DEFAULT_SCHOOL_START_TIME,
+    lateCutoffTime: DEFAULT_LATE_CUTOFF_TIME,
+    absenceCutoffTime: DEFAULT_ABSENCE_CUTOFF_TIME,
+    checkoutStartTime: DEFAULT_CHECKOUT_START_TIME,
+    absenceAlertGraceMinutes: DEFAULT_ABSENCE_GRACE_MINUTES,
+    autoNotifyParentOnAbsent: true,
+    autoNotifyMissingCheckinAfterCutoff: true,
+    autoNotifyParentsMissingCheckin: true,
+    consecutiveAbsenceAlertDays: DEFAULT_CONSECUTIVE_ABSENCE_DAYS,
   };
 }
 
+const DEFAULT_ATTENDANCE_POLICY_FLAGS = {
+  schoolStartTime: DEFAULT_SCHOOL_START_TIME,
+  lateCutoffTime: DEFAULT_LATE_CUTOFF_TIME,
+  absenceCutoffTime: DEFAULT_ABSENCE_CUTOFF_TIME,
+  checkoutStartTime: DEFAULT_CHECKOUT_START_TIME,
+  absenceAlertGraceMinutes: DEFAULT_ABSENCE_GRACE_MINUTES,
+  autoNotifyParentOnAbsent: true,
+  autoNotifyMissingCheckinAfterCutoff: true,
+  autoNotifyParentsMissingCheckin: true,
+  consecutiveAbsenceAlertDays: DEFAULT_CONSECUTIVE_ABSENCE_DAYS,
+};
+
 export const TIER_PRESETS: Record<SchoolTier, SchoolFeatureFlags> = {
-  level_1: { ...LEVEL_1_FEATURES, tier: 'level_1', allowStudentsAi: false, autoDeleteSelfiesAfterCheckout: true, selfieRetentionAfterCheckoutMinutes: DEFAULT_SELFIE_RETENTION_MINUTES },
-  level_2: { ...LEVEL_2_FEATURES, tier: 'level_2', allowStudentsAi: false, autoDeleteSelfiesAfterCheckout: true, selfieRetentionAfterCheckoutMinutes: DEFAULT_SELFIE_RETENTION_MINUTES },
-  level_3: { ...LEVEL_3_FEATURES, tier: 'level_3', allowStudentsAi: false, autoDeleteSelfiesAfterCheckout: true, selfieRetentionAfterCheckoutMinutes: DEFAULT_SELFIE_RETENTION_MINUTES },
-  level_4: { ...LEVEL_4_FEATURES, tier: 'level_4', allowStudentsAi: true, autoDeleteSelfiesAfterCheckout: true, selfieRetentionAfterCheckoutMinutes: DEFAULT_SELFIE_RETENTION_MINUTES },
-  small: { ...LEVEL_1_FEATURES, tier: 'level_1', allowStudentsAi: false, autoDeleteSelfiesAfterCheckout: true, selfieRetentionAfterCheckoutMinutes: DEFAULT_SELFIE_RETENTION_MINUTES },
-  standard: { ...LEVEL_2_FEATURES, tier: 'level_2', allowStudentsAi: false, autoDeleteSelfiesAfterCheckout: true, selfieRetentionAfterCheckoutMinutes: DEFAULT_SELFIE_RETENTION_MINUTES },
-  enterprise: { ...LEVEL_4_FEATURES, tier: 'level_4', allowStudentsAi: true, autoDeleteSelfiesAfterCheckout: true, selfieRetentionAfterCheckoutMinutes: DEFAULT_SELFIE_RETENTION_MINUTES },
+  level_1: { ...LEVEL_1_FEATURES, tier: 'level_1', allowStudentsAi: false, autoDeleteSelfiesAfterCheckout: true, selfieRetentionAfterCheckoutMinutes: DEFAULT_SELFIE_RETENTION_MINUTES, ...DEFAULT_ATTENDANCE_POLICY_FLAGS },
+  level_2: { ...LEVEL_2_FEATURES, tier: 'level_2', allowStudentsAi: false, autoDeleteSelfiesAfterCheckout: true, selfieRetentionAfterCheckoutMinutes: DEFAULT_SELFIE_RETENTION_MINUTES, ...DEFAULT_ATTENDANCE_POLICY_FLAGS },
+  level_3: { ...LEVEL_3_FEATURES, tier: 'level_3', allowStudentsAi: false, autoDeleteSelfiesAfterCheckout: true, selfieRetentionAfterCheckoutMinutes: DEFAULT_SELFIE_RETENTION_MINUTES, ...DEFAULT_ATTENDANCE_POLICY_FLAGS },
+  level_4: { ...LEVEL_4_FEATURES, tier: 'level_4', allowStudentsAi: true, autoDeleteSelfiesAfterCheckout: true, selfieRetentionAfterCheckoutMinutes: DEFAULT_SELFIE_RETENTION_MINUTES, ...DEFAULT_ATTENDANCE_POLICY_FLAGS },
+  small: { ...LEVEL_1_FEATURES, tier: 'level_1', allowStudentsAi: false, autoDeleteSelfiesAfterCheckout: true, selfieRetentionAfterCheckoutMinutes: DEFAULT_SELFIE_RETENTION_MINUTES, ...DEFAULT_ATTENDANCE_POLICY_FLAGS },
+  standard: { ...LEVEL_2_FEATURES, tier: 'level_2', allowStudentsAi: false, autoDeleteSelfiesAfterCheckout: true, selfieRetentionAfterCheckoutMinutes: DEFAULT_SELFIE_RETENTION_MINUTES, ...DEFAULT_ATTENDANCE_POLICY_FLAGS },
+  enterprise: { ...LEVEL_4_FEATURES, tier: 'level_4', allowStudentsAi: true, autoDeleteSelfiesAfterCheckout: true, selfieRetentionAfterCheckoutMinutes: DEFAULT_SELFIE_RETENTION_MINUTES, ...DEFAULT_ATTENDANCE_POLICY_FLAGS },
 };
 
 export const getSchoolFeatureFlags = (
@@ -694,9 +724,11 @@ export const getSchoolFeatureFlags = (
     const parsed = JSON.parse(raw) as Partial<SchoolFeatureFlags>;
     const normalizedTier = normalizeSchoolTier(parsed.tier || fallbackTier);
     const tierPreset = buildFlagsFromLevel(normalizedTier, catalog);
+    const policy = normalizeAttendanceAlertPolicy(parsed);
     return {
       ...tierPreset,
       ...parsed,
+      ...policy,
       tier: normalizedTier,
       allowStudentsAi:
         typeof parsed.allowStudentsAi === 'boolean'
@@ -720,8 +752,10 @@ export const getSchoolFeatureFlags = (
 export const saveSchoolFeatureFlags = (schoolId: string, flags: SchoolFeatureFlags): void => {
   if (typeof window === 'undefined') return;
   try {
+    const policy = normalizeAttendanceAlertPolicy(flags);
     const normalized: SchoolFeatureFlags = {
       ...flags,
+      ...policy,
       tier: normalizeSchoolTier(flags.tier),
       autoDeleteSelfiesAfterCheckout: flags.autoDeleteSelfiesAfterCheckout !== false,
       selfieRetentionAfterCheckoutMinutes: normalizeSelfieRetentionMinutes(
