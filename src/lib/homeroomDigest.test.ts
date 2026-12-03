@@ -143,8 +143,8 @@ describe('homeroomDigest aggregation engine', () => {
     ];
 
     const assignments: Assignment[] = [
-      { id: 'asg-1', schoolId: 'school-1', courseId: course.id, courseCode: course.code, titleTh: 'งาน 1', titleEn: 'Work 1', description: '', dueDate: '2026-06-10', points: 10, maxScore: 10, status: 'active', submittedStudentIds: [] },
-      { id: 'asg-2', schoolId: 'school-1', courseId: course.id, courseCode: course.code, titleTh: 'งาน 2', titleEn: 'Work 2', description: '', dueDate: '2026-06-12', points: 10, maxScore: 10, status: 'active', submittedStudentIds: [] },
+      { id: 'asg-1', schoolId: 'school-1', courseId: course.id, courseCode: course.code, titleTh: 'งาน 1', titleEn: 'Work 1', description: '', dueDate: '2026-06-10', points: 10, maxScore: 10, status: 'active', submittedStudentIds: ['stu-1'] },
+      { id: 'asg-2', schoolId: 'school-1', courseId: course.id, courseCode: course.code, titleTh: 'งาน 2', titleEn: 'Work 2', description: '', dueDate: '2026-06-12', points: 10, maxScore: 10, status: 'active', submittedStudentIds: ['stu-1'] },
     ];
 
     const grades: GradeRecord[] = [
