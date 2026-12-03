@@ -724,8 +724,6 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                   assignments={viewAssignments}
                   remediationLogs={props.remediationLogs}
                   onCreateRemediationLog={props.onCreateRemediationLog}
-                  remediationLogs={props.remediationLogs}
-                  onCreateRemediationLog={props.onCreateRemediationLog}
                   canEditGrades={canEditGradesInSchool}
                   lang={lang}
                   onSelectStudent={props.onSelectStudentForProfile}
