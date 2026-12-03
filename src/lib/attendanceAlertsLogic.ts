@@ -4,9 +4,9 @@ import type {
   SchoolFeatureFlags,
   Student,
   SystemConfig,
-} from '../types';
-import { getHolidayForDate, isWeekendDate, type ThaiHoliday } from './thaiHolidays';
-import { parseAttendanceTimeMinutes } from './selfieCleanupLogic';
+} from '../types.ts';
+import { getHolidayForDate, isWeekendDate, type ThaiHoliday } from './thaiHolidays.ts';
+import { parseAttendanceTimeMinutes } from './selfieCleanupLogic.ts';
 
 export const DEFAULT_SCHOOL_START_TIME = '08:00';
 export const DEFAULT_LATE_CUTOFF_TIME = '08:30';
