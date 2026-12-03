@@ -9,8 +9,10 @@ import type {
   UserRole,
 } from '../../types';
 import { getCourseType, inferCourseLearningArea } from '../../lib/courseClassification';
+import { computeRecordVersion, detectOptimisticConflict } from '../../lib/optimisticSync';
 import { getSupabaseClient, isMissingTableError } from './client';
 import { mapTeacherToDb } from './mappers';
+import { invalidateSchoolQueryCaches } from './paginatedQueries';
 
 export async function syncDataToSupabase(payload: {
   school: School;
@@ -283,6 +285,7 @@ export async function syncDataToSupabase(payload: {
       // Non-fatal if schema differs
     }
 
+    invalidateSchoolQueryCaches(payload.school.id);
     const syncedMessage = `Successfully synchronized ${payload.students.length} students, ${syncedTeachersCount} teachers, ${payload.courses.length} courses, ${payload.grades.length} grades, ${payload.attendance.length} attendance records to Supabase!`;
     return {
       success: true,
@@ -293,4 +296,82 @@ export async function syncDataToSupabase(payload: {
     const msg = err instanceof Error ? err.message : String(err);
     return { success: false, message: msg };
   }
+}
+
+export async function syncGradesWithConflictCheck(params: {
+  schoolId: string;
+  grades: GradeRecord[];
+  expectedVersions: Record<string, string>;
+}): Promise<{ syncedCount: number; conflictedIds: string[] }> {
+  const client = getSupabaseClient();
+  if (!client || params.grades.length === 0) {
+    return { syncedCount: 0, conflictedIds: [] };
+  }
+
+  const ids = params.grades.map((g) => g.id);
+  const { data: existingRows, error: lookupError } = await client
+    .from('grades')
+    .select('id, midterm_score, final_score, assignment_score, quiz_score, total_score, letter_grade, grade_point')
+    .eq('school_id', params.schoolId)
+    .in('id', ids);
+
+  if (lookupError) {
+    throw new Error(`Grades conflict check failed: ${lookupError.message}`);
+  }
+
+  const remoteVersionById = new Map<string, string>();
+  for (const row of existingRows || []) {
+    remoteVersionById.set(
+      String(row.id),
+      computeRecordVersion({
+        id: row.id,
+        midtermScore: Number(row.midterm_score) || 0,
+        finalScore: Number(row.final_score) || 0,
+        assignmentScore: Number(row.assignment_score) || 0,
+        quizScore: Number(row.quiz_score) || 0,
+        totalScore: Number(row.total_score) || 0,
+        letterGrade: String(row.letter_grade || ''),
+        gradePoint: Number(row.grade_point) || 0,
+      }),
+    );
+  }
+
+  const conflictedIds: string[] = [];
+  const safeRows: GradeRecord[] = [];
+  for (const grade of params.grades) {
+    const expectedHash = params.expectedVersions[grade.id];
+    const remoteHash = remoteVersionById.get(grade.id);
+    if (expectedHash && remoteHash) {
+      const check = detectOptimisticConflict({ expectedHash, remoteHash });
+      if (check.conflict) {
+        conflictedIds.push(grade.id);
+        continue;
+      }
+    }
+    safeRows.push(grade);
+  }
+
+  if (safeRows.length > 0) {
+    const { error: upsertErr } = await client.from('grades').upsert(
+      safeRows.map((g) => ({
+        id: g.id,
+        school_id: params.schoolId,
+        student_id: g.studentId,
+        course_id: g.courseId,
+        academic_year: g.academicYear,
+        semester: g.semester,
+        midterm_score: g.midtermScore,
+        final_score: g.finalScore,
+        assignment_score: g.assignmentScore,
+        quiz_score: g.quizScore,
+        total_score: g.totalScore,
+        letter_grade: g.letterGrade,
+        grade_point: g.gradePoint,
+      })),
+    );
+    if (upsertErr) throw new Error(`Grades conflict-safe upsert failed: ${upsertErr.message}`);
+    invalidateSchoolQueryCaches(params.schoolId);
+  }
+
+  return { syncedCount: safeRows.length, conflictedIds };
 }

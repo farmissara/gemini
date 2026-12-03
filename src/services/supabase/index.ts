@@ -18,7 +18,17 @@ export {
   loadSchoolData,
   fetchSchoolCounts,
 } from './schoolDataLoader';
-export { syncDataToSupabase } from './syncRepo';
+export {
+  type PaginatedResult,
+  type StudentQueryParams,
+  escapePostgrestLike,
+  paginateLocalRows,
+  queryStudentsPaginated,
+  queryAttendancePaginated,
+  queryGradesPaginated,
+  invalidateSchoolQueryCaches,
+} from './paginatedQueries';
+export { syncDataToSupabase, syncGradesWithConflictCheck } from './syncRepo';
 export {
   saveStudentSelfAttendance,
   uploadAttendanceSelfiePhoto,

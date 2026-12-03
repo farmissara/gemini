@@ -7,6 +7,8 @@ import {
   selectDueAttendanceSelfies,
   type AttendanceSelfieCandidate,
 } from '../lib/selfieCleanupLogic.ts';
+import { acquireSchedulerLock } from './schedulerLock.ts';
+import { logStructured } from './observability.ts';
 
 type EnvReader = (name: string) => string;
 
@@ -350,9 +352,19 @@ export function startSelfieCleanupScheduler(getEnv: EnvReader): () => void {
   const triggerSweep = () => {
     if (isRunning) return;
     isRunning = true;
-    void runScheduledSelfieCleanupSweep(getEnv)
+    void (async () => {
+      const lease = await acquireSchedulerLock(getEnv, 'selfie-cleanup-sweep', 5 * 60 * 1000);
+      if (!lease.acquired) return;
+      try {
+        await runScheduledSelfieCleanupSweep(getEnv);
+      } finally {
+        await lease.release();
+      }
+    })()
       .catch((err) => {
-        console.error('[Selfie Cleanup] Scheduled sweep error:', err instanceof Error ? err.message : String(err));
+        logStructured('error', 'selfie_cleanup_sweep_error', {
+          message: err instanceof Error ? err.message : String(err),
+        });
       })
       .finally(() => {
         isRunning = false;

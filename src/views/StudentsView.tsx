@@ -58,7 +58,7 @@ import {
 import { FutureNavIcon } from '../components/common/FutureIcon';
 import { BaseModal } from '../components/common/BaseModal';
 import { PageHeader } from '../components/common/PageShell';
-import { loadStaffInviteRpcSql } from '../lib/supabase';
+import { getSupabaseClient, loadStaffInviteRpcSql, queryStudentsPaginated } from '../lib/supabase';
 import { findHomeroomTeachersForRoom } from '../lib/timetableRoomMatch';
 import {
   formatStudentIdPolicySummary,
@@ -804,6 +804,42 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
       setRoomFilter('all');
     }
   }, [availableRooms, roomFilter]);
+
+  const [serverMatchedTotal, setServerMatchedTotal] = useState<number | null>(null);
+
+  useEffect(() => {
+    const client = getSupabaseClient();
+    const schoolId = activeSchool?.id;
+    if (!client || !schoolId) {
+      setServerMatchedTotal(null);
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void queryStudentsPaginated({
+        schoolId,
+        search: searchTerm.trim() || undefined,
+        gradeLevel: gradeFilter !== 'all' && !gradeFilter.startsWith('cat_') ? gradeFilter : 'ALL',
+        room: roomFilter !== 'all' ? roomFilter : 'ALL',
+        status: statusFilter !== 'all' && statusFilter !== 'transferred' ? statusFilter : 'ALL',
+        page: 1,
+        pageSize: 30,
+      })
+        .then((res) => {
+          if (active && res.fromServer) {
+            setServerMatchedTotal(res.total);
+          }
+        })
+        .catch(() => {
+          if (active) setServerMatchedTotal(null);
+        });
+    }, 320);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [activeSchool?.id, searchTerm, gradeFilter, roomFilter, statusFilter]);
 
   const filteredStudents = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
@@ -1565,6 +1601,9 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
               <div className="ml-auto flex items-center gap-2.5 text-xs text-[var(--color-text-muted)] tabular-nums">
                 <span>
                   แสดง <strong className="text-[var(--color-text-title)]">{filteredStudents.length}</strong> จาก {students.length} คน
+                  {serverMatchedTotal !== null && serverMatchedTotal > filteredStudents.length
+                    ? ` (ฐานข้อมูลทั้งหมด ${serverMatchedTotal} คน)`
+                    : ''}
                 </span>
                 {hasActiveRosterFilters && (
                   <button

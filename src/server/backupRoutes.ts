@@ -1,6 +1,7 @@
 import express, { Router, type NextFunction, type Request, type Response } from 'express';
 import { createHash } from 'node:crypto';
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
+import { acquireSchedulerLock } from './schedulerLock.ts';
 
 type EnvReader = (name: string) => string;
 type Access = {
@@ -1062,7 +1063,11 @@ export function startScheduledBackupScheduler(getEnv: EnvReader): () => void {
   const tick = async () => {
     if (running) return;
     running = true;
+    let lease: Awaited<ReturnType<typeof acquireSchedulerLock>> | null = null;
     try {
+      lease = await acquireSchedulerLock(getEnv, 'scheduled-backup-sweep', 10 * 60 * 1000);
+      if (!lease.acquired) return;
+
       const url = getEnv('SUPABASE_URL') || getEnv('VITE_SUPABASE_URL');
       const serviceKey = getEnv('SUPABASE_SERVICE_ROLE_KEY');
       if (!url || !serviceKey) return;
@@ -1120,6 +1125,9 @@ export function startScheduledBackupScheduler(getEnv: EnvReader): () => void {
     } catch {
       // ignore background tick errors when schema isn't migrated yet
     } finally {
+      if (lease?.acquired) {
+        await lease.release().catch(() => undefined);
+      }
       running = false;
     }
   };

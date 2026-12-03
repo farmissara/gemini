@@ -2,6 +2,9 @@ import { createRequire } from 'node:module';
 import { Router, type Request, type Response } from 'express';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type * as WebPushModule from 'web-push';
+import { consumeDistributedRateLimit } from './rateLimiter.ts';
+import { serverJobQueue } from './jobQueue.ts';
+import { dispatchResendFallbackEmails, recordNotificationDeliveryLog } from './notificationDeliveryQueue.ts';
 
 const require = createRequire(import.meta.url);
 const webpush = require('web-push') as typeof WebPushModule;
@@ -39,7 +42,6 @@ const VALID_ROLES = new Set(['super_admin', 'admin', 'teacher', 'student', 'pare
 const STAFF_DISPATCH_ROLES = new Set(['super_admin', 'admin', 'teacher']);
 const DISPATCH_WINDOW_MS = 5 * 60 * 1000;
 const DISPATCH_RATE_LIMIT = 60;
-const dispatchRateWindows = new Map<string, { startedAt: number; count: number }>();
 
 export function isAllowedPushEndpoint(value: unknown): value is string {
   if (typeof value !== 'string') return false;
@@ -300,26 +302,12 @@ async function authenticateActiveActor(
   };
 }
 
-function consumeDispatchRateLimit(userId: string): { allowed: boolean; retryAfterSeconds: number } {
-  const now = Date.now();
-  const current = dispatchRateWindows.get(userId);
-  if (!current || now - current.startedAt >= DISPATCH_WINDOW_MS) {
-    dispatchRateWindows.set(userId, { startedAt: now, count: 1 });
-  } else if (current.count >= DISPATCH_RATE_LIMIT) {
-    return {
-      allowed: false,
-      retryAfterSeconds: Math.max(1, Math.ceil((DISPATCH_WINDOW_MS - (now - current.startedAt)) / 1000)),
-    };
-  } else {
-    current.count += 1;
-  }
-
-  if (dispatchRateWindows.size > 2000) {
-    for (const [k, v] of dispatchRateWindows) {
-      if (now - v.startedAt >= DISPATCH_WINDOW_MS) dispatchRateWindows.delete(k);
-    }
-  }
-  return { allowed: true, retryAfterSeconds: 0 };
+async function consumeDispatchRateLimit(
+  getEnv: EnvReader,
+  subject: string,
+): Promise<{ allowed: boolean; retryAfterSeconds: number }> {
+  const rl = await consumeDistributedRateLimit(getEnv, 'push-dispatch', subject, DISPATCH_RATE_LIMIT, DISPATCH_WINDOW_MS);
+  return { allowed: rl.allowed, retryAfterSeconds: rl.retryAfterSeconds };
 }
 
 function isMissingTableError(error: { code?: string; message?: string } | null | undefined): boolean {
@@ -701,7 +689,7 @@ export function createPushRouter(getEnv: EnvReader) {
         return;
       }
 
-      const rate = consumeDispatchRateLimit(`test:${auth.actor.id}`);
+      const rate = await consumeDispatchRateLimit(getEnv, `test:${auth.actor.id}`);
       if (!rate.allowed) {
         res.setHeader('Retry-After', String(rate.retryAfterSeconds));
         res.status(429).json({ error: 'RATE_LIMITED', message: 'ทดสอบส่งถี่เกินไป กรุณารอสักครู่' });
@@ -764,20 +752,28 @@ export function createPushRouter(getEnv: EnvReader) {
       }
 
       if (delaySeconds > 0) {
-        setTimeout(() => {
-          void deliverWebPushBatch({
-            serviceClient: auth.serviceClient,
-            subscriptions: combined,
-            message,
-            vapid,
-          }).catch((err) => {
-            console.error('[WebPush] Delayed test delivery error:', err);
-          });
-        }, delaySeconds * 1000);
+        const job = serverJobQueue.enqueue({
+          name: 'web-push-test',
+          delayMs: delaySeconds * 1000,
+          maxAttempts: 2,
+          baseBackoffMs: 1500,
+          handler: async () => {
+            const batchResult = await deliverWebPushBatch({
+              serviceClient: auth.serviceClient,
+              subscriptions: combined,
+              message,
+              vapid,
+            });
+            if (batchResult.delivered === 0 && batchResult.failures > 0) {
+              throw new Error(batchResult.lastErrorSummary || 'Push test delivery failed');
+            }
+          },
+        });
 
         res.status(202).json({
           ok: true,
           scheduled: true,
+          jobId: job.id,
           delaySeconds,
           deviceCount: combined.length,
         });
@@ -842,7 +838,7 @@ export function createPushRouter(getEnv: EnvReader) {
         return;
       }
 
-      const rate = consumeDispatchRateLimit(`dispatch:${auth.actor.id}`);
+      const rate = await consumeDispatchRateLimit(getEnv, `dispatch:${auth.actor.id}`);
       if (!rate.allowed) {
         res.setHeader('Retry-After', String(rate.retryAfterSeconds));
         res.status(429).json({ error: 'RATE_LIMITED', message: 'ส่งแจ้งเตือนถี่เกินกำหนด กรุณารอสักครู่' });
@@ -969,11 +965,65 @@ export function createPushRouter(getEnv: EnvReader) {
         vapid,
       });
 
+      void recordNotificationDeliveryLog({
+        serviceClient: auth.serviceClient,
+        schoolId: scope.schoolId,
+        channel: 'web_push',
+        category: message.category,
+        attemptedCount: subscriptions.length,
+        deliveredCount: result.delivered,
+        failedCount: result.failures,
+        errorSummary: result.lastErrorSummary,
+      });
+
+      let emailFallback: { sent: number; failed: number; skippedReason?: string } | undefined;
+      const shouldAttemptEmailFallback =
+        req.body?.fallbackEmail === true ||
+        (message.priority === 'urgent' && result.delivered === 0 && recipientProfileIds.size > 0);
+      if (shouldAttemptEmailFallback && recipientProfileIds.size > 0) {
+        const emailTargets: Array<{ email: string; name?: string }> = [];
+        const profileIds = Array.from(recipientProfileIds).slice(0, 30);
+        const { data: emailProfiles } = await auth.serviceClient
+          .from('user_profiles')
+          .select('id, email, full_name_th')
+          .eq('school_id', scope.schoolId)
+          .in('id', profileIds);
+        for (const row of emailProfiles || []) {
+          const emailVal = typeof (row as { email?: unknown }).email === 'string' ? String((row as { email?: string }).email) : '';
+          if (emailVal) {
+            emailTargets.push({
+              email: emailVal,
+              name: typeof row.full_name_th === 'string' ? row.full_name_th : undefined,
+            });
+          }
+        }
+        if (emailTargets.length > 0) {
+          emailFallback = await dispatchResendFallbackEmails({
+            getEnv,
+            recipients: emailTargets,
+            subject: message.title,
+            bodyText: `${message.body}\n\nเปิดแอป BaanPakKru (บ้านพักครู) เพื่อดูรายละเอียดเพิ่มเติม`,
+          });
+          if (emailFallback.sent > 0 || emailFallback.failed > 0) {
+            void recordNotificationDeliveryLog({
+              serviceClient: auth.serviceClient,
+              schoolId: scope.schoolId,
+              channel: 'email_fallback',
+              category: message.category,
+              attemptedCount: emailTargets.length,
+              deliveredCount: emailFallback.sent,
+              failedCount: emailFallback.failed,
+            });
+          }
+        }
+      }
+
       res.json({
         ok: true,
         configured: true,
         targetSubscriptions: subscriptions.length,
         ...result,
+        ...(emailFallback ? { emailFallback } : {}),
       });
     } catch (err) {
       console.error('[WebPush] /dispatch error:', err);

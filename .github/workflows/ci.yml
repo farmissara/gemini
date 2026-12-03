@@ -21,7 +21,7 @@ jobs:
           cache-dependency-path: package-lock.json
       - run: npm ci
       - run: npm run lint
-      - run: npm test
+      - run: npm test -- --test-reporter=spec
       - run: npm run build
 
   migration-smoke:

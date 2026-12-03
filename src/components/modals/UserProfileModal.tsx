@@ -25,11 +25,17 @@ import {
   Target, 
   ShieldCheck, 
   Building2,
-  Tag
+  Tag,
+  Laptop,
+  LogOut,
+  RefreshCw
 } from 'lucide-react';
 import { AuthUser, PortfolioItem, AppLanguage } from '../../types';
 import { ImageCaptureUploadModal } from './ImageCaptureUploadModal';
 import { BaseModal } from '../common/BaseModal';
+import { getSupabaseClient } from '../../lib/supabase';
+import { clearSchoolSnapshotsForUser } from '../../lib/offlineSchoolCache';
+import { clearAuditLogs } from '../../lib/auditLog';
 
 interface UserProfileModalProps {
   currentUser: AuthUser;
@@ -50,12 +56,17 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   onDeletePortfolioItem,
   onClose,
 }) => {
-  const [activeTab, setActiveTab] = useState<'personal' | 'academic' | 'portfolio' | 'preview_book'>('personal');
+  const [activeTab, setActiveTab] = useState<'personal' | 'academic' | 'portfolio' | 'preview_book' | 'security'>('personal');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [showImageModal, setShowImageModal] = useState(false);
   const [personalStep, setPersonalStep] = useState<'identity' | 'contact'>('identity');
   const [portfolioPage, setPortfolioPage] = useState(0);
   const [previewPortfolioPage, setPreviewPortfolioPage] = useState(0);
+  const [sessionDevices, setSessionDevices] = useState<Array<{ id: string; deviceLabel: string; updatedAt: string }>>([]);
+  const [lastSignInAt, setLastSignInAt] = useState<string | null>(null);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [sessionsError, setSessionsError] = useState<string | null>(null);
+  const [revokingAllSessions, setRevokingAllSessions] = useState(false);
 
   // Editable Form State - Cloned from currentUser
   const [formData, setFormData] = useState<AuthUser>({ ...currentUser });
@@ -80,6 +91,86 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
+  };
+
+  const loadActiveSessions = async () => {
+    const client = getSupabaseClient();
+    if (!client) {
+      setSessionsError('โหมดออฟไลน์ยังไม่เชื่อมต่อระบบยืนยันตัวตนบนคลาวด์');
+      return;
+    }
+    setSessionsLoading(true);
+    setSessionsError(null);
+    try {
+      const { data: sessionData } = await client.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) {
+        setSessionsError('กรุณาเข้าสู่ระบบผ่านบัญชีหลักเพื่อดูรายการอุปกรณ์');
+        return;
+      }
+      const res = await fetch('/api/auth/sessions', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const payload = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        lastSignInAt?: string | null;
+        registeredDevices?: Array<{ id: string; deviceLabel: string; updatedAt: string }>;
+        error?: string;
+      } | null;
+      if (!res.ok || !payload?.ok) {
+        setSessionsError('ไม่สามารถดึงข้อมูลอุปกรณ์ที่ลงทะเบียนได้ในขณะนี้');
+        return;
+      }
+      setLastSignInAt(payload.lastSignInAt || null);
+      setSessionDevices(payload.registeredDevices || []);
+    } catch {
+      setSessionsError('การเชื่อมต่อตรวจสอบอุปกรณ์ล้มเหลว');
+    } finally {
+      setSessionsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'security') {
+      void loadActiveSessions();
+    }
+  }, [activeTab]);
+
+  const handleRevokeAllSessions = async () => {
+    const client = getSupabaseClient();
+    if (!client) return;
+    setRevokingAllSessions(true);
+    setSessionsError(null);
+    try {
+      const { data: sessionData } = await client.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) {
+        setSessionsError('ไม่พบโทเค็นเซสชันปัจจุบัน');
+        return;
+      }
+      const res = await fetch('/api/auth/revoke-all', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+      });
+      if (!res.ok) {
+        setSessionsError('ไม่สามารถสั่งออกจากระบบทุกอุปกรณ์ได้');
+        return;
+      }
+      await clearSchoolSnapshotsForUser(currentUser.id).catch(() => undefined);
+      clearAuditLogs();
+      await client.auth.signOut({ scope: 'global' }).catch(() => undefined);
+      showToast('✅ ออกจากระบบทุกอุปกรณ์และล้างแคชในเครื่องเรียบร้อยแล้ว');
+      window.setTimeout(() => {
+        window.location.reload();
+      }, 900);
+    } catch {
+      setSessionsError('เกิดข้อผิดพลาดระหว่างสั่งออกจากระบบทุกอุปกรณ์');
+    } finally {
+      setRevokingAllSessions(false);
+    }
   };
 
   const handleChange = (field: keyof AuthUser, value: any) => {
@@ -297,6 +388,19 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             <span>พรีวิวเล่ม Portfolio ดิจิทัล</span>
           </button>
           </>}
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('security')}
+            className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold border-b-2 transition whitespace-nowrap cursor-pointer ${
+              activeTab === 'security'
+                ? 'border-emerald-700 dark:border-emerald-400 text-emerald-800 dark:text-emerald-200 bg-[var(--color-card)] rounded-t-xl shadow-xs'
+                : 'border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+            }`}
+          >
+            <ShieldCheck className="w-4 h-4" />
+            <span>{lang === 'th' ? 'ความปลอดภัย & อุปกรณ์' : 'Security & Devices'}</span>
+          </button>
         </div>
 
         {/* Modal Scrollable Body */}
@@ -1303,6 +1407,84 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                     ออกเอกสารวันที่: {new Date().toLocaleDateString('th-TH')}
                   </div>
                 </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 5: ความปลอดภัยและอุปกรณ์ที่ใช้งาน */}
+          {activeTab === 'security' && (
+            <div className="space-y-5">
+              <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <h3 className="text-sm font-extrabold text-emerald-950 dark:text-emerald-100 flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    <span>{lang === 'th' ? 'จัดการอุปกรณ์และเซสชันการเข้าสู่ระบบ' : 'Device Sessions & Security'}</span>
+                  </h3>
+                  <p className="text-xs text-emerald-800 dark:text-emerald-200">
+                    {lastSignInAt
+                      ? `เข้าสู่ระบบล่าสุด: ${new Date(lastSignInAt).toLocaleString('th-TH')}`
+                      : 'ข้อมูลสำเนาออฟไลน์บนเครื่องนี้ถูกเข้ารหัสด้วย AES-GCM และจะถูกลบอัตโนมัติเมื่อออกจากระบบ'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void loadActiveSessions()}
+                  disabled={sessionsLoading}
+                  className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 text-xs font-bold text-emerald-800 dark:text-emerald-200 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${sessionsLoading ? 'animate-spin' : ''}`} />
+                  <span>รีเฟรชรายการ</span>
+                </button>
+              </div>
+
+              {sessionsError && (
+                <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{sessionsError}</span>
+                </div>
+              )}
+
+              <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-4 space-y-3">
+                <h4 className="text-xs font-bold text-[var(--color-text-title)] flex items-center gap-2">
+                  <Laptop className="w-4 h-4 text-[var(--color-primary)]" />
+                  <span>อุปกรณ์ที่เปิดรับแจ้งเตือนและเชื่อมต่อ ({sessionDevices.length})</span>
+                </h4>
+                {sessionDevices.length === 0 ? (
+                  <p className="text-xs text-[var(--color-text-muted)]">
+                    ยังไม่มีอุปกรณ์ที่ลงทะเบียนรับการแจ้งเตือนพื้นหลังสำหรับบัญชีนี้
+                  </p>
+                ) : (
+                  <div className="divide-y divide-[var(--color-border)]">
+                    {sessionDevices.map((dev) => (
+                      <div key={dev.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                        <div className="font-semibold text-[var(--color-text-title)]">{dev.deviceLabel}</div>
+                        <div className="text-[11px] text-[var(--color-text-muted)] font-mono">
+                          อัปเดต {new Date(dev.updatedAt).toLocaleString('th-TH')}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-2xl border border-rose-200 dark:border-rose-900 bg-rose-50/70 dark:bg-rose-950/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <h4 className="text-xs font-extrabold text-rose-900 dark:text-rose-200">
+                    ออกจากระบบจากทุกอุปกรณ์ (Global Sign-out)
+                  </h4>
+                  <p className="text-[11px] text-rose-800 dark:text-rose-300">
+                    เพิกถอนโทเค็นเข้าสู่ระบบทั้งหมด ปิดแจ้งเตือนทุกเครื่อง และล้างแคชข้อมูลที่เข้ารหัสในเครื่องนี้ทันที
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleRevokeAllSessions()}
+                  disabled={revokingAllSessions}
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>{revokingAllSessions ? 'กำลังเพิกถอน...' : 'ออกจากระบบทุกอุปกรณ์'}</span>
+                </button>
               </div>
             </div>
           )}

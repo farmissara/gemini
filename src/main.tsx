@@ -4,6 +4,7 @@ import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import { ToastProvider } from './components/common/ToastProvider';
 import { triggerSingleChunkRecoveryReload } from './lib/lazyWithRetry';
+import { installGlobalErrorTelemetry } from './lib/clientTelemetry';
 import './index.css';
 
 // Automatically register PWA Service Worker for offline support & installability
@@ -56,6 +57,7 @@ if ('serviceWorker' in navigator && import.meta.env.DEV) {
 
 // Recover gracefully if an outdated cached PWA chunk fails to preload after deploy
 if (typeof window !== 'undefined') {
+  installGlobalErrorTelemetry();
   window.addEventListener('vite:preloadError', (event) => {
     event.preventDefault();
     triggerSingleChunkRecoveryReload();

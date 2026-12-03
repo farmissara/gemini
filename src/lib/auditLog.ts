@@ -32,6 +32,28 @@ export const getAuditLogs = (schoolId: string): AuditLogEntry[] => {
   return readStorage(schoolId);
 };
 
+export const clearAuditLogs = (schoolId?: string): void => {
+  if (typeof window === 'undefined') return;
+  try {
+    if (schoolId) {
+      window.localStorage.removeItem(`${AUDIT_STORAGE_PREFIX}${schoolId}`);
+      return;
+    }
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i);
+      if (key && key.startsWith(AUDIT_STORAGE_PREFIX)) {
+        keysToRemove.push(key);
+      }
+    }
+    for (const key of keysToRemove) {
+      window.localStorage.removeItem(key);
+    }
+  } catch {
+    // ignore storage errors
+  }
+};
+
 export const appendAuditLog = (
   schoolId: string,
   entry: {

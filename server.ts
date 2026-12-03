@@ -14,6 +14,18 @@ import { createProfileAvatarRouter } from './src/server/profileAvatarRoutes.ts';
 import { createSelfieCleanupRouter, startSelfieCleanupScheduler } from './src/server/selfieCleanupRoutes.ts';
 import { createLearningAiRouter } from './src/server/learningAiRoutes.ts';
 import { createPushRouter } from './src/server/pushRoutes.ts';
+import { consumeDistributedRateLimit, getRateLimiterMode } from './src/server/rateLimiter.ts';
+import {
+  createTelemetryRouter,
+  getRecentErrorSummary,
+  getRequestId,
+  logStructured,
+  requestTracingMiddleware,
+} from './src/server/observability.ts';
+import { serverJobQueue } from './src/server/jobQueue.ts';
+import { getSchedulerInstanceId } from './src/server/schedulerLock.ts';
+import { createPaymentWebhookRouter, paymentWebhookRawParser } from './src/server/paymentWebhookRoutes.ts';
+import { createSessionRouter } from './src/server/sessionRoutes.ts';
 
 const viteEnv = loadEnv(process.env.NODE_ENV || 'development', process.cwd(), '');
 
@@ -83,7 +95,6 @@ function getServerEnv(name: string): string {
 
 const AI_CALL_WINDOW_MS = 5 * 60 * 1000;
 const AI_CALL_LIMIT = 30;
-const aiCallWindows = new Map<string, { startedAt: number; count: number }>();
 
 type AiRateLimitResult = {
   available: boolean;
@@ -91,77 +102,18 @@ type AiRateLimitResult = {
   retryAfterSeconds: number;
 };
 
-function isProductionRuntime(): boolean {
-  return process.env.NODE_ENV === 'production' || process.env.npm_lifecycle_event === 'start';
-}
-
-function consumeMemoryAiCall(userId: string, now: number): AiRateLimitResult {
-  const current = aiCallWindows.get(userId);
-  if (!current || now - current.startedAt >= AI_CALL_WINDOW_MS) {
-    aiCallWindows.set(userId, { startedAt: now, count: 1 });
-  } else if (current.count >= AI_CALL_LIMIT) {
-    return {
-      available: true,
-      allowed: false,
-      retryAfterSeconds: Math.max(1, Math.ceil((AI_CALL_WINDOW_MS - (now - current.startedAt)) / 1000)),
-    };
-  } else {
-    current.count += 1;
-  }
-
-  if (aiCallWindows.size > 5000) {
-    for (const [key, window] of aiCallWindows) {
-      if (now - window.startedAt >= AI_CALL_WINDOW_MS) aiCallWindows.delete(key);
-    }
-  }
-  return { available: true, allowed: true, retryAfterSeconds: 0 };
-}
-
-let warnedMissingRedisRateLimiter = false;
-
 async function consumeAiCall(userId: string): Promise<AiRateLimitResult> {
-  const redisUrl = getServerEnv('REDIS_REST_URL');
-  const redisToken = getServerEnv('REDIS_REST_TOKEN');
-  if (!redisUrl || !redisToken) {
-    if (isProductionRuntime() && !warnedMissingRedisRateLimiter) {
-      warnedMissingRedisRateLimiter = true;
-      console.warn('[Career Quest AI] REDIS_REST_URL/REDIS_REST_TOKEN not set; using in-memory burst rate limit alongside Supabase school quota.');
-    }
-    return consumeMemoryAiCall(userId, Date.now());
-  }
-
-  const key = `baanpakkru:ai:career:${userId}`;
-  const script = [
-    "local count = redis.call('INCR', KEYS[1])",
-    'if count == 1 then redis.call(\'PEXPIRE\', KEYS[1], ARGV[1]) end',
-    "local ttl = redis.call('PTTL', KEYS[1])",
-    'if ttl < 0 then redis.call(\'PEXPIRE\', KEYS[1], ARGV[1]); ttl = redis.call(\'PTTL\', KEYS[1]) end',
-    'return {count, ttl}',
-  ].join('\n');
-  const response = await fetch(`${redisUrl.replace(/\/+$/, '')}/`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${redisToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(['EVAL', script, '1', key, String(AI_CALL_WINDOW_MS)]),
-    signal: AbortSignal.timeout(5000),
-  });
-  const payload = await response.json().catch(() => null) as { result?: unknown; error?: string } | null;
-  if (!response.ok || !payload || payload.error) {
-    throw new Error(payload?.error || `Redis rate limiter returned HTTP ${response.status}`);
-  }
-
-  const result = payload.result;
-  const count = Array.isArray(result) ? Number(result[0]) : NaN;
-  const ttlMs = Array.isArray(result) ? Number(result[1]) : NaN;
-  if (!Number.isSafeInteger(count) || count < 1 || !Number.isFinite(ttlMs) || ttlMs < 0) {
-    throw new Error('Redis rate limiter returned an invalid result.');
-  }
+  const result = await consumeDistributedRateLimit(
+    getServerEnv,
+    'ai-career',
+    userId,
+    AI_CALL_LIMIT,
+    AI_CALL_WINDOW_MS,
+  );
   return {
     available: true,
-    allowed: count <= AI_CALL_LIMIT,
-    retryAfterSeconds: Math.max(1, Math.ceil(ttlMs / 1000)),
+    allowed: result.allowed,
+    retryAfterSeconds: result.retryAfterSeconds,
   };
 }
 
@@ -267,7 +219,9 @@ async function requireActiveSupabaseUser(req: Request, res: Response, next: Next
 
 async function createApp() {
   const app = express();
+  app.use(requestTracingMiddleware);
   app.use('/api/backup', backupRawParser());
+  app.use('/api/payments', paymentWebhookRawParser(), createPaymentWebhookRouter(getServerEnv));
   app.use('/api/profile-avatar', createProfileAvatarRouter(getServerEnv));
   app.use(
     '/api/learning-ai',
@@ -283,10 +237,18 @@ async function createApp() {
   app.use('/api/school-ai', createSchoolAiRouter(getServerEnv));
   app.use('/api/attendance/cleanup-selfies', createSelfieCleanupRouter(getServerEnv));
   app.use('/api/push', createPushRouter(getServerEnv));
+  app.use('/api/telemetry', createTelemetryRouter(getServerEnv));
+  app.use('/api/auth', createSessionRouter(getServerEnv));
 
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({
       ok: true,
+      instanceId: getSchedulerInstanceId(),
+      rateLimiterBackend: getRateLimiterMode(getServerEnv),
+      paymentWebhookConfigured: Boolean(getServerEnv('PAYMENT_WEBHOOK_SECRET')),
+      emailFallbackConfigured: Boolean(getServerEnv('RESEND_API_KEY') && getServerEnv('RESEND_FROM_EMAIL')),
+      jobQueue: serverJobQueue.getStats(),
+      observability: getRecentErrorSummary(),
       schoolAiMode: 'per_school',
       schoolAiEncryptionConfigured: Boolean(getServerEnv('SCHOOL_AI_ENCRYPTION_KEY')),
       pushConfigured: Boolean(
@@ -307,19 +269,35 @@ async function createApp() {
     const url = getServerEnv('SUPABASE_URL') || getServerEnv('VITE_SUPABASE_URL');
     const key = getServerEnv('SUPABASE_SERVICE_ROLE_KEY');
     if (!url || !key) {
-      res.status(503).json({ ok: false, checks: { database: false, serviceRoleConfigured: false } });
+      res.status(503).json({
+        ok: false,
+        rateLimiterBackend: getRateLimiterMode(getServerEnv),
+        checks: { database: false, serviceRoleConfigured: false },
+      });
       return;
     }
     try {
       const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
       const { error } = await client.from('schools').select('id').limit(1);
       if (error) {
-        res.status(503).json({ ok: false, checks: { database: false, serviceRoleConfigured: true } });
+        res.status(503).json({
+          ok: false,
+          rateLimiterBackend: getRateLimiterMode(getServerEnv),
+          checks: { database: false, serviceRoleConfigured: true },
+        });
         return;
       }
-      res.json({ ok: true, checks: { database: true, serviceRoleConfigured: true } });
+      res.json({
+        ok: true,
+        rateLimiterBackend: getRateLimiterMode(getServerEnv),
+        checks: { database: true, serviceRoleConfigured: true },
+      });
     } catch {
-      res.status(503).json({ ok: false, checks: { database: false, serviceRoleConfigured: true } });
+      res.status(503).json({
+        ok: false,
+        rateLimiterBackend: getRateLimiterMode(getServerEnv),
+        checks: { database: false, serviceRoleConfigured: true },
+      });
     }
   });
 
@@ -876,10 +854,16 @@ async function createApp() {
     }
   });
 
-  app.use('/api', (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
-    console.error('[BaanPakKru API] Unhandled route error:', err);
-    if (res.headersSent) return;
+  app.use('/api', (err: unknown, req: Request, res: Response, _next: NextFunction) => {
     const msg = err instanceof Error ? err.message : String(err);
+    logStructured('error', 'api_unhandled_error', {
+      requestId: getRequestId(req),
+      method: req.method,
+      path: req.path,
+      statusCode: 500,
+      message: msg,
+    });
+    if (res.headersSent) return;
     res.status(500).json({
       error: 'INTERNAL_SERVER_ERROR',
       message: msg ? `เกิดข้อผิดพลาดบนเซิร์ฟเวอร์ (${msg.slice(0, 140)})` : 'เกิดข้อผิดพลาดบนเซิร์ฟเวอร์',
@@ -974,11 +958,31 @@ async function createApp() {
     app.use(vite.middlewares);
   }
 
+  let stopSelfieCleanup: (() => void) | undefined;
+  let stopScheduledBackup: (() => void) | undefined;
+
   httpServer.listen(PORT, HOST, () => {
-    console.log(`[BaanPakKru Server] Listening on http://${HOST}:${PORT}`);
-    startSelfieCleanupScheduler(getServerEnv);
-    startScheduledBackupScheduler(getServerEnv);
+    logStructured('info', 'server_started', {
+      message: `Listening on http://${HOST}:${PORT}`,
+      meta: { instanceId: getSchedulerInstanceId(), rateLimiterBackend: getRateLimiterMode(getServerEnv) },
+    });
+    stopSelfieCleanup = startSelfieCleanupScheduler(getServerEnv);
+    stopScheduledBackup = startScheduledBackupScheduler(getServerEnv);
   });
+
+  const gracefulShutdown = (signal: string) => {
+    logStructured('info', 'server_shutdown_requested', { message: `Received ${signal}` });
+    stopSelfieCleanup?.();
+    stopScheduledBackup?.();
+    serverJobQueue.shutdown();
+    httpServer.close(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 5000).unref();
+  };
+
+  process.once('SIGTERM', () => gracefulShutdown('SIGTERM'));
+  process.once('SIGINT', () => gracefulShutdown('SIGINT'));
 }
 
 createApp().catch((err) => {

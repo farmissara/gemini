@@ -12,6 +12,7 @@ export type OfflineActionType =
 
 export interface OfflineQueueItem {
   id: string;
+  idempotencyKey?: string;
   userId?: string;
   actionType: OfflineActionType;
   schoolId: string;
@@ -21,6 +22,26 @@ export interface OfflineQueueItem {
   retryCount: number;
   status: 'pending' | 'syncing' | 'failed' | 'synced';
   lastError?: string;
+}
+
+export function buildOfflineIdempotencyKey(params: {
+  actionType: OfflineActionType;
+  userId: string;
+  schoolId: string;
+  payload: unknown;
+}): string {
+  const raw = JSON.stringify({
+    a: params.actionType,
+    u: params.userId,
+    s: params.schoolId,
+    p: params.payload ?? null,
+  });
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < raw.length; i += 1) {
+    hash ^= raw.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `idem-${params.actionType}-${(hash >>> 0).toString(16).padStart(8, '0')}`;
 }
 
 const STORAGE_KEY_OFFLINE_QUEUE = 'eduverse_offline_sync_queue';
@@ -73,8 +94,17 @@ export function enqueueOfflineAction(params: {
       lastError: 'ไม่สามารถระบุบัญชีผู้ใช้ของรายการออฟไลน์ได้',
     };
   }
+  const idempotencyKey = buildOfflineIdempotencyKey({
+    actionType: params.actionType,
+    userId: params.userId,
+    schoolId: params.schoolId,
+    payload,
+  });
   const existing = getOfflineQueue().find((item) => {
     if (item.userId !== params.userId || item.actionType !== params.actionType || item.schoolId !== params.schoolId) return false;
+    if (item.idempotencyKey && item.idempotencyKey === idempotencyKey) {
+      return Date.now() - new Date(item.createdAt).getTime() < 60_000;
+    }
     if (params.actionType === 'attendance') {
       const queuedDate = item.payload?.extra?.date || new Date(item.createdAt).toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' });
       return Date.now() - new Date(item.createdAt).getTime() < 10_000 &&
@@ -90,6 +120,7 @@ export function enqueueOfflineAction(params: {
 
   const item: OfflineQueueItem = {
     id: `off-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    idempotencyKey,
     userId: params.userId,
     actionType: params.actionType,
     schoolId: params.schoolId,

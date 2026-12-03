@@ -2,6 +2,7 @@ import React from 'react';
 import { AlertTriangle, RotateCw, Home } from 'lucide-react';
 import { AppLanguage } from '../../types';
 import { hardReloadApp, isChunkLoadError } from '../../lib/lazyWithRetry';
+import { reportClientError } from '../../lib/clientTelemetry';
 
 interface ViewErrorBoundaryProps {
   children: React.ReactNode;
@@ -41,6 +42,13 @@ export class ViewErrorBoundary extends React.Component<ViewErrorBoundaryProps, V
 
   componentDidCatch(error: unknown) {
     console.error(`[ViewErrorBoundary${this.props.viewName ? `:${this.props.viewName}` : ''}]`, error);
+    const message = error instanceof Error ? error.message : String(error || 'React view boundary error');
+    void reportClientError({
+      kind: 'boundary',
+      message,
+      viewName: this.props.viewName,
+      stack: error instanceof Error ? error.stack : undefined,
+    });
   }
 
   handleRetry = () => {

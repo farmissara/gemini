@@ -159,7 +159,9 @@ import { dispatchGradeAlert } from '../../lib/gradeNotifications';
 import { getLocalDateString } from '../../lib/date';
 import { syncPublicHolidaysFromApi } from '../../lib/thaiHolidays';
 import { enqueueOfflineAction, isOnlineNow, type OfflineQueueItem } from '../../lib/offlineSync';
-import { appendAuditLog } from '../../lib/auditLog';
+import { appendAuditLog, clearAuditLogs } from '../../lib/auditLog';
+import { clearQueryCache } from '../../lib/queryCache';
+import { subscribeSchoolRealtimeSync } from '../../lib/schoolRealtimeSync';
 import {
   loadPackageCatalog,
   loadSchoolFeatureFlagsFromDb,
@@ -1076,6 +1078,45 @@ export function useSchoolDataManager({
     systemConfig.currentSemester,
   ]);
 
+  // Multi-user school-scoped Realtime synchronization (attendance, leave_requests, grades)
+  useEffect(() => {
+    if (!isDataReady || !activeSchool.id || loadedSchoolId !== activeSchool.id || !currentUser) {
+      return;
+    }
+    const targetSchoolId = activeSchool.id;
+    let lastRealtimeRefreshAt = 0;
+
+    return subscribeSchoolRealtimeSync(targetSchoolId, (batch) => {
+      const now = Date.now();
+      if (now - lastRealtimeRefreshAt < 2500) return;
+      lastRealtimeRefreshAt = now;
+
+      if (batch.tables.includes('attendance')) {
+        const today = getLocalDateString();
+        void loadAttendanceRangeFromSupabase(targetSchoolId, today, today)
+          .then((freshRows) => {
+            if (!freshRows.length) return;
+            skipNextOfflineRowSyncRef.current = true;
+            setAttendance((prev) => {
+              const merged = new Map(prev.map((r) => [r.id, r]));
+              for (const row of freshRows) {
+                merged.set(row.id, row);
+              }
+              return Array.from(merged.values());
+            });
+          })
+          .catch(() => undefined);
+      }
+
+      if (batch.tables.includes('leave_requests') || batch.tables.includes('grades')) {
+        emitAppToast({
+          tone: 'info',
+          message: 'ตรวจพบการอัปเดตข้อมูลล่าสุดจากผู้ใช้งานอื่นในโรงเรียน',
+        });
+      }
+    });
+  }, [isDataReady, activeSchool.id, loadedSchoolId, currentUser?.id]);
+
   // Incremental Supabase sync queue
   useEffect(() => {
     if (
@@ -1474,6 +1515,8 @@ export function useSchoolDataManager({
           console.warn("Could not clear this account's offline data cache:", cacheError);
         }
       }
+      clearAuditLogs();
+      clearQueryCache();
       await signOutFromSupabase();
       clearSavedNavState();
       setBiometricSoftLock(null);
