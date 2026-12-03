@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import express from 'express';
-import { createStaffInviteEmailRouter, resolveInviteSiteOrigin } from './staffInviteEmailRoutes.ts';
+import {
+  createStaffInviteEmailRouter,
+  isAuthorizedInviteActor,
+  resolveInviteSiteOrigin,
+} from './staffInviteEmailRoutes.ts';
 
 function fakeReq(headers: Record<string, string>, protocol: 'http' | 'https' = 'https') {
   const normalized = Object.fromEntries(
@@ -16,6 +20,43 @@ function fakeReq(headers: Record<string, string>, protocol: 'http' | 'https' = '
 }
 
 describe('staff invite email route helpers', () => {
+  it('authorizes active admin, super_admin, and dual-role teacher with is_school_admin while rejecting regular teachers and inactive accounts', () => {
+    assert.equal(
+      isAuthorizedInviteActor({
+        actor: { role: 'admin', school_id: 's1', status: 'active' },
+      }),
+      true,
+    );
+    assert.equal(
+      isAuthorizedInviteActor({
+        actor: { role: 'super_admin', school_id: null, status: 'active' },
+      }),
+      true,
+    );
+    assert.equal(
+      isAuthorizedInviteActor({
+        actor: { role: 'teacher', school_id: 's1', status: 'active' },
+        actorEmail: 'Kru.Admin@school.ac.th',
+        adminTeachers: [{ email: ' kru.admin@school.ac.th ', is_school_admin: true }],
+      }),
+      true,
+    );
+    assert.equal(
+      isAuthorizedInviteActor({
+        actor: { role: 'teacher', school_id: 's1', status: 'active' },
+        actorEmail: 'teacher@school.ac.th',
+        adminTeachers: [{ email: 'other@school.ac.th', is_school_admin: true }],
+      }),
+      false,
+    );
+    assert.equal(
+      isAuthorizedInviteActor({
+        actor: { role: 'admin', school_id: 's1', status: 'pending' },
+      }),
+      false,
+    );
+  });
+
   it('resolves site origin from APP_SITE_URL first', () => {
     const origin = resolveInviteSiteOrigin(
       fakeReq({ host: 'internal.service.local', 'x-forwarded-host': 'school.example.com' }),

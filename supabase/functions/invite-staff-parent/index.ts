@@ -78,10 +78,22 @@ Deno.serve(async (request) => {
     console.error('Could not load inviter profile:', actorError.message);
     return respond(500, { error: 'Could not verify your school role.' });
   }
-  if (!actor || actor.status !== 'active' || !['admin', 'super_admin'].includes(actor.role)) {
+  let isSchoolAdminTeacher = false;
+  if (actor?.status === 'active' && actor.role === 'teacher' && actor.school_id === schoolId && authData.user.email) {
+    const normalizedActorEmail = authData.user.email.trim().toLowerCase();
+    const { data: teacherRows } = await serviceClient
+      .from('teachers')
+      .select('email, is_school_admin')
+      .eq('school_id', schoolId)
+      .eq('is_school_admin', true);
+    isSchoolAdminTeacher = (teacherRows || []).some(
+      (row) => Boolean(row.is_school_admin) && (row.email || '').trim().toLowerCase() === normalizedActorEmail,
+    );
+  }
+  if (!actor || actor.status !== 'active' || (!['admin', 'super_admin'].includes(actor.role) && !isSchoolAdminTeacher)) {
     return respond(403, { error: 'Only an active school administrator can send invitations.' });
   }
-  if (actor.role === 'admin' && actor.school_id !== schoolId) {
+  if (actor.role !== 'super_admin' && actor.school_id !== schoolId) {
     return respond(403, { error: 'You can only invite users to your own school.' });
   }
 

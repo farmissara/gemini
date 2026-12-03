@@ -91,6 +91,34 @@ export function resolveInviteSiteOrigin(
   return '';
 }
 
+export interface InviteActorProfile {
+  role: string;
+  school_id: string | null;
+  status: string;
+}
+
+export interface InviteAdminTeacherRow {
+  email?: string | null;
+  is_school_admin?: boolean | null;
+}
+
+export function isAuthorizedInviteActor(params: {
+  actor: InviteActorProfile | null;
+  actorEmail?: string | null;
+  adminTeachers?: InviteAdminTeacherRow[];
+}): boolean {
+  const { actor, actorEmail, adminTeachers = [] } = params;
+  if (!actor || actor.status !== 'active') return false;
+  if (actor.role === 'super_admin' || actor.role === 'admin') return true;
+  if (actor.role === 'teacher' && actor.school_id && actorEmail) {
+    const normalizedEmail = actorEmail.trim().toLowerCase();
+    return adminTeachers.some(
+      (row) => Boolean(row.is_school_admin) && (row.email || '').trim().toLowerCase() === normalizedEmail,
+    );
+  }
+  return false;
+}
+
 export function createStaffInviteEmailRouter(getEnv: EnvReader) {
   const router = Router();
   router.post('/send', async (req: Request, res: Response) => {
@@ -110,12 +138,30 @@ export function createStaffInviteEmailRouter(getEnv: EnvReader) {
     if (authError || !authData.user) {
       return res.status(401).json({ error: 'INVALID_SESSION', message: 'เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่' });
     }
-    const { data: actor, error: actorError } = await clients.userClient
+    const { data: actor, error: actorError } = await clients.serviceClient
       .from('user_profiles')
       .select('role, school_id, status')
       .eq('id', authData.user.id)
       .maybeSingle();
-    if (actorError || !actor || actor.status !== 'active' || !['admin', 'super_admin'].includes(actor.role)) {
+    if (actorError) {
+      console.error('[Staff invite email] Could not verify actor profile:', actorError.message);
+      return res.status(500).json({
+        error: 'ACTOR_CHECK_FAILED',
+        message: 'ไม่สามารถตรวจสอบสิทธิ์ผู้ดูแลโรงเรียนได้',
+      });
+    }
+
+    let adminTeachers: InviteAdminTeacherRow[] = [];
+    if (actor?.status === 'active' && actor.role === 'teacher' && actor.school_id && authData.user.email) {
+      const { data: teacherRows } = await clients.serviceClient
+        .from('teachers')
+        .select('email, is_school_admin')
+        .eq('school_id', actor.school_id)
+        .eq('is_school_admin', true);
+      adminTeachers = (teacherRows || []) as InviteAdminTeacherRow[];
+    }
+
+    if (!isAuthorizedInviteActor({ actor, actorEmail: authData.user.email, adminTeachers })) {
       return res.status(403).json({
         error: 'INVITE_FORBIDDEN',
         message: 'ต้องใช้บัญชีผู้ดูแลโรงเรียนที่เปิดใช้งานเพื่อส่งคำเชิญ',
@@ -137,7 +183,7 @@ export function createStaffInviteEmailRouter(getEnv: EnvReader) {
         message: 'ไม่พบคำเชิญนี้ กรุณาสร้างคำเชิญใหม่',
       });
     }
-    if (actor.role === 'admin' && actor.school_id !== invitation.school_id) {
+    if (actor!.role !== 'super_admin' && actor!.school_id !== invitation.school_id) {
       return res.status(403).json({
         error: 'SCHOOL_SCOPE_FORBIDDEN',
         message: 'ส่งคำเชิญได้เฉพาะโรงเรียนของตนเอง',
