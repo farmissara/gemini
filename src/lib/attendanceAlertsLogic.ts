@@ -1,5 +1,6 @@
 import type {
   AttendanceRecord,
+  InfirmaryVisit,
   LeaveRequest,
   SchoolFeatureFlags,
   Student,
@@ -13,11 +14,22 @@ export const DEFAULT_LATE_CUTOFF_TIME = '08:30';
 export const DEFAULT_ABSENCE_CUTOFF_TIME = '09:00';
 export const DEFAULT_CHECKOUT_START_TIME = '15:30';
 export const DEFAULT_ABSENCE_GRACE_MINUTES = 20;
+export const DEFAULT_CHECKOUT_GRACE_MINUTES = 30;
 export const MIN_ABSENCE_GRACE_MINUTES = 0;
 export const MAX_ABSENCE_GRACE_MINUTES = 240;
 export const DEFAULT_CONSECUTIVE_ABSENCE_DAYS = 2;
 export const MIN_CONSECUTIVE_ABSENCE_DAYS = 2;
 export const MAX_CONSECUTIVE_ABSENCE_DAYS = 15;
+export const DEFAULT_EXAM_WARNING_THRESHOLD_PERCENT = 85;
+export const MIN_EXAM_WARNING_THRESHOLD_PERCENT = 80;
+export const MAX_EXAM_WARNING_THRESHOLD_PERCENT = 95;
+export const DEFAULT_ACADEMIC_RISK_MISSING_THRESHOLD = 2;
+export const MIN_ACADEMIC_RISK_MISSING_THRESHOLD = 1;
+export const MAX_ACADEMIC_RISK_MISSING_THRESHOLD = 10;
+export const DEFAULT_ACADEMIC_RISK_MIN_SCORE_PERCENT = 50;
+export const MIN_ACADEMIC_RISK_MIN_SCORE_PERCENT = 30;
+export const MAX_ACADEMIC_RISK_MIN_SCORE_PERCENT = 75;
+export const DEFAULT_HOMEROOM_DIGEST_TIME = '09:15';
 
 export interface AttendanceAlertPolicy {
   schoolStartTime: string;
@@ -29,6 +41,22 @@ export interface AttendanceAlertPolicy {
   autoNotifyMissingCheckinAfterCutoff: boolean;
   autoNotifyParentsMissingCheckin: boolean;
   consecutiveAbsenceAlertDays: number;
+  safeCheckoutAlertEnabled: boolean;
+  autoNotifyParentOnCheckout: boolean;
+  checkoutAlertGraceMinutes: number;
+  examEligibilityWarningThresholdPercent: number;
+  autoNotifyExamEligibilityRisk: boolean;
+  parentPickupPassEnabled: boolean;
+  requirePickupPassForEarlyExit: boolean;
+  msRemediationEnabled: boolean;
+  autoNotifyParentOnRemediation: boolean;
+  academicRiskWarningEnabled: boolean;
+  academicRiskMissingAssignmentsThreshold: number;
+  academicRiskMinScorePercent: number;
+  autoNotifyAcademicRisk: boolean;
+  homeroomDigestEnabled: boolean;
+  homeroomDigestTime: string;
+  autoSendHomeroomDigest: boolean;
 }
 
 export function normalizeCutoffTime(value: unknown, fallback: string): string {
@@ -66,6 +94,59 @@ export function normalizeConsecutiveAbsenceDays(value: unknown): number {
   return Math.min(MAX_CONSECUTIVE_ABSENCE_DAYS, Math.max(MIN_CONSECUTIVE_ABSENCE_DAYS, Math.round(num)));
 }
 
+export function normalizeCheckoutGraceMinutes(value: unknown): number {
+  const num =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim()
+        ? Number(value.trim())
+        : NaN;
+  if (!Number.isFinite(num)) return DEFAULT_CHECKOUT_GRACE_MINUTES;
+  return Math.min(MAX_ABSENCE_GRACE_MINUTES, Math.max(MIN_ABSENCE_GRACE_MINUTES, Math.round(num)));
+}
+
+export function normalizeExamWarningThresholdPercent(value: unknown): number {
+  const num =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim()
+        ? Number(value.trim())
+        : NaN;
+  if (!Number.isFinite(num)) return DEFAULT_EXAM_WARNING_THRESHOLD_PERCENT;
+  return Math.min(
+    MAX_EXAM_WARNING_THRESHOLD_PERCENT,
+    Math.max(MIN_EXAM_WARNING_THRESHOLD_PERCENT, Math.round(num)),
+  );
+}
+
+export function normalizeAcademicRiskMissingThreshold(value: unknown): number {
+  const num =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim()
+        ? Number(value.trim())
+        : NaN;
+  if (!Number.isFinite(num)) return DEFAULT_ACADEMIC_RISK_MISSING_THRESHOLD;
+  return Math.min(
+    MAX_ACADEMIC_RISK_MISSING_THRESHOLD,
+    Math.max(MIN_ACADEMIC_RISK_MISSING_THRESHOLD, Math.round(num)),
+  );
+}
+
+export function normalizeAcademicRiskMinScorePercent(value: unknown): number {
+  const num =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim()
+        ? Number(value.trim())
+        : NaN;
+  if (!Number.isFinite(num)) return DEFAULT_ACADEMIC_RISK_MIN_SCORE_PERCENT;
+  return Math.min(
+    MAX_ACADEMIC_RISK_MIN_SCORE_PERCENT,
+    Math.max(MIN_ACADEMIC_RISK_MIN_SCORE_PERCENT, Math.round(num)),
+  );
+}
+
 export function normalizeAttendanceAlertPolicy(
   flags?: Partial<SchoolFeatureFlags> | Record<string, unknown> | null,
   configFallback?: Partial<SystemConfig> | null,
@@ -93,6 +174,26 @@ export function normalizeAttendanceAlertPolicy(
     autoNotifyMissingCheckinAfterCutoff: raw.autoNotifyMissingCheckinAfterCutoff !== false,
     autoNotifyParentsMissingCheckin: raw.autoNotifyParentsMissingCheckin !== false,
     consecutiveAbsenceAlertDays: normalizeConsecutiveAbsenceDays(raw.consecutiveAbsenceAlertDays),
+    safeCheckoutAlertEnabled: raw.safeCheckoutAlertEnabled !== false,
+    autoNotifyParentOnCheckout: raw.autoNotifyParentOnCheckout !== false,
+    checkoutAlertGraceMinutes: normalizeCheckoutGraceMinutes(raw.checkoutAlertGraceMinutes),
+    examEligibilityWarningThresholdPercent: normalizeExamWarningThresholdPercent(
+      raw.examEligibilityWarningThresholdPercent,
+    ),
+    autoNotifyExamEligibilityRisk: raw.autoNotifyExamEligibilityRisk !== false,
+    parentPickupPassEnabled: raw.parentPickupPassEnabled !== false,
+    requirePickupPassForEarlyExit: raw.requirePickupPassForEarlyExit === true,
+    msRemediationEnabled: raw.msRemediationEnabled !== false,
+    autoNotifyParentOnRemediation: raw.autoNotifyParentOnRemediation !== false,
+    academicRiskWarningEnabled: raw.academicRiskWarningEnabled !== false,
+    academicRiskMissingAssignmentsThreshold: normalizeAcademicRiskMissingThreshold(
+      raw.academicRiskMissingAssignmentsThreshold,
+    ),
+    academicRiskMinScorePercent: normalizeAcademicRiskMinScorePercent(raw.academicRiskMinScorePercent),
+    autoNotifyAcademicRisk: raw.autoNotifyAcademicRisk !== false,
+    homeroomDigestEnabled: raw.homeroomDigestEnabled !== false,
+    homeroomDigestTime: normalizeCutoffTime(raw.homeroomDigestTime, DEFAULT_HOMEROOM_DIGEST_TIME),
+    autoSendHomeroomDigest: raw.autoSendHomeroomDigest !== false,
   };
 }
 
@@ -214,6 +315,119 @@ export function selectMissingCheckinStudents(params: {
       return false;
     }
     return true;
+  });
+}
+
+export function hasPassedCheckoutCutoffWithGrace(
+  nowMinutes: number,
+  checkoutStartTime: string,
+  graceMinutes: number = DEFAULT_CHECKOUT_GRACE_MINUTES,
+): boolean {
+  const checkoutMinutes = parseAttendanceTimeMinutes(checkoutStartTime);
+  if (checkoutMinutes === null) return false;
+  return nowMinutes >= checkoutMinutes + normalizeCheckoutGraceMinutes(graceMinutes);
+}
+
+export interface MissingCheckoutStudentItem {
+  student: Student;
+  checkInRecord?: AttendanceRecord;
+  checkInTime?: string;
+  infirmaryVisit?: InfirmaryVisit;
+  hasApprovedLeave: boolean;
+  reason: 'checked_in_no_checkout' | 'resting_in_infirmary';
+}
+
+export function selectMissingCheckoutStudents(params: {
+  students: Student[];
+  attendance: AttendanceRecord[];
+  leaveRequests?: LeaveRequest[];
+  infirmaryVisits?: InfirmaryVisit[];
+  dateStr: string;
+}): MissingCheckoutStudentItem[] {
+  const {
+    students,
+    attendance,
+    leaveRequests = [],
+    infirmaryVisits = [],
+    dateStr,
+  } = params;
+
+  const checkInByStudentKey = new Map<string, AttendanceRecord>();
+  const checkedOutStudentKeys = new Set<string>();
+
+  for (const rec of attendance) {
+    if (rec.date !== dateStr || !rec.studentId) continue;
+    if (rec.recordType === 'check_out') {
+      checkedOutStudentKeys.add(rec.studentId);
+      continue;
+    }
+    if (rec.status === 'present' || rec.status === 'late') {
+      if (!checkInByStudentKey.has(rec.studentId)) {
+        checkInByStudentKey.set(rec.studentId, rec);
+      }
+    }
+  }
+
+  // Track latest infirmary visit per student key on dateStr
+  const activeInfirmaryByKey = new Map<string, InfirmaryVisit>();
+  const sentHomeByInfirmaryKeys = new Set<string>();
+  for (const visit of infirmaryVisits) {
+    if (visit.visitDate !== dateStr || !visit.studentId) continue;
+    if (visit.status === 'sent_home') {
+      sentHomeByInfirmaryKeys.add(visit.studentId);
+      activeInfirmaryByKey.delete(visit.studentId);
+    } else if (visit.status === 'resting' || visit.status === 'hospital') {
+      if (!sentHomeByInfirmaryKeys.has(visit.studentId)) {
+        activeInfirmaryByKey.set(visit.studentId, visit);
+      }
+    } else if (visit.status === 'discharged') {
+      activeInfirmaryByKey.delete(visit.studentId);
+    }
+  }
+
+  const results: MissingCheckoutStudentItem[] = [];
+
+  for (const student of students) {
+    if (student.status && student.status !== 'active') continue;
+    const keys = buildStudentMatchKeySet(student);
+
+    let hasCheckOut = false;
+    let checkInRecord: AttendanceRecord | undefined;
+    let activeInfirmary: InfirmaryVisit | undefined;
+    let sentHomeFromInfirmary = false;
+
+    for (const k of keys) {
+      if (checkedOutStudentKeys.has(k)) hasCheckOut = true;
+      if (!checkInRecord && checkInByStudentKey.has(k)) {
+        checkInRecord = checkInByStudentKey.get(k);
+      }
+      if (sentHomeByInfirmaryKeys.has(k)) sentHomeFromInfirmary = true;
+      if (!activeInfirmary && activeInfirmaryByKey.has(k)) {
+        activeInfirmary = activeInfirmaryByKey.get(k);
+      }
+    }
+
+    if (hasCheckOut || sentHomeFromInfirmary) continue;
+    if (!checkInRecord && !activeInfirmary) continue;
+
+    results.push({
+      student,
+      checkInRecord,
+      checkInTime: checkInRecord?.time,
+      infirmaryVisit: activeInfirmary,
+      hasApprovedLeave: hasApprovedLeaveForDate(student, leaveRequests, dateStr),
+      reason: activeInfirmary ? 'resting_in_infirmary' : 'checked_in_no_checkout',
+    });
+  }
+
+  return results.sort((a, b) => {
+    if (a.reason !== b.reason) {
+      return a.reason === 'resting_in_infirmary' ? -1 : 1;
+    }
+    return `${a.student.firstNameTh} ${a.student.lastNameTh}`.localeCompare(
+      `${b.student.firstNameTh} ${b.student.lastNameTh}`,
+      'th',
+    );
   });
 }
 

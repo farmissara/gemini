@@ -8,11 +8,13 @@ import type {
   CampusGateGeofence,
   CentralExamPack,
   Course,
+  ExamRemediationLog,
   GradeRecord,
   HomeworkSubmission,
   InfirmaryVisit,
   LeaveRequest,
   Lesson,
+  ParentPickupPass,
   PeriodAttendanceRecord,
   PlayerScore,
   PortfolioItem,
@@ -106,6 +108,12 @@ import {
   loadSchoolFeatureFlagsFromDb,
   saveSchoolFeatureFlagsToDb,
 } from '../../lib/schoolPackageStore';
+import {
+  fetchSchoolPickupPasses,
+  fetchSchoolRemediations,
+  getCachedPickupPasses,
+  getCachedRemediations,
+} from '../../services/supabase/schoolCareClient';
 import { getSchoolFeatureFlags } from '../../lib/schoolFeatureFlags';
 import { normalizeSelfieRetentionMinutes } from '../../lib/selfieCleanupLogic';
 import { useSchoolPermissions } from '../../lib/schoolPermissions';
@@ -272,6 +280,8 @@ export function useSchoolDataManager({
   const [behaviorRecords, setBehaviorRecords] = useState<BehaviorRecord[]>([]);
   const [sdqAssessments, setSdqAssessments] = useState<SdqAssessment[]>([]);
   const [infirmaryVisits, setInfirmaryVisits] = useState<InfirmaryVisit[]>([]);
+  const [pickupPasses, setPickupPasses] = useState<ParentPickupPass[]>([]);
+  const [remediationLogs, setRemediationLogs] = useState<ExamRemediationLog[]>([]);
   const [homeworkSubmissions, setHomeworkSubmissions] = useState<HomeworkSubmission[]>([]);
   const [campusGates, setCampusGates] = useState<CampusGateGeofence[]>([]);
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
@@ -864,6 +874,18 @@ export function useSchoolDataManager({
         setInfirmaryVisits((prev) => prev.length > 0 ? prev.filter((i) => i.schoolId === activeSchool.id) : []);
         setHomeworkSubmissions(data.homeworkSubmissions || []);
         setLeaveRequests(data.leaveRequests || []);
+        setPickupPasses(getCachedPickupPasses(activeSchool.id));
+        setRemediationLogs(getCachedRemediations(activeSchool.id));
+        void fetchSchoolPickupPasses(activeSchool.id)
+          .then((res) => {
+            if (active && !res.disabledByAdmin) setPickupPasses(res.passes);
+          })
+          .catch(() => {});
+        void fetchSchoolRemediations(activeSchool.id)
+          .then((res) => {
+            if (active && !res.disabledByAdmin) setRemediationLogs(res.remediations);
+          })
+          .catch(() => {});
         setIsDataReady(true);
         setLoadedSchoolId(activeSchool.id);
       })
@@ -1174,13 +1196,23 @@ export function useSchoolDataManager({
     featureFlagsBySchool,
     attendance,
     setAttendance,
+    periodAttendance,
     setPeriodAttendance,
+    timetableSlots,
     leaveRequests,
     setLeaveRequests,
     setCampusGates,
     setBehaviorRecords,
     setSdqAssessments,
+    infirmaryVisits,
     setInfirmaryVisits,
+    pickupPasses,
+    setPickupPasses,
+    remediationLogs,
+    setRemediationLogs,
+    assignments,
+    homeworkSubmissions,
+    grades,
     playerScores,
     setPlayerScores,
     students,
@@ -1595,6 +1627,8 @@ export function useSchoolDataManager({
     behaviorRecords,
     sdqAssessments,
     infirmaryVisits,
+    pickupPasses,
+    remediationLogs,
     homeworkSubmissions,
     campusGates,
     leaveRequests,

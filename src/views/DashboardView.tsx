@@ -42,6 +42,8 @@ import {
   Compass,
   SlidersHorizontal,
   Focus,
+  Send,
+  RefreshCw,
 } from 'lucide-react';
 import { FutureIconBadge, FutureNavIcon } from '../components/common/FutureIcon';
 import { PageHeader } from '../components/common/PageShell';
@@ -71,6 +73,9 @@ import {
   InfirmaryVisit,
   SchoolFeatureFlags,
   CampusGateGeofence,
+  ParentPickupPass,
+  ExamRemediationLog,
+  ExamRemediationType,
 } from '../types';
 import { formatSemesterLabel } from '../lib/schoolSettings';
 import { emitAppToast } from '../components/common/ToastProvider';
@@ -103,6 +108,9 @@ import { ObecLearningAreaExecutiveDashboard } from '../components/ObecLearningAr
 import { Pp6ExecutiveQualityDashboard } from '../components/Pp6ExecutiveQualityDashboard';
 import type { SystemSettingsTab } from './SystemSettingsView';
 import { TableActionMenu } from '../components/common/TableActionMenu';
+import type { HomeroomDigestClientResult } from '../services/supabase/schoolCareClient';
+import { buildSchoolHomeroomDigests } from '../lib/homeroomDigest';
+import { normalizeAttendanceAlertPolicy } from '../lib/attendanceAlertsLogic';
 
 export type DashboardSubTab =
   | 'overview'
@@ -166,6 +174,31 @@ interface DashboardViewProps {
   adminSimplifiedView?: boolean;
   onToggleAdminSimplifiedView?: () => void;
   onLoadAttendanceRange?: (startDate?: string | null, endDate?: string | null) => Promise<void> | void;
+  pickupPasses?: ParentPickupPass[];
+  remediationLogs?: ExamRemediationLog[];
+  onCreateRemediationLog?: (payload: {
+    studentId: string;
+    courseId: string;
+    courseCode?: string;
+    courseTitleTh?: string;
+    remediationType: ExamRemediationType;
+    creditedHours: number;
+    activityTitle: string;
+    notes?: string;
+    completedDate?: string;
+  }) => Promise<ExamRemediationLog>;
+  onDispatchAcademicRiskAlerts?: () => Promise<{
+    storedCount: number;
+    pushDelivered: number;
+    emailSent: number;
+    staffNotified: boolean;
+    warningsCount: number;
+  }>;
+  onRunHomeroomDigest?: (options?: {
+    dryRun?: boolean;
+    dedupeDaily?: boolean;
+    targetRoomKey?: string;
+  }) => Promise<HomeroomDigestClientResult>;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
@@ -213,6 +246,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   adminSimplifiedView = false,
   onToggleAdminSimplifiedView,
   onLoadAttendanceRange,
+  pickupPasses = [],
+  remediationLogs = [],
+  onCreateRemediationLog,
+  onDispatchAcademicRiskAlerts,
+  onRunHomeroomDigest,
 }) => {
   const [localFocusMode, setLocalFocusMode] = useState(false);
   const welcomeToastShownRef = useRef<string | null>(null);
@@ -268,6 +306,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [attendanceStep, setAttendanceStep] = useState<'summary' | 'analytics' | 'records' | 'live_feed'>('summary');
   const [drawerMode, setDrawerMode] = useState<null | 'onboarding'>(null);
   const [exportFeedback, setExportFeedback] = useState<{ type: 'success' | 'warning'; message: string } | null>(null);
+  const [isSendingHomeroomDigest, setIsSendingHomeroomDigest] = useState(false);
   const [onboardingDismissed, setOnboardingDismissed] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     return window.localStorage.getItem(`eduverse_onboarding_dismissed_${school?.id || 'default'}`) === '1';
@@ -430,6 +469,87 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     () => (currentRole === 'teacher' ? resolveOwnTeacher(currentUser, teachers) : undefined),
     [currentRole, currentUser, teachers]
   );
+
+  const carePolicy = useMemo(() => normalizeAttendanceAlertPolicy(featureFlags), [featureFlags]);
+  const homeroomDigestEnabled = carePolicy.homeroomDigestEnabled;
+
+  const homeroomDigests = useMemo(() => {
+    if (!homeroomDigestEnabled || !isStaffUser) return [];
+    const allDigests = buildSchoolHomeroomDigests({
+      students,
+      teachers,
+      courses,
+      attendance,
+      periodAttendance,
+      leaveRequests,
+      infirmaryVisits,
+      pickupPasses,
+      remediationLogs: carePolicy.msRemediationEnabled ? remediationLogs : [],
+      timetableSlots,
+      assignments,
+      homeworkSubmissions,
+      grades,
+      dateStr: todayStr,
+      examWarningThresholdPercent: carePolicy.examEligibilityWarningThresholdPercent,
+      academicMissingThreshold: carePolicy.academicRiskMissingAssignmentsThreshold,
+      academicMinScorePercent: carePolicy.academicRiskMinScorePercent,
+      includeExamRisk: true,
+      includeAcademicRisk: carePolicy.academicRiskWarningEnabled,
+      includePickupPasses: carePolicy.parentPickupPassEnabled,
+    });
+    if (currentRole === 'teacher' && ownTeacherProfile) {
+      return allDigests.filter((d) =>
+        d.homeroomTeachers.some((t) => t.id === ownTeacherProfile.id),
+      );
+    }
+    return allDigests;
+  }, [
+    homeroomDigestEnabled,
+    isStaffUser,
+    students,
+    teachers,
+    courses,
+    attendance,
+    periodAttendance,
+    leaveRequests,
+    infirmaryVisits,
+    pickupPasses,
+    carePolicy,
+    remediationLogs,
+    timetableSlots,
+    assignments,
+    homeworkSubmissions,
+    grades,
+    todayStr,
+    currentRole,
+    ownTeacherProfile,
+  ]);
+
+  const handleSendHomeroomDigest = async (targetRoomKey?: string) => {
+    if (!onRunHomeroomDigest || isSendingHomeroomDigest) return;
+    setIsSendingHomeroomDigest(true);
+    try {
+      const res = await onRunHomeroomDigest({
+        dryRun: false,
+        dedupeDaily: false,
+        targetRoomKey,
+      });
+      setExportFeedback({
+        type: 'success',
+        message:
+          lang === 'th'
+            ? `ส่งสรุปแจ้งเตือนประจำวันถึงครูประจำชั้นแล้ว ${res.digestsSent} ห้องเรียน (Push ${res.pushDelivered})`
+            : `Sent Homeroom Daily Digest to ${res.digestsSent} rooms (Push ${res.pushDelivered}).`,
+      });
+    } catch (error) {
+      setExportFeedback({
+        type: 'warning',
+        message: error instanceof Error ? error.message : 'ไม่สามารถส่งสรุปแจ้งเตือนครูประจำชั้นได้',
+      });
+    } finally {
+      setIsSendingHomeroomDigest(false);
+    }
+  };
   const myTeacherTodayAttendance = useMemo(() => {
     if (currentRole !== 'teacher' || !currentUser) return { checkIn: undefined, checkOut: undefined };
     const teacherIds = new Set(
@@ -1066,6 +1186,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               onOpenPhotoRecord={openPhotoRecord}
             />
           ) : (currentRole === 'admin' || currentRole === 'super_admin') ? (
+            <>
             <AdminDashboardWorkspace
               lang={lang}
               systemConfig={systemConfig}
@@ -1120,6 +1241,67 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               simplifiedView={adminSimplifiedView}
               onToggleSimplifiedView={onToggleAdminSimplifiedView}
             />
+            {!adminSimplifiedView && homeroomDigestEnabled && homeroomDigests.length > 0 && (
+              <section
+                aria-label="สรุปแจ้งเตือนประจำวันสำหรับครูประจำชั้น"
+                className="no-print saas-card overflow-hidden mt-4"
+              >
+                <div className="saas-card-header bg-[var(--color-card-subtle)] flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <BellRing className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                    <div>
+                      <h2 className="type-section-title truncate">
+                        สรุปแจ้งเตือนประจำวันสำหรับครูประจำชั้น (Homeroom Daily Digest)
+                      </h2>
+                      <p className="type-meta">
+                        พบความเคลื่อนไหว {homeroomDigests.filter((d) => d.totalAlertsCount > 0).length} / {homeroomDigests.length} ห้องเรียน ประจำวันที่ {todayStr}
+                      </p>
+                    </div>
+                  </div>
+                  {onRunHomeroomDigest && (
+                    <button
+                      type="button"
+                      disabled={isSendingHomeroomDigest}
+                      onClick={() => void handleSendHomeroomDigest()}
+                      className="btn-action-primary px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                    >
+                      {isSendingHomeroomDigest ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                      <span>ส่งสรุปเข้าแจ้งเตือนครูประจำชั้น</span>
+                    </button>
+                  )}
+                </div>
+                <div className="saas-card-body grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
+                  {homeroomDigests.slice(0, 6).map((digest) => (
+                    <div
+                      key={digest.roomKey}
+                      className="p-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] space-y-1.5 text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-[var(--color-text-title)]">
+                          ห้อง {digest.roomKey.startsWith('/') ? digest.room : digest.roomKey} ({digest.totalStudentsCount} คน)
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                            digest.totalAlertsCount > 0
+                              ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200'
+                              : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200'
+                          }`}
+                        >
+                          {digest.totalAlertsCount > 0 ? `${digest.totalAlertsCount} แจ้งเตือน` : 'เรียบร้อยดี'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[var(--color-text-muted)] leading-relaxed">
+                        {digest.summaryBodyTh}
+                      </p>
+                      <div className="text-[10px] text-[var(--color-text-muted)]">
+                        ครูประจำชั้น: {digest.homeroomTeachers.map((t) => t.fullNameTh || t.fullNameEn).join(', ') || 'ยังไม่ระบุ'}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+          </>
           ) : (
           <div className="dash-scroll-stack animate-in fade-in duration-150">
             {currentRole === 'teacher' && (isModuleEnabled('mobile_checkin') || isModuleEnabled('attendance')) && (() => {
@@ -1480,6 +1662,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
             {/* MAIN 2-PANE ACTION WORKSPACE */}
             {currentRole === 'teacher' ? (
+              <>
               <div className="dashboard-print-grid relative dash-grid grid-cols-1 lg:grid-cols-2 items-start">
                 {/* LEFT PANE: Teacher Today's Teaching Schedule */}
                 <section
@@ -1808,6 +1991,64 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </div>
                 </section>
               </div>
+              {homeroomDigestEnabled && homeroomDigests.length > 0 && (
+                <section
+                  aria-label="สรุปแจ้งเตือนประจำวันสำหรับครูประจำชั้น"
+                  className="no-print saas-card overflow-hidden mt-4"
+                >
+                  <div className="saas-card-header bg-[var(--color-card-subtle)] flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <BellRing className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                      <div>
+                        <h2 className="type-section-title truncate">
+                          สรุปประจำวันห้องประจำชั้น (Homeroom Daily Digest)
+                        </h2>
+                        <p className="type-meta">
+                          ยังไม่เช็คอิน · ห้องพยาบาล · ยังไม่เช็คเอาท์ · บัตรรับตัว · เสี่ยง มส./ร ({todayStr})
+                        </p>
+                      </div>
+                    </div>
+                    {onRunHomeroomDigest && (
+                      <button
+                        type="button"
+                        disabled={isSendingHomeroomDigest}
+                        onClick={() => void handleSendHomeroomDigest(homeroomDigests[0]?.roomKey)}
+                        className="btn-action-primary px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                      >
+                        {isSendingHomeroomDigest ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                        <span>ส่งสรุปเข้าแจ้งเตือนครูประจำชั้น</span>
+                      </button>
+                    )}
+                  </div>
+                  <div className="saas-card-body grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    {homeroomDigests.map((digest) => (
+                      <div
+                        key={digest.roomKey}
+                        className="p-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] space-y-1.5 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-[var(--color-text-title)]">
+                            ห้อง {digest.roomKey.startsWith('/') ? digest.room : digest.roomKey} ({digest.totalStudentsCount} คน)
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                              digest.totalAlertsCount > 0
+                                ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200'
+                                : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200'
+                            }`}
+                          >
+                            {digest.totalAlertsCount > 0 ? `${digest.totalAlertsCount} แจ้งเตือน` : 'เรียบร้อยดี'}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[var(--color-text-muted)] leading-relaxed">
+                          {digest.summaryBodyTh}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+            </>
             ) : (
             <div className="dashboard-print-grid relative dash-grid grid-cols-1 lg:grid-cols-2 items-stretch">
               {/* LEFT PANE: Recent Check-ins (Parent / Fallback) */}
@@ -2277,18 +2518,27 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <ExecutiveEarlyWarningView
               schoolId={school?.id}
               students={students}
+              teachers={teachers}
               attendance={attendance}
+              periodAttendance={periodAttendance}
+              timetableSlots={timetableSlots}
+              leaveRequests={leaveRequests}
               grades={grades}
               courses={courses}
               sdqAssessments={sdqAssessments}
               behaviorRecords={behaviorRecords}
               infirmaryVisits={infirmaryVisits}
               homeworkSubmissions={homeworkSubmissions}
+              assignments={assignments}
+              remediationLogs={remediationLogs}
+              featureFlags={featureFlags}
               lang={lang}
               currentRole={currentRole}
               currentUserName={currentUser?.fullNameTh || currentUser?.fullNameEn}
               gradingSystem={systemConfig.gradingSystem}
               onNavigateToTab={(tab) => onNavigate(tab as NavTab)}
+              onCreateRemediationLog={onCreateRemediationLog}
+              onDispatchAcademicRiskAlerts={onDispatchAcademicRiskAlerts}
             />
           </div>
         )}

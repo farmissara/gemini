@@ -17,12 +17,19 @@ import {
   Calendar,
   FileText,
   Sliders,
-  Trash2
+  Trash2,
+  RefreshCw
 } from 'lucide-react';
+import {
+  runSafeCheckoutSweepOnServer,
+  type SafeCheckoutSweepClientResult,
+} from '../services/supabase/absenceAlertClient';
 import { 
   InfirmaryVisit, 
   InfirmaryCategory, 
   InfirmaryStatus, 
+  ParentPickupPass,
+  SchoolFeatureFlags,
   Student, 
   AppLanguage, 
   UserRole 
@@ -47,7 +54,22 @@ interface InfirmaryHealthViewProps {
   schoolId?: string;
   visits: InfirmaryVisit[];
   students: Student[];
+  featureFlags?: SchoolFeatureFlags;
+  pickupPasses?: ParentPickupPass[];
   onAddVisit: (visit: InfirmaryVisit) => void;
+  onVerifyPickupPass?: (payload: {
+    passId?: string;
+    scanCode?: string;
+    location?: 'gate' | 'infirmary' | 'homeroom';
+    recordCheckout?: boolean;
+    note?: string;
+  }) => Promise<{ pass: ParentPickupPass; checkOutRecorded: boolean; storedCount: number }>;
+  onRunSafeCheckoutSweep?: (options?: {
+    dryRun?: boolean;
+    notifyParents?: boolean;
+    notifyStaff?: boolean;
+    targetStudentIds?: string[];
+  }) => Promise<SafeCheckoutSweepClientResult>;
   lang: AppLanguage;
   currentRole: UserRole;
   currentUserId: string;
@@ -58,7 +80,11 @@ export const InfirmaryHealthView: React.FC<InfirmaryHealthViewProps> = ({
   schoolId = 'default-school',
   visits,
   students,
+  featureFlags,
+  pickupPasses = [],
   onAddVisit,
+  onVerifyPickupPass,
+  onRunSafeCheckoutSweep,
   lang,
   currentRole,
   currentUserId,
@@ -94,6 +120,70 @@ export const InfirmaryHealthView: React.FC<InfirmaryHealthViewProps> = ({
   );
   const [notifyParent, setNotifyParent] = useState(true);
   const [infirmaryTab, setInfirmaryTab] = useState<'visits' | 'beds' | 'allergies'>('visits');
+  const [isSendingSafeCheckout, setIsSendingSafeCheckout] = useState(false);
+  const [pickupCodeInput, setPickupCodeInput] = useState('');
+  const [isVerifyingPickup, setIsVerifyingPickup] = useState(false);
+
+  const activeTodayDateStr = getLocalDateString();
+  const activeTodayVisits = visits.filter(
+    (v) => v.visitDate === activeTodayDateStr && (v.status === 'resting' || v.status === 'hospital'),
+  );
+  const isPickupPassEnabled = featureFlags?.parentPickupPassEnabled !== false;
+  const activeInfirmaryPasses = pickupPasses.filter(
+    (p) =>
+      p.status === 'active' &&
+      p.pickupDate === activeTodayDateStr &&
+      (p.pickupType === 'infirmary_pickup' || activeTodayVisits.some((v) => v.studentId === p.studentId)),
+  );
+
+  const handleVerifyInfirmaryPickup = async (payload: { passId?: string; scanCode?: string }) => {
+    if (!onVerifyPickupPass || isVerifyingPickup) return;
+    setIsVerifyingPickup(true);
+    try {
+      const res = await onVerifyPickupPass({
+        ...payload,
+        location: 'infirmary',
+        recordCheckout: true,
+        note: 'รับตัวนักเรียนจากห้องพยาบาล',
+      });
+      setPickupCodeInput('');
+      emitAppToast({
+        tone: 'success',
+        title: 'ยืนยันส่งมอบตัวจากห้องพยาบาลแล้ว',
+        message: `${res.pass.studentName} • ผู้รับ: ${res.pass.delegateName}`,
+      });
+    } catch (error) {
+      emitAppToast({
+        tone: 'error',
+        message: error instanceof Error ? error.message : 'ไม่สามารถยืนยันบัตรรับตัวได้',
+      });
+    } finally {
+      setIsVerifyingPickup(false);
+    }
+  };
+
+  const handleNotifyInfirmaryParents = async () => {
+    if (isSendingSafeCheckout || activeTodayVisits.length === 0) return;
+    setIsSendingSafeCheckout(true);
+    try {
+      const targetStudentIds = Array.from(new Set(activeTodayVisits.map((v) => v.studentId).filter(Boolean)));
+      const res = onRunSafeCheckoutSweep
+        ? await onRunSafeCheckoutSweep({ dryRun: false, notifyParents: true, notifyStaff: true, targetStudentIds })
+        : await runSafeCheckoutSweepOnServer({ schoolId, dryRun: false, notifyParents: true, notifyStaff: true, targetStudentIds });
+      emitAppToast({
+        tone: 'success',
+        title: 'แจ้งเตือนผู้ปกครอง & ครู (ห้องพยาบาล)',
+        message: `ส่งแจ้งเตือนสำหรับนักเรียนที่พักอยู่ห้องพยาบาลแล้ว ${res.parentNotificationsStored} รายการ`,
+      });
+    } catch (error) {
+      emitAppToast({
+        tone: 'error',
+        message: error instanceof Error ? error.message : 'ไม่สามารถส่งแจ้งเตือนห้องพยาบาลได้',
+      });
+    } finally {
+      setIsSendingSafeCheckout(false);
+    }
+  };
 
   useEffect(() => {
     logSensitiveDataAccess({
@@ -262,6 +352,86 @@ export const InfirmaryHealthView: React.FC<InfirmaryHealthViewProps> = ({
           </>
         }
       />
+
+      {activeTodayVisits.length > 0 && (
+        <div className="shrink-0 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50/80 dark:bg-rose-950/40 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <Bed className="w-4 h-4 text-rose-700 dark:text-rose-300 shrink-0" />
+            <div className="min-w-0">
+              <span className="font-bold text-rose-900 dark:text-rose-200">
+                {lang === 'th'
+                  ? `นักเรียนกำลังพักห้องพยาบาล / นำส่ง รพ. วันนี้ (${activeTodayVisits.length} คน): `
+                  : `Active Infirmary / Hospital Cases Today (${activeTodayVisits.length}): `}
+              </span>
+              <span className="text-rose-800 dark:text-rose-300">
+                {activeTodayVisits
+                  .slice(0, 4)
+                  .map((v) => `${v.studentName}${v.bedNumber ? ` (${v.bedNumber})` : ''}`)
+                  .join(', ')}
+              </span>
+            </div>
+          </div>
+          {isAdmin && (
+            <button
+              type="button"
+              disabled={isSendingSafeCheckout}
+              onClick={() => void handleNotifyInfirmaryParents()}
+              className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shrink-0"
+            >
+              {isSendingSafeCheckout ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Send className="w-3 h-3" />}
+              <span>{lang === 'th' ? 'แจ้งผู้ปกครอง & ครู (Safe Checkout)' : 'Notify Parents & Staff'}</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {isPickupPassEnabled && onVerifyPickupPass && (activeInfirmaryPasses.length > 0 || activeTodayVisits.length > 0) && (
+        <div className="shrink-0 rounded-xl border border-sky-300 dark:border-sky-800 bg-sky-50/75 dark:bg-sky-950/35 px-3.5 py-2 space-y-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-bold text-sky-950 dark:text-sky-100">
+              ตรวจยืนยันบัตรรับตัวผู้ปกครองจากห้องพยาบาล ({activeInfirmaryPasses.length} ใบวันนี้)
+            </span>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!pickupCodeInput.trim()) return;
+                void handleVerifyInfirmaryPickup({ scanCode: pickupCodeInput.trim() });
+              }}
+              className="flex items-center gap-1.5"
+            >
+              <input
+                type="text"
+                value={pickupCodeInput}
+                onChange={(e) => setPickupCodeInput(e.target.value)}
+                placeholder="รหัส 6 หลัก / QR"
+                className="px-2.5 py-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-xs font-mono w-36"
+              />
+              <button
+                type="submit"
+                disabled={isVerifyingPickup || !pickupCodeInput.trim()}
+                className="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+              >
+                {isVerifyingPickup ? 'กำลังตรวจ...' : 'ยืนยันรับกลับ'}
+              </button>
+            </form>
+          </div>
+          {activeInfirmaryPasses.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {activeInfirmaryPasses.slice(0, 5).map((pass) => (
+                <button
+                  key={pass.id}
+                  type="button"
+                  disabled={isVerifyingPickup}
+                  onClick={() => void handleVerifyInfirmaryPickup({ passId: pass.id })}
+                  className="px-2.5 py-1 rounded-lg border border-sky-300 dark:border-sky-700 bg-white/80 dark:bg-slate-900/70 text-[11px] font-semibold text-sky-900 dark:text-sky-200 cursor-pointer"
+                >
+                  [{pass.passCode}] {pass.studentName} · ผู้รับ {pass.delegateName}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {offlineSavedNote && (
         <div role="status" className="shrink-0 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/60 px-3.5 py-2 text-xs font-bold text-amber-900 dark:text-amber-200">

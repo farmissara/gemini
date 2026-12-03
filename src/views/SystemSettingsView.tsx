@@ -98,13 +98,23 @@ import {
 import { normalizeSelfieRetentionMinutes } from '../lib/selfieCleanupLogic';
 import {
   normalizeAbsenceGraceMinutes,
+  normalizeAcademicRiskMinScorePercent,
+  normalizeAcademicRiskMissingThreshold,
   normalizeAttendanceAlertPolicy,
+  normalizeCheckoutGraceMinutes,
   normalizeConsecutiveAbsenceDays,
+  normalizeExamWarningThresholdPercent,
 } from '../lib/attendanceAlertsLogic';
 import {
   runAbsenceAlertSweepOnServer,
+  runSafeCheckoutSweepOnServer,
   type AbsenceAlertSweepClientResult,
+  type SafeCheckoutSweepClientResult,
 } from '../services/supabase/absenceAlertClient';
+import {
+  runHomeroomDigestOnServer,
+  type HomeroomDigestClientResult,
+} from '../services/supabase/schoolCareClient';
 import { getSchoolRolePolicies, saveSchoolRolePolicies, type SchoolPolicyId } from '../lib/schoolPermissions';
 import { useSchoolCustomPresets } from '../lib/schoolCustomPresets';
 import { TableActionMenu, TableActionItem } from '../components/common/TableActionMenu';
@@ -166,6 +176,17 @@ interface SystemSettingsViewProps {
     notifyStaff?: boolean;
     targetStudentIds?: string[];
   }) => Promise<AbsenceAlertSweepClientResult>;
+  onRunSafeCheckoutSweep?: (options?: {
+    dryRun?: boolean;
+    notifyParents?: boolean;
+    notifyStaff?: boolean;
+    targetStudentIds?: string[];
+  }) => Promise<SafeCheckoutSweepClientResult>;
+  onRunHomeroomDigest?: (options?: {
+    dryRun?: boolean;
+    dedupeDaily?: boolean;
+    targetRoomKey?: string;
+  }) => Promise<HomeroomDigestClientResult>;
   initialTab?: SystemSettingsTab;
   onTabChange?: (tab: SystemSettingsTab) => void;
   onNavigateModule?: (tab: NavTab) => void;
@@ -199,6 +220,8 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
   onUpdateFeatureFlags,
   onCleanupDueSelfies,
   onRunAbsenceAlertSweep,
+  onRunSafeCheckoutSweep,
+  onRunHomeroomDigest,
   initialTab,
   onTabChange,
   onNavigateModule,
@@ -236,6 +259,18 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
   const [absenceSweepPreview, setAbsenceSweepPreview] = useState<AbsenceAlertSweepClientResult | null>(null);
   const [isRunningAbsenceSweep, setIsRunningAbsenceSweep] = useState(false);
   const [absenceSweepFeedback, setAbsenceSweepFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [safeCheckoutPreview, setSafeCheckoutPreview] = useState<SafeCheckoutSweepClientResult | null>(null);
+  const [isRunningSafeCheckout, setIsRunningSafeCheckout] = useState(false);
+  const [safeCheckoutFeedback, setSafeCheckoutFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [homeroomDigestPreview, setHomeroomDigestPreview] = useState<HomeroomDigestClientResult | null>(null);
+  const [isRunningHomeroomDigest, setIsRunningHomeroomDigest] = useState(false);
+  const [homeroomDigestFeedback, setHomeroomDigestFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
   } | null>(null);
@@ -1090,6 +1125,96 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
     }
   };
 
+  const handleRunSafeCheckoutNow = async (dryRun: boolean) => {
+    if (isRunningSafeCheckout) return;
+    setIsRunningSafeCheckout(true);
+    setSafeCheckoutFeedback(null);
+    try {
+      const result = onRunSafeCheckoutSweep
+        ? await onRunSafeCheckoutSweep({
+            dryRun,
+            notifyParents: !dryRun,
+            notifyStaff: !dryRun,
+          })
+        : await runSafeCheckoutSweepOnServer({
+            schoolId: activeSchool.id,
+            dryRun,
+            notifyParents: !dryRun,
+            notifyStaff: !dryRun,
+          });
+      setSafeCheckoutPreview(result);
+      if (!result.isInstructionalDay) {
+        setSafeCheckoutFeedback({
+          type: 'success',
+          text: `วันนี้ (${result.dateStr}) เป็น${result.holidayNameTh || 'วันหยุดเรียน'} ระบบงดส่งแจ้งเตือน Safe Checkout อัตโนมัติ`,
+        });
+      } else if (dryRun) {
+        setSafeCheckoutFeedback({
+          type: 'success',
+          text: `ตรวจพบนักเรียนที่ยังไม่พบการสแกนกลับบ้าน ${result.missingCheckoutCount} คน (กำลังพักอยู่ที่ห้องพยาบาล ${result.infirmaryRestingCount} คน)`,
+        });
+      } else {
+        setSafeCheckoutFeedback({
+          type: 'success',
+          text: `ส่งแจ้งเตือน Safe Checkout แล้ว: ผู้ปกครอง ${result.parentNotificationsStored} รายการ (Push ${result.parentPushDelivered} · Email ${result.parentEmailSent})${
+            result.staffNotified ? ` · แจ้งครู/แอดมิน (Push ${result.staffPushDelivered} · Email ${result.staffEmailSent})` : ''
+          }`,
+        });
+      }
+    } catch (error) {
+      setSafeCheckoutFeedback({
+        type: 'error',
+        text: error instanceof Error ? error.message : 'ไม่สามารถตรวจสอบรายชื่อนักเรียนช่วงเลิกเรียนได้',
+      });
+    } finally {
+      setIsRunningSafeCheckout(false);
+    }
+  };
+
+  const toggleCareFeatureWithAudit = (
+    key: keyof SchoolFeatureFlags,
+    currentVal: boolean,
+    labelTh: string,
+  ) => {
+    const nextVal = !currentVal;
+    updateAttendancePolicyFlags(
+      { [key]: nextVal } as Partial<SchoolFeatureFlags>,
+      `${nextVal ? 'เปิด' : 'ปิด'} "${labelTh}" แล้ว`,
+    );
+    appendAuditLog(activeSchool.id, {
+      actorName: currentUser?.fullNameTh || currentUser?.fullNameEn || currentUser?.email || 'Admin',
+      actorRole: currentRole,
+      actionType: 'feature_flags_update',
+      targetLabel: labelTh,
+      details: nextVal ? 'เปิดใช้งานจากศูนย์ตั้งค่า Admin' : 'ปิดใช้งานจากศูนย์ตั้งค่า Admin',
+    });
+  };
+
+  const handleRunHomeroomDigestNow = async (dryRun: boolean) => {
+    if (isRunningHomeroomDigest) return;
+    setIsRunningHomeroomDigest(true);
+    setHomeroomDigestFeedback(null);
+    try {
+      const result = onRunHomeroomDigest
+        ? await onRunHomeroomDigest({ dryRun, dedupeDaily: false })
+        : await runHomeroomDigestOnServer({ schoolId: activeSchool.id, dryRun, dedupeDaily: false });
+      setHomeroomDigestPreview(result);
+      setHomeroomDigestFeedback({
+        type: 'success',
+        text: dryRun
+          ? `สรุปข้อมูลประจำวันแล้ว: พบ ${result.roomsWithAlerts} ห้องเรียนที่มีรายการเฝ้าระวัง จาก ${result.roomsEvaluated} ห้อง`
+          : `ส่งสรุปประจำวันให้ครูประจำชั้นแล้ว ${result.digestsSent} ห้องเรียน (Push ${result.pushDelivered})`,
+      });
+    } catch (error) {
+      setHomeroomDigestFeedback({
+        type: 'error',
+        text: error instanceof Error ? error.message : 'ไม่สามารถประมวลผลสรุปครูประจำชั้นได้',
+      });
+    } finally {
+      setIsRunningHomeroomDigest(false);
+    }
+  };
+
   const handleSave = async () => {
     setSaveError(null);
     const semesterOptions = [...new Set(generalConfig.semesterOptions.map((term) => term.trim()).filter(Boolean))];
@@ -1496,6 +1621,78 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
             desc: 'ลบรูปเซลฟี่ทั้งขาเข้าและขาออกเมื่อเลยเวลาเช็คเอาท์และเคลียร์รูปค้างวันก่อน เพื่อประหยัดพื้นที่ Storage โดยคงเวลาเข้า-ออกไว้ครบถ้วน',
             enabled: isAutoDeleteSelfiesEnabled,
             onToggle: () => handleToggleAutoDeleteSelfies(),
+          },
+          {
+            id: 'safeCheckoutAlertEnabled',
+            label: 'แจ้งเตือนปลอดภัยช่วงเลิกเรียน (Safe Checkout Alert)',
+            desc: 'แจ้งเตือนผู้ปกครองเมื่อเด็กเช็คเอาท์ และเตือนครู/ผู้ปกครองหากพ้นเวลาเลิกเรียนแล้วยังไม่พบสแกนออกหรือยังอยู่ห้องพยาบาล',
+            enabled: attendanceAlertPolicy.safeCheckoutAlertEnabled,
+            onToggle: () =>
+              toggleCareFeatureWithAudit(
+                'safeCheckoutAlertEnabled',
+                attendanceAlertPolicy.safeCheckoutAlertEnabled,
+                'แจ้งเตือนปลอดภัยช่วงเลิกเรียน (Safe Checkout)',
+              ),
+          },
+          {
+            id: 'parentPickupPassEnabled',
+            label: 'บัตรรับตัวนักเรียน & ผู้มารับแทน (Parent Pickup Pass QR)',
+            desc: 'ให้ผู้ปกครองออก QR Code + รหัส OTP 6 หลักสำหรับผู้มารับแทน รับกลับก่อนเวลา หรือรับตัวจากห้องพยาบาล พร้อมสแกนยืนยันที่ประตู/พยาบาล',
+            enabled: attendanceAlertPolicy.parentPickupPassEnabled,
+            onToggle: () =>
+              toggleCareFeatureWithAudit(
+                'parentPickupPassEnabled',
+                attendanceAlertPolicy.parentPickupPassEnabled,
+                'บัตรรับตัวนักเรียนและผู้มารับแทน (Pickup Pass)',
+              ),
+          },
+          {
+            id: 'autoNotifyExamEligibilityRisk',
+            label: 'ระบบเฝ้าระวังสิทธิ์สอบอัตโนมัติ (<80% / เสี่ยง มส.)',
+            desc: 'คำนวณเวลาเรียนรายวิชาจากเช็คชื่อรายคาบและใบลา แล้วแจ้งเตือนครูผู้สอน ครูประจำชั้น และผู้ปกครองล่วงหน้า',
+            enabled: attendanceAlertPolicy.autoNotifyExamEligibilityRisk,
+            onToggle: () =>
+              toggleCareFeatureWithAudit(
+                'autoNotifyExamEligibilityRisk',
+                attendanceAlertPolicy.autoNotifyExamEligibilityRisk,
+                'ระบบเฝ้าระวังสิทธิ์สอบอัตโนมัติ (<80% / เสี่ยง มส.)',
+              ),
+          },
+          {
+            id: 'msRemediationEnabled',
+            label: 'ระบบซ่อมเสริมและบันทึกชดเชยเวลาเรียนแก้ มส.',
+            desc: 'ให้ครูบันทึกชั่วโมงเรียนซ่อมเสริม/งานชดเชย เพื่อหักลดชั่วโมงขาดและคืนสิทธิ์สอบอัตโนมัติพร้อมแจ้งผู้ปกครอง',
+            enabled: attendanceAlertPolicy.msRemediationEnabled,
+            onToggle: () =>
+              toggleCareFeatureWithAudit(
+                'msRemediationEnabled',
+                attendanceAlertPolicy.msRemediationEnabled,
+                'ระบบซ่อมเสริมและบันทึกชดเชยแก้ มส.',
+              ),
+          },
+          {
+            id: 'academicRiskWarningEnabled',
+            label: 'ระบบเฝ้าระวังเสี่ยงติด ร / งานค้างส่ง & คะแนนเก็บไม่ครบ',
+            desc: 'ตรวจจับนักเรียนที่ค้างส่งงานเกินเกณฑ์หรือคะแนนเก็บสะสมต่ำกว่าเกณฑ์ แล้วแจ้งเตือนครูและผู้ปกครองก่อนตัดเกรด',
+            enabled: attendanceAlertPolicy.academicRiskWarningEnabled,
+            onToggle: () =>
+              toggleCareFeatureWithAudit(
+                'academicRiskWarningEnabled',
+                attendanceAlertPolicy.academicRiskWarningEnabled,
+                'ระบบเฝ้าระวังเสี่ยงติด ร (งานค้าง & คะแนนเก็บ)',
+              ),
+          },
+          {
+            id: 'homeroomDigestEnabled',
+            label: 'สรุปแจ้งเตือนประจำวันสำหรับครูประจำชั้น (Homeroom Daily Digest)',
+            desc: 'รวมรายการเด็กยังไม่เช็คอิน อยู่ห้องพยาบาล ยังไม่เช็คเอาท์ เสี่ยง มส. และเสี่ยง ร ของห้อง ส่งให้ครูประจำชั้นวันละ 1 รอบ',
+            enabled: attendanceAlertPolicy.homeroomDigestEnabled,
+            onToggle: () =>
+              toggleCareFeatureWithAudit(
+                'homeroomDigestEnabled',
+                attendanceAlertPolicy.homeroomDigestEnabled,
+                'สรุปประจำวันครูประจำชั้น (Homeroom Digest)',
+              ),
           },
         ];
 
@@ -2095,6 +2292,645 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                     </div>
                   </div>
                 )}
+              </div>
+            )}
+          </div>
+
+          <div className="bg-[var(--color-card)] rounded-2xl p-5 border border-[var(--color-border)] shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2 text-[var(--color-text-title)]">
+                  <HeartPulse className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                  <h4 className="font-bold text-sm">
+                    {lang === 'th'
+                      ? 'แจ้งเตือนปลอดภัยช่วงเลิกเรียน (Safe Checkout Alert & ห้องพยาบาล)'
+                      : 'Safe Checkout Alert & Infirmary Monitoring'}
+                  </h4>
+                </div>
+                <p className="text-[11px] text-[var(--color-text-muted)]">
+                  {lang === 'th'
+                    ? `เตือนผู้ปกครองทันทีเมื่อเช็คเอาท์กลับบ้าน และแจ้งเตือนอัตโนมัติหลังเลิกเรียน ${generalConfig.checkoutStartTime} น. + ผ่อนผัน ${attendanceAlertPolicy.checkoutAlertGraceMinutes} นาที หากยังไม่สแกนออกหรือยังพักอยู่ห้องพยาบาล`
+                    : `Instant check-out alerts + automated sweep ${attendanceAlertPolicy.checkoutAlertGraceMinutes}m after ${generalConfig.checkoutStartTime}, including infirmary resting cases.`}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isRunningSafeCheckout}
+                  onClick={() => void handleRunSafeCheckoutNow(true)}
+                  className="px-3.5 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:bg-[var(--color-border)]/40 text-xs font-semibold text-[var(--color-text-title)] flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isRunningSafeCheckout ? 'animate-spin' : ''}`} />
+                  <span>{lang === 'th' ? 'ตรวจยังไม่เช็คเอาท์ / ห้องพยาบาล' : 'Preview Missing Checkout'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isRunningSafeCheckout}
+                  onClick={() => void handleRunSafeCheckoutNow(false)}
+                  className="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer disabled:opacity-60"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>{lang === 'th' ? 'ส่งแจ้งเตือนเลิกเรียนทันที' : 'Send Safe Checkout Alerts'}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-[var(--color-text-muted)]">
+                  {lang === 'th' ? 'ช่วงผ่อนผันหลังเวลาเลิกเรียนก่อนแจ้งเตือนอัตโนมัติ' : 'Grace Period After Dismissal Cutoff'}
+                </label>
+                <select
+                  value={attendanceAlertPolicy.checkoutAlertGraceMinutes}
+                  onChange={(e) =>
+                    updateAttendancePolicyFlags(
+                      { checkoutAlertGraceMinutes: normalizeCheckoutGraceMinutes(Number(e.target.value)) },
+                      `ตั้งช่วงผ่อนผันหลังเวลาเลิกเรียนเป็น ${normalizeCheckoutGraceMinutes(Number(e.target.value))} นาทีแล้ว`,
+                    )
+                  }
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] focus:outline-none focus:ring-2 focus:ring-emerald-600 font-semibold"
+                >
+                  {[0, 10, 15, 20, 30, 45, 60].map((min) => (
+                    <option key={min} value={min}>
+                      {min === 0 ? '0 นาที (ตรวจทันทีเมื่อถึงเวลาเลิกเรียน)' : `${min} นาที`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
+                <div>
+                  <p className="text-xs font-bold text-[var(--color-text-title)]">
+                    {lang === 'th' ? 'แจ้งผู้ปกครองทันทีเมื่อลูกเช็คเอาท์กลับบ้าน' : 'Notify parents immediately on check-out'}
+                  </p>
+                  <p className="text-[11px] text-[var(--color-text-muted)]">
+                    {lang === 'th' ? 'รองรับทั้งการสแกนหน้าประตูและนักเรียนเช็คเอาท์ด้วยตนเอง' : 'Covers both gate scans and student self-checkouts'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateAttendancePolicyFlags(
+                      { autoNotifyParentOnCheckout: !attendanceAlertPolicy.autoNotifyParentOnCheckout },
+                      !attendanceAlertPolicy.autoNotifyParentOnCheckout
+                        ? 'เปิดการแจ้งเตือนผู้ปกครองทันทีเมื่อเช็คเอาท์กลับบ้านแล้ว'
+                        : 'ปิดการแจ้งเตือนผู้ปกครองทันทีเมื่อเช็คเอาท์กลับบ้านแล้ว',
+                    )
+                  }
+                  aria-pressed={attendanceAlertPolicy.autoNotifyParentOnCheckout}
+                  className="shrink-0 cursor-pointer"
+                >
+                  {attendanceAlertPolicy.autoNotifyParentOnCheckout ? (
+                    <ToggleRight className="w-8 h-8 text-emerald-600" />
+                  ) : (
+                    <ToggleLeft className="w-8 h-8 text-[var(--color-text-muted)]" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
+              <div>
+                <p className="text-xs font-bold text-[var(--color-text-title)]">
+                  {lang === 'th'
+                    ? 'แจ้งเตือนครูและผู้ปกครองอัตโนมัติเมื่อพ้นเวลาเลิกเรียนแล้วยังไม่พบสแกนออก / อยู่ห้องพยาบาล'
+                    : 'Auto-alert staff & parents for missing check-out / resting in infirmary'}
+                </p>
+                <p className="text-[11px] text-[var(--color-text-muted)]">
+                  {lang === 'th'
+                    ? 'ตรวจจับเด็กที่สแกนเข้าเรียนแล้วแต่ยังไม่เช็คเอาท์ รวมถึงกรณีกำลังพักรักษาตัวอยู่ที่ห้องพยาบาลในวันนั้น'
+                    : 'Automatically sweeps checked-in students missing check-out and active infirmary cases after grace period.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  updateAttendancePolicyFlags(
+                    { safeCheckoutAlertEnabled: !attendanceAlertPolicy.safeCheckoutAlertEnabled },
+                    !attendanceAlertPolicy.safeCheckoutAlertEnabled
+                      ? 'เปิดระบบแจ้งเตือนปลอดภัยช่วงเลิกเรียนอัตโนมัติแล้ว'
+                      : 'ปิดระบบแจ้งเตือนปลอดภัยช่วงเลิกเรียนอัตโนมัติแล้ว',
+                  )
+                }
+                aria-pressed={attendanceAlertPolicy.safeCheckoutAlertEnabled}
+                className="shrink-0 cursor-pointer"
+              >
+                {attendanceAlertPolicy.safeCheckoutAlertEnabled ? (
+                  <ToggleRight className="w-8 h-8 text-emerald-600" />
+                ) : (
+                  <ToggleLeft className="w-8 h-8 text-[var(--color-text-muted)]" />
+                )}
+              </button>
+            </div>
+
+            {safeCheckoutFeedback && (
+              <div
+                role="status"
+                className={`px-3.5 py-2.5 rounded-xl border text-xs font-medium ${
+                  safeCheckoutFeedback.type === 'error'
+                    ? 'border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200'
+                    : 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200'
+                }`}
+              >
+                {safeCheckoutFeedback.text}
+              </div>
+            )}
+
+            {safeCheckoutPreview && (
+              <div className="space-y-3 pt-1">
+                <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] font-semibold text-[var(--color-text-title)]">
+                    <Calendar className="w-3.5 h-3.5 text-teal-600" />
+                    {safeCheckoutPreview.dateStr} ({safeCheckoutPreview.nowTimeBangkok} น.)
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 font-semibold text-amber-800 dark:text-amber-200">
+                    ยังไม่สแกนกลับบ้าน {safeCheckoutPreview.missingCheckoutCount} คน
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 font-semibold text-rose-800 dark:text-rose-200">
+                    อยู่ห้องพยาบาล {safeCheckoutPreview.infirmaryRestingCount} คน
+                  </span>
+                </div>
+
+                {safeCheckoutPreview.missingCheckoutStudents.length > 0 && (
+                  <div className="max-h-48 overflow-y-auto rounded-xl border border-[var(--color-border)] divide-y divide-[var(--color-border)]">
+                    {safeCheckoutPreview.missingCheckoutStudents.slice(0, 30).map((student) => (
+                      <div key={student.studentId} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <span className="font-semibold text-[var(--color-text-title)]">{student.fullName}</span>
+                          {student.reason === 'resting_in_infirmary' ? (
+                            <span className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200 text-[10px] font-bold">
+                              🏥 ห้องพยาบาล{student.bedNumber ? ` (${student.bedNumber})` : ''}{student.symptoms ? ` · ${student.symptoms}` : ''}
+                            </span>
+                          ) : (
+                            <span className="ml-2 text-[11px] text-[var(--color-text-muted)]">
+                              เข้าเรียน {student.checkInTime || '-'} น. · ยังไม่เช็คเอาท์
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[11px] text-[var(--color-text-muted)] font-mono shrink-0">
+                          {student.gradeLevel}/{student.room}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="bg-[var(--color-card)] rounded-2xl p-5 border border-[var(--color-border)] shadow-xs space-y-4">
+            <div className="flex items-center gap-2 text-[var(--color-text-title)]">
+              <GraduationCap className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+              <h4 className="font-bold text-sm">
+                {lang === 'th'
+                  ? 'ระบบเฝ้าระวังสิทธิ์สอบอัตโนมัติ (เตือนล่วงหน้าก่อนเวลาเรียนต่ำกว่า 80% / เสี่ยง มส.)'
+                  : 'Automated Exam Eligibility Early Warning (<80% Threshold)'}
+              </h4>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-[var(--color-text-muted)]">
+                  {lang === 'th' ? 'เกณฑ์แจ้งเตือนล่วงหน้าก่อนถึง 80% (Warning Threshold)' : 'Early Warning Attendance Threshold'}
+                </label>
+                <select
+                  value={attendanceAlertPolicy.examEligibilityWarningThresholdPercent}
+                  onChange={(e) =>
+                    updateAttendancePolicyFlags(
+                      { examEligibilityWarningThresholdPercent: normalizeExamWarningThresholdPercent(Number(e.target.value)) },
+                      `ตั้งเกณฑ์แจ้งเตือนล่วงหน้าก่อนเสี่ยง มส. เป็นต่ำกว่า ${normalizeExamWarningThresholdPercent(Number(e.target.value))}% แล้ว`,
+                    )
+                  }
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] focus:outline-none focus:ring-2 focus:ring-emerald-600 font-semibold"
+                >
+                  {[82, 85, 88, 90].map((pct) => (
+                    <option key={pct} value={pct}>
+                      ต่ำกว่า {pct}% (เตือนล่วงหน้าก่อนเกณฑ์ มส. 80%)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
+                <div>
+                  <p className="text-xs font-bold text-[var(--color-text-title)]">
+                    {lang === 'th' ? 'เตือนครูผู้สอน ครูประจำชั้น & ผู้ปกครองอัตโนมัติ' : 'Auto-notify subject & homeroom teachers + parents'}
+                  </p>
+                  <p className="text-[11px] text-[var(--color-text-muted)]">
+                    {lang === 'th'
+                      ? 'คำนวณจากการเช็คชื่อรายคาบและใบลาที่อนุมัติแล้ว ส่งเตือนทันทีเมื่อเข้าใกล้เกณฑ์ มส.'
+                      : 'Evaluated from period attendance and approved leaves whenever logs update.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    toggleCareFeatureWithAudit(
+                      'autoNotifyExamEligibilityRisk',
+                      attendanceAlertPolicy.autoNotifyExamEligibilityRisk,
+                      'ระบบเฝ้าระวังสิทธิ์สอบอัตโนมัติ (<80% / เสี่ยง มส.)',
+                    )
+                  }
+                  aria-pressed={attendanceAlertPolicy.autoNotifyExamEligibilityRisk}
+                  className="shrink-0 cursor-pointer"
+                >
+                  {attendanceAlertPolicy.autoNotifyExamEligibilityRisk ? (
+                    <ToggleRight className="w-8 h-8 text-emerald-600" />
+                  ) : (
+                    <ToggleLeft className="w-8 h-8 text-[var(--color-text-muted)]" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[var(--color-border)]">
+              <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
+                <div>
+                  <p className="text-xs font-bold text-[var(--color-text-title)]">
+                    {lang === 'th' ? 'เปิดระบบซ่อมเสริมและบันทึกชดเชยเวลาเรียนแก้ มส.' : 'Enable MS Remediation & Make-up Hour Log'}
+                  </p>
+                  <p className="text-[11px] text-[var(--color-text-muted)]">
+                    {lang === 'th'
+                      ? 'อนุญาตให้ครูและผู้บริหารบันทึกชั่วโมงชดเชยเพื่อคืนสิทธิ์สอบให้นักเรียน'
+                      : 'Allow teachers/admins to credit approved make-up hours.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    toggleCareFeatureWithAudit(
+                      'msRemediationEnabled',
+                      attendanceAlertPolicy.msRemediationEnabled,
+                      'ระบบซ่อมเสริมและบันทึกชดเชยแก้ มส.',
+                    )
+                  }
+                  aria-pressed={attendanceAlertPolicy.msRemediationEnabled}
+                  className="shrink-0 cursor-pointer"
+                >
+                  {attendanceAlertPolicy.msRemediationEnabled ? (
+                    <ToggleRight className="w-8 h-8 text-emerald-600" />
+                  ) : (
+                    <ToggleLeft className="w-8 h-8 text-[var(--color-text-muted)]" />
+                  )}
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
+                <div>
+                  <p className="text-xs font-bold text-[var(--color-text-title)]">
+                    {lang === 'th' ? 'แจ้งผู้ปกครองอัตโนมัติเมื่อบันทึกชั่วโมงซ่อมเสริม' : 'Auto-notify parent when remediation is logged'}
+                  </p>
+                  <p className="text-[11px] text-[var(--color-text-muted)]">
+                    {lang === 'th'
+                      ? 'ส่งแจ้งเตือนผู้ปกครองทันทีเมื่อครูบันทึกการซ่อมเสริมหรือชดเชยเวลาเรียน'
+                      : 'Notifies parents immediately upon make-up hour entry.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateAttendancePolicyFlags(
+                      { autoNotifyParentOnRemediation: !attendanceAlertPolicy.autoNotifyParentOnRemediation },
+                      !attendanceAlertPolicy.autoNotifyParentOnRemediation
+                        ? 'เปิดการแจ้งผู้ปกครองเมื่อบันทึกซ่อมเสริม มส. แล้ว'
+                        : 'ปิดการแจ้งผู้ปกครองเมื่อบันทึกซ่อมเสริม มส. แล้ว',
+                    )
+                  }
+                  aria-pressed={attendanceAlertPolicy.autoNotifyParentOnRemediation}
+                  className="shrink-0 cursor-pointer"
+                >
+                  {attendanceAlertPolicy.autoNotifyParentOnRemediation ? (
+                    <ToggleRight className="w-8 h-8 text-emerald-600" />
+                  ) : (
+                    <ToggleLeft className="w-8 h-8 text-[var(--color-text-muted)]" />
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Card: Parent Pickup Pass */}
+          <div className="bg-[var(--color-card)] rounded-2xl p-5 border border-[var(--color-border)] shadow-xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-[var(--color-text-title)]">
+                <QrCode className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                <h4 className="font-bold text-sm">
+                  {lang === 'th'
+                    ? 'บัตรรับตัวนักเรียน & ผู้มารับแทน (Parent Pickup Pass QR / OTP)'
+                    : 'Parent Pickup Pass & Delegate Authorization'}
+                </h4>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  toggleCareFeatureWithAudit(
+                    'parentPickupPassEnabled',
+                    attendanceAlertPolicy.parentPickupPassEnabled,
+                    'บัตรรับตัวนักเรียนและผู้มารับแทน (Pickup Pass)',
+                  )
+                }
+                aria-pressed={attendanceAlertPolicy.parentPickupPassEnabled}
+                className="shrink-0 cursor-pointer"
+              >
+                {attendanceAlertPolicy.parentPickupPassEnabled ? (
+                  <ToggleRight className="w-8 h-8 text-emerald-600" />
+                ) : (
+                  <ToggleLeft className="w-8 h-8 text-[var(--color-text-muted)]" />
+                )}
+              </button>
+            </div>
+            <p className="text-xs text-[var(--color-text-muted)]">
+              {lang === 'th'
+                ? 'ผู้ปกครองสามารถสร้าง QR / รหัส OTP 6 หลักชั่วคราวในพอร์ทัลผู้ปกครอง เพื่อระบุผู้มารับแทน รับกลับก่อนเวลา หรือรับจากห้องพยาบาล ให้ครูปกครองและพยาบาลสแกนยืนยันตัวตนก่อนส่งตัวเด็ก'
+                : 'Allows parents to issue temporary QR + 6-char OTP pickup passes verified at gate or infirmary.'}
+            </p>
+            <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
+              <div>
+                <p className="text-xs font-bold text-[var(--color-text-title)]">
+                  {lang === 'th' ? 'บังคับแสดงบัตรรับตัวเมื่อรับกลับก่อนเวลาเลิกเรียน' : 'Require Pickup Pass for early dismissal'}
+                </p>
+                <p className="text-[11px] text-[var(--color-text-muted)]">
+                  {lang === 'th'
+                    ? 'แนะนำให้จุดรับ-ส่งและห้องพยาบาลตรวจสอบบัตรรับตัวก่อนอนุญาตให้ออกนอกโรงเรียนก่อนเวลา'
+                    : 'Flags early dismissals at gate and infirmary to verify an active pass.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  updateAttendancePolicyFlags(
+                    { requirePickupPassForEarlyExit: !attendanceAlertPolicy.requirePickupPassForEarlyExit },
+                    !attendanceAlertPolicy.requirePickupPassForEarlyExit
+                      ? 'เปิดข้อกำหนดตรวจสอบบัตรรับตัวสำหรับรับกลับก่อนเวลาแล้ว'
+                      : 'ปิดข้อกำหนดบังคับบัตรรับตัวก่อนเวลาแล้ว',
+                  )
+                }
+                aria-pressed={attendanceAlertPolicy.requirePickupPassForEarlyExit}
+                className="shrink-0 cursor-pointer"
+              >
+                {attendanceAlertPolicy.requirePickupPassForEarlyExit ? (
+                  <ToggleRight className="w-8 h-8 text-emerald-600" />
+                ) : (
+                  <ToggleLeft className="w-8 h-8 text-[var(--color-text-muted)]" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Card: Academic Risk Warning (เสี่ยงติด ร) */}
+          <div className="bg-[var(--color-card)] rounded-2xl p-5 border border-[var(--color-border)] shadow-xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-[var(--color-text-title)]">
+                <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                <h4 className="font-bold text-sm">
+                  {lang === 'th'
+                    ? 'ระบบเฝ้าระวังเสี่ยงติด "ร" (งานค้างส่ง & คะแนนเก็บไม่ครบ)'
+                    : 'Academic Risk Early Warning (Missing Assignments & Low Coursework)'}
+                </h4>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  toggleCareFeatureWithAudit(
+                    'academicRiskWarningEnabled',
+                    attendanceAlertPolicy.academicRiskWarningEnabled,
+                    'ระบบเฝ้าระวังเสี่ยงติด ร (งานค้าง & คะแนนเก็บ)',
+                  )
+                }
+                aria-pressed={attendanceAlertPolicy.academicRiskWarningEnabled}
+                className="shrink-0 cursor-pointer"
+              >
+                {attendanceAlertPolicy.academicRiskWarningEnabled ? (
+                  <ToggleRight className="w-8 h-8 text-emerald-600" />
+                ) : (
+                  <ToggleLeft className="w-8 h-8 text-[var(--color-text-muted)]" />
+                )}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-[var(--color-text-muted)]">
+                  {lang === 'th' ? 'เกณฑ์งานค้างเลยกำหนด (ชิ้น)' : 'Missing Assignments Threshold'}
+                </label>
+                <select
+                  value={attendanceAlertPolicy.academicRiskMissingAssignmentsThreshold}
+                  onChange={(e) => {
+                    const next = normalizeAcademicRiskMissingThreshold(Number(e.target.value));
+                    updateAttendancePolicyFlags(
+                      { academicRiskMissingAssignmentsThreshold: next },
+                      `ตั้งเกณฑ์แจ้งเตือนงานค้างเลยกำหนดเป็น ${next} ชิ้นแล้ว`,
+                    );
+                  }}
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] font-semibold"
+                >
+                  {[1, 2, 3, 4, 5].map((cnt) => (
+                    <option key={cnt} value={cnt}>
+                      ค้างส่ง ≥ {cnt} ชิ้น
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-[var(--color-text-muted)]">
+                  {lang === 'th' ? 'เกณฑ์คะแนนเก็บสะสมขั้นต่ำ (%)' : 'Min Coursework Score (%)'}
+                </label>
+                <select
+                  value={attendanceAlertPolicy.academicRiskMinScorePercent}
+                  onChange={(e) => {
+                    const next = normalizeAcademicRiskMinScorePercent(Number(e.target.value));
+                    updateAttendancePolicyFlags(
+                      { academicRiskMinScorePercent: next },
+                      `ตั้งเกณฑ์คะแนนเก็บขั้นต่ำก่อนเตือนเสี่ยงติด ร เป็น ${next}% แล้ว`,
+                    );
+                  }}
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] font-semibold"
+                >
+                  {[40, 45, 50, 55, 60].map((pct) => (
+                    <option key={pct} value={pct}>
+                      ต่ำกว่า {pct}%
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
+                <div>
+                  <p className="text-xs font-bold text-[var(--color-text-title)]">
+                    {lang === 'th' ? 'แจ้งเตือนครู & ผู้ปกครอง' : 'Auto Alert Teachers & Parents'}
+                  </p>
+                  <p className="text-[11px] text-[var(--color-text-muted)]">
+                    {lang === 'th' ? 'เปิดส่งแจ้งเตือนเสี่ยงติด ร' : 'Enable alert dispatch'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateAttendancePolicyFlags(
+                      { autoNotifyAcademicRisk: !attendanceAlertPolicy.autoNotifyAcademicRisk },
+                      !attendanceAlertPolicy.autoNotifyAcademicRisk
+                        ? 'เปิดส่งแจ้งเตือนเสี่ยงติด ร แล้ว'
+                        : 'ปิดส่งแจ้งเตือนเสี่ยงติด ร แล้ว',
+                    )
+                  }
+                  aria-pressed={attendanceAlertPolicy.autoNotifyAcademicRisk}
+                  className="shrink-0 cursor-pointer"
+                >
+                  {attendanceAlertPolicy.autoNotifyAcademicRisk ? (
+                    <ToggleRight className="w-8 h-8 text-emerald-600" />
+                  ) : (
+                    <ToggleLeft className="w-8 h-8 text-[var(--color-text-muted)]" />
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Card: Homeroom Daily Digest */}
+          <div className="bg-[var(--color-card)] rounded-2xl p-5 border border-[var(--color-border)] shadow-xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-[var(--color-text-title)]">
+                <BellRing className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                <div>
+                  <h4 className="font-bold text-sm">
+                    {lang === 'th'
+                      ? 'สรุปแจ้งเตือนประจำวันสำหรับครูประจำชั้น (Homeroom Daily Digest)'
+                      : 'Homeroom Teacher Daily Digest'}
+                  </h4>
+                  <p className="text-[11px] text-[var(--color-text-muted)]">
+                    {lang === 'th'
+                      ? 'รวมยอดเด็กยังไม่เข้าเรียน ห้องพยาบาล บัตรรับตัว เสี่ยง มส. และเสี่ยง ร ส่งให้ครูประจำชั้นรายห้องวันละ 1 ครั้ง'
+                      : 'Aggregates attendance, infirmary, pickup passes, MS & academic risks per room.'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isRunningHomeroomDigest || !attendanceAlertPolicy.homeroomDigestEnabled}
+                  onClick={() => void handleRunHomeroomDigestNow(true)}
+                  className="px-3.5 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs font-semibold text-[var(--color-text-title)] flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isRunningHomeroomDigest ? 'animate-spin' : ''}`} />
+                  <span>{lang === 'th' ? 'ดูตัวอย่างสรุปวันนี้' : 'Preview Digest'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isRunningHomeroomDigest || !attendanceAlertPolicy.homeroomDigestEnabled}
+                  onClick={() => void handleRunHomeroomDigestNow(false)}
+                  className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>{lang === 'th' ? 'ส่งสรุปเข้าครูประจำชั้นทันที' : 'Send Digest Now'}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
+                <div>
+                  <p className="text-xs font-bold text-[var(--color-text-title)]">
+                    {lang === 'th' ? 'เปิดใช้งานสรุปครูประจำชั้น' : 'Enable Homeroom Digest'}
+                  </p>
+                  <p className="text-[11px] text-[var(--color-text-muted)]">
+                    {lang === 'th' ? 'แสดงวิดเจ็ตและรองรับการส่งสรุปรายห้อง' : 'Enables widget and room digest dispatch'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    toggleCareFeatureWithAudit(
+                      'homeroomDigestEnabled',
+                      attendanceAlertPolicy.homeroomDigestEnabled,
+                      'สรุปประจำวันครูประจำชั้น (Homeroom Digest)',
+                    )
+                  }
+                  aria-pressed={attendanceAlertPolicy.homeroomDigestEnabled}
+                  className="shrink-0 cursor-pointer"
+                >
+                  {attendanceAlertPolicy.homeroomDigestEnabled ? (
+                    <ToggleRight className="w-8 h-8 text-emerald-600" />
+                  ) : (
+                    <ToggleLeft className="w-8 h-8 text-[var(--color-text-muted)]" />
+                  )}
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
+                <div>
+                  <p className="text-xs font-bold text-[var(--color-text-title)]">
+                    {lang === 'th' ? 'ส่งอัตโนมัติตามเวลาที่กำหนด' : 'Auto-send daily on schedule'}
+                  </p>
+                  <p className="text-[11px] text-[var(--color-text-muted)]">
+                    {lang === 'th' ? 'ส่งเฉพาะวันเปิดเรียนในเวลาทำการ' : 'Sends once per instructional day'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateAttendancePolicyFlags(
+                      { autoSendHomeroomDigest: !attendanceAlertPolicy.autoSendHomeroomDigest },
+                      !attendanceAlertPolicy.autoSendHomeroomDigest
+                        ? 'เปิดส่งสรุปครูประจำชั้นอัตโนมัติตามเวลาที่กำหนดแล้ว'
+                        : 'ปิดการส่งสรุปครูประจำชั้นอัตโนมัติแล้ว',
+                    )
+                  }
+                  aria-pressed={attendanceAlertPolicy.autoSendHomeroomDigest}
+                  className="shrink-0 cursor-pointer"
+                >
+                  {attendanceAlertPolicy.autoSendHomeroomDigest ? (
+                    <ToggleRight className="w-8 h-8 text-emerald-600" />
+                  ) : (
+                    <ToggleLeft className="w-8 h-8 text-[var(--color-text-muted)]" />
+                  )}
+                </button>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-[var(--color-text-muted)]">
+                  {lang === 'th' ? 'เวลาส่งสรุปอัตโนมัติ (เวลาไทย)' : 'Daily Dispatch Time (Bangkok)'}
+                </label>
+                <input
+                  type="time"
+                  value={attendanceAlertPolicy.homeroomDigestTime}
+                  onChange={(e) =>
+                    updateAttendancePolicyFlags(
+                      { homeroomDigestTime: e.target.value || '09:15' },
+                      `ตั้งเวลาส่งสรุปครูประจำชั้นเป็น ${e.target.value || '09:15'} น. แล้ว`,
+                    )
+                  }
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] font-semibold"
+                />
+              </div>
+            </div>
+
+            {homeroomDigestFeedback && (
+              <div
+                role="status"
+                className={`px-3.5 py-2.5 rounded-xl border text-xs font-medium ${
+                  homeroomDigestFeedback.type === 'error'
+                    ? 'border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200'
+                    : 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200'
+                }`}
+              >
+                {homeroomDigestFeedback.text}
+              </div>
+            )}
+
+            {homeroomDigestPreview && homeroomDigestPreview.digests.length > 0 && (
+              <div className="max-h-48 overflow-y-auto rounded-xl border border-[var(--color-border)] divide-y divide-[var(--color-border)]">
+                {homeroomDigestPreview.digests.slice(0, 20).map((digest) => (
+                  <div key={digest.roomKey} className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div>
+                      <span className="font-bold text-[var(--color-text-title)]">{digest.summaryTitleTh}</span>
+                      <p className="text-[11px] text-[var(--color-text-muted)]">{digest.summaryBodyTh}</p>
+                    </div>
+                    <span className="text-[11px] text-[var(--color-text-muted)]">
+                      ครูประจำชั้น: {digest.homeroomTeacherNames.join(', ') || 'ยังไม่ระบุ'}
+                    </span>
+                  </div>
+                ))}
               </div>
             )}
           </div>

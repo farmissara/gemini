@@ -13,6 +13,7 @@ import { createSchoolAiRouter, finishSchoolAiRequest, getSchoolAiContext, prepar
 import { createProfileAvatarRouter } from './src/server/profileAvatarRoutes.ts';
 import { createSelfieCleanupRouter, startSelfieCleanupScheduler } from './src/server/selfieCleanupRoutes.ts';
 import { createAbsenceAlertRouter, startAbsenceAlertScheduler } from './src/server/absenceAlertRoutes.ts';
+import { createCareExtensionRouter, scheduledHomeroomDigestTick } from './src/server/careExtensionRoutes.ts';
 import { createLearningAiRouter } from './src/server/learningAiRoutes.ts';
 import { createPushRouter } from './src/server/pushRoutes.ts';
 import { consumeDistributedRateLimit, getRateLimiterMode } from './src/server/rateLimiter.ts';
@@ -241,6 +242,7 @@ async function createApp() {
   app.use('/api/school-ai', createSchoolAiRouter(getServerEnv));
   app.use('/api/attendance/cleanup-selfies', createSelfieCleanupRouter(getServerEnv));
   app.use('/api/attendance/absence-alerts', createAbsenceAlertRouter(getServerEnv));
+  app.use('/api/school-care', createCareExtensionRouter(getServerEnv));
   app.use('/api/push', createPushRouter(getServerEnv));
   app.use('/api/telemetry', createTelemetryRouter(getServerEnv));
   app.use('/api/auth', createSessionRouter(getServerEnv));
@@ -974,7 +976,7 @@ async function createApp() {
     });
     stopSelfieCleanup = startSelfieCleanupScheduler(getServerEnv);
     stopScheduledBackup = startScheduledBackupScheduler(getServerEnv);
-    stopAbsenceAlerts = startAbsenceAlertScheduler(getServerEnv);
+    stopAbsenceAlerts = startAbsenceAlertScheduler(getServerEnv, scheduledHomeroomDigestTick);
   });
 
   const gracefulShutdown = (signal: string) => {

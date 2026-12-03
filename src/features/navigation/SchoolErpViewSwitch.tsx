@@ -4,7 +4,11 @@ import type { NavTab } from '../../components/layout/Sidebar';
 import type { DashboardSubTab } from '../../views/DashboardView';
 import type { StudentsMoeJumpTarget, StudentsViewSubTab } from '../../views/StudentsView';
 import type { SystemSettingsTab } from '../../views/SystemSettingsView';
-import type { AbsenceAlertSweepClientResult } from '../../services/supabase/absenceAlertClient';
+import type {
+  AbsenceAlertSweepClientResult,
+  SafeCheckoutSweepClientResult,
+} from '../../services/supabase/absenceAlertClient';
+import type { HomeroomDigestClientResult } from '../../services/supabase/schoolCareClient';
 import type { DeepLinkParams } from './useDeepLinkParams';
 import type { GradebookJumpTarget, SuperAdminSubTab, TimetableCheckinTarget } from './useTabNavigation';
 import type {
@@ -22,6 +26,8 @@ import type {
   CampusGateGeofence,
   CentralExamPack,
   Course,
+  ExamRemediationLog,
+  ExamRemediationType,
   GradeRecord,
   GradingSystem,
   HomeworkSubmission,
@@ -29,7 +35,9 @@ import type {
   LeaveRequest,
   LeaveStatus,
   Lesson,
+  ParentPickupPass,
   PeriodAttendanceRecord,
+  PickupPassType,
   PlayerScore,
   PortfolioItem,
   PromotionCampaign,
@@ -144,6 +152,8 @@ export interface SchoolErpViewSwitchProps {
   viewBehaviorRecords: BehaviorRecord[];
   viewSdqAssessments: SdqAssessment[];
   viewInfirmaryVisits: InfirmaryVisit[];
+  pickupPasses?: ParentPickupPass[];
+  remediationLogs?: ExamRemediationLog[];
   viewHomeworkSubmissions: HomeworkSubmission[];
   viewLeaveRequests: LeaveRequest[];
   campusGates: CampusGateGeofence[];
@@ -215,6 +225,52 @@ export interface SchoolErpViewSwitchProps {
     notifyStaff?: boolean;
     targetStudentIds?: string[];
   }) => Promise<AbsenceAlertSweepClientResult>;
+  onRunSafeCheckoutSweep?: (options?: {
+    dryRun?: boolean;
+    notifyParents?: boolean;
+    notifyStaff?: boolean;
+    targetStudentIds?: string[];
+  }) => Promise<SafeCheckoutSweepClientResult>;
+  onCreatePickupPass?: (payload: {
+    studentId: string;
+    pickupType: PickupPassType;
+    delegateName: string;
+    delegateRelation: string;
+    delegatePhone: string;
+    reason?: string;
+    pickupDate?: string;
+  }) => Promise<ParentPickupPass>;
+  onVerifyPickupPass?: (payload: {
+    passId?: string;
+    scanCode?: string;
+    location?: 'gate' | 'infirmary' | 'homeroom';
+    recordCheckout?: boolean;
+    note?: string;
+  }) => Promise<{ pass: ParentPickupPass; checkOutRecorded: boolean; storedCount: number }>;
+  onCancelPickupPass?: (passId: string) => Promise<ParentPickupPass>;
+  onCreateRemediationLog?: (payload: {
+    studentId: string;
+    courseId: string;
+    courseCode?: string;
+    courseTitleTh?: string;
+    remediationType: ExamRemediationType;
+    creditedHours: number;
+    activityTitle: string;
+    notes?: string;
+    completedDate?: string;
+  }) => Promise<ExamRemediationLog>;
+  onDispatchAcademicRiskAlerts?: () => Promise<{
+    storedCount: number;
+    pushDelivered: number;
+    emailSent: number;
+    staffNotified: boolean;
+    warningsCount: number;
+  }>;
+  onRunHomeroomDigest?: (options?: {
+    dryRun?: boolean;
+    dedupeDaily?: boolean;
+    targetRoomKey?: string;
+  }) => Promise<HomeroomDigestClientResult>;
   onUpdateCampusGates: (gates: CampusGateGeofence[]) => void;
   onSaveCampusGates: (gates: CampusGateGeofence[]) => Promise<boolean>;
   onUpdateSchoolCoordinates: (lat: number, lng: number, radiusMeters: number) => void;
@@ -552,6 +608,8 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                   onUpdateFeatureFlags={(flags) => props.onUpdateSchoolFeatureFlags(activeSchool.id, flags)}
                   onCleanupDueSelfies={props.onCleanupDueSelfies}
                   onRunAbsenceAlertSweep={props.onRunAbsenceAlertSweep}
+                  onRunSafeCheckoutSweep={props.onRunSafeCheckoutSweep}
+                  onRunHomeroomDigest={props.onRunHomeroomDigest}
                   onOpenBackupCenter={props.onOpenBackupCenter}
                   initialTab={systemSettingsInitialTab}
                   onTabChange={setSystemSettingsInitialTab}
@@ -591,6 +649,11 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                   behaviorRecords={viewBehaviorRecords}
                   sdqAssessments={viewSdqAssessments}
                   infirmaryVisits={viewInfirmaryVisits}
+                  pickupPasses={props.pickupPasses}
+                  remediationLogs={props.remediationLogs}
+                  onCreateRemediationLog={props.onCreateRemediationLog}
+                  onDispatchAcademicRiskAlerts={props.onDispatchAcademicRiskAlerts}
+                  onRunHomeroomDigest={props.onRunHomeroomDigest}
                   schoolPermissions={schoolPermissions}
                   featureFlags={activeFeatureFlags}
                   campusGates={campusGates}
@@ -652,11 +715,17 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                   attendance={viewAttendance}
                   periodAttendance={viewPeriodAttendance}
                   timetableSlots={viewTimetableSlots}
+                  leaveRequests={viewLeaveRequests}
+                  featureFlags={activeFeatureFlags}
                   behaviorRecords={viewBehaviorRecords}
                   sdqAssessments={viewSdqAssessments}
                   infirmaryVisits={viewInfirmaryVisits}
                   homeworkSubmissions={viewHomeworkSubmissions}
                   assignments={viewAssignments}
+                  remediationLogs={props.remediationLogs}
+                  onCreateRemediationLog={props.onCreateRemediationLog}
+                  remediationLogs={props.remediationLogs}
+                  onCreateRemediationLog={props.onCreateRemediationLog}
                   canEditGrades={canEditGradesInSchool}
                   lang={lang}
                   onSelectStudent={props.onSelectStudentForProfile}
@@ -1064,6 +1133,11 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                   schoolPeriods={schoolPeriods}
                   timetableSlots={viewTimetableSlots}
                   periodAttendance={viewPeriodAttendance}
+                  infirmaryVisits={viewInfirmaryVisits}
+                  featureFlags={activeFeatureFlags}
+                  pickupPasses={props.pickupPasses}
+                  onVerifyPickupPass={props.onVerifyPickupPass}
+                  onRunSafeCheckoutSweep={props.onRunSafeCheckoutSweep}
                   onRecordPeriodAttendance={props.onRecordPeriodAttendance}
                   onAttendanceAudienceChange={(audience) => {
                     navigateToAppTab(audience === 'staff' ? 'mobile_checkin' : 'attendance');
@@ -1158,6 +1232,10 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                   lang={lang}
                   currentRole={currentRole}
                   schoolId={activeSchool.id}
+                  featureFlags={activeFeatureFlags}
+                  pickupPasses={props.pickupPasses}
+                  onVerifyPickupPass={props.onVerifyPickupPass}
+                  onRunSafeCheckoutSweep={props.onRunSafeCheckoutSweep}
                 />
               )}
 
@@ -1198,6 +1276,8 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                   timetableSlots={viewTimetableSlots}
                   attendance={viewAttendance}
                   periodAttendance={viewPeriodAttendance}
+                  leaveRequests={viewLeaveRequests}
+                  featureFlags={activeFeatureFlags}
                   behaviorRecords={viewBehaviorRecords}
                   sdqAssessments={viewSdqAssessments}
                   infirmaryVisits={viewInfirmaryVisits}
@@ -1367,8 +1447,15 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                 schoolId={activeSchool.id}
                 onLoadAttendanceRange={props.onLoadAttendanceRange}
                 periodAttendance={viewPeriodAttendance}
+                timetableSlots={viewTimetableSlots}
+                featureFlags={activeFeatureFlags}
                 homeworkSubmissions={viewHomeworkSubmissions}
+                assignments={viewAssignments}
                 infirmaryVisits={viewInfirmaryVisits}
+                pickupPasses={props.pickupPasses}
+                remediationLogs={props.remediationLogs}
+                onCreatePickupPass={props.onCreatePickupPass}
+                onCancelPickupPass={props.onCancelPickupPass}
               />
             ) : (
               <div className="saas-card saas-card-body max-w-lg mx-auto my-8 text-center space-y-3">

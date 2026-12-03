@@ -15,6 +15,9 @@ import {
   AuthUser,
   UserRole,
   Course,
+  InfirmaryVisit,
+  ParentPickupPass,
+  SchoolFeatureFlags,
   SchoolPeriodTime,
   TimetableSlot,
   PeriodAttendanceRecord
@@ -38,7 +41,10 @@ import {
   Calendar,
   FileEdit,
   LogOut,
-  Upload
+  Upload,
+  HeartPulse,
+  Send,
+  ShieldAlert
 } from 'lucide-react';
 import { getLocalDateString } from '../lib/date';
 import { findMatchingStudents, resolveSingleMatchedStudent } from '../lib/studentLookup';
@@ -82,6 +88,11 @@ import { sendEduVerseNotification } from '../lib/pushNotifications';
 import { TableActionMenu } from '../components/common/TableActionMenu';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { getSupabaseClient, queryAttendancePaginated } from '../lib/supabase';
+import { selectMissingCheckoutStudents } from '../lib/attendanceAlertsLogic';
+import {
+  runSafeCheckoutSweepOnServer,
+  type SafeCheckoutSweepClientResult,
+} from '../services/supabase/absenceAlertClient';
 
 interface AttendanceViewProps {
   students: Student[];
@@ -129,6 +140,22 @@ interface AttendanceViewProps {
   schoolPeriods?: SchoolPeriodTime[];
   timetableSlots?: TimetableSlot[];
   periodAttendance?: PeriodAttendanceRecord[];
+  infirmaryVisits?: InfirmaryVisit[];
+  featureFlags?: SchoolFeatureFlags;
+  pickupPasses?: ParentPickupPass[];
+  onVerifyPickupPass?: (payload: {
+    passId?: string;
+    scanCode?: string;
+    location?: 'gate' | 'infirmary' | 'homeroom';
+    recordCheckout?: boolean;
+    note?: string;
+  }) => Promise<{ pass: ParentPickupPass; checkOutRecorded: boolean; storedCount: number }>;
+  onRunSafeCheckoutSweep?: (options?: {
+    dryRun?: boolean;
+    notifyParents?: boolean;
+    notifyStaff?: boolean;
+    targetStudentIds?: string[];
+  }) => Promise<SafeCheckoutSweepClientResult>;
   onRecordPeriodAttendance?: (records: PeriodAttendanceRecord[]) => void;
   onOpenGpsSettings?: () => void;
   onAttendanceAudienceChange?: (audience: AttendanceAudience) => void;
@@ -155,6 +182,11 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
   schoolPeriods = [],
   timetableSlots = [],
   periodAttendance = [],
+  infirmaryVisits = [],
+  featureFlags: _featureFlags,
+  pickupPasses = [],
+  onVerifyPickupPass,
+  onRunSafeCheckoutSweep,
   onRecordPeriodAttendance,
   onOpenGpsSettings: _onOpenGpsSettings,
   onAttendanceAudienceChange,
@@ -199,6 +231,74 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
   const [isScanning, setIsScanning] = useState(false);
   const [isSelfCheckingIn, setIsSelfCheckingIn] = useState(false);
   const [scannerResult, setScannerResult] = useState<string | null>(null);
+  const [showSafeCheckoutPanel, setShowSafeCheckoutPanel] = useState(false);
+  const [isRunningSafeCheckout, setIsRunningSafeCheckout] = useState(false);
+  const [pickupVerifyInput, setPickupVerifyInput] = useState('');
+  const [isVerifyingPickup, setIsVerifyingPickup] = useState(false);
+
+  const todayDateStr = getLocalDateString();
+  const isPickupPassEnabled = _featureFlags?.parentPickupPassEnabled !== false;
+  const activePickupPassesToday = useMemo(
+    () => pickupPasses.filter((p) => p.status === 'active' && p.pickupDate === todayDateStr),
+    [pickupPasses, todayDateStr],
+  );
+
+  const handleGateVerifyPickupPass = async (payload: { passId?: string; scanCode?: string }) => {
+    if (!onVerifyPickupPass || isVerifyingPickup) return;
+    setIsVerifyingPickup(true);
+    try {
+      const result = await onVerifyPickupPass({
+        ...payload,
+        location: 'gate',
+        recordCheckout: true,
+      });
+      setPickupVerifyInput('');
+      emitAppToast({
+        tone: 'success',
+        title: 'ยืนยันส่งมอบตัวผู้ปกครองสำเร็จ',
+        message: `${result.pass.studentName} • ผู้รับ: ${result.pass.delegateName}${result.checkOutRecorded ? ' (บันทึกเช็คเอาท์แล้ว)' : ''}`,
+      });
+    } catch (error) {
+      emitAppToast({
+        tone: 'error',
+        message: error instanceof Error ? error.message : 'ไม่สามารถตรวจสอบบัตรรับตัวได้',
+      });
+    } finally {
+      setIsVerifyingPickup(false);
+    }
+  };
+  const missingCheckoutSummary = useMemo(() => {
+    if (isRestrictedViewer) return [];
+    return selectMissingCheckoutStudents({
+      students: scopedStudents,
+      attendance,
+      leaveRequests,
+      infirmaryVisits,
+      dateStr: todayDateStr,
+    });
+  }, [isRestrictedViewer, scopedStudents, attendance, leaveRequests, infirmaryVisits, todayDateStr]);
+
+  const handleQuickSafeCheckoutSweep = async () => {
+    if (isRunningSafeCheckout || !activeSchool?.id) return;
+    setIsRunningSafeCheckout(true);
+    try {
+      const res = onRunSafeCheckoutSweep
+        ? await onRunSafeCheckoutSweep({ dryRun: false, notifyParents: true, notifyStaff: true })
+        : await runSafeCheckoutSweepOnServer({ schoolId: activeSchool.id, dryRun: false, notifyParents: true, notifyStaff: true });
+      emitAppToast({
+        tone: 'success',
+        title: 'แจ้งเตือนปลอดภัยช่วงเลิกเรียน (Safe Checkout)',
+        message: `พบยังไม่สแกนกลับบ้าน ${res.missingCheckoutCount} คน (ห้องพยาบาล ${res.infirmaryRestingCount} คน) • ส่งแจ้งเตือนผู้ปกครอง ${res.parentNotificationsStored} รายการ`,
+      });
+    } catch (error) {
+      emitAppToast({
+        tone: 'error',
+        message: error instanceof Error ? error.message : 'ไม่สามารถส่งแจ้งเตือน Safe Checkout ได้',
+      });
+    } finally {
+      setIsRunningSafeCheckout(false);
+    }
+  };
 
   const trimmedScannerId = scannerStudentIdInput.trim();
   const normalizedScannerToken = trimmedScannerId.replace(/^EDUVERSE:STU:/i, '').split(':')[0].trim();
@@ -215,7 +315,6 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
     [isRestrictedViewer, normalizedScannerToken, matchedScannerStudent, scopedStudents]
   );
 
-  const todayDateStr = getLocalDateString();
   const scannerDupReasons = matchedScannerStudent
     ? getAttendanceDuplicateReasons({ studentId: matchedScannerStudent.id, date: todayDateStr, recordType: 'check_in' }, attendance)
     : [];
@@ -1090,6 +1189,136 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
               </div>
             );
           })()}
+
+          {!isRestrictedViewer && missingCheckoutSummary.length > 0 && (() => {
+            const infirmaryCount = missingCheckoutSummary.filter((m) => m.reason === 'resting_in_infirmary').length;
+            return (
+              <div className="saas-card overflow-hidden border-teal-300/70 dark:border-teal-800">
+                <div className="px-4 py-2.5 bg-teal-50/70 dark:bg-teal-950/30 flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <ShieldAlert className="w-4 h-4 text-teal-700 dark:text-teal-300 shrink-0" />
+                    <div className="text-xs">
+                      <span className="font-bold text-[var(--color-text-title)]">
+                        {lang === 'th' ? 'ติดตามช่วงเลิกเรียน (Safe Checkout): ' : 'Safe Checkout Monitor: '}
+                      </span>
+                      <span className="text-[var(--color-text-body)]">
+                        {lang === 'th'
+                          ? `เข้าเรียนวันนี้และยังไม่สแกนกลับบ้าน ${missingCheckoutSummary.length} คน`
+                          : `${missingCheckoutSummary.length} checked-in students missing check-out`}
+                        {infirmaryCount > 0 && (
+                          <span className="ml-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200 font-bold text-[10px]">
+                            <HeartPulse className="w-3 h-3" />
+                            อยู่ห้องพยาบาล {infirmaryCount} คน
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowSafeCheckoutPanel((prev) => !prev)}
+                      className="px-2.5 py-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-[11px] font-semibold text-[var(--color-text-title)] cursor-pointer hover:bg-[var(--color-card-subtle)]"
+                    >
+                      {showSafeCheckoutPanel ? 'ซ่อนรายชื่อ' : `ดูรายชื่อ (${missingCheckoutSummary.length})`}
+                    </button>
+                    {isAdminUser && (
+                      <button
+                        type="button"
+                        disabled={isRunningSafeCheckout}
+                        onClick={() => void handleQuickSafeCheckoutSweep()}
+                        className="px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                      >
+                        {isRunningSafeCheckout ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Send className="w-3 h-3" />}
+                        <span>แจ้งเตือนผู้ปกครอง &amp; ครู</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {showSafeCheckoutPanel && (
+                  <div className="max-h-44 overflow-y-auto divide-y divide-[var(--color-border)] border-t border-[var(--color-border)] bg-[var(--color-card)]">
+                    {missingCheckoutSummary.slice(0, 25).map((item) => (
+                      <div key={item.student.id} className="px-4 py-2 flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <span className="font-semibold text-[var(--color-text-title)]">
+                            {item.student.firstNameTh} {item.student.lastNameTh}
+                          </span>
+                          <span className="ml-2 text-[11px] text-[var(--color-text-muted)]">
+                            {item.student.gradeLevel}/{item.student.room}
+                          </span>
+                        </div>
+                        {item.reason === 'resting_in_infirmary' ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-100 dark:bg-rose-950/50 text-rose-800 dark:text-rose-200 text-[10px] font-bold">
+                            🏥 พักห้องพยาบาล{item.infirmaryVisit?.bedNumber ? ` (${item.infirmaryVisit.bedNumber})` : ''}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-mono text-amber-700 dark:text-amber-300">
+                            เข้า {item.checkInTime || '-'} น. · ยังไม่ออก
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {!isRestrictedViewer && isPickupPassEnabled && onVerifyPickupPass && (
+            <div className="saas-card px-4 py-3 border-sky-300/70 dark:border-sky-800 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs">
+                  <QrCode className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                  <span className="font-bold text-[var(--color-text-title)]">
+                    ตรวจยืนยันบัตรรับตัวผู้ปกครอง (Parent Pickup Pass)
+                  </span>
+                  <span className="text-[11px] text-[var(--color-text-muted)]">
+                    บัตรใช้งานได้วันนี้ {activePickupPassesToday.length} ใบ
+                  </span>
+                </div>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!pickupVerifyInput.trim()) return;
+                    void handleGateVerifyPickupPass({ scanCode: pickupVerifyInput.trim() });
+                  }}
+                  className="flex items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    value={pickupVerifyInput}
+                    onChange={(e) => setPickupVerifyInput(e.target.value)}
+                    placeholder="สแกน QR หรือกรอกรหัส 6 หลัก"
+                    className="px-2.5 py-1 text-xs rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] font-mono w-48"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isVerifyingPickup || !pickupVerifyInput.trim()}
+                    className="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    {isVerifyingPickup ? 'กำลังตรวจ...' : 'ยืนยันรับตัว & เช็คเอาท์'}
+                  </button>
+                </form>
+              </div>
+              {activePickupPassesToday.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {activePickupPassesToday.slice(0, 6).map((pass) => (
+                    <button
+                      key={pass.id}
+                      type="button"
+                      disabled={isVerifyingPickup}
+                      onClick={() => void handleGateVerifyPickupPass({ passId: pass.id })}
+                      className="px-2.5 py-1 rounded-lg border border-sky-200 dark:border-sky-800 bg-sky-50/70 dark:bg-sky-950/40 hover:bg-sky-100 text-[11px] font-semibold text-sky-900 dark:text-sky-100 cursor-pointer flex items-center gap-1.5"
+                    >
+                      <span className="font-mono font-bold">{pass.passCode}</span>
+                      <span>· {pass.studentName}</span>
+                      <span className="text-[10px] opacity-75">({pass.delegateName})</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
           {/* Scanner Card: Students see ONLY their own locked pass; Teachers enter Student ID first */}

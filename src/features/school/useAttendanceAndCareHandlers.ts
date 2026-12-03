@@ -9,10 +9,16 @@ import type {
   BehaviorRecord,
   CampusGateGeofence,
   Course,
+  ExamRemediationLog,
+  ExamRemediationType,
+  GradeRecord,
+  HomeworkSubmission,
   InfirmaryVisit,
   LeaveRequest,
   LeaveStatus,
+  ParentPickupPass,
   PeriodAttendanceRecord,
+  PickupPassType,
   PlayerScore,
   School,
   SchoolFeatureFlags,
@@ -20,6 +26,7 @@ import type {
   Student,
   SystemConfig,
   Teacher,
+  TimetableSlot,
 } from '../../types';
 import { getLocalDateString } from '../../lib/date';
 import { appendAuditLog } from '../../lib/auditLog';
@@ -45,10 +52,25 @@ import {
 } from '../../lib/attendanceAlertsLogic';
 import { cleanupDueAttendanceSelfiesOnServer } from '../../services/supabase/selfieCleanupClient';
 import {
+  dispatchExamEligibilityAlertsOnServer,
   dispatchRecordedAbsenceAlertsOnServer,
+  notifyStudentSelfCheckoutOnServer,
   runAbsenceAlertSweepOnServer,
+  runSafeCheckoutSweepOnServer,
   type AbsenceAlertSweepClientResult,
+  type SafeCheckoutSweepClientResult,
 } from '../../services/supabase/absenceAlertClient';
+import {
+  cancelPickupPassOnServer,
+  createPickupPassOnServer,
+  createRemediationLogOnServer,
+  dispatchAcademicRiskAlertsOnServer,
+  runHomeroomDigestOnServer,
+  verifyPickupPassOnServer,
+  type HomeroomDigestClientResult,
+} from '../../services/supabase/schoolCareClient';
+import { evaluateSchoolExamEligibilityWarnings } from '../../lib/examEligibility';
+import { evaluateSchoolAcademicRiskWarnings } from '../../lib/academicRiskWarning';
 import { saveSchoolStudentRecord } from '../../lib/studentRecordsPersistence';
 import {
   formatAttendanceSyncErrorMessage,
@@ -80,13 +102,23 @@ export interface UseAttendanceAndCareHandlersParams {
   featureFlagsBySchool: Record<string, SchoolFeatureFlags>;
   attendance: AttendanceRecord[];
   setAttendance: React.Dispatch<React.SetStateAction<AttendanceRecord[]>>;
+  periodAttendance?: PeriodAttendanceRecord[];
   setPeriodAttendance: React.Dispatch<React.SetStateAction<PeriodAttendanceRecord[]>>;
+  timetableSlots?: TimetableSlot[];
   leaveRequests: LeaveRequest[];
   setLeaveRequests: React.Dispatch<React.SetStateAction<LeaveRequest[]>>;
   setCampusGates: React.Dispatch<React.SetStateAction<CampusGateGeofence[]>>;
   setBehaviorRecords: React.Dispatch<React.SetStateAction<BehaviorRecord[]>>;
   setSdqAssessments: React.Dispatch<React.SetStateAction<SdqAssessment[]>>;
+  infirmaryVisits?: InfirmaryVisit[];
   setInfirmaryVisits: React.Dispatch<React.SetStateAction<InfirmaryVisit[]>>;
+  pickupPasses?: ParentPickupPass[];
+  setPickupPasses?: React.Dispatch<React.SetStateAction<ParentPickupPass[]>>;
+  remediationLogs?: ExamRemediationLog[];
+  setRemediationLogs?: React.Dispatch<React.SetStateAction<ExamRemediationLog[]>>;
+  assignments?: import('../../types').Assignment[];
+  homeworkSubmissions?: HomeworkSubmission[];
+  grades?: GradeRecord[];
   playerScores: PlayerScore[];
   setPlayerScores: React.Dispatch<React.SetStateAction<PlayerScore[]>>;
   students: Student[];
@@ -99,6 +131,17 @@ export interface UseAttendanceAndCareHandlersParams {
   setDataSyncWarnings: React.Dispatch<React.SetStateAction<string[]>>;
 }
 
+function getIsoWeekBucket(dateStr: string): string {
+  const match = dateStr.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return dateStr.slice(0, 7);
+  const dt = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  const dayNum = dt.getUTCDay() || 7;
+  dt.setUTCDate(dt.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil((((dt.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
+  return `${dt.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
 export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandlersParams) {
   const {
     activeSchool,
@@ -109,7 +152,9 @@ export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandler
     featureFlagsBySchool,
     attendance,
     setAttendance,
+    periodAttendance = [],
     setPeriodAttendance,
+    timetableSlots = [],
     leaveRequests,
     setLeaveRequests,
     setCampusGates,
@@ -219,6 +264,337 @@ export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandler
         actionType: 'absence_alert_sweep',
         targetLabel: res.dateStr,
         details: `ตรวจสอบนักเรียนยังไม่สแกนเข้าเรียน ${res.missingStudentsCount} คน • ส่งแจ้งผู้ปกครอง ${res.parentNotificationsStored} รายการ`,
+      });
+    }
+    return res;
+  }, [activeSchool.id, currentUser]);
+
+  const handleRunSafeCheckoutSweep = useCallback(async (options?: {
+    dryRun?: boolean;
+    notifyParents?: boolean;
+    notifyStaff?: boolean;
+    targetStudentIds?: string[];
+  }): Promise<SafeCheckoutSweepClientResult> => {
+    if (!activeSchool.id) {
+      throw new Error('กรุณาเลือกโรงเรียนก่อนตรวจสอบการเช็คเอาท์ช่วงเลิกเรียน');
+    }
+    const res = await runSafeCheckoutSweepOnServer({
+      schoolId: activeSchool.id,
+      dryRun: options?.dryRun,
+      notifyParents: options?.notifyParents,
+      notifyStaff: options?.notifyStaff,
+      targetStudentIds: options?.targetStudentIds,
+    });
+    if (!res.dryRun && currentUser && (res.parentNotificationsStored > 0 || res.staffNotified)) {
+      appendAuditLog(activeSchool.id, {
+        actorName: currentUser.fullNameTh || currentUser.fullNameEn || currentUser.email,
+        actorRole: currentUser.role,
+        actionType: 'safe_checkout_sweep',
+        targetLabel: res.dateStr,
+        details: `ตรวจสอบ Safe Checkout ช่วงเลิกเรียน พบยังไม่เช็คเอาท์ ${res.missingCheckoutCount} คน (อยู่ห้องพยาบาล ${res.infirmaryRestingCount} คน) • แจ้งผู้ปกครอง ${res.parentNotificationsStored} รายการ`,
+      });
+    }
+    return res;
+  }, [activeSchool.id, currentUser]);
+
+  const dispatchExamEligibilityEarlyWarnings = useCallback((options: {
+    targetStudentIds: string[];
+    targetCourseId?: string;
+    nextPeriodAttendance: PeriodAttendanceRecord[];
+    nextLeaveRequests: LeaveRequest[];
+    warningThresholdPercent: number;
+    dateStr?: string;
+  }) => {
+    if (!activeSchool.id || options.targetStudentIds.length === 0) return;
+    const poolStudents = activeSchoolStudents.length > 0 ? activeSchoolStudents : students;
+    const targetIdSet = new Set(options.targetStudentIds);
+    const affectedStudents = poolStudents.filter(
+      (s) => targetIdSet.has(s.id) || (s.studentIdNumber ? targetIdSet.has(s.studentIdNumber) : false),
+    );
+    if (affectedStudents.length === 0) return;
+
+    const targetCourses = options.targetCourseId
+      ? courses.filter((c) => c.id === options.targetCourseId || c.code === options.targetCourseId)
+      : courses;
+    if (targetCourses.length === 0) return;
+
+    const warnings = evaluateSchoolExamEligibilityWarnings({
+      students: affectedStudents,
+      courses: targetCourses,
+      timetableSlots,
+      attendance,
+      periodAttendance: options.nextPeriodAttendance,
+      leaveRequests: options.nextLeaveRequests,
+      remediationLogs: params.remediationLogs || [],
+      teachers: activeSchoolTeachers,
+      warningThresholdPercent: options.warningThresholdPercent,
+    });
+    if (warnings.length === 0) return;
+
+    const dateRef = options.dateStr || getLocalDateString();
+    const weekBucket = getIsoWeekBucket(dateRef);
+
+    const parentItems: Array<{
+      studentId: string;
+      eventId: string;
+      date?: string;
+      title: string;
+      body: string;
+    }> = [];
+
+    for (const item of warnings) {
+      const fullName = `${item.student.firstNameTh} ${item.student.lastNameTh}`.trim() || item.student.studentIdNumber;
+      const isCritical = item.eligibility.riskTier === 'critical';
+      const title = isCritical
+        ? `🚨 เตือนด่วนสิทธิ์สอบ (เสี่ยง มส.): ${fullName}`
+        : `⚠️ เตือนล่วงหน้าเวลาเรียนใกล้เกณฑ์: ${fullName}`;
+      const body =
+        `${fullName} (${item.student.gradeLevel}/${item.student.room}) วิชา ${item.course.code} ${item.course.titleTh} ` +
+        `เวลาเรียนปัจจุบัน ${item.eligibility.attendancePercent}% (${item.eligibility.attendedHours}/${item.eligibility.totalScheduledHours} ชม.) ` +
+        `• ขาด ${item.eligibility.absentPeriodsCount} คาบ / ลา ${item.eligibility.approvedLeavePeriodsCount} คาบ ` +
+        `• เหลือสิทธิ์ขาด/ลาอีก ${item.eligibility.maxAbsentHoursRemaining} ชม. ก่อนต่ำกว่า 80%` +
+        (item.homeroomTeacherNames.length > 0 ? ` • ครูประจำชั้น: ${item.homeroomTeacherNames.join(', ')}` : '');
+
+      const teacherRecipients = Array.from(new Set([...item.subjectTeacherIds, ...item.homeroomTeacherIds])).filter(Boolean);
+
+      void sendEduVerseNotification({
+        title,
+        body,
+        category: 'attendance',
+        priority: 'urgent',
+        tag: `exam-risk:${item.course.id}:${item.student.id}:${item.eligibility.riskTier}:${weekBucket}`,
+        dedupeByTag: true,
+        schoolId: activeSchool.id,
+        targetUserIds: teacherRecipients.length > 0 ? teacherRecipients : undefined,
+        targetStudentIds: [item.student.id],
+        targetRoles: ['teacher', 'admin', 'super_admin'],
+        dispatchRemotePush: true,
+        excludeSelf: false,
+      }).catch(() => {});
+
+      parentItems.push({
+        studentId: item.student.id,
+        eventId: `exam-risk:${item.course.id}:${item.eligibility.riskTier}:${weekBucket}`,
+        date: dateRef,
+        title,
+        body,
+      });
+    }
+
+    if (parentItems.length > 0) {
+      const criticalCount = warnings.filter((w) => w.eligibility.riskTier === 'critical').length;
+      const warningCount = warnings.filter((w) => w.eligibility.riskTier === 'warning').length;
+      void dispatchExamEligibilityAlertsOnServer({
+        schoolId: activeSchool.id,
+        parentItems,
+        staffSummary: {
+          categoryKey: `exam_eligibility:${dateRef}:${weekBucket}`,
+          dedupeDaily: true,
+          title: criticalCount > 0
+            ? `🚨 แจ้งเตือนเสี่ยง มส. (${criticalCount} รายการ) / เฝ้าระวัง (${warningCount} รายการ)`
+            : `⚠️ แจ้งเตือนเวลาเรียนใกล้ถึงเกณฑ์สิทธิ์สอบ (${warningCount} รายการ)`,
+          body: warnings
+            .slice(0, 4)
+            .map((w) => `${w.student.firstNameTh} ${w.student.lastNameTh} (${w.course.code}: ${w.eligibility.attendancePercent}%)`)
+            .join(', '),
+        },
+      }).catch(() => {});
+    }
+  }, [activeSchool.id, activeSchoolStudents, activeSchoolTeachers, attendance, courses, params.remediationLogs, students, timetableSlots]);
+
+  const handleCreatePickupPass = useCallback(async (payload: {
+    studentId: string;
+    pickupType: PickupPassType;
+    delegateName: string;
+    delegateRelation: string;
+    delegatePhone: string;
+    reason?: string;
+    pickupDate?: string;
+  }): Promise<ParentPickupPass> => {
+    if (!activeSchool.id) throw new Error('ไม่พบรหัสโรงเรียน');
+    const created = await createPickupPassOnServer({ schoolId: activeSchool.id, ...payload });
+    params.setPickupPasses?.((prev) => [created, ...prev.filter((p) => p.id !== created.id)]);
+    if (currentUser) {
+      appendAuditLog(activeSchool.id, {
+        actorName: currentUser.fullNameTh || currentUser.fullNameEn || currentUser.email,
+        actorRole: currentUser.role,
+        actionType: 'pickup_pass_created',
+        targetLabel: created.studentName,
+        details: `ออกบัตรรับตัว (${created.passCode}) ผู้มารับ: ${created.delegateName}`,
+      });
+    }
+    return created;
+  }, [activeSchool.id, currentUser, params]);
+
+  const handleVerifyPickupPass = useCallback(async (payload: {
+    passId?: string;
+    scanCode?: string;
+    location?: 'gate' | 'infirmary' | 'homeroom';
+    recordCheckout?: boolean;
+    note?: string;
+  }) => {
+    if (!activeSchool.id) throw new Error('ไม่พบรหัสโรงเรียน');
+    const result = await verifyPickupPassOnServer({ schoolId: activeSchool.id, ...payload });
+    params.setPickupPasses?.((prev) =>
+      prev.map((p) => (p.id === result.pass.id ? result.pass : p)),
+    );
+    if (result.pass.verifiedLocation === 'infirmary' || result.pass.pickupType === 'infirmary_pickup') {
+      const todayStr = getLocalDateString();
+      setInfirmaryVisits((prev) =>
+        prev.map((v) =>
+          v.studentId === result.pass.studentId &&
+          v.visitDate === todayStr &&
+          (v.status === 'resting' || v.status === 'hospital')
+            ? { ...v, status: 'sent_home' }
+            : v,
+        ),
+      );
+    }
+    if (currentUser) {
+      appendAuditLog(activeSchool.id, {
+        actorName: currentUser.fullNameTh || currentUser.fullNameEn || currentUser.email,
+        actorRole: currentUser.role,
+        actionType: 'pickup_pass_verified',
+        targetLabel: result.pass.studentName,
+        details: `ยืนยันส่งมอบตัว (${result.pass.passCode}) ให้ ${result.pass.delegateName}`,
+      });
+    }
+    return result;
+  }, [activeSchool.id, currentUser, params, setInfirmaryVisits]);
+
+  const handleCancelPickupPass = useCallback(async (passId: string): Promise<ParentPickupPass> => {
+    if (!activeSchool.id) throw new Error('ไม่พบรหัสโรงเรียน');
+    const updated = await cancelPickupPassOnServer({ schoolId: activeSchool.id, passId });
+    params.setPickupPasses?.((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    return updated;
+  }, [activeSchool.id, params]);
+
+  const handleCreateRemediationLog = useCallback(async (payload: {
+    studentId: string;
+    courseId: string;
+    courseCode?: string;
+    courseTitleTh?: string;
+    remediationType: ExamRemediationType;
+    creditedHours: number;
+    activityTitle: string;
+    notes?: string;
+    completedDate?: string;
+  }): Promise<ExamRemediationLog> => {
+    if (!activeSchool.id) throw new Error('ไม่พบรหัสโรงเรียน');
+    const created = await createRemediationLogOnServer({ schoolId: activeSchool.id, ...payload });
+    params.setRemediationLogs?.((prev) => [created, ...prev.filter((r) => r.id !== created.id)]);
+    if (currentUser) {
+      appendAuditLog(activeSchool.id, {
+        actorName: currentUser.fullNameTh || currentUser.fullNameEn || currentUser.email,
+        actorRole: currentUser.role,
+        actionType: 'ms_remediation_logged',
+        targetLabel: `${created.courseCode || created.courseId} (${created.studentId})`,
+        details: `บันทึกชดเชยเวลาเรียนแก้ มส. +${created.creditedHours} ชม.: ${created.activityTitle}`,
+      });
+    }
+    return created;
+  }, [activeSchool.id, currentUser, params]);
+
+  const handleDispatchAcademicRiskAlerts = useCallback(async () => {
+    if (!activeSchool.id) throw new Error('ไม่พบรหัสโรงเรียน');
+    const flags = featureFlagsBySchool[activeSchool.id] || getSchoolFeatureFlags(activeSchool.id, activeSchool.schoolTier || 'enterprise');
+    const policy = normalizeAttendanceAlertPolicy(flags);
+    if (!policy.academicRiskWarningEnabled) {
+      throw new Error('ผู้ดูแลระบบโรงเรียนปิดการใช้งานระบบเฝ้าระวังเสี่ยงติด ร อยู่');
+    }
+    const todayStr = getLocalDateString();
+    const poolStudents = activeSchoolStudents.length > 0 ? activeSchoolStudents : students;
+    const warnings = evaluateSchoolAcademicRiskWarnings({
+      students: poolStudents,
+      courses,
+      assignments: params.assignments || [],
+      homeworkSubmissions: params.homeworkSubmissions || [],
+      grades: params.grades || [],
+      teachers: activeSchoolTeachers,
+      timetableSlots,
+      todayDateStr: todayStr,
+      missingAssignmentsThreshold: policy.academicRiskMissingAssignmentsThreshold,
+      minScorePercent: policy.academicRiskMinScorePercent,
+    });
+
+    if (warnings.length === 0) {
+      return { storedCount: 0, pushDelivered: 0, emailSent: 0, staffNotified: false, warningsCount: 0 };
+    }
+
+    const weekBucket = getIsoWeekBucket(todayStr);
+    const parentItems = warnings.slice(0, 80).map((item) => {
+      const fullName = `${item.student.firstNameTh} ${item.student.lastNameTh}`.trim() || item.student.studentIdNumber;
+      const title = item.risk.riskTier === 'critical'
+        ? `🚨 เตือนเสี่ยงติด ร / งานค้างวิกฤต: ${fullName}`
+        : `⚠️ เฝ้าระวังงานค้างและคะแนนเก็บ: ${fullName}`;
+      const body = `วิชา ${item.course.code} ${item.course.titleTh} • ${item.risk.reasonsTh.join(' • ')}`;
+      return {
+        studentId: item.student.id,
+        eventId: `acad-risk:${item.course.id}:${item.risk.riskTier}:${weekBucket}`,
+        date: todayStr,
+        title,
+        body,
+      };
+    });
+
+    for (const item of warnings.slice(0, 40)) {
+      const fullName = `${item.student.firstNameTh} ${item.student.lastNameTh}`.trim() || item.student.studentIdNumber;
+      const recipients = Array.from(new Set([...item.subjectTeacherIds, ...item.homeroomTeacherIds])).filter(Boolean);
+      void sendEduVerseNotification({
+        title: item.risk.riskTier === 'critical' ? `🚨 เตือนเสี่ยงติด ร: ${fullName}` : `⚠️ เฝ้าระวังงานค้าง: ${fullName}`,
+        body: `วิชา ${item.course.code} ${item.course.titleTh} • ${item.risk.reasonsTh.join(' • ')}`,
+        category: 'homework',
+        priority: 'urgent',
+        tag: `acad-risk:${item.course.id}:${item.student.id}:${weekBucket}`,
+        dedupeByTag: true,
+        schoolId: activeSchool.id,
+        targetUserIds: recipients.length > 0 ? recipients : undefined,
+        targetStudentIds: [item.student.id],
+        targetRoles: ['teacher', 'admin', 'super_admin'],
+        dispatchRemotePush: true,
+        excludeSelf: false,
+      }).catch(() => {});
+    }
+
+    const res = await dispatchAcademicRiskAlertsOnServer({
+      schoolId: activeSchool.id,
+      parentItems,
+      staffSummary: {
+        categoryKey: `academic_risk:${todayStr}`,
+        dedupeDaily: false,
+        title: `📚 แจ้งเตือนเสี่ยงติด ร / งานค้างส่ง (${warnings.length} รายการ)`,
+        body: warnings
+          .slice(0, 4)
+          .map((w) => `${w.student.firstNameTh} ${w.student.lastNameTh} (${w.course.code})`)
+          .join(', '),
+      },
+    });
+    if (currentUser) {
+      appendAuditLog(activeSchool.id, {
+        actorName: currentUser.fullNameTh || currentUser.fullNameEn || currentUser.email,
+        actorRole: currentUser.role,
+        actionType: 'academic_risk_alert',
+        targetLabel: todayStr,
+        details: `แจ้งเตือนเสี่ยงติด ร / งานค้าง ${warnings.length} รายการ • ผู้ปกครอง ${res.storedCount} รายการ`,
+      });
+    }
+    return { ...res, warningsCount: warnings.length };
+  }, [activeSchool.id, activeSchool.schoolTier, activeSchoolStudents, activeSchoolTeachers, courses, currentUser, featureFlagsBySchool, params.assignments, params.grades, params.homeworkSubmissions, students, timetableSlots]);
+
+  const handleRunHomeroomDigest = useCallback(async (options?: {
+    dryRun?: boolean;
+    dedupeDaily?: boolean;
+    targetRoomKey?: string;
+  }): Promise<HomeroomDigestClientResult> => {
+    if (!activeSchool.id) throw new Error('ไม่พบรหัสโรงเรียน');
+    const res = await runHomeroomDigestOnServer({ schoolId: activeSchool.id, ...options });
+    if (!res.dryRun && currentUser && res.digestsSent > 0) {
+      appendAuditLog(activeSchool.id, {
+        actorName: currentUser.fullNameTh || currentUser.fullNameEn || currentUser.email,
+        actorRole: currentUser.role,
+        actionType: 'homeroom_digest_sent',
+        targetLabel: res.dateStr,
+        details: `ส่งสรุปประจำวันครูประจำชั้น ${res.digestsSent} ห้องเรียน (Push ${res.pushDelivered})`,
       });
     }
     return res;
@@ -436,46 +812,86 @@ export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandler
       data: { studentId, status, date: todayStr },
     });
 
-    if (st && currentUser && ['admin', 'super_admin', 'teacher'].includes(currentUser.role)) {
+    if (st && activeSchool.id) {
       const schoolFlags = featureFlagsBySchool[activeSchool.id] || getSchoolFeatureFlags(activeSchool.id, activeSchool.schoolTier || 'enterprise');
       const alertPolicy = normalizeAttendanceAlertPolicy(schoolFlags);
-      if (status === 'absent') {
-        const excusedByLeave = hasApprovedLeaveForDate(st, leaveRequests, todayStr);
-        if (!excusedByLeave && alertPolicy.autoNotifyParentOnAbsent) {
-          void dispatchRecordedAbsenceAlertsOnServer({
-            schoolId: activeSchool.id,
-            items: [
-              {
-                studentId: st.id,
-                eventId: `absent:${todayStr}`,
-                date: todayStr,
-                title: `⚠️ แจ้งเตือนบุตรหลานขาดเรียน: ${st.firstNameTh} ${st.lastNameTh}`,
-                body: `บันทึกสถานะขาดเรียนของ ${st.firstNameTh} ${st.lastNameTh} (${st.gradeLevel} ห้อง ${st.room}) วันที่ ${todayStr} เวลา ${nowTime} หากลาป่วย/ลากิจสามารถแจ้งเหตุผลได้ทันที`,
-              },
-            ],
-          }).catch(() => {
-            void sendPrivateParentNotification({
+      const isStaffActor = Boolean(currentUser && ['admin', 'super_admin', 'teacher'].includes(currentUser.role));
+
+      if (isCheckOut) {
+        if (alertPolicy.autoNotifyParentOnCheckout) {
+          if (currentUser?.role === 'student') {
+            void notifyStudentSelfCheckoutOnServer({
               schoolId: activeSchool.id,
               studentId: st.id,
-              eventId: `absent:${todayStr}`,
-              category: 'attendance',
-              title: `⚠️ แจ้งเตือนบุตรหลานขาดเรียน: ${st.firstNameTh} ${st.lastNameTh}`,
-              body: `${st.firstNameTh} ${st.lastNameTh} • ขาดเรียน วันที่ ${todayStr} เวลา ${nowTime}`,
+              recordId: attendanceRecordId,
+              date: todayStr,
+              time: nowTime,
+              gateName: extra?.location?.geofenceZoneName,
             }).catch(() => {});
+          } else if (isStaffActor) {
+            const checkoutTitle = `🟢 แจ้งเตือนปลอดภัยช่วงเลิกเรียน: ${st.firstNameTh} ${st.lastNameTh}`;
+            const checkoutBody = `${st.firstNameTh} ${st.lastNameTh} (${st.gradeLevel} ห้อง ${st.room}) เช็คเอาท์ออกจากโรงเรียนเวลา ${nowTime} น.${extra?.location?.geofenceZoneName ? ` • ${extra.location.geofenceZoneName}` : ''}`;
+            void dispatchRecordedAbsenceAlertsOnServer({
+              schoolId: activeSchool.id,
+              items: [
+                {
+                  studentId: st.id,
+                  eventId: `checkout:${todayStr}:${attendanceRecordId}`,
+                  date: todayStr,
+                  title: checkoutTitle,
+                  body: checkoutBody,
+                },
+              ],
+            }).catch(() => {
+              void sendPrivateParentNotification({
+                schoolId: activeSchool.id,
+                studentId: st.id,
+                eventId: attendanceRecordId,
+                category: 'attendance',
+                title: checkoutTitle,
+                body: checkoutBody,
+              }).catch(() => {});
+            });
+          }
+        }
+      } else if (isStaffActor) {
+        if (status === 'absent') {
+          const excusedByLeave = hasApprovedLeaveForDate(st, leaveRequests, todayStr);
+          if (!excusedByLeave && alertPolicy.autoNotifyParentOnAbsent) {
+            void dispatchRecordedAbsenceAlertsOnServer({
+              schoolId: activeSchool.id,
+              items: [
+                {
+                  studentId: st.id,
+                  eventId: `absent:${todayStr}`,
+                  date: todayStr,
+                  title: `⚠️ แจ้งเตือนบุตรหลานขาดเรียน: ${st.firstNameTh} ${st.lastNameTh}`,
+                  body: `บันทึกสถานะขาดเรียนของ ${st.firstNameTh} ${st.lastNameTh} (${st.gradeLevel} ห้อง ${st.room}) วันที่ ${todayStr} เวลา ${nowTime} หากลาป่วย/ลากิจสามารถแจ้งเหตุผลได้ทันที`,
+                },
+              ],
+            }).catch(() => {
+              void sendPrivateParentNotification({
+                schoolId: activeSchool.id,
+                studentId: st.id,
+                eventId: `absent:${todayStr}`,
+                category: 'attendance',
+                title: `⚠️ แจ้งเตือนบุตรหลานขาดเรียน: ${st.firstNameTh} ${st.lastNameTh}`,
+                body: `${st.firstNameTh} ${st.lastNameTh} • ขาดเรียน วันที่ ${todayStr} เวลา ${nowTime}`,
+              }).catch(() => {});
+            });
+          }
+        } else {
+          void sendPrivateParentNotification({
+            schoolId: activeSchool.id,
+            studentId: st.id,
+            eventId: attendanceRecordId,
+            category: 'attendance',
+            title: 'บันทึกการเข้าโรงเรียนแล้ว',
+            body: `${st.firstNameTh} ${st.lastNameTh} • ${statusLabel} เวลา ${nowTime}`,
+          }).catch((error: unknown) => {
+            console.error('Could not send private attendance notification to linked parents:', error);
           });
         }
-      } else {
-        const privateTitle = isCheckOut ? 'บันทึกการออกจากโรงเรียนแล้ว' : 'บันทึกการเข้าโรงเรียนแล้ว';
-        void sendPrivateParentNotification({
-          schoolId: activeSchool.id,
-          studentId: st.id,
-          eventId: attendanceRecordId,
-          category: 'attendance',
-          title: privateTitle,
-          body: `${st.firstNameTh} ${st.lastNameTh} • ${statusLabel} เวลา ${nowTime}`,
-        }).catch((error: unknown) => {
-          console.error('Could not send private attendance notification to linked parents:', error);
-        });
       }
     }
 
@@ -801,6 +1217,31 @@ export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandler
         }).catch(() => {});
       }
 
+      if (!isCheckout && activeSchool.id && alertPolicy.autoNotifyExamEligibilityRisk) {
+        const mergedPeriodAttendance = [...periodAttendance];
+        for (const rec of taggedRecords) {
+          const idx = mergedPeriodAttendance.findIndex(
+            (p) =>
+              p.id === rec.id ||
+              (p.studentId === rec.studentId &&
+                p.courseId === rec.courseId &&
+                p.date === rec.date &&
+                p.periodNumber === rec.periodNumber &&
+                (p.recordType || 'check_in') === (rec.recordType || 'check_in')),
+          );
+          if (idx >= 0) mergedPeriodAttendance[idx] = rec;
+          else mergedPeriodAttendance.push(rec);
+        }
+        dispatchExamEligibilityEarlyWarnings({
+          targetStudentIds: Array.from(new Set(taggedRecords.map((r) => r.studentId))),
+          targetCourseId: firstRec.courseId || firstRec.courseCode,
+          nextPeriodAttendance: mergedPeriodAttendance,
+          nextLeaveRequests: leaveRequests,
+          warningThresholdPercent: alertPolicy.examEligibilityWarningThresholdPercent,
+          dateStr: firstRec.date,
+        });
+      }
+
       if (taggedRecords.length === 1) {
         const singleTitle = isCheckout
           ? '🔴 เช็คชื่อออกคาบเรียนสำเร็จ (Check-out)'
@@ -918,6 +1359,31 @@ export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandler
               userType: targetReq.userRole,
             },
           );
+        }
+
+        if (targetReq.userRole === 'student' && activeSchool.id) {
+          const schoolFlags = featureFlagsBySchool[activeSchool.id] || getSchoolFeatureFlags(activeSchool.id, activeSchool.schoolTier || 'enterprise');
+          const alertPolicy = normalizeAttendanceAlertPolicy(schoolFlags);
+          if (alertPolicy.autoNotifyExamEligibilityRisk) {
+            const nextLeaves = leaveRequests.map((req) =>
+              req.id === reqId
+                ? {
+                    ...req,
+                    status: 'approved' as LeaveStatus,
+                    approvalRemarks: remarks || req.approvalRemarks,
+                    approvedBy: approverName,
+                  }
+                : req,
+            );
+            dispatchExamEligibilityEarlyWarnings({
+              targetStudentIds: [targetReq.userId],
+              targetCourseId: targetReq.leaveScope === 'period_hourly' ? (targetReq.courseId || targetReq.courseCode) : undefined,
+              nextPeriodAttendance: periodAttendance,
+              nextLeaveRequests: nextLeaves,
+              warningThresholdPercent: alertPolicy.examEligibilityWarningThresholdPercent,
+              dateStr: targetReq.startDate || todayStr,
+            });
+          }
         }
       }
     }
@@ -1083,6 +1549,56 @@ export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandler
           payload: taggedVisit,
         });
       });
+
+      if (taggedVisit.parentNotified) {
+        const statusText =
+          taggedVisit.status === 'hospital'
+            ? 'นำส่งโรงพยาบาล'
+            : taggedVisit.status === 'sent_home'
+              ? 'ผู้ปกครองรับกลับบ้าน'
+              : taggedVisit.status === 'discharged'
+                ? 'อาการดีขึ้น กลับเข้าเรียนแล้ว'
+                : 'กำลังนอนพักเตียงในห้องพยาบาล';
+        const infirmaryTitle = `🏥 แจ้งเตือนห้องพยาบาล: ${taggedVisit.studentName}`;
+        const infirmaryBody = `${taggedVisit.studentName} (${taggedVisit.gradeRoom}) เข้าห้องพยาบาลเวลา ${taggedVisit.visitTime} น. • อาการ: ${taggedVisit.symptoms} (อุณหภูมิ ${taggedVisit.temperature}°C)${taggedVisit.bedNumber ? ` • ${taggedVisit.bedNumber}` : ''} • สถานะ: ${statusText}`;
+        void dispatchRecordedAbsenceAlertsOnServer({
+          schoolId: activeSchool.id,
+          items: [
+            {
+              studentId: taggedVisit.studentId,
+              eventId: `infirmary:${taggedVisit.visitDate}:${taggedVisit.id}`,
+              date: taggedVisit.visitDate,
+              title: infirmaryTitle,
+              body: infirmaryBody,
+            },
+          ],
+        }).catch(() => {
+          void sendPrivateParentNotification({
+            schoolId: activeSchool.id,
+            studentId: taggedVisit.studentId,
+            eventId: `infirmary:${taggedVisit.id}`,
+            category: 'attendance',
+            title: infirmaryTitle,
+            body: infirmaryBody,
+          }).catch(() => {});
+        });
+      }
+
+      if (taggedVisit.status === 'resting' || taggedVisit.status === 'hospital') {
+        void sendEduVerseNotification({
+          title: taggedVisit.status === 'hospital' ? `🚑 นำส่ง รพ.: ${taggedVisit.studentName}` : `🏥 นักเรียนพักห้องพยาบาล: ${taggedVisit.studentName}`,
+          body: `${taggedVisit.gradeRoom} • อาการ: ${taggedVisit.symptoms} (${taggedVisit.temperature}°C)${taggedVisit.bedNumber ? ` • ${taggedVisit.bedNumber}` : ''} เวลา ${taggedVisit.visitTime} น.`,
+          category: 'system',
+          priority: 'urgent',
+          tag: `infirmary-active-${taggedVisit.id}`,
+          dedupeByTag: true,
+          schoolId: activeSchool.id,
+          targetRoles: ['teacher', 'admin', 'super_admin'],
+          targetStudentIds: [taggedVisit.studentId],
+          dispatchRemotePush: true,
+          excludeSelf: true,
+        }).catch(() => {});
+      }
     }
   };
 
@@ -1201,6 +1717,13 @@ export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandler
   return {
     handleCleanupDueSelfies,
     handleRunAbsenceAlertSweep,
+    handleRunSafeCheckoutSweep,
+    handleCreatePickupPass,
+    handleVerifyPickupPass,
+    handleCancelPickupPass,
+    handleCreateRemediationLog,
+    handleDispatchAcademicRiskAlerts,
+    handleRunHomeroomDigest,
     handleRegisterSubmittedLeaveRequest,
     handleRecordAttendance,
     handleBulkImportAttendance,

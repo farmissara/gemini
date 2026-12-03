@@ -20,9 +20,18 @@ async function withServer(getEnv: (key: string) => string, fn: (baseUrl: string)
 }
 
 describe('absenceAlertRoutes security & configuration guards', () => {
-  it('enforces Bearer auth on /run, /notify-recorded, and /parent-excuse', async () => {
+  const protectedRoutes = [
+    '/run',
+    '/notify-recorded',
+    '/parent-excuse',
+    '/safe-checkout/run',
+    '/self-checkout-notify',
+    '/exam-eligibility/notify',
+  ];
+
+  it('enforces Bearer auth on all absence, safe-checkout, and exam-eligibility routes', async () => {
     await withServer(() => '', async (baseUrl) => {
-      for (const path of ['/run', '/notify-recorded', '/parent-excuse']) {
+      for (const path of protectedRoutes) {
         const res = await fetch(`${baseUrl}${path}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -37,7 +46,7 @@ describe('absenceAlertRoutes security & configuration guards', () => {
 
   it('returns 503 SERVICE_ROLE_UNAVAILABLE when server Supabase credentials are not configured', async () => {
     await withServer(() => '', async (baseUrl) => {
-      for (const path of ['/run', '/notify-recorded', '/parent-excuse']) {
+      for (const path of protectedRoutes) {
         const res = await fetch(`${baseUrl}${path}`, {
           method: 'POST',
           headers: {

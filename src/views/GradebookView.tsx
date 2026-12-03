@@ -7,12 +7,16 @@ import {
   AuthUser,
   BehaviorRecord,
   Course,
+  ExamRemediationLog,
+  ExamRemediationType,
   GradeRecord,
   GradingSystem,
   HomeworkSubmission,
   InfirmaryVisit,
+  LeaveRequest,
   PeriodAttendanceRecord,
   School,
+  SchoolFeatureFlags,
   SdqAssessment,
   Student,
   SystemConfig,
@@ -22,6 +26,9 @@ import {
 } from '../types';
 import { calculateGrade, formatSemesterLabel, getGradingScaleLegend } from '../lib/schoolSettings';
 import { calculateStudentCourseEligibility } from '../lib/examEligibility';
+import { calculateStudentCourseAcademicRisk } from '../lib/academicRiskWarning';
+import { getLocalDateString } from '../lib/date';
+import { normalizeAttendanceAlertPolicy } from '../lib/attendanceAlertsLogic';
 import { FutureNavIcon } from '../components/common/FutureIcon';
 import { PageHeader } from '../components/common/PageShell';
 import {
@@ -51,6 +58,7 @@ import {
   Calculator,
   RotateCcw,
   Trash2,
+  Clock,
 } from 'lucide-react';
 import { Pp5OfficialForm, Pp6OfficialForm } from '../components/OfficialMoeForms';
 import { ModuleTourTrigger } from '../components/guide/GuideTourContext';
@@ -99,6 +107,7 @@ import { Pp5CoreRoomSummaryView } from '../components/Pp5CoreRoomSummaryView';
 import { ThreeSemesterAchievementTrendChart } from '../components/ThreeSemesterAchievementTrendChart';
 import { MoeDocViewSelection, MoeStudentDocumentCenter } from '../components/MoeStudentDocumentCenter';
 import { ConfirmActionModal } from '../components/modals/ConfirmActionModal';
+import { BaseModal } from '../components/common/BaseModal';
 import {
   getPp3ApprovalStatusMeta,
   getStudentRegistryRecord,
@@ -150,6 +159,20 @@ interface GradebookViewProps {
   timetableSlots?: TimetableSlot[];
   attendance?: AttendanceRecord[];
   periodAttendance?: PeriodAttendanceRecord[];
+  leaveRequests?: LeaveRequest[];
+  featureFlags?: SchoolFeatureFlags;
+  remediationLogs?: ExamRemediationLog[];
+  onCreateRemediationLog?: (payload: {
+    studentId: string;
+    courseId: string;
+    courseCode?: string;
+    courseTitleTh?: string;
+    remediationType: ExamRemediationType;
+    creditedHours: number;
+    activityTitle: string;
+    notes?: string;
+    completedDate?: string;
+  }) => Promise<ExamRemediationLog>;
   behaviorRecords?: BehaviorRecord[];
   sdqAssessments?: SdqAssessment[];
   infirmaryVisits?: InfirmaryVisit[];
@@ -198,6 +221,10 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
   timetableSlots = [],
   attendance = [],
   periodAttendance = [],
+  leaveRequests = [],
+  featureFlags,
+  remediationLogs = [],
+  onCreateRemediationLog,
   behaviorRecords = [],
   sdqAssessments = [],
   infirmaryVisits = [],
@@ -265,7 +292,18 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
   const [pp6CoursePage, setPp6CoursePage] = useState(0);
   const [gradeRoomFilter, setGradeRoomFilter] = useState('all');
   const [gradeLevelFilter, setGradeLevelFilter] = useState('all');
-  const [gradeEligibilityFilter, setGradeEligibilityFilter] = useState<'all' | 'eligible' | 'at_risk'>('all');
+  const [gradeEligibilityFilter, setGradeEligibilityFilter] = useState<'all' | 'eligible' | 'near_risk' | 'at_risk'>('all');
+  const alertPolicy = normalizeAttendanceAlertPolicy(featureFlags);
+  const examWarningThresholdPercent = alertPolicy.examEligibilityWarningThresholdPercent;
+  const msRemediationEnabled = alertPolicy.msRemediationEnabled;
+  const academicRiskWarningEnabled = alertPolicy.academicRiskWarningEnabled;
+  const todayDateStr = getLocalDateString();
+  const [remediationTarget, setRemediationTarget] = useState<{ student: Student; course: Course } | null>(null);
+  const [remediationType, setRemediationType] = useState<ExamRemediationType>('makeup_class');
+  const [remediationHours, setRemediationHours] = useState<number>(2);
+  const [remediationTitle, setRemediationTitle] = useState<string>('เรียนชดเชยเวลาเรียนแก้ มส.');
+  const [remediationNotes, setRemediationNotes] = useState<string>('');
+  const [isSavingRemediation, setIsSavingRemediation] = useState<boolean>(false);
   const [autoNotifyEnabled, setAutoNotifyEnabled] = useState(true);
   const [gradeAlertBanner, setGradeAlertBanner] = useState<{ message: string; detail?: string } | null>(null);
   const [showAddGradeForm, setShowAddGradeForm] = useState(false);
@@ -412,16 +450,34 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
   const gradebookRows = courseGrades.flatMap((grade) => {
     const student = studentsById.get(grade.studentId);
     if (!student) return [];
+    const eligibility = calculateStudentCourseEligibility({
+      student,
+      course: selectedCourse,
+      timetableSlots,
+      attendance,
+      periodAttendance,
+      leaveRequests,
+      remediationLogs: msRemediationEnabled ? remediationLogs : [],
+      warningThresholdPercent: examWarningThresholdPercent,
+    });
+    const academicRisk =
+      academicRiskWarningEnabled && selectedCourse
+        ? calculateStudentCourseAcademicRisk({
+            student,
+            course: selectedCourse,
+            assignments,
+            homeworkSubmissions,
+            grades: courseGrades,
+            todayDateStr,
+            missingAssignmentsThreshold: alertPolicy.academicRiskMissingAssignmentsThreshold,
+            minScorePercent: alertPolicy.academicRiskMinScorePercent,
+          })
+        : null;
     return [{
       grade,
       student,
-      eligibility: calculateStudentCourseEligibility({
-        student,
-        course: selectedCourse,
-        timetableSlots,
-        attendance,
-        periodAttendance,
-      }),
+      eligibility,
+      academicRisk,
     }];
   });
   const gradeRoomOptions = Array.from(new Set(gradebookRows.map(({ student }) => student.room).filter(Boolean)))
@@ -433,6 +489,7 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
     if (gradeRoomFilter !== 'all' && student.room !== gradeRoomFilter) return false;
     if (gradeLevelFilter !== 'all' && student.gradeLevel !== gradeLevelFilter) return false;
     if (gradeEligibilityFilter === 'at_risk' && !eligibility.isAtRiskMs) return false;
+    if (gradeEligibilityFilter === 'near_risk' && eligibility.riskTier !== 'warning') return false;
     if (gradeEligibilityFilter === 'eligible' && eligibility.isAtRiskMs) return false;
 
     if (gradeStatusFilter !== 'all') {
@@ -1480,6 +1537,8 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
         timetableSlots,
         attendance,
         periodAttendance,
+        leaveRequests,
+        warningThresholdPercent: examWarningThresholdPercent,
       });
       const summary = calculateStudentAcademicSummary({
         student: s,
@@ -1546,6 +1605,8 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
             timetableSlots,
             attendance,
             periodAttendance,
+            leaveRequests,
+            warningThresholdPercent: examWarningThresholdPercent,
           })
         : { attendancePercent: 95, isAtRiskMs: false };
       const disp = resolveEffectiveGrade(g, course, systemConfig.gradingSystem, eligibility.isAtRiskMs);
@@ -2260,7 +2321,7 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
                       value={gradeEligibilityFilter}
                       onChange={(event) => {
                         const value = event.target.value;
-                        if (value === 'all' || value === 'eligible' || value === 'at_risk') {
+                        if (value === 'all' || value === 'eligible' || value === 'near_risk' || value === 'at_risk') {
                           setGradeEligibilityFilter(value);
                         }
                         setGradePage(0);
@@ -2269,6 +2330,7 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
                     >
                       <option value="all">เวลาเรียนทั้งหมด</option>
                       <option value="eligible">มีสิทธิ์สอบ (≥80%)</option>
+                      <option value="near_risk">เตือนล่วงหน้า (ใกล้เกณฑ์ &lt;{examWarningThresholdPercent}%)</option>
                       <option value="at_risk">เสี่ยง มส. (&lt;80%)</option>
                     </select>
                   </>
@@ -2817,7 +2879,7 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
                     );
                   }
 
-                  return visibleGradebookRows.map(({ grade, student, eligibility }) => {
+                  return visibleGradebookRows.map(({ grade, student, eligibility, academicRisk }) => {
                     return (
                       <tr key={grade.id} className="group hover:bg-[var(--color-card-subtle)] transition-colors">
                         <td className="py-3 px-3 sticky left-0 z-10 bg-[var(--color-card)] group-hover:bg-[var(--color-card-subtle)]">
@@ -2828,8 +2890,22 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
                               className="w-7 h-7 rounded-full object-cover border border-[var(--color-border)]"
                             />
                             <div>
-                              <div className="font-semibold text-[var(--color-text-title)]">
-                                {student.firstNameEn} {student.lastNameEn}
+                              <div className="font-semibold text-[var(--color-text-title)] flex items-center gap-1.5 flex-wrap">
+                                <span>{student.firstNameEn} {student.lastNameEn}</span>
+                                {academicRisk && academicRisk.riskTier !== 'safe' && (
+                                  <span
+                                    title={academicRisk.reasonsTh.join(' • ')}
+                                    className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${
+                                      academicRisk.riskTier === 'critical'
+                                        ? 'bg-rose-100 dark:bg-rose-950/60 border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200'
+                                        : 'bg-amber-100 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200'
+                                    }`}
+                                  >
+                                    {academicRisk.riskTier === 'critical'
+                                      ? `เสี่ยง ร (ค้าง ${academicRisk.missingAssignmentsCount})`
+                                      : `ค้าง ${academicRisk.missingAssignmentsCount} งาน`}
+                                  </span>
+                                )}
                               </div>
                               <div className="text-[10px] text-[var(--color-text-muted)] font-thai">
                                 {student.firstNameTh} ({student.studentIdNumber})
@@ -2843,21 +2919,54 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
                         </td>
 
                         <td className="py-3 px-3 text-center tabular-nums">
-                          {eligibility.isAtRiskMs ? (
-                            <StatusBadge
-                              size="xs"
-                              status="delayed"
-                              title={`เข้าเรียน ${eligibility.attendedHours}/${eligibility.totalScheduledHours} ชม. (ต่ำกว่า 80% เสี่ยง มส.)`}
-                              label={`มส. (${eligibility.attendancePercent}%)`}
-                            />
-                          ) : (
-                            <StatusBadge
-                              size="xs"
-                              status="complete"
-                              title={`เข้าเรียน ${eligibility.attendedHours}/${eligibility.totalScheduledHours} ชม. (มีสิทธิ์สอบตามเกณฑ์)`}
-                              label={`ปกติ (${eligibility.attendancePercent}%)`}
-                            />
-                          )}
+                          <div className="inline-flex flex-col items-center gap-1">
+                            {eligibility.riskTier === 'critical' ? (
+                              <StatusBadge
+                                size="xs"
+                                status="delayed"
+                                title={`เข้าเรียน ${eligibility.attendedHours}/${eligibility.totalScheduledHours} ชม. (ขาด ${eligibility.absentPeriodsCount} คาบ / ลา ${eligibility.approvedLeavePeriodsCount} คาบ · ต่ำกว่า 80% เสี่ยง มส.)`}
+                                label={`มส. (${eligibility.attendancePercent}%)`}
+                              />
+                            ) : eligibility.riskTier === 'warning' ? (
+                              <StatusBadge
+                                size="xs"
+                                status="pending"
+                                title={`เข้าเรียน ${eligibility.attendedHours}/${eligibility.totalScheduledHours} ชม. (ขาด ${eligibility.absentPeriodsCount} คาบ / ลา ${eligibility.approvedLeavePeriodsCount} คาบ · เหลือสิทธิ์ขาดได้อีก ${eligibility.maxAbsentHoursRemaining} ชม. ก่อนถึงเกณฑ์ มส. 80%)`}
+                                label={`ใกล้เกณฑ์ (${eligibility.attendancePercent}%)`}
+                              />
+                            ) : (
+                              <StatusBadge
+                                size="xs"
+                                status="complete"
+                                title={`เข้าเรียน ${eligibility.attendedHours}/${eligibility.totalScheduledHours} ชม. (มีสิทธิ์สอบตามเกณฑ์)`}
+                                label={`ปกติ (${eligibility.attendancePercent}%)`}
+                              />
+                            )}
+                            {msRemediationEnabled && eligibility.remediatedHours > 0 && (
+                              <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                                ซ่อมเสริม +{eligibility.remediatedHours} ชม.
+                              </span>
+                            )}
+                            {msRemediationEnabled &&
+                              effectiveCanEditGrades &&
+                              onCreateRemediationLog &&
+                              selectedCourse &&
+                              (eligibility.riskTier !== 'safe' || grade.letterGrade === 'มส.') && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setRemediationType('makeup_class');
+                                    setRemediationHours(Math.max(1, eligibility.absentPeriodsCount || 2));
+                                    setRemediationTitle('เรียนชดเชยเวลาเรียนแก้ มส.');
+                                    setRemediationNotes('');
+                                    setRemediationTarget({ student, course: selectedCourse });
+                                  }}
+                                  className="px-2 py-0.5 rounded-md border border-emerald-400/70 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 text-[10px] font-bold hover:bg-emerald-100 dark:hover:bg-emerald-900/50 cursor-pointer transition"
+                                >
+                                  + ซ่อมเสริม มส.
+                                </button>
+                              )}
+                          </div>
                         </td>
 
                         <td className="py-3 px-3 text-center">
@@ -3048,6 +3157,22 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
                                 icon: <BellRing className="w-3.5 h-3.5" />,
                                 onClick: () => void triggerGradeAlertNow(grade, false, true),
                               },
+                              ...(msRemediationEnabled && effectiveCanEditGrades && onCreateRemediationLog && selectedCourse
+                                ? [
+                                    {
+                                      id: 'ms_remediation',
+                                      label: 'บันทึกชั่วโมงซ่อมเสริมแก้ มส.',
+                                      icon: <Clock className="w-3.5 h-3.5" />,
+                                      onClick: () => {
+                                        setRemediationType('makeup_class');
+                                        setRemediationHours(Math.max(1, eligibility.absentPeriodsCount || 2));
+                                        setRemediationTitle('เรียนชดเชยเวลาเรียนแก้ มส.');
+                                        setRemediationNotes('');
+                                        setRemediationTarget({ student, course: selectedCourse });
+                                      },
+                                    },
+                                  ]
+                                : []),
                               ...(onPracticeInAi && grade.totalScore < 65
                                 ? [
                                     {
@@ -3108,7 +3233,7 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
                 title={gradebookRows.length === 0 ? 'ไม่มีข้อมูลผลการเรียนในรายวิชานี้' : 'ไม่พบรายการที่ตรงกับคำค้นหาหรือตัวกรองที่เลือก'}
               />
             ) : (
-              filteredGradebookRows.map(({ grade, student }, index) => {
+              filteredGradebookRows.map(({ grade, student, eligibility, academicRisk }, index) => {
                 const isVisible = index >= currentGradePage * gradePageSize && index < (currentGradePage + 1) * gradePageSize;
                 if (!isVisible) return null;
 
@@ -3128,7 +3253,22 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
                           </h4>
                           <p className="text-[10px] text-[var(--color-text-muted)] font-mono">
                             {student.studentIdNumber} • ห้อง {student.room}
+                            {msRemediationEnabled && eligibility.remediatedHours > 0 ? ` • ซ่อมเสริม +${eligibility.remediatedHours} ชม.` : ''}
                           </p>
+                          {academicRisk && academicRisk.riskTier !== 'safe' && (
+                            <span
+                              title={academicRisk.reasonsTh.join(' • ')}
+                              className={`inline-block mt-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold border ${
+                                academicRisk.riskTier === 'critical'
+                                  ? 'bg-rose-100 dark:bg-rose-950/60 border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200'
+                                  : 'bg-amber-100 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200'
+                              }`}
+                            >
+                              {academicRisk.riskTier === 'critical'
+                                ? `เสี่ยง ร (ค้าง ${academicRisk.missingAssignmentsCount})`
+                                : `ค้าง ${academicRisk.missingAssignmentsCount} งาน`}
+                            </span>
+                          )}
                         </div>
                       </div>
 
@@ -3261,6 +3401,22 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
                             icon: <BellRing className="w-3.5 h-3.5" />,
                             onClick: () => void triggerGradeAlertNow(grade, false, true),
                           },
+                          ...(msRemediationEnabled && effectiveCanEditGrades && onCreateRemediationLog && selectedCourse
+                            ? [
+                                {
+                                  id: 'ms_remediation',
+                                  label: 'บันทึกชั่วโมงซ่อมเสริมแก้ มส.',
+                                  icon: <Clock className="w-3.5 h-3.5" />,
+                                  onClick: () => {
+                                    setRemediationType('makeup_class');
+                                    setRemediationHours(Math.max(1, eligibility.absentPeriodsCount || 2));
+                                    setRemediationTitle('เรียนชดเชยเวลาเรียนแก้ มส.');
+                                    setRemediationNotes('');
+                                    setRemediationTarget({ student, course: selectedCourse });
+                                  },
+                                },
+                              ]
+                            : []),
                           ...(onPracticeInAi && grade.totalScore < 65
                             ? [
                                 {
@@ -3541,6 +3697,117 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
             }
           }}
         />
+      )}
+
+      {/* MS Remediation Quick Log Modal */}
+      {remediationTarget && onCreateRemediationLog && (
+        <BaseModal
+          isOpen={true}
+          onClose={() => !isSavingRemediation && setRemediationTarget(null)}
+          zIndexClass="z-50"
+          maxWidthClass="max-w-md"
+          title="บันทึกซ่อมเสริมเวลาเรียนแก้ มส."
+          subtitle={`${remediationTarget.student.firstNameTh} ${remediationTarget.student.lastNameTh} • ${remediationTarget.course.code} ${remediationTarget.course.titleTh}`}
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (isSavingRemediation || !remediationTitle.trim()) return;
+              setIsSavingRemediation(true);
+              try {
+                await onCreateRemediationLog({
+                  studentId: remediationTarget.student.id,
+                  courseId: remediationTarget.course.id,
+                  courseCode: remediationTarget.course.code,
+                  courseTitleTh: remediationTarget.course.titleTh,
+                  remediationType,
+                  creditedHours: Math.max(0.5, Number(remediationHours) || 1),
+                  activityTitle: remediationTitle.trim(),
+                  notes: remediationNotes.trim() || undefined,
+                  completedDate: todayDateStr,
+                });
+                showAlertToast(
+                  `บันทึกซ่อมเสริมแก้ มส. +${remediationHours} ชม. สำเร็จ`,
+                  `${remediationTarget.student.firstNameTh} ${remediationTarget.student.lastNameTh} • ${remediationTarget.course.code}`
+                );
+                setRemediationTarget(null);
+              } catch (err) {
+                emitAppToast({
+                  title: 'บันทึกซ่อมเสริมไม่สำเร็จ',
+                  message: err instanceof Error ? err.message : 'กรุณาลองใหม่อีกครั้ง',
+                  tone: 'error',
+                });
+              } finally {
+                setIsSavingRemediation(false);
+              }
+            }}
+            className="space-y-3 text-xs"
+          >
+            <label className="block space-y-1">
+              <span className="font-semibold text-[var(--color-text-title)]">รูปแบบการซ่อมเสริม</span>
+              <select
+                value={remediationType}
+                onChange={(e) => setRemediationType(e.target.value as ExamRemediationType)}
+                className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2 text-[var(--color-text-title)]"
+              >
+                <option value="makeup_class">เข้าเรียนชดเชย / สอนเสริมเพิ่มเติม</option>
+                <option value="assignment_credit">ส่งชิ้นงาน/โครงงานเทียบเวลาเรียน</option>
+                <option value="medical_waiver">ใบรับรองแพทย์/ยกเว้นเวลาเรียนตามระเบียบ</option>
+              </select>
+            </label>
+            <label className="block space-y-1">
+              <span className="font-semibold text-[var(--color-text-title)]">จำนวนชั่วโมงชดเชยที่อนุมัติ</span>
+              <input
+                type="number"
+                min={0.5}
+                max={60}
+                step={0.5}
+                required
+                value={remediationHours}
+                onChange={(e) => setRemediationHours(Number(e.target.value))}
+                className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2 font-mono text-[var(--color-text-title)]"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="font-semibold text-[var(--color-text-title)]">ชื่อกิจกรรม/หัวข้อซ่อมเสริม</span>
+              <input
+                type="text"
+                required
+                value={remediationTitle}
+                onChange={(e) => setRemediationTitle(e.target.value)}
+                placeholder="เช่น เรียนชดเชยหลังเลิกเรียน / แบบฝึกหัดชุดที่ 1-3"
+                className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2 text-[var(--color-text-title)]"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="font-semibold text-[var(--color-text-title)]">หมายเหตุ (ถ้ามี)</span>
+              <textarea
+                rows={2}
+                value={remediationNotes}
+                onChange={(e) => setRemediationNotes(e.target.value)}
+                placeholder="รายละเอียดเพิ่มเติมสำหรับแจ้งผู้ปกครองและบันทึก ปพ.5"
+                className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2 text-[var(--color-text-title)]"
+              />
+            </label>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={isSavingRemediation}
+                onClick={() => setRemediationTarget(null)}
+                className="px-3 py-1.5 rounded-xl border border-[var(--color-border)] text-[var(--color-text-body)] font-semibold cursor-pointer"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="submit"
+                disabled={isSavingRemediation || !remediationTitle.trim()}
+                className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold cursor-pointer"
+              >
+                {isSavingRemediation ? 'กำลังบันทึก...' : 'บันทึกชดเชยเวลาเรียน'}
+              </button>
+            </div>
+          </form>
+        </BaseModal>
       )}
     </div>
   );

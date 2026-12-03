@@ -26,21 +26,32 @@ import {
   FileText,
   User,
   ExternalLink,
-  Info
+  Info,
+  Send,
+  GraduationCap,
+  RefreshCw
 } from 'lucide-react';
 import { 
   AppLanguage, 
+  Assignment,
   UserRole,
   Student, 
+  Teacher,
   AttendanceRecord, 
+  PeriodAttendanceRecord,
+  TimetableSlot,
+  LeaveRequest,
   GradeRecord, 
   SdqAssessment, 
   BehaviorRecord,
   Course,
+  ExamRemediationLog,
+  ExamRemediationType,
   GradingSystem,
   InfirmaryVisit,
   HomeworkSubmission,
-  RiskInterventionRecord
+  RiskInterventionRecord,
+  SchoolFeatureFlags
 } from '../types';
 import { PagedList } from '../components/PagedList';
 import { BaseModal } from '../components/common/BaseModal';
@@ -54,6 +65,12 @@ import {
   getSchoolInterventions,
   updateSchoolInterventionStatus,
 } from '../lib/campusDataStore';
+import { evaluateSchoolExamEligibilityWarnings } from '../lib/examEligibility';
+import { evaluateSchoolAcademicRiskWarnings } from '../lib/academicRiskWarning';
+import { normalizeAttendanceAlertPolicy } from '../lib/attendanceAlertsLogic';
+import { dispatchExamEligibilityAlertsOnServer } from '../services/supabase/absenceAlertClient';
+import { sendEduVerseNotification } from '../lib/pushNotifications';
+import { getLocalDateString } from '../lib/date';
 
 export interface EnrichedStudentRiskProfile {
   studentId: string;
@@ -104,37 +121,71 @@ export interface EnrichedStudentRiskProfile {
 interface ExecutiveEarlyWarningViewProps {
   schoolId?: string;
   students?: Student[];
+  teachers?: Teacher[];
   attendance?: AttendanceRecord[];
+  periodAttendance?: PeriodAttendanceRecord[];
+  timetableSlots?: TimetableSlot[];
+  leaveRequests?: LeaveRequest[];
   grades?: GradeRecord[];
   courses?: Course[];
   sdqAssessments?: SdqAssessment[];
   behaviorRecords?: BehaviorRecord[];
   infirmaryVisits?: InfirmaryVisit[];
   homeworkSubmissions?: HomeworkSubmission[];
+  assignments?: Assignment[];
+  remediationLogs?: ExamRemediationLog[];
+  featureFlags?: SchoolFeatureFlags;
   lang?: AppLanguage;
   currentRole?: UserRole;
   currentUserName?: string;
   gradingSystem?: GradingSystem;
   onNavigateToTab?: (tab: string) => void;
   onLogIntervention?: (studentName: string, actionTitle: string) => void;
+  onCreateRemediationLog?: (payload: {
+    studentId: string;
+    courseId: string;
+    courseCode?: string;
+    courseTitleTh?: string;
+    remediationType: ExamRemediationType;
+    creditedHours: number;
+    activityTitle: string;
+    notes?: string;
+    completedDate?: string;
+  }) => Promise<ExamRemediationLog>;
+  onDispatchAcademicRiskAlerts?: () => Promise<{
+    storedCount: number;
+    pushDelivered: number;
+    emailSent: number;
+    staffNotified: boolean;
+    warningsCount: number;
+  }>;
 }
 
 export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps> = ({
   schoolId = 'default-school',
   students = [],
+  teachers = [],
   attendance = [],
+  periodAttendance = [],
+  timetableSlots = [],
+  leaveRequests = [],
   grades = [],
   courses = [],
   sdqAssessments = [],
   behaviorRecords = [],
   infirmaryVisits = [],
   homeworkSubmissions = [],
+  assignments = [],
+  remediationLogs = [],
+  featureFlags,
   lang = 'th',
   currentRole = 'super_admin',
   currentUserName = 'ผู้อำนวยการสถานศึกษา',
   gradingSystem = 'thai',
   onNavigateToTab,
-  onLogIntervention
+  onLogIntervention,
+  onCreateRemediationLog,
+  onDispatchAcademicRiskAlerts,
 }) => {
   // Threshold Configurations
   const [absenceThresholdPct, setAbsenceThresholdPct] = useState<number>(20); // 20% absence => <80% attendance (OBEC standard)
@@ -159,6 +210,155 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
   const [savedInterventions, setSavedInterventions] = useState<RiskInterventionRecord[]>(() =>
     getSchoolInterventions(schoolId)
   );
+  const [isDispatchingExamAlerts, setIsDispatchingExamAlerts] = useState(false);
+  const [isDispatchingAcademicRisk, setIsDispatchingAcademicRisk] = useState(false);
+  const [remediationTarget, setRemediationTarget] = useState<{ student: Student; course: Course } | null>(null);
+  const [remediationType, setRemediationType] = useState<ExamRemediationType>('makeup_class');
+  const [remediationHours, setRemediationHours] = useState<number>(2);
+  const [remediationTitle, setRemediationTitle] = useState<string>('เรียนชดเชยเวลาเรียนแก้ มส.');
+  const [remediationNotes, setRemediationNotes] = useState<string>('');
+  const [isSavingRemediation, setIsSavingRemediation] = useState(false);
+
+  const alertPolicy = normalizeAttendanceAlertPolicy(featureFlags);
+  const examWarningThresholdPercent = alertPolicy.examEligibilityWarningThresholdPercent;
+  const msRemediationEnabled = alertPolicy.msRemediationEnabled;
+  const academicRiskWarningEnabled = alertPolicy.academicRiskWarningEnabled;
+  const todayDateStr = getLocalDateString();
+
+  const examEligibilityWarnings = useMemo(
+    () =>
+      evaluateSchoolExamEligibilityWarnings({
+        students,
+        courses,
+        timetableSlots,
+        attendance,
+        periodAttendance,
+        leaveRequests,
+        remediationLogs: msRemediationEnabled ? remediationLogs : [],
+        teachers,
+        warningThresholdPercent: examWarningThresholdPercent,
+      }),
+    [students, courses, timetableSlots, attendance, periodAttendance, leaveRequests, remediationLogs, msRemediationEnabled, teachers, examWarningThresholdPercent],
+  );
+
+  const academicRiskWarnings = useMemo(
+    () =>
+      academicRiskWarningEnabled
+        ? evaluateSchoolAcademicRiskWarnings({
+            students,
+            courses,
+            assignments,
+            homeworkSubmissions,
+            grades,
+            teachers,
+            timetableSlots,
+            todayDateStr,
+            missingAssignmentsThreshold: alertPolicy.academicRiskMissingAssignmentsThreshold,
+            minScorePercent: alertPolicy.academicRiskMinScorePercent,
+          })
+        : [],
+    [
+      academicRiskWarningEnabled,
+      students,
+      courses,
+      assignments,
+      homeworkSubmissions,
+      grades,
+      teachers,
+      timetableSlots,
+      todayDateStr,
+      alertPolicy.academicRiskMissingAssignmentsThreshold,
+      alertPolicy.academicRiskMinScorePercent,
+    ],
+  );
+
+  const handleDispatchAcademicRisk = async () => {
+    if (!onDispatchAcademicRiskAlerts || isDispatchingAcademicRisk || academicRiskWarnings.length === 0) return;
+    setIsDispatchingAcademicRisk(true);
+    try {
+      const res = await onDispatchAcademicRiskAlerts();
+      setNotificationToast(
+        `ส่งแจ้งเตือนเสี่ยงติด ร / งานค้าง ${res.warningsCount} รายการแล้ว (ผู้ปกครอง ${res.storedCount} · Push ${res.pushDelivered} · Email ${res.emailSent})`,
+      );
+      setTimeout(() => setNotificationToast(null), 5000);
+    } catch (error) {
+      setNotificationToast(error instanceof Error ? error.message : 'ไม่สามารถส่งแจ้งเตือนความเสี่ยงติด ร ได้');
+      setTimeout(() => setNotificationToast(null), 5000);
+    } finally {
+      setIsDispatchingAcademicRisk(false);
+    }
+  };
+
+  const handleDispatchExamEligibilityAlerts = async () => {
+    if (isDispatchingExamAlerts || examEligibilityWarnings.length === 0) return;
+    setIsDispatchingExamAlerts(true);
+    try {
+      const todayStr = getLocalDateString();
+      const parentItems = examEligibilityWarnings.slice(0, 60).map((item) => {
+        const fullName = `${item.student.firstNameTh} ${item.student.lastNameTh}`.trim() || item.student.studentIdNumber;
+        const isCritical = item.eligibility.riskTier === 'critical';
+        return {
+          studentId: item.student.id,
+          eventId: `exam-manual:${item.course.id}:${item.eligibility.riskTier}:${todayStr}`,
+          date: todayStr,
+          title: isCritical
+            ? `🚨 เตือนด่วนสิทธิ์สอบ (เสี่ยง มส.): ${fullName}`
+            : `⚠️ เตือนล่วงหน้าเวลาเรียนใกล้เกณฑ์: ${fullName}`,
+          body:
+            `${fullName} (${item.student.gradeLevel}/${item.student.room}) วิชา ${item.course.code} ${item.course.titleTh} ` +
+            `เวลาเรียน ${item.eligibility.attendancePercent}% (${item.eligibility.attendedHours}/${item.eligibility.totalScheduledHours} ชม.) ` +
+            `• เหลือสิทธิ์ขาด/ลาอีก ${item.eligibility.maxAbsentHoursRemaining} ชม. ก่อนต่ำกว่า 80%`,
+        };
+      });
+
+      for (const item of examEligibilityWarnings.slice(0, 30)) {
+        const fullName = `${item.student.firstNameTh} ${item.student.lastNameTh}`.trim() || item.student.studentIdNumber;
+        const recipientIds = Array.from(new Set([...item.subjectTeacherIds, ...item.homeroomTeacherIds])).filter(Boolean);
+        void sendEduVerseNotification({
+          title:
+            item.eligibility.riskTier === 'critical'
+              ? `🚨 เตือนเสี่ยง มส. รายวิชา: ${fullName}`
+              : `⚠️ เฝ้าระวังเวลาเรียนรายวิชา: ${fullName}`,
+          body: `วิชา ${item.course.code} ${item.course.titleTh} • เวลาเรียน ${item.eligibility.attendancePercent}% (เหลือ ${item.eligibility.maxAbsentHoursRemaining} ชม.)`,
+          category: 'attendance',
+          priority: 'urgent',
+          tag: `exam-manual:${item.course.id}:${item.student.id}:${todayStr}`,
+          dedupeByTag: true,
+          schoolId,
+          targetUserIds: recipientIds.length > 0 ? recipientIds : undefined,
+          targetStudentIds: [item.student.id],
+          targetRoles: ['teacher', 'admin', 'super_admin'],
+          dispatchRemotePush: true,
+          excludeSelf: false,
+        }).catch(() => {});
+      }
+
+      const criticalCount = examEligibilityWarnings.filter((w) => w.eligibility.riskTier === 'critical').length;
+      const warningCount = examEligibilityWarnings.filter((w) => w.eligibility.riskTier === 'warning').length;
+      const res = await dispatchExamEligibilityAlertsOnServer({
+        schoolId,
+        parentItems,
+        staffSummary: {
+          categoryKey: `exam_eligibility_manual:${todayStr}`,
+          dedupeDaily: false,
+          title: `🎓 แจ้งเตือนเฝ้าระวังสิทธิ์สอบ (${criticalCount} เสี่ยง มส. / ${warningCount} ใกล้เกณฑ์)`,
+          body: examEligibilityWarnings
+            .slice(0, 4)
+            .map((w) => `${w.student.firstNameTh} ${w.student.lastNameTh} (${w.course.code}: ${w.eligibility.attendancePercent}%)`)
+            .join(', '),
+        },
+      });
+      setNotificationToast(
+        `ส่งแจ้งเตือนสิทธิ์สอบถึงครูผู้สอน/ครูประจำชั้น และผู้ปกครองแล้ว ${res.storedCount} รายการ (Push ${res.pushDelivered} · Email ${res.emailSent})`,
+      );
+      setTimeout(() => setNotificationToast(null), 5000);
+    } catch (error) {
+      setNotificationToast(error instanceof Error ? error.message : 'ไม่สามารถส่งแจ้งเตือนสิทธิ์สอบได้');
+      setTimeout(() => setNotificationToast(null), 5000);
+    } finally {
+      setIsDispatchingExamAlerts(false);
+    }
+  };
 
   React.useEffect(() => {
     setSavedInterventions(getSchoolInterventions(schoolId));
@@ -752,6 +952,172 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
           </div>
         </div>
       </div>
+
+      {/* ======================================================== */}
+      {/* 2.5 EXAM ELIGIBILITY EARLY-WARNING (<80% / NEAR RISK)    */}
+      {/* ======================================================== */}
+      {examEligibilityWarnings.length > 0 && (() => {
+        const criticalItems = examEligibilityWarnings.filter((w) => w.eligibility.riskTier === 'critical');
+        const warningItems = examEligibilityWarnings.filter((w) => w.eligibility.riskTier === 'warning');
+        return (
+          <div className="shrink-0 p-3.5 rounded-2xl bg-[var(--color-card)] border border-amber-300/70 dark:border-amber-800 shadow-xs space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <GraduationCap className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <div>
+                  <h3 className="text-xs font-bold text-[var(--color-text-title)]">
+                    {lang === 'th'
+                      ? 'ระบบเฝ้าระวังสิทธิ์สอบรายวิชาอัตโนมัติ (คำนวณจากเช็คชื่อรายคาบ + ใบลาอนุมัติ)'
+                      : 'Course Exam Eligibility Early Warning (Period Logs + Approved Leaves)'}
+                  </h3>
+                  <p className="text-[11px] text-[var(--color-text-muted)]">
+                    เสี่ยง มส. (&lt;80%): <strong className="text-rose-700 dark:text-rose-300">{criticalItems.length}</strong> รายการ ·
+                    เตือนล่วงหน้า (&lt;{examWarningThresholdPercent}%): <strong className="text-amber-700 dark:text-amber-300">{warningItems.length}</strong> รายการ
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isDispatchingExamAlerts}
+                onClick={() => void handleDispatchExamEligibilityAlerts()}
+                className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                {isDispatchingExamAlerts ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                <span>{lang === 'th' ? 'แจ้งเตือนครูผู้สอน ครูประจำชั้น & ผู้ปกครอง' : 'Notify Teachers & Parents'}</span>
+              </button>
+            </div>
+
+            <div className="max-h-44 overflow-y-auto rounded-xl border border-[var(--color-border)] divide-y divide-[var(--color-border)]">
+              {examEligibilityWarnings.slice(0, 20).map((item) => (
+                <div key={`${item.course.id}-${item.student.id}`} className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="min-w-0">
+                    <span className="font-bold text-[var(--color-text-title)]">
+                      {item.student.firstNameTh} {item.student.lastNameTh}
+                    </span>
+                    <span className="ml-1.5 text-[11px] text-[var(--color-text-muted)]">
+                      ({item.student.gradeLevel}/{item.student.room}) · วิชา {item.course.code} {item.course.titleTh}
+                    </span>
+                    <div className="text-[10px] text-[var(--color-text-muted)] mt-0.5">
+                      ครูผู้สอน: {item.subjectTeacherNames.join(', ') || '-'} · ครูประจำชั้น: {item.homeroomTeacherNames.join(', ') || '-'}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <span className="text-[11px] font-mono text-[var(--color-text-body)]">
+                      ขาด {item.eligibility.absentPeriodsCount} / ลา {item.eligibility.approvedLeavePeriodsCount} · เหลือ {item.eligibility.maxAbsentHoursRemaining} ชม.
+                    </span>
+                    {msRemediationEnabled && item.eligibility.remediatedHours > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 text-[10px] font-bold">
+                        ชดเชยแล้ว +{item.eligibility.remediatedHours} ชม.
+                      </span>
+                    )}
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                        item.eligibility.riskTier === 'critical'
+                          ? 'bg-rose-100 dark:bg-rose-950/60 border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200'
+                          : 'bg-amber-100 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200'
+                      }`}
+                    >
+                      {item.eligibility.riskTier === 'critical'
+                        ? `มส. (${item.eligibility.attendancePercent}%)`
+                        : `เตือนล่วงหน้า (${item.eligibility.attendancePercent}%)`}
+                    </span>
+                    {msRemediationEnabled && onCreateRemediationLog && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRemediationType('makeup_class');
+                          setRemediationHours(Math.max(1, item.eligibility.absentPeriodsCount || 2));
+                          setRemediationTitle('เรียนชดเชยเวลาเรียนแก้ มส.');
+                          setRemediationNotes('');
+                          setRemediationTarget({ student: item.student, course: item.course });
+                        }}
+                        className="px-2 py-0.5 rounded-md border border-emerald-400/70 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 text-[10px] font-bold hover:bg-emerald-100 dark:hover:bg-emerald-900/50 cursor-pointer"
+                      >
+                        + ซ่อมเสริม มส.
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ======================================================== */}
+      {/* 2.6 ACADEMIC RISK EARLY-WARNING (เสี่ยง ร / งานค้างส่ง)   */}
+      {/* ======================================================== */}
+      {academicRiskWarningEnabled && academicRiskWarnings.length > 0 && (() => {
+        const criticalAcademic = academicRiskWarnings.filter((w) => w.risk.riskTier === 'critical');
+        const warningAcademic = academicRiskWarnings.filter((w) => w.risk.riskTier === 'warning');
+        return (
+          <div className="shrink-0 p-3.5 rounded-2xl bg-[var(--color-card)] border border-rose-300/70 dark:border-rose-800 shadow-xs space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <BookOpen className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                <div>
+                  <h3 className="text-xs font-bold text-[var(--color-text-title)]">
+                    {lang === 'th'
+                      ? 'เฝ้าระวังเสี่ยงติด ร / งานค้างส่ง & คะแนนเก็บไม่ครบ'
+                      : 'Coursework & Grade "ร" Early Warning'}
+                  </h3>
+                  <p className="text-[11px] text-[var(--color-text-muted)]">
+                    เสี่ยงติด ร วิกฤต: <strong className="text-rose-700 dark:text-rose-300">{criticalAcademic.length}</strong> รายการ ·
+                    เฝ้าระวังงานค้าง/คะแนนเก็บ (&lt;{alertPolicy.academicRiskMinScorePercent}%): <strong className="text-amber-700 dark:text-amber-300">{warningAcademic.length}</strong> รายการ
+                  </p>
+                </div>
+              </div>
+              {onDispatchAcademicRiskAlerts && (
+                <button
+                  type="button"
+                  disabled={isDispatchingAcademicRisk}
+                  onClick={() => void handleDispatchAcademicRisk()}
+                  className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  {isDispatchingAcademicRisk ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                  <span>{lang === 'th' ? 'ส่งแจ้งเตือนครูและผู้ปกครอง' : 'Notify Teachers & Parents'}</span>
+                </button>
+              )}
+            </div>
+
+            <div className="max-h-44 overflow-y-auto rounded-xl border border-[var(--color-border)] divide-y divide-[var(--color-border)]">
+              {academicRiskWarnings.slice(0, 20).map((item) => (
+                <div key={`acad-${item.course.id}-${item.student.id}`} className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="min-w-0">
+                    <span className="font-bold text-[var(--color-text-title)]">
+                      {item.student.firstNameTh} {item.student.lastNameTh}
+                    </span>
+                    <span className="ml-1.5 text-[11px] text-[var(--color-text-muted)]">
+                      ({item.student.gradeLevel}/{item.student.room}) · วิชา {item.course.code} {item.course.titleTh}
+                    </span>
+                    <div className="text-[10px] text-[var(--color-text-muted)] mt-0.5">
+                      {item.risk.reasonsTh.join(' • ')}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {item.risk.formativeScorePercent !== null && (
+                      <span className="text-[11px] font-mono text-[var(--color-text-body)]">
+                        คะแนนเก็บ {item.risk.formativeScorePercent}%
+                      </span>
+                    )}
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                        item.risk.riskTier === 'critical'
+                          ? 'bg-rose-100 dark:bg-rose-950/60 border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200'
+                          : 'bg-amber-100 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200'
+                      }`}
+                    >
+                      {item.risk.riskTier === 'critical'
+                        ? `เสี่ยง ร (ค้าง ${item.risk.missingAssignmentsCount})`
+                        : `เฝ้าระวัง (ค้าง ${item.risk.missingAssignmentsCount})`}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ======================================================== */}
       {/* 3. EXECUTIVE VISUAL COMPARISON (ROOM BREAKDOWN)          */}
@@ -1467,6 +1833,112 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
           </>
         )}
       </BaseModal>
+
+      {/* MS Remediation Quick Log Modal */}
+      {remediationTarget && onCreateRemediationLog && (
+        <BaseModal
+          isOpen={true}
+          onClose={() => !isSavingRemediation && setRemediationTarget(null)}
+          zIndexClass="z-50"
+          maxWidthClass="max-w-md"
+          title="บันทึกซ่อมเสริมเวลาเรียนแก้ มส."
+          subtitle={`${remediationTarget.student.firstNameTh} ${remediationTarget.student.lastNameTh} • ${remediationTarget.course.code} ${remediationTarget.course.titleTh}`}
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (isSavingRemediation || !remediationTitle.trim()) return;
+              setIsSavingRemediation(true);
+              try {
+                await onCreateRemediationLog({
+                  studentId: remediationTarget.student.id,
+                  courseId: remediationTarget.course.id,
+                  courseCode: remediationTarget.course.code,
+                  courseTitleTh: remediationTarget.course.titleTh,
+                  remediationType,
+                  creditedHours: Math.max(0.5, Number(remediationHours) || 1),
+                  activityTitle: remediationTitle.trim(),
+                  notes: remediationNotes.trim() || undefined,
+                  completedDate: todayDateStr,
+                });
+                setNotificationToast(
+                  `บันทึกชั่วโมงซ่อมเสริม +${remediationHours} ชม. ให้ ${remediationTarget.student.firstNameTh} สำเร็จ`,
+                );
+                setTimeout(() => setNotificationToast(null), 4000);
+                setRemediationTarget(null);
+              } catch (err) {
+                setNotificationToast(err instanceof Error ? err.message : 'บันทึกซ่อมเสริมไม่สำเร็จ');
+                setTimeout(() => setNotificationToast(null), 4000);
+              } finally {
+                setIsSavingRemediation(false);
+              }
+            }}
+            className="space-y-3 text-xs"
+          >
+            <label className="block space-y-1">
+              <span className="font-semibold text-[var(--color-text-title)]">รูปแบบการซ่อมเสริม</span>
+              <select
+                value={remediationType}
+                onChange={(e) => setRemediationType(e.target.value as ExamRemediationType)}
+                className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2 text-[var(--color-text-title)]"
+              >
+                <option value="makeup_class">เข้าเรียนชดเชย / สอนเสริมเพิ่มเติม</option>
+                <option value="assignment_credit">ส่งชิ้นงาน/โครงงานเทียบเวลาเรียน</option>
+                <option value="medical_waiver">ใบรับรองแพทย์/ยกเว้นเวลาเรียนตามระเบียบ</option>
+              </select>
+            </label>
+            <label className="block space-y-1">
+              <span className="font-semibold text-[var(--color-text-title)]">จำนวนชั่วโมงชดเชย</span>
+              <input
+                type="number"
+                min={0.5}
+                max={60}
+                step={0.5}
+                required
+                value={remediationHours}
+                onChange={(e) => setRemediationHours(Number(e.target.value))}
+                className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2 font-mono text-[var(--color-text-title)]"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="font-semibold text-[var(--color-text-title)]">หัวข้อกิจกรรมซ่อมเสริม</span>
+              <input
+                type="text"
+                required
+                value={remediationTitle}
+                onChange={(e) => setRemediationTitle(e.target.value)}
+                className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2 text-[var(--color-text-title)]"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="font-semibold text-[var(--color-text-title)]">หมายเหตุ (ถ้ามี)</span>
+              <textarea
+                rows={2}
+                value={remediationNotes}
+                onChange={(e) => setRemediationNotes(e.target.value)}
+                className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2 text-[var(--color-text-title)]"
+              />
+            </label>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={isSavingRemediation}
+                onClick={() => setRemediationTarget(null)}
+                className="px-3 py-1.5 rounded-xl border border-[var(--color-border)] text-[var(--color-text-body)] font-semibold cursor-pointer"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="submit"
+                disabled={isSavingRemediation || !remediationTitle.trim()}
+                className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold cursor-pointer"
+              >
+                {isSavingRemediation ? 'กำลังบันทึก...' : 'บันทึกชดเชยเวลาเรียน'}
+              </button>
+            </div>
+          </form>
+        </BaseModal>
+      )}
     </div>
   );
 };

@@ -2,14 +2,16 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   detectConsecutiveAbsentStudents,
+  hasPassedCheckoutCutoffWithGrace,
   hasPassedCutoffWithGrace,
   isRealEmailAddress,
   isSchoolInstructionalDay,
   normalizeAttendanceAlertPolicy,
   selectMissingCheckinStudents,
+  selectMissingCheckoutStudents,
   selectNotifiableAbsentStudents,
 } from './attendanceAlertsLogic.ts';
-import type { AttendanceRecord, LeaveRequest, Student } from '../types.ts';
+import type { AttendanceRecord, InfirmaryVisit, LeaveRequest, Student } from '../types.ts';
 
 function makeStudent(id: string, studentIdNumber: string, name: string, status: Student['status'] = 'active'): Student {
   const [firstNameTh, lastNameTh = 'ใจดี'] = name.split(' ');
@@ -53,17 +55,32 @@ describe('attendanceAlertsLogic', () => {
     assert.equal(fallback.autoNotifyParentOnAbsent, true);
     assert.equal(fallback.autoNotifyMissingCheckinAfterCutoff, true);
     assert.equal(fallback.autoNotifyParentsMissingCheckin, true);
+    assert.equal(fallback.safeCheckoutAlertEnabled, true);
+    assert.equal(fallback.autoNotifyParentOnCheckout, true);
+    assert.equal(fallback.checkoutAlertGraceMinutes, 30);
+    assert.equal(fallback.examEligibilityWarningThresholdPercent, 85);
+    assert.equal(fallback.autoNotifyExamEligibilityRisk, true);
 
     const clamped = normalizeAttendanceAlertPolicy({
       absenceCutoffTime: '25:99',
       absenceAlertGraceMinutes: 999,
       consecutiveAbsenceAlertDays: 1,
       autoNotifyParentOnAbsent: false,
+      safeCheckoutAlertEnabled: false,
+      autoNotifyParentOnCheckout: false,
+      checkoutAlertGraceMinutes: 999,
+      examEligibilityWarningThresholdPercent: 99,
+      autoNotifyExamEligibilityRisk: false,
     });
     assert.equal(clamped.absenceCutoffTime, '09:00');
     assert.equal(clamped.absenceAlertGraceMinutes, 240);
     assert.equal(clamped.consecutiveAbsenceAlertDays, 2);
     assert.equal(clamped.autoNotifyParentOnAbsent, false);
+    assert.equal(clamped.safeCheckoutAlertEnabled, false);
+    assert.equal(clamped.autoNotifyParentOnCheckout, false);
+    assert.equal(clamped.checkoutAlertGraceMinutes, 240);
+    assert.equal(clamped.examEligibilityWarningThresholdPercent, 95);
+    assert.equal(clamped.autoNotifyExamEligibilityRisk, false);
   });
 
   it('filters synthetic .invalid accounts from email notifications', () => {
@@ -260,5 +277,80 @@ describe('attendanceAlertsLogic', () => {
     assert.equal(flagged[0].student.id, 'stu-1');
     assert.equal(flagged[0].streakDays, 2);
     assert.deepEqual(flagged[0].dates, ['2026-06-22', '2026-06-19']);
+  });
+
+  it('evaluates Safe Checkout grace cutoff and selects missing checkout & infirmary students accurately', () => {
+    assert.equal(hasPassedCheckoutCutoffWithGrace(16 * 60 + 29, '16:00', 30), false);
+    assert.equal(hasPassedCheckoutCutoffWithGrace(16 * 60 + 30, '16:00', 30), true);
+    assert.equal(hasPassedCheckoutCutoffWithGrace(15 * 60 + 30, '15:30', 0), true);
+
+    const s1 = makeStudent('stu-1', '1001', 'Checked Out');
+    const s2 = makeStudent('stu-2', '1002', 'Missing Checkout');
+    const s3 = makeStudent('stu-3', '1003', 'Infirmary Resting');
+    const s4 = makeStudent('stu-4', '1004', 'Sent Home');
+    const s5 = makeStudent('stu-5', '1005', 'Graduated Student', 'graduated');
+
+    const attendance = [
+      { id: 'c1', schoolId: 'school-1', studentId: 'stu-1', date: '2026-06-18', time: '07:45', status: 'present', recordType: 'check_in' },
+      { id: 'c1-out', schoolId: 'school-1', studentId: 'stu-1', date: '2026-06-18', time: '16:05', status: 'present', recordType: 'check_out' },
+      { id: 'c2', schoolId: 'school-1', studentId: 'stu-2', date: '2026-06-18', time: '07:50', status: 'present', recordType: 'check_in' },
+      { id: 'c3', schoolId: 'school-1', studentId: 'stu-3', date: '2026-06-18', time: '08:05', status: 'late', recordType: 'check_in' },
+      { id: 'c4', schoolId: 'school-1', studentId: 'stu-4', date: '2026-06-18', time: '07:55', status: 'present', recordType: 'check_in' },
+      { id: 'c5', schoolId: 'school-1', studentId: 'stu-5', date: '2026-06-18', time: '07:55', status: 'present', recordType: 'check_in' },
+    ] as AttendanceRecord[];
+
+    const infirmaryVisits = [
+      {
+        id: 'inf-1',
+        schoolId: 'school-1',
+        studentId: 'stu-3',
+        studentName: 'Infirmary Resting',
+        gradeRoom: 'ม.1/1',
+        visitDate: '2026-06-18',
+        visitTime: '13:20',
+        symptoms: 'ปวดศีรษะ มีไข้',
+        category: 'fever',
+        temperature: 38.2,
+        treatment: 'พักดูอาการ',
+        bedNumber: 'เตียง 2',
+        status: 'resting',
+        recordedByNurse: 'พยาบาล',
+        parentNotified: true,
+      },
+      {
+        id: 'inf-2',
+        schoolId: 'school-1',
+        studentId: 'stu-4',
+        studentName: 'Sent Home',
+        gradeRoom: 'ม.1/1',
+        visitDate: '2026-06-18',
+        visitTime: '11:00',
+        symptoms: 'ท้องเสีย',
+        category: 'stomachache',
+        temperature: 36.8,
+        treatment: 'ผู้ปกครองรับกลับบ้าน',
+        status: 'sent_home',
+        recordedByNurse: 'พยาบาล',
+        parentNotified: true,
+      },
+    ] as InfirmaryVisit[];
+
+    const flagged = selectMissingCheckoutStudents({
+      students: [s1, s2, s3, s4, s5],
+      attendance,
+      leaveRequests: [],
+      infirmaryVisits,
+      dateStr: '2026-06-18',
+    });
+
+    assert.deepEqual(
+      flagged.map((item) => [item.student.id, item.reason]),
+      [
+        ['stu-3', 'resting_in_infirmary'],
+        ['stu-2', 'checked_in_no_checkout'],
+      ],
+    );
+    assert.equal(flagged[0].infirmaryVisit?.bedNumber, 'เตียง 2');
+    assert.equal(flagged[1].checkInTime, '07:50');
   });
 });

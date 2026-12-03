@@ -22,6 +22,12 @@ import {
   PdpaConsentStatus,
   PdpaPurposeKey,
   StudentPdpaConsentRecord,
+  TimetableSlot,
+  SchoolFeatureFlags,
+  Assignment,
+  ExamRemediationLog,
+  ParentPickupPass,
+  PickupPassType,
 } from '../types';
 import { 
   UserCheck, 
@@ -46,9 +52,12 @@ import {
   LogOut,
   AlertCircle,
   Compass,
+  QrCode,
+  XCircle,
 } from 'lucide-react';
 import { getLocalDateString } from '../lib/date';
 import { PagedList } from '../components/PagedList';
+import { QrCodeMatrix } from '../components/QrCodeMatrix';
 import {
   CAMPUS_DATA_UPDATED_EVENT,
   getConsentForms,
@@ -67,6 +76,9 @@ import {
   PDPA_PURPOSES,
   savePdpaConsent,
 } from '../lib/pdpaCompliance';
+import { calculateStudentCourseEligibility } from '../lib/examEligibility';
+import { calculateStudentCourseAcademicRisk } from '../lib/academicRiskWarning';
+import { normalizeAttendanceAlertPolicy } from '../lib/attendanceAlertsLogic';
 import type { StudentCareerQuestState } from '../types';
 
 interface ParentPortalViewProps {
@@ -78,13 +90,28 @@ interface ParentPortalViewProps {
   systemConfig: SystemConfig;
   leaveRequests?: LeaveRequest[];
   periodAttendance?: PeriodAttendanceRecord[];
+  timetableSlots?: TimetableSlot[];
+  featureFlags?: SchoolFeatureFlags;
   homeworkSubmissions?: HomeworkSubmission[];
+  assignments?: Assignment[];
   infirmaryVisits?: InfirmaryVisit[];
+  pickupPasses?: ParentPickupPass[];
+  remediationLogs?: ExamRemediationLog[];
   lang: AppLanguage;
   schoolPermissions?: Record<SchoolPolicyId, boolean>;
   onOpenReportCard: (student: Student) => void;
   onAddLeaveRequest?: (req: LeaveRequest) => void;
   onLoadAttendanceRange?: (startDate?: string | null, endDate?: string | null, studentId?: string) => Promise<void> | void;
+  onCreatePickupPass?: (payload: {
+    studentId: string;
+    pickupType: PickupPassType;
+    delegateName: string;
+    delegateRelation: string;
+    delegatePhone: string;
+    reason?: string;
+    pickupDate?: string;
+  }) => Promise<ParentPickupPass>;
+  onCancelPickupPass?: (passId: string) => Promise<ParentPickupPass>;
 }
 
 export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
@@ -96,13 +123,20 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
   systemConfig,
   leaveRequests = [],
   periodAttendance = [],
+  timetableSlots = [],
+  featureFlags,
   homeworkSubmissions = [],
+  assignments = [],
   infirmaryVisits = [],
+  pickupPasses = [],
+  remediationLogs = [],
   lang,
   schoolPermissions,
   onOpenReportCard,
   onAddLeaveRequest,
   onLoadAttendanceRange,
+  onCreatePickupPass,
+  onCancelPickupPass,
 }) => {
   const canSeeRealtimeAttendance = isSchoolPolicyEnabled(schoolPermissions, 'parent_realtime_attendance');
   const [selectedStudentId, setSelectedStudentId] = useState<string>(students[0]?.id || '');
@@ -151,6 +185,13 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
   const [leaveAttachmentUrl, setLeaveAttachmentUrl] = useState('');
   const [leaveSuccessNotice, setLeaveSuccessNotice] = useState<string | null>(null);
   const [leaveError, setLeaveError] = useState<string | null>(null);
+  const [pickupType, setPickupType] = useState<PickupPassType>('regular_delegate');
+  const [delegateName, setDelegateName] = useState('');
+  const [delegateRelation, setDelegateRelation] = useState('มารดา / ผู้ปกครอง');
+  const [delegatePhone, setDelegatePhone] = useState('');
+  const [pickupReason, setPickupReason] = useState('');
+  const [isCreatingPass, setIsCreatingPass] = useState(false);
+  const [pickupPassNotice, setPickupPassNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const student = students.find((s) => s.id === selectedStudentId) || students[0];
   React.useEffect(() => {
@@ -164,8 +205,78 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
   const studentPeriodAttendance = periodAttendance.filter((p) => p.studentId === student?.id);
   const studentHomework = homeworkSubmissions.filter((h) => h.studentId === student?.id);
   const studentInfirmary = infirmaryVisits.filter((v) => v.studentId === student?.id);
+  const studentPickupPasses = pickupPasses.filter((p) => p.studentId === student?.id);
 
-  const todayRecord = studentAttendance.find((a) => a.date === todayStr);
+  const todayCheckIn = studentAttendance.find((a) => a.date === todayStr && a.recordType !== 'check_out');
+  const todayCheckOut = studentAttendance.find((a) => a.date === todayStr && a.recordType === 'check_out');
+  const todayInfirmaryActive = studentInfirmary.find(
+    (v) => v.visitDate === todayStr && (v.status === 'resting' || v.status === 'hospital'),
+  );
+  const todayRecord = todayCheckIn || todayCheckOut;
+
+  const alertPolicy = normalizeAttendanceAlertPolicy(featureFlags);
+  const examWarningThresholdPercent = alertPolicy.examEligibilityWarningThresholdPercent;
+  const effectiveRemediations = alertPolicy.msRemediationEnabled ? remediationLogs : [];
+  const studentCourseEligibilityList = React.useMemo(() => {
+    if (!student) return [];
+    const enrolledOrRelevantCourses = _courses.filter((course) => {
+      if (course.enrolledStudentIds?.includes(student.id)) return true;
+      if (studentPeriodAttendance.some((p) => p.courseId === course.id || p.courseCode === course.code)) return true;
+      if (course.room && student.room && course.room.trim().toLowerCase() === student.room.trim().toLowerCase()) return true;
+      return false;
+    });
+    return enrolledOrRelevantCourses.map((course) => ({
+      course,
+      eligibility: calculateStudentCourseEligibility({
+        student,
+        course,
+        timetableSlots,
+        attendance,
+        periodAttendance,
+        leaveRequests,
+        remediationLogs: effectiveRemediations,
+        warningThresholdPercent: examWarningThresholdPercent,
+      }),
+    }));
+  }, [student, _courses, studentPeriodAttendance, timetableSlots, attendance, periodAttendance, leaveRequests, effectiveRemediations, examWarningThresholdPercent]);
+
+  const studentCourseAcademicRisks = React.useMemo(() => {
+    if (!student || !alertPolicy.academicRiskWarningEnabled) return [];
+    const enrolledOrRelevantCourses = _courses.filter((course) => {
+      if (course.enrolledStudentIds?.includes(student.id)) return true;
+      if (studentHomework.some((h) => h.courseCode === course.code)) return true;
+      if (studentGrades.some((g) => g.courseId === course.id)) return true;
+      if (course.room && student.room && course.room.trim().toLowerCase() === student.room.trim().toLowerCase()) return true;
+      return false;
+    });
+    return enrolledOrRelevantCourses
+      .map((course) => ({
+        course,
+        risk: calculateStudentCourseAcademicRisk({
+          student,
+          course,
+          assignments,
+          homeworkSubmissions,
+          grades,
+          todayDateStr: todayStr,
+          missingAssignmentsThreshold: alertPolicy.academicRiskMissingAssignmentsThreshold,
+          minScorePercent: alertPolicy.academicRiskMinScorePercent,
+        }),
+      }))
+      .filter((entry) => entry.risk.riskTier !== 'safe');
+  }, [
+    student,
+    alertPolicy.academicRiskWarningEnabled,
+    alertPolicy.academicRiskMissingAssignmentsThreshold,
+    alertPolicy.academicRiskMinScorePercent,
+    _courses,
+    studentHomework,
+    studentGrades,
+    assignments,
+    homeworkSubmissions,
+    grades,
+    todayStr,
+  ]);
 
   // Build chronological Daily Pulse timeline events for selected child
   const dailyPulseEvents = React.useMemo(() => {
@@ -426,23 +537,61 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs font-semibold text-[var(--color-text-title)] tabular-nums">
-                    สถานะการเดินทางถึงโรงเรียนวันนี้ ({todayStr})
+                    สถานะปลอดภัยเข้า-ออกโรงเรียนวันนี้ ({todayStr})
                   </span>
                   <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold ${
-                    todayRecord ? 'text-teal-700 dark:text-teal-400' : 'text-[var(--color-text-muted)]'
+                    todayInfirmaryActive
+                      ? 'text-rose-700 dark:text-rose-300'
+                      : todayCheckOut
+                        ? 'text-emerald-700 dark:text-emerald-300'
+                        : todayCheckIn
+                          ? 'text-teal-700 dark:text-teal-400'
+                          : 'text-[var(--color-text-muted)]'
                   }`}>
-                    <span className={`w-1.5 h-1.5 rounded-full ${todayRecord ? 'bg-teal-500' : 'bg-slate-400'}`} />
-                    <span>{todayRecord ? 'เช็คชื่อแล้ว' : 'รอการเช็คชื่อ'}</span>
+                    <span className={`w-1.5 h-1.5 rounded-full ${
+                      todayInfirmaryActive
+                        ? 'bg-rose-500'
+                        : todayCheckOut
+                          ? 'bg-emerald-500'
+                          : todayCheckIn
+                            ? 'bg-teal-500'
+                            : 'bg-slate-400'
+                    }`} />
+                    <span>
+                      {todayInfirmaryActive
+                        ? 'กำลังพักที่ห้องพยาบาล'
+                        : todayCheckOut
+                          ? 'เช็คเอาท์กลับบ้านแล้ว'
+                          : todayCheckIn
+                            ? 'อยู่ในโรงเรียน (ยังไม่เช็คเอาท์)'
+                            : 'รอการเช็คชื่อ'}
+                    </span>
                   </span>
                 </div>
                 <p className="text-xs text-[var(--color-text-body)] mt-1 tabular-nums">
                   {!canSeeRealtimeAttendance ? (
                     'โรงเรียนปิดการแจ้งเตือนเวลาเข้า-ออกประตูแบบเรียลไทม์ชั่วคราว'
-                  ) : todayRecord ? (
+                  ) : todayInfirmaryActive ? (
                     <>
-                      เข้าประตูเวลา <strong className="text-[var(--color-text-title)] font-mono font-semibold">{todayRecord.time} น.</strong> · สถานะ:{' '}
-                      <span className="text-teal-700 dark:text-teal-400 font-semibold">{todayRecord.status === 'present' ? 'ตรงเวลา' : 'มาสาย'}</span>
-                      {todayRecord.location?.distanceMeters && ` · ในเขต ${todayRecord.location.distanceMeters} ม.`}
+                      <strong className="text-rose-700 dark:text-rose-300">
+                        เข้าห้องพยาบาลเวลา {todayInfirmaryActive.visitTime} น.
+                      </strong>
+                      {` · อาการ: ${todayInfirmaryActive.symptoms} (${todayInfirmaryActive.temperature}°C)`}
+                      {todayInfirmaryActive.bedNumber ? ` · ${todayInfirmaryActive.bedNumber}` : ''}
+                    </>
+                  ) : todayCheckOut ? (
+                    <>
+                      <strong className="text-emerald-700 dark:text-emerald-300 font-mono font-semibold">
+                        เช็คเอาท์กลับบ้านเวลา {todayCheckOut.time} น.
+                      </strong>
+                      {todayCheckIn ? ` (เข้าเรียน ${todayCheckIn.time} น.)` : ''}
+                      {todayCheckOut.location?.geofenceZoneName ? ` · ${todayCheckOut.location.geofenceZoneName}` : ''}
+                    </>
+                  ) : todayCheckIn ? (
+                    <>
+                      เข้าประตูเวลา <strong className="text-[var(--color-text-title)] font-mono font-semibold">{todayCheckIn.time} น.</strong> · สถานะ:{' '}
+                      <span className="text-teal-700 dark:text-teal-400 font-semibold">{todayCheckIn.status === 'present' ? 'ตรงเวลา' : 'มาสาย'}</span>
+                      {todayCheckIn.location?.distanceMeters && ` · ในเขต ${todayCheckIn.location.distanceMeters} ม.`}
                     </>
                   ) : (
                     'ยังไม่มีข้อมูลการสแกนผ่านประตูหรือถ่ายรูปเช็คชื่อในเช้าวันนี้'
@@ -569,6 +718,307 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
               })()}
             </div>
           </div>
+
+          {/* Child Per-Course Exam Eligibility Early Warning */}
+          {(() => {
+            const riskCourses = studentCourseEligibilityList.filter(
+              (item) => item.eligibility.riskTier === 'critical' || item.eligibility.riskTier === 'warning',
+            );
+            if (riskCourses.length === 0) return null;
+            return (
+              <div className="p-4 sm:p-5 rounded-2xl bg-[var(--color-card)] border border-amber-300/70 dark:border-amber-800 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                    <h3 className="text-xs sm:text-sm font-bold text-[var(--color-text-title)]">
+                      เฝ้าระวังเวลาเรียนสิทธิ์สอบรายวิชา (&lt;80% / เสี่ยง มส.)
+                    </h3>
+                  </div>
+                  <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                    พบ {riskCourses.length} รายวิชาที่ต้องติดตาม
+                  </span>
+                </div>
+                <div className="divide-y divide-[var(--color-border)] rounded-xl border border-[var(--color-border)]">
+                  {riskCourses.map(({ course, eligibility }) => (
+                    <div key={course.id} className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0">
+                        <span className="font-semibold text-[var(--color-text-title)]">
+                          {course.code} {course.titleTh}
+                        </span>
+                        <span className="ml-2 text-[11px] text-[var(--color-text-muted)]">
+                          เข้าเรียน {eligibility.attendedHours}/{eligibility.totalScheduledHours} ชม. (ขาด {eligibility.absentPeriodsCount} / ลา {eligibility.approvedLeavePeriodsCount})
+                          {eligibility.remediatedHours > 0 ? ` · ซ่อมเสริม +${eligibility.remediatedHours} ชม.` : ''}
+                        </span>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                          eligibility.riskTier === 'critical'
+                            ? 'bg-rose-100 dark:bg-rose-950/60 border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200'
+                            : 'bg-amber-100 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200'
+                        }`}
+                      >
+                        {eligibility.riskTier === 'critical'
+                          ? `เสี่ยง มส. (${eligibility.attendancePercent}%)`
+                          : `ใกล้ถึงเกณฑ์ (${eligibility.attendancePercent}% · เหลือ ${eligibility.maxAbsentHoursRemaining} ชม.)`}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Academic Risk Warning (เสี่ยงติด ร / งานค้าง & คะแนนเก็บไม่ครบ) */}
+          {alertPolicy.academicRiskWarningEnabled && studentCourseAcademicRisks.length > 0 && (
+            <div className="p-4 sm:p-5 rounded-2xl bg-[var(--color-card)] border border-rose-300/70 dark:border-rose-800 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                  <h3 className="text-xs sm:text-sm font-bold text-[var(--color-text-title)]">
+                    ติดตามงานค้างส่ง &amp; ความเสี่ยงติด "ร" รายวิชา
+                  </h3>
+                </div>
+                <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                  พบ {studentCourseAcademicRisks.length} รายวิชา
+                </span>
+              </div>
+              <div className="divide-y divide-[var(--color-border)] rounded-xl border border-[var(--color-border)]">
+                {studentCourseAcademicRisks.map(({ course, risk }) => (
+                  <div key={course.id} className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <span className="font-semibold text-[var(--color-text-title)]">
+                        {course.code} {course.titleTh}
+                      </span>
+                      <p className="text-[11px] text-[var(--color-text-muted)]">
+                        {risk.reasonsTh.join(' • ')}
+                      </p>
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                        risk.riskTier === 'critical'
+                          ? 'bg-rose-100 dark:bg-rose-950/60 border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200'
+                          : 'bg-amber-100 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200'
+                      }`}
+                    >
+                      {risk.riskTier === 'critical' ? 'เสี่ยงติด ร สูง' : 'เฝ้าระวังงานค้าง'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Parent Pickup Pass (QR + OTP สำหรับผู้มารับแทน / รับกลับก่อนเวลา / ห้องพยาบาล) */}
+          {alertPolicy.parentPickupPassEnabled && student && (
+            <div className="p-4 sm:p-5 rounded-2xl bg-[var(--color-card)] border border-[var(--color-border)] space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--color-border)]">
+                <div className="flex items-center gap-2">
+                  <QrCode className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                  <div>
+                    <h3 className="text-xs sm:text-sm font-bold text-[var(--color-text-title)]">
+                      บัตรรับตัวนักเรียน &amp; ผู้มารับแทน (Parent Pickup Pass)
+                    </h3>
+                    <p className="text-[11px] text-[var(--color-text-muted)]">
+                      ออก QR Code / รหัส OTP 6 หลักสำหรับให้ผู้มารับแสดงต่อครูปกครองหน้าประตูหรือห้องพยาบาลวันนี้ ({todayStr})
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {pickupPassNotice && (
+                <div
+                  role="status"
+                  className={`px-3 py-2 rounded-xl border text-xs font-semibold ${
+                    pickupPassNotice.type === 'error'
+                      ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200'
+                      : 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200'
+                  }`}
+                >
+                  {pickupPassNotice.text}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!onCreatePickupPass || !delegateName.trim()) {
+                      setPickupPassNotice({ type: 'error', text: 'กรุณาระบุชื่อผู้มารับนักเรียน' });
+                      return;
+                    }
+                    setIsCreatingPass(true);
+                    setPickupPassNotice(null);
+                    try {
+                      const created = await onCreatePickupPass({
+                        studentId: student.id,
+                        pickupType,
+                        delegateName: delegateName.trim(),
+                        delegateRelation: delegateRelation.trim() || 'ผู้ปกครอง',
+                        delegatePhone: delegatePhone.trim(),
+                        reason: pickupReason.trim() || undefined,
+                        pickupDate: todayStr,
+                      });
+                      setPickupPassNotice({
+                        type: 'success',
+                        text: `สร้างบัตรรับตัวสำเร็จ รหัสยืนยัน ${created.passCode} สำหรับ ${created.delegateName}`,
+                      });
+                      setPickupReason('');
+                    } catch (err) {
+                      setPickupPassNotice({
+                        type: 'error',
+                        text: err instanceof Error ? err.message : 'ไม่สามารถสร้างบัตรรับตัวได้',
+                      });
+                    } finally {
+                      setIsCreatingPass(false);
+                    }
+                  }}
+                  className="lg:col-span-6 space-y-2.5 text-xs"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[var(--color-text-muted)] mb-1">
+                        ประเภทการรับตัว
+                      </label>
+                      <select
+                        value={pickupType}
+                        onChange={(e) => setPickupType(e.target.value as PickupPassType)}
+                        className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] font-semibold"
+                      >
+                        <option value="regular_delegate">มอบหมายผู้มารับแทน</option>
+                        <option value="early_dismissal">รับกลับบ้านก่อนเวลา</option>
+                        <option value="infirmary_pickup">รับตัวจากห้องพยาบาล</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[var(--color-text-muted)] mb-1">
+                        ความสัมพันธ์กับนักเรียน
+                      </label>
+                      <input
+                        type="text"
+                        value={delegateRelation}
+                        onChange={(e) => setDelegateRelation(e.target.value)}
+                        placeholder="เช่น บิดา / มารดา / คุณตา / พี่สาว"
+                        className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)]"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[var(--color-text-muted)] mb-1">
+                        ชื่อ-นามสกุลผู้มารับตัว *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={delegateName}
+                        onChange={(e) => setDelegateName(e.target.value)}
+                        placeholder={student.guardianName || 'ระบุชื่อผู้มารับตัว'}
+                        className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[var(--color-text-muted)] mb-1">
+                        เบอร์โทรศัพท์ผู้มารับ
+                      </label>
+                      <input
+                        type="tel"
+                        value={delegatePhone}
+                        onChange={(e) => setDelegatePhone(e.target.value)}
+                        placeholder={student.guardianPhone || '08x-xxx-xxxx'}
+                        className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)]"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[var(--color-text-muted)] mb-1">
+                      หมายเหตุ / เหตุผล (ถ้ามี)
+                    </label>
+                    <input
+                      type="text"
+                      value={pickupReason}
+                      onChange={(e) => setPickupReason(e.target.value)}
+                      placeholder="เช่น นัดพบแพทย์ 14:00 น. / ผู้ปกครองติดประชุมให้คุณอาไปรับแทน"
+                      className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)]"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={isCreatingPass || !onCreatePickupPass}
+                    className="btn-action-primary w-full py-2.5 text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <QrCode className="w-3.5 h-3.5" />
+                    <span>{isCreatingPass ? 'กำลังออกบัตรรับตัว...' : 'สร้าง QR & รหัสบัตรรับตัววันนี้'}</span>
+                  </button>
+                </form>
+
+                <div className="lg:col-span-6 space-y-2.5">
+                  {studentPickupPasses.length === 0 ? (
+                    <div className="p-6 rounded-xl border border-dashed border-[var(--color-border)] bg-[var(--color-card-subtle)] text-center text-xs text-[var(--color-text-muted)]">
+                      ยังไม่มีบัตรรับตัวที่สร้างไว้สำหรับ {student.firstNameTh}
+                    </div>
+                  ) : (
+                    studentPickupPasses.slice(0, 3).map((pass) => (
+                      <div
+                        key={pass.id}
+                        className="p-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] flex items-center gap-3"
+                      >
+                        <QrCodeMatrix
+                          value={`EDUVERSE:PICKUP:${pass.id}:${pass.passCode}`}
+                          size={88}
+                          label={`Pickup Pass ${pass.passCode}`}
+                          className="shrink-0"
+                        />
+                        <div className="min-w-0 flex-1 space-y-1 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="font-mono font-black text-sm tracking-widest text-sky-700 dark:text-sky-300">
+                              {pass.passCode}
+                            </span>
+                            <StatusBadge
+                              size="xs"
+                              status={
+                                pass.status === 'active'
+                                  ? 'pending'
+                                  : pass.status === 'verified'
+                                    ? 'complete'
+                                    : 'neutral'
+                              }
+                              label={
+                                pass.status === 'active'
+                                  ? 'พร้อมใช้งาน'
+                                  : pass.status === 'verified'
+                                    ? 'รับตัวแล้ว'
+                                    : pass.status === 'cancelled'
+                                      ? 'ยกเลิก'
+                                      : 'หมดอายุ'
+                              }
+                            />
+                          </div>
+                          <p className="font-semibold text-[var(--color-text-title)] truncate">
+                            ผู้รับ: {pass.delegateName} ({pass.delegateRelation})
+                          </p>
+                          <p className="text-[11px] text-[var(--color-text-muted)]">
+                            วันที่ {pass.pickupDate}
+                            {pass.delegatePhone ? ` · ${pass.delegatePhone}` : ''}
+                            {pass.reason ? ` · ${pass.reason}` : ''}
+                          </p>
+                          {pass.status === 'active' && onCancelPickupPass && (
+                            <button
+                              type="button"
+                              onClick={() => void onCancelPickupPass(pass.id)}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                            >
+                              <XCircle className="w-3 h-3" />
+                              <span>ยกเลิกบัตรรับตัวนี้</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Child Career Quest AI Shared Goal */}
           {childCareerSnapshot && childCareerSnapshot.activeCareerId && (() => {

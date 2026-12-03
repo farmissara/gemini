@@ -1216,6 +1216,8 @@ export const App: React.FC = () => {
                 viewBehaviorRecords={scope.viewBehaviorRecords}
                 viewSdqAssessments={scope.viewSdqAssessments}
                 viewInfirmaryVisits={scope.viewInfirmaryVisits}
+                pickupPasses={data.pickupPasses}
+                remediationLogs={data.remediationLogs}
                 viewHomeworkSubmissions={scope.viewHomeworkSubmissions}
                 viewLeaveRequests={scope.viewLeaveRequests}
                 campusGates={data.campusGates}
@@ -1276,6 +1278,13 @@ export const App: React.FC = () => {
                 onUpdateSchoolFeatureFlags={data.handleUpdateSchoolFeatureFlags}
                 onCleanupDueSelfies={data.handleCleanupDueSelfies}
                 onRunAbsenceAlertSweep={data.handleRunAbsenceAlertSweep}
+                onRunSafeCheckoutSweep={data.handleRunSafeCheckoutSweep}
+                onCreatePickupPass={data.handleCreatePickupPass}
+                onVerifyPickupPass={data.handleVerifyPickupPass}
+                onCancelPickupPass={data.handleCancelPickupPass}
+                onCreateRemediationLog={data.handleCreateRemediationLog}
+                onDispatchAcademicRiskAlerts={data.handleDispatchAcademicRiskAlerts}
+                onRunHomeroomDigest={data.handleRunHomeroomDigest}
                 onUpdateCampusGates={data.handleUpdateCampusGates}
                 onSaveCampusGates={data.handleSaveCampusGates}
                 onUpdateSchoolCoordinates={data.handleUpdateSchoolCoordinates}

@@ -14,14 +14,16 @@ import {
 import { getBangkokClockParts } from '../lib/selfieCleanupLogic.ts';
 import {
   detectConsecutiveAbsentStudents,
+  hasPassedCheckoutCutoffWithGrace,
   hasPassedCutoffWithGrace,
   isRealEmailAddress,
   isSchoolInstructionalDay,
   normalizeAttendanceAlertPolicy,
   selectMissingCheckinStudents,
+  selectMissingCheckoutStudents,
   shiftIsoDate,
 } from '../lib/attendanceAlertsLogic.ts';
-import type { AttendanceRecord, LeaveRequest, Student } from '../types.ts';
+import type { AttendanceRecord, InfirmaryVisit, LeaveRequest, Student } from '../types.ts';
 
 const SCHEDULE_INTERVAL_MS = 5 * 60 * 1000;
 const INITIAL_SWEEP_DELAY_MS = 45 * 1000;
@@ -87,6 +89,42 @@ export interface AbsenceAlertSweepResult {
   staffEmailSent: number;
 }
 
+export interface SafeCheckoutStudentPreviewItem {
+  studentId: string;
+  studentIdNumber: string;
+  fullName: string;
+  gradeLevel: string;
+  room: string;
+  checkInTime?: string;
+  hasApprovedLeave: boolean;
+  reason: 'checked_in_no_checkout' | 'resting_in_infirmary';
+  infirmaryStatus?: string;
+  bedNumber?: string;
+  symptoms?: string;
+}
+
+export interface SafeCheckoutSweepResult {
+  schoolId: string;
+  dateStr: string;
+  nowTimeBangkok: string;
+  isInstructionalDay: boolean;
+  holidayNameTh?: string;
+  pastCheckoutCutoffWithGrace: boolean;
+  checkoutStartTime: string;
+  checkoutGraceMinutes: number;
+  skippedReason?: string;
+  dryRun: boolean;
+  missingCheckoutCount: number;
+  infirmaryRestingCount: number;
+  missingCheckoutStudents: SafeCheckoutStudentPreviewItem[];
+  parentNotificationsStored: number;
+  parentPushDelivered: number;
+  parentEmailSent: number;
+  staffNotified: boolean;
+  staffPushDelivered: number;
+  staffEmailSent: number;
+}
+
 function getSupabaseClients(getEnv: EnvReader, accessToken?: string) {
   const url = getEnv('SUPABASE_URL') || getEnv('VITE_SUPABASE_URL');
   const anonKey =
@@ -119,7 +157,7 @@ function formatBangkokTimeLabel(minutes: number): string {
   return `${hh}:${mm}`;
 }
 
-function isMissingTableOrColumnError(err: { code?: string; message?: string } | null | undefined): boolean {
+export function isMissingTableOrColumnError(err: { code?: string; message?: string } | null | undefined): boolean {
   if (!err) return false;
   return (
     err.code === '42P01' ||
@@ -130,7 +168,7 @@ function isMissingTableOrColumnError(err: { code?: string; message?: string } | 
   );
 }
 
-async function authenticateAbsenceActor(
+export async function authenticateAbsenceActor(
   req: Request,
   res: Response,
   getEnv: EnvReader,
@@ -199,7 +237,7 @@ async function authenticateAbsenceActor(
   };
 }
 
-async function fetchSchoolActiveStudents(admin: SupabaseClient, schoolId: string): Promise<Student[]> {
+export async function fetchSchoolActiveStudents(admin: SupabaseClient, schoolId: string): Promise<Student[]> {
   const collected: Student[] = [];
   let offset = 0;
 
@@ -253,7 +291,7 @@ async function fetchSchoolActiveStudents(admin: SupabaseClient, schoolId: string
   return collected;
 }
 
-async function fetchSchoolRecentAttendance(
+export async function fetchSchoolRecentAttendance(
   admin: SupabaseClient,
   schoolId: string,
   fromDate: string,
@@ -303,7 +341,7 @@ async function fetchSchoolRecentAttendance(
   return collected;
 }
 
-async function fetchSchoolActiveLeaveRequests(
+export async function fetchSchoolActiveLeaveRequests(
   admin: SupabaseClient,
   schoolId: string,
   fromDate: string,
@@ -339,7 +377,34 @@ async function fetchSchoolActiveLeaveRequests(
   }));
 }
 
-async function hasDailyStaffAlertAlreadySent(
+export async function fetchSchoolInfirmaryVisitsForDate(
+  admin: SupabaseClient,
+  schoolId: string,
+  dateStr: string,
+): Promise<InfirmaryVisit[]> {
+  const { data, error } = await admin
+    .from('school_student_records')
+    .select('payload')
+    .eq('school_id', schoolId)
+    .eq('record_kind', 'infirmary');
+
+  if (error) {
+    if (isMissingTableOrColumnError(error)) return [];
+    throw new Error(`Could not load infirmary records: ${error.message}`);
+  }
+
+  const visits: InfirmaryVisit[] = [];
+  for (const row of (data || []) as Array<{ payload?: unknown }>) {
+    if (!row?.payload || typeof row.payload !== 'object') continue;
+    const visit = row.payload as InfirmaryVisit;
+    if (visit.visitDate === dateStr && visit.studentId) {
+      visits.push(visit);
+    }
+  }
+  return visits;
+}
+
+export async function hasDailyStaffAlertAlreadySent(
   admin: SupabaseClient,
   schoolId: string,
   categoryKey: string,
@@ -995,7 +1060,280 @@ export async function runAbsenceAlertSweepForSchool(
   };
 }
 
-export async function runScheduledAbsenceAlertSweep(getEnv: EnvReader): Promise<void> {
+export async function runSafeCheckoutAlertSweepForSchool(
+  admin: SupabaseClient,
+  getEnv: EnvReader,
+  schoolId: string,
+  options?: {
+    dryRun?: boolean;
+    notifyParents?: boolean;
+    notifyStaff?: boolean;
+    forceOutsideCutoff?: boolean;
+    targetStudentIds?: string[];
+    now?: Date;
+  },
+): Promise<SafeCheckoutSweepResult> {
+  const cleanSchoolId = schoolId.trim();
+  const { dateStr: todayBangkok, minutes: nowMinutes } = getBangkokClockParts(options?.now);
+  const nowTimeBangkok = formatBangkokTimeLabel(nowMinutes);
+  const dryRun = options?.dryRun === true;
+
+  const { data: schoolRow, error: schoolError } = await admin
+    .from('schools')
+    .select('id, name_th, status, feature_flags')
+    .eq('id', cleanSchoolId)
+    .maybeSingle();
+
+  if (schoolError || !schoolRow) {
+    throw new Error('ไม่พบข้อมูลโรงเรียน');
+  }
+
+  const featureFlags =
+    schoolRow.feature_flags && typeof schoolRow.feature_flags === 'object'
+      ? (schoolRow.feature_flags as Record<string, unknown>)
+      : {};
+  const policy = normalizeAttendanceAlertPolicy(featureFlags);
+  const calendarStatus = isSchoolInstructionalDay(todayBangkok, cleanSchoolId);
+  const pastCheckoutCutoffWithGrace = hasPassedCheckoutCutoffWithGrace(
+    nowMinutes,
+    policy.checkoutStartTime,
+    policy.checkoutAlertGraceMinutes,
+  );
+
+  if (!calendarStatus.instructional && !dryRun && !options?.forceOutsideCutoff) {
+    return {
+      schoolId: cleanSchoolId,
+      dateStr: todayBangkok,
+      nowTimeBangkok,
+      isInstructionalDay: false,
+      holidayNameTh: calendarStatus.holidayNameTh,
+      pastCheckoutCutoffWithGrace,
+      checkoutStartTime: policy.checkoutStartTime,
+      checkoutGraceMinutes: policy.checkoutAlertGraceMinutes,
+      skippedReason: calendarStatus.reason === 'weekend' ? 'WEEKEND' : 'HOLIDAY',
+      dryRun,
+      missingCheckoutCount: 0,
+      infirmaryRestingCount: 0,
+      missingCheckoutStudents: [],
+      parentNotificationsStored: 0,
+      parentPushDelivered: 0,
+      parentEmailSent: 0,
+      staffNotified: false,
+      staffPushDelivered: 0,
+      staffEmailSent: 0,
+    };
+  }
+
+  if (!pastCheckoutCutoffWithGrace && !dryRun && !options?.forceOutsideCutoff) {
+    return {
+      schoolId: cleanSchoolId,
+      dateStr: todayBangkok,
+      nowTimeBangkok,
+      isInstructionalDay: calendarStatus.instructional,
+      holidayNameTh: calendarStatus.holidayNameTh,
+      pastCheckoutCutoffWithGrace: false,
+      checkoutStartTime: policy.checkoutStartTime,
+      checkoutGraceMinutes: policy.checkoutAlertGraceMinutes,
+      skippedReason: 'BEFORE_CHECKOUT_CUTOFF',
+      dryRun,
+      missingCheckoutCount: 0,
+      infirmaryRestingCount: 0,
+      missingCheckoutStudents: [],
+      parentNotificationsStored: 0,
+      parentPushDelivered: 0,
+      parentEmailSent: 0,
+      staffNotified: false,
+      staffPushDelivered: 0,
+      staffEmailSent: 0,
+    };
+  }
+
+  const [students, todayAttendance, approvedLeaves, todayInfirmaryVisits] = await Promise.all([
+    fetchSchoolActiveStudents(admin, cleanSchoolId),
+    fetchSchoolRecentAttendance(admin, cleanSchoolId, todayBangkok),
+    fetchSchoolActiveLeaveRequests(admin, cleanSchoolId, todayBangkok),
+    fetchSchoolInfirmaryVisitsForDate(admin, cleanSchoolId, todayBangkok),
+  ]);
+
+  let missingCheckout = calendarStatus.instructional || dryRun || options?.forceOutsideCutoff
+    ? selectMissingCheckoutStudents({
+        students,
+        attendance: todayAttendance,
+        leaveRequests: approvedLeaves,
+        infirmaryVisits: todayInfirmaryVisits,
+        dateStr: todayBangkok,
+      })
+    : [];
+
+  if (options?.targetStudentIds && options.targetStudentIds.length > 0) {
+    const allowedSet = new Set(options.targetStudentIds);
+    missingCheckout = missingCheckout.filter((entry) => allowedSet.has(entry.student.id));
+  }
+
+  const previewItems: SafeCheckoutStudentPreviewItem[] = missingCheckout.map((entry) => ({
+    studentId: entry.student.id,
+    studentIdNumber: entry.student.studentIdNumber,
+    fullName: `${entry.student.firstNameTh} ${entry.student.lastNameTh}`.trim() || entry.student.studentIdNumber,
+    gradeLevel: entry.student.gradeLevel,
+    room: entry.student.room,
+    checkInTime: entry.checkInRecord?.time,
+    hasApprovedLeave: entry.hasApprovedLeave,
+    reason: entry.reason,
+    infirmaryStatus: entry.infirmaryVisit?.status,
+    bedNumber: entry.infirmaryVisit?.bedNumber,
+    symptoms: entry.infirmaryVisit?.symptoms,
+  }));
+
+  const infirmaryRestingCount = previewItems.filter((item) => item.reason === 'resting_in_infirmary').length;
+
+  if (dryRun) {
+    return {
+      schoolId: cleanSchoolId,
+      dateStr: todayBangkok,
+      nowTimeBangkok,
+      isInstructionalDay: calendarStatus.instructional,
+      holidayNameTh: calendarStatus.holidayNameTh,
+      pastCheckoutCutoffWithGrace,
+      checkoutStartTime: policy.checkoutStartTime,
+      checkoutGraceMinutes: policy.checkoutAlertGraceMinutes,
+      dryRun: true,
+      missingCheckoutCount: previewItems.length,
+      infirmaryRestingCount,
+      missingCheckoutStudents: previewItems,
+      parentNotificationsStored: 0,
+      parentPushDelivered: 0,
+      parentEmailSent: 0,
+      staffNotified: false,
+      staffPushDelivered: 0,
+      staffEmailSent: 0,
+    };
+  }
+
+  let parentNotificationsStored = 0;
+  let parentPushDelivered = 0;
+  let parentEmailSent = 0;
+  let staffNotified = false;
+  let staffPushDelivered = 0;
+  let staffEmailSent = 0;
+
+  const shouldNotifyParents =
+    options?.notifyParents !== undefined ? options.notifyParents : policy.safeCheckoutAlertEnabled;
+
+  if (shouldNotifyParents && missingCheckout.length > 0) {
+    const parentItems: RecordedAbsenceAlertItem[] = missingCheckout.map((entry) => {
+      const fullName = `${entry.student.firstNameTh} ${entry.student.lastNameTh}`.trim() || entry.student.studentIdNumber;
+      const classLabel = entry.student.room
+        ? `${entry.student.gradeLevel} ห้อง ${entry.student.room}`.trim()
+        : entry.student.gradeLevel;
+
+      if (entry.reason === 'resting_in_infirmary' && entry.infirmaryVisit) {
+        const bedInfo = entry.infirmaryVisit.bedNumber ? ` (${entry.infirmaryVisit.bedNumber})` : '';
+        const symptomInfo = entry.infirmaryVisit.symptoms ? ` อาการ: ${entry.infirmaryVisit.symptoms}` : '';
+        return {
+          studentId: entry.student.id,
+          eventId: `checkout-infirmary:${todayBangkok}`,
+          date: todayBangkok,
+          title: `🏥 แจ้งเตือนเลิกเรียน (อยู่ห้องพยาบาล): ${fullName}`,
+          body: `พ้นเวลาเลิกเรียน ${policy.checkoutStartTime} น. แล้ว แต่ ${fullName}${classLabel ? ` (${classLabel})` : ''} ยังพักรักษาตัวอยู่ที่ห้องพยาบาล${bedInfo}${symptomInfo} กรุณาติดต่อห้องพยาบาลหรือครูประจำชั้นเพื่อรับกลับบ้านอย่างปลอดภัย`,
+        };
+      }
+
+      return {
+        studentId: entry.student.id,
+        eventId: `checkout-missing:${todayBangkok}`,
+        date: todayBangkok,
+        title: `🔔 ยังไม่พบการสแกนกลับบ้าน: ${fullName}`,
+        body: `พ้นเวลาเลิกเรียน ${policy.checkoutStartTime} น. แล้ว แต่ระบบยังไม่พบการสแกนเช็คเอาท์กลับบ้านของ ${fullName}${classLabel ? ` (${classLabel})` : ''}${entry.checkInRecord?.time ? ` (เข้าเรียน ${entry.checkInRecord.time} น.)` : ''} กรุณาตรวจสอบกับบุตรหลานหรือครูประจำชั้น`,
+      };
+    });
+
+    const parentRes = await deliverPrivateParentAbsenceNotifications({
+      admin,
+      getEnv,
+      schoolId: cleanSchoolId,
+      items: parentItems,
+    });
+    parentNotificationsStored = parentRes.storedCount;
+    parentPushDelivered = parentRes.pushDelivered;
+    parentEmailSent = parentRes.emailSent;
+  }
+
+  const shouldNotifyStaff =
+    options?.notifyStaff !== undefined ? options.notifyStaff : policy.safeCheckoutAlertEnabled;
+
+  if (shouldNotifyStaff && previewItems.length > 0) {
+    const infirmaryNames = previewItems
+      .filter((i) => i.reason === 'resting_in_infirmary')
+      .slice(0, 3)
+      .map((i) => `${i.fullName}${i.bedNumber ? ` (${i.bedNumber})` : ''}`)
+      .join(', ');
+    const otherSample = previewItems
+      .filter((i) => i.reason !== 'resting_in_infirmary')
+      .slice(0, 4)
+      .map((i) => i.fullName)
+      .join(', ');
+
+    const bodyParts: string[] = [
+      `วันที่ ${todayBangkok} หลังเวลาเลิกเรียน ${policy.checkoutStartTime} น. ยังไม่พบการสแกนเช็คเอาท์กลับบ้าน ${previewItems.length} คน`,
+    ];
+    if (infirmaryRestingCount > 0) {
+      bodyParts.push(`🏥 ยังพักที่ห้องพยาบาล ${infirmaryRestingCount} คน (${infirmaryNames})`);
+    }
+    if (otherSample) {
+      bodyParts.push(`รายชื่อรอเช็คเอาท์: ${otherSample}${previewItems.length - infirmaryRestingCount > 4 ? '...' : ''}`);
+    }
+
+    const staffRes = await notifySchoolStaffAbsenceSummary({
+      admin,
+      getEnv,
+      schoolId: cleanSchoolId,
+      categoryKey: `safe_checkout:${todayBangkok}`,
+      title: infirmaryRestingCount > 0
+        ? `🏥 เตือนปลอดภัยเลิกเรียน: ค้างเช็คเอาท์ ${previewItems.length} คน (อยู่ห้องพยาบาล ${infirmaryRestingCount} คน)`
+        : `🔔 เตือนปลอดภัยเลิกเรียน: ยังไม่พบการสแกนกลับบ้าน ${previewItems.length} คน`,
+      body: bodyParts.join(' • '),
+      dedupeDaily: !options?.forceOutsideCutoff,
+    });
+    staffNotified = staffRes.sent;
+    staffPushDelivered = staffRes.pushDelivered;
+    staffEmailSent = staffRes.emailSent;
+  }
+
+  return {
+    schoolId: cleanSchoolId,
+    dateStr: todayBangkok,
+    nowTimeBangkok,
+    isInstructionalDay: calendarStatus.instructional,
+    holidayNameTh: calendarStatus.holidayNameTh,
+    pastCheckoutCutoffWithGrace,
+    checkoutStartTime: policy.checkoutStartTime,
+    checkoutGraceMinutes: policy.checkoutAlertGraceMinutes,
+    dryRun: false,
+    missingCheckoutCount: previewItems.length,
+    infirmaryRestingCount,
+    missingCheckoutStudents: previewItems,
+    parentNotificationsStored,
+    parentPushDelivered,
+    parentEmailSent,
+    staffNotified,
+    staffPushDelivered,
+    staffEmailSent,
+  };
+}
+
+export type ScheduledSchoolTickHandler = (params: {
+  admin: SupabaseClient;
+  getEnv: EnvReader;
+  schoolId: string;
+  flags: Record<string, unknown>;
+  todayBangkok: string;
+  nowMinutes: number;
+}) => Promise<void>;
+
+export async function runScheduledAbsenceAlertSweep(
+  getEnv: EnvReader,
+  onSchoolTick?: ScheduledSchoolTickHandler,
+): Promise<void> {
   const clients = getSupabaseClients(getEnv);
   if (!clients) return;
   const { admin } = clients;
@@ -1018,35 +1356,73 @@ export async function runScheduledAbsenceAlertSweep(getEnv: EnvReader): Promise<
 
     const flags = row.feature_flags && typeof row.feature_flags === 'object' ? row.feature_flags : {};
     const policy = normalizeAttendanceAlertPolicy(flags);
-    if (!policy.autoNotifyMissingCheckinAfterCutoff && !policy.autoNotifyParentsMissingCheckin) {
-      continue;
-    }
-    if (!hasPassedCutoffWithGrace(nowMinutes, policy.absenceCutoffTime, policy.absenceAlertGraceMinutes)) {
-      continue;
-    }
 
-    try {
-      const result = await runAbsenceAlertSweepForSchool(admin, getEnv, schoolId);
-      if (result.parentNotificationsStored > 0 || result.staffNotified) {
-        logStructured('info', 'absence_alert_sweep_school', {
-          meta: {
-            schoolId,
-            missingStudentsCount: result.missingStudentsCount,
-            parentNotificationsStored: result.parentNotificationsStored,
-            staffNotified: result.staffNotified,
-          },
+    if (
+      (policy.autoNotifyMissingCheckinAfterCutoff || policy.autoNotifyParentsMissingCheckin) &&
+      hasPassedCutoffWithGrace(nowMinutes, policy.absenceCutoffTime, policy.absenceAlertGraceMinutes)
+    ) {
+      try {
+        const result = await runAbsenceAlertSweepForSchool(admin, getEnv, schoolId);
+        if (result.parentNotificationsStored > 0 || result.staffNotified) {
+          logStructured('info', 'absence_alert_sweep_school', {
+            meta: {
+              schoolId,
+              missingStudentsCount: result.missingStudentsCount,
+              parentNotificationsStored: result.parentNotificationsStored,
+              staffNotified: result.staffNotified,
+            },
+          });
+        }
+      } catch (err) {
+        logStructured('warn', 'absence_alert_sweep_school_error', {
+          message: err instanceof Error ? err.message : String(err),
+          meta: { schoolId },
         });
       }
-    } catch (err) {
-      logStructured('warn', 'absence_alert_sweep_school_error', {
-        message: err instanceof Error ? err.message : String(err),
-        meta: { schoolId },
-      });
+    }
+
+    if (
+      policy.safeCheckoutAlertEnabled &&
+      hasPassedCheckoutCutoffWithGrace(nowMinutes, policy.checkoutStartTime, policy.checkoutAlertGraceMinutes)
+    ) {
+      try {
+        const checkoutResult = await runSafeCheckoutAlertSweepForSchool(admin, getEnv, schoolId);
+        if (checkoutResult.parentNotificationsStored > 0 || checkoutResult.staffNotified) {
+          logStructured('info', 'safe_checkout_sweep_school', {
+            meta: {
+              schoolId,
+              missingCheckoutCount: checkoutResult.missingCheckoutCount,
+              infirmaryRestingCount: checkoutResult.infirmaryRestingCount,
+              parentNotificationsStored: checkoutResult.parentNotificationsStored,
+              staffNotified: checkoutResult.staffNotified,
+            },
+          });
+        }
+      } catch (err) {
+        logStructured('warn', 'safe_checkout_sweep_school_error', {
+          message: err instanceof Error ? err.message : String(err),
+          meta: { schoolId },
+        });
+      }
+    }
+
+    if (onSchoolTick) {
+      try {
+        await onSchoolTick({ admin, getEnv, schoolId, flags, todayBangkok, nowMinutes });
+      } catch (err) {
+        logStructured('warn', 'scheduled_school_tick_error', {
+          message: err instanceof Error ? err.message : String(err),
+          meta: { schoolId },
+        });
+      }
     }
   }
 }
 
-export function startAbsenceAlertScheduler(getEnv: EnvReader): () => void {
+export function startAbsenceAlertScheduler(
+  getEnv: EnvReader,
+  onSchoolTick?: ScheduledSchoolTickHandler,
+): () => void {
   let isRunning = false;
 
   const triggerSweep = () => {
@@ -1056,7 +1432,7 @@ export function startAbsenceAlertScheduler(getEnv: EnvReader): () => void {
       const lease = await acquireSchedulerLock(getEnv, 'absence-alert-sweep', 4 * 60 * 1000);
       if (!lease.acquired) return;
       try {
-        await runScheduledAbsenceAlertSweep(getEnv);
+        await runScheduledAbsenceAlertSweep(getEnv, onSchoolTick);
       } finally {
         await lease.release();
       }
@@ -1418,6 +1794,351 @@ export function createAbsenceAlertRouter(getEnv: EnvReader) {
       return res.status(500).json({
         error: 'PARENT_EXCUSE_FAILED',
         message: 'ไม่สามารถส่งคำชี้แจง/ใบลาได้ กรุณาลองใหม่',
+      });
+    }
+  });
+
+  // 4. Safe Checkout Alert sweep (missing checkout + resting in infirmary after dismissal)
+  router.post('/safe-checkout/run', async (req: Request, res: Response) => {
+    try {
+      const auth = await authenticateAbsenceActor(req, res, getEnv);
+      if (!auth) return;
+
+      if (!['admin', 'super_admin', 'teacher'].includes(auth.actor.effectiveRole)) {
+        return res.status(403).json({
+          error: 'STAFF_REQUIRED',
+          message: 'เฉพาะครูหรือผู้ดูแลระบบเท่านั้นที่ตรวจสอบรายการเลิกเรียนได้',
+        });
+      }
+
+      const body = (req.body || {}) as {
+        schoolId?: unknown;
+        dryRun?: unknown;
+        notifyParents?: unknown;
+        notifyStaff?: unknown;
+        targetStudentIds?: unknown;
+      };
+
+      const requestedSchoolId = typeof body.schoolId === 'string' ? body.schoolId.trim() : '';
+      if (
+        requestedSchoolId &&
+        auth.actor.effectiveRole !== 'super_admin' &&
+        requestedSchoolId !== auth.actor.schoolId
+      ) {
+        return res.status(403).json({
+          error: 'CROSS_SCHOOL_FORBIDDEN',
+          message: 'ไม่สามารถตรวจข้อมูลข้ามโรงเรียนได้',
+        });
+      }
+
+      const targetSchoolId =
+        auth.actor.effectiveRole === 'super_admin' && requestedSchoolId
+          ? requestedSchoolId
+          : auth.actor.schoolId;
+      if (!targetSchoolId) {
+        return res.status(400).json({ error: 'SCHOOL_REQUIRED', message: 'ไม่พบรหัสโรงเรียน' });
+      }
+
+      const dryRun = body.dryRun === true;
+      if (!dryRun) {
+        const rate = await consumeDistributedRateLimit(
+          getEnv,
+          'safe-checkout-sweep-manual',
+          `${targetSchoolId}:${auth.actor.id}`,
+          12,
+          5 * 60 * 1000,
+        );
+        if (!rate.allowed) {
+          res.setHeader('Retry-After', String(rate.retryAfterSeconds));
+          return res.status(429).json({
+            error: 'RATE_LIMITED',
+            message: 'ส่งแจ้งเตือนถี่เกินกำหนด กรุณารอสักครู่',
+          });
+        }
+      }
+
+      const targetStudentIds = Array.isArray(body.targetStudentIds)
+        ? body.targetStudentIds
+            .filter((v): v is string => typeof v === 'string' && Boolean(v.trim()))
+            .map((v) => v.trim())
+            .slice(0, 500)
+        : undefined;
+
+      const result = await runSafeCheckoutAlertSweepForSchool(auth.admin, getEnv, targetSchoolId, {
+        dryRun,
+        notifyParents: typeof body.notifyParents === 'boolean' ? body.notifyParents : undefined,
+        notifyStaff: typeof body.notifyStaff === 'boolean' ? body.notifyStaff : undefined,
+        forceOutsideCutoff: !dryRun,
+        targetStudentIds,
+      });
+
+      return res.json({ ok: true, ...result });
+    } catch (err) {
+      logStructured('error', 'safe_checkout_run_error', {
+        message: err instanceof Error ? err.message : String(err),
+      });
+      return res.status(500).json({
+        error: 'SAFE_CHECKOUT_RUN_FAILED',
+        message: err instanceof Error ? err.message : 'ไม่สามารถตรวจสอบรายชื่อยังไม่เช็คเอาท์ได้',
+      });
+    }
+  });
+
+  // 5. Student self-checkout immediate Safe Checkout notification to linked parents
+  router.post('/self-checkout-notify', async (req: Request, res: Response) => {
+    try {
+      const auth = await authenticateAbsenceActor(req, res, getEnv);
+      if (!auth) return;
+
+      if (!['student', 'teacher', 'admin', 'super_admin'].includes(auth.actor.effectiveRole)) {
+        return res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'บัญชีนี้ไม่มีสิทธิ์ส่งแจ้งเตือนการออกจากโรงเรียน',
+        });
+      }
+
+      const body = (req.body || {}) as {
+        schoolId?: unknown;
+        studentId?: unknown;
+        recordId?: unknown;
+        date?: unknown;
+        time?: unknown;
+        gateName?: unknown;
+      };
+
+      const requestedSchoolId = typeof body.schoolId === 'string' ? body.schoolId.trim() : '';
+      if (
+        requestedSchoolId &&
+        auth.actor.effectiveRole !== 'super_admin' &&
+        requestedSchoolId !== auth.actor.schoolId
+      ) {
+        return res.status(403).json({
+          error: 'CROSS_SCHOOL_FORBIDDEN',
+          message: 'ข้อมูลไม่ตรงกับโรงเรียนของบัญชี',
+        });
+      }
+
+      const targetSchoolId =
+        auth.actor.effectiveRole === 'super_admin' && requestedSchoolId
+          ? requestedSchoolId
+          : auth.actor.schoolId;
+      const studentId =
+        (typeof body.studentId === 'string' && body.studentId.trim()) ||
+        auth.actor.studentId ||
+        '';
+      if (!targetSchoolId || !studentId) {
+        return res.status(400).json({
+          error: 'INVALID_PAYLOAD',
+          message: 'กรุณาระบุโรงเรียนและรหัสนักเรียน',
+        });
+      }
+
+      if (auth.actor.role === 'student' && auth.actor.studentId && auth.actor.studentId !== studentId) {
+        return res.status(403).json({
+          error: 'STUDENT_SCOPE_FORBIDDEN',
+          message: 'ไม่สามารถส่งแจ้งเตือนแทนนักเรียนคนอื่นได้',
+        });
+      }
+
+      const rate = await consumeDistributedRateLimit(
+        getEnv,
+        'self-checkout-notify',
+        `${targetSchoolId}:${auth.actor.id}`,
+        12,
+        5 * 60 * 1000,
+      );
+      if (!rate.allowed) {
+        res.setHeader('Retry-After', String(rate.retryAfterSeconds));
+        return res.status(429).json({
+          error: 'RATE_LIMITED',
+          message: 'ส่งแจ้งเตือนถี่เกินกำหนด กรุณารอสักครู่',
+        });
+      }
+
+      const { data: studentRow } = await auth.admin
+        .from('students')
+        .select('id, student_id_number, first_name_th, last_name_th, grade_level, room')
+        .eq('school_id', targetSchoolId)
+        .eq('id', studentId)
+        .maybeSingle();
+
+      if (!studentRow) {
+        return res.status(404).json({
+          error: 'STUDENT_NOT_FOUND',
+          message: 'ไม่พบข้อมูลนักเรียนในโรงเรียนนี้',
+        });
+      }
+
+      const { dateStr: todayBangkok, minutes: nowMinutes } = getBangkokClockParts();
+      const dateStr =
+        typeof body.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.date.trim())
+          ? body.date.trim()
+          : todayBangkok;
+      const timeStr =
+        typeof body.time === 'string' && body.time.trim()
+          ? body.time.trim().slice(0, 16)
+          : formatBangkokTimeLabel(nowMinutes);
+      const gateName =
+        typeof body.gateName === 'string' && body.gateName.trim()
+          ? body.gateName.trim().slice(0, 80)
+          : '';
+      const recordId =
+        typeof body.recordId === 'string' && body.recordId.trim()
+          ? body.recordId.trim().slice(0, 80)
+          : `${Date.now()}`;
+
+      const fullName =
+        `${String(studentRow.first_name_th || '')} ${String(studentRow.last_name_th || '')}`.trim() ||
+        String(studentRow.student_id_number || studentId);
+      const classLabel = [studentRow.grade_level, studentRow.room].filter(Boolean).join(' ').trim();
+
+      const result = await deliverPrivateParentAbsenceNotifications({
+        admin: auth.admin,
+        getEnv,
+        schoolId: targetSchoolId,
+        items: [
+          {
+            studentId,
+            eventId: `checkout:${dateStr}:${recordId}`,
+            date: dateStr,
+            title: `🟢 แจ้งเตือนปลอดภัยช่วงเลิกเรียน: ${fullName}`,
+            body: `${fullName}${classLabel ? ` (${classLabel})` : ''} สแกนเช็คเอาท์ออกจากโรงเรียนเรียบร้อยแล้ว เวลา ${timeStr} น.${gateName ? ` ณ ${gateName}` : ''} (${dateStr})`,
+          },
+        ],
+      });
+
+      return res.json({ ok: true, ...result });
+    } catch (err) {
+      logStructured('error', 'self_checkout_notify_error', {
+        message: err instanceof Error ? err.message : String(err),
+      });
+      return res.status(500).json({
+        error: 'SELF_CHECKOUT_NOTIFY_FAILED',
+        message: 'ไม่สามารถส่งแจ้งเตือนผู้ปกครองได้',
+      });
+    }
+  });
+
+  // 6. Exam Eligibility Early-Warning notifications (parents + staff)
+  router.post('/exam-eligibility/notify', async (req: Request, res: Response) => {
+    try {
+      const auth = await authenticateAbsenceActor(req, res, getEnv);
+      if (!auth) return;
+
+      if (!['admin', 'super_admin', 'teacher'].includes(auth.actor.effectiveRole)) {
+        return res.status(403).json({
+          error: 'STAFF_REQUIRED',
+          message: 'เฉพาะครูหรือผู้ดูแลระบบเท่านั้นที่ส่งแจ้งเตือนเฝ้าระวังสิทธิ์สอบได้',
+        });
+      }
+
+      const body = (req.body || {}) as {
+        schoolId?: unknown;
+        parentItems?: unknown;
+        staffSummary?: {
+          categoryKey?: unknown;
+          title?: unknown;
+          body?: unknown;
+          dedupeDaily?: unknown;
+        };
+      };
+
+      const requestedSchoolId = typeof body.schoolId === 'string' ? body.schoolId.trim() : '';
+      if (
+        requestedSchoolId &&
+        auth.actor.effectiveRole !== 'super_admin' &&
+        requestedSchoolId !== auth.actor.schoolId
+      ) {
+        return res.status(403).json({
+          error: 'CROSS_SCHOOL_FORBIDDEN',
+          message: 'ไม่สามารถส่งแจ้งเตือนข้ามโรงเรียนได้',
+        });
+      }
+
+      const targetSchoolId =
+        auth.actor.effectiveRole === 'super_admin' && requestedSchoolId
+          ? requestedSchoolId
+          : auth.actor.schoolId;
+      if (!targetSchoolId) {
+        return res.status(400).json({ error: 'SCHOOL_REQUIRED', message: 'ไม่พบรหัสโรงเรียน' });
+      }
+
+      const rate = await consumeDistributedRateLimit(
+        getEnv,
+        'exam-eligibility-notify',
+        `${targetSchoolId}:${auth.actor.id}`,
+        30,
+        5 * 60 * 1000,
+      );
+      if (!rate.allowed) {
+        res.setHeader('Retry-After', String(rate.retryAfterSeconds));
+        return res.status(429).json({
+          error: 'RATE_LIMITED',
+          message: 'ส่งแจ้งเตือนถี่เกินกำหนด กรุณารอสักครู่',
+        });
+      }
+
+      const rawParentItems = Array.isArray(body.parentItems) ? body.parentItems : [];
+      const sanitizedParentItems: RecordedAbsenceAlertItem[] = rawParentItems
+        .slice(0, MAX_RECORDED_NOTIFY_ITEMS)
+        .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
+        .map((entry) => ({
+          studentId: typeof entry.studentId === 'string' ? entry.studentId.trim() : '',
+          eventId: typeof entry.eventId === 'string' ? entry.eventId.trim() : '',
+          date: typeof entry.date === 'string' ? entry.date.trim() : undefined,
+          title: typeof entry.title === 'string' ? entry.title.trim() : '',
+          body: typeof entry.body === 'string' ? entry.body.trim() : '',
+        }))
+        .filter((item) => item.studentId && item.eventId && item.title && item.body);
+
+      const parentResult = sanitizedParentItems.length > 0
+        ? await deliverPrivateParentAbsenceNotifications({
+            admin: auth.admin,
+            getEnv,
+            schoolId: targetSchoolId,
+            items: sanitizedParentItems,
+          })
+        : { storedCount: 0, pushDelivered: 0, emailSent: 0, emailFailed: 0 };
+
+      let staffResult = { sent: false, pushDelivered: 0, emailSent: 0 };
+      if (
+        body.staffSummary &&
+        typeof body.staffSummary === 'object' &&
+        typeof body.staffSummary.title === 'string' &&
+        typeof body.staffSummary.body === 'string' &&
+        body.staffSummary.title.trim() &&
+        body.staffSummary.body.trim()
+      ) {
+        const { dateStr: todayBangkok } = getBangkokClockParts();
+        const categoryKey =
+          typeof body.staffSummary.categoryKey === 'string' && body.staffSummary.categoryKey.trim()
+            ? body.staffSummary.categoryKey.trim().slice(0, 80)
+            : `exam_eligibility:${todayBangkok}`;
+        staffResult = await notifySchoolStaffAbsenceSummary({
+          admin: auth.admin,
+          getEnv,
+          schoolId: targetSchoolId,
+          categoryKey,
+          title: body.staffSummary.title.trim().slice(0, 120),
+          body: body.staffSummary.body.trim().slice(0, 480),
+          dedupeDaily: body.staffSummary.dedupeDaily !== false,
+        });
+      }
+
+      return res.json({
+        ok: true,
+        ...parentResult,
+        staffNotified: staffResult.sent,
+        staffPushDelivered: staffResult.pushDelivered,
+        staffEmailSent: staffResult.emailSent,
+      });
+    } catch (err) {
+      logStructured('error', 'exam_eligibility_notify_error', {
+        message: err instanceof Error ? err.message : String(err),
+      });
+      return res.status(500).json({
+        error: 'EXAM_ELIGIBILITY_NOTIFY_FAILED',
+        message: 'ไม่สามารถส่งแจ้งเตือนเฝ้าระวังสิทธิ์สอบได้',
       });
     }
   });

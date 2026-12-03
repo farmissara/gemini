@@ -992,6 +992,57 @@ export interface InfirmaryVisit {
   notes?: string;
 }
 
+export type PickupPassType = 'regular_delegate' | 'early_dismissal' | 'infirmary_pickup';
+export type PickupPassStatus = 'active' | 'verified' | 'cancelled' | 'expired';
+
+export interface ParentPickupPass {
+  id: string;
+  schoolId: string;
+  studentId: string;
+  studentIdNumber?: string;
+  studentName: string;
+  gradeRoom: string;
+  passCode: string;
+  pickupType: PickupPassType;
+  delegateName: string;
+  delegateRelation: string;
+  delegatePhone: string;
+  reason?: string;
+  pickupDate: string; // YYYY-MM-DD
+  validUntil: string; // ISO string
+  status: PickupPassStatus;
+  createdByUserId: string;
+  createdByName: string;
+  createdAt: string;
+  verifiedAt?: string;
+  verifiedByUserId?: string;
+  verifiedByName?: string;
+  verifiedLocation?: 'gate' | 'infirmary' | 'homeroom';
+  verificationNote?: string;
+}
+
+export type ExamRemediationType = 'makeup_class' | 'assignment_credit' | 'medical_waiver';
+export type ExamRemediationStatus = 'pending' | 'approved' | 'rejected';
+
+export interface ExamRemediationLog {
+  id: string;
+  schoolId: string;
+  studentId: string;
+  courseId: string;
+  courseCode?: string;
+  courseTitleTh?: string;
+  remediationType: ExamRemediationType;
+  creditedHours: number;
+  activityTitle: string;
+  notes?: string;
+  completedDate: string; // YYYY-MM-DD
+  status: ExamRemediationStatus;
+  recordedByUserId: string;
+  recordedByName: string;
+  approvedByName?: string;
+  createdAt: string;
+}
+
 // 4. Homework & Assignment Submission
 export interface HomeworkSubmission {
   id: string;
@@ -1414,6 +1465,22 @@ export interface SchoolFeatureFlags extends Record<SchoolFeatureFlagKey, boolean
   autoNotifyMissingCheckinAfterCutoff?: boolean;
   autoNotifyParentsMissingCheckin?: boolean;
   consecutiveAbsenceAlertDays?: number;
+  safeCheckoutAlertEnabled?: boolean;
+  autoNotifyParentOnCheckout?: boolean;
+  checkoutAlertGraceMinutes?: number;
+  examEligibilityWarningThresholdPercent?: number;
+  autoNotifyExamEligibilityRisk?: boolean;
+  parentPickupPassEnabled?: boolean;
+  requirePickupPassForEarlyExit?: boolean;
+  msRemediationEnabled?: boolean;
+  autoNotifyParentOnRemediation?: boolean;
+  academicRiskWarningEnabled?: boolean;
+  academicRiskMissingAssignmentsThreshold?: number;
+  academicRiskMinScorePercent?: number;
+  autoNotifyAcademicRisk?: boolean;
+  homeroomDigestEnabled?: boolean;
+  homeroomDigestTime?: string;
+  autoSendHomeroomDigest?: boolean;
   gameControls?: Partial<Record<GameControlId, boolean>>;
 }
 
@@ -1478,6 +1545,13 @@ export interface AuditLogEntry {
     | 'quiz_grade_sync'
     | 'selfie_photo_cleanup'
     | 'absence_alert_sweep'
+    | 'safe_checkout_sweep'
+    | 'exam_eligibility_alert'
+    | 'pickup_pass_created'
+    | 'pickup_pass_verified'
+    | 'ms_remediation_logged'
+    | 'academic_risk_alert'
+    | 'homeroom_digest_sent'
     | 'sensitive_data_view'
     | 'sensitive_data_export'
     | 'pdpa_consent_updated'

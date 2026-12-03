@@ -7,13 +7,17 @@ import {
   AuthUser,
   BehaviorRecord,
   Course,
+  ExamRemediationLog,
+  ExamRemediationType,
   GradeRecord,
   GradingSystem,
   GuardianInfo,
   HomeworkSubmission,
   InfirmaryVisit,
+  LeaveRequest,
   PeriodAttendanceRecord,
   School,
+  SchoolFeatureFlags,
   SdqAssessment,
   Student,
   StudentStatus,
@@ -210,11 +214,25 @@ interface StudentsViewProps {
   attendance?: AttendanceRecord[];
   periodAttendance?: PeriodAttendanceRecord[];
   timetableSlots?: TimetableSlot[];
+  leaveRequests?: LeaveRequest[];
+  featureFlags?: SchoolFeatureFlags;
   behaviorRecords?: BehaviorRecord[];
   sdqAssessments?: SdqAssessment[];
   infirmaryVisits?: InfirmaryVisit[];
   homeworkSubmissions?: HomeworkSubmission[];
   assignments?: Assignment[];
+  remediationLogs?: ExamRemediationLog[];
+  onCreateRemediationLog?: (payload: {
+    studentId: string;
+    courseId: string;
+    courseCode?: string;
+    courseTitleTh?: string;
+    remediationType: ExamRemediationType;
+    creditedHours: number;
+    activityTitle: string;
+    notes?: string;
+    completedDate?: string;
+  }) => Promise<ExamRemediationLog>;
   canEditGrades?: boolean;
   lang?: AppLanguage;
   onSelectStudent: (student: Student) => void;
@@ -259,11 +277,15 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
   attendance = [],
   periodAttendance = [],
   timetableSlots = [],
+  leaveRequests = [],
+  featureFlags,
   behaviorRecords = [],
   sdqAssessments = [],
   infirmaryVisits = [],
   homeworkSubmissions = [],
   assignments = [],
+  remediationLogs = [],
+  onCreateRemediationLog,
   canEditGrades,
   lang = 'th',
   onSelectStudent,
@@ -2540,11 +2562,15 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
             timetableSlots={timetableSlots}
             attendance={attendance}
             periodAttendance={periodAttendance}
+            leaveRequests={leaveRequests}
+            featureFlags={featureFlags}
             behaviorRecords={behaviorRecords}
             sdqAssessments={sdqAssessments}
             infirmaryVisits={infirmaryVisits}
             homeworkSubmissions={homeworkSubmissions}
             assignments={assignments}
+            remediationLogs={remediationLogs}
+            onCreateRemediationLog={onCreateRemediationLog}
             onAddStudent={onAddStudent}
             onUpdateStudent={onUpdateStudent}
             onDeleteStudent={onDeleteStudent}
