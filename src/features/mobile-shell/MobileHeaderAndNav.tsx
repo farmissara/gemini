@@ -677,16 +677,19 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   onResetCheckinToSelfie,
 }) => {
   const slot1Active = activeTab === 'home';
-  const slot2Active = canSelfCheckin
-    ? activeTab === 'checkin' ||
-      activeTab === 'student_attendance' ||
-      activeTab === 'leave' ||
-      activeTab === 'attendance_history'
-    : currentRole === 'super_admin'
-      ? activeTab === 'executive'
-      : canViewTimetable
-        ? activeTab === 'timetable'
-        : activeTab === 'home';
+  const slot2Active =
+    currentRole === 'parent'
+      ? activeTab === 'attendance_history' || activeTab === 'leave'
+      : canSelfCheckin
+        ? activeTab === 'checkin' ||
+          activeTab === 'student_attendance' ||
+          activeTab === 'leave' ||
+          activeTab === 'attendance_history'
+        : currentRole === 'super_admin'
+          ? activeTab === 'executive'
+          : canViewTimetable
+            ? activeTab === 'timetable'
+            : activeTab === 'home';
 
   const slot3Active =
     currentRole === 'admin'
@@ -695,7 +698,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         ? activeTab === 'super_schools'
         : canViewTimetable
           ? activeTab === 'timetable'
-          : currentRole === 'student'
+          : currentRole === 'student' || currentRole === 'parent'
             ? canAccessHomework
               ? activeTab === 'homework'
               : canViewGradesStudent
@@ -706,7 +709,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             : activeTab === 'executive';
 
   const showSchoolMonitorSlot = currentRole === 'teacher' || currentRole === 'admin';
-  const showGamesSlot = canPlayGames && currentRole !== 'super_admin';
+  const showGamesSlot = canPlayGames && currentRole !== 'super_admin' && currentRole !== 'parent';
   const showTailSlot = currentRole !== 'admin' && currentRole !== 'teacher' && !(showSchoolMonitorSlot && showGamesSlot);
   const tailActive = activeTab === 'profile';
   const gamesActive = activeTab === 'games';
@@ -755,13 +758,11 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         <button
           type="button"
           onClick={() => {
-            if (canSelfCheckin) {
-              if (currentRole === 'parent') {
-                setActiveTab('attendance_history');
-              } else {
-                onResetCheckinToSelfie();
-                setActiveTab('checkin');
-              }
+            if (currentRole === 'parent') {
+              setActiveTab('attendance_history');
+            } else if (canSelfCheckin) {
+              onResetCheckinToSelfie();
+              setActiveTab('checkin');
             } else if (currentRole === 'super_admin') {
               setActiveTab('executive');
             } else if (canViewTimetable) {
@@ -783,7 +784,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           >
             <FutureNavIcon
               tab={
-                canSelfCheckin
+                currentRole === 'parent' || canSelfCheckin
                   ? 'attendance'
                   : currentRole === 'super_admin'
                     ? 'executive_monitor'
@@ -794,22 +795,22 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             />
           </span>
           <span className={`${labelSizeClass} truncate max-w-full`}>
-            {!canSelfCheckin
-              ? currentRole === 'super_admin'
-                ? lang === 'th'
-                  ? 'ภาพรวม'
-                  : 'Overview'
-                : canViewTimetable
+            {currentRole === 'parent'
+              ? lang === 'th'
+                ? 'มาเรียน'
+                : 'Logs'
+              : !canSelfCheckin
+                ? currentRole === 'super_admin'
                   ? lang === 'th'
-                    ? 'ตารางเรียน'
-                    : 'Schedule'
-                  : lang === 'th'
-                    ? 'หน้าหลัก'
-                    : 'Home'
-              : currentRole === 'parent'
-                ? lang === 'th'
-                  ? 'มาเรียน'
-                  : 'Logs'
+                    ? 'ภาพรวม'
+                    : 'Overview'
+                  : canViewTimetable
+                    ? lang === 'th'
+                      ? 'ตารางเรียน'
+                      : 'Schedule'
+                    : lang === 'th'
+                      ? 'หน้าหลัก'
+                      : 'Home'
                 : lang === 'th'
                   ? 'ลงเวลา'
                   : 'Check-in'}
@@ -885,11 +886,11 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             onClick={() => {
               if (canViewTimetable) {
                 setActiveTab('timetable');
-              } else if (currentRole === 'student') {
+              } else if (currentRole === 'student' || currentRole === 'parent') {
                 if (canAccessHomework) setActiveTab('homework');
                 else if (canViewGradesStudent) setActiveTab('student_grades');
                 else if (canOpenPortfolio) setActiveTab('portfolio');
-                else if (canPlayGames) {
+                else if (canPlayGames && currentRole === 'student') {
                   setActiveTab('games');
                   setActiveGameView('hub');
                 } else setActiveTab('profile');
@@ -912,7 +913,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                 tab={
                   canViewTimetable
                     ? 'timetable'
-                    : currentRole === 'student'
+                    : currentRole === 'student' || currentRole === 'parent'
                       ? canAccessHomework
                         ? 'homework'
                         : 'gradebook'
@@ -931,7 +932,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                   : lang === 'th'
                     ? 'ตารางเรียน'
                     : 'Schedule'
-                : currentRole === 'student'
+                : currentRole === 'student' || currentRole === 'parent'
                   ? canAccessHomework
                     ? lang === 'th'
                       ? 'การบ้าน'

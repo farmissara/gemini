@@ -18,4 +18,10 @@ test('selects role-specific mobile routes and leaves unsupported modules to the 
   assert.equal(getMobileTabForNavTab('system_settings', 'admin'), null);
   assert.equal(getMobileTabForNavTab('courses', 'teacher'), null);
   assert.equal(getMobileTabForNavTab('students', 'admin'), null);
+  assert.equal(getMobileTabForNavTab('gradebook', 'parent'), 'student_grades');
+  assert.equal(getMobileTabForNavTab('games', 'parent'), null);
+  assert.equal(getMobileTabForNavTab('career_quest', 'parent'), null);
+  assert.equal(getMobileTabForNavTab('behavior_sdq', 'parent'), null);
+  assert.equal(getMobileTabForNavTab('infirmary', 'parent'), null);
+  assert.equal(getMobileTabForNavTab('mobile_checkin', 'parent'), 'attendance_history');
 });

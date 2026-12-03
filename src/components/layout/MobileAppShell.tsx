@@ -485,6 +485,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
 
   // Enforce school-level role policies + package feature flags at runtime on mobile
   const canSelfCheckin =
+    currentRole !== 'parent' &&
     isModuleEnabled('mobile_checkin') &&
     (currentRole === 'student'
       ? schoolPermissions?.student_self_checkin !== false
@@ -492,6 +493,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
         ? schoolPermissions?.teacher_attendance !== false
         : true);
   const canPlayGames =
+    currentRole !== 'parent' &&
     (currentRole === 'student' ? schoolPermissions?.student_treasure_game !== false : true) &&
     (isModuleEnabled('games') || isModuleEnabled('subject_labs') || isModuleEnabled('boss_raid') || isModuleEnabled('school_farm'));
   const canEditGradesMobile =
@@ -513,7 +515,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
   const canOpenAnnouncements = isModuleEnabled('announcements');
   const canOpenLeave = isModuleEnabled('mobile_checkin') || isModuleEnabled('attendance');
   const canViewDigitalId = isModuleEnabled('student_id_cards');
-  const canOpenLms = isModuleEnabled('courses');
+  const canOpenLms = currentRole !== 'parent' && isModuleEnabled('courses');
   const canOpenBehaviorSdq =
     isModuleEnabled('behavior_sdq') &&
     (currentRole === 'admin' ||
@@ -737,8 +739,8 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       (activeTab === 'checkin' && !canSelfCheckin) ||
       (activeTab === 'student_attendance' && (currentRole !== 'teacher' || !canSelfCheckin)) ||
       (activeTab === 'leave' && !canOpenLeave) ||
-      (activeTab === 'attendance_history' && !canOpenLeave && !canSelfCheckin) ||
-      (activeTab === 'gradebook' && !isModuleEnabled('gradebook')) ||
+      (activeTab === 'attendance_history' && !canOpenLeave && !canSelfCheckin && currentRole !== 'parent') ||
+      (activeTab === 'gradebook' && (!isModuleEnabled('gradebook') || currentRole === 'student' || currentRole === 'parent')) ||
       (activeTab === 'student_grades' && !canViewGradesStudent) ||
       (activeTab === 'portfolio' && !canOpenPortfolio) ||
       (activeTab === 'career_quest' && !canOpenCareerQuest) ||
@@ -749,6 +751,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       (activeTab === 'behavior_sdq' && !canOpenBehaviorSdq) ||
       (activeTab === 'infirmary' && !canOpenInfirmary) ||
       (activeTab === 'lms' && !canOpenLms) ||
+      (activeTab === 'executive' && !['admin', 'super_admin', 'teacher'].includes(currentRole)) ||
       (activeTab === 'admin_quick' && currentRole !== 'admin') ||
       (activeTab === 'school_monitor' && currentRole !== 'teacher' && currentRole !== 'admin');
     if (blockedTab) {
@@ -775,6 +778,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
   useEffect(() => {
     if (activeGameView === 'hub') return;
     const blockedGame =
+      currentRole === 'parent' ||
       (activeGameView === 'arcade_studio' && !isModuleEnabled('games')) ||
       (activeGameView === 'battle_royale_3d' &&
         (!isModuleEnabled('games') || !isGameEnabledByFeatureFlags('battle_royale_3d', featureFlags, currentRole))) ||
@@ -1009,10 +1013,29 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
           onClick: () => setActiveTab('leave'),
         });
       }
+      if (canViewGradesStudent) {
+        items.push({
+          id: 'student_grades',
+          label: lang === 'th' ? 'ผลการเรียนบุตรหลาน' : "Child's Grades",
+          icon: <GraduationCap className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
+          active: activeTab === 'student_grades',
+          onClick: () => setActiveTab('student_grades'),
+        });
+      }
+      if (canAccessHomework) {
+        items.push({
+          id: 'homework',
+          label: lang === 'th' ? 'การบ้านบุตรหลาน' : "Child's Homework",
+          meta: pendingHomeworkCount > 0 ? `${pendingHomeworkCount}` : undefined,
+          icon: <BookOpen className="w-4 h-4 text-violet-600 dark:text-violet-400" />,
+          active: activeTab === 'homework',
+          onClick: () => setActiveTab('homework'),
+        });
+      }
       if (canOpenPortfolio) {
         items.push({
           id: 'portfolio',
-          label: lang === 'th' ? 'ผลงานนักเรียน' : 'Portfolio',
+          label: lang === 'th' ? 'ผลงานบุตรหลาน' : "Child's Portfolio",
           icon: <Award className="w-4 h-4 text-amber-600 dark:text-amber-400" />,
           active: activeTab === 'portfolio',
           onClick: () => setActiveTab('portfolio'),
@@ -1470,7 +1493,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
                 embeddedMobile
                 initialSubTab="leave_request"
                 initialLeaveDate={mobileLeavePrefillDate}
-                students={students}
+                students={isRestrictedViewer ? linkedStudents : students}
                 teachers={isRestrictedViewer ? [] : teachers}
                 courses={scopedCourses}
                 attendance={attendance}
@@ -1570,8 +1593,8 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
               activeSchool={activeSchool}
               gradingSystem={gradingSystem}
               currentUser={currentUser}
-              onAddPortfolioItem={onAddPortfolioItem}
-              onDeletePortfolioItem={onDeletePortfolioItem}
+              onAddPortfolioItem={currentRole === 'parent' ? undefined : onAddPortfolioItem}
+              onDeletePortfolioItem={currentRole === 'parent' ? undefined : onDeletePortfolioItem}
               onOpenProfileModal={onOpenProfileModal}
               onBackHome={() => setActiveTab('home')}
             />
@@ -1614,7 +1637,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
           )}
 
           {/* TAB D: GAMES HUB */}
-          {activeTab === 'games' && (
+          {activeTab === 'games' && currentRole !== 'parent' && (
             <MobileGamesHubTab
               schoolId={activeSchool.id}
               currentUser={currentUser}
@@ -1692,8 +1715,8 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
               ownStudent={ownStudent}
               myCompletedSubmissions={myCompletedSubmissions}
               currentPersonId={currentPersonId}
-              canManageHomework={canAccessHomework}
-              canStudentSubmit={canAccessHomework}
+              canManageHomework={['teacher', 'admin', 'super_admin'].includes(currentRole) && canAccessHomework}
+              canStudentSubmit={currentRole === 'student' && canAccessHomework}
               onAddHomeworkAssignment={onAddHomeworkAssignment}
               onAddHomeworkSubmission={onAddHomeworkSubmission}
               onGradeHomeworkSubmission={onGradeHomeworkSubmission}
@@ -1740,7 +1763,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
               courses={scopedCourses}
               onBackHome={() => setActiveTab('home')}
               onOpenCorrectionFromHistory={
-                canSelfCheckin && currentRole !== 'parent'
+                canSelfCheckin
                   ? (prefill) => {
                       setMobileCorrectionPrefill({
                         ...prefill,
@@ -1850,7 +1873,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       />
 
       {/* IMMERSIVE FULLSCREEN GAME TAKEOVER */}
-      {activeGameView !== 'hub' && (
+      {activeGameView !== 'hub' && currentRole !== 'parent' && (
         <Suspense fallback={<PageSkeleton />}>
           <MobileFullscreenGameOverlay
             activeGameView={activeGameView}

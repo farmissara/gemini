@@ -26,7 +26,7 @@ import {
   Student,
   Teacher,
 } from '../types';
-import { resolveOwnStudent, resolveOwnTeacher } from '../lib/attendanceScope';
+import { resolveLinkedStudentsForUser, resolveOwnStudent, resolveOwnTeacher } from '../lib/attendanceScope';
 import { calculateStudentAcademicSummary } from '../lib/moeGrading';
 import { getModuleTone } from '../lib/moduleTheme';
 import { ImageCaptureUploadModal } from '../components/modals/ImageCaptureUploadModal';
@@ -44,7 +44,7 @@ interface PortfolioViewProps {
   gradingSystem?: GradingSystem;
   currentUser: AuthUser | null;
   lang: AppLanguage;
-  onAddPortfolioItem: (item: PortfolioItem) => void;
+  onAddPortfolioItem?: (item: PortfolioItem) => void;
   onDeletePortfolioItem?: (itemId: string) => void;
   onOpenProfile?: () => void;
   academicYear?: string;
@@ -87,10 +87,12 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({
   embeddedMobile = false,
 }) => {
   const isStudentUser = currentUser?.role === 'student';
+  const isParentUser = currentUser?.role === 'parent';
   const isTeacherOrStaff =
     currentUser?.role === 'teacher' ||
     currentUser?.role === 'admin' ||
     currentUser?.role === 'super_admin';
+  const canEditPortfolio = !isParentUser && Boolean(onAddPortfolioItem);
 
   const [activeRoleTab, setActiveRoleTab] = useState<'student' | 'teacher'>(
     currentUser?.role === 'teacher' ? 'teacher' : 'student'
@@ -110,21 +112,27 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({
   const [newSkills, setNewSkills] = useState('');
   const [newImageUrl, setNewImageUrl] = useState('');
 
-  const effectiveRoleTab: 'student' | 'teacher' = isStudentUser ? 'student' : activeRoleTab;
+  const effectiveRoleTab: 'student' | 'teacher' =
+    isStudentUser || isParentUser ? 'student' : activeRoleTab;
+
+  const visibleStudents = useMemo(
+    () => (isParentUser ? resolveLinkedStudentsForUser(currentUser, students) : students),
+    [isParentUser, currentUser, students]
+  );
 
   // Resolve real student profile
   const ownStudent = useMemo(
-    () => resolveOwnStudent(currentUser, students),
-    [currentUser, students]
+    () => resolveOwnStudent(currentUser, visibleStudents),
+    [currentUser, visibleStudents]
   );
 
   const activeStudent = useMemo(() => {
     if (isStudentUser) return ownStudent;
     if (selectedStudentId) {
-      return students.find((s) => s.id === selectedStudentId) || students[0];
+      return visibleStudents.find((s) => s.id === selectedStudentId) || visibleStudents[0];
     }
-    return ownStudent || students[0];
-  }, [isStudentUser, ownStudent, selectedStudentId, students]);
+    return ownStudent || visibleStudents[0];
+  }, [isStudentUser, ownStudent, selectedStudentId, visibleStudents]);
 
   // Resolve real teacher profile
   const ownTeacher = useMemo(
@@ -153,6 +161,10 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({
 
   // Filter real portfolio items (scoped properly)
   const filteredItems = useMemo(() => {
+    const linkedStudentIdSet = new Set(visibleStudents.map((s) => s.id));
+    const linkedStudentNameSet = new Set(
+      visibleStudents.map((s) => `${s.firstNameTh} ${s.lastNameTh}`.trim()).filter(Boolean)
+    );
     return portfolioItems.filter((item) => {
       if (item.ownerRole !== effectiveRoleTab) return false;
       if (selectedCategory !== 'all' && item.category !== selectedCategory) return false;
@@ -160,6 +172,18 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({
         const matchesUserId = item.ownerId === currentUser.id;
         const matchesStudentId = ownStudent && item.ownerId === ownStudent.id;
         if (!matchesUserId && !matchesStudentId) return false;
+      } else if (isParentUser) {
+        if (visibleStudents.length === 0) return false;
+        if (selectedStudentId && activeStudent) {
+          if (
+            item.ownerId !== activeStudent.id &&
+            item.ownerName !== `${activeStudent.firstNameTh} ${activeStudent.lastNameTh}`.trim()
+          ) {
+            return false;
+          }
+        } else if (!linkedStudentIdSet.has(item.ownerId) && !linkedStudentNameSet.has(item.ownerName)) {
+          return false;
+        }
       } else if (effectiveRoleTab === 'student' && selectedStudentId && activeStudent) {
         if (item.ownerId !== activeStudent.id && item.ownerName !== `${activeStudent.firstNameTh} ${activeStudent.lastNameTh}`) {
           return false;
@@ -167,7 +191,7 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({
       }
       return true;
     });
-  }, [portfolioItems, effectiveRoleTab, selectedCategory, isStudentUser, currentUser, ownStudent, selectedStudentId, activeStudent]);
+  }, [portfolioItems, effectiveRoleTab, selectedCategory, isStudentUser, isParentUser, currentUser, ownStudent, visibleStudents, selectedStudentId, activeStudent]);
 
   const studentDisplayName = isStudentUser
     ? currentUser?.fullNameTh ||
@@ -226,7 +250,7 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({
       scoreBonus: 100,
     };
 
-    onAddPortfolioItem(newItem);
+    onAddPortfolioItem?.(newItem);
     setShowAddModal(false);
   };
 
@@ -276,14 +300,16 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({
               </p>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={handleOpenAddModal}
-                className="h-9 px-3 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>{lang === 'th' ? 'เพิ่มผลงาน' : 'Add'}</span>
-              </button>
+              {canEditPortfolio && (
+                <button
+                  type="button"
+                  onClick={handleOpenAddModal}
+                  className="h-9 px-3 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{lang === 'th' ? 'เพิ่มผลงาน' : 'Add'}</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => window.print()}
@@ -415,16 +441,18 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({
             {/* Clean Primary & Utility Actions */}
             <div data-guide-id="portfolio-actions" className="flex flex-wrap items-center gap-2 shrink-0">
               <ModuleTourTrigger moduleId="portfolio" lang={lang} />
-              <button
-                type="button"
-                onClick={handleOpenAddModal}
-                className="min-h-[42px] px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-900 font-bold text-xs inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer whitespace-nowrap"
-              >
-                <Plus className="w-4 h-4" />
-                <span>{lang === 'th' ? 'เพิ่มผลงานใหม่' : 'Add Work'}</span>
-              </button>
+              {canEditPortfolio && (
+                <button
+                  type="button"
+                  onClick={handleOpenAddModal}
+                  className="min-h-[42px] px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-900 font-bold text-xs inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer whitespace-nowrap"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>{lang === 'th' ? 'เพิ่มผลงานใหม่' : 'Add Work'}</span>
+                </button>
+              )}
 
-              {onOpenProfile && (
+              {onOpenProfile && !isParentUser && (
                 <button
                   type="button"
                   onClick={onOpenProfile}
@@ -452,7 +480,7 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({
         <div data-guide-id="portfolio-role-filter" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             {/* Only show Student/Teacher role switch to staff/teachers */}
-            {!isStudentUser && (
+            {isTeacherOrStaff && (
               <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
                 <button
                   type="button"
@@ -487,16 +515,24 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({
               </div>
             )}
 
-            {/* Staff can filter by real student */}
-            {!isStudentUser && effectiveRoleTab === 'student' && students.length > 0 && (
+            {/* Staff (or parents with multiple linked children) can filter by student */}
+            {!isStudentUser && effectiveRoleTab === 'student' && (isTeacherOrStaff ? visibleStudents.length > 0 : visibleStudents.length > 1) && (
               <select
                 value={selectedStudentId}
                 onChange={(e) => setSelectedStudentId(e.target.value)}
                 aria-label={lang === 'th' ? 'เลือกนักเรียน' : 'Select student'}
                 className="min-h-[40px] px-3 rounded-xl bg-[var(--color-card)] border border-[var(--color-border)] text-xs font-medium text-[var(--color-text-title)]"
               >
-                <option value="">{lang === 'th' ? `นักเรียนทุกคน (${students.length})` : `All students (${students.length})`}</option>
-                {students.map((stu) => (
+                <option value="">
+                  {isParentUser
+                    ? lang === 'th'
+                      ? `บุตรหลานทั้งหมด (${visibleStudents.length})`
+                      : `All children (${visibleStudents.length})`
+                    : lang === 'th'
+                      ? `นักเรียนทุกคน (${visibleStudents.length})`
+                      : `All students (${visibleStudents.length})`}
+                </option>
+                {visibleStudents.map((stu) => (
                   <option key={stu.id} value={stu.id}>
                     {stu.firstNameTh} {stu.lastNameTh} ({stu.gradeLevel} {stu.room})
                   </option>
@@ -540,14 +576,16 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({
                   : 'Start recording your real certificates, competition awards, academic projects, or activities to build your printable portfolio.'}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={handleOpenAddModal}
-              className="min-h-[44px] px-5 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-bold text-xs inline-flex items-center gap-2 transition cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{lang === 'th' ? 'เพิ่มผลงานแรกของคุณ' : 'Add Your First Item'}</span>
-            </button>
+            {canEditPortfolio && (
+              <button
+                type="button"
+                onClick={handleOpenAddModal}
+                className="min-h-[44px] px-5 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-bold text-xs inline-flex items-center gap-2 transition cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{lang === 'th' ? 'เพิ่มผลงานแรกของคุณ' : 'Add Your First Item'}</span>
+              </button>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
