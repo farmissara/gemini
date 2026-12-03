@@ -79,6 +79,7 @@ import {
   listStudentAccountLinks,
   ParentCredentialResult,
   resetParentLoginPassword,
+  sendStaffInvitationSystemEmail,
   StaffParentAccountLink,
   StudentAccountLink,
   TeacherParentInviteResult,
@@ -428,6 +429,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
   const [parentCredentialResult, setParentCredentialResult] = useState<ParentCredentialResult | null>(null);
   const [parentAccountBanner, setParentAccountBanner] = useState<ParentCredentialResult | null>(null);
   const [inviteBackendMissing, setInviteBackendMissing] = useState<{ message: string; detail?: string } | null>(null);
+  const [resendingSystemEmail, setResendingSystemEmail] = useState(false);
   const [copiedInviteField, setCopiedInviteField] = useState<'link' | 'message' | 'sql' | 'password' | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<{
     title: string;
@@ -628,6 +630,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
     setInviteLinkResult(null);
     setParentCredentialResult(null);
     setInviteBackendMissing(null);
+    setResendingSystemEmail(false);
     setCopiedInviteField(null);
     if (role === 'parent') {
       const hasGuardianEmail = Boolean(student.guardianEmail?.trim());
@@ -713,8 +716,10 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
           fullNameTh: inviteFullNameInput.trim() || student.guardianName || `ผู้ปกครองของ ${student.firstNameTh}`,
           fullNameEn: inviteFullNameInput.trim() || student.guardianName || '',
         });
-        if (result.deliveryMethod === 'email_edge_function') {
-          setAccountsSuccess(`ส่งคำเชิญผู้ปกครองของ ${student.firstNameTh} ${student.lastNameTh} ไปที่ ${email} แล้ว`);
+        if (result.deliveryMethod === 'email_edge_function' || result.deliveryMethod === 'email_server') {
+          const successMsg = `ส่งอีเมลคำเชิญผู้ปกครองของ ${student.firstNameTh} ${student.lastNameTh} ไปที่ ${email} เรียบร้อยแล้ว`;
+          setAccountsSuccess(successMsg);
+          emitAppToast({ tone: 'success', message: successMsg });
           setInviteDialog(null);
         } else {
           setInviteLinkResult(result);
@@ -3696,13 +3701,29 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                 </div>
               ) : inviteLinkResult && inviteLinkResult.deliveryMethod === 'invite_link_rpc' ? (
                 <div className="space-y-3">
-                  <div className="rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 p-3 text-xs text-emerald-900 dark:text-emerald-200 space-y-1">
+                  <div
+                    className={`rounded-xl border p-3 text-xs space-y-1 ${
+                      inviteLinkResult.emailDeliveryError
+                        ? 'border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/60 text-amber-950 dark:text-amber-100'
+                        : 'border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200'
+                    }`}
+                  >
                     <p className="font-bold flex items-center gap-1.5">
-                      <CheckCircle2 className="w-4 h-4 shrink-0" />
-                      <span>สร้างลิงก์คำเชิญผู้ปกครองสำเร็จ</span>
+                      {inviteLinkResult.emailDeliveryError ? (
+                        <AlertTriangle className="w-4 h-4 shrink-0" />
+                      ) : (
+                        <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      )}
+                      <span>
+                        {inviteLinkResult.emailDeliveryError
+                          ? 'สร้างลิงก์คำเชิญแล้ว แต่อีเมลจากระบบยังส่งไม่สำเร็จ'
+                          : 'สร้างลิงก์คำเชิญผู้ปกครองสำเร็จ'}
+                      </span>
                     </p>
                     <p className="text-[11px] leading-relaxed">
-                      ส่งลิงก์ด้านล่างให้ผู้ปกครอง ({inviteLinkResult.email}) ทาง LINE หรืออีเมล เพื่อให้กดตั้งรหัสผ่านและผูกบัญชีกับ {inviteDialog.student.firstNameTh} {inviteDialog.student.lastNameTh}
+                      {inviteLinkResult.emailDeliveryError
+                        ? `${inviteLinkResult.emailDeliveryError} คุณสามารถกดส่งอีเมลจากระบบอีกครั้ง หรือคัดลอกลิงก์ส่งทาง LINE ได้ทันที`
+                        : `ส่งลิงก์ด้านล่างให้ผู้ปกครอง (${inviteLinkResult.email}) ทาง LINE หรือกดส่งอีเมลจากระบบ เพื่อให้กดตั้งรหัสผ่านและผูกบัญชีกับ ${inviteDialog.student.firstNameTh} ${inviteDialog.student.lastNameTh}`}
                     </p>
                   </div>
 
@@ -3743,13 +3764,32 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                       <span>{copiedInviteField === 'message' ? 'คัดลอกข้อความแล้ว' : 'คัดลอกข้อความส่ง LINE'}</span>
                     </button>
 
-                    <a
-                      href={`mailto:${encodeURIComponent(inviteLinkResult.email)}?subject=${encodeURIComponent('เชิญผู้ปกครองเข้าสู่ระบบ BaanPakKru')}&body=${encodeURIComponent(`เรียนผู้ปกครองของ ${inviteDialog.student.firstNameTh} ${inviteDialog.student.lastNameTh}\n\nกรุณาเปิดลิงก์ด้านล่างเพื่อตั้งรหัสผ่านและเข้าสู่ระบบ:\n${inviteLinkResult.inviteUrl}`)}`}
-                      className="px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:bg-[var(--color-primary-light)] text-xs font-semibold text-[var(--color-text-title)] flex items-center justify-center gap-1.5"
+                    <button
+                      type="button"
+                      disabled={resendingSystemEmail}
+                      onClick={() => {
+                        void (async () => {
+                          setResendingSystemEmail(true);
+                          setInviteModalError(null);
+                          try {
+                            await sendStaffInvitationSystemEmail(inviteLinkResult.invitationId);
+                            const okMsg = `ส่งอีเมลคำเชิญจากระบบไปที่ ${inviteLinkResult.email} เรียบร้อยแล้ว`;
+                            setAccountsSuccess(okMsg);
+                            emitAppToast({ tone: 'success', message: okMsg });
+                            setInviteDialog(null);
+                          } catch (err) {
+                            const errMsg = err instanceof Error ? err.message : 'ส่งอีเมลคำเชิญจากระบบไม่สำเร็จ';
+                            setInviteLinkResult((prev) => (prev ? { ...prev, emailDeliveryError: errMsg } : prev));
+                          } finally {
+                            setResendingSystemEmail(false);
+                          }
+                        })();
+                      }}
+                      className="px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:bg-[var(--color-primary-light)] disabled:opacity-60 text-xs font-semibold text-[var(--color-text-title)] flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      <Mail className="w-3.5 h-3.5" />
-                      <span>เปิดแอปอีเมลส่ง</span>
-                    </a>
+                      {resendingSystemEmail ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />}
+                      <span>{resendingSystemEmail ? 'กำลังส่งอีเมลจากระบบ...' : 'ส่งอีเมลจากระบบอีกครั้ง'}</span>
+                    </button>
                   </div>
 
                   <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--color-border)]">

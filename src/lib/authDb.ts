@@ -975,6 +975,44 @@ export async function inviteTeacherOrParentAccount(params: {
   throw new Error(`ไม่สามารถส่งคำเชิญบัญชี${roleLabelTh}ได้: ${rpcMsg || edgeMsg}`);
 }
 
+export async function sendStaffInvitationSystemEmail(invitationId: string): Promise<{ provider?: string }> {
+  const client = getSupabaseClient();
+  if (!client) {
+    throw new Error('ยังไม่ได้เชื่อมต่อฐานข้อมูล Supabase');
+  }
+  const normalizedId = invitationId.trim();
+  if (!normalizedId) {
+    throw new Error('ไม่พบรหัสคำเชิญสำหรับส่งอีเมล');
+  }
+  const { data: sessionData } = await client.auth.getSession();
+  const accessToken = sessionData?.session?.access_token;
+  if (!accessToken) {
+    throw new Error('เซสชันหมดอายุ กรุณาเข้าสู่ระบบด้วยบัญชีผู้ดูแลโรงเรียนอีกครั้ง');
+  }
+
+  const response = await fetch('/api/staff-invitations/send', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      invitationId: normalizedId,
+      redirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
+    }),
+  });
+  const payload = await response.json().catch(() => ({})) as {
+    sent?: boolean;
+    provider?: string;
+    message?: string;
+    error?: string;
+  };
+  if (!response.ok || !payload.sent) {
+    throw new Error(payload.message || payload.error || 'ไม่สามารถส่งอีเมลคำเชิญจากระบบได้');
+  }
+  return { provider: payload.provider };
+}
+
 export async function fetchStaffParentInvitationPublic(
   invitationId: string
 ): Promise<StaffParentInvitationPublicInfo | null> {

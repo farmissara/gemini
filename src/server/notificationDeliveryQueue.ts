@@ -12,6 +12,7 @@ export async function dispatchResendFallbackEmails(params: {
   recipients: FallbackEmailTarget[];
   subject: string;
   bodyText: string;
+  html?: string;
 }): Promise<{ sent: number; failed: number; skippedReason?: string }> {
   const apiKey = params.getEnv('RESEND_API_KEY');
   const fromEmail = params.getEnv('RESEND_FROM_EMAIL');
@@ -49,7 +50,8 @@ export async function dispatchResendFallbackEmails(params: {
             to: [recipient.email],
             ...(replyTo ? { reply_to: replyTo } : {}),
             subject: params.subject.slice(0, 150),
-            text: params.bodyText.slice(0, 2000),
+            text: params.bodyText.slice(0, 4000),
+            ...(params.html ? { html: params.html.slice(0, 12000) } : {}),
           }),
           signal: AbortSignal.timeout(5000),
         });

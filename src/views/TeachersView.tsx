@@ -59,6 +59,7 @@ import {
   InviteBackendSetupError,
   inviteTeacherOrParentAccount,
   listSchoolStaffParentAccounts,
+  sendStaffInvitationSystemEmail,
   type StaffParentAccountLink,
   type TeacherParentInviteResult,
 } from '../lib/authDb';
@@ -147,6 +148,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
   const [inviteFeedback, setInviteFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [inviteResult, setInviteResult] = useState<TeacherParentInviteResult | null>(null);
   const [inviteNeedsBackendSql, setInviteNeedsBackendSql] = useState<{ message: string; detail?: string } | null>(null);
+  const [resendingSystemEmail, setResendingSystemEmail] = useState(false);
   const [staffInviteRpcSql, setStaffInviteRpcSql] = useState('');
   const [copiedInviteField, setCopiedInviteField] = useState<'link' | 'message' | 'sql' | null>(null);
   useEffect(() => {
@@ -601,6 +603,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
     setInviteFeedback(null);
     setInviteResult(null);
     setInviteNeedsBackendSql(null);
+    setResendingSystemEmail(false);
     setCopiedInviteField(null);
   };
 
@@ -2832,7 +2835,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                       <span>{inviteResult.emailDeliveryError ? 'สร้างลิงก์คำเชิญแล้ว แต่อีเมลอัตโนมัติยังส่งไม่สำเร็จ' : 'ส่งอีเมลคำเชิญเรียบร้อยแล้ว'}</span>
                     </p>
                     <p className="text-[11px] leading-relaxed">
-                      {inviteResult.emailDeliveryError ? `${inviteResult.emailDeliveryError} คุณยังคัดลอกลิงก์หรือเปิดแอปอีเมลส่งเองได้` : <>อีเมลถูกส่งไปยัง <span className="font-semibold">{inviteResult.email}</span> แล้ว และสามารถคัดลอกลิงก์ส่งทาง LINE เพิ่มเติมได้</>}
+                      {inviteResult.emailDeliveryError ? `${inviteResult.emailDeliveryError} คุณสามารถกดส่งอีเมลจากระบบอีกครั้ง หรือคัดลอกลิงก์ส่งทาง LINE ได้ทันที` : <>อีเมลถูกส่งไปยัง <span className="font-semibold">{inviteResult.email}</span> แล้ว และสามารถคัดลอกลิงก์ส่งทาง LINE เพิ่มเติมได้</>}
                     </p>
                   </div>
 
@@ -2873,13 +2876,34 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                       <span>{copiedInviteField === 'message' ? 'คัดลอกข้อความแล้ว' : 'คัดลอกข้อความส่ง LINE/แชต'}</span>
                     </button>
 
-                    <a
-                      href={`mailto:${encodeURIComponent(inviteResult.email)}?subject=${encodeURIComponent('เชิญเข้าสู่ระบบโรงเรียน BaanPakKru (บ้านพักครู)')}&body=${encodeURIComponent(`เรียนคุณครู ${inviteModalTeacher.fullNameTh}\n\nกรุณาเปิดลิงก์ด้านล่างเพื่อตั้งรหัสผ่านและเข้าใช้งานระบบ:\n${inviteResult.inviteUrl}`)}`}
-                      className="px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:bg-[var(--color-primary-light)] text-xs font-semibold text-[var(--color-text-title)] flex items-center justify-center gap-1.5"
+                    <button
+                      type="button"
+                      disabled={resendingSystemEmail}
+                      onClick={() => {
+                        void (async () => {
+                          setResendingSystemEmail(true);
+                          setInviteFeedback(null);
+                          try {
+                            await sendStaffInvitationSystemEmail(inviteResult.invitationId);
+                            setInviteFeedback({
+                              type: 'success',
+                              message: `ส่งอีเมลคำเชิญเข้าสู่ระบบไปยัง ${inviteResult.email} เรียบร้อยแล้ว`,
+                            });
+                            setInviteResult(null);
+                            setInviteModalTeacher(null);
+                          } catch (err) {
+                            const errMsg = err instanceof Error ? err.message : 'ส่งอีเมลคำเชิญจากระบบไม่สำเร็จ';
+                            setInviteResult((prev) => (prev ? { ...prev, emailDeliveryError: errMsg } : prev));
+                          } finally {
+                            setResendingSystemEmail(false);
+                          }
+                        })();
+                      }}
+                      className="px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:bg-[var(--color-primary-light)] disabled:opacity-60 text-xs font-semibold text-[var(--color-text-title)] flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      <Mail className="w-3.5 h-3.5" />
-                      <span>{inviteResult.emailDeliveryError ? 'เปิดแอปอีเมลส่งให้ครู' : 'ส่งสำเนาจากแอปอีเมล'}</span>
-                    </a>
+                      {resendingSystemEmail ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />}
+                      <span>{resendingSystemEmail ? 'กำลังส่งอีเมลจากระบบ...' : 'ส่งอีเมลจากระบบอีกครั้ง'}</span>
+                    </button>
                   </div>
 
                   <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--color-border)]">
