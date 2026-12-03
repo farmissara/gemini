@@ -219,6 +219,12 @@ async function requireActiveSupabaseUser(req: Request, res: Response, next: Next
 
 async function createApp() {
   const app = express();
+  app.disable('x-powered-by');
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
   app.use(requestTracingMiddleware);
   app.use('/api/backup', backupRawParser());
   app.use('/api/payments', paymentWebhookRawParser(), createPaymentWebhookRouter(getServerEnv));
