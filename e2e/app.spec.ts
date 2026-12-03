@@ -55,7 +55,7 @@ test.describe('BaanPakKru Frontend Smoke & E2E', () => {
     await expect(page.locator('select')).toHaveCount(2);
 
     await page.getByRole('button', { name: /เข้าสู่ระบบ|Sign In/i }).first().click();
-    await page.getByRole('button', { name: /รหัสโรงเรียน \/ นักเรียน|School Code \/ Student ID/i }).click();
+    await page.getByRole('button', { name: /รหัสโรงเรียน|School Code/i }).click();
     await expect(page.locator('#school-code-lookup-input')).toBeVisible();
 
     await page.getByRole('button', { name: /อีเมลบัญชี|Account Email/i }).click();
