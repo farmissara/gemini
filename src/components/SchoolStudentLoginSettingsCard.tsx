@@ -19,6 +19,7 @@ import {
   UserCheck,
   Building2,
   Eye,
+  Users,
 } from 'lucide-react';
 import { School, AppLanguage } from '../types';
 import { QrCodeMatrix } from './QrCodeMatrix';
@@ -75,6 +76,7 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
   const [copiedSlug, setCopiedSlug] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [showQrPrintModal, setShowQrPrintModal] = useState(false);
+  const [previewRole, setPreviewRole] = useState<'student' | 'parent'>('student');
   const [shortCodeAvailability, setShortCodeAvailability] = useState<
     'idle' | 'checking' | 'available' | 'taken' | 'error'
   >('idle');
@@ -245,14 +247,14 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-xs text-xs font-bold text-white border border-white/20">
               <GraduationCap className="w-3.5 h-3.5 text-amber-300" />
-              <span>ระบบเข้าสู่ระบบนักเรียน · Student Authentication &amp; School Portal</span>
+              <span>ทางเข้าโรงเรียนจุดเดียว · Student &amp; Parent Authentication Portal</span>
             </div>
             <h2 className="text-xl md:text-2xl font-extrabold tracking-tight">
-              ตั้งค่ารูปแบบล็อกอินนักเรียน &amp; สร้างลิงก์เฉพาะโรงเรียน
+              ตั้งค่าการล็อกอินนักเรียน-ผู้ปกครอง &amp; ลิงก์เฉพาะโรงเรียน
             </h2>
             <p className="text-xs md:text-sm text-blue-100 max-w-2xl leading-relaxed">
-              ผู้ดูแลโรงเรียนสามารถกำหนดให้นักเรียนล็อกอินด้วย <strong>รหัสนักเรียน</strong> หรือ <strong>อีเมล</strong> ได้
-              พร้อมสร้างลิงก์และ QR Code เฉพาะของโรงเรียน ให้นักเรียนสแกนหรือคลิกเพื่อเข้าสู่ระบบได้ทันทีโดยไม่ต้องค้นหาชื่อโรงเรียน
+              ลิงก์และ QR Code เดียวกันนี้ใช้เข้าสู่ระบบได้ทั้ง <strong>นักเรียน</strong> (รหัสนักเรียน/อีเมล) และ{' '}
+              <strong>ผู้ปกครอง</strong> (เบอร์โทรศัพท์หรือรหัสนักเรียนของบุตรหลาน โดยไม่ต้องมีอีเมล)
             </p>
           </div>
 
@@ -477,10 +479,10 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
                 <LinkIcon className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                 <div>
                   <h3 className="text-sm font-bold text-[var(--color-text-title)]">
-                    2. สร้างลิงก์เข้าสู่ระบบเฉพาะโรงเรียน (Dedicated School Login Link)
+                    2. ลิงก์เข้าสู่ระบบเฉพาะโรงเรียน (ใช้ได้ทั้งนักเรียนและผู้ปกครอง)
                   </h3>
                   <p className="text-[11px] text-[var(--color-text-muted)]">
-                    ลิงก์นี้จะเปิดหน้าล็อกอินของโรงเรียนโดยตรง พร้อมระบุชื่อโรงเรียนและตั้งค่าให้ล็อกอินด้วยรหัสนักเรียนทันที
+                    ลิงก์นี้จะเชื่อมต่อโรงเรียนโดยตรง นักเรียนและผู้ปกครองสลับบทบาทเข้าสู่ระบบได้ในจุดเดียวโดยไม่ต้องค้นหาชื่อโรงเรียนหรือใช้อีเมล
                   </p>
                 </div>
               </div>
@@ -489,7 +491,7 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
             <div className="space-y-3">
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-[var(--color-text-title)]">
-                  ตัวย่อโรงเรียนภาษาอังกฤษ (รหัสสำหรับนักเรียน)
+                  ตัวย่อโรงเรียนภาษาอังกฤษ (รหัสสำหรับนักเรียนและผู้ปกครอง)
                 </label>
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-mono text-[var(--color-text-muted)] px-3 py-2 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] shrink-0">
@@ -532,7 +534,7 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
                 <div className="flex items-center justify-between text-[11px] text-slate-300">
                   <span className="font-bold flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                    <span>ลิงก์เข้าสู่ระบบเฉพาะสำหรับนักเรียน {activeSchool.nameTh}:</span>
+                    <span>ลิงก์ทางเข้า {activeSchool.nameTh} (นักเรียน &amp; ผู้ปกครอง):</span>
                   </span>
                   <span className="text-[10px] text-emerald-400 font-mono font-bold">พร้อมใช้งาน</span>
                 </div>
@@ -569,7 +571,7 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
                     className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs transition"
                   >
                     <QrCode className="w-3.5 h-3.5" />
-                    <span>พิมพ์ / แสดง QR Code สำหรับนักเรียน</span>
+                    <span>พิมพ์ / แสดง QR Code โรงเรียน</span>
                   </button>
                 </div>
               </div>
@@ -662,7 +664,7 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
                 <div className="flex items-center gap-2">
                   <QrCode className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                   <h4 className="text-xs font-extrabold text-[var(--color-text-title)] uppercase tracking-wider">
-                    QR Code ทางเข้าโรงเรียนสำหรับนักเรียน
+                    QR Code ทางเข้าโรงเรียน (นักเรียน &amp; ผู้ปกครอง)
                   </h4>
                 </div>
                 <button
@@ -680,7 +682,7 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
                 <QrCodeMatrix
                   value={schoolLoginUrl}
                   size={180}
-                  label={`QR เข้าสู่ระบบนักเรียน ${activeSchool.nameTh}`}
+                  label={`QR เข้าสู่ระบบ ${activeSchool.nameTh}`}
                 />
                 <div className="mt-3 text-xs font-bold text-[var(--color-text-title)]">
                   {activeSchool.nameTh}
@@ -691,36 +693,80 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
               </div>
 
               <p className="text-[11px] text-[var(--color-text-muted)] leading-relaxed">
-                โรงเรียนสามารถนำ QR Code นี้ไปติดที่บอร์ดประชาสัมพันธ์ห้องเรียน, หน้าสมุดบันทึกนักเรียน หรือโพสต์ลงกลุ่ม LINE ห้องเรียน เพื่อให้นักเรียนสแกนเข้าใช้งานได้ง่าย
+                นำไปติดที่บอร์ดประชาสัมพันธ์ หน้าสมุดบันทึกนักเรียน หรือส่งในกลุ่ม LINE ห้องเรียน ได้ทั้งนักเรียนและผู้ปกครอง (ผู้ปกครองไม่ต้องใช้อีเมล)
               </p>
             </div>
 
             {/* Login Screen Mockup Preview */}
             <div className="bg-[var(--color-card)] border border-[var(--color-border)] rounded-2xl p-4 shadow-sm space-y-3">
-              <div className="flex items-center gap-2 text-xs font-bold text-[var(--color-text-title)] border-b border-[var(--color-border)] pb-2">
-                <Eye className="w-4 h-4 text-emerald-600" />
-                <span>หน้าจอนักเรียนจะเห็นตอนเปิดลิงก์:</span>
+              <div className="flex items-center justify-between gap-2 text-xs font-bold text-[var(--color-text-title)] border-b border-[var(--color-border)] pb-2">
+                <div className="flex items-center gap-2">
+                  <Eye className="w-4 h-4 text-emerald-600" />
+                  <span>หน้าจอที่จะเห็นตอนเปิดลิงก์:</span>
+                </div>
+                <div className="inline-flex rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-0.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewRole('student')}
+                    className={`px-2 py-0.5 rounded-md font-bold cursor-pointer ${
+                      previewRole === 'student' ? 'bg-blue-600 text-white' : 'text-[var(--color-text-muted)]'
+                    }`}
+                  >
+                    นักเรียน
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewRole('parent')}
+                    className={`px-2 py-0.5 rounded-md font-bold cursor-pointer ${
+                      previewRole === 'parent' ? 'bg-emerald-700 text-white' : 'text-[var(--color-text-muted)]'
+                    }`}
+                  >
+                    ผู้ปกครอง
+                  </button>
+                </div>
               </div>
 
               <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3.5 space-y-2.5 text-left text-xs">
-                <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-950/70 border border-blue-200 dark:border-blue-800 flex items-center gap-2">
-                  <GraduationCap className="w-4 h-4 text-blue-600 shrink-0" />
+                <div className={`p-2 rounded-lg border flex items-center gap-2 ${
+                  previewRole === 'parent'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/70 border-emerald-200 dark:border-emerald-800'
+                    : 'bg-blue-50 dark:bg-blue-950/70 border-blue-200 dark:border-blue-800'
+                }`}>
+                  {previewRole === 'parent' ? (
+                    <Users className="w-4 h-4 text-emerald-600 shrink-0" />
+                  ) : (
+                    <GraduationCap className="w-4 h-4 text-blue-600 shrink-0" />
+                  )}
                   <div className="text-[11px]">
-                    <div className="font-extrabold text-blue-900 dark:text-blue-200 truncate">{activeSchool.nameTh}</div>
-                    <div className="text-[10px] text-blue-700 dark:text-blue-300">ระบบเข้าสู่ระบบนักเรียน (Student Portal)</div>
+                    <div className={`font-extrabold truncate ${
+                      previewRole === 'parent' ? 'text-emerald-900 dark:text-emerald-200' : 'text-blue-900 dark:text-blue-200'
+                    }`}>
+                      {activeSchool.nameTh}
+                    </div>
+                    <div className={`text-[10px] ${
+                      previewRole === 'parent' ? 'text-emerald-700 dark:text-emerald-300' : 'text-blue-700 dark:text-blue-300'
+                    }`}>
+                      {previewRole === 'parent'
+                        ? 'ระบบผู้ปกครอง (ไม่ต้องใช้อีเมล · Parent Portal)'
+                        : 'ระบบเข้าสู่ระบบนักเรียน (Student Portal)'}
+                    </div>
                   </div>
                 </div>
 
                 <div className="space-y-1">
                   <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                    {identifierType === 'student_id_only'
+                    {previewRole === 'parent'
+                      ? 'เบอร์โทรศัพท์ผู้ปกครอง หรือ รหัสนักเรียนของบุตรหลาน'
+                      : identifierType === 'student_id_only'
                       ? 'รหัสนักเรียน (Student ID)'
                       : identifierType === 'email_only'
                       ? 'อีเมลนักเรียน (Email Address)'
                       : 'รหัสนักเรียน หรือ อีเมล (Student ID or Email)'}
                   </div>
                   <div className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 font-mono text-[11px] text-slate-400">
-                    {identifierType === 'email_only'
+                    {previewRole === 'parent'
+                      ? `เช่น 0812345678 หรือ ${studentIdExample || '1001'}`
+                      : identifierType === 'email_only'
                       ? 'student@school.ac.th'
                       : `เช่น ${studentIdExample || '1001'} (${studentIdMinLength === studentIdMaxLength ? `${studentIdMinLength} ตัว` : `${studentIdMinLength}–${studentIdMaxLength} ตัว`})`}
                   </div>
@@ -732,12 +778,17 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
                     ••••••••
                   </div>
                   <div className="text-[10px] text-amber-600 dark:text-amber-400 font-medium">
-                    💡 คำแนะนำ: {passwordNote}
+                    💡 คำแนะนำ:{' '}
+                    {previewRole === 'parent'
+                      ? 'ใช้เบอร์โทรผู้ปกครอง หรือรหัสนักเรียนเป็นรหัสผ่านเริ่มต้น (เมื่อเข้าครั้งแรกจะให้ตั้งรหัสผ่านส่วนตัว)'
+                      : passwordNote}
                   </div>
                 </div>
 
-                <div className="p-2 rounded-lg bg-blue-600 text-white font-bold text-center text-xs shadow-xs">
-                  เข้าสู่ระบบนักเรียน
+                <div className={`p-2 rounded-lg text-white font-bold text-center text-xs shadow-xs ${
+                  previewRole === 'parent' ? 'bg-emerald-700' : 'bg-blue-600'
+                }`}>
+                  {previewRole === 'parent' ? 'เข้าสู่ระบบผู้ปกครอง' : 'เข้าสู่ระบบนักเรียน'}
                 </div>
               </div>
             </div>
@@ -749,7 +800,7 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
       <BaseModal
         isOpen={showQrPrintModal}
         onClose={() => setShowQrPrintModal(false)}
-        title="แผ่นป้าย QR Code ประจำโรงเรียนสำหรับนักเรียน"
+        title="แผ่นป้าย QR Code ประจำโรงเรียน (นักเรียน &amp; ผู้ปกครอง)"
         icon={<Printer className="w-5 h-5 text-blue-600" />}
         maxWidthClass="max-w-md"
         showMobileHandle
@@ -780,7 +831,7 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
                 <span>{activeSchool.nameTh}</span>
               </div>
               <h2 className="text-lg font-black text-slate-900">
-                สแกนเข้าสู่ระบบนักเรียน (Student Portal)
+                สแกนเข้าสู่ระบบโรงเรียน (นักเรียน &amp; ผู้ปกครอง)
               </h2>
               <div className="p-3 bg-white rounded-2xl shadow-md border border-slate-200">
                 <QrCodeMatrix
@@ -791,9 +842,7 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
               </div>
               <div className="space-y-1 text-xs">
                 <div className="font-bold text-slate-800">
-                  {identifierType === 'student_id_only'
-                    ? 'ใช้รหัสนักเรียน และ รหัสผ่าน เข้าสู่ระบบ'
-                    : 'ใช้รหัสนักเรียน หรือ อีเมล เข้าสู่ระบบ'}
+                  นักเรียน: ใช้รหัสนักเรียน{identifierType !== 'student_id_only' ? ' หรืออีเมล' : ''} · ผู้ปกครอง: ใช้เบอร์โทร หรือรหัสนักเรียนบุตรหลาน
                 </div>
                 <div className="text-[11px] text-slate-500">
                   รหัสผ่านเริ่มต้น: {passwordNote}

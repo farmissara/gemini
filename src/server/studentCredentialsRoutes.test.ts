@@ -5,8 +5,11 @@ import express from 'express';
 import {
   createStudentCredentialsRouter,
   formatStudentPasswordPolicyError,
+  getParentInitialPassword,
   getStudentInitialPassword,
+  getSyntheticParentEmail,
   getSyntheticStudentEmail,
+  normalizeGuardianPhoneDigits,
   validateStudentCredentialPayload,
 } from './studentCredentialsRoutes';
 
@@ -26,6 +29,19 @@ describe('student credentials route helpers', () => {
     assert.equal(getStudentInitialPassword('   '), '');
   });
 
+  it('normalizes guardian phones and generates parent initial passwords without email', () => {
+    assert.equal(normalizeGuardianPhoneDigits('081-234-5678'), '0812345678');
+    assert.equal(normalizeGuardianPhoneDigits('081-'), '');
+    assert.equal(normalizeGuardianPhoneDigits('1234567'), '');
+    assert.equal(getParentInitialPassword('1001', { guardianPhone: '081-234-5678' }), '0812345678');
+    assert.equal(getParentInitialPassword('1001', { guardianPhone: '081-' }), '001001');
+    assert.equal(getParentInitialPassword('ED-69001'), 'ED-69001');
+    assert.equal(
+      getParentInitialPassword('1001', { defaultPasswordType: 'birthdate', dateOfBirth: '2008-04-12' }),
+      '12042551'
+    );
+  });
+
   it('formats short-password Auth errors accurately without blaming student ID length', () => {
     const formatted = formatStudentPasswordPolicyError(
       '1001',
@@ -42,15 +58,20 @@ describe('student credentials route helpers', () => {
     );
   });
 
-  it('derives deterministic synthetic student email matching the Edge Function SHA-256 format', () => {
+  it('derives deterministic synthetic student and parent emails matching the Edge Function SHA-256 format', () => {
     const expectedHash = createHash('sha256').update('school-1:student-1', 'utf8').digest('hex');
     assert.equal(
       getSyntheticStudentEmail('school-1', 'student-1'),
       `student-${expectedHash}@accounts.eduverse.invalid`
     );
+    const expectedParentHash = createHash('sha256').update('school-1:parent:student-1', 'utf8').digest('hex');
+    assert.equal(
+      getSyntheticParentEmail('school-1', 'student-1'),
+      `parent-${expectedParentHash}@accounts.eduverse.invalid`
+    );
   });
 
-  it('validates operation, schoolId, and studentId payloads including batch filters and passwordConfig', () => {
+  it('validates operation, schoolId, and studentId payloads including batch filters, parent ops, and passwordConfig', () => {
     assert.deepEqual(
       validateStudentCredentialPayload({ operation: 'create', schoolId: ' s1 ', studentId: ' st1 ' }),
       { ok: true, operation: 'create', schoolId: 's1', studentId: 'st1' }
@@ -78,6 +99,43 @@ describe('student credentials route helpers', () => {
     assert.deepEqual(
       validateStudentCredentialPayload({ operation: 'delete_account', schoolId: 's1', userId: ' usr-1 ' }),
       { ok: true, operation: 'delete_account', schoolId: 's1', studentId: '', userId: 'usr-1' }
+    );
+    assert.deepEqual(
+      validateStudentCredentialPayload({
+        operation: 'create_parent',
+        schoolId: 's1',
+        studentId: 'st1',
+        guardianName: ' คุณแม่สมศรี ',
+        guardianPhone: ' 081-234-5678 ',
+      }),
+      {
+        ok: true,
+        operation: 'create_parent',
+        schoolId: 's1',
+        studentId: 'st1',
+        guardianName: 'คุณแม่สมศรี',
+        guardianPhone: '081-234-5678',
+      }
+    );
+    assert.deepEqual(
+      validateStudentCredentialPayload({ operation: 'reset_parent', schoolId: 's1', userId: 'p1' }),
+      { ok: true, operation: 'reset_parent', schoolId: 's1', studentId: '', userId: 'p1' }
+    );
+    assert.deepEqual(
+      validateStudentCredentialPayload({ operation: 'create_all_missing_parents', schoolId: 's1', studentIds: ['st1'] }),
+      { ok: true, operation: 'create_all_missing_parents', schoolId: 's1', studentId: '', studentIds: ['st1'] }
+    );
+    assert.deepEqual(
+      validateStudentCredentialPayload({ operation: 'delete_parent_account', schoolId: 's1', userId: 'p1' }),
+      { ok: true, operation: 'delete_parent_account', schoolId: 's1', studentId: '', userId: 'p1' }
+    );
+    assert.equal(
+      validateStudentCredentialPayload({ operation: 'reset_parent', schoolId: 's1' }).ok,
+      false
+    );
+    assert.equal(
+      validateStudentCredentialPayload({ operation: 'delete_parent_account', schoolId: 's1' }).ok,
+      false
     );
     assert.equal(
       validateStudentCredentialPayload({ operation: 'delete_account', schoolId: 's1' }).ok,

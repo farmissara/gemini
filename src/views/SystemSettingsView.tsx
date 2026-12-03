@@ -45,6 +45,7 @@ import {
   Square,
   X,
   Gamepad2,
+  Phone,
 } from 'lucide-react';
 import { FutureNavIcon } from '../components/common/FutureIcon';
 import { PageHeader } from '../components/common/PageShell';
@@ -53,14 +54,22 @@ import { getModuleTone } from '../lib/moduleTheme';
 import type { NavTab } from '../components/layout/Sidebar';
 import {
   approveStudentAccountInSupabase,
+  createMissingParentLoginAccounts,
   createMissingStudentLoginAccounts,
+  createParentLoginAccount,
   createStudentLoginAccount,
+  deleteParentLoginAccount,
   deleteStudentAccountRegistrationInSupabase,
   linkStudentAccountToStudent,
+  listSchoolStaffParentAccounts,
   listStudentAccountLinks,
+  resetParentLoginPassword,
   resetStudentLoginPassword,
   StudentAccountLink,
+  StaffParentAccountLink,
   BulkStudentCredentialResult,
+  BulkParentCredentialResult,
+  ParentCredentialResult,
   TemporaryStudentCredential,
   updateStudentAccountStatusInSupabase,
 } from '../lib/authDb';
@@ -208,7 +217,9 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+  const [accountRoleTab, setAccountRoleTab] = useState<'student' | 'parent'>('student');
   const [studentAccounts, setStudentAccounts] = useState<StudentAccountLink[]>([]);
+  const [parentAccounts, setParentAccounts] = useState<StaffParentAccountLink[]>([]);
   const [selectedAccountId, setSelectedAccountId] = useState('');
   const [selectedStudentId, setSelectedStudentId] = useState('');
   const [studentAccountsLoading, setStudentAccountsLoading] = useState(false);
@@ -220,12 +231,23 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
   const [credentialStudentId, setCredentialStudentId] = useState('');
   const [temporaryCredential, setTemporaryCredential] = useState<TemporaryStudentCredential | null>(null);
   const [bulkCredentialResult, setBulkCredentialResult] = useState<BulkStudentCredentialResult | null>(null);
+  const [singleParentCredential, setSingleParentCredential] = useState<ParentCredentialResult | null>(null);
+  const [bulkParentCredentialResult, setBulkParentCredentialResult] = useState<BulkParentCredentialResult | null>(null);
   const [showBulkCreateConfirm, setShowBulkCreateConfirm] = useState(false);
   const [bulkTargetStudentIds, setBulkTargetStudentIds] = useState<string[] | null>(null);
+  const [showBulkCreateParentsConfirm, setShowBulkCreateParentsConfirm] = useState(false);
+  const [bulkTargetParentStudentIds, setBulkTargetParentStudentIds] = useState<string[] | null>(null);
+  const [pendingParentPasswordReset, setPendingParentPasswordReset] = useState<StaffParentAccountLink | null>(null);
+  const [pendingParentAccountDelete, setPendingParentAccountDelete] = useState<StaffParentAccountLink | null>(null);
   const [missingGradeFilter, setMissingGradeFilter] = useState<string>('all');
   const [missingRoomFilter, setMissingRoomFilter] = useState<string>('all');
   const [missingSearchQuery, setMissingSearchQuery] = useState<string>('');
   const [selectedMissingStudentIds, setSelectedMissingStudentIds] = useState<Set<string>>(() => new Set());
+  const [parentMissingGradeFilter, setParentMissingGradeFilter] = useState<string>('all');
+  const [parentMissingRoomFilter, setParentMissingRoomFilter] = useState<string>('all');
+  const [parentMissingSearchQuery, setParentMissingSearchQuery] = useState<string>('');
+  const [selectedMissingParentStudentIds, setSelectedMissingParentStudentIds] = useState<Set<string>>(() => new Set());
+  const [existingParentSearch, setExistingParentSearch] = useState<string>('');
   const [inlinePasswordType, setInlinePasswordType] = useState<'student_id' | 'birthdate' | 'custom' | 'pin'>(
     () => activeSchool.studentDefaultPasswordType || 'student_id'
   );
@@ -265,16 +287,20 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
     let active = true;
     setStudentAccountsLoading(true);
     setStudentAccountError(null);
-    listStudentAccountLinks(activeSchool.id)
-      .then((accounts) => {
+    Promise.all([
+      listStudentAccountLinks(activeSchool.id),
+      listSchoolStaffParentAccounts(activeSchool.id).catch(() => []),
+    ])
+      .then(([accounts, staffParents]) => {
         if (!active) return;
         setStudentAccounts(accounts);
+        setParentAccounts(staffParents.filter((item) => item.role === 'parent'));
         const defaultAccount = accounts.find((account) => account.status === 'pending' || !account.student_id) || accounts[0];
         setSelectedAccountId(defaultAccount?.id || '');
         setSelectedStudentId(defaultAccount?.student_id || '');
       })
       .catch((error: unknown) => {
-        if (active) setStudentAccountError(error instanceof Error ? error.message : 'โหลดบัญชีนักเรียนไม่สำเร็จ');
+        if (active) setStudentAccountError(error instanceof Error ? error.message : 'โหลดข้อมูลบัญชีไม่สำเร็จ');
       })
       .finally(() => {
         if (active) setStudentAccountsLoading(false);
@@ -288,12 +314,18 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
   useEffect(() => {
     setTemporaryCredential(null);
     setBulkCredentialResult(null);
+    setSingleParentCredential(null);
+    setBulkParentCredentialResult(null);
     setCredentialStudentId('');
   }, [activeSchool.id]);
 
   const reloadStudentAccounts = async () => {
-    const accounts = await listStudentAccountLinks(activeSchool.id);
+    const [accounts, staffParents] = await Promise.all([
+      listStudentAccountLinks(activeSchool.id),
+      listSchoolStaffParentAccounts(activeSchool.id).catch(() => []),
+    ]);
     setStudentAccounts(accounts);
+    setParentAccounts(staffParents.filter((item) => item.role === 'parent'));
   };
 
   const handleLinkStudentAccount = async () => {
@@ -580,6 +612,210 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
     }
   };
 
+  const activeStudentsWithoutParentAccounts = useMemo(
+    () =>
+      students.filter(
+        (student) =>
+          (student.status === 'active' || student.status === 'transferred_in') &&
+          !parentAccounts.some((parent) => parent.linked_student_ids?.includes(student.id))
+      ),
+    [students, parentAccounts]
+  );
+
+  const parentMissingGradeOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(activeStudentsWithoutParentAccounts.map((s) => (s.gradeLevel || '').trim()).filter(Boolean))
+      ).sort((a, b) => a.localeCompare(b, 'th', { numeric: true })),
+    [activeStudentsWithoutParentAccounts]
+  );
+
+  const parentMissingRoomOptions = useMemo(() => {
+    const base =
+      parentMissingGradeFilter === 'all'
+        ? activeStudentsWithoutParentAccounts
+        : activeStudentsWithoutParentAccounts.filter((s) => (s.gradeLevel || '').trim() === parentMissingGradeFilter);
+    return Array.from(new Set(base.map((s) => (s.room || '').trim()).filter(Boolean))).sort((a, b) =>
+      a.localeCompare(b, 'th', { numeric: true })
+    );
+  }, [activeStudentsWithoutParentAccounts, parentMissingGradeFilter]);
+
+  const filteredMissingParentStudents = useMemo(() => {
+    const q = parentMissingSearchQuery.trim().toLowerCase();
+    return activeStudentsWithoutParentAccounts.filter((student) => {
+      if (parentMissingGradeFilter !== 'all' && (student.gradeLevel || '').trim() !== parentMissingGradeFilter) return false;
+      if (parentMissingRoomFilter !== 'all' && (student.room || '').trim() !== parentMissingRoomFilter) return false;
+      if (q) {
+        const hay = `${student.firstNameTh || ''} ${student.lastNameTh || ''} ${student.studentIdNumber || ''} ${student.guardianName || ''} ${student.guardianPhone || ''} ${student.room || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [activeStudentsWithoutParentAccounts, parentMissingGradeFilter, parentMissingRoomFilter, parentMissingSearchQuery]);
+
+  useEffect(() => {
+    const validIds = new Set(activeStudentsWithoutParentAccounts.map((s) => s.id));
+    setSelectedMissingParentStudentIds((prev) => {
+      let changed = false;
+      const next = new Set<string>();
+      prev.forEach((id) => {
+        if (validIds.has(id)) next.add(id);
+        else changed = true;
+      });
+      return changed || next.size !== prev.size ? next : prev;
+    });
+  }, [activeStudentsWithoutParentAccounts]);
+
+  const getParentInitialPasswordPreview = (student: Student) => {
+    const digits = (student.guardianPhone || '').replace(/[^0-9]/g, '');
+    if (digits.length >= 8) return digits;
+    const base = buildInitialStudentPassword({
+      studentIdNumber: student.studentIdNumber || '',
+      defaultPasswordType: inlinePasswordType,
+      shortIdPasswordPrefix: inlineShortIdPrefix.replace(/\s+/g, '').slice(0, 12),
+      dateOfBirth: student.dateOfBirth,
+    });
+    if (!base) return '';
+    return base.length < 6 ? base.padStart(6, '0') : base;
+  };
+
+  const handleCreateParentLoginAccount = async (student: Student) => {
+    const phoneDigits = (student.guardianPhone || '').replace(/[^0-9]/g, '');
+    setStudentAccountSaving(true);
+    setStudentAccountError(null);
+    setStudentAccountSuccess(null);
+    setSingleParentCredential(null);
+    setBulkParentCredentialResult(null);
+    try {
+      const result = await createParentLoginAccount({
+        schoolId: activeSchool.id,
+        studentId: student.id,
+        guardianName: student.guardianName?.trim() || undefined,
+        guardianPhone: phoneDigits.length >= 8 ? student.guardianPhone?.trim() : undefined,
+        passwordConfig: getEffectivePasswordConfig(),
+      });
+      setSingleParentCredential(result);
+      setStudentAccountSuccess(
+        result.linkedToExistingParent
+          ? `เชื่อมนักเรียน ${student.studentIdNumber} เข้ากับบัญชีผู้ปกครองเบอร์ ${result.guardianPhone || ''} แล้ว`
+          : `สร้างบัญชีผู้ปกครองของนักเรียน ${student.studentIdNumber} เรียบร้อยแล้ว (ไม่ต้องใช้อีเมล)`
+      );
+      setSelectedMissingParentStudentIds((prev) => {
+        if (!prev.has(student.id)) return prev;
+        const next = new Set(prev);
+        next.delete(student.id);
+        return next;
+      });
+      await reloadStudentAccounts();
+    } catch (error) {
+      setStudentAccountError(error instanceof Error ? error.message : 'สร้างบัญชีผู้ปกครองไม่สำเร็จ');
+    } finally {
+      setStudentAccountSaving(false);
+    }
+  };
+
+  const handleCreateMissingParentLoginAccounts = async () => {
+    const targetIds = bulkTargetParentStudentIds && bulkTargetParentStudentIds.length > 0 ? bulkTargetParentStudentIds : undefined;
+    setStudentAccountSaving(true);
+    setStudentAccountError(null);
+    setStudentAccountSuccess(null);
+    setSingleParentCredential(null);
+    setBulkParentCredentialResult(null);
+    try {
+      const result = await createMissingParentLoginAccounts(activeSchool.id, {
+        studentIds: targetIds,
+        passwordConfig: getEffectivePasswordConfig(),
+      });
+      setBulkParentCredentialResult(result);
+      setStudentAccountSuccess(
+        `สร้างบัญชีผู้ปกครองสำเร็จ ${result.created.length} คน · ข้าม ${result.skipped.length} คน · ล้มเหลว ${result.failed.length} คน`
+      );
+      if (targetIds) {
+        setSelectedMissingParentStudentIds((prev) => {
+          const next = new Set(prev);
+          targetIds.forEach((id) => next.delete(id));
+          return next;
+        });
+      } else {
+        setSelectedMissingParentStudentIds(new Set());
+      }
+      await reloadStudentAccounts();
+    } catch (error) {
+      setStudentAccountError(error instanceof Error ? error.message : 'สร้างบัญชีผู้ปกครองเป็นชุดไม่สำเร็จ');
+    } finally {
+      setStudentAccountSaving(false);
+      setShowBulkCreateParentsConfirm(false);
+      setBulkTargetParentStudentIds(null);
+    }
+  };
+
+  const handleCopyBulkParentCredentials = async () => {
+    if (!bulkParentCredentialResult?.created.length) return;
+    const schoolShortCode = activeSchool.customLoginSlug?.trim() || activeSchool.code || activeSchool.id;
+    const text = [
+      `รหัสโรงเรียน: ${schoolShortCode.toUpperCase()} (เลือกเข้าสู่ระบบ > รหัสโรงเรียน > ผู้ปกครอง)`,
+      'ชื่อผู้ปกครอง\tชื่อผู้ใช้ (เบอร์โทร หรือ รหัสนักเรียนบุตรหลาน)\tรหัสผ่านเริ่มต้น\tสถานะ',
+      ...bulkParentCredentialResult.created.map((item) =>
+        `${item.guardianName}\t${item.loginIdentifiers.join(' หรือ ')}\t${
+          item.linkedToExistingParent ? '(ใช้รหัสผ่านเดิมของครอบครัว)' : item.temporaryPassword
+        }\t${item.linkedToExistingParent ? 'เชื่อมพี่น้องเข้าบัญชีเดิม' : 'เปลี่ยนรหัสผ่านเมื่อเข้าครั้งแรก'}`
+      ),
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedField('bulkParentCredentials');
+      setTimeout(() => setCopiedField(null), 2500);
+    } catch (error) {
+      setStudentAccountError(error instanceof Error ? error.message : 'คัดลอกข้อมูลบัญชีผู้ปกครองไม่สำเร็จ');
+    }
+  };
+
+  const handleConfirmParentPasswordReset = async () => {
+    if (!pendingParentPasswordReset) return;
+    setStudentAccountSaving(true);
+    setStudentAccountError(null);
+    setStudentAccountSuccess(null);
+    setSingleParentCredential(null);
+    setBulkParentCredentialResult(null);
+    try {
+      const result = await resetParentLoginPassword({
+        schoolId: activeSchool.id,
+        userId: pendingParentPasswordReset.id,
+        studentId: pendingParentPasswordReset.linked_student_ids?.[0],
+        guardianPhone: pendingParentPasswordReset.phone || undefined,
+        passwordConfig: getEffectivePasswordConfig(),
+      });
+      setSingleParentCredential(result);
+      setStudentAccountSuccess(`รีเซ็ตรหัสผ่านเริ่มต้นให้ผู้ปกครอง "${result.guardianName}" เรียบร้อยแล้ว`);
+      await reloadStudentAccounts();
+    } catch (error) {
+      setStudentAccountError(error instanceof Error ? error.message : 'รีเซ็ตรหัสผ่านผู้ปกครองไม่สำเร็จ');
+    } finally {
+      setStudentAccountSaving(false);
+      setPendingParentPasswordReset(null);
+    }
+  };
+
+  const handleConfirmDeleteParentAccount = async () => {
+    if (!pendingParentAccountDelete) return;
+    const target = pendingParentAccountDelete;
+    const displayName = target.full_name_th || target.full_name_en || target.phone || 'ผู้ปกครอง';
+    setStudentAccountSaving(true);
+    setStudentAccountError(null);
+    setStudentAccountSuccess(null);
+    try {
+      await deleteParentLoginAccount(activeSchool.id, target.id);
+      setParentAccounts((prev) => prev.filter((item) => item.id !== target.id));
+      if (singleParentCredential?.userId === target.id) setSingleParentCredential(null);
+      setStudentAccountSuccess(`ลบบัญชีผู้ปกครอง "${displayName}" เรียบร้อยแล้ว`);
+    } catch (error) {
+      setStudentAccountError(error instanceof Error ? error.message : 'ไม่สามารถลบบัญชีผู้ปกครองได้');
+    } finally {
+      setStudentAccountSaving(false);
+      setPendingParentAccountDelete(null);
+    }
+  };
+
   // Form State
   const [generalConfig, setGeneralConfig] = useState({
     academicYear: systemConfig.academicYear,
@@ -838,12 +1074,12 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
       ],
     },
     {
-      groupLabel: lang === 'th' ? 'บัญชีนักเรียน' : 'Student Accounts',
+      groupLabel: lang === 'th' ? 'บัญชีนักเรียน & ผู้ปกครอง' : 'Student & Parent Accounts',
       tone: 'tone-7',
       groupIcon: KeyRound,
       items: [
-        { id: 'student_accounts', label: lang === 'th' ? 'อนุมัติ & ผูกบัญชี' : 'Approve & Link', icon: KeyRound, adminOnly: true },
-        { id: 'student_login_config', label: lang === 'th' ? 'ลิงก์ล็อกอินนักเรียน' : 'Student Login Link', icon: GraduationCap, adminOnly: true },
+        { id: 'student_accounts', label: lang === 'th' ? 'อนุมัติ & ออกรหัสบัญชี' : 'Accounts & Passwords', icon: KeyRound, adminOnly: true },
+        { id: 'student_login_config', label: lang === 'th' ? 'ลิงก์โรงเรียน & QR' : 'School Portal Link', icon: GraduationCap, adminOnly: true },
       ],
     },
   ];
@@ -2065,8 +2301,570 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
           const allFilteredMissingSelected =
             filteredMissingStudents.length > 0 && selectedFilteredMissingCount === filteredMissingStudents.length;
 
+          const isFilteredParentMissing =
+            parentMissingGradeFilter !== 'all' || parentMissingRoomFilter !== 'all' || parentMissingSearchQuery.trim() !== '';
+          const selectedFilteredParentCount = filteredMissingParentStudents.filter((s) =>
+            selectedMissingParentStudentIds.has(s.id)
+          ).length;
+          const allFilteredParentSelected =
+            filteredMissingParentStudents.length > 0 && selectedFilteredParentCount === filteredMissingParentStudents.length;
+          const schoolShortCode = activeSchool.customLoginSlug?.trim() || activeSchool.code || activeSchool.id;
+          const pq = existingParentSearch.trim().toLowerCase();
+          const filteredParentAccounts = parentAccounts.filter((parent) => {
+            if (!pq) return true;
+            const linkedStudents = (parent.linked_student_ids || [])
+              .map((sid) => students.find((s) => s.id === sid))
+              .filter((s): s is Student => Boolean(s));
+            const hay = [
+              parent.full_name_th || '',
+              parent.full_name_en || '',
+              parent.phone || '',
+              parent.email || '',
+              ...linkedStudents.map((s) => `${s.firstNameTh} ${s.lastNameTh} ${s.studentIdNumber} ${s.room || ''}`),
+            ]
+              .join(' ')
+              .toLowerCase();
+            return hay.includes(pq);
+          });
+
           return (
           <div className="space-y-4 animate-in fade-in duration-200">
+            {/* Sub-tab Role Switcher: Students vs Parents */}
+            <div className="rounded-2xl bg-[var(--color-card)] border border-[var(--color-border)] p-2 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setAccountRoleTab('student');
+                  setStudentAccountError(null);
+                }}
+                className={`flex-1 min-w-[200px] px-4 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer ${
+                  accountRoleTab === 'student'
+                    ? 'bg-[var(--color-primary)] text-white shadow-xs'
+                    : 'bg-[var(--color-card-subtle)] text-[var(--color-text-body)] hover:text-[var(--color-text-title)]'
+                }`}
+              >
+                <GraduationCap className="w-4 h-4 shrink-0" />
+                <span>บัญชีนักเรียน ({studentAccounts.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAccountRoleTab('parent');
+                  setStudentAccountError(null);
+                }}
+                className={`flex-1 min-w-[200px] px-4 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer ${
+                  accountRoleTab === 'parent'
+                    ? 'bg-emerald-700 text-white shadow-xs'
+                    : 'bg-[var(--color-card-subtle)] text-[var(--color-text-body)] hover:text-[var(--color-text-title)]'
+                }`}
+              >
+                <Users className="w-4 h-4 shrink-0" />
+                <span>บัญชีผู้ปกครอง (ไม่ต้องใช้อีเมล · {parentAccounts.length})</span>
+              </button>
+            </div>
+
+            {accountRoleTab === 'parent' ? (
+              <div className="space-y-4">
+                <div className="rounded-2xl bg-[var(--color-card)] border border-[var(--color-border)] p-5 space-y-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-[var(--color-text-title)]">
+                        บัญชีผู้ปกครองเข้าจุดเดียวกับนักเรียน (ไม่ต้องใช้อีเมล)
+                      </h3>
+                      <p className="mt-1 text-xs text-[var(--color-text-muted)] leading-relaxed">
+                        ผู้ปกครองเข้าสู่ระบบที่หน้าเดียวกับนักเรียน โดยเลือกรหัสโรงเรียน{' '}
+                        <strong className="font-mono text-[var(--color-text-title)]">{schoolShortCode.toUpperCase()}</strong> แล้วสลับเป็นโหมด{' '}
+                        <strong className="text-[var(--color-text-title)]">ผู้ปกครอง</strong> ใช้{' '}
+                        <strong className="text-[var(--color-text-title)]">เบอร์โทรศัพท์ผู้ปกครอง หรือ รหัสนักเรียนของบุตรหลาน</strong>{' '}
+                        (หากนักเรียนมีเบอร์ผู้ปกครองเหมือนกัน ระบบจะเชื่อมพี่น้องเข้าบัญชีเดียวกันให้อัตโนมัติ)
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('student_login_config')}
+                      className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-1.5 text-xs font-bold text-[var(--color-text-title)] hover:bg-[var(--color-primary-light)] transition cursor-pointer shrink-0"
+                    >
+                      ดูลิงก์ &amp; QR โรงเรียน
+                    </button>
+                  </div>
+
+                  {studentAccountError && (
+                    <p role="alert" className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                      {studentAccountError}
+                    </p>
+                  )}
+                  {studentAccountSuccess && (
+                    <p role="status" className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+                      {studentAccountSuccess}
+                    </p>
+                  )}
+
+                  {/* Filters & Selection for Students Missing Parent Accounts */}
+                  <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-3.5 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-xs font-bold text-[var(--color-text-title)]">
+                        <Filter className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>นักเรียนที่ยังไม่มีบัญชีผู้ปกครอง ({activeStudentsWithoutParentAccounts.length} คน)</span>
+                      </div>
+                      {isFilteredParentMissing && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setParentMissingGradeFilter('all');
+                            setParentMissingRoomFilter('all');
+                            setParentMissingSearchQuery('');
+                          }}
+                          className="text-[11px] font-semibold text-[var(--color-primary-text)] hover:underline cursor-pointer"
+                        >
+                          ล้างตัวกรอง
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <label className="space-y-1 text-[11px] font-semibold text-[var(--color-text-body)]">
+                        <span>ระดับชั้น</span>
+                        <select
+                          value={parentMissingGradeFilter}
+                          onChange={(e) => {
+                            setParentMissingGradeFilter(e.target.value);
+                            setParentMissingRoomFilter('all');
+                          }}
+                          disabled={studentAccountsLoading || studentAccountSaving}
+                          className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2 text-xs text-[var(--color-text-title)]"
+                        >
+                          <option value="all">ทุกระดับชั้น ({activeStudentsWithoutParentAccounts.length})</option>
+                          {parentMissingGradeOptions.map((g) => (
+                            <option key={g} value={g}>{g}</option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label className="space-y-1 text-[11px] font-semibold text-[var(--color-text-body)]">
+                        <span>ห้องเรียน</span>
+                        <select
+                          value={parentMissingRoomFilter}
+                          onChange={(e) => setParentMissingRoomFilter(e.target.value)}
+                          disabled={studentAccountsLoading || studentAccountSaving}
+                          className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2 text-xs text-[var(--color-text-title)]"
+                        >
+                          <option value="all">ทุกห้องเรียน</option>
+                          {parentMissingRoomOptions.map((r) => (
+                            <option key={r} value={r}>{r}</option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label className="space-y-1 text-[11px] font-semibold text-[var(--color-text-body)]">
+                        <span>ค้นหา (ชื่อ / รหัส / ชื่อ-เบอร์ผู้ปกครอง)</span>
+                        <div className="relative">
+                          <Search className="w-3.5 h-3.5 text-[var(--color-text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                          <input
+                            type="text"
+                            value={parentMissingSearchQuery}
+                            onChange={(e) => setParentMissingSearchQuery(e.target.value)}
+                            placeholder="พิมพ์ชื่อ รหัส หรือเบอร์โทร..."
+                            className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] pl-8 pr-3 py-2 text-xs text-[var(--color-text-title)]"
+                          />
+                        </div>
+                      </label>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[var(--color-border)]">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <button
+                          type="button"
+                          disabled={filteredMissingParentStudents.length === 0 || studentAccountSaving}
+                          onClick={() => {
+                            setSelectedMissingParentStudentIds((prev) => {
+                              const next = new Set(prev);
+                              if (allFilteredParentSelected) {
+                                filteredMissingParentStudents.forEach((s) => next.delete(s.id));
+                              } else {
+                                filteredMissingParentStudents.forEach((s) => next.add(s.id));
+                              }
+                              return next;
+                            });
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-2.5 py-1.5 text-[11px] font-bold text-[var(--color-text-title)] hover:bg-[var(--color-primary-light)] disabled:opacity-50 cursor-pointer"
+                        >
+                          {allFilteredParentSelected ? (
+                            <CheckSquare className="w-3.5 h-3.5 text-emerald-600" />
+                          ) : (
+                            <Square className="w-3.5 h-3.5 text-[var(--color-text-muted)]" />
+                          )}
+                          <span>
+                            {allFilteredParentSelected
+                              ? `ยกเลิกเลือกที่กรอง (${filteredMissingParentStudents.length})`
+                              : `เลือกทั้งหมดที่กรอง (${filteredMissingParentStudents.length})`}
+                          </span>
+                        </button>
+                        <span className="text-[11px] text-[var(--color-text-muted)] tabular-nums">
+                          พบ {filteredMissingParentStudents.length} คน · เลือกไว้ {selectedMissingParentStudentIds.size} คน
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBulkTargetParentStudentIds(Array.from(selectedMissingParentStudentIds));
+                            setShowBulkCreateParentsConfirm(true);
+                          }}
+                          disabled={studentAccountsLoading || studentAccountSaving || selectedMissingParentStudentIds.size === 0}
+                          className="rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                        >
+                          {studentAccountSaving ? 'กำลังดำเนินการ...' : `สร้างบัญชีผู้ปกครองที่เลือก (${selectedMissingParentStudentIds.size})`}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBulkTargetParentStudentIds(null);
+                            setShowBulkCreateParentsConfirm(true);
+                          }}
+                          disabled={studentAccountsLoading || studentAccountSaving || activeStudentsWithoutParentAccounts.length === 0}
+                          className="rounded-xl border border-emerald-700 px-3.5 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                        >
+                          สร้างทั้งหมด ({activeStudentsWithoutParentAccounts.length})
+                        </button>
+                      </div>
+                    </div>
+
+                    {filteredMissingParentStudents.length === 0 ? (
+                      <div className="rounded-xl border border-dashed border-[var(--color-border)] bg-[var(--color-card)] py-6 text-center text-xs text-[var(--color-text-muted)]">
+                        {activeStudentsWithoutParentAccounts.length === 0
+                          ? 'นักเรียนกำลังศึกษาทุกคนมีบัญชีผู้ปกครองครบแล้ว'
+                          : 'ไม่พบรายชื่อตามตัวกรองที่เลือก'}
+                      </div>
+                    ) : (
+                      <div className="max-h-72 overflow-auto rounded-xl border border-[var(--color-border)] bg-[var(--color-card)]">
+                        <table className="table-comfortable w-full min-w-[660px] text-left text-xs">
+                          <thead className="sticky top-0 z-10 bg-[var(--color-card-subtle)] border-b border-[var(--color-border)] text-[var(--color-text-title)] font-bold">
+                            <tr>
+                              <th className="py-2 px-3 w-10 text-center">เลือก</th>
+                              <th className="py-2 px-3">นักเรียน (รหัส · ห้อง)</th>
+                              <th className="py-2 px-3">ผู้ปกครอง</th>
+                              <th className="py-2 px-3">เบอร์โทร / ล็อกอิน</th>
+                              <th className="py-2 px-3">รหัสผ่านเริ่มต้น</th>
+                              <th className="py-2 px-3 text-right">รายคน</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[var(--color-border)]">
+                            {filteredMissingParentStudents.map((student) => {
+                              const checked = selectedMissingParentStudentIds.has(student.id);
+                              const phoneDigits = (student.guardianPhone || '').replace(/[^0-9]/g, '');
+                              const previewPwd = getParentInitialPasswordPreview(student);
+                              return (
+                                <tr
+                                  key={student.id}
+                                  onClick={() => {
+                                    setSelectedMissingParentStudentIds((prev) => {
+                                      const next = new Set(prev);
+                                      if (next.has(student.id)) next.delete(student.id);
+                                      else next.add(student.id);
+                                      return next;
+                                    });
+                                  }}
+                                  className={`cursor-pointer transition ${
+                                    checked ? 'bg-emerald-50/70 dark:bg-emerald-950/30' : 'hover:bg-[var(--color-card-subtle)]'
+                                  }`}
+                                >
+                                  <td className="py-2 px-3 text-center">
+                                    {checked ? (
+                                      <CheckSquare className="w-4 h-4 text-emerald-600 mx-auto" />
+                                    ) : (
+                                      <Square className="w-4 h-4 text-[var(--color-text-muted)] mx-auto" />
+                                    )}
+                                  </td>
+                                  <td className="py-2 px-3">
+                                    <p className="font-semibold text-[var(--color-text-title)]">
+                                      {student.firstNameTh} {student.lastNameTh}
+                                    </p>
+                                    <p className="text-[10px] font-mono text-[var(--color-text-muted)]">
+                                      {student.studentIdNumber || '-'} · {student.room || student.gradeLevel || '-'}
+                                    </p>
+                                  </td>
+                                  <td className="py-2 px-3 text-[var(--color-text-body)]">
+                                    {student.guardianName?.trim() || `ผู้ปกครองของ ${student.firstNameTh}`}
+                                  </td>
+                                  <td className="py-2 px-3 font-mono text-[11px]">
+                                    {phoneDigits.length >= 8 ? (
+                                      <span className="text-emerald-700 dark:text-emerald-300 font-semibold">
+                                        {phoneDigits} / {student.studentIdNumber}
+                                      </span>
+                                    ) : (
+                                      <span className="text-[var(--color-text-muted)]">
+                                        ใช้รหัสนักเรียน: {student.studentIdNumber || '-'}
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="py-2 px-3 font-mono font-semibold text-emerald-700 dark:text-emerald-300">
+                                    {previewPwd || '(ไม่มีรหัส)'}
+                                  </td>
+                                  <td className="py-2 px-3 text-right" onClick={(e) => e.stopPropagation()}>
+                                    <button
+                                      type="button"
+                                      disabled={studentAccountsLoading || studentAccountSaving}
+                                      onClick={() => void handleCreateParentLoginAccount(student)}
+                                      className="rounded-lg border border-emerald-600 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-700 hover:text-white transition disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                                    >
+                                      สร้างผู้ปกครอง
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+
+                  {bulkParentCredentialResult && (
+                    <div className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <p className="text-sm font-bold">ผลลัพธ์การสร้างบัญชีผู้ปกครอง (ไม่ต้องใช้อีเมล)</p>
+                          <p className="mt-1 text-xs">
+                            สำเร็จ {bulkParentCredentialResult.created.length} · ข้าม {bulkParentCredentialResult.skipped.length} · ล้มเหลว {bulkParentCredentialResult.failed.length}
+                          </p>
+                        </div>
+                        <div className="flex gap-2">
+                          {bulkParentCredentialResult.created.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyBulkParentCredentials()}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400 px-3 py-1.5 text-xs font-bold hover:bg-amber-100 dark:border-amber-700 dark:hover:bg-amber-900 cursor-pointer"
+                            >
+                              {copiedField === 'bulkParentCredentials' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                              <span>{copiedField === 'bulkParentCredentials' ? 'คัดลอกแล้ว' : 'คัดลอกข้อมูลทั้งหมด'}</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setBulkParentCredentialResult(null)}
+                            className="rounded-lg border border-amber-400 px-2.5 py-1.5 text-[11px] font-bold hover:bg-amber-100 dark:border-amber-700 dark:hover:bg-amber-900 cursor-pointer"
+                          >
+                            ปิดรายการ
+                          </button>
+                        </div>
+                      </div>
+
+                      {bulkParentCredentialResult.created.length > 0 && (
+                        <div className="max-h-80 overflow-auto rounded-lg border border-amber-300 dark:border-amber-800">
+                          <table className="table-comfortable w-full min-w-[620px] text-left text-xs">
+                            <thead className="sticky top-0 bg-amber-100 text-amber-950 dark:bg-amber-900 dark:text-amber-100">
+                              <tr>
+                                <th className="px-3 py-2">ผู้ปกครอง</th>
+                                <th className="px-3 py-2">ชื่อผู้ใช้ (เบอร์โทร หรือ รหัสนักเรียน)</th>
+                                <th className="px-3 py-2">รหัสผ่านเริ่มต้น</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-amber-200 dark:divide-amber-800">
+                              {bulkParentCredentialResult.created.map((item, idx) => (
+                                <tr key={`${item.userId}-${item.studentIdNumber}-${idx}`}>
+                                  <td className="px-3 py-2 font-semibold">{item.guardianName}</td>
+                                  <td className="px-3 py-2 font-mono">{item.loginIdentifiers.join(' หรือ ')}</td>
+                                  <td className="px-3 py-2 font-mono font-bold select-all">
+                                    {item.linkedToExistingParent ? '(เชื่อมเข้าบัญชีเดิมแล้ว — ใช้รหัสเดิม)' : item.temporaryPassword}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+
+                      {(bulkParentCredentialResult.skipped.length > 0 || bulkParentCredentialResult.failed.length > 0) && (
+                        <details className="rounded-lg border border-amber-300 p-3 text-xs dark:border-amber-800">
+                          <summary className="cursor-pointer font-bold">รายละเอียดรายการที่ข้ามหรือล้มเหลว</summary>
+                          <ul className="mt-2 space-y-1 max-h-60 overflow-y-auto pr-1">
+                            {bulkParentCredentialResult.skipped.map((item, idx) => (
+                              <li key={`p-skip-${idx}`}>ข้าม {item.studentIdNumber}: {item.reason}</li>
+                            ))}
+                            {bulkParentCredentialResult.failed.map((item, idx) => (
+                              <li key={`p-fail-${idx}`} className="font-semibold text-rose-700 dark:text-rose-300">
+                                ล้มเหลว {item.studentIdNumber}: {item.reason}
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      )}
+                    </div>
+                  )}
+
+                  {singleParentCredential && (
+                    <div className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="text-sm font-bold">
+                            {singleParentCredential.linkedToExistingParent
+                              ? `เชื่อมบุตรหลานเข้าบัญชีผู้ปกครองเรียบร้อย (${singleParentCredential.guardianName})`
+                              : `บัญชีผู้ปกครองพร้อมใช้งาน (${singleParentCredential.guardianName})`}
+                          </p>
+                          <p className="mt-1 text-xs">
+                            รหัสโรงเรียน: <span className="font-mono font-bold">{schoolShortCode.toUpperCase()}</span> · ชื่อผู้ใช้:{' '}
+                            <span className="font-mono font-bold">{singleParentCredential.loginIdentifiers.join(' หรือ ')}</span>
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setSingleParentCredential(null)}
+                          className="rounded-lg border border-amber-400 px-2.5 py-1 text-[11px] font-bold hover:bg-amber-100 dark:border-amber-700 dark:hover:bg-amber-900 cursor-pointer"
+                        >
+                          ปิด
+                        </button>
+                      </div>
+                      {!singleParentCredential.linkedToExistingParent && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <code className="min-w-0 flex-1 select-all break-all rounded-lg border border-amber-300 bg-white/70 px-3 py-2 font-mono text-sm dark:border-amber-800 dark:bg-black/20">
+                            {singleParentCredential.temporaryPassword}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() => handleCopy(singleParentCredential.temporaryPassword, 'parentTemporaryPassword')}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400 px-3 py-2 text-xs font-bold hover:bg-amber-100 dark:border-amber-700 dark:hover:bg-amber-900 cursor-pointer"
+                          >
+                            {copiedField === 'parentTemporaryPassword' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                            <span>{copiedField === 'parentTemporaryPassword' ? 'คัดลอกแล้ว' : 'คัดลอกรหัส'}</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Existing Parent Accounts List */}
+                <div className="rounded-2xl bg-[var(--color-card)] border border-[var(--color-border)] p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-[var(--color-text-title)]">
+                        รายชื่อบัญชีผู้ปกครองทั้งหมดในโรงเรียน ({parentAccounts.length})
+                      </h3>
+                      <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
+                        รีเซ็ตรหัสผ่านเริ่มต้นหรือจัดการบัญชีผู้ปกครองที่เชื่อมกับนักเรียนแล้ว
+                      </p>
+                    </div>
+                    <div className="relative w-full sm:w-64">
+                      <Search className="w-3.5 h-3.5 text-[var(--color-text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={existingParentSearch}
+                        onChange={(e) => setExistingParentSearch(e.target.value)}
+                        placeholder="ค้นหาชื่อผู้ปกครอง เบอร์โทร บุตรหลาน..."
+                        className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] pl-8 pr-3 py-2 text-xs text-[var(--color-text-title)]"
+                      />
+                    </div>
+                  </div>
+
+                  {studentAccountsLoading ? (
+                    <p className="text-xs text-[var(--color-text-muted)]">กำลังโหลดบัญชีผู้ปกครอง...</p>
+                  ) : filteredParentAccounts.length === 0 ? (
+                    <p className="py-6 text-center text-xs text-[var(--color-text-muted)]">
+                      {parentAccounts.length === 0 ? 'ยังไม่มีบัญชีผู้ปกครองในโรงเรียนนี้' : 'ไม่พบบัญชีผู้ปกครองที่ตรงกับคำค้นหา'}
+                    </p>
+                  ) : (
+                    <div className="overflow-x-auto border border-[var(--color-border)] rounded-xl">
+                      <table className="table-comfortable w-full text-left text-xs">
+                        <thead className="bg-[var(--color-card-subtle)] border-b border-[var(--color-border)] text-[var(--color-text-title)] font-bold">
+                          <tr>
+                            <th className="py-2.5 px-3 whitespace-nowrap">ผู้ปกครอง / ช่องทางล็อกอิน</th>
+                            <th className="py-2.5 px-3 whitespace-nowrap">บุตรหลานในปกครอง</th>
+                            <th className="py-2.5 px-3 text-center whitespace-nowrap">สถานะ</th>
+                            <th className="py-2.5 px-3 text-right w-16">{lang === 'th' ? 'จัดการ' : 'Actions'}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[var(--color-border)]">
+                          <PaginatedTableRows
+                            items={filteredParentAccounts}
+                            colSpan={4}
+                            pageSize={15}
+                            renderRow={(parent) => {
+                              const linkedStudents = (parent.linked_student_ids || [])
+                                .map((sid) => students.find((s) => s.id === sid))
+                                .filter((s): s is Student => Boolean(s));
+                              const actionItems: TableActionItem[] = [
+                                {
+                                  id: 'reset_parent_password',
+                                  label: 'รีเซ็ตรหัสผ่านเป็นรหัสผ่านเริ่มต้น',
+                                  icon: <KeyRound className="w-3.5 h-3.5" />,
+                                  variant: 'warning',
+                                  disabled: studentAccountSaving,
+                                  onClick: () => {
+                                    setStudentAccountError(null);
+                                    setStudentAccountSuccess(null);
+                                    setPendingParentPasswordReset(parent);
+                                  },
+                                },
+                                {
+                                  id: 'delete_parent_account',
+                                  label: 'ลบบัญชีผู้ปกครอง',
+                                  icon: <Trash2 className="w-3.5 h-3.5" />,
+                                  variant: 'danger',
+                                  dividerBefore: true,
+                                  disabled: studentAccountSaving,
+                                  onClick: () => setPendingParentAccountDelete(parent),
+                                },
+                              ];
+                              return (
+                                <tr key={parent.id} className="hover:bg-[var(--color-card-subtle)] transition">
+                                  <td className="py-2.5 px-3 whitespace-nowrap">
+                                    <p className="font-semibold text-[var(--color-text-title)]">
+                                      {parent.full_name_th || parent.full_name_en || 'ผู้ปกครอง'}
+                                    </p>
+                                    <p className="font-mono text-[10px] text-[var(--color-text-muted)] flex items-center gap-1.5">
+                                      {parent.phone && (
+                                        <span className="inline-flex items-center gap-0.5 text-emerald-700 dark:text-emerald-300">
+                                          <Phone className="w-2.5 h-2.5" />
+                                          {parent.phone}
+                                        </span>
+                                      )}
+                                      {parent.email && <span>{parent.email}</span>}
+                                      {!parent.phone && !parent.email && <span>ใช้รหัสนักเรียนของบุตรหลาน</span>}
+                                    </p>
+                                  </td>
+                                  <td className="py-2.5 px-3 text-[var(--color-text-body)]">
+                                    {linkedStudents.length > 0 ? (
+                                      <div className="flex flex-wrap gap-1">
+                                        {linkedStudents.map((st) => (
+                                          <span
+                                            key={st.id}
+                                            className="inline-flex items-center px-2 py-0.5 rounded-md bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[11px]"
+                                          >
+                                            {st.firstNameTh} {st.lastNameTh} ({st.studentIdNumber})
+                                          </span>
+                                        ))}
+                                      </div>
+                                    ) : (
+                                      <span className="text-amber-700 dark:text-amber-300">ยังไม่มีบุตรหลานที่เชื่อม</span>
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                                    <StatusBadge
+                                      size="xs"
+                                      status={parent.status === 'active' ? 'complete' : 'pending'}
+                                      label={parent.status === 'active' ? 'ใช้งานได้' : parent.status}
+                                    />
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right">
+                                    <TableActionMenu
+                                      items={actionItems}
+                                      ariaLabel={`จัดการบัญชีผู้ปกครอง ${parent.full_name_th || parent.phone || ''}`}
+                                    />
+                                  </td>
+                                </tr>
+                              );
+                            }}
+                          />
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : (
+            <>
             <div data-guide-id="settings-student-accounts" className="rounded-2xl bg-[var(--color-card)] border border-[var(--color-border)] p-5 space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -2848,6 +3646,8 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                 );
               })()}
             </div>
+            </>
+            )}
           </div>
           );
         })()}
@@ -3051,6 +3851,61 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
           if (!studentAccountSaving) setPendingPasswordReset(null);
         }}
         onConfirm={handleConfirmPasswordReset}
+      />
+      <ConfirmActionModal
+        isOpen={showBulkCreateParentsConfirm}
+        title={
+          bulkTargetParentStudentIds && bulkTargetParentStudentIds.length > 0
+            ? 'ยืนยันสร้างบัญชีผู้ปกครองตามรายการที่เลือก'
+            : 'ยืนยันสร้างบัญชีผู้ปกครองทั้งหมด (ไม่ต้องใช้อีเมล)'
+        }
+        description={`ระบบจะสร้างบัญชีผู้ปกครองให้นักเรียนที่ยังไม่มีบัญชีผู้ปกครอง จำนวน ${
+          bulkTargetParentStudentIds && bulkTargetParentStudentIds.length > 0
+            ? bulkTargetParentStudentIds.length
+            : activeStudentsWithoutParentAccounts.length
+        } คน (หากพี่น้องมีเบอร์ผู้ปกครองเดียวกันจะเชื่อมเข้าบัญชีเดียวกันอัตโนมัติ)`}
+        detailNote="ผู้ปกครองสามารถเข้าสู่ระบบที่จุดเดียวกับนักเรียน โดยเลือกรหัสโรงเรียนแล้วสลับเป็นโหมดผู้ปกครอง ใช้เบอร์โทรศัพท์หรือรหัสนักเรียนของบุตรหลาน พร้อมเปลี่ยนรหัสผ่านเมื่อเข้าครั้งแรก"
+        confirmLabel={
+          bulkTargetParentStudentIds && bulkTargetParentStudentIds.length > 0
+            ? `สร้างบัญชีผู้ปกครอง (${bulkTargetParentStudentIds.length})`
+            : `สร้างทั้งหมด (${activeStudentsWithoutParentAccounts.length})`
+        }
+        cancelLabel="ยกเลิก"
+        tone="primary"
+        isBusy={studentAccountSaving}
+        onCancel={() => {
+          if (!studentAccountSaving) {
+            setShowBulkCreateParentsConfirm(false);
+            setBulkTargetParentStudentIds(null);
+          }
+        }}
+        onConfirm={handleCreateMissingParentLoginAccounts}
+      />
+      <ConfirmActionModal
+        isOpen={Boolean(pendingParentAccountDelete)}
+        title="ยืนยันลบบัญชีผู้ปกครอง"
+        description={`ต้องการลบบัญชีผู้ปกครอง "${pendingParentAccountDelete?.full_name_th || pendingParentAccountDelete?.full_name_en || pendingParentAccountDelete?.phone || ''}" ออกจากโรงเรียนหรือไม่?`}
+        detailNote="ระบบจะลบบัญชีผู้ปกครองและสิทธิ์เชื่อมบุตรหลานออก ข้อมูลนักเรียนยังคงอยู่ตามเดิม"
+        confirmLabel="ยืนยันลบบัญชี"
+        isBusy={studentAccountSaving}
+        onCancel={() => {
+          if (!studentAccountSaving) setPendingParentAccountDelete(null);
+        }}
+        onConfirm={handleConfirmDeleteParentAccount}
+      />
+      <ConfirmActionModal
+        isOpen={Boolean(pendingParentPasswordReset)}
+        title="ยืนยันรีเซ็ตรหัสผ่านเริ่มต้นผู้ปกครอง"
+        description={`ต้องการรีเซ็ตรหัสผ่านของ "${pendingParentPasswordReset?.full_name_th || pendingParentPasswordReset?.full_name_en || pendingParentPasswordReset?.phone || ''}" กลับเป็นรหัสผ่านเริ่มต้นหรือไม่?`}
+        detailNote="หลังรีเซ็ต ผู้ปกครองใช้เบอร์โทรศัพท์ (หรือรหัสนักเรียนบุตรหลาน) เป็นรหัสผ่านเริ่มต้น และระบบจะให้ตั้งรหัสผ่านใหม่เมื่อเข้าครั้งแรก"
+        confirmLabel="ยืนยันรีเซ็ตรหัสผ่าน"
+        cancelLabel="ยกเลิก"
+        tone="primary"
+        isBusy={studentAccountSaving}
+        onCancel={() => {
+          if (!studentAccountSaving) setPendingParentPasswordReset(null);
+        }}
+        onConfirm={handleConfirmParentPasswordReset}
       />
     </div>
   );

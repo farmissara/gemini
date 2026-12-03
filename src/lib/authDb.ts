@@ -64,6 +64,23 @@ export interface BulkStudentCredentialResult {
   failed: Array<{ studentIdNumber: string; reason: string }>;
 }
 
+export interface ParentCredentialResult {
+  userId: string;
+  studentIdNumber: string;
+  guardianName: string;
+  guardianPhone?: string;
+  loginIdentifiers: string[];
+  temporaryPassword: string;
+  linkedToExistingParent?: boolean;
+  expiresAt: string | null;
+}
+
+export interface BulkParentCredentialResult {
+  created: ParentCredentialResult[];
+  skipped: Array<{ studentIdNumber: string; reason: string }>;
+  failed: Array<{ studentIdNumber: string; reason: string }>;
+}
+
 export interface StaffParentAccountLink {
   id: string;
   school_id: string;
@@ -252,7 +269,8 @@ async function loadAuthContext(userId: string, email: string, emailConfirmed: bo
   }
 
   const profileRow = profile as UserProfileRow;
-  if (profileRow.role === 'student' && profileRow.must_change_password) {
+  const sanitizedEmail = email.endsWith('@accounts.eduverse.invalid') ? '' : email;
+  if ((profileRow.role === 'student' || profileRow.role === 'parent') && profileRow.must_change_password) {
     const expiresAt = profileRow.temporary_password_expires_at
       ? new Date(profileRow.temporary_password_expires_at)
       : null;
@@ -263,7 +281,7 @@ async function loadAuthContext(userId: string, email: string, emailConfirmed: bo
     return {
       user: {
         id: profileRow.id,
-        email: email.endsWith('@accounts.eduverse.invalid') ? '' : email,
+        email: sanitizedEmail,
         fullNameTh: profileRow.full_name_th,
         fullNameEn: profileRow.full_name_en,
         role: profileRow.role,
@@ -323,16 +341,34 @@ async function loadAuthContext(userId: string, email: string, emailConfirmed: bo
     isSchoolAdmin = Boolean(teacherByEmail?.is_school_admin);
   }
 
+  let childrenStudentIds: string[] | undefined;
+  if (resolvedSchool && profileRow.role === 'parent') {
+    const { data: linkRows, error: linkError } = await client
+      .from('parent_student_links')
+      .select('student_id')
+      .eq('profile_id', profileRow.id)
+      .eq('school_id', resolvedSchool.id);
+    if (!linkError && Array.isArray(linkRows)) {
+      const ids = Array.from(
+        new Set(linkRows.map((row) => row.student_id).filter((id): id is string => typeof id === 'string' && id.length > 0))
+      );
+      if (ids.length > 0) {
+        childrenStudentIds = ids;
+      }
+    }
+  }
+
   const user: AuthUser = {
     id: profileRow.id,
-    email,
+    email: sanitizedEmail,
     fullNameTh: profileRow.full_name_th,
     fullNameEn: profileRow.full_name_en,
     role: profileRow.role,
     schoolId: resolvedSchool?.id || '',
     avatarUrl: profileRow.avatar_url,
     phone: profileRow.phone || undefined,
-    studentRecordId: profileRow.student_id || undefined,
+    studentRecordId: profileRow.student_id || childrenStudentIds?.[0] || undefined,
+    childrenStudentIds,
     teacherRecordId,
     isSchoolAdmin,
     mustChangePassword: false,
@@ -596,7 +632,8 @@ export async function updateSchoolSettingsInSupabase(
 export async function authenticateWithSupabase(
   identifier: string,
   password: string,
-  schoolId?: string
+  schoolId?: string,
+  loginRole: 'student' | 'parent' = 'student'
 ): Promise<AuthContext> {
   const client = getSupabaseClient();
   if (!client) {
@@ -606,19 +643,104 @@ export async function authenticateWithSupabase(
   let resolvedEmail = identifier.trim().toLowerCase();
   if (!resolvedEmail.includes('@')) {
     if (!schoolId) {
-      throw new Error('กรุณาเข้าผ่านลิงก์เฉพาะของโรงเรียนเพื่อเข้าสู่ระบบด้วยรหัสนักเรียน หรือกรอกอีเมลบัญชี');
+      throw new Error(
+        loginRole === 'parent'
+          ? 'กรุณาเชื่อมต่อรหัสโรงเรียนก่อนเข้าสู่ระบบด้วยเบอร์โทรผู้ปกครอง หรือรหัสนักเรียนของบุตรหลาน'
+          : 'กรุณาเชื่อมต่อรหัสโรงเรียนก่อนเข้าสู่ระบบด้วยรหัสนักเรียน หรือกรอกอีเมลบัญชี'
+      );
     }
-    const { data: emailFromId, error: resolveError } = await client.rpc('resolve_student_login_email', {
+
+    const { data: portalEmail, error: portalResolveError } = await client.rpc('resolve_portal_login_email', {
       target_school_id: schoolId,
       identifier: identifier.trim(),
+      target_role: loginRole,
     });
-    if (resolveError) {
-      throw new Error(`ไม่สามารถตรวจสอบรหัสนักเรียนได้: ${resolveError.message}`);
+
+    if (!portalResolveError) {
+      if (typeof portalEmail !== 'string' || !portalEmail.trim()) {
+        throw new Error('Invalid login credentials');
+      }
+      resolvedEmail = portalEmail.trim().toLowerCase();
+    } else {
+      const isMissingPortalRpc =
+        portalResolveError.code === 'PGRST202' ||
+        portalResolveError.code === '42883' ||
+        /could not find the function|schema cache|resolve_portal_login_email/i.test(portalResolveError.message);
+
+      if (!isMissingPortalRpc) {
+        throw new Error(`ไม่สามารถตรวจสอบข้อมูลเข้าสู่ระบบได้: ${portalResolveError.message}`);
+      }
+
+      // Express fallback (/api/auth/portal-sign-in) works immediately even before running the new SQL migration
+      let fallbackHandled = false;
+      try {
+        const res = await fetch('/api/auth/portal-sign-in', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            schoolId,
+            identifier: identifier.trim(),
+            password,
+            loginRole,
+          }),
+        });
+        const payload = (await res.json().catch(() => ({}))) as {
+          access_token?: string;
+          refresh_token?: string;
+          error?: string;
+          message?: string;
+        };
+        if (res.ok && payload.access_token && payload.refresh_token) {
+          const { data: sessionData, error: sessionErr } = await client.auth.setSession({
+            access_token: payload.access_token,
+            refresh_token: payload.refresh_token,
+          });
+          if (sessionErr || !sessionData.user) {
+            throw new Error(sessionErr?.message || 'ไม่สามารถเริ่มต้นเซสชันผู้ใช้งานได้');
+          }
+          try {
+            return await loadAuthContext(
+              sessionData.user.id,
+              sessionData.user.email || '',
+              Boolean(sessionData.user.email_confirmed_at)
+            );
+          } catch (ctxErr) {
+            await client.auth.signOut();
+            throw ctxErr;
+          }
+        }
+        const isBackendUnconfigured =
+          res.status === 404 ||
+          res.status === 502 ||
+          res.status === 504 ||
+          (res.status === 503 && payload.error === 'SERVER_NOT_CONFIGURED');
+        if (!isBackendUnconfigured) {
+          fallbackHandled = true;
+          throw new Error(payload.message || 'Invalid login credentials');
+        }
+      } catch (err) {
+        if (fallbackHandled) throw err;
+        if (err instanceof Error && !/failed to fetch|networkerror/i.test(err.message)) {
+          throw err;
+        }
+      }
+
+      if (loginRole === 'student') {
+        const { data: emailFromId, error: resolveError } = await client.rpc('resolve_student_login_email', {
+          target_school_id: schoolId,
+          identifier: identifier.trim(),
+        });
+        if (resolveError) {
+          throw new Error(`ไม่สามารถตรวจสอบรหัสนักเรียนได้: ${resolveError.message}`);
+        }
+        if (typeof emailFromId !== 'string' || !emailFromId.trim()) {
+          throw new Error('Invalid login credentials');
+        }
+        resolvedEmail = emailFromId.trim().toLowerCase();
+      } else {
+        throw new Error('ระบบพอร์ทัลผู้ปกครองยังไม่ได้อัปเดตฐานข้อมูล กรุณาติดต่อผู้ดูแลโรงเรียนหรือรัน migration ล่าสุด');
+      }
     }
-    if (typeof emailFromId !== 'string' || !emailFromId.trim()) {
-      throw new Error('Invalid login credentials');
-    }
-    resolvedEmail = emailFromId.trim().toLowerCase();
   }
 
   const { data, error } = await client.auth.signInWithPassword({
@@ -954,11 +1076,17 @@ export async function listSchoolStaffParentAccounts(schoolId: string): Promise<S
   const client = getSupabaseClient();
   if (!client) return [];
 
+  const sanitizeRows = (rows: StaffParentAccountLink[]) =>
+    rows.map((row) => ({
+      ...row,
+      email: row.email && row.email.endsWith('@accounts.eduverse.invalid') ? undefined : row.email,
+    }));
+
   const { data: rpcData, error: rpcError } = await client.rpc('list_school_staff_parent_accounts', {
     target_school_id: schoolId,
   });
   if (!rpcError && Array.isArray(rpcData)) {
-    return rpcData as StaffParentAccountLink[];
+    return sanitizeRows(rpcData as StaffParentAccountLink[]);
   }
 
   const { data, error } = await client
@@ -971,7 +1099,30 @@ export async function listSchoolStaffParentAccounts(schoolId: string): Promise<S
     console.warn('Could not load staff/parent account list:', error.message);
     return [];
   }
-  return (data || []) as StaffParentAccountLink[];
+  const baseRows = (data || []) as StaffParentAccountLink[];
+  const parentIds = baseRows.filter((r) => r.role === 'parent').map((r) => r.id);
+  if (parentIds.length > 0) {
+    const { data: linkRows } = await client
+      .from('parent_student_links')
+      .select('profile_id, student_id')
+      .eq('school_id', schoolId)
+      .in('profile_id', parentIds);
+    if (Array.isArray(linkRows)) {
+      const byProfile = new Map<string, string[]>();
+      for (const link of linkRows) {
+        if (!link.profile_id || !link.student_id) continue;
+        const arr = byProfile.get(link.profile_id) || [];
+        arr.push(link.student_id);
+        byProfile.set(link.profile_id, arr);
+      }
+      for (const row of baseRows) {
+        if (row.role === 'parent') {
+          row.linked_student_ids = byProfile.get(row.id) || [];
+        }
+      }
+    }
+  }
+  return sanitizeRows(baseRows);
 }
 
 export async function registerSchoolWithSupabase(params: {
@@ -1081,7 +1232,24 @@ export async function completeFirstStudentPasswordChange(password: string): Prom
 
   const { error: completionError } = await client.rpc('complete_student_password_change');
   if (completionError) {
-    throw new Error(`เปลี่ยนรหัสผ่านแล้ว แต่ยังยืนยันการตั้งรหัสผ่านใหม่ไม่สำเร็จ: ${completionError.message}`);
+    const { data: sessionData } = await client.auth.getSession();
+    const accessToken = sessionData?.session?.access_token;
+    let confirmedViaServer = false;
+    if (accessToken) {
+      const serverRes = await fetch('/api/auth/complete-first-password', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+      }).catch(() => null);
+      if (serverRes?.ok) {
+        confirmedViaServer = true;
+      }
+    }
+    if (!confirmedViaServer) {
+      throw new Error(`เปลี่ยนรหัสผ่านแล้ว แต่ยังยืนยันการตั้งรหัสผ่านใหม่ไม่สำเร็จ: ${completionError.message}`);
+    }
   }
 
   const context = await restoreSupabaseSession();
@@ -1150,15 +1318,31 @@ type StudentCredentialManagerPayload =
       passwordConfig?: StudentCredentialPasswordConfig;
     }
   | {
-      operation: 'create_all_missing';
+      operation: 'create_all_missing' | 'create_all_missing_parents';
       schoolId: string;
       studentIds?: string[];
       passwordConfig?: StudentCredentialPasswordConfig;
     }
   | {
-      operation: 'delete_account';
+      operation: 'delete_account' | 'delete_parent_account';
       schoolId: string;
       userId: string;
+    }
+  | {
+      operation: 'create_parent';
+      schoolId: string;
+      studentId: string;
+      guardianName?: string;
+      guardianPhone?: string;
+      passwordConfig?: StudentCredentialPasswordConfig;
+    }
+  | {
+      operation: 'reset_parent';
+      schoolId: string;
+      userId?: string;
+      studentId?: string;
+      guardianPhone?: string;
+      passwordConfig?: StudentCredentialPasswordConfig;
     };
 
 async function callExpressStudentCredentials(
@@ -1419,6 +1603,130 @@ export function resetStudentLoginPassword(
   passwordConfig?: StudentCredentialPasswordConfig
 ): Promise<TemporaryStudentCredential> {
   return manageStudentTemporaryCredential('reset', schoolId, studentId, passwordConfig);
+}
+
+function parseParentCredentialResponse(data: Record<string, unknown>): ParentCredentialResult {
+  if (
+    typeof data?.userId !== 'string' ||
+    typeof data?.studentIdNumber !== 'string' ||
+    typeof data?.temporaryPassword !== 'string'
+  ) {
+    throw new Error(typeof data?.error === 'string' ? data.error : 'ระบบออกบัญชีผู้ปกครองตอบกลับไม่ถูกต้อง');
+  }
+  return {
+    userId: data.userId,
+    studentIdNumber: data.studentIdNumber,
+    guardianName: typeof data.guardianName === 'string' ? data.guardianName : 'ผู้ปกครอง',
+    guardianPhone: typeof data.guardianPhone === 'string' && data.guardianPhone ? data.guardianPhone : undefined,
+    loginIdentifiers: Array.isArray(data.loginIdentifiers)
+      ? data.loginIdentifiers.filter((v): v is string => typeof v === 'string' && v.length > 0)
+      : [data.studentIdNumber],
+    temporaryPassword: data.temporaryPassword,
+    linkedToExistingParent: Boolean(data.linkedToExistingParent),
+    expiresAt: typeof data.expiresAt === 'string' ? data.expiresAt : null,
+  };
+}
+
+export async function createParentLoginAccount(params: {
+  schoolId: string;
+  studentId: string;
+  guardianName?: string;
+  guardianPhone?: string;
+  passwordConfig?: StudentCredentialPasswordConfig;
+}): Promise<ParentCredentialResult> {
+  try {
+    const data = await invokeStudentCredentialManager({
+      operation: 'create_parent',
+      schoolId: params.schoolId,
+      studentId: params.studentId,
+      ...(params.guardianName?.trim() ? { guardianName: params.guardianName.trim() } : {}),
+      ...(params.guardianPhone?.trim() ? { guardianPhone: params.guardianPhone.trim() } : {}),
+      ...(params.passwordConfig ? { passwordConfig: params.passwordConfig } : {}),
+    });
+    return parseParentCredentialResponse(data);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    throw new Error(`ไม่สามารถสร้างบัญชีผู้ปกครองได้: ${message}`);
+  }
+}
+
+export async function createMissingParentLoginAccounts(
+  schoolId: string,
+  options?: {
+    studentIds?: string[];
+    passwordConfig?: StudentCredentialPasswordConfig;
+  }
+): Promise<BulkParentCredentialResult> {
+  const cleanedStudentIds = options?.studentIds?.length
+    ? Array.from(new Set(options.studentIds.map((id) => id.trim()).filter(Boolean)))
+    : undefined;
+
+  try {
+    const data = await invokeStudentCredentialManager({
+      operation: 'create_all_missing_parents',
+      schoolId,
+      ...(cleanedStudentIds ? { studentIds: cleanedStudentIds } : {}),
+      ...(options?.passwordConfig ? { passwordConfig: options.passwordConfig } : {}),
+    });
+
+    if (!Array.isArray(data?.created) || !Array.isArray(data?.skipped) || !Array.isArray(data?.failed)) {
+      throw new Error(typeof data?.error === 'string' ? data.error : 'ระบบสร้างบัญชีผู้ปกครองตอบกลับไม่ถูกต้อง');
+    }
+
+    const created = data.created.map((item) => parseParentCredentialResponse(item as Record<string, unknown>));
+    const parseRows = (items: unknown): Array<{ studentIdNumber: string; reason: string }> =>
+      Array.isArray(items)
+        ? items.map((item) => ({
+            studentIdNumber: typeof item?.studentIdNumber === 'string' ? item.studentIdNumber : '-',
+            reason: typeof item?.reason === 'string' ? item.reason : 'ไม่ทราบสาเหตุ',
+          }))
+        : [];
+
+    return {
+      created,
+      skipped: parseRows(data.skipped),
+      failed: parseRows(data.failed),
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    throw new Error(`ไม่สามารถสร้างบัญชีผู้ปกครองเป็นชุดได้: ${message}`);
+  }
+}
+
+export async function resetParentLoginPassword(params: {
+  schoolId: string;
+  userId?: string;
+  studentId?: string;
+  guardianPhone?: string;
+  passwordConfig?: StudentCredentialPasswordConfig;
+}): Promise<ParentCredentialResult> {
+  try {
+    const data = await invokeStudentCredentialManager({
+      operation: 'reset_parent',
+      schoolId: params.schoolId,
+      ...(params.userId ? { userId: params.userId } : {}),
+      ...(params.studentId ? { studentId: params.studentId } : {}),
+      ...(params.guardianPhone?.trim() ? { guardianPhone: params.guardianPhone.trim() } : {}),
+      ...(params.passwordConfig ? { passwordConfig: params.passwordConfig } : {}),
+    });
+    return parseParentCredentialResponse(data);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    throw new Error(`ไม่สามารถรีเซ็ตรหัสผ่านผู้ปกครองได้: ${message}`);
+  }
+}
+
+export async function deleteParentLoginAccount(schoolId: string, userId: string): Promise<void> {
+  try {
+    await invokeStudentCredentialManager({
+      operation: 'delete_parent_account',
+      schoolId,
+      userId,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    throw new Error(`ไม่สามารถลบบัญชีผู้ปกครองได้: ${message}`);
+  }
 }
 
 export async function restoreSupabaseSession(): Promise<AuthContext | null> {

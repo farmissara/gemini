@@ -28,6 +28,7 @@ export async function loadSupabasePatchMigrationSql(): Promise<string> {
     campusFarmCitySyncMigrationSql,
     schoolHrOpsPdpaBackupMigrationSql,
     allRolesWebPushMigrationSql,
+    parentPortalLoginWithoutEmailMigrationSql,
   ] = await Promise.all([
     import('../../supabase/migrations/20261111000002_patch_all_latest_migrations.sql?raw'),
     import('../../supabase/migrations/20261125_course_classification.sql?raw'),
@@ -52,6 +53,7 @@ export async function loadSupabasePatchMigrationSql(): Promise<string> {
     import('../../supabase/migrations/20261129000002_campus_farm_city_sync.sql?raw'),
     import('../../supabase/migrations/20261202000001_school_hr_ops_pdpa_backup.sql?raw'),
     import('../../supabase/migrations/20261202000002_all_roles_web_push.sql?raw'),
+    import('../../supabase/migrations/20261204000001_parent_portal_login_without_email.sql?raw'),
   ]);
 
   return [
@@ -78,6 +80,7 @@ export async function loadSupabasePatchMigrationSql(): Promise<string> {
     campusFarmCitySyncMigrationSql.default,
     schoolHrOpsPdpaBackupMigrationSql.default,
     allRolesWebPushMigrationSql.default,
+    parentPortalLoginWithoutEmailMigrationSql.default,
   ].join('\n\n');
 }
 

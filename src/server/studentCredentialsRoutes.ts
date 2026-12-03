@@ -6,7 +6,15 @@ type EnvReader = (name: string) => string;
 
 const BULK_CREATE_CONCURRENCY = 5;
 
-export type StudentCredentialOperation = 'create' | 'reset' | 'create_all_missing' | 'delete_account';
+export type StudentCredentialOperation =
+  | 'create'
+  | 'reset'
+  | 'create_all_missing'
+  | 'delete_account'
+  | 'create_parent'
+  | 'reset_parent'
+  | 'create_all_missing_parents'
+  | 'delete_parent_account';
 
 interface StudentRecord {
   id: string;
@@ -17,6 +25,8 @@ interface StudentRecord {
   first_name_en: string | null;
   last_name_en: string | null;
   avatar_url: string | null;
+  guardian_name?: string | null;
+  guardian_phone?: string | null;
 }
 
 export interface SchoolInitialPasswordOptions {
@@ -31,6 +41,17 @@ export interface StudentCredential {
   expiresAt: string | null;
 }
 
+export interface ParentCredential {
+  userId: string;
+  studentIdNumber: string;
+  guardianName: string;
+  guardianPhone?: string;
+  loginIdentifiers: string[];
+  temporaryPassword: string;
+  linkedToExistingParent?: boolean;
+  expiresAt: string | null;
+}
+
 function formatThaiBirthdatePassword(dateOfBirth?: string | null): string {
   const match = (dateOfBirth || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!match) return '';
@@ -38,6 +59,11 @@ function formatThaiBirthdatePassword(dateOfBirth?: string | null): string {
   if (!Number.isFinite(yearNum) || yearNum < 1900) return '';
   const beYear = yearNum < 2400 ? yearNum + 543 : yearNum;
   return `${match[3]}${match[2]}${beYear}`;
+}
+
+export function normalizeGuardianPhoneDigits(phone?: string | null): string {
+  const digits = (phone || '').replace(/[^0-9]/g, '');
+  return digits.length >= 8 ? digits : '';
 }
 
 export function getStudentInitialPassword(
@@ -57,6 +83,21 @@ export function getStudentInitialPassword(
   return rawId;
 }
 
+export function getParentInitialPassword(
+  studentIdNumber: string,
+  options?: SchoolInitialPasswordOptions & { guardianPhone?: string | null }
+): string {
+  const phoneDigits = normalizeGuardianPhoneDigits(options?.guardianPhone);
+  if (phoneDigits) return phoneDigits;
+
+  const basePassword = getStudentInitialPassword(studentIdNumber, options);
+  if (!basePassword) return '';
+  if (basePassword.length < 6) {
+    return basePassword.padStart(6, '0');
+  }
+  return basePassword;
+}
+
 export function formatStudentPasswordPolicyError(
   initialPassword: string,
   rawMessage: string,
@@ -74,6 +115,11 @@ export function getSyntheticStudentEmail(schoolId: string, studentId: string): s
   return `student-${hash}@accounts.eduverse.invalid`;
 }
 
+export function getSyntheticParentEmail(schoolId: string, studentId: string): string {
+  const hash = createHash('sha256').update(`${schoolId}:parent:${studentId}`, 'utf8').digest('hex');
+  return `parent-${hash}@accounts.eduverse.invalid`;
+}
+
 export interface StudentCredentialPasswordConfigInput {
   defaultPasswordType?: 'student_id' | 'birthdate' | 'custom' | 'pin';
   shortIdPasswordPrefix?: string;
@@ -87,6 +133,8 @@ export function validateStudentCredentialPayload(body: unknown):
       studentId: string;
       userId?: string;
       studentIds?: string[];
+      guardianName?: string;
+      guardianPhone?: string;
       passwordConfig?: StudentCredentialPasswordConfigInput;
     }
   | { ok: false; error: string } {
@@ -98,21 +146,36 @@ export function validateStudentCredentialPayload(body: unknown):
     record.operation === 'create' ||
     record.operation === 'reset' ||
     record.operation === 'create_all_missing' ||
-    record.operation === 'delete_account'
+    record.operation === 'delete_account' ||
+    record.operation === 'create_parent' ||
+    record.operation === 'reset_parent' ||
+    record.operation === 'create_all_missing_parents' ||
+    record.operation === 'delete_parent_account'
       ? record.operation
       : null;
   const schoolId = typeof record.schoolId === 'string' ? record.schoolId.trim() : '';
   const studentId = typeof record.studentId === 'string' ? record.studentId.trim() : '';
   const userId = typeof record.userId === 'string' ? record.userId.trim() : '';
+  const guardianName = typeof record.guardianName === 'string' ? record.guardianName.trim().slice(0, 160) : '';
+  const guardianPhone = typeof record.guardianPhone === 'string' ? record.guardianPhone.trim().slice(0, 40) : '';
 
   if (!operation || !schoolId || schoolId.length > 128) {
     return { ok: false, error: 'An operation and valid schoolId are required.' };
   }
-  if (operation === 'delete_account' && (!userId || userId.length > 128)) {
-    return { ok: false, error: 'A valid userId is required for delete_account operations.' };
+  if ((operation === 'delete_account' || operation === 'delete_parent_account') && (!userId || userId.length > 128)) {
+    return { ok: false, error: 'A valid userId is required for delete operations.' };
   }
-  if ((operation === 'create' || operation === 'reset') && (!studentId || studentId.length > 128)) {
+  if (
+    (operation === 'create' || operation === 'reset' || operation === 'create_parent') &&
+    (!studentId || studentId.length > 128)
+  ) {
     return { ok: false, error: 'A valid studentId is required for single-student operations.' };
+  }
+  if (operation === 'reset_parent' && !userId && !studentId) {
+    return { ok: false, error: 'A valid userId or studentId is required for reset_parent operations.' };
+  }
+  if (userId.length > 128 || studentId.length > 128) {
+    return { ok: false, error: 'Identifier exceeds maximum allowed length.' };
   }
 
   let parsedStudentIds: string[] | undefined;
@@ -157,6 +220,8 @@ export function validateStudentCredentialPayload(body: unknown):
     studentId,
     ...(userId ? { userId } : {}),
     ...(parsedStudentIds ? { studentIds: parsedStudentIds } : {}),
+    ...(guardianName ? { guardianName } : {}),
+    ...(guardianPhone ? { guardianPhone } : {}),
     ...(parsedPasswordConfig ? { passwordConfig: parsedPasswordConfig } : {}),
   };
 }
@@ -360,6 +425,260 @@ async function createStudentAccount(
   };
 }
 
+interface ExistingParentByPhoneEntry {
+  id: string;
+  fullNameTh: string;
+  phone: string;
+}
+
+async function createParentAccount(
+  serviceClient: SupabaseClient,
+  schoolId: string,
+  student: StudentRecord,
+  options?: {
+    guardianName?: string;
+    guardianPhone?: string;
+    passwordConfig?: { defaultPasswordType?: string | null; shortIdPasswordPrefix?: string | null };
+    getAuthEmailIndex?: () => Promise<Map<string, string>>;
+    existingParentByPhone?: Map<string, ExistingParentByPhoneEntry>;
+  }
+): Promise<{ credential?: ParentCredential; alreadyExists?: boolean; reason?: string }> {
+  const cleanStudentId = (student.student_id_number || '').trim();
+  const effectivePhone =
+    normalizeGuardianPhoneDigits(options?.guardianPhone) ||
+    normalizeGuardianPhoneDigits(student.guardian_phone);
+  const effectiveName =
+    (options?.guardianName || student.guardian_name || '').trim() ||
+    `ผู้ปกครองของ ${[student.first_name_th, student.last_name_th].filter(Boolean).join(' ') || cleanStudentId || 'นักเรียน'}`;
+
+  const loginIdentifiers = Array.from(
+    new Set([effectivePhone, cleanStudentId].filter((value): value is string => Boolean(value)))
+  );
+
+  // Check if this student already has a linked parent account in this school
+  const { data: existingLinks, error: linkLookupError } = await serviceClient
+    .from('parent_student_links')
+    .select('profile_id')
+    .eq('school_id', schoolId)
+    .eq('student_id', student.id);
+
+  if (linkLookupError) {
+    return { reason: linkLookupError.message };
+  }
+
+  if (existingLinks && existingLinks.length > 0) {
+    const profileIds = existingLinks.map((row) => row.profile_id).filter(Boolean);
+    if (profileIds.length > 0) {
+      const { data: activeParents, error: activeParentErr } = await serviceClient
+        .from('user_profiles')
+        .select('id')
+        .eq('school_id', schoolId)
+        .eq('role', 'parent')
+        .in('id', profileIds);
+      if (activeParentErr) return { reason: activeParentErr.message };
+      if (activeParents && activeParents.length > 0) {
+        return { alreadyExists: true, reason: 'นักเรียนคนนี้มีบัญชีผู้ปกครองผูกอยู่แล้ว' };
+      }
+    }
+  }
+
+  // Reuse an existing parent account in the same school if they share a valid guardian phone number (>= 8 digits)
+  if (effectivePhone) {
+    let matchedParent: ExistingParentByPhoneEntry | undefined = options?.existingParentByPhone?.get(effectivePhone);
+    if (!matchedParent) {
+      const { data: parentRows, error: parentSearchError } = await serviceClient
+        .from('user_profiles')
+        .select('id, full_name_th, phone, status')
+        .eq('school_id', schoolId)
+        .eq('role', 'parent');
+      if (parentSearchError) {
+        return { reason: parentSearchError.message };
+      }
+      for (const row of parentRows || []) {
+        const digits = normalizeGuardianPhoneDigits(row.phone);
+        if (digits && digits === effectivePhone && row.status !== 'suspended') {
+          matchedParent = {
+            id: row.id,
+            fullNameTh: row.full_name_th || effectiveName,
+            phone: digits,
+          };
+          options?.existingParentByPhone?.set(digits, matchedParent);
+          break;
+        }
+      }
+    }
+
+    if (matchedParent) {
+      const { error: siblingLinkError } = await serviceClient
+        .from('parent_student_links')
+        .upsert(
+          {
+            profile_id: matchedParent.id,
+            school_id: schoolId,
+            student_id: student.id,
+          },
+          { onConflict: 'profile_id,student_id' }
+        );
+      if (siblingLinkError) {
+        return { reason: siblingLinkError.message };
+      }
+      return {
+        credential: {
+          userId: matchedParent.id,
+          studentIdNumber: cleanStudentId || effectivePhone,
+          guardianName: matchedParent.fullNameTh || effectiveName,
+          guardianPhone: effectivePhone,
+          loginIdentifiers,
+          temporaryPassword: '',
+          linkedToExistingParent: true,
+          expiresAt: null,
+        },
+      };
+    }
+  }
+
+  const temporaryPassword = getParentInitialPassword(cleanStudentId, {
+    defaultPasswordType: options?.passwordConfig?.defaultPasswordType,
+    shortIdPasswordPrefix: options?.passwordConfig?.shortIdPasswordPrefix,
+    dateOfBirth: student.date_of_birth,
+    guardianPhone: effectivePhone,
+  });
+
+  if (!temporaryPassword) {
+    return { reason: 'ไม่พบเบอร์โทรผู้ปกครองหรือรหัสนักเรียน จึงไม่สามารถตั้งรหัสผ่านเริ่มต้นได้' };
+  }
+
+  const issuedAt = new Date().toISOString();
+  const expiresAt: string | null = null;
+  const email = getSyntheticParentEmail(schoolId, student.id);
+
+  const profileRowPayload = {
+    school_id: schoolId,
+    role: 'parent',
+    student_id: null,
+    full_name_th: effectiveName,
+    full_name_en: effectiveName,
+    avatar_url: '',
+    phone: effectivePhone || null,
+    status: 'active',
+    must_change_password: true,
+    temporary_password_issued_at: issuedAt,
+    temporary_password_expires_at: expiresAt,
+  };
+
+  let accountId = '';
+  const { data: createdAuthUser, error: createUserError } = await serviceClient.auth.admin.createUser({
+    email,
+    password: temporaryPassword,
+    email_confirm: true,
+  });
+
+  if (createUserError || !createdAuthUser.user) {
+    const rawMsg = createUserError?.message || 'Missing user response.';
+    const isAlreadyRegistered = /already been registered|already exists|email_exists/i.test(rawMsg);
+
+    if (isAlreadyRegistered && options?.getAuthEmailIndex) {
+      const emailIndex = await options.getAuthEmailIndex();
+      const existingAuthUserId = emailIndex.get(email.toLowerCase());
+      if (existingAuthUserId) {
+        const { data: existingProfile, error: existingProfileErr } = await serviceClient
+          .from('user_profiles')
+          .select('id, school_id, role')
+          .eq('id', existingAuthUserId)
+          .maybeSingle();
+
+        if (existingProfileErr) return { reason: existingProfileErr.message };
+
+        if (existingProfile) {
+          if (existingProfile.school_id === schoolId && existingProfile.role === 'parent') {
+            const { error: repairLinkErr } = await serviceClient
+              .from('parent_student_links')
+              .upsert(
+                { profile_id: existingAuthUserId, school_id: schoolId, student_id: student.id },
+                { onConflict: 'profile_id,student_id' }
+              );
+            if (repairLinkErr) return { reason: repairLinkErr.message };
+            return { alreadyExists: true, reason: 'บัญชีผู้ปกครองมีอยู่แล้ว' };
+          }
+          return { reason: 'พบบัญชี Auth ที่ใช้อีเมลอ้างอิงเดียวกัน แต่ผูกกับบัญชีอื่นในระบบแล้ว' };
+        }
+
+        const { error: repairPwdError } = await serviceClient.auth.admin.updateUserById(existingAuthUserId, {
+          password: temporaryPassword,
+          email_confirm: true,
+        });
+        if (repairPwdError) {
+          return {
+            reason: formatStudentPasswordPolicyError(temporaryPassword, repairPwdError.message, cleanStudentId),
+          };
+        }
+        const { error: repairProfileError } = await serviceClient.from('user_profiles').insert({
+          id: existingAuthUserId,
+          ...profileRowPayload,
+        });
+        if (repairProfileError) {
+          return { reason: repairProfileError.message };
+        }
+        accountId = existingAuthUserId;
+      }
+    }
+
+    if (!accountId) {
+      const detail = formatStudentPasswordPolicyError(temporaryPassword, rawMsg, cleanStudentId);
+      console.error(`[Parent Credentials] Could not create auth user for student ${student.id}:`, detail);
+      return { reason: detail };
+    }
+  } else {
+    accountId = createdAuthUser.user.id;
+    const { error: profileError } = await serviceClient.from('user_profiles').insert({
+      id: accountId,
+      ...profileRowPayload,
+    });
+    if (profileError) {
+      await serviceClient.auth.admin.deleteUser(accountId).catch(() => {});
+      console.error(`[Parent Credentials] Could not create parent profile for ${student.id}:`, profileError.message);
+      return { reason: profileError.message };
+    }
+  }
+
+  const { error: linkInsertError } = await serviceClient
+    .from('parent_student_links')
+    .upsert(
+      {
+        profile_id: accountId,
+        school_id: schoolId,
+        student_id: student.id,
+      },
+      { onConflict: 'profile_id,student_id' }
+    );
+
+  if (linkInsertError) {
+    await serviceClient.from('user_profiles').delete().eq('id', accountId).eq('school_id', schoolId);
+    await serviceClient.auth.admin.deleteUser(accountId).catch(() => {});
+    return { reason: linkInsertError.message };
+  }
+
+  if (effectivePhone) {
+    options?.existingParentByPhone?.set(effectivePhone, {
+      id: accountId,
+      fullNameTh: effectiveName,
+      phone: effectivePhone,
+    });
+  }
+
+  return {
+    credential: {
+      userId: accountId,
+      studentIdNumber: cleanStudentId || effectivePhone,
+      guardianName: effectiveName,
+      guardianPhone: effectivePhone || undefined,
+      loginIdentifiers,
+      temporaryPassword,
+      expiresAt,
+    },
+  };
+}
+
 export function createStudentCredentialsRouter(getEnv: EnvReader) {
   const router = Router();
 
@@ -384,7 +703,7 @@ export function createStudentCredentialsRouter(getEnv: EnvReader) {
     if (parsed.ok === false) {
       return res.status(400).json({ error: 'INVALID_REQUEST', message: parsed.error });
     }
-    const { operation, schoolId, studentId, userId, studentIds, passwordConfig } = parsed;
+    const { operation, schoolId, studentId, userId, studentIds, guardianName, guardianPhone, passwordConfig } = parsed;
 
     try {
       const { data: authData, error: authError } = await clients.userClient.auth.getUser(token);
@@ -465,7 +784,9 @@ export function createStudentCredentialsRouter(getEnv: EnvReader) {
       if (!school) {
         return res.status(404).json({ error: 'SCHOOL_NOT_ACTIVE', message: 'ไม่พบโรงเรียนที่เปิดใช้งานอยู่' });
       }
-      if (school.student_login_identifier_type === 'email_only') {
+      const isStudentIdOperation =
+        operation === 'create' || operation === 'reset' || operation === 'create_all_missing';
+      if (isStudentIdOperation && school.student_login_identifier_type === 'email_only') {
         return res.status(409).json({
           error: 'EMAIL_ONLY_MODE',
           message: 'โรงเรียนนี้ตั้งค่าการเข้าสู่ระบบของนักเรียนเป็นแบบอีเมลเท่านั้น กรุณาเปลี่ยนการตั้งค่าก่อนออกรหัสผ่านชั่วคราวด้วยรหัสนักเรียน',
@@ -522,6 +843,293 @@ export function createStudentCredentialsRouter(getEnv: EnvReader) {
         }
 
         return res.json({ deleted: true, userId });
+      }
+
+      if (operation === 'delete_parent_account') {
+        const { data: targetProfile, error: lookupError } = await clients.serviceClient
+          .from('user_profiles')
+          .select('id, school_id, role')
+          .eq('id', userId!)
+          .eq('school_id', schoolId)
+          .eq('role', 'parent')
+          .maybeSingle();
+        if (lookupError) {
+          console.error('[Parent Credentials] Could not look up parent profile for deletion:', lookupError.message);
+          return res.status(500).json({ error: 'PROFILE_LOOKUP_FAILED', message: 'ไม่สามารถตรวจสอบบัญชีผู้ปกครองได้' });
+        }
+        if (!targetProfile) {
+          return res.status(404).json({ error: 'ACCOUNT_NOT_FOUND', message: 'ไม่พบบัญชีผู้ปกครองนี้ในโรงเรียน' });
+        }
+
+        await clients.serviceClient
+          .from('parent_student_links')
+          .delete()
+          .eq('profile_id', userId!)
+          .eq('school_id', schoolId);
+
+        const { error: deleteProfileError } = await clients.serviceClient
+          .from('user_profiles')
+          .delete()
+          .eq('id', userId!)
+          .eq('school_id', schoolId)
+          .eq('role', 'parent');
+        if (deleteProfileError) {
+          console.error('[Parent Credentials] Could not delete parent profile:', deleteProfileError.message);
+          return res.status(500).json({
+            error: 'DELETE_PROFILE_FAILED',
+            message: `ไม่สามารถลบโปรไฟล์ผู้ปกครองได้ (${deleteProfileError.message})`,
+          });
+        }
+
+        const { error: deleteAuthError } = await clients.serviceClient.auth.admin.deleteUser(userId!);
+        if (deleteAuthError && !/not found|user_not_found/i.test(deleteAuthError.message)) {
+          console.error('[Parent Credentials] Could not delete backing auth user:', deleteAuthError.message);
+          return res.status(500).json({
+            error: 'DELETE_AUTH_USER_FAILED',
+            message: `ลบโปรไฟล์แล้ว แต่ไม่สามารถลบบัญชี Auth ได้ (${deleteAuthError.message})`,
+          });
+        }
+
+        return res.json({ deleted: true, userId });
+      }
+
+      if (operation === 'reset_parent') {
+        let targetUserId = userId || '';
+        if (!targetUserId && studentId) {
+          const { data: links } = await clients.serviceClient
+            .from('parent_student_links')
+            .select('profile_id')
+            .eq('school_id', schoolId)
+            .eq('student_id', studentId);
+          const candidateIds = (links || []).map((row) => row.profile_id).filter(Boolean);
+          if (candidateIds.length > 0) {
+            const { data: firstParent } = await clients.serviceClient
+              .from('user_profiles')
+              .select('id')
+              .eq('school_id', schoolId)
+              .eq('role', 'parent')
+              .in('id', candidateIds)
+              .limit(1)
+              .maybeSingle();
+            targetUserId = firstParent?.id || '';
+          }
+        }
+
+        if (!targetUserId) {
+          return res.status(404).json({ error: 'ACCOUNT_NOT_FOUND', message: 'ไม่พบบัญชีผู้ปกครองที่ผูกไว้กับนักเรียนนี้' });
+        }
+
+        const { data: parentProfile, error: profileError } = await clients.serviceClient
+          .from('user_profiles')
+          .select('id, full_name_th, phone, status, must_change_password, temporary_password_issued_at, temporary_password_expires_at')
+          .eq('id', targetUserId)
+          .eq('school_id', schoolId)
+          .eq('role', 'parent')
+          .maybeSingle();
+        if (profileError) {
+          return res.status(500).json({ error: 'PROFILE_LOOKUP_FAILED', message: `ไม่สามารถค้นหาบัญชีผู้ปกครองได้ (${profileError.message})` });
+        }
+        if (!parentProfile) {
+          return res.status(404).json({ error: 'ACCOUNT_NOT_FOUND', message: 'ไม่พบบัญชีผู้ปกครองนี้ในโรงเรียน' });
+        }
+        if (parentProfile.status !== 'active') {
+          return res.status(409).json({ error: 'ACCOUNT_NOT_ACTIVE', message: 'กรุณาอนุมัติเปิดใช้งานบัญชีผู้ปกครองก่อนรีเซ็ตรหัสผ่าน' });
+        }
+
+        const { data: linkedRows } = await clients.serviceClient
+          .from('parent_student_links')
+          .select('student_id')
+          .eq('school_id', schoolId)
+          .eq('profile_id', parentProfile.id);
+
+        const linkedStudentIds = (linkedRows || []).map((r) => r.student_id).filter(Boolean);
+        let primaryStudent: StudentRecord | null = null;
+        if (linkedStudentIds.length > 0) {
+          const { data: stuRows } = await clients.serviceClient
+            .from('students')
+            .select('id, student_id_number, date_of_birth, first_name_th, last_name_th, first_name_en, last_name_en, avatar_url, guardian_name, guardian_phone')
+            .eq('school_id', schoolId)
+            .in('id', linkedStudentIds);
+          const list = (stuRows || []) as StudentRecord[];
+          primaryStudent = (studentId ? list.find((s) => s.id === studentId) : undefined) || list[0] || null;
+        }
+
+        const effectivePhone =
+          normalizeGuardianPhoneDigits(guardianPhone) ||
+          normalizeGuardianPhoneDigits(parentProfile.phone) ||
+          normalizeGuardianPhoneDigits(primaryStudent?.guardian_phone);
+        const cleanStudentId = (primaryStudent?.student_id_number || '').trim();
+        const temporaryPassword = getParentInitialPassword(cleanStudentId, {
+          ...schoolPasswordConfig,
+          dateOfBirth: primaryStudent?.date_of_birth,
+          guardianPhone: effectivePhone,
+        });
+
+        if (!temporaryPassword) {
+          return res.status(400).json({
+            error: 'PARENT_IDENTIFIER_REQUIRED',
+            message: 'ไม่พบเบอร์โทรศัพท์ผู้ปกครองหรือรหัสนักเรียนที่ผูกไว้ จึงไม่สามารถกำหนดรหัสผ่านเริ่มต้นได้',
+          });
+        }
+
+        const issuedAt = new Date().toISOString();
+        const { error: profileUpdateError } = await clients.serviceClient
+          .from('user_profiles')
+          .update({
+            must_change_password: true,
+            temporary_password_issued_at: issuedAt,
+            temporary_password_expires_at: null,
+          })
+          .eq('id', parentProfile.id)
+          .eq('school_id', schoolId);
+
+        if (profileUpdateError) {
+          return res.status(500).json({
+            error: 'PROFILE_UPDATE_FAILED',
+            message: `ไม่สามารถเตรียมบัญชีผู้ปกครองสำหรับการรีเซ็ตรหัสผ่านได้ (${profileUpdateError.message})`,
+          });
+        }
+
+        const { error: passwordUpdateError } = await clients.serviceClient.auth.admin.updateUserById(parentProfile.id, {
+          password: temporaryPassword,
+        });
+
+        if (passwordUpdateError) {
+          await clients.serviceClient
+            .from('user_profiles')
+            .update({
+              must_change_password: parentProfile.must_change_password,
+              temporary_password_issued_at: parentProfile.temporary_password_issued_at,
+              temporary_password_expires_at: parentProfile.temporary_password_expires_at,
+            })
+            .eq('id', parentProfile.id)
+            .eq('school_id', schoolId);
+          return res.status(500).json({
+            error: 'PASSWORD_RESET_FAILED',
+            message: formatStudentPasswordPolicyError(temporaryPassword, passwordUpdateError.message, cleanStudentId || effectivePhone),
+          });
+        }
+
+        return res.json({
+          userId: parentProfile.id,
+          studentIdNumber: cleanStudentId || effectivePhone,
+          guardianName: parentProfile.full_name_th || primaryStudent?.guardian_name || 'ผู้ปกครอง',
+          guardianPhone: effectivePhone || undefined,
+          loginIdentifiers: Array.from(new Set([effectivePhone, cleanStudentId].filter(Boolean))),
+          temporaryPassword,
+          expiresAt: null,
+        } satisfies ParentCredential);
+      }
+
+      if (operation === 'create_all_missing_parents') {
+        const studentColumns =
+          'id, student_id_number, date_of_birth, first_name_th, last_name_th, first_name_en, last_name_en, avatar_url, guardian_name, guardian_phone';
+        const students: StudentRecord[] = [];
+        for (let offset = 0; ; offset += 500) {
+          const { data, error } = await clients.serviceClient
+            .from('students')
+            .select(studentColumns)
+            .eq('school_id', schoolId)
+            .in('status', ['active', 'transferred_in'])
+            .order('id')
+            .range(offset, offset + 499);
+          if (error) {
+            return res.status(500).json({ error: 'ROSTER_LOAD_FAILED', message: 'ไม่สามารถโหลดรายชื่อนักเรียนได้' });
+          }
+          const page = (data || []) as StudentRecord[];
+          students.push(...page);
+          if (page.length < 500) break;
+        }
+
+        const existingParentByPhone = new Map<string, ExistingParentByPhoneEntry>();
+        const activeParentProfileIds = new Set<string>();
+        for (let offset = 0; ; offset += 500) {
+          const { data, error } = await clients.serviceClient
+            .from('user_profiles')
+            .select('id, full_name_th, phone, status')
+            .eq('school_id', schoolId)
+            .eq('role', 'parent')
+            .range(offset, offset + 499);
+          if (error) {
+            return res.status(500).json({ error: 'ACCOUNT_CHECK_FAILED', message: 'ไม่สามารถตรวจสอบบัญชีผู้ปกครองที่มีอยู่ได้' });
+          }
+          const page = data || [];
+          for (const row of page) {
+            activeParentProfileIds.add(row.id);
+            const digits = normalizeGuardianPhoneDigits(row.phone);
+            if (digits && row.status !== 'suspended' && !existingParentByPhone.has(digits)) {
+              existingParentByPhone.set(digits, {
+                id: row.id,
+                fullNameTh: row.full_name_th || 'ผู้ปกครอง',
+                phone: digits,
+              });
+            }
+          }
+          if (page.length < 500) break;
+        }
+
+        const existingLinkedStudentIds = new Set<string>();
+        for (let offset = 0; ; offset += 500) {
+          const { data, error } = await clients.serviceClient
+            .from('parent_student_links')
+            .select('profile_id, student_id')
+            .eq('school_id', schoolId)
+            .range(offset, offset + 499);
+          if (error) {
+            return res.status(500).json({ error: 'LINK_CHECK_FAILED', message: 'ไม่สามารถตรวจสอบการผูกบัญชีผู้ปกครองได้' });
+          }
+          const page = data || [];
+          for (const link of page) {
+            if (typeof link.student_id === 'string' && activeParentProfileIds.has(link.profile_id)) {
+              existingLinkedStudentIds.add(link.student_id);
+            }
+          }
+          if (page.length < 500) break;
+        }
+
+        const requestedStudentIdSet = studentIds?.length ? new Set(studentIds) : null;
+        const targetStudents = requestedStudentIdSet
+          ? students.filter((student) => requestedStudentIdSet.has(student.id))
+          : students;
+
+        const skipped: Array<{ studentIdNumber: string; reason: string }> = [];
+        const created: ParentCredential[] = [];
+        const failed: Array<{ studentIdNumber: string; reason: string }> = [];
+
+        for (const student of targetStudents) {
+          const label = (student.student_id_number || '').trim() || `${student.first_name_th || ''} ${student.last_name_th || ''}`.trim() || student.id;
+          if (existingLinkedStudentIds.has(student.id)) {
+            skipped.push({ studentIdNumber: label, reason: 'มีบัญชีผู้ปกครองผูกอยู่แล้ว' });
+            continue;
+          }
+          const phoneDigits = normalizeGuardianPhoneDigits(student.guardian_phone);
+          if (!phoneDigits && !getStudentInitialPassword(student.student_id_number || '')) {
+            skipped.push({ studentIdNumber: label, reason: 'ไม่มีเบอร์ผู้ปกครองหรือรหัสนักเรียน' });
+            continue;
+          }
+          try {
+            const result = await createParentAccount(clients.serviceClient, schoolId, student, {
+              passwordConfig: schoolPasswordConfig,
+              getAuthEmailIndex,
+              existingParentByPhone,
+            });
+            if (result.credential) {
+              created.push(result.credential);
+              existingLinkedStudentIds.add(student.id);
+            } else if (result.alreadyExists) {
+              skipped.push({ studentIdNumber: label, reason: result.reason || 'มีบัญชีผู้ปกครองผูกอยู่แล้ว' });
+            } else {
+              failed.push({ studentIdNumber: label, reason: result.reason || 'สร้างบัญชีผู้ปกครองไม่สำเร็จ' });
+            }
+          } catch (err) {
+            failed.push({
+              studentIdNumber: label,
+              reason: err instanceof Error ? err.message : 'เกิดข้อผิดพลาดระหว่างสร้างบัญชีผู้ปกครอง',
+            });
+          }
+        }
+
+        return res.json({ created, skipped, failed, appliedStudentIdsFilter: Boolean(requestedStudentIdSet) });
       }
 
       if (operation === 'create_all_missing') {
@@ -668,7 +1276,7 @@ export function createStudentCredentialsRouter(getEnv: EnvReader) {
 
       const { data: student, error: studentError } = await clients.serviceClient
         .from('students')
-        .select('id, school_id, student_id_number, date_of_birth, first_name_th, last_name_th, first_name_en, last_name_en, avatar_url')
+        .select('id, school_id, student_id_number, date_of_birth, first_name_th, last_name_th, first_name_en, last_name_en, avatar_url, guardian_name, guardian_phone')
         .eq('id', studentId)
         .eq('school_id', schoolId)
         .maybeSingle();
@@ -678,6 +1286,28 @@ export function createStudentCredentialsRouter(getEnv: EnvReader) {
       }
       if (!student) {
         return res.status(404).json({ error: 'STUDENT_NOT_FOUND', message: 'ไม่พบระเบียนนักเรียนในโรงเรียนนี้' });
+      }
+
+      if (operation === 'create_parent') {
+        const result = await createParentAccount(clients.serviceClient, schoolId, student as StudentRecord, {
+          guardianName,
+          guardianPhone,
+          passwordConfig: schoolPasswordConfig,
+          getAuthEmailIndex,
+        });
+        if (result.alreadyExists) {
+          return res.status(409).json({
+            error: 'PARENT_ACCOUNT_EXISTS',
+            message: result.reason || 'นักเรียนคนนี้มีบัญชีผู้ปกครองผูกอยู่แล้ว (สามารถกดรีเซ็ตรหัสผ่านได้)',
+          });
+        }
+        if (!result.credential) {
+          return res.status(400).json({
+            error: 'CREATE_PARENT_ACCOUNT_FAILED',
+            message: result.reason || 'ไม่สามารถสร้างบัญชีผู้ปกครองได้',
+          });
+        }
+        return res.json(result.credential);
       }
 
       if (operation === 'create') {

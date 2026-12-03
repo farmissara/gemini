@@ -152,6 +152,10 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
   // Dedicated School Login Portal (from URL query OR explicit school code lookup)
   const [portalSchool, setPortalSchool] = useState<SchoolLoginPortalInfo | null>(null);
   const [isStudentPortalMode, setIsStudentPortalMode] = useState(false);
+  const [portalRole, setPortalRole] = useState<'student' | 'parent'>(() => {
+    if (typeof window === 'undefined') return 'student';
+    return new URLSearchParams(window.location.search).get('loginMode') === 'parent' ? 'parent' : 'student';
+  });
 
   // Staff / Parent Invite Acceptance State (?inviteId=...)
   const [inviteIdParam, setInviteIdParam] = useState<string | null>(() => {
@@ -245,7 +249,12 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
     const schoolCodeParam = params.get('schoolCode');
     const slugParam = params.get('school');
     const loginModeParam = params.get('loginMode');
-    const studentMode = loginModeParam === 'student';
+    const studentMode = loginModeParam === 'student' || loginModeParam === 'parent';
+    if (loginModeParam === 'parent') {
+      setPortalRole('parent');
+    } else if (loginModeParam === 'student') {
+      setPortalRole('student');
+    }
 
     if (!schoolIdParam && !schoolCodeParam && !slugParam) {
       setPortalSchool(null);
@@ -308,10 +317,11 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
   }, [activeSchools]);
 
   const identifierMode = portalSchool?.studentLoginIdentifierType || 'both';
+  const isParentPortal = mode === 'login' && Boolean(portalSchool) && loginMethod === 'portal' && portalRole === 'parent';
   const allowStudentIdInput =
     mode === 'login' &&
     Boolean(portalSchool) &&
-    (loginMethod === 'portal' || isStudentPortalMode || identifierMode !== 'email_only');
+    (isParentPortal || loginMethod === 'portal' || isStudentPortalMode || identifierMode !== 'email_only');
 
   const handleClearPortalSchool = () => {
     setPortalSchool(null);
@@ -374,8 +384,8 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
       applyResolvedPortalSchool(info, true);
       setNotice(
         lang === 'th'
-          ? `เชื่อมต่อพอร์ทัล ${info.nameTh} แล้ว — กรอกรหัสนักเรียนหรืออีเมลเพื่อเข้าสู่ระบบ`
-          : `Connected to ${info.nameEn || info.nameTh} — sign in with your Student ID or email.`
+          ? `เชื่อมต่อพอร์ทัล ${info.nameTh} แล้ว — เลือกเข้าสู่ระบบสำหรับ "นักเรียน" หรือ "ผู้ปกครอง" ได้เลย`
+          : `Connected to ${info.nameEn || info.nameTh} — choose Student or Parent below to sign in.`
       );
       window.setTimeout(() => emailInputRef.current?.focus(), 80);
     } catch (lookupError: unknown) {
@@ -471,16 +481,27 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
       if (mode === 'login') {
         if (!email.trim()) {
           throw new Error(
-            allowStudentIdInput
+            isParentPortal
               ? lang === 'th'
-                ? 'กรุณากรอกรหัสนักเรียนหรืออีเมล'
-                : 'Please enter your Student ID or email'
-              : lang === 'th'
-                ? 'กรุณากรอกอีเมล'
-                : 'Please enter your email'
+                ? 'กรุณากรอกเบอร์โทรผู้ปกครอง รหัสนักเรียนของบุตรหลาน หรืออีเมล'
+                : 'Please enter your guardian phone, child Student ID, or email'
+              : allowStudentIdInput
+                ? lang === 'th'
+                  ? 'กรุณากรอกรหัสนักเรียนหรืออีเมล'
+                  : 'Please enter your Student ID or email'
+                : lang === 'th'
+                  ? 'กรุณากรอกอีเมล'
+                  : 'Please enter your email'
           );
         }
-        continueWithAuthenticatedContext(await authenticateWithSupabase(email, password, portalSchool?.id));
+        continueWithAuthenticatedContext(
+          await authenticateWithSupabase(
+            email,
+            password,
+            portalSchool?.id,
+            loginMethod === 'portal' ? portalRole : 'student'
+          )
+        );
         return;
       }
 
@@ -518,8 +539,12 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
       setError(
         mode === 'login' && message.toLowerCase().includes('invalid login credentials')
           ? lang === 'th'
-            ? 'เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบอีเมล/รหัสนักเรียนและรหัสผ่าน หรือยืนยันว่าบัญชีถูกสร้างในระบบนี้แล้ว'
-            : 'Sign-in failed. Check your email/Student ID and password, or confirm that this account was created in this system.'
+            ? isParentPortal
+              ? 'เข้าสู่ระบบผู้ปกครองไม่สำเร็จ กรุณาตรวจสอบเบอร์โทรศัพท์/รหัสนักเรียนของบุตรหลาน และรหัสผ่าน หรือแจ้งครูสร้างบัญชีผู้ปกครองให้ในระบบ'
+              : 'เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบอีเมล/รหัสนักเรียนและรหัสผ่าน หรือยืนยันว่าบัญชีถูกสร้างในระบบนี้แล้ว'
+            : isParentPortal
+              ? 'Parent sign-in failed. Check your phone number/child Student ID and password, or ask your school to provision your parent account.'
+              : 'Sign-in failed. Check your email/Student ID and password, or confirm that this account was created in this system.'
           : getAuthErrorMessage(message, lang)
       );
     } finally {
@@ -759,17 +784,25 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                 {lang === 'th' ? 'ตั้งรหัสผ่านส่วนตัวก่อนเข้าใช้งานครั้งแรก' : 'Set a personal password for first sign-in'}
               </h2>
               <p className="text-xs text-[var(--color-text-muted)]">
-                {lang === 'th'
-                  ? 'ระบบบังคับเปลี่ยนรหัสผ่านเริ่มต้น (รหัสนักเรียน) เป็นรหัสผ่านส่วนตัวก่อนใช้งาน'
-                  : 'You must replace your initial Student ID password before accessing school data.'}
+                {mustChangePasswordContext?.user.role === 'parent'
+                  ? lang === 'th'
+                    ? 'ระบบบังคับเปลี่ยนรหัสผ่านเริ่มต้นของผู้ปกครอง เป็นรหัสผ่านส่วนตัวก่อนใช้งาน'
+                    : 'You must replace your initial parent password before accessing your child records.'
+                  : lang === 'th'
+                    ? 'ระบบบังคับเปลี่ยนรหัสผ่านเริ่มต้น (รหัสนักเรียน) เป็นรหัสผ่านส่วนตัวก่อนใช้งาน'
+                    : 'You must replace your initial Student ID password before accessing school data.'}
               </p>
             </div>
           </div>
 
           <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[13px] leading-relaxed text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
-            {lang === 'th'
-              ? 'กรุณาตั้งรหัสผ่านใหม่ส่วนตัวอย่างน้อย 8 ตัวอักษร และห้ามใช้รหัสนักเรียนซ้ำเป็นรหัสผ่าน หลังจากบันทึกแล้วให้ใช้รหัสผ่านใหม่นี้ในครั้งถัดไป'
-              : 'Set a personal password of at least 8 characters. Do not reuse your Student ID as your password. Use this new password on future sign-ins.'}
+            {mustChangePasswordContext?.user.role === 'parent'
+              ? lang === 'th'
+                ? 'กรุณาตั้งรหัสผ่านใหม่ส่วนตัวอย่างน้อย 8 ตัวอักษร และห้ามใช้เบอร์โทรศัพท์หรือรหัสนักเรียนซ้ำเป็นรหัสผ่าน หลังจากบันทึกแล้วให้ใช้รหัสผ่านใหม่นี้ในครั้งถัดไป'
+                : 'Set a personal password of at least 8 characters. Do not reuse your phone number or Student ID as your password. Use this new password on future sign-ins.'
+              : lang === 'th'
+                ? 'กรุณาตั้งรหัสผ่านใหม่ส่วนตัวอย่างน้อย 8 ตัวอักษร และห้ามใช้รหัสนักเรียนซ้ำเป็นรหัสผ่าน หลังจากบันทึกแล้วให้ใช้รหัสผ่านใหม่นี้ในครั้งถัดไป'
+                : 'Set a personal password of at least 8 characters. Do not reuse your Student ID as your password. Use this new password on future sign-ins.'}
           </p>
 
           {firstPasswordError && (
@@ -1162,10 +1195,14 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                           <div className="min-w-0">
                             <h2 className="text-lg font-bold text-[var(--color-text-title)] leading-tight truncate">
                               {mode === 'login'
-                                ? isStudentPortalMode && portalSchool
-                                  ? lang === 'th'
-                                    ? 'เข้าสู่ระบบนักเรียน'
-                                    : 'Student Sign In'
+                                ? portalSchool && loginMethod === 'portal'
+                                  ? portalRole === 'parent'
+                                    ? lang === 'th'
+                                      ? 'เข้าสู่ระบบผู้ปกครอง'
+                                      : 'Parent Sign In'
+                                    : lang === 'th'
+                                      ? 'เข้าสู่ระบบนักเรียน'
+                                      : 'Student Sign In'
                                   : lang === 'th'
                                     ? 'เข้าสู่ระบบบ้านพักครู'
                                     : 'Sign in to BaanPakKru'
@@ -1175,17 +1212,21 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                             </h2>
                             <p className="text-xs text-[var(--color-text-muted)] mt-0.5 truncate">
                               {mode === 'login'
-                                ? allowStudentIdInput
-                                  ? identifierMode === 'student_id_only'
-                                    ? lang === 'th'
-                                      ? 'กรอกรหัสนักเรียนและรหัสผ่านของคุณ'
-                                      : 'Enter your Student ID and password'
+                                ? isParentPortal
+                                  ? lang === 'th'
+                                    ? 'ใช้เบอร์โทรผู้ปกครอง หรือรหัสนักเรียนของบุตรหลาน (ไม่ต้องใช้อีเมล)'
+                                    : 'Use guardian phone or child Student ID (no email required)'
+                                  : allowStudentIdInput
+                                    ? identifierMode === 'student_id_only'
+                                      ? lang === 'th'
+                                        ? 'กรอกรหัสนักเรียนและรหัสผ่านของคุณ'
+                                        : 'Enter your Student ID and password'
+                                      : lang === 'th'
+                                        ? 'กรอกรหัสนักเรียน หรืออีเมลบัญชี'
+                                        : 'Enter Student ID or account email'
                                     : lang === 'th'
-                                      ? 'กรอกรหัสนักเรียน หรืออีเมลบัญชี'
-                                      : 'Enter Student ID or account email'
-                                  : lang === 'th'
-                                    ? 'เข้าใช้งานด้วยอีเมลบัญชี หรือเชื่อมรหัสโรงเรียน'
-                                    : 'Sign in with email or your school code'
+                                      ? 'เข้าใช้งานด้วยอีเมลบัญชี หรือเชื่อมรหัสโรงเรียน'
+                                      : 'Sign in with email or your school code'
                                 : lang === 'th'
                                   ? `ขั้นตอนที่ ${registerStep} จาก 2 · ${registerStep === 1 ? 'ข้อมูลโรงเรียน' : 'บัญชีผู้ดูแลระบบ'}`
                                   : `Step ${registerStep} of 2 · ${registerStep === 1 ? 'School info' : 'Administrator account'}`}
@@ -1274,7 +1315,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                                   : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
                               }`}
                             >
-                              {lang === 'th' ? 'รหัสโรงเรียน / นักเรียน' : 'School Code / Student ID'}
+                              {lang === 'th' ? 'รหัสโรงเรียน (นักเรียน / ผู้ปกครอง)' : 'School Code (Student / Parent)'}
                             </button>
                           </div>
                         )}
@@ -1283,7 +1324,9 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                         {mode === 'login' && loginMethod === 'portal' && !portalSchool && (
                           <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-3.5 space-y-2">
                             <label htmlFor="school-code-lookup-input" className="block text-xs font-semibold text-[var(--color-text-title)]">
-                              {lang === 'th' ? 'กรอกรหัสสถานศึกษาเพื่อเข้าสู่ระบบด้วยรหัสนักเรียน' : 'Enter your School Code to unlock Student ID sign-in'}
+                              {lang === 'th'
+                                ? 'กรอกรหัสสถานศึกษาเพื่อเข้าสู่ระบบนักเรียน หรือ ผู้ปกครอง (ไม่ต้องใช้อีเมล)'
+                                : 'Enter your School Code for Student or Parent sign-in (no email needed)'}
                             </label>
                             <div className="flex items-center gap-2">
                               <input
@@ -1311,6 +1354,42 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                                   : (lang === 'th' ? 'เชื่อมต่อ' : 'Connect')}
                               </button>
                             </div>
+                          </div>
+                        )}
+
+                        {/* Unified Student / Parent Switcher once School Portal is Connected */}
+                        {mode === 'login' && loginMethod === 'portal' && portalSchool && (
+                          <div className="flex items-center gap-1.5 rounded-xl border border-blue-200 dark:border-blue-800/80 bg-blue-50/70 dark:bg-blue-950/40 p-1 text-xs">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPortalRole('student');
+                                setError(null);
+                              }}
+                              className={`flex-1 flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 font-bold transition cursor-pointer ${
+                                portalRole === 'student'
+                                  ? 'bg-[var(--color-primary)] text-white shadow-xs'
+                                  : 'text-[var(--color-text-body)] hover:bg-white/70 dark:hover:bg-slate-900/50'
+                              }`}
+                            >
+                              <GraduationCap className="h-3.5 w-3.5 shrink-0" />
+                              <span>{lang === 'th' ? 'นักเรียน' : 'Student'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPortalRole('parent');
+                                setError(null);
+                              }}
+                              className={`flex-1 flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 font-bold transition cursor-pointer ${
+                                portalRole === 'parent'
+                                  ? 'bg-emerald-600 text-white shadow-xs'
+                                  : 'text-[var(--color-text-body)] hover:bg-white/70 dark:hover:bg-slate-900/50'
+                              }`}
+                            >
+                              <Users className="h-3.5 w-3.5 shrink-0" />
+                              <span>{lang === 'th' ? 'ผู้ปกครอง' : 'Parent'}</span>
+                            </button>
                           </div>
                         )}
 
@@ -1480,22 +1559,28 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                             <>
                               <label className="block text-[13px] font-semibold text-[var(--color-text-title)]">
                                 <span className="flex items-center gap-1.5 mb-1">
-                                  {allowStudentIdInput ? (
+                                  {isParentPortal ? (
+                                    <Users className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                                  ) : allowStudentIdInput ? (
                                     <GraduationCap className="w-3.5 h-3.5 text-[var(--color-primary-text)]" />
                                   ) : (
                                     <Mail className="w-3.5 h-3.5 text-[var(--color-primary-text)]" />
                                   )}
-                                  {allowStudentIdInput
-                                    ? identifierMode === 'student_id_only'
-                                      ? lang === 'th'
-                                        ? 'รหัสนักเรียน'
-                                        : 'Student ID'
+                                  {isParentPortal
+                                    ? lang === 'th'
+                                      ? 'เบอร์โทรผู้ปกครอง / รหัสนักเรียนของบุตรหลาน / อีเมล'
+                                      : 'Guardian Phone / Child Student ID / Email'
+                                    : allowStudentIdInput
+                                      ? identifierMode === 'student_id_only'
+                                        ? lang === 'th'
+                                          ? 'รหัสนักเรียน'
+                                          : 'Student ID'
+                                        : lang === 'th'
+                                          ? 'รหัสนักเรียน หรือ อีเมล'
+                                          : 'Student ID or Email'
                                       : lang === 'th'
-                                        ? 'รหัสนักเรียน หรือ อีเมล'
-                                        : 'Student ID or Email'
-                                    : lang === 'th'
-                                      ? 'อีเมลบัญชีผู้ใช้'
-                                      : 'Email Address'}
+                                        ? 'อีเมลบัญชีผู้ใช้'
+                                        : 'Email Address'}
                                 </span>
                                 <input
                                   ref={emailInputRef}
@@ -1505,32 +1590,45 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                                   value={email}
                                   onChange={(e) => setEmail(e.target.value)}
                                   placeholder={
-                                    allowStudentIdInput
-                                      ? identifierMode === 'student_id_only'
-                                        ? lang === 'th'
-                                          ? `เช่น ${portalSchool?.studentIdExample || '1001'}`
-                                          : `e.g. ${portalSchool?.studentIdExample || '1001'}`
-                                        : lang === 'th'
-                                          ? `รหัสนักเรียน (เช่น ${portalSchool?.studentIdExample || '1001'}) หรือ อีเมล`
-                                          : `Student ID (e.g. ${portalSchool?.studentIdExample || '1001'}) or email`
-                                      : 'yourname@school.ac.th'
+                                    isParentPortal
+                                      ? lang === 'th'
+                                        ? `เบอร์โทร เช่น 0812345678 หรือ รหัสนักเรียน เช่น ${portalSchool?.studentIdExample || '1001'}`
+                                        : `e.g. 0812345678 or child ID ${portalSchool?.studentIdExample || '1001'}`
+                                      : allowStudentIdInput
+                                        ? identifierMode === 'student_id_only'
+                                          ? lang === 'th'
+                                            ? `เช่น ${portalSchool?.studentIdExample || '1001'}`
+                                            : `e.g. ${portalSchool?.studentIdExample || '1001'}`
+                                          : lang === 'th'
+                                            ? `รหัสนักเรียน (เช่น ${portalSchool?.studentIdExample || '1001'}) หรือ อีเมล`
+                                            : `Student ID (e.g. ${portalSchool?.studentIdExample || '1001'}) or email`
+                                        : 'yourname@school.ac.th'
                                   }
                                   className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] shadow-xs px-3.5 py-3 text-base sm:text-sm text-[var(--color-text-title)] outline-none transition placeholder:text-[var(--color-text-muted)] focus:ring-4 focus:ring-[var(--color-primary)]/15 focus:border-[var(--color-primary)] font-medium"
                                 />
-                                {allowStudentIdInput && portalSchool && (
+                                {isParentPortal ? (
                                   <span className="mt-1 block text-[11px] font-normal text-[var(--color-text-muted)]">
                                     {lang === 'th'
-                                      ? `รูปแบบรหัสนักเรียนของโรงเรียน: ความยาว ${
-                                          (portalSchool.studentIdMinLength ?? 4) === (portalSchool.studentIdMaxLength ?? 12)
-                                            ? `${portalSchool.studentIdMinLength ?? 4} ตัว`
-                                            : `${portalSchool.studentIdMinLength ?? 4}–${portalSchool.studentIdMaxLength ?? 12} ตัว`
-                                        }${portalSchool.studentIdDigitsOnly ? ' (ตัวเลข 0–9 เท่านั้น)' : ''}`
-                                      : `School Student ID rule: ${
-                                          (portalSchool.studentIdMinLength ?? 4) === (portalSchool.studentIdMaxLength ?? 12)
-                                            ? `${portalSchool.studentIdMinLength ?? 4} chars`
-                                            : `${portalSchool.studentIdMinLength ?? 4}–${portalSchool.studentIdMaxLength ?? 12} chars`
-                                        }${portalSchool.studentIdDigitsOnly ? ' (digits 0–9 only)' : ''}`}
+                                      ? 'ไม่ต้องใช้อีเมล — กรอกเบอร์โทรผู้ปกครองที่ลงทะเบียนไว้กับโรงเรียน หรือรหัสนักเรียนของบุตรหลาน'
+                                      : 'No email needed — enter the guardian phone registered with the school or your child Student ID.'}
                                   </span>
+                                ) : (
+                                  allowStudentIdInput &&
+                                  portalSchool && (
+                                    <span className="mt-1 block text-[11px] font-normal text-[var(--color-text-muted)]">
+                                      {lang === 'th'
+                                        ? `รูปแบบรหัสนักเรียนของโรงเรียน: ความยาว ${
+                                            (portalSchool.studentIdMinLength ?? 4) === (portalSchool.studentIdMaxLength ?? 12)
+                                              ? `${portalSchool.studentIdMinLength ?? 4} ตัว`
+                                              : `${portalSchool.studentIdMinLength ?? 4}–${portalSchool.studentIdMaxLength ?? 12} ตัว`
+                                          }${portalSchool.studentIdDigitsOnly ? ' (ตัวเลข 0–9 เท่านั้น)' : ''}`
+                                        : `School Student ID rule: ${
+                                            (portalSchool.studentIdMinLength ?? 4) === (portalSchool.studentIdMaxLength ?? 12)
+                                              ? `${portalSchool.studentIdMinLength ?? 4} chars`
+                                              : `${portalSchool.studentIdMinLength ?? 4}–${portalSchool.studentIdMaxLength ?? 12} chars`
+                                          }${portalSchool.studentIdDigitsOnly ? ' (digits 0–9 only)' : ''}`}
+                                    </span>
+                                  )
                                 )}
                               </label>
 
@@ -1562,11 +1660,23 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                                 </div>
                               </label>
 
-                              {mode === 'login' && portalSchool?.studentDefaultPasswordNote && (
-                                <div className="flex items-start gap-1.5 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/40 px-3 py-2 text-[11px] text-amber-900 dark:text-amber-200 leading-snug">
-                                  <Info className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
-                                  <span>{portalSchool.studentDefaultPasswordNote}</span>
+                              {mode === 'login' && isParentPortal ? (
+                                <div className="flex items-start gap-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 px-3 py-2 text-[11px] text-emerald-900 dark:text-emerald-200 leading-snug">
+                                  <Info className="h-3.5 w-3.5 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
+                                  <span>
+                                    {lang === 'th'
+                                      ? 'รหัสผ่านเริ่มต้นสำหรับเข้าครั้งแรก: เบอร์โทรศัพท์ผู้ปกครอง (หากไม่ได้ระบุเบอร์โทร ให้ใช้รหัสนักเรียนของบุตรหลาน) เมื่อเข้าครั้งแรก ระบบจะให้ตั้งรหัสผ่านใหม่อย่างน้อย 8 ตัวอักษร'
+                                      : 'Initial password: registered guardian phone (or child Student ID if phone was not recorded). You will set a personal 8+ character password on first sign-in.'}
+                                  </span>
                                 </div>
+                              ) : (
+                                mode === 'login' &&
+                                portalSchool?.studentDefaultPasswordNote && (
+                                  <div className="flex items-start gap-1.5 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/40 px-3 py-2 text-[11px] text-amber-900 dark:text-amber-200 leading-snug">
+                                    <Info className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                                    <span>{portalSchool.studentDefaultPasswordNote}</span>
+                                  </div>
+                                )
                               )}
 
                               {mode === 'login' && (
@@ -1662,8 +1772,8 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
           </div>
           <p className="text-[11px] text-blue-800/90 dark:text-blue-300/90 pl-5 leading-relaxed">
             {lang === 'th'
-              ? 'ระบบจะส่งลิงก์ตั้งรหัสผ่านใหม่ไปยังอีเมลบัญชีของคุณโดยตรง หากเป็นบัญชีรหัสนักเรียนที่ไม่ผูกอีเมล กรุณาติดต่อฝ่ายทะเบียนหรือครูประจำชั้นเพื่อรีเซ็ตรหัสผ่านเริ่มต้นกลับเป็นรหัสนักเรียน'
-              : 'A password reset link will be emailed directly to your registered account. For Student ID accounts without email, please contact your school office to reset your password back to your Student ID.'}
+              ? 'ระบบจะส่งลิงก์ตั้งรหัสผ่านใหม่ไปยังอีเมลบัญชีของคุณโดยตรง หากเป็นบัญชีนักเรียนหรือผู้ปกครองที่ไม่ได้ผูกอีเมล กรุณาติดต่อฝ่ายทะเบียนหรือครูประจำชั้นเพื่อรีเซ็ตรหัสผ่านเริ่มต้นให้ใหม่'
+              : 'A password reset link will be emailed directly to your registered account. For Student or Parent accounts without email, please contact your school office to reset your initial password.'}
           </p>
         </div>
 

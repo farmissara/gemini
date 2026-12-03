@@ -54,6 +54,7 @@ import {
   CheckCircle2,
   BookMarked,
   Printer,
+  KeyRound,
 } from 'lucide-react';
 import { FutureNavIcon } from '../components/common/FutureIcon';
 import { BaseModal } from '../components/common/BaseModal';
@@ -67,6 +68,8 @@ import {
 } from '../lib/studentIdPolicy';
 import {
   approveStudentAccountInSupabase,
+  createParentLoginAccount,
+  deleteParentLoginAccount,
   deleteStudentAccountRegistrationInSupabase,
   InviteBackendSetupError,
   inviteStudentAccount,
@@ -74,6 +77,8 @@ import {
   linkStudentAccountToStudent,
   listSchoolStaffParentAccounts,
   listStudentAccountLinks,
+  ParentCredentialResult,
+  resetParentLoginPassword,
   StaffParentAccountLink,
   StudentAccountLink,
   TeacherParentInviteResult,
@@ -414,12 +419,16 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
   const [processingAccountId, setProcessingAccountId] = useState<string | null>(null);
   const [invitingStudentId, setInvitingStudentId] = useState<string | null>(null);
   const [inviteDialog, setInviteDialog] = useState<{ role: 'student' | 'parent'; student: Student } | null>(null);
+  const [parentProvisionMode, setParentProvisionMode] = useState<'instant' | 'email'>('instant');
   const [inviteEmailInput, setInviteEmailInput] = useState('');
+  const [invitePhoneInput, setInvitePhoneInput] = useState('');
   const [inviteFullNameInput, setInviteFullNameInput] = useState('');
   const [inviteModalError, setInviteModalError] = useState<string | null>(null);
   const [inviteLinkResult, setInviteLinkResult] = useState<TeacherParentInviteResult | null>(null);
+  const [parentCredentialResult, setParentCredentialResult] = useState<ParentCredentialResult | null>(null);
+  const [parentAccountBanner, setParentAccountBanner] = useState<ParentCredentialResult | null>(null);
   const [inviteBackendMissing, setInviteBackendMissing] = useState<{ message: string; detail?: string } | null>(null);
-  const [copiedInviteField, setCopiedInviteField] = useState<'link' | 'message' | 'sql' | null>(null);
+  const [copiedInviteField, setCopiedInviteField] = useState<'link' | 'message' | 'sql' | 'password' | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<{
     title: string;
     description: string;
@@ -595,7 +604,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
     });
   };
 
-  const handleCopyInviteField = async (value: string, field: 'link' | 'message' | 'sql') => {
+  const handleCopyInviteField = async (value: string, field: 'link' | 'message' | 'sql' | 'password') => {
     try {
       await navigator.clipboard.writeText(value);
       setCopiedInviteField(field);
@@ -607,33 +616,86 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
     }
   };
 
+  const cleanGuardianPhoneForForm = (raw?: string): string => {
+    const trimmed = (raw || '').trim();
+    const digits = trimmed.replace(/[^0-9]/g, '');
+    return digits.length >= 8 ? trimmed : '';
+  };
+
   const handleOpenInviteModal = (student: Student, role: 'student' | 'parent') => {
     setInviteDialog({ role, student });
     setInviteModalError(null);
     setInviteLinkResult(null);
+    setParentCredentialResult(null);
     setInviteBackendMissing(null);
     setCopiedInviteField(null);
     if (role === 'parent') {
+      const hasGuardianEmail = Boolean(student.guardianEmail?.trim());
+      setParentProvisionMode(hasGuardianEmail ? 'email' : 'instant');
       setInviteEmailInput(student.guardianEmail?.trim() || '');
+      setInvitePhoneInput(cleanGuardianPhoneForForm(student.guardianPhone));
       setInviteFullNameInput(student.guardianName?.trim() || '');
     } else {
       setInviteEmailInput('');
+      setInvitePhoneInput('');
       setInviteFullNameInput(`${student.firstNameTh} ${student.lastNameTh}`.trim());
     }
   };
 
   const submitInviteDialogAction = async () => {
     if (!inviteDialog) return;
+    const { role, student } = inviteDialog;
+
+    if (role === 'parent' && parentProvisionMode === 'instant') {
+      const rawPhone = invitePhoneInput.trim();
+      const phoneDigits = rawPhone.replace(/[^0-9]/g, '');
+      if (rawPhone && phoneDigits.length < 8) {
+        setInviteModalError('เบอร์โทรศัพท์ควรมีตัวเลขอย่างน้อย 8 หลัก (หรือเว้นว่างไว้เพื่อใช้รหัสนักเรียนของบุตรหลาน)');
+        return;
+      }
+
+      setInvitingStudentId(student.id);
+      setInviteModalError(null);
+      setParentCredentialResult(null);
+      setAccountsError(null);
+      setAccountsSuccess(null);
+      try {
+        const result = await createParentLoginAccount({
+          schoolId,
+          studentId: student.id,
+          guardianName: inviteFullNameInput.trim() || student.guardianName?.trim() || undefined,
+          guardianPhone: rawPhone || undefined,
+          passwordConfig: {
+            defaultPasswordType: studentIdPolicy.defaultPasswordType,
+            shortIdPasswordPrefix: studentIdPolicy.shortIdPasswordPrefix,
+          },
+        });
+        setParentCredentialResult(result);
+        const msg = result.linkedToExistingParent
+          ? `เชื่อม ${student.firstNameTh} ${student.lastNameTh} เข้ากับบัญชีผู้ปกครองเบอร์ ${result.guardianPhone || ''} เรียบร้อยแล้ว`
+          : `สร้างบัญชีผู้ปกครองของ ${student.firstNameTh} ${student.lastNameTh} พร้อมเข้าใช้งานทันทีแล้ว`;
+        setAccountsSuccess(msg);
+        emitAppToast({ tone: 'success', message: msg });
+        await refreshAccountLinks();
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'ไม่สามารถสร้างบัญชีผู้ปกครองได้';
+        setInviteModalError(msg);
+      } finally {
+        setInvitingStudentId(null);
+      }
+      return;
+    }
+
     const email = inviteEmailInput.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       setInviteModalError('กรุณากรอกอีเมลที่ถูกต้อง');
       return;
     }
 
-    const { role, student } = inviteDialog;
     setInvitingStudentId(student.id);
     setInviteModalError(null);
     setInviteLinkResult(null);
+    setParentCredentialResult(null);
     setInviteBackendMissing(null);
     setAccountsError(null);
     setAccountsSuccess(null);
@@ -676,6 +738,62 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
     } finally {
       setInvitingStudentId(null);
     }
+  };
+
+  const handleResetParentAccountPassword = async (parent: StaffParentAccountLink) => {
+    setProcessingAccountId(parent.id);
+    setAccountsError(null);
+    setAccountsSuccess(null);
+    try {
+      const result = await resetParentLoginPassword({
+        schoolId,
+        userId: parent.id,
+        studentId: parent.linked_student_ids?.[0],
+        guardianPhone: parent.phone || undefined,
+        passwordConfig: {
+          defaultPasswordType: studentIdPolicy.defaultPasswordType,
+          shortIdPasswordPrefix: studentIdPolicy.shortIdPasswordPrefix,
+        },
+      });
+      setParentAccountBanner(result);
+      const msg = `รีเซ็ตรหัสผ่านเริ่มต้นให้ "${parent.full_name_th || parent.full_name_en || 'ผู้ปกครอง'}" เรียบร้อยแล้ว`;
+      setAccountsSuccess(msg);
+      emitAppToast({ tone: 'success', message: msg });
+      await refreshAccountLinks();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'ไม่สามารถรีเซ็ตรหัสผ่านผู้ปกครองได้';
+      setAccountsError(msg);
+      emitAppToast({ tone: 'error', message: msg });
+    } finally {
+      setProcessingAccountId(null);
+    }
+  };
+
+  const handleRequestDeleteParentAccount = (parent: StaffParentAccountLink) => {
+    const displayName = parent.full_name_th || parent.full_name_en || parent.phone || parent.email || 'ผู้ปกครอง';
+    setPendingConfirm({
+      title: 'ยืนยันลบบัญชีผู้ปกครอง',
+      description: `ต้องการลบบัญชีผู้ปกครอง "${displayName}" ออกจากโรงเรียนหรือไม่?`,
+      detailNote: 'บัญชีผู้ใช้และสิทธิ์การเชื่อมบุตรหลานจะถูกลบออก ข้อมูลประวัติของนักเรียนยังคงอยู่ตามเดิม และสามารถสร้างบัญชีผู้ปกครองใหม่ภายหลังได้',
+      confirmLabel: 'ยืนยันลบบัญชีผู้ปกครอง',
+      action: async () => {
+        setProcessingAccountId(parent.id);
+        setAccountsError(null);
+        setAccountsSuccess(null);
+        try {
+          await deleteParentLoginAccount(schoolId, parent.id);
+          setParentAccounts((prev) => prev.filter((item) => item.id !== parent.id));
+          if (parentAccountBanner?.userId === parent.id) setParentAccountBanner(null);
+          const msg = `ลบบัญชีผู้ปกครอง "${displayName}" เรียบร้อยแล้ว`;
+          setAccountsSuccess(msg);
+          emitAppToast({ tone: 'success', message: msg });
+        } catch (err) {
+          setAccountsError(err instanceof Error ? err.message : 'ไม่สามารถลบบัญชีผู้ปกครองได้');
+        } finally {
+          setProcessingAccountId(null);
+        }
+      },
+    });
   };
 
   const handleSubmitInviteDialog = async (event: React.FormEvent) => {
@@ -2292,13 +2410,43 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
               <div className="space-y-0.5">
                 <h3 className="text-sm font-semibold text-[var(--color-text-title)] flex items-center gap-2">
                   <Users className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>บัญชีผู้ปกครองที่ได้รับคำเชิญ / เชื่อมกับนักเรียนแล้ว ({parentAccounts.length})</span>
+                  <span>บัญชีผู้ปกครองที่เชื่อมกับนักเรียนแล้ว ({parentAccounts.length})</span>
                 </h3>
                 <p className="text-xs text-[var(--color-text-muted)]">
-                  สามารถกดปุ่ม <strong className="text-[var(--color-text-title)]">ส่งคำเชิญผู้ปกครอง</strong> ในแท็บทะเบียนรายชื่อ เพื่อเชิญผู้ปกครองและผูกสิทธิ์กับนักเรียนทันที
+                  สามารถกดปุ่ม <strong className="text-[var(--color-text-title)]">เชิญผู้ปกครองเข้าใช้งาน</strong> ในแท็บทะเบียนรายชื่อ เพื่อสร้างบัญชีทันทีโดยไม่ต้องใช้อีเมล หรือจัดการรหัสผ่านทั้งหมดในศูนย์ตั้งค่า
                 </p>
               </div>
+              {onOpenStudentAccountsSettings && (
+                <button
+                  type="button"
+                  onClick={onOpenStudentAccountsSettings}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--color-primary-light)] hover:opacity-90 text-xs font-bold text-[var(--color-primary-text)] cursor-pointer shrink-0"
+                >
+                  <span>ออกบัญชีผู้ปกครองทั้งหมด →</span>
+                </button>
+              )}
             </div>
+
+            {parentAccountBanner && (
+              <div className="rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 p-3.5 text-xs text-amber-950 dark:text-amber-100 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="font-bold">รีเซ็ตรหัสผ่านเริ่มต้นผู้ปกครองเรียบร้อย ({parentAccountBanner.guardianName})</p>
+                    <p className="text-[11px] mt-0.5">
+                      ชื่อผู้ใช้: <span className="font-mono font-bold">{parentAccountBanner.loginIdentifiers.join(' หรือ ')}</span>
+                      {' · '}รหัสผ่านเริ่มต้น: <span className="font-mono font-bold select-all">{parentAccountBanner.temporaryPassword}</span>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setParentAccountBanner(null)}
+                    className="px-2 py-1 rounded border border-amber-400 text-[11px] font-bold hover:bg-amber-100 dark:hover:bg-amber-900 cursor-pointer"
+                  >
+                    ปิด
+                  </button>
+                </div>
+              </div>
+            )}
 
             {parentAccounts.length === 0 ? (
               <p className="py-5 text-center text-xs text-[var(--color-text-muted)]">
@@ -2311,6 +2459,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                     .map((sid) => students.find((st) => st.id === sid))
                     .filter((st): st is Student => Boolean(st))
                     .map((st) => `${st.firstNameTh} ${st.lastNameTh} (${st.studentIdNumber})`);
+                  const isBusy = processingAccountId === parent.id;
                   return (
                     <div key={parent.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                       <div className="space-y-0.5 min-w-0">
@@ -2326,14 +2475,35 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                           />
                         </div>
                         <div className="text-[11px] text-[var(--color-text-muted)] flex items-center gap-2 flex-wrap">
+                          {parent.phone && <span className="font-mono">โทร {parent.phone}</span>}
                           {parent.email && <span className="font-mono">{parent.email}</span>}
-                          <span>·</span>
+                          {(parent.phone || parent.email) && <span>·</span>}
                           <span>
                             {linkedNames.length > 0
                               ? `บุตรหลานในปกครอง: ${linkedNames.join(', ')}`
                               : 'เชื่อมบัญชีแล้ว'}
                           </span>
                         </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleResetParentAccountPassword(parent)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:bg-[var(--color-primary-light)] text-[11px] font-semibold text-[var(--color-text-title)] cursor-pointer disabled:opacity-50"
+                        >
+                          <KeyRound className="w-3 h-3" />
+                          <span>รีเซ็ตรหัส</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleRequestDeleteParentAccount(parent)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50/70 dark:bg-rose-950/30 hover:bg-rose-100 text-[11px] font-semibold text-rose-700 dark:text-rose-300 cursor-pointer disabled:opacity-50"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          <span>ลบ</span>
+                        </button>
                       </div>
                     </div>
                   );
@@ -3382,16 +3552,22 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
         onClose={() => setInviteDialog(null)}
         title={
           inviteDialog?.role === 'parent'
-            ? 'เชิญผู้ปกครองเข้าใช้งานแอปและผูกกับนักเรียน'
+            ? 'สร้าง / เชิญบัญชีผู้ปกครองเข้าใช้งานแอป'
             : 'เชิญนักเรียนตั้งค่าบัญชีเข้าสู่ระบบ'
         }
-        icon={inviteDialog?.role === 'parent' ? <Send className="w-4 h-4 text-[var(--color-primary-text)]" /> : <Mail className="w-4 h-4 text-[var(--color-primary-text)]" />}
+        icon={inviteDialog?.role === 'parent' ? <Users className="w-4 h-4 text-[var(--color-primary-text)]" /> : <Mail className="w-4 h-4 text-[var(--color-primary-text)]" />}
         maxWidthClass="max-w-lg"
         heightClass="max-h-[90vh]"
         zIndexClass="z-50"
         bodyClassName="flex-1 min-h-0 overflow-y-auto p-5"
       >
-        {inviteDialog && (
+        {inviteDialog && (() => {
+          const schoolShortCode = activeSchool?.customLoginSlug?.trim() || activeSchool?.code || schoolId;
+          const parentPortalUrl = typeof window !== 'undefined'
+            ? `${window.location.origin}/?schoolId=${encodeURIComponent(schoolId)}&schoolCode=${encodeURIComponent(schoolShortCode)}&school=${encodeURIComponent(schoolShortCode)}&loginMode=parent`
+            : '';
+
+          return (
           <form onSubmit={(e) => void handleSubmitInviteDialog(e)} className="space-y-4">
               <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-3 text-xs space-y-1">
                 <p className="font-bold text-[var(--color-text-title)]">
@@ -3408,7 +3584,117 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                 </div>
               )}
 
-              {inviteLinkResult && inviteLinkResult.deliveryMethod === 'invite_link_rpc' ? (
+              {parentCredentialResult ? (
+                <div className="space-y-3">
+                  <div className="rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 p-3.5 text-xs text-emerald-950 dark:text-emerald-100 space-y-1.5">
+                    <p className="font-bold flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                      <span>
+                        {parentCredentialResult.linkedToExistingParent
+                          ? 'เชื่อมบุตรหลานเข้ากับบัญชีผู้ปกครองที่มีเบอร์โทรเดียวกันเรียบร้อยแล้ว'
+                          : 'สร้างบัญชีผู้ปกครองพร้อมใช้งานทันที (ไม่ต้องใช้อีเมล)'}
+                      </span>
+                    </p>
+                    <p className="text-[11px] leading-relaxed">
+                      ผู้ปกครองเข้าใช้งานที่หน้าเดียวกับนักเรียน: เลือกรหัสโรงเรียน{' '}
+                      <strong className="font-mono">{schoolShortCode.toUpperCase()}</strong> แล้วสลับเป็นโหมด{' '}
+                      <strong>ผู้ปกครอง</strong>
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-3.5 space-y-2.5 text-xs">
+                    <div>
+                      <span className="text-[11px] font-bold text-[var(--color-text-muted)]">ชื่อผู้ใช้สำหรับเข้าสู่ระบบ:</span>
+                      <p className="mt-0.5 font-mono font-bold text-sm text-[var(--color-text-title)] select-all">
+                        {parentCredentialResult.loginIdentifiers.join(' หรือ ')}
+                      </p>
+                    </div>
+                    <div>
+                      <span className="text-[11px] font-bold text-[var(--color-text-muted)]">รหัสผ่านเริ่มต้น:</span>
+                      {parentCredentialResult.linkedToExistingParent ? (
+                        <p className="mt-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                          ใช้รหัสผ่านเดิมของผู้ปกครองที่ตั้งไว้แล้ว (เห็นข้อมูลบุตรหลานหลายคนในบัญชีเดียว)
+                        </p>
+                      ) : (
+                        <div className="mt-1 flex items-center gap-2">
+                          <code className="flex-1 min-w-0 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 px-3 py-1.5 font-mono text-sm font-bold text-amber-950 dark:text-amber-100 select-all">
+                            {parentCredentialResult.temporaryPassword}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyInviteField(parentCredentialResult.temporaryPassword, 'password')}
+                            className="shrink-0 px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                          >
+                            {copiedInviteField === 'password' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                            <span>{copiedInviteField === 'password' ? 'คัดลอกแล้ว' : 'คัดลอกรหัส'}</span>
+                          </button>
+                        </div>
+                      )}
+                      {!parentCredentialResult.linkedToExistingParent && (
+                        <p className="mt-1 text-[11px] text-[var(--color-text-muted)]">
+                          เมื่อเข้าสู่ระบบครั้งแรก ระบบจะให้ผู้ปกครองตั้งรหัสผ่านใหม่ส่วนตัว (8 ตัวอักษรขึ้นไป)
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {parentPortalUrl && (
+                    <div className="space-y-1.5">
+                      <span className="text-[11px] font-bold text-[var(--color-text-title)] flex items-center gap-1">
+                        <Link2 className="w-3.5 h-3.5 text-[var(--color-primary-text)]" />
+                        <span>ลิงก์เข้าสู่ระบบของโรงเรียน (เข้าจุดเดียวกับนักเรียน)</span>
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          readOnly
+                          value={parentPortalUrl}
+                          onFocus={(e) => e.currentTarget.select()}
+                          className="flex-1 min-w-0 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-2 text-[11px] font-mono text-[var(--color-text-title)] outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyInviteField(parentPortalUrl, 'link')}
+                          className="shrink-0 px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] hover:bg-[var(--color-primary-light)] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                        >
+                          {copiedInviteField === 'link' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                          <span>{copiedInviteField === 'link' ? 'คัดลอกแล้ว' : 'คัดลอกลิงก์'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--color-border)]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const msg = [
+                          `เรียนผู้ปกครองของ ${inviteDialog.student.firstNameTh} ${inviteDialog.student.lastNameTh}`,
+                          `เข้าใช้งานพอร์ทัลผู้ปกครอง ${activeSchool?.nameTh || ''}`,
+                          `1. เปิดลิงก์: ${parentPortalUrl}`,
+                          `   (หรือเข้าหน้าแรกแล้วเลือกรหัสโรงเรียน: ${schoolShortCode.toUpperCase()} แล้วเลือก "ผู้ปกครอง")`,
+                          `2. ชื่อผู้ใช้: ${parentCredentialResult.loginIdentifiers.join(' หรือ ')}`,
+                          parentCredentialResult.linkedToExistingParent
+                            ? '3. ใช้รหัสผ่านเดิมของท่านเข้าสู่ระบบได้ทันที'
+                            : `3. รหัสผ่านเริ่มต้น: ${parentCredentialResult.temporaryPassword} (เมื่อเข้าครั้งแรก ระบบจะให้ตั้งรหัสผ่านใหม่)`,
+                        ].join('\n');
+                        void handleCopyInviteField(msg, 'message');
+                      }}
+                      className="px-3.5 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:bg-[var(--color-primary-light)] text-xs font-bold text-[var(--color-text-title)] flex items-center gap-1.5 cursor-pointer"
+                    >
+                      {copiedInviteField === 'message' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <MessageSquare className="w-3.5 h-3.5" />}
+                      <span>{copiedInviteField === 'message' ? 'คัดลอกข้อความแล้ว' : 'คัดลอกข้อความส่ง LINE'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setInviteDialog(null)}
+                      className="px-4 py-2 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold cursor-pointer"
+                    >
+                      เสร็จสิ้น
+                    </button>
+                  </div>
+                </div>
+              ) : inviteLinkResult && inviteLinkResult.deliveryMethod === 'invite_link_rpc' ? (
                 <div className="space-y-3">
                   <div className="rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 p-3 text-xs text-emerald-900 dark:text-emerald-200 space-y-1">
                     <p className="font-bold flex items-center gap-1.5">
@@ -3478,6 +3764,39 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                 </div>
               ) : (
                 <>
+                  {inviteDialog.role === 'parent' && (
+                    <div className="grid grid-cols-2 p-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setParentProvisionMode('instant');
+                          setInviteModalError(null);
+                        }}
+                        className={`px-3 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+                          parentProvisionMode === 'instant'
+                            ? 'bg-[var(--color-card)] text-[var(--color-primary-text)] shadow-xs border border-[var(--color-border)]'
+                            : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+                        }`}
+                      >
+                        สร้างบัญชีทันที (ไม่ต้องใช้อีเมล)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setParentProvisionMode('email');
+                          setInviteModalError(null);
+                        }}
+                        className={`px-3 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+                          parentProvisionMode === 'email'
+                            ? 'bg-[var(--color-card)] text-[var(--color-primary-text)] shadow-xs border border-[var(--color-border)]'
+                            : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+                        }`}
+                      >
+                        ส่งคำเชิญทางอีเมล
+                      </button>
+                    </div>
+                  )}
+
                   {inviteBackendMissing && (
                     <div className="rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/60 p-3.5 space-y-2.5 text-xs text-amber-950 dark:text-amber-100">
                       <div className="flex items-start gap-2">
@@ -3513,37 +3832,55 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
 
                   {inviteDialog.role === 'parent' && (
                     <label className="block text-xs font-bold text-[var(--color-text-title)] space-y-1">
-                      <span>ชื่อ-สกุลผู้ปกครอง</span>
+                      <span>ชื่อ-สกุลผู้ปกครอง {parentProvisionMode === 'instant' ? '(ไม่บังคับ)' : ''}</span>
                       <input
                         type="text"
-                        required
+                        required={parentProvisionMode === 'email'}
                         value={inviteFullNameInput}
                         onChange={(e) => setInviteFullNameInput(e.target.value)}
-                        placeholder="เช่น คุณสมหญิง ใจดี"
+                        placeholder={`เช่น คุณสมหญิง ใจดี (ค่าเริ่มต้น: ผู้ปกครองของ ${inviteDialog.student.firstNameTh})`}
                         className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-2.5 text-xs text-[var(--color-text-title)] outline-none focus:border-[var(--color-primary)]"
                       />
                     </label>
                   )}
 
-                  <label className="block text-xs font-bold text-[var(--color-text-title)] space-y-1">
-                    <span>
-                      {inviteDialog.role === 'parent'
-                        ? 'อีเมลของผู้ปกครองสำหรับรับลิงก์ตั้งรหัสผ่าน'
-                        : 'อีเมลของนักเรียนสำหรับรับลิงก์ตั้งรหัสผ่าน'}
-                    </span>
-                    <input
-                      type="email"
-                      required
-                      value={inviteEmailInput}
-                      onChange={(e) => setInviteEmailInput(e.target.value)}
-                      placeholder={inviteDialog.role === 'parent' ? 'parent@example.com' : 'student@school.ac.th'}
-                      className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-2.5 text-xs text-[var(--color-text-title)] outline-none focus:border-[var(--color-primary)]"
-                    />
-                  </label>
+                  {inviteDialog.role === 'parent' && parentProvisionMode === 'instant' ? (
+                    <label className="block text-xs font-bold text-[var(--color-text-title)] space-y-1">
+                      <span className="flex items-center gap-1.5">
+                        <Phone className="w-3.5 h-3.5 text-[var(--color-primary-text)]" />
+                        <span>เบอร์โทรศัพท์ผู้ปกครอง (ใช้ล็อกอินและเป็นรหัสผ่านเริ่มต้น — เว้นว่างได้)</span>
+                      </span>
+                      <input
+                        type="tel"
+                        value={invitePhoneInput}
+                        onChange={(e) => setInvitePhoneInput(e.target.value)}
+                        placeholder="เช่น 0812345678 (หากเว้นว่างจะใช้รหัสนักเรียนของบุตรหลานแทน)"
+                        className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-2.5 text-xs font-mono text-[var(--color-text-title)] outline-none focus:border-[var(--color-primary)]"
+                      />
+                    </label>
+                  ) : (
+                    <label className="block text-xs font-bold text-[var(--color-text-title)] space-y-1">
+                      <span>
+                        {inviteDialog.role === 'parent'
+                          ? 'อีเมลของผู้ปกครองสำหรับรับลิงก์ตั้งรหัสผ่าน'
+                          : 'อีเมลของนักเรียนสำหรับรับลิงก์ตั้งรหัสผ่าน'}
+                      </span>
+                      <input
+                        type="email"
+                        required
+                        value={inviteEmailInput}
+                        onChange={(e) => setInviteEmailInput(e.target.value)}
+                        placeholder={inviteDialog.role === 'parent' ? 'parent@example.com' : 'student@school.ac.th'}
+                        className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-2.5 text-xs text-[var(--color-text-title)] outline-none focus:border-[var(--color-primary)]"
+                      />
+                    </label>
+                  )}
 
                   <p className="text-[11px] text-[var(--color-text-muted)] leading-relaxed">
                     {inviteDialog.role === 'parent'
-                      ? 'เมื่อผู้ปกครองกดลิงก์เชิญและตั้งรหัสผ่านแล้ว ระบบจะเชื่อมบัญชีผู้ปกครองกับข้อมูลนักเรียนคนนี้โดยอัตโนมัติ'
+                      ? parentProvisionMode === 'instant'
+                        ? `ผู้ปกครองจะเข้าสู่ระบบได้ที่จุดเดียวกับนักเรียน (เลือกรหัสโรงเรียน ${schoolShortCode.toUpperCase()} แล้วเลือก "ผู้ปกครอง") โดยใช้เบอร์โทรศัพท์หรือรหัสนักเรียนของบุตรหลาน โดยไม่ต้องมีอีเมล`
+                        : 'เมื่อผู้ปกครองกดลิงก์เชิญและตั้งรหัสผ่านแล้ว ระบบจะเชื่อมบัญชีผู้ปกครองกับข้อมูลนักเรียนคนนี้โดยอัตโนมัติ'
                       : 'เมื่อนักเรียนกดลิงก์ในอีเมลและตั้งรหัสผ่านแล้ว บัญชีจะเชื่อมกับรหัสนักเรียนและเปิดใช้งานทันที'}
                   </p>
 
@@ -3560,14 +3897,25 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                       disabled={invitingStudentId === inviteDialog.student.id}
                       className="px-4 py-2 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
-                      <Send className="w-3.5 h-3.5" />
-                      <span>{invitingStudentId === inviteDialog.student.id ? 'กำลังส่งคำเชิญ...' : 'ส่งคำเชิญ'}</span>
+                      {inviteDialog.role === 'parent' && parentProvisionMode === 'instant' ? (
+                        <KeyRound className="w-3.5 h-3.5" />
+                      ) : (
+                        <Send className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {invitingStudentId === inviteDialog.student.id
+                          ? 'กำลังดำเนินการ...'
+                          : inviteDialog.role === 'parent' && parentProvisionMode === 'instant'
+                            ? 'สร้างบัญชีผู้ปกครองทันที'
+                            : 'ส่งคำเชิญ'}
+                      </span>
                     </button>
                   </div>
                 </>
               )}
             </form>
-        )}
+          );
+        })()}
       </BaseModal>
 
       <ConfirmActionModal
