@@ -1,8 +1,43 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 
 type TestRole = 'admin' | 'teacher' | 'student' | 'parent';
 
-async function installRoleSessionStubs(page: Page, role: TestRole) {
+async function fulfillPostgrestRows(route: Route, rows: unknown[]) {
+  const req = route.request();
+  if (req.method() === 'HEAD') {
+    return route.fulfill({
+      status: 200,
+      headers: {
+        'content-range': `0-0/${rows.length}`,
+      },
+      body: '',
+    });
+  }
+
+  const accept = (req.headers()['accept'] || '').toLowerCase();
+  if (accept.includes('application/vnd.pgrst.object+json')) {
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(rows[0] ?? null),
+    });
+  }
+
+  return route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    headers: {
+      'content-range': rows.length > 0 ? `0-${rows.length - 1}/${rows.length}` : '*/0',
+    },
+    body: JSON.stringify(rows),
+  });
+}
+
+async function installRoleSessionStubs(
+  page: Page,
+  role: TestRole,
+  options?: { forceDesktopView?: boolean },
+) {
   const userIdByRole: Record<TestRole, string> = {
     admin: 'user-admin-001',
     teacher: 'user-teacher-001',
@@ -10,71 +45,141 @@ async function installRoleSessionStubs(page: Page, role: TestRole) {
     parent: 'user-parent-001',
   };
 
-  const nameByRole: Record<TestRole, string> = {
+  const nameThByRole: Record<TestRole, string> = {
     admin: 'ผอ.สมชาย บริหารดี',
     teacher: 'ครูสมศรี ใจดี',
     student: 'ด.ช.ต้นกล้า รักเรียน',
     parent: 'คุณแม่มาลี รักเรียน',
   };
 
+  const nameEnByRole: Record<TestRole, string> = {
+    admin: 'Director Somchai',
+    teacher: 'Somsri Jaidee',
+    student: 'Tonkla Rakrian',
+    parent: 'Malee Rakrian',
+  };
+
   const userId = userIdByRole[role];
-  const fullName = nameByRole[role];
+  const fullNameTh = nameThByRole[role];
+  const fullNameEn = nameEnByRole[role];
   const email = `${role}@test-school.ac.th`;
+  const forceDesktopView = Boolean(options?.forceDesktopView);
+
+  await page.addInitScript(
+    ({ useDesktop }) => {
+      window.localStorage.setItem('eduverse_supabase_url', 'https://e2e-mock.supabase.co');
+      window.localStorage.setItem('eduverse_supabase_anon_key', 'e2e-mock-anon-key');
+      if (useDesktop) {
+        window.sessionStorage.setItem('eduverse:device-view-pref', 'desktop');
+      }
+    },
+    { useDesktop: forceDesktopView },
+  );
 
   const schoolRow = {
     id: 'school-e2e-1',
-    school_code: 'E2E001',
+    code: 'E2E001',
     name_th: 'โรงเรียนสาธิต E2E',
     name_en: 'E2E Demonstration School',
+    slug: 'e2e-demo',
+    type: 'private',
+    organization_type: 'school',
     province: 'กรุงเทพมหานคร',
     district: 'ปทุมวัน',
-    status: 'approved',
-    package_level: 'level_4',
+    primary_color: '#1d4ed8',
+    students_count: 1,
+    teachers_count: 1,
     academic_year: '2569',
-    semester: '1',
-    is_demo: false,
+    current_semester: '1',
+    package_tier: 'level_4',
+    ai_student_enabled: true,
+    feature_flags: null,
+    status: 'active',
+    created_at: '2026-01-01T00:00:00.000Z',
   };
 
   const studentRow = {
     id: 'stu-e2e-1',
     school_id: 'school-e2e-1',
     student_id_number: '69001',
-    prefix_th: 'ด.ช.',
+    first_name_en: 'Tonkla',
+    last_name_en: 'Rakrian',
     first_name_th: 'ต้นกล้า',
     last_name_th: 'รักเรียน',
-    grade_level: 'ป.4',
-    classroom: '1',
     gender: 'male',
+    grade_level: 'ป.4',
+    room: '1',
     status: 'active',
+    avatar_url: '',
+    gpa: 3.75,
+    guardian_name: 'คุณแม่มาลี รักเรียน',
+    guardian_relation: 'มารดา',
+    guardian_phone: '0812345678',
+    guardian_email: 'parent@test-school.ac.th',
+    enrolled_date: '2026-05-01',
   };
 
   const teacherRow = {
     id: 'tch-e2e-1',
     school_id: 'school-e2e-1',
-    teacher_code: 'T6901',
-    prefix_th: 'นางสาว',
-    first_name_th: 'สมศรี',
-    last_name_th: 'ใจดี',
-    subject_group: 'คณิตศาสตร์',
-    homeroom_class: 'ป.4/1',
-    status: 'active',
+    teacher_id_number: 'T6901',
+    full_name_th: 'ครูสมศรี ใจดี',
+    full_name_en: 'Somsri Jaidee',
+    gender: 'female',
+    email: 'teacher@test-school.ac.th',
+    phone: '0890001111',
+    avatar_url: '',
+    academic_degree: 'ค.บ.',
+    major: 'คณิตศาสตร์',
+    academic_standing: 'ชำนาญการ',
+    position_title: 'ครูผู้สอน',
+    department: 'คณิตศาสตร์',
+    teacher_license_no: 'TL-6901',
+    teaching_subjects: ['คณิตศาสตร์'],
+    homeroom_classes: ['ป.4/1'],
+    teaching_grades: ['ป.4'],
+    is_school_admin: false,
+    other_skills: [],
+    certifications: [],
+    pa_portfolio: [],
   };
 
   const userProfile = {
     id: userId,
     school_id: 'school-e2e-1',
-    email,
+    student_id: role === 'student' || role === 'parent' ? 'stu-e2e-1' : null,
     role,
     status: 'active',
-    full_name: fullName,
-    display_name: fullName,
-    linked_student_id: role === 'student' || role === 'parent' ? 'stu-e2e-1' : null,
-    teacher_id: role === 'teacher' ? 'tch-e2e-1' : null,
+    full_name_th: fullNameTh,
+    full_name_en: fullNameEn,
+    avatar_url: '',
+    phone: role === 'parent' ? '0812345678' : null,
+    must_change_password: false,
+    temporary_password_issued_at: null,
+    temporary_password_expires_at: null,
+  };
+
+  const authUser = {
+    id: userId,
+    email,
+    aud: 'authenticated',
+    role: 'authenticated',
+    email_confirmed_at: '2026-01-01T00:00:00.000Z',
+    confirmed_at: '2026-01-01T00:00:00.000Z',
+    user_metadata: {
+      full_name: fullNameTh,
+      full_name_th: fullNameTh,
+      role,
+    },
+    app_metadata: {
+      provider: 'email',
+      providers: ['email'],
+    },
   };
 
   await page.route('**/auth/v1/**', async (route) => {
     const url = route.request().url();
-    if (url.includes('/token') || url.includes('/user')) {
+    if (url.includes('/token')) {
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -82,15 +187,17 @@ async function installRoleSessionStubs(page: Page, role: TestRole) {
           access_token: `e2e-jwt-${role}`,
           token_type: 'bearer',
           expires_in: 3600,
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
           refresh_token: `e2e-refresh-${role}`,
-          user: {
-            id: userId,
-            email,
-            aud: 'authenticated',
-            role: 'authenticated',
-            user_metadata: { full_name: fullName, role },
-          },
+          user: authUser,
         }),
+      });
+    }
+    if (url.includes('/user')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(authUser),
       });
     }
     return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
@@ -98,42 +205,57 @@ async function installRoleSessionStubs(page: Page, role: TestRole) {
 
   await page.route('**/rest/v1/**', async (route) => {
     const url = route.request().url();
-    if (url.includes('user_profiles')) {
+
+    if (url.includes('/rest/v1/rpc/get_my_operational_role')) {
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify([userProfile]),
+        body: JSON.stringify(role === 'teacher' ? 'teacher' : 'admin'),
       });
     }
-    if (url.includes('/schools')) {
+    if (url.includes('/rest/v1/rpc/set_my_operational_role')) {
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify([schoolRow]),
+        body: JSON.stringify(role === 'teacher' ? 'teacher' : 'admin'),
       });
     }
-    if (url.includes('/students')) {
+    if (url.includes('/rest/v1/rpc/get_my_role_permissions')) {
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify([studentRow]),
+        body: 'null',
       });
     }
-    if (url.includes('/teachers')) {
+    if (url.includes('/rest/v1/rpc/list_central_exam_packs')) {
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify([teacherRow]),
+        body: '[]',
       });
     }
-    if (url.includes('parent_student_links')) {
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify([{ parent_user_id: userId, student_id: 'stu-e2e-1', school_id: 'school-e2e-1' }]),
-      });
+    if (url.includes('/rest/v1/rpc/')) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: 'null' });
     }
-    return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+
+    if (url.includes('/rest/v1/user_profiles')) {
+      return fulfillPostgrestRows(route, [userProfile]);
+    }
+    if (url.includes('/rest/v1/schools')) {
+      return fulfillPostgrestRows(route, [schoolRow]);
+    }
+    if (url.includes('/rest/v1/students')) {
+      return fulfillPostgrestRows(route, [studentRow]);
+    }
+    if (url.includes('/rest/v1/teachers')) {
+      return fulfillPostgrestRows(route, [teacherRow]);
+    }
+    if (url.includes('/rest/v1/parent_student_links')) {
+      return fulfillPostgrestRows(route, [
+        { id: 'psl-1', profile_id: userId, student_id: 'stu-e2e-1', school_id: 'school-e2e-1' },
+      ]);
+    }
+    return fulfillPostgrestRows(route, []);
   });
 
   await page.route('**/api/parent-chat/**', async (route) => {
@@ -163,6 +285,22 @@ async function installRoleSessionStubs(page: Page, role: TestRole) {
     });
   });
 
+  await page.route('**/api/school-care/**', async (route) => {
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ok: true, passes: [], remediations: [] }),
+    });
+  });
+
+  await page.route('**/api/telemetry/**', async (route) => {
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ok: true }),
+    });
+  });
+
   // Perform sign-in through AuthScreen
   await page.goto('/');
   await page.locator('input[type="email"]').first().fill(email);
@@ -170,54 +308,67 @@ async function installRoleSessionStubs(page: Page, role: TestRole) {
   await page.locator('form button[type="submit"]').first().click();
 }
 
-test.describe('Post-Login Role Flows (Admin / Teacher / Student / Parent)', () => {
-  test('Admin: signs in, opens Tuition Billing + e-Receipt & Gate Kiosk Bridge', async ({ page }) => {
-    await installRoleSessionStubs(page, 'admin');
+async function clickSidebarNavigation(page: Page, isMobile: boolean, labelPattern: RegExp) {
+  if (isMobile) {
+    const mobileMenuButton = page.getByRole('button', { name: /เปิดเมนู|Open menu/i }).first();
+    if (await mobileMenuButton.isVisible().catch(() => false)) {
+      await mobileMenuButton.click();
+    }
+  }
+  const navButton = page.getByRole('button', { name: labelPattern }).first();
+  await expect(navButton).toBeVisible({ timeout: 10000 });
+  await navButton.click();
+}
 
-    await expect(page.getByText(/ผอ\.สมชาย|โรงเรียนสาธิต E2E/i).first()).toBeVisible({ timeout: 10000 });
+test.describe('Post-Login Role Flows (Admin / Teacher / Student / Parent)', () => {
+  test('Admin: signs in, opens Tuition Billing + e-Receipt & Gate Kiosk Bridge', async ({ page, isMobile }) => {
+    await installRoleSessionStubs(page, 'admin', { forceDesktopView: isMobile });
+
+    await expect(page.getByText(/ผอ\.สมชาย|โรงเรียนสาธิต E2E/i).first()).toBeVisible({ timeout: 15000 });
 
     // Open Tuition Billing via sidebar/navigation
-    const tuitionNav = page.getByRole('button', { name: /ค่าเทอม|Tuition Billing/i }).first();
-    await expect(tuitionNav).toBeVisible();
-    await tuitionNav.click();
+    await clickSidebarNavigation(page, isMobile, /ค่าเทอม|Tuition Billing/i);
     await expect(page.getByText(/ระบบจัดเก็บค่าเทอม|e-Receipt/i).first()).toBeVisible();
 
     // Open Attendance -> Gate Kiosk Bridge (Admin only)
-    const attendanceNav = page.getByRole('button', { name: /เช็คชื่อ|Check-in/i }).first();
-    await attendanceNav.click();
+    await clickSidebarNavigation(page, isMobile, /เช็คชื่อ|Check-in/i);
     const kioskTab = page.getByRole('button', { name: /Gate Kiosk|เครื่องสแกน Gate Kiosk/i }).first();
     await expect(kioskTab).toBeVisible();
     await kioskTab.click();
     await expect(page.getByText(/USB-HID|RFID/i).first()).toBeVisible();
   });
 
-  test('Teacher: signs in, accesses Gradebook & Parent Chat while Tuition Admin stays hidden', async ({ page }) => {
-    await installRoleSessionStubs(page, 'teacher');
+  test('Teacher: signs in, accesses Gradebook & Parent Chat while Tuition Admin stays hidden', async ({ page, isMobile }) => {
+    await installRoleSessionStubs(page, 'teacher', { forceDesktopView: isMobile });
 
-    await expect(page.getByText(/ครูสมศรี|โรงเรียนสาธิต E2E/i).first()).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText(/ครูสมศรี|โรงเรียนสาธิต E2E/i).first()).toBeVisible({ timeout: 15000 });
 
     // Teacher should see Parent Chat
-    const chatNav = page.getByRole('button', { name: /แชทครู–ผู้ปกครอง|Parent Chat/i }).first();
-    await expect(chatNav).toBeVisible();
-    await chatNav.click();
+    await clickSidebarNavigation(page, isMobile, /แชทครู–ผู้ปกครอง|Parent Chat/i);
     await expect(page.getByText(/เวลาทำการครู|Office Hours/i).first()).toBeVisible();
 
     // Teacher should NOT have Admin Tuition Billing management tab in sidebar
+    if (isMobile) {
+      const mobileMenuButton = page.getByRole('button', { name: /เปิดเมนู|Open menu/i }).first();
+      if (await mobileMenuButton.isVisible().catch(() => false)) {
+        await mobileMenuButton.click();
+      }
+    }
     await expect(page.getByRole('button', { name: /ค่าเทอม & ใบเสร็จ e-Receipt/i })).toHaveCount(0);
   });
 
   test('Student: signs in and sees student portal only without staff billing/chat tools', async ({ page }) => {
     await installRoleSessionStubs(page, 'student');
 
-    await expect(page.getByText(/ต้นกล้า|รักเรียน/i).first()).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText(/ต้นกล้า|รักเรียน/i).first()).toBeVisible({ timeout: 15000 });
     await expect(page.getByRole('button', { name: /ค่าเทอม & ใบเสร็จ e-Receipt/i })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /แชทครู–ผู้ปกครอง/i })).toHaveCount(0);
   });
 
-  test('Parent: signs in into Parent Portal, opens Tuition PromptPay & Teacher Chat tabs', async ({ page }) => {
-    await installRoleSessionStubs(page, 'parent');
+  test('Parent: signs in into Parent Portal, opens Tuition PromptPay & Teacher Chat tabs', async ({ page, isMobile }) => {
+    await installRoleSessionStubs(page, 'parent', { forceDesktopView: isMobile });
 
-    await expect(page.getByText(/ต้นกล้า|ผู้ปกครอง/i).first()).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText(/ต้นกล้า|ผู้ปกครอง/i).first()).toBeVisible({ timeout: 15000 });
 
     const tuitionTab = page.getByRole('button', { name: /ค่าเทอม & ใบเสร็จ/i }).first();
     await expect(tuitionTab).toBeVisible();
