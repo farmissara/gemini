@@ -1,6 +1,7 @@
 import type {
   AppProgramMode,
   GameControlId,
+  OrganizationType,
   PackageFeatureCategoryId,
   PackageLevelConfig,
   PackageLevelId,
@@ -748,6 +749,88 @@ export const TIER_PRESETS: Record<SchoolTier, SchoolFeatureFlags> = {
   standard: { ...LEVEL_2_FEATURES, tier: 'level_2', allowStudentsAi: false, autoDeleteSelfiesAfterCheckout: true, selfieRetentionAfterCheckoutMinutes: DEFAULT_SELFIE_RETENTION_MINUTES, ...DEFAULT_ATTENDANCE_POLICY_FLAGS },
   enterprise: { ...LEVEL_4_FEATURES, tier: 'level_4', allowStudentsAi: true, autoDeleteSelfiesAfterCheckout: true, selfieRetentionAfterCheckoutMinutes: DEFAULT_SELFIE_RETENTION_MINUTES, ...DEFAULT_ATTENDANCE_POLICY_FLAGS },
 };
+
+export const ORGANIZATION_EXCLUDED_FLAGS: Record<OrganizationType, SchoolFeatureFlagKey[]> = {
+  school: [],
+  training_center: [
+    'parent_portal',
+    'behavior_sdq',
+    'infirmary',
+    'school_farm',
+    'boss_raid',
+  ],
+  company: [
+    'parent_portal',
+    'behavior_sdq',
+    'infirmary',
+    'subject_labs',
+    'games_3d',
+    'boss_raid',
+    'study_streak',
+    'school_farm',
+    'hall_of_fame',
+    'socratic_tutor',
+    'realworld_quests',
+    'career_quest',
+  ],
+  government: [
+    'parent_portal',
+    'behavior_sdq',
+    'infirmary',
+    'subject_labs',
+    'games_3d',
+    'boss_raid',
+    'study_streak',
+    'school_farm',
+    'hall_of_fame',
+    'socratic_tutor',
+    'realworld_quests',
+    'career_quest',
+  ],
+};
+
+/**
+ * Applies an organization-type module preset while strictly respecting the
+ * organization's current package tier entitlements (never unlocks higher-tier
+ * modules that are not already granted by currentFlags or package catalog).
+ */
+export function applyOrganizationPresetToFlags(
+  organizationType: OrganizationType,
+  currentFlags: SchoolFeatureFlags,
+  catalog: PackageLevelConfig[] = getStoredPackageCatalog()
+): SchoolFeatureFlags {
+  const normalizedTier = normalizeSchoolTier(currentFlags.tier);
+  const pkg =
+    catalog.find((item) => item.id === normalizedTier) ||
+    DEFAULT_PACKAGE_CATALOG.find((item) => item.id === normalizedTier) ||
+    DEFAULT_PACKAGE_CATALOG[0];
+
+  const excludedSet = new Set<SchoolFeatureFlagKey>(
+    ORGANIZATION_EXCLUDED_FLAGS[organizationType] || []
+  );
+
+  const nextFlags: SchoolFeatureFlags = {
+    ...currentFlags,
+    tier: normalizedTier,
+  };
+
+  for (const desc of FEATURE_FLAG_LABELS) {
+    const key = desc.key;
+    if (excludedSet.has(key)) {
+      nextFlags[key] = false;
+    } else {
+      // Enable within tier limits (or keep true if already explicitly unlocked by super_admin)
+      const allowedInTier = Boolean(pkg.features[key]);
+      const alreadyEnabled = Boolean(currentFlags[key]);
+      nextFlags[key] = allowedInTier || alreadyEnabled;
+    }
+  }
+
+  const anyAiEnabled = AI_FEATURE_FLAG_KEYS.some((k) => Boolean(nextFlags[k]));
+  nextFlags.allowStudentsAi = anyAiEnabled ? Boolean(currentFlags.allowStudentsAi) : false;
+
+  return nextFlags;
+}
 
 export const getSchoolFeatureFlags = (
   schoolId: string,

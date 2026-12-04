@@ -1,20 +1,23 @@
 import React, { useId } from 'react';
+import type { BrandKey } from '../../lib/orgTerminology';
 
 interface BaanPakKruLogoProps {
   className?: string;
   size?: number;
   withBadge?: boolean;
+  brandVariant?: BrandKey;
 }
 
 /**
- * Futuristic architectural emblem for BaanPakKru (บ้านพักครู):
- * A precision-cut prismatic shield-squircle framing a sleek futuristic Thai gable ("บ้าน")
- * with a radiant nexus apex and a luminous holographic open-book core ("ครู").
+ * Dual-brand architectural emblem:
+ * - 'baanpakkru': Futuristic prismatic shield-squircle framing a Thai gable ("บ้าน") and glowing book ("ครู").
+ * - 'orgverse': Precision hexagonal nexus emblem for organizations, companies, training centers, and agencies.
  */
 export const BaanPakKruLogo: React.FC<BaanPakKruLogoProps> = ({
   className = '',
   size = 28,
   withBadge = true,
+  brandVariant = 'baanpakkru',
 }) => {
   const rawId = useId();
   const safeId = rawId.replace(/:/g, '');
@@ -23,6 +26,98 @@ export const BaanPakKruLogo: React.FC<BaanPakKruLogoProps> = ({
   const roofGradId = `bpkRoof-${safeId}`;
   const coreGradId = `bpkCore-${safeId}`;
   const bookGradId = `bpkBook-${safeId}`;
+
+  if (brandVariant === 'orgverse') {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 64 64"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className={`shrink-0 ${className}`}
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id={bgGradId} x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#064E3B" />
+            <stop offset="45%" stopColor="#059669" />
+            <stop offset="80%" stopColor="#0284C7" />
+            <stop offset="100%" stopColor="#4F46E5" />
+          </linearGradient>
+          <linearGradient id={sheenGradId} x1="10" y1="4" x2="48" y2="42" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.32" />
+            <stop offset="60%" stopColor="#6EE7B7" stopOpacity="0.08" />
+            <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+          </linearGradient>
+          <linearGradient id={roofGradId} x1="16" y1="12" x2="48" y2="52" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#FFFFFF" />
+            <stop offset="100%" stopColor="#A7F3D0" />
+          </linearGradient>
+          <linearGradient id={coreGradId} x1="22" y1="22" x2="42" y2="42" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#FDE047" />
+            <stop offset="55%" stopColor="#34D399" />
+            <stop offset="100%" stopColor="#38BDF8" />
+          </linearGradient>
+        </defs>
+
+        {withBadge && (
+          <>
+            <rect x="2" y="2" width="60" height="60" rx="16" fill={`url(#${bgGradId})`} />
+            <rect
+              x="2.75"
+              y="2.75"
+              width="58.5"
+              height="58.5"
+              rx="15.25"
+              stroke="#FFFFFF"
+              strokeOpacity="0.28"
+              strokeWidth="1.5"
+            />
+            <path
+              d="M18 3H46C54.284 3 61 9.716 61 18V25C44 19 20 29 3 34V18C3 9.716 9.716 3 18 3Z"
+              fill={`url(#${sheenGradId})`}
+            />
+          </>
+        )}
+
+        {/* Outer enterprise hexagon */}
+        <path
+          d="M32 11L49 20.8V43.2L32 53L15 43.2V20.8L32 11Z"
+          fill="#FFFFFF"
+          fillOpacity="0.12"
+          stroke={`url(#${roofGradId})`}
+          strokeWidth="2.8"
+          strokeLinejoin="round"
+        />
+
+        {/* Interconnected network lines */}
+        <path
+          d="M32 11V24M49 20.8L38 28.5M15 20.8L26 28.5M32 53V40M49 43.2L38 35.5M15 43.2L26 35.5"
+          stroke="#E0F2FE"
+          strokeOpacity="0.7"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+        />
+
+        {/* Central nexus core */}
+        <circle
+          cx="32"
+          cy="32"
+          r="9"
+          fill={`url(#${coreGradId})`}
+          stroke="#FFFFFF"
+          strokeWidth="2"
+        />
+        <circle cx="32" cy="32" r="3.2" fill="#FFFFFF" />
+
+        {/* Orbital satellite nodes */}
+        <circle cx="32" cy="11" r="2.4" fill="#FDE047" stroke="#FFFFFF" strokeWidth="1" />
+        <circle cx="49" cy="20.8" r="2.1" fill="#A7F3D0" stroke="#FFFFFF" strokeWidth="0.9" />
+        <circle cx="15" cy="43.2" r="2.1" fill="#BAE6FD" stroke="#FFFFFF" strokeWidth="0.9" />
+      </svg>
+    );
+  }
 
   return (
     <svg
@@ -133,3 +228,7 @@ export const BaanPakKruLogo: React.FC<BaanPakKruLogoProps> = ({
     </svg>
   );
 };
+
+export const OrgVerseLogo: React.FC<Omit<BaanPakKruLogoProps, 'brandVariant'>> = (props) => (
+  <BaanPakKruLogo {...props} brandVariant="orgverse" />
+);

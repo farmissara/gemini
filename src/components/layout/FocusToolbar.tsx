@@ -26,11 +26,12 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import type { AppLanguage, AppProgramMode, SchoolFeatureFlags, UserRole } from '../../types';
+import type { AppLanguage, AppProgramMode, OrganizationType, SchoolFeatureFlags, UserRole } from '../../types';
 import type { NavTab } from './Sidebar';
 import { isTabEnabledByFeatureFlags } from '../../lib/schoolFeatureFlags';
 import type { SchoolPolicyId } from '../../lib/schoolPermissions';
 import { getModuleGroupMeta, getModuleTone } from '../../lib/moduleTheme';
+import { getNavLabelOverride } from '../../lib/orgTerminology';
 
 interface FocusToolbarProps {
   currentTab: NavTab;
@@ -44,6 +45,7 @@ interface FocusToolbarProps {
   onChangeProgramMode: (mode: AppProgramMode) => void;
   onExitFocusMode: () => void;
   adminSimplifiedView?: boolean;
+  organizationType?: OrganizationType;
 }
 
 interface FocusToolMeta {
@@ -316,6 +318,7 @@ export const FocusToolbar: React.FC<FocusToolbarProps> = ({
   onChangeProgramMode,
   onExitFocusMode,
   adminSimplifiedView = false,
+  organizationType = 'school',
 }) => {
   const isDeveloperPlatformMode = currentRole === 'super_admin' && !isSuperAdminSchoolView;
   const isSimplifiedAdmin = currentRole === 'admin' && adminSimplifiedView;
@@ -381,11 +384,27 @@ export const FocusToolbar: React.FC<FocusToolbarProps> = ({
       return lang === 'th' ? 'พอร์ทัลผู้ปกครอง' : 'Parent Portal';
     }
     const catalogHit = TOOL_CATALOG[currentTab];
-    if (catalogHit) return lang === 'th' ? catalogHit.labelTh : catalogHit.labelEn;
+    if (catalogHit) {
+      return getNavLabelOverride(
+        currentTab,
+        organizationType,
+        lang,
+        lang === 'th' ? catalogHit.labelTh : catalogHit.labelEn,
+        currentRole
+      );
+    }
     const extraHit = EXTRA_ACTIVE_LABELS[currentTab];
-    if (extraHit) return lang === 'th' ? extraHit.th : extraHit.en;
+    if (extraHit) {
+      return getNavLabelOverride(
+        currentTab,
+        organizationType,
+        lang,
+        lang === 'th' ? extraHit.th : extraHit.en,
+        currentRole
+      );
+    }
     return lang === 'th' ? 'พื้นที่ทำงานโฟกัส' : 'Focused Workspace';
-  }, [programMode, currentTab, lang]);
+  }, [programMode, currentTab, lang, organizationType, currentRole]);
 
   const normalizedActiveToolId: NavTab = useMemo(() => {
     if (
@@ -478,7 +497,15 @@ export const FocusToolbar: React.FC<FocusToolbarProps> = ({
                   className={`${toolTone} seg-tab-btn whitespace-nowrap shrink-0`}
                 >
                   <Icon className="w-3.5 h-3.5 shrink-0 text-[var(--tone)]" />
-                  <span>{lang === 'th' ? tool.labelTh : tool.labelEn}</span>
+                  <span>
+                    {getNavLabelOverride(
+                      tool.id,
+                      organizationType,
+                      lang,
+                      lang === 'th' ? tool.labelTh : tool.labelEn,
+                      currentRole
+                    )}
+                  </span>
                 </button>
               );
             })}

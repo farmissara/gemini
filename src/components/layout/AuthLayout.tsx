@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AppLanguage, School, ThemePalette } from '../../types';
+import { AppLanguage, OrganizationType, School, ThemePalette } from '../../types';
 import {
   AlertCircle,
   ArrowLeft,
@@ -53,6 +53,13 @@ import { BaanPakKruLogo } from '../common/BaanPakKruLogo';
 import { FutureIconBadge, FutureNavIcon } from '../common/FutureIcon';
 import { BaseModal } from '../common/BaseModal';
 import { THAI_PROVINCES } from '../../data/thaiProvinces';
+import {
+  type BrandKey,
+  getOrgTerms,
+  ORGANIZATION_TYPE_META,
+  resolveBrandIdentity,
+  VALID_ORGANIZATION_TYPES,
+} from '../../lib/orgTerminology';
 import heroClassroomImage from '../../assets/images/hero_classroom_teacher_students_1793958712620.jpg';
 
 interface AuthLayoutProps {
@@ -116,7 +123,15 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
   const [fullNameEn, setFullNameEn] = useState('');
   const [schoolNameTh, setSchoolNameTh] = useState('');
   const [schoolNameEn, setSchoolNameEn] = useState('');
-  const [schoolType, setSchoolType] = useState<School['type']>('public');
+  const [preferredBrand, setPreferredBrand] = useState<BrandKey>(
+    () => resolveBrandIdentity().brandKey
+  );
+  const [organizationType, setOrganizationType] = useState<OrganizationType>(() =>
+    resolveBrandIdentity().brandKey === 'orgverse' ? 'company' : 'school'
+  );
+  const [schoolType, setSchoolType] = useState<School['type']>(() =>
+    resolveBrandIdentity().brandKey === 'orgverse' ? 'private' : 'public'
+  );
   const [province, setProvince] = useState('');
   const [isCustomProvince, setIsCustomProvince] = useState(false);
   const [phone] = useState('');
@@ -395,17 +410,57 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
     }
   };
 
+  const handleSelectOrganizationType = (nextType: OrganizationType) => {
+    setOrganizationType(nextType);
+    setSchoolType(ORGANIZATION_TYPE_META[nextType].defaultSchoolType);
+    setPreferredBrand(nextType === 'school' ? 'baanpakkru' : 'orgverse');
+  };
+
+  const handleSelectMarketBrand = (brand: BrandKey) => {
+    setPreferredBrand(brand);
+    if (brand === 'baanpakkru') {
+      setOrganizationType('school');
+      setSchoolType('public');
+    } else if (organizationType === 'school') {
+      setOrganizationType('company');
+      setSchoolType('private');
+    }
+  };
+
+  const activeContextOrgType: OrganizationType = portalSchool?.organizationType
+    ? portalSchool.organizationType
+    : mode === 'register'
+      ? organizationType
+      : preferredBrand === 'orgverse'
+        ? (organizationType === 'school' ? 'company' : organizationType)
+        : 'school';
+
+  const effectiveBrand = resolveBrandIdentity({
+    organizationType: portalSchool?.organizationType || (mode === 'register' ? organizationType : undefined),
+    preferredBrand,
+  });
+
+  const orgTerms = getOrgTerms(activeContextOrgType, lang);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.title =
+      lang === 'th'
+        ? `${effectiveBrand.brandNameTh} — ${effectiveBrand.subtitleTh}`
+        : `${effectiveBrand.brandNameEn} — ${effectiveBrand.subtitleEn}`;
+  }, [effectiveBrand, lang]);
+
   const handleNextRegisterStep = () => {
     setError(null);
     if (!schoolNameTh.trim() || !province.trim()) {
       setError(
         lang === 'th'
           ? isCustomProvince
-            ? 'กรุณากรอกชื่อโรงเรียน (ภาษาไทย) และระบุประเทศหรือเมืองที่ตั้งก่อนดำเนินการต่อ'
-            : 'กรุณากรอกชื่อโรงเรียน (ภาษาไทย) และเลือกจังหวัดที่ตั้งก่อนดำเนินการต่อ'
+            ? `กรุณากรอก${orgTerms.orgNameLabel} และระบุประเทศหรือเมืองที่ตั้งก่อนดำเนินการต่อ`
+            : `กรุณากรอก${orgTerms.orgNameLabel} และเลือกจังหวัดที่ตั้งก่อนดำเนินการต่อ`
           : isCustomProvince
-            ? 'Please enter the Thai school name and specify the country or city before continuing.'
-            : 'Please enter the Thai school name and select a province before continuing.'
+            ? `Please enter the ${orgTerms.orgUnit} Thai name and specify the country or city before continuing.`
+            : `Please enter the ${orgTerms.orgUnit} Thai name and select a province before continuing.`
       );
       return;
     }
@@ -514,12 +569,13 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
         schoolNameTh,
         schoolNameEn,
         schoolType,
+        organizationType,
         province,
       });
       setNotice(
         lang === 'th'
-          ? 'ส่งคำขอลงทะเบียนโรงเรียนแล้ว โปรดตรวจสอบอีเมลและรอการอนุมัติจากผู้ดูแลระบบ'
-          : 'School registration submitted. Check your email and wait for administrator approval.'
+          ? `ส่งคำขอลงทะเบียน${orgTerms.orgUnit}แล้ว โปรดตรวจสอบอีเมลและรอการอนุมัติจากผู้ดูแลระบบ`
+          : `${orgTerms.orgUnit} registration submitted. Check your email and wait for administrator approval.`
       );
       setMode('login');
       setRegisterStep(1);
@@ -727,13 +783,46 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
       {/* Quiet Minimal Top Bar */}
       <header className="sticky top-0 z-30 border-b border-[var(--color-border)]/80 bg-[var(--color-card)]/90 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 sm:gap-4 px-2 sm:px-6 lg:px-10">
-          <a
-            href="#portal-auth"
-            className="flex items-center gap-2.5 text-lg font-extrabold tracking-tight text-[var(--color-text-title)] whitespace-nowrap shrink-0"
-          >
-            <BaanPakKruLogo size={32} />
-            <span className="hidden sm:inline">BaanPakKru</span>
-          </a>
+          <div className="flex items-center gap-3 min-w-0">
+            <a
+              href="#portal-auth"
+              className="flex items-center gap-2.5 text-lg font-extrabold tracking-tight text-[var(--color-text-title)] whitespace-nowrap shrink-0"
+            >
+              <BaanPakKruLogo size={32} brandVariant={effectiveBrand.brandKey} />
+              <span className="hidden sm:inline">{effectiveBrand.brandName}</span>
+            </a>
+
+            {!portalSchool && (
+              <div
+                role="group"
+                aria-label={lang === 'th' ? 'เลือกโหมดแบรนด์ตลาด' : 'Select organization mode'}
+                className="inline-flex items-center rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-0.5 text-[11px]"
+              >
+                <button
+                  type="button"
+                  onClick={() => handleSelectMarketBrand('baanpakkru')}
+                  className={`px-2.5 py-1 rounded-lg font-bold transition cursor-pointer whitespace-nowrap ${
+                    effectiveBrand.brandKey === 'baanpakkru'
+                      ? 'bg-[var(--color-card)] text-[var(--color-primary-text)] shadow-2xs'
+                      : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+                  }`}
+                >
+                  {lang === 'th' ? 'สถานศึกษา · บ้านพักครู' : 'Schools · BaanPakKru'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSelectMarketBrand('orgverse')}
+                  className={`px-2.5 py-1 rounded-lg font-bold transition cursor-pointer whitespace-nowrap ${
+                    effectiveBrand.brandKey === 'orgverse'
+                      ? 'bg-emerald-600 text-white shadow-2xs'
+                      : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+                  }`}
+                >
+                  {lang === 'th' ? 'บริษัท / องค์กร · OrgVerse' : 'Org / SME · OrgVerse'}
+                </button>
+              </div>
+            )}
+          </div>
 
           <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <PWAInstallButton lang={lang} variant="nav" compactOnMobile />
@@ -863,12 +952,10 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
           {/* Clean Mobile Title */}
           <div className="mb-6 lg:hidden space-y-2">
             <p className="text-[11px] font-bold tracking-wide text-[var(--color-primary-text)]">
-              {lang === 'th' ? 'บ้านพักครู · มาตรฐาน PDPA รายโรงเรียน' : 'BaanPakKru · School-Level PDPA'}
+              {lang === 'th' ? effectiveBrand.heroEyebrowTh : effectiveBrand.heroEyebrowEn}
             </p>
             <h1 className="text-[1.75rem] font-extrabold leading-[1.16] tracking-tight text-[var(--color-text-title)] text-balance">
-              {lang === 'th'
-                ? 'งานโรงเรียนครบในที่เดียว คืนเวลาการสอนให้คุณครู'
-                : 'School work in one calm place, giving teachers back their time'}
+              {lang === 'th' ? effectiveBrand.heroHeadlineTh : effectiveBrand.heroHeadlineEn}
             </h1>
           </div>
 
@@ -879,20 +966,14 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                 <p className="text-xs font-bold tracking-wide text-[var(--color-primary-text)] flex items-center gap-2">
                   <span className="h-1.5 w-4 rounded-full bg-[var(--color-primary)]" aria-hidden="true" />
                   <span>
-                    {lang === 'th'
-                      ? 'ระบบบริหารสถานศึกษา · บ้านพักครู · แยกข้อมูลรายโรงเรียน'
-                      : 'School Operations · BaanPakKru · School-Level PDPA'}
+                    {lang === 'th' ? effectiveBrand.heroEyebrowTh : effectiveBrand.heroEyebrowEn}
                   </span>
                 </p>
                 <h1 className="max-w-2xl text-[clamp(2.2rem,3.4vw,3.3rem)] font-extrabold leading-[1.12] tracking-[-0.03em] text-[var(--color-text-title)] text-balance">
-                  {lang === 'th'
-                    ? 'งานโรงเรียนครบในที่เดียว คืนเวลาการสอนให้คุณครู'
-                    : 'School work in one calm place, giving teachers back their time'}
+                  {lang === 'th' ? effectiveBrand.heroHeadlineTh : effectiveBrand.heroHeadlineEn}
                 </h1>
                 <p className="max-w-xl text-[15px] leading-7 text-[var(--color-text-body)]">
-                  {lang === 'th'
-                    ? 'รวมงานวิชาการ ปพ.5 เช็คชื่อ QR·GPS และดูแลผู้เรียน สำหรับผู้บริหาร คุณครู นักเรียน และผู้ปกครอง'
-                    : 'Academics, QR·GPS attendance, and student care unified for leaders, teachers, students, and parents.'}
+                  {lang === 'th' ? effectiveBrand.heroBodyTh : effectiveBrand.heroBodyEn}
                 </p>
               </div>
 
@@ -902,7 +983,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                   {!heroImageFailed ? (
                     <img
                       src={heroClassroomImage}
-                      alt={lang === 'th' ? 'ห้องเรียนและการจัดการเรียนการสอน BaanPakKru' : 'Classroom learning with BaanPakKru'}
+                      alt={lang === 'th' ? effectiveBrand.brandNameTh : effectiveBrand.brandNameEn}
                       decoding="async"
                       referrerPolicy="no-referrer"
                       onError={() => setHeroImageFailed(true)}
@@ -911,7 +992,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                   ) : (
                     <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-[var(--color-text-muted)]">
                       <SchoolIcon className="h-10 w-10 text-[var(--color-primary)]" />
-                      <span className="text-xs font-semibold">BaanPakKru</span>
+                      <span className="text-xs font-semibold">{effectiveBrand.brandName}</span>
                     </div>
                   )}
 
@@ -928,8 +1009,8 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                             ? `กำลังเชื่อมต่อพอร์ทัล: ${portalSchool.nameTh}`
                             : `Connected portal: ${portalSchool.nameEn || portalSchool.nameTh}`
                           : lang === 'th'
-                            ? 'ซ่อนรายชื่อโรงเรียนสาธารณะเพื่อคุ้มครองข้อมูลส่วนบุคคล'
-                            : 'Public school directory hidden for student & staff privacy'}
+                            ? `ซ่อนรายชื่อ${orgTerms.orgUnit}สาธารณะเพื่อคุ้มครองข้อมูลส่วนบุคคล`
+                            : `Public ${orgTerms.orgUnit} directory hidden for privacy`}
                       </span>
                     </span>
                     <span className="hidden sm:inline font-mono text-[11px] text-white/80 shrink-0">
@@ -945,19 +1026,19 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                   <FutureIconBadge tone="tone-1" size="xs" variant="glass">
                     <FutureNavIcon tab="gradebook" size={14} active />
                   </FutureIconBadge>
-                  <span>{lang === 'th' ? 'วิชาการ & ปพ.5 อัตโนมัติ' : 'Academics & Grading'}</span>
+                  <span>{orgTerms.heroPoints[0]}</span>
                 </span>
                 <span className="inline-flex items-center gap-2">
                   <FutureIconBadge tone="tone-2" size="xs" variant="glass">
                     <FutureNavIcon tab="attendance" size={14} active />
                   </FutureIconBadge>
-                  <span>{lang === 'th' ? 'เช็คชื่อ QR · เซลฟี่ · GPS' : 'QR · Selfie · GPS Check-In'}</span>
+                  <span>{orgTerms.heroPoints[1]}</span>
                 </span>
                 <span className="inline-flex items-center gap-2">
                   <FutureIconBadge tone="tone-6" size="xs" variant="glass">
                     <FutureNavIcon tab="students" size={14} active />
                   </FutureIconBadge>
-                  <span>{lang === 'th' ? 'ดูแลผู้เรียน SDQ & ผู้ปกครอง' : 'Student Care & Family'}</span>
+                  <span>{orgTerms.heroPoints[2]}</span>
                 </span>
               </div>
             </div>
@@ -1186,7 +1267,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
 
                         <div className="flex items-center gap-3">
                           {mode === 'login' ? (
-                            <BaanPakKruLogo size={40} />
+                            <BaanPakKruLogo size={40} brandVariant={effectiveBrand.brandKey} />
                           ) : (
                             <FutureIconBadge tone="tone-2" size="md" variant="solid">
                               <Building2 className="h-5 w-5" />
@@ -1198,38 +1279,36 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                                 ? portalSchool && loginMethod === 'portal'
                                   ? portalRole === 'parent'
                                     ? lang === 'th'
-                                      ? 'เข้าสู่ระบบผู้ปกครอง'
-                                      : 'Parent Sign In'
+                                      ? `เข้าสู่ระบบ${orgTerms.guardian}`
+                                      : `${orgTerms.guardian} Sign In`
                                     : lang === 'th'
-                                      ? 'เข้าสู่ระบบนักเรียน'
-                                      : 'Student Sign In'
+                                      ? `เข้าสู่ระบบ${orgTerms.member}`
+                                      : `${orgTerms.member} Sign In`
                                   : lang === 'th'
-                                    ? 'เข้าสู่ระบบบ้านพักครู'
-                                    : 'Sign in to BaanPakKru'
-                                : lang === 'th'
-                                  ? 'ลงทะเบียนสถานศึกษาใหม่'
-                                  : 'Register New School'}
+                                    ? `เข้าสู่ระบบ ${effectiveBrand.brandNameTh}`
+                                    : `Sign in to ${effectiveBrand.brandName}`
+                                : orgTerms.registerHeading}
                             </h2>
                             <p className="text-xs text-[var(--color-text-muted)] mt-0.5 truncate">
                               {mode === 'login'
                                 ? isParentPortal
                                   ? lang === 'th'
-                                    ? 'ใช้เบอร์โทรผู้ปกครอง หรือรหัสนักเรียนของบุตรหลาน (ไม่ต้องใช้อีเมล)'
-                                    : 'Use guardian phone or child Student ID (no email required)'
+                                    ? `ใช้เบอร์โทร${orgTerms.guardian} หรือ${orgTerms.memberIdLabel} (ไม่ต้องใช้อีเมล)`
+                                    : `Use registered phone or ${orgTerms.memberIdLabel} (no email required)`
                                   : allowStudentIdInput
                                     ? identifierMode === 'student_id_only'
                                       ? lang === 'th'
-                                        ? 'กรอกรหัสนักเรียนและรหัสผ่านของคุณ'
-                                        : 'Enter your Student ID and password'
+                                        ? `กรอก${orgTerms.memberIdLabel}และรหัสผ่านของคุณ`
+                                        : `Enter your ${orgTerms.memberIdLabel} and password`
                                       : lang === 'th'
-                                        ? 'กรอกรหัสนักเรียน หรืออีเมลบัญชี'
-                                        : 'Enter Student ID or account email'
+                                        ? `กรอก${orgTerms.memberIdLabel} หรืออีเมลบัญชี`
+                                        : `Enter ${orgTerms.memberIdLabel} or account email`
                                     : lang === 'th'
-                                      ? 'เข้าใช้งานด้วยอีเมลบัญชี หรือเชื่อมรหัสโรงเรียน'
-                                      : 'Sign in with email or your school code'
+                                      ? `เข้าใช้งานด้วยอีเมลบัญชี หรือเชื่อม${orgTerms.orgCodeLabel}`
+                                      : `Sign in with email or your ${orgTerms.orgCodeLabel}`
                                 : lang === 'th'
-                                  ? `ขั้นตอนที่ ${registerStep} จาก 2 · ${registerStep === 1 ? 'ข้อมูลโรงเรียน' : 'บัญชีผู้ดูแลระบบ'}`
-                                  : `Step ${registerStep} of 2 · ${registerStep === 1 ? 'School info' : 'Administrator account'}`}
+                                  ? `ขั้นตอนที่ ${registerStep} จาก 2 · ${registerStep === 1 ? `ประเภทและข้อมูล${orgTerms.orgUnit}` : 'บัญชีผู้ดูแลระบบ'}`
+                                  : `Step ${registerStep} of 2 · ${registerStep === 1 ? `${orgTerms.orgUnit} info` : 'Administrator account'}`}
                             </p>
                           </div>
                         </div>
@@ -1265,7 +1344,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                                 : 'text-[var(--color-text-body)] hover:bg-[var(--color-card-subtle)]'
                             }`}
                           >
-                            {lang === 'th' ? 'ลงทะเบียนโรงเรียน' : 'Register School'}
+                            {orgTerms.registerAction}
                           </button>
                         </div>
                       </div>
@@ -1315,18 +1394,20 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                                   : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
                               }`}
                             >
-                              {lang === 'th' ? 'รหัสโรงเรียน (นักเรียน / ผู้ปกครอง)' : 'School Code (Student / Parent)'}
+                              {lang === 'th'
+                                ? `${orgTerms.orgCodeLabel} (${orgTerms.member} / ${orgTerms.guardian})`
+                                : `${orgTerms.orgCodeLabel} (${orgTerms.member} / ${orgTerms.guardian})`}
                             </button>
                           </div>
                         )}
 
-                        {/* School Code Lookup Bar (Privacy-safe: fetches only exact code on demand) */}
+                        {/* School/Org Code Lookup Bar (Privacy-safe: fetches only exact code on demand) */}
                         {mode === 'login' && loginMethod === 'portal' && !portalSchool && (
                           <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-3.5 space-y-2">
                             <label htmlFor="school-code-lookup-input" className="block text-xs font-semibold text-[var(--color-text-title)]">
                               {lang === 'th'
-                                ? 'กรอกรหัสสถานศึกษาเพื่อเข้าสู่ระบบนักเรียน หรือ ผู้ปกครอง (ไม่ต้องใช้อีเมล)'
-                                : 'Enter your School Code for Student or Parent sign-in (no email needed)'}
+                                ? `กรอก${orgTerms.orgCodeLabel}เพื่อเข้าสู่ระบบ${orgTerms.member} หรือ ${orgTerms.guardian} (ไม่ต้องใช้อีเมล)`
+                                : `Enter your ${orgTerms.orgCodeLabel} for ${orgTerms.member} sign-in (no email needed)`}
                             </label>
                             <div className="flex items-center gap-2">
                               <input
@@ -1357,7 +1438,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                           </div>
                         )}
 
-                        {/* Unified Student / Parent Switcher once School Portal is Connected */}
+                        {/* Unified Member / Guardian Switcher once Portal is Connected */}
                         {mode === 'login' && loginMethod === 'portal' && portalSchool && (
                           <div className="flex items-center gap-1.5 rounded-xl border border-blue-200 dark:border-blue-800/80 bg-blue-50/70 dark:bg-blue-950/40 p-1 text-xs">
                             <button
@@ -1373,7 +1454,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                               }`}
                             >
                               <GraduationCap className="h-3.5 w-3.5 shrink-0" />
-                              <span>{lang === 'th' ? 'นักเรียน' : 'Student'}</span>
+                              <span>{orgTerms.member}</span>
                             </button>
                             <button
                               type="button"
@@ -1388,7 +1469,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                               }`}
                             >
                               <Users className="h-3.5 w-3.5 shrink-0" />
-                              <span>{lang === 'th' ? 'ผู้ปกครอง' : 'Parent'}</span>
+                              <span>{orgTerms.guardian}</span>
                             </button>
                           </div>
                         )}
@@ -1429,43 +1510,88 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                         <form onSubmit={handleSubmit} className="space-y-3.5">
                           {mode === 'register' && registerStep === 1 && (
                             <>
+                              <div className="space-y-1.5">
+                                <span className="block text-[13px] font-semibold text-[var(--color-text-title)]">
+                                  {lang === 'th' ? 'ประเภทองค์กร (Preset โมดูล & คำศัพท์อัตโนมัติ)' : 'Organization Type (Auto Preset)'}
+                                </span>
+                                <div className="grid grid-cols-2 gap-2">
+                                  {VALID_ORGANIZATION_TYPES.map((typeKey) => {
+                                    const meta = ORGANIZATION_TYPE_META[typeKey];
+                                    const isSelected = organizationType === typeKey;
+                                    return (
+                                      <button
+                                        key={typeKey}
+                                        type="button"
+                                        onClick={() => handleSelectOrganizationType(typeKey)}
+                                        className={`text-left rounded-xl border p-2.5 transition cursor-pointer ${
+                                          isSelected
+                                            ? 'border-[var(--color-primary)] bg-[var(--color-primary-light)]/75 ring-2 ring-[var(--color-primary)]/20'
+                                            : 'border-[var(--color-border)] bg-[var(--color-card)] hover:bg-[var(--color-card-subtle)]'
+                                        }`}
+                                      >
+                                        <div className="text-xs font-bold text-[var(--color-text-title)] leading-snug">
+                                          {lang === 'th' ? meta.labelTh : meta.labelEn}
+                                        </div>
+                                        <div className="text-[10px] text-[var(--color-text-muted)] mt-0.5 line-clamp-1">
+                                          {meta.examplesTh}
+                                        </div>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                                <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-2 text-[11px] text-[var(--color-text-body)] leading-relaxed">
+                                  <span className="font-bold text-[var(--color-primary-text)]">
+                                    {lang === 'th' ? 'Preset ที่จะตั้งค่าให้:' : 'Auto-preset:'}{' '}
+                                  </span>
+                                  {lang === 'th'
+                                    ? ORGANIZATION_TYPE_META[organizationType].descTh
+                                    : ORGANIZATION_TYPE_META[organizationType].descEn}
+                                </div>
+                              </div>
+
                               <label className="block text-[13px] font-semibold text-[var(--color-text-title)]">
-                                {lang === 'th' ? 'ชื่อโรงเรียน (ภาษาไทย)' : 'School Name (Thai)'}
+                                {orgTerms.orgNameLabel}
                                 <input
                                   required
                                   maxLength={150}
                                   value={schoolNameTh}
                                   onChange={(e) => setSchoolNameTh(e.target.value)}
-                                  placeholder={lang === 'th' ? 'เช่น โรงเรียนสาธิตวิทยาคม' : 'Thai school name'}
+                                  placeholder={orgTerms.orgNamePlaceholder}
                                   className="mt-1 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] shadow-xs px-3.5 py-3 text-base sm:text-sm text-[var(--color-text-title)] outline-none transition placeholder:text-[var(--color-text-muted)] focus:ring-4 focus:ring-[var(--color-primary)]/15 focus:border-[var(--color-primary)]"
                                 />
                               </label>
 
                               <label className="block text-[13px] font-semibold text-[var(--color-text-title)]">
-                                {lang === 'th' ? 'ชื่อโรงเรียน (ภาษาอังกฤษ)' : 'School Name (English)'}
+                                {lang === 'th' ? `ชื่อ${orgTerms.orgUnit} (ภาษาอังกฤษ)` : 'Organization Name (English)'}
                                 <input
                                   maxLength={150}
                                   value={schoolNameEn}
                                   onChange={(e) => setSchoolNameEn(e.target.value)}
-                                  placeholder="e.g. Satit Wittayakhom School"
+                                  placeholder={
+                                    organizationType === 'school'
+                                      ? 'e.g. Satit Wittayakhom School'
+                                      : 'e.g. SiamTech Enterprise Co., Ltd.'
+                                  }
                                   className="mt-1 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] shadow-xs px-3.5 py-3 text-base sm:text-sm text-[var(--color-text-title)] outline-none transition placeholder:text-[var(--color-text-muted)] focus:ring-4 focus:ring-[var(--color-primary)]/15 focus:border-[var(--color-primary)]"
                                 />
                               </label>
 
-                              <div className="grid grid-cols-2 gap-3">
-                                <label className="block text-[13px] font-semibold text-[var(--color-text-title)]">
-                                  {lang === 'th' ? 'ประเภทสถานศึกษา' : 'School Type'}
-                                  <select
-                                    value={schoolType}
-                                    onChange={(e) => setSchoolType(e.target.value as School['type'])}
-                                    className="mt-1 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] shadow-xs px-3.5 py-3 text-base sm:text-sm text-[var(--color-text-title)] outline-none transition placeholder:text-[var(--color-text-muted)] focus:ring-4 focus:ring-[var(--color-primary)]/15 focus:border-[var(--color-primary)]"
-                                  >
-                                    <option value="public">{lang === 'th' ? 'รัฐบาล' : 'Public'}</option>
-                                    <option value="private">{lang === 'th' ? 'เอกชน' : 'Private'}</option>
-                                    <option value="international">{lang === 'th' ? 'นานาชาติ' : 'International'}</option>
-                                    <option value="demonstration">{lang === 'th' ? 'สาธิต' : 'Demonstration'}</option>
-                                  </select>
-                                </label>
+                              <div className={`grid gap-3 ${organizationType === 'school' ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                                {organizationType === 'school' && (
+                                  <label className="block text-[13px] font-semibold text-[var(--color-text-title)]">
+                                    {lang === 'th' ? 'สังกัดสถานศึกษา' : 'School Sector'}
+                                    <select
+                                      value={schoolType}
+                                      onChange={(e) => setSchoolType(e.target.value as School['type'])}
+                                      className="mt-1 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] shadow-xs px-3.5 py-3 text-base sm:text-sm text-[var(--color-text-title)] outline-none transition placeholder:text-[var(--color-text-muted)] focus:ring-4 focus:ring-[var(--color-primary)]/15 focus:border-[var(--color-primary)]"
+                                    >
+                                      <option value="public">{lang === 'th' ? 'รัฐบาล' : 'Public'}</option>
+                                      <option value="private">{lang === 'th' ? 'เอกชน' : 'Private'}</option>
+                                      <option value="international">{lang === 'th' ? 'นานาชาติ' : 'International'}</option>
+                                      <option value="demonstration">{lang === 'th' ? 'สาธิต' : 'Demonstration'}</option>
+                                    </select>
+                                  </label>
+                                )}
 
                                 <label className="block text-[13px] font-semibold text-[var(--color-text-title)]">
                                   {lang === 'th' ? 'จังหวัด / พื้นที่ตั้ง' : 'Province / Location'}
@@ -1502,7 +1628,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
 
                               {isCustomProvince && (
                                 <label className="block text-[13px] font-semibold text-[var(--color-text-title)]">
-                                  {lang === 'th' ? 'ระบุประเทศ / เมือง / รัฐที่ตั้งสถานศึกษา' : 'Country / City / State'}
+                                  {lang === 'th' ? `ระบุประเทศ / เมือง / รัฐที่ตั้ง${orgTerms.orgUnit}` : 'Country / City / State'}
                                   <input
                                     required
                                     maxLength={100}
@@ -1528,7 +1654,12 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                           {mode === 'register' && registerStep === 2 && (
                             <>
                               <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-2 flex items-center justify-between gap-2 text-[11px]">
-                                <span className="font-semibold text-[var(--color-text-title)] truncate">{schoolNameTh}</span>
+                                <div className="min-w-0">
+                                  <span className="font-semibold text-[var(--color-text-title)] truncate block">{schoolNameTh}</span>
+                                  <span className="text-[10px] text-[var(--color-text-muted)]">
+                                    {lang === 'th' ? ORGANIZATION_TYPE_META[organizationType].labelTh : ORGANIZATION_TYPE_META[organizationType].labelEn}
+                                  </span>
+                                </div>
                                 <button
                                   type="button"
                                   onClick={() => setRegisterStep(1)}
@@ -1540,7 +1671,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                               </div>
 
                               <label className="block text-[13px] font-semibold text-[var(--color-text-title)]">
-                                {lang === 'th' ? 'ชื่อผู้ดูแลสถานศึกษา (Admin)' : 'Administrator Name'}
+                                {orgTerms.adminLabel}
                                 <input
                                   required
                                   value={fullNameTh}
@@ -1717,8 +1848,8 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                                       ? 'เข้าสู่ระบบ'
                                       : 'Sign In'
                                     : lang === 'th'
-                                      ? 'ยืนยันลงทะเบียนโรงเรียน'
-                                      : 'Register School'}
+                                      ? `ยืนยัน${orgTerms.registerAction}`
+                                      : orgTerms.registerAction}
                                 <ArrowRight className="w-4 h-4" />
                               </button>
                             </>
@@ -1737,13 +1868,13 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
       <footer className="border-t border-[var(--color-border)]/70 bg-[var(--color-card)]/60 py-4">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 sm:px-6 lg:px-10 text-xs text-[var(--color-text-muted)]">
           <span>
-            <strong className="font-bold text-[var(--color-text-title)]">BaanPakKru</strong> ·{' '}
-            {lang === 'th' ? 'ระบบช่วยงานและลดภาระคุณครู' : 'School Operations Workspace'}
+            <strong className="font-bold text-[var(--color-text-title)]">{effectiveBrand.brandName}</strong> ·{' '}
+            {lang === 'th' ? effectiveBrand.subtitleTh : effectiveBrand.subtitleEn}
           </span>
           <span className="flex items-center gap-1.5">
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <span>
-              {lang === 'th' ? 'แยกข้อมูลอิสระรายสถานศึกษา (PDPA)' : 'School-Scoped Privacy (PDPA)'}
+              {lang === 'th' ? `แยกข้อมูลอิสระราย${orgTerms.orgUnit} (PDPA)` : `Tenant-Scoped Privacy (PDPA)`}
             </span>
           </span>
         </div>

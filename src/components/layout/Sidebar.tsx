@@ -52,9 +52,10 @@ import {
   MessageCircle,
   LucideIcon,
 } from 'lucide-react';
-import { UserRole, AppLanguage, SchoolFeatureFlags } from '../../types';
+import { UserRole, AppLanguage, SchoolFeatureFlags, OrganizationType } from '../../types';
 import { isTabEnabledByFeatureFlags } from '../../lib/schoolFeatureFlags';
 import { getModuleTone, getCategoryTone, getCategoryGroupMeta } from '../../lib/moduleTheme';
+import { getCategoryLabelOverride, getNavLabelOverride } from '../../lib/orgTerminology';
 import { SchoolPolicyId } from '../../lib/schoolPermissions';
 import { FutureNavIcon } from '../common/FutureIcon';
 import type { SuperAdminSubTab } from '../../features/navigation/useTabNavigation';
@@ -148,6 +149,7 @@ interface SidebarProps {
   adminSimplifiedView?: boolean;
   onToggleAdminSimplifiedView?: () => void;
   showAllModulesByDefault?: boolean;
+  organizationType?: OrganizationType;
 }
 
 export interface NavItemDef {
@@ -277,6 +279,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   adminSimplifiedView = false,
   onToggleAdminSimplifiedView,
   showAllModulesByDefault = false,
+  organizationType = 'school',
 }) => {
   const [searchFilter, setSearchFilter] = useState('');
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -1048,9 +1051,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       if (!item.roles.includes(currentRole)) return;
       if (!isTabEnabledByFeatureFlags(item.id, featureFlags, currentRole)) return;
       if (!isAllowedBySchoolPolicy(item.id)) return;
+      const thLabel = getNavLabelOverride(item.id, organizationType, 'th', item.labelTh, currentRole);
+      const enLabel = getNavLabelOverride(item.id, organizationType, 'en', item.labelEn, currentRole);
       if (
         item.labelTh.toLowerCase().includes(query) ||
         item.labelEn.toLowerCase().includes(query) ||
+        thLabel.toLowerCase().includes(query) ||
+        enLabel.toLowerCase().includes(query) ||
         item.id.toLowerCase().includes(query)
       ) {
         seen.add(item.id);
@@ -1058,7 +1065,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       }
     });
     return results;
-  }, [searchFilter, dashboardItem, categories, currentRole, featureFlags, schoolPermissions]);
+  }, [searchFilter, dashboardItem, categories, currentRole, featureFlags, schoolPermissions, organizationType]);
 
   const activeCatId = visibleCategories.find((c) => c.items.some((i) => i.id === resolvedSidebarActiveTab))?.id;
   useEffect(() => {
@@ -1140,7 +1147,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
           >
             <FutureNavIcon tab={item.id} fallback={Icon} size={14} active={isActive} />
           </span>
-          <span className="truncate">{lang === 'th' ? item.labelTh : item.labelEn}</span>
+          <span className="truncate">
+            {getNavLabelOverride(
+              item.id,
+              organizationType,
+              lang,
+              lang === 'th' ? item.labelTh : item.labelEn,
+              currentRole
+            )}
+          </span>
         </span>
         {item.badge && (
           <span
@@ -1199,8 +1214,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
             type="button"
             data-nav-tab={dashboardItem.id}
             onClick={() => setCurrentTab(dashboardItem.id)}
-            title={lang === 'th' ? dashboardItem.labelTh : dashboardItem.labelEn}
-            aria-label={lang === 'th' ? dashboardItem.labelTh : dashboardItem.labelEn}
+            title={
+              isDeveloperPlatformMode
+                ? (lang === 'th' ? dashboardItem.labelTh : dashboardItem.labelEn)
+                : getNavLabelOverride(dashboardItem.id, organizationType, lang, lang === 'th' ? dashboardItem.labelTh : dashboardItem.labelEn, currentRole)
+            }
+            aria-label={
+              isDeveloperPlatformMode
+                ? (lang === 'th' ? dashboardItem.labelTh : dashboardItem.labelEn)
+                : getNavLabelOverride(dashboardItem.id, organizationType, lang, lang === 'th' ? dashboardItem.labelTh : dashboardItem.labelEn, currentRole)
+            }
             className={`${getModuleTone(dashboardItem.id)} relative w-11 h-11 rounded-xl flex items-center justify-center transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tone)]/40 ${
               resolvedSidebarActiveTab === dashboardItem.id || (isDeveloperPlatformMode && currentTab === 'super_admin_console')
                 ? 'tone-chip-solid scale-[1.04]'
@@ -1221,14 +1244,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {cat.items.map((item) => {
                 const Icon = item.icon;
                 const isActive = resolvedSidebarActiveTab === item.id;
+                const catDisplayLabel = getCategoryLabelOverride(cat.id, organizationType, lang, lang === 'th' ? cat.shortLabelTh : cat.shortLabelEn);
+                const itemDisplayLabel = getNavLabelOverride(item.id, organizationType, lang, lang === 'th' ? item.labelTh : item.labelEn, currentRole);
                 return (
                   <button
                     key={item.id}
                     type="button"
                     data-nav-tab={item.id}
                     onClick={() => setCurrentTab(item.id)}
-                    title={`${lang === 'th' ? cat.shortLabelTh : cat.shortLabelEn} · ${lang === 'th' ? item.labelTh : item.labelEn}`}
-                    aria-label={lang === 'th' ? item.labelTh : item.labelEn}
+                    title={`${catDisplayLabel} · ${itemDisplayLabel}`}
+                    aria-label={itemDisplayLabel}
                     className={`${getModuleTone(item.id)} relative w-11 h-11 rounded-xl flex items-center justify-center transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tone)]/40 ${
                       isActive
                         ? 'tone-chip-solid scale-[1.04]'
@@ -1328,7 +1353,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     active={resolvedSidebarActiveTab === dashboardItem.id || (isDeveloperPlatformMode && currentTab === 'super_admin_console' && activeSuperAdminSubTab === 'approvals')}
                   />
                 </span>
-                <span className="truncate">{lang === 'th' ? dashboardItem.labelTh : dashboardItem.labelEn}</span>
+                <span className="truncate">
+                  {isDeveloperPlatformMode
+                    ? (lang === 'th' ? dashboardItem.labelTh : dashboardItem.labelEn)
+                    : getNavLabelOverride(dashboardItem.id, organizationType, lang, lang === 'th' ? dashboardItem.labelTh : dashboardItem.labelEn, currentRole)}
+                </span>
               </button>
             </div>
 
@@ -1401,7 +1430,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               : 'text-[var(--color-text-title)]'
                           }`}
                         >
-                          {lang === 'th' ? cat.labelTh : cat.labelEn}
+                          {getCategoryLabelOverride(
+                            cat.id,
+                            organizationType,
+                            lang,
+                            lang === 'th' ? cat.labelTh : cat.labelEn
+                          )}
                         </span>
                       </span>
                       <span className="flex items-center gap-1.5 shrink-0 text-[var(--color-text-muted)]">

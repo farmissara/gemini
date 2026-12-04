@@ -785,6 +785,7 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                   staffPositionOptions={systemConfig.staffPositionOptions}
                   onUpdateStaffPositionOptions={currentRole === 'teacher' ? undefined : (options) => props.onUpdateSchool({ staffPositionOptions: options })}
                   academicYear={systemConfig.academicYear}
+                  organizationType={activeSchool.organizationType}
                   onOpenImportExport={currentRole === 'teacher' ? undefined : () => props.onOpenImportExport('teachers')}
                 />
               )}
@@ -811,6 +812,7 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                   academicYear={systemConfig.academicYear}
                   currentSemester={systemConfig.currentSemester}
                   showPrimaryCourseCredits={activeSchool.showPrimaryCourseCredits ?? false}
+                  organizationType={activeSchool.organizationType}
                   onOpenImportExport={currentRole === 'teacher' ? undefined : (tab = 'courses') => props.onOpenImportExport(tab)}
                 />
               )}
@@ -1407,6 +1409,7 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                   teachers={viewTeachers}
                   currentRole={currentRole}
                   lang={lang}
+                  organizationType={activeSchool.organizationType}
                   onAddStudent={currentRole === 'teacher' ? undefined : props.onAddStudent}
                 />
               )}

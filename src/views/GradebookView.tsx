@@ -31,6 +31,7 @@ import { getLocalDateString } from '../lib/date';
 import { normalizeAttendanceAlertPolicy } from '../lib/attendanceAlertsLogic';
 import { FutureNavIcon } from '../components/common/FutureIcon';
 import { PageHeader } from '../components/common/PageShell';
+import { getOrgTerms, normalizeOrganizationType } from '../lib/orgTerminology';
 import {
   Award,
   FileText,
@@ -1912,19 +1913,30 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
           {headerToolActions}
         </div>
       ) : (
-        <PageHeader
-          compact
-          noPrint
-          icon={<FutureNavIcon tab="gradebook" size={20} active />}
-          kicker="02 · วัดผล สพฐ. & การสอน"
-          title={isPersonalGradeViewer ? 'ผลการเรียน & ใบ ปพ.6' : 'บันทึกคะแนน & งานทะเบียน'}
-          actions={
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              {headerGradingAndTabControls}
-              {headerToolActions}
-            </div>
-          }
-        />
+        (() => {
+          const orgType = normalizeOrganizationType(school?.organizationType);
+          const terms = getOrgTerms(orgType, lang);
+          const isSchool = orgType === 'school';
+          return (
+            <PageHeader
+              compact
+              noPrint
+              icon={<FutureNavIcon tab="gradebook" size={20} active />}
+              kicker={isSchool ? '02 · วัดผล สพฐ. & การสอน' : '02 · ประเมินผล & KPI องค์กร'}
+              title={
+                isSchool
+                  ? (isPersonalGradeViewer ? 'ผลการเรียน & ใบ ปพ.6' : 'บันทึกคะแนน & งานทะเบียน')
+                  : (isPersonalGradeViewer ? terms.evaluationDoc : terms.evaluation)
+              }
+              actions={
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {headerGradingAndTabControls}
+                  {headerToolActions}
+                </div>
+              }
+            />
+          );
+        })()
       )}
 
       {/* Optimistic Grade Conflict Resolution Banner */}

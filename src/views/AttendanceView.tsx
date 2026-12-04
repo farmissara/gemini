@@ -51,6 +51,7 @@ import { findMatchingStudents, resolveSingleMatchedStudent } from '../lib/studen
 import { getModuleTone } from '../lib/moduleTheme';
 import { FutureNavIcon } from '../components/common/FutureIcon';
 import { PageHeader } from '../components/common/PageShell';
+import { getOrgTerms, normalizeOrganizationType } from '../lib/orgTerminology';
 import {
   filterAttendanceForUser,
   filterLeaveRequestsForUser,
@@ -1065,14 +1066,18 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
     [myPersonalTargetIds, attendance, leaveRequests, correctionRequestsList, activeSchoolId, todayDateStr]
   );
 
+  const resolvedOrgType = normalizeOrganizationType(activeSchool?.organizationType);
+  const orgTerms = getOrgTerms(resolvedOrgType, lang);
+  const isSchoolOrg = resolvedOrgType === 'school';
+
   return (
     <div className={`${getModuleTone('attendance')} h-full flex flex-col min-h-0 overflow-y-auto overflow-x-hidden space-y-4`}>
       {/* Compact SaaS Top Header */}
       <PageHeader
         compact
         icon={<FutureNavIcon tab="attendance" size={20} active />}
-        kicker="04 · เช็กชื่อ กิจการ & สุขภาพ"
-        title="เช็คชื่อเข้า/ออกโรงเรียน & สแกนประตู"
+        kicker={isSchoolOrg ? '04 · เช็กชื่อ กิจการ & สุขภาพ' : '04 · ลงเวลา GPS/Kiosk & ใบลา'}
+        title={isSchoolOrg ? 'เช็คชื่อเข้า/ออกโรงเรียน & สแกนประตู' : `${orgTerms.attendanceTitle} & สแกนจุดลงเวลา`}
         actions={
           <nav data-guide-id="attendance-tabs" aria-label="Attendance sections" className="flex flex-wrap items-center gap-2 shrink-0">
             {onAttendanceAudienceChange && (

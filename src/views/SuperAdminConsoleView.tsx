@@ -43,14 +43,21 @@ import {
   listPendingSchoolRegistrations,
   PendingSchoolRegistration,
   SuperAdminAccount,
+  updateSchoolSettingsInSupabase,
 } from '../lib/authDb';
 import { ConfirmActionModal } from '../components/modals/ConfirmActionModal';
 import { fetchSchoolCounts } from '../lib/supabase';
 import { fetchAuditLogsFromSupabase, getAuditLogs } from '../lib/auditLog';
 import {
+  ORGANIZATION_TYPE_META,
+  VALID_ORGANIZATION_TYPES,
+  normalizeOrganizationType,
+} from '../lib/orgTerminology';
+import {
   DEFAULT_PACKAGE_CATALOG,
   FEATURE_FLAG_LABELS,
   PACKAGE_CATEGORY_META,
+  applyOrganizationPresetToFlags,
   buildFlagsFromLevel,
   countEnabledFeatures,
   getPackageLevelLabel,
@@ -66,6 +73,7 @@ import {
   School, 
   PackageLevelConfig,
   SchoolFeatureFlags,
+  OrganizationType,
   UserRole, 
   RolePermissionConfig, 
   PromotionCampaign, 
@@ -131,6 +139,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
   const [packageCatalog, setPackageCatalog] = useState<PackageLevelConfig[]>(() => getStoredPackageCatalog() || DEFAULT_PACKAGE_CATALOG);
   const [flagEditorSchool, setFlagEditorSchool] = useState<School | null>(null);
   const [flagDraft, setFlagDraft] = useState<SchoolFeatureFlags | null>(null);
+  const [orgTypeDraft, setOrgTypeDraft] = useState<OrganizationType>('school');
   const [auditSchoolFilter, setAuditSchoolFilter] = useState<string>('all');
   const [accounts, setAccounts] = useState<SuperAdminAccount[]>([]);
   const [accountError, setAccountError] = useState<string | null>(null);
@@ -806,11 +815,19 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--color-border)]">
-                      {pendingRegistrations.slice(approvalPage * 4, (approvalPage + 1) * 4).map((registration) => (
+                      {pendingRegistrations.slice(approvalPage * 4, (approvalPage + 1) * 4).map((registration) => {
+                        const regOrgType = normalizeOrganizationType(registration.organization_type);
+                        const regOrgMeta = ORGANIZATION_TYPE_META[regOrgType];
+                        return (
                         <tr key={registration.user_id} className="hover:bg-[var(--color-card-subtle)]">
                           <td className="py-3 px-3">
                             <div className="font-bold text-[var(--color-text-title)]">{registration.school_name_th}</div>
-                            <div className="text-[11px] text-[var(--color-text-muted)]">{registration.province}</div>
+                            <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px] text-[var(--color-text-muted)]">
+                              <span>{registration.province}</span>
+                              <span className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-semibold ${regOrgMeta.badgeClass}`}>
+                                {regOrgMeta.shortTh}
+                              </span>
+                            </div>
                           </td>
                           <td className="py-3 px-3">
                             <div className="font-medium text-[var(--color-text-title)]">{registration.full_name_th}</div>
@@ -857,7 +874,8 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
                             />
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                   {pendingRegistrations.length > 4 && (
@@ -1319,7 +1337,20 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
                         <div className="font-bold text-[var(--color-text-title)]">{s.nameTh}</div>
                         <div className="text-[11px] text-[var(--color-text-muted)]">{s.nameEn}</div>
                       </td>
-                      <td className="py-3 px-3 capitalize text-[var(--color-text-body)]">{s.type}</td>
+                      <td className="py-3 px-3">
+                        {(() => {
+                          const sOrgType = normalizeOrganizationType(s.organizationType);
+                          const sOrgMeta = ORGANIZATION_TYPE_META[sOrgType];
+                          return (
+                            <div className="space-y-1">
+                              <span className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-bold ${sOrgMeta.badgeClass}`}>
+                                {sOrgMeta.shortTh}
+                              </span>
+                              <div className="text-[10px] capitalize text-[var(--color-text-muted)]">{s.type}</div>
+                            </div>
+                          );
+                        })()}
+                      </td>
                       <td className="py-3 px-3 text-[var(--color-text-muted)]">{s.province}</td>
                       <td className="py-3 px-3">
                         <span className="font-bold text-emerald-800 dark:text-emerald-300">{actualStudents}</span> คน / <span className="font-semibold text-[var(--color-text-title)]">{actualTeachers}</span> ครู
@@ -1369,6 +1400,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
                             onClick: () => {
                               setFlagEditorSchool(s);
                               setFlagDraft(getSchoolFeatureFlags(s.id, s.schoolTier || 'level_1'));
+                              setOrgTypeDraft(normalizeOrganizationType(s.organizationType));
                             },
                           },
                           ...(s.status !== 'pending'
@@ -1526,9 +1558,20 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
               <button
                 type="button"
                 onClick={async () => {
+                  const prevOrgType = normalizeOrganizationType(flagEditorSchool.organizationType);
+                  if (orgTypeDraft !== prevOrgType) {
+                    if (!isDemoMode) {
+                      await updateSchoolSettingsInSupabase(flagEditorSchool.id, { organizationType: orgTypeDraft });
+                    }
+                    onUpdateSchools((prev) =>
+                      prev.map((item) =>
+                        item.id === flagEditorSchool.id ? { ...item, organizationType: orgTypeDraft } : item
+                      )
+                    );
+                  }
                   await saveSchoolFeatureFlagsToDb(flagEditorSchool.id, flagDraft);
                   onUpdateSchoolFeatureFlags?.(flagEditorSchool.id, flagDraft);
-                  showToast(`อัปเดตโมดูลใช้งานของ ${flagEditorSchool.nameTh} สำเร็จแล้ว`);
+                  showToast(`อัปเดตประเภทองค์กรและโมดูลของ ${flagEditorSchool.nameTh} สำเร็จแล้ว`);
                   setFlagEditorSchool(null);
                 }}
                 className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer"
@@ -1541,6 +1584,52 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
       >
         {flagEditorSchool && flagDraft && (
           <>
+            <div className="p-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-bold text-[var(--color-text-title)]">
+                  ประเภทองค์กร &amp; Preset โมดูล (Organization Type)
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFlagDraft((prev) =>
+                      prev ? applyOrganizationPresetToFlags(orgTypeDraft, prev, packageCatalog) : prev
+                    )
+                  }
+                  className="px-2.5 py-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-[11px] font-semibold text-[var(--color-primary-text)] hover:opacity-90 cursor-pointer"
+                >
+                  ใช้ Preset ของประเภทนี้
+                </button>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {VALID_ORGANIZATION_TYPES.map((orgTypeKey) => {
+                  const meta = ORGANIZATION_TYPE_META[orgTypeKey];
+                  const active = orgTypeDraft === orgTypeKey;
+                  return (
+                    <button
+                      key={orgTypeKey}
+                      type="button"
+                      onClick={() => {
+                        setOrgTypeDraft(orgTypeKey);
+                        setFlagDraft((prev) =>
+                          prev ? applyOrganizationPresetToFlags(orgTypeKey, prev, packageCatalog) : prev
+                        );
+                      }}
+                      className={`p-2 rounded-xl border text-left cursor-pointer transition ${
+                        active
+                          ? 'border-[var(--color-primary)] bg-[var(--color-primary-light)]/55 text-[var(--color-text-title)] font-bold'
+                          : 'border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-body)]'
+                      }`}
+                    >
+                      <div className="text-[11px] font-bold truncate">{meta.shortTh}</div>
+                      <div className="text-[10px] text-[var(--color-text-muted)] truncate">
+                        {orgTypeKey === 'school' ? 'BaanPakKru' : 'OrgVerse'}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {packageCatalog.map((pkg) => {

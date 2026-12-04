@@ -49,8 +49,14 @@ import {
 } from 'lucide-react';
 import { FutureNavIcon } from '../components/common/FutureIcon';
 import { PageHeader } from '../components/common/PageShell';
-import { AttendanceRecord, Course, GradeRecord, SystemConfig, Student, Teacher, TimetableSlot, AppLanguage, School, CampusGateGeofence, UserRole, SchoolFeatureFlags, AuthUser, PromotionCampaign } from '../types';
+import { AttendanceRecord, Course, GradeRecord, SystemConfig, Student, Teacher, TimetableSlot, AppLanguage, School, CampusGateGeofence, UserRole, SchoolFeatureFlags, AuthUser, PromotionCampaign, OrganizationType } from '../types';
 import { getModuleTone } from '../lib/moduleTheme';
+import {
+  ORGANIZATION_TYPE_META,
+  VALID_ORGANIZATION_TYPES,
+  getOrgTerms,
+  normalizeOrganizationType,
+} from '../lib/orgTerminology';
 import type { NavTab } from '../components/layout/Sidebar';
 import {
   approveStudentAccountInSupabase,
@@ -91,6 +97,7 @@ import { DEFAULT_SEMESTER_OPTIONS, DEFAULT_STAFF_POSITION_OPTIONS } from '../lib
 import { appendAuditLog, getAuditLogs } from '../lib/auditLog';
 import {
   GAME_CONTROL_CATALOG,
+  applyOrganizationPresetToFlags,
   countEnabledGames,
   getSchoolFeatureFlags,
   saveSchoolFeatureFlags,
@@ -1301,18 +1308,27 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
       tone: 'tone-1',
       groupIcon: Building2,
       items: [
-        { id: 'school_general', label: lang === 'th' ? 'ข้อมูลโรงเรียน & สำรองข้อมูล' : 'General & Backup', icon: Building2 },
+        {
+          id: 'school_general',
+          label: lang === 'th' ? `ข้อมูล${getOrgTerms(activeSchool.organizationType, lang).orgUnit} & สำรองข้อมูล` : 'General & Backup',
+          icon: Building2,
+        },
         { id: 'school_gps', label: lang === 'th' ? 'พิกัด GPS & ประตู' : 'Campus GPS & Gates', icon: MapPin },
         { id: 'attendance_cutoff', label: lang === 'th' ? 'เวลาเข้า-ออก & ตัดสาย' : 'Attendance Cutoff', icon: Clock },
       ],
     },
     {
-      groupLabel: lang === 'th' ? 'บัญชีนักเรียน & ผู้ปกครอง' : 'Student & Parent Accounts',
+      groupLabel:
+        lang === 'th'
+          ? normalizeOrganizationType(activeSchool.organizationType) === 'school'
+            ? 'บัญชีนักเรียน & ผู้ปกครอง'
+            : `บัญชี${getOrgTerms(activeSchool.organizationType, lang).memberPlural} & ลิงก์เข้าใช้`
+          : 'Member & Portal Accounts',
       tone: 'tone-7',
       groupIcon: KeyRound,
       items: [
         { id: 'student_accounts', label: lang === 'th' ? 'อนุมัติ & ออกรหัสบัญชี' : 'Accounts & Passwords', icon: KeyRound, adminOnly: true },
-        { id: 'student_login_config', label: lang === 'th' ? 'ลิงก์โรงเรียน & QR' : 'School Portal Link', icon: GraduationCap, adminOnly: true },
+        { id: 'student_login_config', label: lang === 'th' ? `ลิงก์${getOrgTerms(activeSchool.organizationType, lang).orgUnit} & QR` : 'Portal Link & QR', icon: GraduationCap, adminOnly: true },
       ],
     },
   ];
@@ -1325,6 +1341,8 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
     .filter((section) => section.items.length > 0);
 
   const allVisibleNavItems = settingsNavSections.flatMap((s) => s.items);
+  const activeOrgType = normalizeOrganizationType(activeSchool.organizationType);
+  const orgTerms = getOrgTerms(activeOrgType, lang);
 
   return (
     <div className={`flex flex-col space-y-3 ${getModuleTone('system_settings')}`}>
@@ -1333,7 +1351,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
         compact
         icon={<FutureNavIcon tab="system_settings" size={20} active />}
         kicker={`07 · ${lang === 'th' ? 'ตั้งค่าระบบ & ประสานงาน' : 'Settings & Governance'}`}
-        title={lang === 'th' ? 'ตั้งค่าระบบโรงเรียน' : 'School System Settings'}
+        title={lang === 'th' ? `ตั้งค่าระบบ${orgTerms.orgUnit}` : `${orgTerms.orgUnit} System Settings`}
         description={
           <span className="tabular-nums">
             {lang === 'th'
@@ -2959,7 +2977,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
       {activeTab === 'school_general' && (
         <div className="space-y-6 animate-in fade-in duration-200">
           {['admin', 'super_admin'].includes(currentRole) && (
-            <section className="bg-[var(--color-card)] rounded-2xl p-5 border border-[var(--color-border)] shadow-xs">
+            <section className="bg-[var(--color-card)] rounded-2xl p-5 border border-[var(--color-border)] shadow-xs space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center gap-4">
                 <div className="w-20 h-20 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] overflow-hidden flex items-center justify-center shrink-0">
                   {activeSchool.logoUrl ? (
@@ -2969,8 +2987,12 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   )}
                 </div>
                 <div className="flex-1 space-y-1">
-                  <h3 className="text-sm font-bold text-[var(--color-text-title)]">โลโก้โรงเรียน</h3>
-                  <p className="text-xs text-[var(--color-text-muted)]">ไฟล์ PNG, JPEG หรือ WebP ขนาดไม่เกิน 2 MB โลโก้จะแสดงบนแถบเมนูของโรงเรียน</p>
+                  <h3 className="text-sm font-bold text-[var(--color-text-title)]">
+                    {lang === 'th' ? `โลโก้${orgTerms.orgUnit}` : `${orgTerms.orgUnit} Logo`}
+                  </h3>
+                  <p className="text-xs text-[var(--color-text-muted)]">
+                    ไฟล์ PNG, JPEG หรือ WebP ขนาดไม่เกิน 2 MB โลโก้จะแสดงบนแถบเมนูและเอกสารของ{orgTerms.orgUnit}
+                  </p>
                   {schoolLogoError && <p role="alert" className="text-xs text-rose-600">{schoolLogoError}</p>}
                   {schoolLogoSuccess && <p role="status" className="text-xs text-emerald-700">{schoolLogoSuccess}</p>}
                 </div>
@@ -2990,6 +3012,87 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   <Upload className="w-4 h-4" />
                   {schoolLogoUploading ? 'กำลังอัปโหลด...' : activeSchool.logoUrl ? 'เปลี่ยนโลโก้' : 'อัปโหลดโลโก้'}
                 </button>
+              </div>
+
+              <div className="pt-4 border-t border-[var(--color-border)] space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-bold text-[var(--color-text-title)] flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-[var(--color-primary-text)]" />
+                      <span>ประเภทองค์กร &amp; Preset โมดูลอัตโนมัติ (Dynamic Mode)</span>
+                    </h4>
+                    <p className="text-[11px] text-[var(--color-text-muted)] mt-0.5">
+                      เปลี่ยนชื่อแบรนด์ (BaanPakKru ↔ OrgVerse) คำศัพท์เมนูทั้งระบบ และปิดโมดูลที่ไม่เกี่ยวกับองค์กรให้อัตโนมัติ (ไม่เกินแพ็กเกจปัจจุบัน)
+                    </p>
+                  </div>
+                  <span className={`inline-flex items-center px-2.5 py-1 rounded-lg border text-[11px] font-bold self-start ${ORGANIZATION_TYPE_META[activeOrgType].badgeClass}`}>
+                    {ORGANIZATION_TYPE_META[activeOrgType].labelTh}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
+                  {VALID_ORGANIZATION_TYPES.map((orgTypeKey: OrganizationType) => {
+                    const meta = ORGANIZATION_TYPE_META[orgTypeKey];
+                    const selected = activeOrgType === orgTypeKey;
+                    return (
+                      <button
+                        key={orgTypeKey}
+                        type="button"
+                        onClick={async () => {
+                          if (!onUpdateSchool || selected) return;
+                          try {
+                            await onUpdateSchool({ organizationType: orgTypeKey });
+                            const nextFlags = applyOrganizationPresetToFlags(orgTypeKey, localFlags);
+                            setLocalFlags(nextFlags);
+                            saveSchoolFeatureFlags(activeSchool.id, nextFlags);
+                            onUpdateFeatureFlags?.(nextFlags);
+                            setSaveSuccess(true);
+                            setTimeout(() => setSaveSuccess(false), 3000);
+                          } catch (error) {
+                            setSaveError(error instanceof Error ? error.message : 'เปลี่ยนประเภทองค์กรไม่สำเร็จ');
+                          }
+                        }}
+                        className={`p-3 rounded-xl border text-left transition cursor-pointer flex flex-col justify-between gap-2 ${
+                          selected
+                            ? 'border-[var(--color-primary)] bg-[var(--color-primary-light)]/55 shadow-xs'
+                            : 'border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:bg-[var(--color-card)]'
+                        }`}
+                      >
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-[var(--color-text-title)]">{meta.shortTh}</span>
+                            {selected && <CheckCircle2 className="w-4 h-4 text-[var(--color-primary-text)] shrink-0" />}
+                          </div>
+                          <p className="text-[10px] text-[var(--color-text-muted)] leading-relaxed">{meta.examplesTh}</p>
+                        </div>
+                        <span className="text-[10px] font-semibold text-[var(--color-primary-text)]">
+                          {orgTypeKey === 'school' ? 'แบรนด์ BaanPakKru' : 'แบรนด์ OrgVerse'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <span className="text-[11px] text-[var(--color-text-muted)]">
+                    ต้องการรีเซ็ตเฉพาะเปิด-ปิดโมดูลตาม Preset ของ “{ORGANIZATION_TYPE_META[activeOrgType].shortTh}” โดยคงสิทธิ์แพ็กเกจเดิม?
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextFlags = applyOrganizationPresetToFlags(activeOrgType, localFlags);
+                      setLocalFlags(nextFlags);
+                      saveSchoolFeatureFlags(activeSchool.id, nextFlags);
+                      onUpdateFeatureFlags?.(nextFlags);
+                      setSaveSuccess(true);
+                      setTimeout(() => setSaveSuccess(false), 3000);
+                    }}
+                    className="btn-tool-neutral h-8 px-3 text-[11px]"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>ใช้ Preset โมดูลอีกครั้ง</span>
+                  </button>
+                </div>
               </div>
             </section>
           )}

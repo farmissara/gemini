@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Teacher, AppLanguage, UserRole, TeacherPortfolioWork, LeaveRequest } from '../types';
+import { Teacher, AppLanguage, UserRole, TeacherPortfolioWork, LeaveRequest, OrganizationType } from '../types';
 import { ModuleTourTrigger } from '../components/guide/GuideTourContext';
 import { FutureNavIcon } from '../components/common/FutureIcon';
 import { BaseModal } from '../components/common/BaseModal';
 import { PageHeader } from '../components/common/PageShell';
+import { getOrgTerms, normalizeOrganizationType } from '../lib/orgTerminology';
 import { 
   GraduationCap, 
   Search, 
@@ -85,6 +86,7 @@ interface TeachersViewProps {
   staffPositionOptions?: string[];
   onUpdateStaffPositionOptions?: (options: string[]) => Promise<void> | void;
   academicYear?: string;
+  organizationType?: OrganizationType;
 }
 
 const getSubordinateTeacherIds = (teachers: Teacher[], teacherId: string): Set<string> => {
@@ -119,6 +121,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
   staffPositionOptions = [],
   onUpdateStaffPositionOptions,
   academicYear = '2569',
+  organizationType = 'school',
 }) => {
   const teachers = useMemo(() => mergeTeachersWithHrCache(schoolId, rawTeachers), [schoolId, rawTeachers]);
   const { presets, updatePresets } = useSchoolCustomPresets(schoolId);
@@ -693,16 +696,20 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
     await submitTeacherInvite();
   };
 
+  const resolvedOrgType = normalizeOrganizationType(organizationType);
+  const orgTerms = getOrgTerms(resolvedOrgType, lang);
+  const isSchoolOrg = resolvedOrgType === 'school';
+
   return (
     <div className={`${getModuleTone('teachers')} h-full flex flex-col min-h-0 overflow-hidden space-y-4`}>
       {/* Compact Header and Controls */}
       <PageHeader
         compact
         icon={<FutureNavIcon tab="teachers" size={20} active />}
-        kicker={`01 · ${lang === 'th' ? 'ทะเบียน & ตารางเรียน' : 'Directory & Schedule'}`}
+        kicker={`01 · ${isSchoolOrg ? (lang === 'th' ? 'ทะเบียน & ตารางเรียน' : 'Directory & Schedule') : (lang === 'th' ? 'ทำเนียบบุคลากร & โครงสร้าง' : 'Directory & Structure')}`}
         title={
           <>
-            {lang === 'th' ? 'บุคลากรและครู' : 'Faculty & Staff'}
+            {orgTerms.leaderPlural}
             <span className="ml-2 text-xs font-normal text-[var(--color-text-muted)] tabular-nums">
               · {filteredTeachers.length} {lang === 'th' ? 'คน' : 'staff'}
             </span>

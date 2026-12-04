@@ -30,6 +30,7 @@ import type { SystemSettingsTab } from '../../views/SystemSettingsView';
 import type { SchoolPolicyId } from '../../lib/schoolPermissions';
 import type { ThaiHoliday } from '../../lib/thaiHolidays';
 import { getModuleTone } from '../../lib/moduleTheme';
+import { getOrgTerms, normalizeOrganizationType } from '../../lib/orgTerminology';
 import { FutureIconBadge, FutureNavIcon } from '../common/FutureIcon';
 
 export interface AdminCategoryActionItem {
@@ -147,6 +148,9 @@ export const AdminDashboardWorkspace: React.FC<AdminDashboardWorkspaceProps> = (
   simplifiedView = false,
   onToggleSimplifiedView,
 }) => {
+  const orgType = normalizeOrganizationType(school?.organizationType);
+  const orgTerms = getOrgTerms(orgType, lang);
+  const isSchoolOrg = orgType === 'school';
   const totalPendingActions = pendingLeaveCount + ungradedHomeworkCount;
   const activeGatesCount = campusGates.filter((gate) => gate.isActive !== false).length;
   const hasGpsConfigured = Boolean(school?.latitude && school?.longitude) || activeGatesCount > 0;
@@ -202,9 +206,11 @@ export const AdminDashboardWorkspace: React.FC<AdminDashboardWorkspaceProps> = (
     if (teacherLeavesTodayCount > 0 && isModuleEnabled('timetable')) {
       rows.push({
         id: 'staff-leave',
-        groupLabel: lang === 'th' ? 'วิชาการ' : 'Academics',
+        groupLabel: isSchoolOrg ? (lang === 'th' ? 'วิชาการ' : 'Academics') : (lang === 'th' ? 'บุคลากร' : 'Staffing'),
         groupColorClass: 'text-blue-700 dark:text-blue-300',
-        label: lang === 'th' ? 'ครูลาวันนี้ (จัดครูสอนแทน)' : 'Teachers on Leave Today',
+        label: isSchoolOrg
+          ? (lang === 'th' ? 'ครูลาวันนี้ (จัดครูสอนแทน)' : 'Teachers on Leave Today')
+          : (lang === 'th' ? `${orgTerms.leader}ลาวันนี้ (จัดผู้ปฏิบัติงานแทน)` : `${orgTerms.leader} on Leave Today`),
         value: `${teacherLeavesTodayCount} ${lang === 'th' ? 'คน' : 'staff'}`,
         urgent: true,
         onClick: () => onNavigate('timetable'),
@@ -230,9 +236,11 @@ export const AdminDashboardWorkspace: React.FC<AdminDashboardWorkspaceProps> = (
     if (ungradedHomeworkCount > 0 && isModuleEnabled('homework')) {
       rows.push({
         id: 'homework',
-        groupLabel: lang === 'th' ? 'การบ้าน' : 'Homework',
+        groupLabel: isSchoolOrg ? (lang === 'th' ? 'การบ้าน' : 'Homework') : (lang === 'th' ? 'งาน' : 'Tasks'),
         groupColorClass: 'text-emerald-700 dark:text-emerald-300',
-        label: lang === 'th' ? 'การบ้านรอตรวจ' : 'Homework to Grade',
+        label: isSchoolOrg
+          ? (lang === 'th' ? 'การบ้านรอตรวจ' : 'Homework to Grade')
+          : (lang === 'th' ? `${orgTerms.task}รอตรวจ` : `${orgTerms.task} to Review`),
         value: `${ungradedHomeworkCount} ${lang === 'th' ? 'ชิ้น' : 'items'}`,
         urgent: true,
         onClick: () => onNavigate('homework'),
@@ -243,8 +251,10 @@ export const AdminDashboardWorkspace: React.FC<AdminDashboardWorkspaceProps> = (
         id: 'unchecked',
         groupLabel: lang === 'th' ? 'ประตู' : 'Gate',
         groupColorClass: 'text-emerald-700 dark:text-emerald-300',
-        label: lang === 'th' ? 'นักเรียนยังไม่สแกนเข้าวันนี้' : 'Unchecked Students Today',
-        value: `${uncheckedTodayCount} ${lang === 'th' ? 'คน' : 'students'}`,
+        label: isSchoolOrg
+          ? (lang === 'th' ? 'นักเรียนยังไม่สแกนเข้าวันนี้' : 'Unchecked Students Today')
+          : (lang === 'th' ? `${orgTerms.memberPlural}ยังไม่ลงเวลาวันนี้` : `Unchecked ${orgTerms.memberPlural} Today`),
+        value: `${uncheckedTodayCount} ${lang === 'th' ? 'คน' : orgTerms.memberPlural.toLowerCase()}`,
         onClick: () => onNavigate('attendance'),
       });
     }
@@ -275,43 +285,43 @@ export const AdminDashboardWorkspace: React.FC<AdminDashboardWorkspaceProps> = (
       ? [
           isModuleEnabled('timetable') && {
             id: 'timetable',
-            label: lang === 'th' ? 'ตารางสอนวันนี้' : 'Timetable',
-            meta: lang === 'th' ? `${todayScheduledSlots.length} คาบเรียนวันนี้` : `${todayScheduledSlots.length} slots today`,
+            label: isSchoolOrg ? (lang === 'th' ? 'ตารางสอนวันนี้' : 'Timetable') : (lang === 'th' ? 'ตารางงาน / อบรมวันนี้' : 'Schedule'),
+            meta: lang === 'th' ? `${todayScheduledSlots.length} ${isSchoolOrg ? 'คาบเรียนวันนี้' : 'รายการวันนี้'}` : `${todayScheduledSlots.length} slots today`,
             icon: Calendar,
             onClick: () => onNavigate('timetable'),
           },
           isModuleEnabled('attendance') && {
             id: 'attendance',
-            label: lang === 'th' ? 'เช็คชื่อ & เวลาเรียน' : 'Attendance',
-            meta: lang === 'th' ? `เช็คแล้ว ${totalForDate} · มาตรงเวลา ${onTimePercent}%` : `${totalForDate} checked · ${onTimePercent}% on-time`,
+            label: isSchoolOrg ? (lang === 'th' ? 'เช็คชื่อ & เวลาเรียน' : 'Attendance') : orgTerms.attendanceTitle,
+            meta: lang === 'th' ? `เช็คแล้ว ${totalForDate} · ตรงเวลา ${onTimePercent}%` : `${totalForDate} checked · ${onTimePercent}% on-time`,
             icon: QrCode,
             onClick: () => onNavigate('attendance'),
           },
           isModuleEnabled('gradebook') && {
             id: 'gradebook',
-            label: lang === 'th' ? 'บันทึกคะแนน' : 'Gradebook',
-            meta: lang === 'th' ? `${gradesCount} รายการคะแนน` : `${gradesCount} grade records`,
+            label: isSchoolOrg ? (lang === 'th' ? 'บันทึกคะแนน' : 'Gradebook') : orgTerms.evaluation,
+            meta: lang === 'th' ? `${gradesCount} รายการ` : `${gradesCount} records`,
             icon: Award,
             onClick: () => onNavigate('gradebook'),
           },
           isModuleEnabled('homework') && {
             id: 'homework',
-            label: lang === 'th' ? 'ตรวจการบ้าน & ภาระงาน' : 'Homework & Tasks',
+            label: isSchoolOrg ? (lang === 'th' ? 'ตรวจการบ้าน & ภาระงาน' : 'Homework & Tasks') : orgTerms.task,
             meta: lang === 'th' ? `รอตรวจ ${ungradedHomeworkCount} ชิ้น` : `${ungradedHomeworkCount} to review`,
             icon: FileCheck2,
             onClick: () => onNavigate('homework'),
           },
           isModuleEnabled('announcements') && {
             id: 'announcements',
-            label: lang === 'th' ? 'ประกาศโรงเรียน' : 'Announcements',
+            label: isSchoolOrg ? (lang === 'th' ? 'ประกาศโรงเรียน' : 'Announcements') : (lang === 'th' ? `ประกาศ${orgTerms.orgUnit}` : 'Announcements'),
             meta: lang === 'th' ? `${announcementsCount} ประกาศในระบบ` : `${announcementsCount} posts`,
             icon: BellRing,
             onClick: () => onNavigate('announcements'),
           },
           isModuleEnabled('students') && {
             id: 'students',
-            label: lang === 'th' ? 'ค้นทะเบียนนักเรียน' : 'Student Registry',
-            meta: lang === 'th' ? `${totalStudents} คน · กำลังเรียน ${activeStudents}` : `${totalStudents} total · ${activeStudents} active`,
+            label: isSchoolOrg ? (lang === 'th' ? 'ค้นทะเบียนนักเรียน' : 'Student Registry') : (lang === 'th' ? `ทะเบียน${orgTerms.memberPlural}` : `${orgTerms.member} Registry`),
+            meta: lang === 'th' ? `${totalStudents} คน · ใช้งาน ${activeStudents}` : `${totalStudents} total · ${activeStudents} active`,
             icon: Users,
             onClick: () => onNavigate('students'),
           },
@@ -319,46 +329,46 @@ export const AdminDashboardWorkspace: React.FC<AdminDashboardWorkspaceProps> = (
       : [
           isModuleEnabled('timetable') && {
             id: 'timetable',
-            label: lang === 'th' ? 'ตารางสอนวันนี้' : 'Today’s Timetable',
-            meta: lang === 'th' ? `${todayScheduledSlots.length} คาบเรียนวันนี้` : `${todayScheduledSlots.length} slots today`,
+            label: isSchoolOrg ? (lang === 'th' ? 'ตารางสอนวันนี้' : 'Today’s Timetable') : (lang === 'th' ? 'ตารางงาน / อบรมวันนี้' : 'Today’s Schedule'),
+            meta: lang === 'th' ? `${todayScheduledSlots.length} ${isSchoolOrg ? 'คาบเรียนวันนี้' : 'รายการวันนี้'}` : `${todayScheduledSlots.length} slots today`,
             icon: Calendar,
             onClick: () => onNavigate('timetable'),
           },
           isModuleEnabled('attendance') && {
             id: 'attendance',
-            label: lang === 'th' ? 'เช็คชื่อโรงเรียน' : 'Attendance',
-            meta: lang === 'th' ? `เช็คแล้ว ${totalForDate} · มาตรงเวลา ${onTimePercent}%` : `${totalForDate} checked · ${onTimePercent}% on-time`,
+            label: isSchoolOrg ? (lang === 'th' ? 'เช็คชื่อโรงเรียน' : 'Attendance') : orgTerms.attendanceTitle,
+            meta: lang === 'th' ? `เช็คแล้ว ${totalForDate} · ตรงเวลา ${onTimePercent}%` : `${totalForDate} checked · ${onTimePercent}% on-time`,
             icon: QrCode,
             onClick: () => onNavigate('attendance'),
           },
           isModuleEnabled('gradebook') && {
             id: 'gradebook',
-            label: lang === 'th' ? 'บันทึกคะแนน & ตัวชี้วัด' : 'Grades & Indicators',
+            label: orgTerms.evaluation,
             meta: unclaimedCentralPacksCount > 0
-              ? (lang === 'th' ? `${gradesCount} คะแนน · ข้อสอบใหม่ ${unclaimedCentralPacksCount}` : `${gradesCount} grades · ${unclaimedCentralPacksCount} new`)
-              : (lang === 'th' ? `${gradesCount} รายการคะแนน` : `${gradesCount} grade records`),
+              ? (lang === 'th' ? `${gradesCount} คะแนน · ข้อสอบใหม่ ${unclaimedCentralPacksCount}` : `${gradesCount} scores · ${unclaimedCentralPacksCount} new`)
+              : (lang === 'th' ? `${gradesCount} รายการ` : `${gradesCount} records`),
             icon: Award,
             urgent: unclaimedCentralPacksCount > 0,
             onClick: () => onNavigate('gradebook'),
           },
           isModuleEnabled('homework') && {
             id: 'homework',
-            label: lang === 'th' ? 'ตรวจการบ้าน & ภาระงาน' : 'Homework & Tasks',
+            label: orgTerms.task,
             meta: lang === 'th' ? `รอตรวจ ${ungradedHomeworkCount} ชิ้น` : `${ungradedHomeworkCount} to review`,
             icon: FileCheck2,
             onClick: () => onNavigate('homework'),
           },
           isModuleEnabled('announcements') && {
             id: 'announcements',
-            label: lang === 'th' ? 'ข่าวสาร & ประกาศโรงเรียน' : 'Announcements',
+            label: isSchoolOrg ? (lang === 'th' ? 'ข่าวสาร & ประกาศโรงเรียน' : 'Announcements') : (lang === 'th' ? `ข่าวสาร & ประกาศ${orgTerms.orgUnit}` : 'Announcements'),
             meta: lang === 'th' ? `${announcementsCount} ประกาศในระบบ` : `${announcementsCount} posts`,
             icon: BellRing,
             onClick: () => onNavigate('announcements'),
           },
           isModuleEnabled('students') && {
             id: 'students',
-            label: lang === 'th' ? 'ทะเบียนนักเรียน' : 'Student Registry',
-            meta: lang === 'th' ? `${totalStudents} คน · กำลังเรียน ${activeStudents}` : `${totalStudents} total · ${activeStudents} active`,
+            label: isSchoolOrg ? (lang === 'th' ? 'ทะเบียนนักเรียน' : 'Student Registry') : (lang === 'th' ? `ทะเบียน${orgTerms.memberPlural}` : `${orgTerms.member} Directory`),
+            meta: lang === 'th' ? `${totalStudents} คน · ใช้งาน ${activeStudents}` : `${totalStudents} total · ${activeStudents} active`,
             icon: Users,
             onClick: () => onNavigate('students'),
           },

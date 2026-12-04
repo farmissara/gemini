@@ -24,11 +24,12 @@ import {
   Filter,
   X
 } from 'lucide-react';
-import { AuthUser, Course, CourseType, GradeRecord, GradingSystem, LearningStrandId, Student, Teacher, UserRole } from '../types';
+import { AuthUser, Course, CourseType, GradeRecord, GradingSystem, LearningStrandId, OrganizationType, Student, Teacher, UserRole } from '../types';
 import { PagedList } from '../components/PagedList';
 import { ModuleTourTrigger } from '../components/guide/GuideTourContext';
 import { FutureNavIcon } from '../components/common/FutureIcon';
 import { PageHeader } from '../components/common/PageShell';
+import { getOrgTerms, normalizeOrganizationType } from '../lib/orgTerminology';
 import {
   getCourseDuplicateExtraIds,
   getCourseDuplicateReasons,
@@ -72,6 +73,7 @@ interface CoursesViewProps {
   academicYear?: string;
   currentSemester?: string;
   showPrimaryCourseCredits?: boolean;
+  organizationType?: OrganizationType;
 }
 
 const DEPARTMENTS = [
@@ -110,6 +112,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
   academicYear = '2569',
   currentSemester = '1',
   showPrimaryCourseCredits = false,
+  organizationType = 'school',
 }) => {
   const isAdmin = currentRole === 'admin' || currentRole === 'super_admin';
   const canManageCourses = isAdmin;
@@ -542,17 +545,21 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
     });
   };
 
+  const resolvedOrgType = normalizeOrganizationType(organizationType);
+  const orgTerms = getOrgTerms(resolvedOrgType, 'th');
+  const isSchoolOrg = resolvedOrgType === 'school';
+
   return (
     <div className={`${getModuleTone('courses')} h-full flex flex-col min-h-0 overflow-hidden space-y-4`}>
       {/* Compact Single-Row Header */}
       <PageHeader
         compact
-        kicker="01 · ทะเบียน & ตารางเรียน"
+        kicker={isSchoolOrg ? '01 · ทะเบียน & ตารางเรียน' : '01 · หลักสูตร & โครงการองค์กร'}
         title={
           <>
-            หลักสูตรและรายวิชา
+            {isSchoolOrg ? 'หลักสูตรและรายวิชา' : orgTerms.course}
             <span className="ml-2 text-xs font-normal text-[var(--color-text-muted)] tabular-nums">
-              · {courses.length} วิชา
+              · {courses.length} {isSchoolOrg ? 'วิชา' : 'รายการ'}
             </span>
           </>
         }

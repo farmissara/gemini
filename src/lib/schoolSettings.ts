@@ -68,6 +68,10 @@ export function getGradingScaleLegend(gradingSystem: GradingSystem): string {
 
 export function getSchoolSettingsUpdate(updates: Partial<School>) {
   return {
+    ...(updates.nameTh !== undefined && updates.nameTh.trim() ? { name_th: updates.nameTh.trim() } : {}),
+    ...(updates.nameEn !== undefined && updates.nameEn.trim() ? { name_en: updates.nameEn.trim() } : {}),
+    ...(updates.type !== undefined ? { type: updates.type } : {}),
+    ...(updates.organizationType !== undefined ? { organization_type: updates.organizationType } : {}),
     ...(updates.academicYear !== undefined ? { academic_year: updates.academicYear } : {}),
     ...(updates.currentSemester !== undefined ? { current_semester: updates.currentSemester } : {}),
     ...(updates.semesterOptions !== undefined ? { semester_options: updates.semesterOptions } : {}),

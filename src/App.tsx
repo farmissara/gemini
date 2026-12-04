@@ -18,6 +18,7 @@ import {
   isTabEnabledByFeatureFlags,
 } from './lib/schoolFeatureFlags';
 import { isAllowedProgramModeForRole } from './lib/attendanceScope';
+import { getOrgTerms, resolveBrandIdentity } from './lib/orgTerminology';
 import type { QuickWarpTarget } from './components/layout/QuickWarpHud';
 import { loadSchoolLessons } from './lib/lmsPersistence';
 import { getLocalDateString } from './lib/date';
@@ -490,6 +491,25 @@ export const App: React.FC = () => {
     schoolCourses: scope.schoolCourses,
   });
 
+  useEffect(() => {
+    if (!data.currentUser || typeof document === 'undefined') return;
+    const isDevPlatform = data.currentRole === 'super_admin' && !data.isSuperAdminSchoolView;
+    const brand = resolveBrandIdentity({
+      organizationType: isDevPlatform ? undefined : data.activeSchool?.organizationType,
+    });
+    const suffix = prefs.lang === 'th' ? brand.documentTitleSuffixTh : brand.documentTitleSuffixEn;
+    const orgName = (prefs.lang === 'th' ? data.activeSchool?.nameTh : data.activeSchool?.nameEn) || '';
+    document.title = !isDevPlatform && orgName ? `${orgName} · ${brand.brandName}` : suffix;
+  }, [
+    data.currentUser?.id,
+    data.currentRole,
+    data.isSuperAdminSchoolView,
+    data.activeSchool?.organizationType,
+    data.activeSchool?.nameTh,
+    data.activeSchool?.nameEn,
+    prefs.lang,
+  ]);
+
   if (!data.currentUser) {
     return (
       <AuthLayout
@@ -899,6 +919,15 @@ export const App: React.FC = () => {
     }
   };
 
+  const activeOrgType = data.activeSchool?.organizationType;
+  const activeBrandIdentity = resolveBrandIdentity({
+    organizationType:
+      data.currentRole === 'super_admin' && !data.isSuperAdminSchoolView
+        ? undefined
+        : activeOrgType,
+  });
+  const activeOrgTerms = getOrgTerms(activeOrgType, prefs.lang);
+
   return (
     <SchoolDataProvider value={data}>
       <NavigationProvider value={nav}>
@@ -1038,6 +1067,7 @@ export const App: React.FC = () => {
             canWarpSchoolFarm={canWarpSchoolFarm}
             canWarpIsland={canWarpIsland}
             onQuickWarp={handleQuickWarp}
+            organizationType={activeOrgType}
           />
         )}
 
@@ -1059,7 +1089,11 @@ export const App: React.FC = () => {
             />
             <div className="relative w-64 max-w-[85vw] bg-[var(--color-card)] text-[var(--color-text-body)] h-full shadow-2xl flex flex-col z-10 animate-in slide-in-from-left duration-200 border-r border-[var(--color-border)]">
               <div className="p-3 border-b border-[var(--color-border)] flex items-center justify-between">
-                <span className="font-bold text-xs text-[var(--color-text-title)]">เมนูระบบโรงเรียน (BaanPakKru · บ้านพักครู)</span>
+                <span className="font-bold text-xs text-[var(--color-text-title)]">
+                  {prefs.lang === 'th'
+                    ? `เมนูระบบ${activeOrgTerms.orgUnit} (${activeBrandIdentity.brandName})`
+                    : `${activeOrgTerms.orgUnit} Menu (${activeBrandIdentity.brandName})`}
+                </span>
                 <button
                   type="button"
                   onClick={() => prefs.setIsMobileMenuOpen(false)}
@@ -1090,6 +1124,7 @@ export const App: React.FC = () => {
                   schoolPermissions={scope.schoolPermissions}
                   adminSimplifiedView={prefs.adminSimplifiedView}
                   onToggleAdminSimplifiedView={() => prefs.setAdminSimplifiedView((prev) => !prev)}
+                  organizationType={activeOrgType}
                 />
               </div>
             </div>
@@ -1125,45 +1160,47 @@ export const App: React.FC = () => {
                     prefs.setIsSidebarCollapsed((prev) => !prev);
                   }
                 }}
-                adminSimplifiedView={prefs.adminSimplifiedView}
-                onToggleAdminSimplifiedView={() => prefs.setAdminSimplifiedView((prev) => !prev)}
-              />
-            </div>
-          )}
-
-          <main className={`flex-1 w-full max-w-full min-w-0 min-h-0 flex flex-col ${nav.useImmersiveGameLayout || isIslandView ? 'p-0 overflow-hidden bg-gradient-to-b from-[#7DD3FC] via-[#BAE6FD] to-[#DCFCE7]' : `app-workspace ${getModuleTone(nav.currentTab)} p-4 sm:p-5 lg:p-7 pb-20 md:pb-8 ${nav.currentTab === 'students' ? 'overflow-hidden' : 'overflow-y-auto'}`}`}>
-            <div className={`${nav.useImmersiveGameLayout || isIslandView ? 'max-w-none h-full' : 'w-full max-w-[1440px] mx-auto'} min-w-0 flex-1 min-h-0 flex flex-col`}>
-              {!nav.useImmersiveGameLayout && prefs.focusMode && (
-                <FocusToolbar
-                  currentTab={nav.currentTab}
-                  programMode={nav.programMode}
-                  currentRole={data.currentRole}
-                  isSuperAdminSchoolView={data.isSuperAdminSchoolView}
-                  lang={prefs.lang}
-                  featureFlags={scope.activeFeatureFlags}
-                  schoolPermissions={scope.schoolPermissions}
-                  onNavigateTab={nav.navigateToAppTab}
-                  onChangeProgramMode={nav.handleChangeProgramMode}
-                  onExitFocusMode={() => prefs.setFocusMode(false)}
                   adminSimplifiedView={prefs.adminSimplifiedView}
+                  onToggleAdminSimplifiedView={() => prefs.setAdminSimplifiedView((prev) => !prev)}
+                  organizationType={activeOrgType}
                 />
-              )}
+              </div>
+            )}
 
-              {!nav.useImmersiveGameLayout && !prefs.focusMode && data.currentRole === 'super_admin' && data.isSuperAdminSchoolView && (
-                <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-4 py-2.5">
-                  <div className="text-xs font-medium text-[var(--color-text-body)] truncate">
-                    {prefs.lang === 'th' ? 'กำลังตรวจสอบโรงเรียน:' : 'Inspecting school:'}{' '}
-                    <strong className="font-semibold text-[var(--color-text-title)]">{data.activeSchool.nameTh}</strong>
+            <main className={`flex-1 w-full max-w-full min-w-0 min-h-0 flex flex-col ${nav.useImmersiveGameLayout || isIslandView ? 'p-0 overflow-hidden bg-gradient-to-b from-[#7DD3FC] via-[#BAE6FD] to-[#DCFCE7]' : `app-workspace ${getModuleTone(nav.currentTab)} p-4 sm:p-5 lg:p-7 pb-20 md:pb-8 ${nav.currentTab === 'students' ? 'overflow-hidden' : 'overflow-y-auto'}`}`}>
+              <div className={`${nav.useImmersiveGameLayout || isIslandView ? 'max-w-none h-full' : 'w-full max-w-[1440px] mx-auto'} min-w-0 flex-1 min-h-0 flex flex-col`}>
+                {!nav.useImmersiveGameLayout && prefs.focusMode && (
+                  <FocusToolbar
+                    currentTab={nav.currentTab}
+                    programMode={nav.programMode}
+                    currentRole={data.currentRole}
+                    isSuperAdminSchoolView={data.isSuperAdminSchoolView}
+                    lang={prefs.lang}
+                    featureFlags={scope.activeFeatureFlags}
+                    schoolPermissions={scope.schoolPermissions}
+                    onNavigateTab={nav.navigateToAppTab}
+                    onChangeProgramMode={nav.handleChangeProgramMode}
+                    onExitFocusMode={() => prefs.setFocusMode(false)}
+                    adminSimplifiedView={prefs.adminSimplifiedView}
+                    organizationType={activeOrgType}
+                  />
+                )}
+
+                {!nav.useImmersiveGameLayout && !prefs.focusMode && data.currentRole === 'super_admin' && data.isSuperAdminSchoolView && (
+                  <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-4 py-2.5">
+                    <div className="text-xs font-medium text-[var(--color-text-body)] truncate">
+                      {prefs.lang === 'th' ? `กำลังตรวจสอบ${activeOrgTerms.orgUnit}:` : `Inspecting ${activeOrgTerms.orgUnit.toLowerCase()}:`}{' '}
+                      <strong className="font-semibold text-[var(--color-text-title)]">{data.activeSchool.nameTh}</strong>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => nav.navigateToAppTab('super_admin_console')}
+                      className="btn-tool-neutral h-8 px-3 shrink-0 whitespace-nowrap"
+                    >
+                      {prefs.lang === 'th' ? `ออกจากโหมด${activeOrgTerms.orgUnit} (กลับหน้าผู้พัฒนา)` : 'Exit Org View (Developer Mode)'}
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => nav.navigateToAppTab('super_admin_console')}
-                    className="btn-tool-neutral h-8 px-3 shrink-0 whitespace-nowrap"
-                  >
-                    {prefs.lang === 'th' ? 'ออกจากโหมดโรงเรียน (กลับหน้าผู้พัฒนา)' : 'Exit School View (Developer Mode)'}
-                  </button>
-                </div>
-              )}
+                )}
 
               <SchoolErpViewSwitch
                 programMode={nav.programMode}

@@ -1,0 +1,488 @@
+import type { AppLanguage, OrganizationType, UserRole } from '../types';
+
+export type BrandKey = 'baanpakkru' | 'orgverse';
+
+export interface OrganizationTypeMeta {
+  id: OrganizationType;
+  labelTh: string;
+  labelEn: string;
+  shortTh: string;
+  shortEn: string;
+  descTh: string;
+  descEn: string;
+  examplesTh: string;
+  defaultSchoolType: 'public' | 'private';
+  recommendedHighlightsTh: string[];
+  badgeClass: string;
+}
+
+export const ORGANIZATION_TYPE_META: Record<OrganizationType, OrganizationTypeMeta> = {
+  school: {
+    id: 'school',
+    labelTh: 'โรงเรียน / สถานศึกษา',
+    labelEn: 'School / Academy',
+    shortTh: 'สถานศึกษา',
+    shortEn: 'School',
+    descTh: 'ครบชุดงานวิชาการ ปพ.1–ปพ.6, DMC, พอร์ทัลผู้ปกครอง, SDQ, ห้องพยาบาล และกิจกรรมเสริมทักษะ',
+    descEn: 'Full K-12 academics, Pp.1-6 transcripts, parent portal, student care, and interactive labs.',
+    examplesTh: 'โรงเรียนรัฐ/เอกชน, วิทยาลัย, โรงเรียนสาธิต',
+    defaultSchoolType: 'public',
+    recommendedHighlightsTh: ['ทะเบียน DMC & ปพ.1–6', 'พอร์ทัลผู้ปกครอง & SDQ', 'เช็คชื่อ QR·GPS & LMS'],
+    badgeClass: 'bg-blue-50 text-blue-800 border-blue-200 dark:bg-blue-950/50 dark:text-blue-200 dark:border-blue-800',
+  },
+  training_center: {
+    id: 'training_center',
+    labelTh: 'สถาบันฝึกอบรม / กวดวิชา',
+    labelEn: 'Training Center / Institute',
+    shortTh: 'สถาบันอบรม',
+    shortEn: 'Training',
+    descTh: 'เน้นระบบหลักสูตร ตารางรอบสอน เช็คชื่อ QR·GPS คลังข้อสอบ LMS บิล PromptPay และเกียรติบัตร',
+    descEn: 'Focused on training cohorts, scheduling, QR/GPS check-in, LMS exams, billing & certificates.',
+    examplesTh: 'ศูนย์กวดวิชา, สถาบันภาษา/คอมพิวเตอร์, โรงเรียนสอนอาชีพ',
+    defaultSchoolType: 'private',
+    recommendedHighlightsTh: ['หลักสูตร & รอบอบรม', 'LMS & คลังข้อสอบกลาง', 'ใบแจ้งหนี้ PromptPay'],
+    badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-200 dark:border-indigo-800',
+  },
+  company: {
+    id: 'company',
+    labelTh: 'บริษัทเอกชน / SME / องค์กร',
+    labelEn: 'Company / Enterprise / SME',
+    shortTh: 'บริษัท/SME',
+    shortEn: 'Company',
+    descTh: 'ปิดเมนูโรงเรียน (ปพ./ผู้ปกครอง) แล้วชูระบบลงเวลา GPS/Kiosk ใบลา ทำเนียบพนักงาน อบรม HR พัสดุ & บิล',
+    descEn: 'Disables school-only modules and highlights GPS/Kiosk attendance, leave, HR, training LMS & assets.',
+    examplesTh: 'บริษัทจำกัด, SME, ร้านค้าหลายสาขา, สตาร์ทอัพ',
+    defaultSchoolType: 'private',
+    recommendedHighlightsTh: ['ลงเวลา GPS/QR & ใบลา', 'ทำเนียบพนักงาน & อบรม HR', 'คลังพัสดุ-ครุภัณฑ์ & ใบแจ้งหนี้'],
+    badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-200 dark:border-emerald-800',
+  },
+  government: {
+    id: 'government',
+    labelTh: 'หน่วยงานราชการ / อปท. / มูลนิธิ',
+    labelEn: 'Government / Municipality / NGO',
+    shortTh: 'หน่วยงานรัฐ/อปท.',
+    shortEn: 'Government',
+    descTh: 'บริหารกำลังคน กอง/ฝ่าย ลงเวลา GPS ลาออนไลน์ อบรมพัฒนาบุคลากร พัสดุครุภัณฑ์ และรายงานผู้บริหาร',
+    descEn: 'Public-sector workforce, GPS attendance, e-leave, staff training LMS, asset registry & executive reports.',
+    examplesTh: 'เทศบาล, อบต., กรม/กอง, สมาคม, มูลนิธิ',
+    defaultSchoolType: 'public',
+    recommendedHighlightsTh: ['ทะเบียนเจ้าหน้าที่ & กอง/ฝ่าย', 'ลงเวลา GPS & อนุมัติใบลา', 'ทะเบียนครุภัณฑ์ & ประเมิน KPI'],
+    badgeClass: 'bg-teal-50 text-teal-800 border-teal-200 dark:bg-teal-950/50 dark:text-teal-200 dark:border-teal-800',
+  },
+};
+
+export const VALID_ORGANIZATION_TYPES: OrganizationType[] = [
+  'school',
+  'training_center',
+  'company',
+  'government',
+];
+
+export function normalizeOrganizationType(value?: string | null): OrganizationType {
+  if (value === 'training_center' || value === 'company' || value === 'government') {
+    return value;
+  }
+  return 'school';
+}
+
+export function isNonSchoolOrganization(value?: OrganizationType | string | null): boolean {
+  return normalizeOrganizationType(value) !== 'school';
+}
+
+export interface BrandIdentity {
+  brandKey: BrandKey;
+  brandName: string;
+  brandNameTh: string;
+  brandNameEn: string;
+  subtitleTh: string;
+  subtitleEn: string;
+  heroEyebrowTh: string;
+  heroEyebrowEn: string;
+  heroHeadlineTh: string;
+  heroHeadlineEn: string;
+  heroBodyTh: string;
+  heroBodyEn: string;
+  documentTitleSuffixTh: string;
+  documentTitleSuffixEn: string;
+}
+
+export const BRAND_IDENTITIES: Record<BrandKey, BrandIdentity> = {
+  baanpakkru: {
+    brandKey: 'baanpakkru',
+    brandName: 'BaanPakKru',
+    brandNameTh: 'บ้านพักครู',
+    brandNameEn: 'BaanPakKru',
+    subtitleTh: 'ระบบช่วยงานโรงเรียนและลดภาระคุณครู',
+    subtitleEn: 'Smart School & Teacher Operations',
+    heroEyebrowTh: 'ระบบบริหารสถานศึกษา · บ้านพักครู · แยกข้อมูลรายโรงเรียน',
+    heroEyebrowEn: 'School Operations · BaanPakKru · School-Level PDPA',
+    heroHeadlineTh: 'งานโรงเรียนครบในที่เดียว คืนเวลาการสอนให้คุณครู',
+    heroHeadlineEn: 'School work in one calm place, giving teachers back their time',
+    heroBodyTh: 'รวมงานวิชาการ ปพ.5 เช็คชื่อ QR·GPS และดูแลผู้เรียน สำหรับผู้บริหาร คุณครู นักเรียน และผู้ปกครอง',
+    heroBodyEn: 'Academics, QR·GPS attendance, and student care unified for leaders, teachers, students, and parents.',
+    documentTitleSuffixTh: 'BaanPakKru · บ้านพักครู',
+    documentTitleSuffixEn: 'BaanPakKru · School Platform',
+  },
+  orgverse: {
+    brandKey: 'orgverse',
+    brandName: 'OrgVerse',
+    brandNameTh: 'OrgVerse · ระบบองค์กรอัจฉริยะ',
+    brandNameEn: 'OrgVerse · Smart Organization Suite',
+    subtitleTh: 'แพลตฟอร์มบริหารองค์กร พนักงาน เวลาทำงาน อบรม & พัสดุ',
+    subtitleEn: 'Unified Workforce, GPS Attendance, LMS & Operations',
+    heroEyebrowTh: 'OrgVerse · ระบบบริหารองค์กร บริษัท หน่วยงาน และสถาบันอบรม · PDPA แยกองค์กร',
+    heroEyebrowEn: 'OrgVerse · Unified Organization Suite · Tenant-Isolated PDPA',
+    heroHeadlineTh: 'บริหารคน เวลาทำงาน อบรม และงานองค์กร ครบในที่เดียว',
+    heroHeadlineEn: 'Unify your team, GPS check-in, training, and operations in one place',
+    heroBodyTh: 'ลงเวลา GPS/QR อนุมัติใบลา ทะเบียนบุคลากร คลังข้อสอบ-อบรม LMS พัสดุ และบิล PromptPay สำหรับทุกองค์กร',
+    heroBodyEn: 'GPS/QR check-in, e-leave, staff directory, training LMS, asset tracking, and PromptPay billing for every organization.',
+    documentTitleSuffixTh: 'OrgVerse · ระบบบริหารองค์กรอัจฉริยะ',
+    documentTitleSuffixEn: 'OrgVerse · Organization Suite',
+  },
+};
+
+export function resolveBrandIdentity(params?: {
+  organizationType?: OrganizationType | string | null;
+  hostname?: string | null;
+  search?: string | null;
+  preferredBrand?: BrandKey | null;
+}): BrandIdentity {
+  const searchStr = params?.search ?? (typeof window !== 'undefined' ? window.location.search : '');
+  const hostnameStr = (params?.hostname ?? (typeof window !== 'undefined' ? window.location.hostname : '')).toLowerCase();
+
+  if (searchStr) {
+    try {
+      const qs = new URLSearchParams(searchStr);
+      const brandParam = (qs.get('brand') || qs.get('portal') || '').toLowerCase();
+      if (brandParam === 'org' || brandParam === 'orgverse' || brandParam === 'company' || qs.get('org_mode') === '1') {
+        return BRAND_IDENTITIES.orgverse;
+      }
+      if (brandParam === 'school' || brandParam === 'baanpakkru') {
+        return BRAND_IDENTITIES.baanpakkru;
+      }
+    } catch {
+      // ignore invalid query string
+    }
+  }
+
+  if (params?.organizationType) {
+    return isNonSchoolOrganization(params.organizationType)
+      ? BRAND_IDENTITIES.orgverse
+      : BRAND_IDENTITIES.baanpakkru;
+  }
+
+  if (params?.preferredBrand) {
+    return BRAND_IDENTITIES[params.preferredBrand];
+  }
+
+  if (
+    hostnameStr.includes('orgverse') ||
+    hostnameStr.startsWith('org.') ||
+    hostnameStr.startsWith('work.') ||
+    hostnameStr.startsWith('corp.') ||
+    hostnameStr.startsWith('hr.')
+  ) {
+    return BRAND_IDENTITIES.orgverse;
+  }
+
+  return BRAND_IDENTITIES.baanpakkru;
+}
+
+export interface OrgTerminology {
+  orgType: OrganizationType;
+  orgUnit: string;
+  orgCodeLabel: string;
+  member: string;
+  memberPlural: string;
+  memberIdLabel: string;
+  leader: string;
+  leaderPlural: string;
+  group: string;
+  groupSub: string;
+  course: string;
+  evaluation: string;
+  evaluationDoc: string;
+  task: string;
+  guardian: string;
+  attendanceTitle: string;
+  idCardTitle: string;
+  billingTitle: string;
+  operationsTitle: string;
+  registerAction: string;
+  registerHeading: string;
+  orgNameLabel: string;
+  orgNamePlaceholder: string;
+  adminLabel: string;
+  roleLabels: Record<UserRole, string>;
+  heroPoints: [string, string, string];
+}
+
+export function getOrgTerms(
+  organizationType?: OrganizationType | string | null,
+  lang: AppLanguage = 'th'
+): OrgTerminology {
+  const orgType = normalizeOrganizationType(organizationType);
+  const isTh = lang === 'th';
+
+  if (orgType === 'company') {
+    return {
+      orgType,
+      orgUnit: isTh ? 'บริษัท / องค์กร' : 'Company',
+      orgCodeLabel: isTh ? 'รหัสองค์กร' : 'Org Code',
+      member: isTh ? 'พนักงาน' : 'Employee',
+      memberPlural: isTh ? 'พนักงาน' : 'Employees',
+      memberIdLabel: isTh ? 'รหัสพนักงาน' : 'Employee ID',
+      leader: isTh ? 'หัวหน้างาน / HR' : 'Manager / HR',
+      leaderPlural: isTh ? 'หัวหน้างาน & HR' : 'Managers & HR',
+      group: isTh ? 'ฝ่าย' : 'Division',
+      groupSub: isTh ? 'แผนก / สาขา' : 'Department / Branch',
+      course: isTh ? 'หลักสูตรอบรม / โครงการ' : 'Training / Project',
+      evaluation: isTh ? 'ประเมินผล KPI' : 'KPI Evaluation',
+      evaluationDoc: isTh ? 'ใบประเมินผล & KPI' : 'KPI Report',
+      task: isTh ? 'งานมอบหมาย' : 'Assigned Tasks',
+      guardian: isTh ? 'ผู้ติดต่อฉุกเฉิน' : 'Emergency Contact',
+      attendanceTitle: isTh ? 'ลงเวลาเข้า/ออกงาน (GPS / QR)' : 'Time & Attendance (GPS / QR)',
+      idCardTitle: isTh ? 'บัตรพนักงานดิจิทัล & QR' : 'Digital Employee Badge',
+      billingTitle: isTh ? 'ใบแจ้งหนี้ & ใบเสร็จ e-Receipt' : 'Invoicing & e-Receipt',
+      operationsTitle: isTh ? 'คลังเอกสาร · พัสดุ-ครุภัณฑ์ · รับสมัครงาน' : 'Docs, Assets & Recruitment',
+      registerAction: isTh ? 'ลงทะเบียนองค์กร' : 'Register Org',
+      registerHeading: isTh ? 'ลงทะเบียนองค์กร / บริษัทใหม่' : 'Register Organization',
+      orgNameLabel: isTh ? 'ชื่อบริษัท / องค์กร (ภาษาไทย)' : 'Organization Name (Thai)',
+      orgNamePlaceholder: isTh ? 'เช่น บริษัท สยามเทค โซลูชัน จำกัด' : 'e.g. SiamTech Solution Co., Ltd.',
+      adminLabel: isTh ? 'ชื่อผู้ดูแลระบบ / HR Admin' : 'HR / System Administrator',
+      roleLabels: {
+        super_admin: isTh ? 'ผู้ดูแลระบบแม่ข่าย' : 'Super Admin',
+        admin: isTh ? 'ผู้บริหาร / HR Admin' : 'Org Admin',
+        teacher: isTh ? 'หัวหน้าแผนก / HR' : 'Manager / HR',
+        student: isTh ? 'พนักงาน' : 'Employee',
+        parent: isTh ? 'ผู้ติดต่อประสานงาน' : 'Contact',
+      },
+      heroPoints: isTh
+        ? ['ลงเวลา GPS · เซลฟี่ · Kiosk', 'ใบลาออนไลน์ & ทะเบียนพนักงาน', 'อบรม LMS · พัสดุ · PromptPay']
+        : ['GPS · Selfie · Kiosk Time', 'E-Leave & Employee Directory', 'LMS Training · Assets · Billing'],
+    };
+  }
+
+  if (orgType === 'government') {
+    return {
+      orgType,
+      orgUnit: isTh ? 'หน่วยงาน / อปท.' : 'Agency',
+      orgCodeLabel: isTh ? 'รหัสหน่วยงาน' : 'Agency Code',
+      member: isTh ? 'เจ้าหน้าที่ / สมาชิก' : 'Staff Member',
+      memberPlural: isTh ? 'เจ้าหน้าที่ / บุคลากร' : 'Personnel',
+      memberIdLabel: isTh ? 'รหัสเจ้าหน้าที่' : 'Personnel ID',
+      leader: isTh ? 'หัวหน้าส่วนงาน / ผอ.กอง' : 'Department Head',
+      leaderPlural: isTh ? 'หัวหน้าส่วนงาน & ผู้บังคับบัญชา' : 'Unit Heads',
+      group: isTh ? 'สำนัก / กอง' : 'Bureau / Division',
+      groupSub: isTh ? 'ฝ่าย / งาน' : 'Section / Unit',
+      course: isTh ? 'โครงการ / หลักสูตรพัฒนา' : 'Program / Training',
+      evaluation: isTh ? 'ประเมินผลปฏิบัติงาน' : 'Performance Review',
+      evaluationDoc: isTh ? 'รายงานประเมินผลปฏิบัติงาน' : 'Performance Report',
+      task: isTh ? 'ภาระงานมอบหมาย' : 'Assigned Tasks',
+      guardian: isTh ? 'ผู้ติดต่อฉุกเฉิน' : 'Emergency Contact',
+      attendanceTitle: isTh ? 'ลงเวลาปฏิบัติราชการ (GPS / QR)' : 'Official Timekeeping (GPS / QR)',
+      idCardTitle: isTh ? 'บัตรประจำตัวเจ้าหน้าที่ดิจิทัล' : 'Digital Staff ID Card',
+      billingTitle: isTh ? 'ค่าธรรมเนียม & ใบเสร็จ e-Receipt' : 'Fees & e-Receipt',
+      operationsTitle: isTh ? 'ห้องสมุด · ทะเบียนครุภัณฑ์ · รับสมัคร' : 'Archive, Assets & Recruitment',
+      registerAction: isTh ? 'ลงทะเบียนหน่วยงาน' : 'Register Agency',
+      registerHeading: isTh ? 'ลงทะเบียนหน่วยงาน / องค์กรใหม่' : 'Register Agency',
+      orgNameLabel: isTh ? 'ชื่อหน่วยงาน / องค์กร (ภาษาไทย)' : 'Agency Name (Thai)',
+      orgNamePlaceholder: isTh ? 'เช่น เทศบาลตำบลพัฒนา / หน่วยงาน...' : 'e.g. Municipal Office / Agency...',
+      adminLabel: isTh ? 'ชื่อผู้ดูแลระบบหน่วยงาน' : 'Agency Administrator',
+      roleLabels: {
+        super_admin: isTh ? 'ผู้ดูแลระบบแม่ข่าย' : 'Super Admin',
+        admin: isTh ? 'ผู้บริหาร / ปลัด / ผอ.' : 'Agency Admin',
+        teacher: isTh ? 'หัวหน้ากอง / หัวหน้าฝ่าย' : 'Unit Supervisor',
+        student: isTh ? 'เจ้าหน้าที่ / พนักงาน' : 'Staff Member',
+        parent: isTh ? 'ผู้ประสานงานภายนอก' : 'External Contact',
+      },
+      heroPoints: isTh
+        ? ['ลงเวลา GPS · ใบลาออนไลน์', 'ทะเบียนเจ้าหน้าที่ & กอง/ฝ่าย', 'ทะเบียนครุภัณฑ์ · อบรม · รายงาน']
+        : ['GPS Timekeeping & E-Leave', 'Personnel & Division Registry', 'Assets · Training · Executive Reports'],
+    };
+  }
+
+  if (orgType === 'training_center') {
+    return {
+      orgType,
+      orgUnit: isTh ? 'สถาบันฝึกอบรม' : 'Training Institute',
+      orgCodeLabel: isTh ? 'รหัสสถาบัน' : 'Institute Code',
+      member: isTh ? 'ผู้เข้าอบรม / ผู้เรียน' : 'Trainee',
+      memberPlural: isTh ? 'ผู้เข้าอบรม' : 'Trainees',
+      memberIdLabel: isTh ? 'รหัสผู้เข้าอบรม' : 'Trainee ID',
+      leader: isTh ? 'วิทยากร / ติวเตอร์' : 'Instructor',
+      leaderPlural: isTh ? 'วิทยากร & ผู้สอน' : 'Instructors',
+      group: isTh ? 'รุ่น / คอร์ส' : 'Cohort',
+      groupSub: isTh ? 'กลุ่ม / รอบเรียน' : 'Batch / Group',
+      course: isTh ? 'หลักสูตรอบรม' : 'Training Course',
+      evaluation: isTh ? 'ผลทดสอบ & เกียรติบัตร' : 'Assessment & Certificate',
+      evaluationDoc: isTh ? 'ใบประเมินผล & วุฒิบัตร' : 'Certificate & Score',
+      task: isTh ? 'แบบฝึกหัด & งานมอบหมาย' : 'Practice & Assignments',
+      guardian: isTh ? 'ผู้ปกครอง / ผู้ประสานงาน' : 'Parent / Coordinator',
+      attendanceTitle: isTh ? 'เช็คชื่อเข้าอบรม (QR / GPS)' : 'Training Check-in (QR / GPS)',
+      idCardTitle: isTh ? 'บัตรผู้เข้าอบรมดิจิทัล & QR' : 'Digital Trainee Card',
+      billingTitle: isTh ? 'ค่าอบรม & ใบเสร็จ PromptPay' : 'Course Fees & e-Receipt',
+      operationsTitle: isTh ? 'คลังสื่อ · พัสดุ · รับสมัครผู้เข้าอบรม' : 'Resources, Assets & Enrollment',
+      registerAction: isTh ? 'ลงทะเบียนสถาบัน' : 'Register Institute',
+      registerHeading: isTh ? 'ลงทะเบียนสถาบันฝึกอบรมใหม่' : 'Register Training Institute',
+      orgNameLabel: isTh ? 'ชื่อสถาบัน / ศูนย์อบรม (ภาษาไทย)' : 'Institute Name (Thai)',
+      orgNamePlaceholder: isTh ? 'เช่น สถาบันพัฒนาทักษะดิจิทัล' : 'e.g. Digital Skill Academy',
+      adminLabel: isTh ? 'ชื่อผู้ดูแลสถาบัน (Admin)' : 'Institute Administrator',
+      roleLabels: {
+        super_admin: isTh ? 'ผู้ดูแลระบบแม่ข่าย' : 'Super Admin',
+        admin: isTh ? 'ผู้บริหารสถาบัน' : 'Institute Admin',
+        teacher: isTh ? 'วิทยากร / ผู้สอน' : 'Instructor',
+        student: isTh ? 'ผู้เข้าอบรม' : 'Trainee',
+        parent: isTh ? 'ผู้ติดต่อ / ผู้ปกครอง' : 'Contact',
+      },
+      heroPoints: isTh
+        ? ['หลักสูตรอบรม · ตารางรอบสอน', 'LMS · คลังข้อสอบ · เกียรติบัตร', 'เช็คชื่อ QR·GPS & บิล PromptPay']
+        : ['Courses & Cohort Scheduling', 'LMS · Exam Hub · Certificates', 'QR·GPS Check-in & PromptPay'],
+    };
+  }
+
+  // Default: 'school'
+  return {
+    orgType: 'school',
+    orgUnit: isTh ? 'โรงเรียน' : 'School',
+    orgCodeLabel: isTh ? 'รหัสโรงเรียน' : 'School Code',
+    member: isTh ? 'นักเรียน' : 'Student',
+    memberPlural: isTh ? 'นักเรียน' : 'Students',
+    memberIdLabel: isTh ? 'รหัสนักเรียน' : 'Student ID',
+    leader: isTh ? 'ครูผู้สอน' : 'Teacher',
+    leaderPlural: isTh ? 'บุคลากรและครู' : 'Faculty & Staff',
+    group: isTh ? 'ระดับชั้น' : 'Grade Level',
+    groupSub: isTh ? 'ห้องเรียน' : 'Classroom',
+    course: isTh ? 'รายวิชา & หลักสูตร' : 'Courses & Curriculum',
+    evaluation: isTh ? 'บันทึกคะแนน & ตัวชี้วัด' : 'Grades & Indicators',
+    evaluationDoc: isTh ? 'บันทึกคะแนน ปพ.5 & ตัดเกรด ปพ.1' : 'Gradebook & Transcripts',
+    task: isTh ? 'การบ้าน & ภาระงาน' : 'Homework & Tasks',
+    guardian: isTh ? 'ผู้ปกครอง' : 'Parent',
+    attendanceTitle: isTh ? 'เช็คชื่อเข้า/ออกโรงเรียน' : 'School Check-in / Out',
+    idCardTitle: isTh ? 'บัตรนักเรียนดิจิทัล' : 'Digital Student ID',
+    billingTitle: isTh ? 'ค่าเทอม & ใบเสร็จ e-Receipt' : 'Tuition Billing & e-Receipt',
+    operationsTitle: isTh ? 'ห้องสมุด · พัสดุ · รับสมัครนักเรียน' : 'Library, Assets & Admissions',
+    registerAction: isTh ? 'ลงทะเบียนโรงเรียน' : 'Register School',
+    registerHeading: isTh ? 'ลงทะเบียนสถานศึกษาใหม่' : 'Register New School',
+    orgNameLabel: isTh ? 'ชื่อโรงเรียน (ภาษาไทย)' : 'School Name (Thai)',
+    orgNamePlaceholder: isTh ? 'เช่น โรงเรียนสาธิตวิทยาคม' : 'Thai school name',
+    adminLabel: isTh ? 'ชื่อผู้ดูแลสถานศึกษา (Admin)' : 'Administrator Name',
+    roleLabels: {
+      super_admin: isTh ? 'ผู้ดูแลระบบแม่ข่าย' : 'Super Admin',
+      admin: isTh ? 'ผู้บริหารโรงเรียน' : 'Admin',
+      teacher: isTh ? 'อาจารย์' : 'Teacher',
+      student: isTh ? 'นักเรียน' : 'Student',
+      parent: isTh ? 'ผู้ปกครอง' : 'Parent',
+    },
+    heroPoints: isTh
+      ? ['วิชาการ & ปพ.5 อัตโนมัติ', 'เช็คชื่อ QR · เซลฟี่ · GPS', 'ดูแลผู้เรียน SDQ & ผู้ปกครอง']
+      : ['Academics & Grading', 'QR · Selfie · GPS Check-In', 'Student Care & Family'],
+  };
+}
+
+export function getNavLabelOverride(
+  tabId: string,
+  organizationType: OrganizationType | string | null | undefined,
+  lang: AppLanguage,
+  defaultLabel: string,
+  userRole?: UserRole
+): string {
+  const orgType = normalizeOrganizationType(organizationType);
+  if (orgType === 'school') return defaultLabel;
+
+  const terms = getOrgTerms(orgType, lang);
+  const isTh = lang === 'th';
+
+  switch (tabId) {
+    case 'dashboard':
+      if (userRole === 'teacher') return isTh ? `โต๊ะทำงาน${terms.leader}` : `${terms.leader} Desk`;
+      if (userRole === 'admin' || userRole === 'super_admin') return isTh ? `ภาพรวม${terms.orgUnit}` : `${terms.orgUnit} Overview`;
+      if (userRole === 'student') return isTh ? `หน้าหลัก${terms.member}` : `${terms.member} Home`;
+      if (userRole === 'parent') return isTh ? `ภาพรวม${terms.guardian}` : `${terms.guardian} Overview`;
+      return defaultLabel;
+    case 'students':
+      return isTh ? `ทะเบียน${terms.memberPlural}` : `${terms.member} Directory`;
+    case 'teachers':
+      return terms.leaderPlural;
+    case 'courses':
+      return terms.course;
+    case 'timetable':
+      return orgType === 'company' || orgType === 'government'
+        ? (isTh ? 'ตารางเวร / แผนงานวันนี้' : 'Shift & Schedule Today')
+        : (isTh ? 'ตารางอบรม / ตารางสอนวันนี้' : 'Today’s Schedule');
+    case 'attendance':
+    case 'mobile_checkin':
+      return terms.attendanceTitle;
+    case 'gradebook':
+      return orgType === 'company' || orgType === 'government'
+        ? (isTh ? 'ประเมินผล KPI & ผลงาน' : 'KPI & Performance')
+        : (isTh ? 'บันทึกผลคะแนน & ประเมินผล' : 'Assessments & Scores');
+    case 'homework':
+      return terms.task;
+    case 'announcements':
+      return isTh ? `ข่าวสาร & ประกาศ${terms.orgUnit}` : `${terms.orgUnit} Announcements`;
+    case 'student_id_cards':
+      return terms.idCardTitle;
+    case 'tuition_billing':
+      return terms.billingTitle;
+    case 'school_operations':
+      return terms.operationsTitle;
+    case 'system_settings':
+      return isTh ? `ตั้งค่าและศูนย์ควบคุม${terms.orgUnit}` : `${terms.orgUnit} Settings & Control`;
+    case 'school_gps':
+      return isTh ? `พิกัด GPS & จุดลงเวลา${terms.orgUnit}` : `${terms.orgUnit} GPS & Gates`;
+    case 'admin_student_accounts':
+      return isTh ? `บัญชี${terms.memberPlural} & ลิงก์เข้าใช้` : `${terms.member} Accounts & Login`;
+    case 'realtime_daily':
+      return isTh ? 'ภาพรวมลงเวลา & งานประจำวัน (Live)' : 'Real-Time Daily Operations';
+    case 'executive_monitor':
+      return isTh ? 'แดชบอร์ดผู้บริหารองค์กร' : 'Executive Dashboard';
+    case 'executive_warning':
+      return orgType === 'company' || orgType === 'government'
+        ? (isTh ? 'ติดตามความเสี่ยงการขาดงาน (EWS)' : 'Attendance Risk Monitor (EWS)')
+        : (isTh ? 'ติดตามผู้เรียนกลุ่มเสี่ยง (EWS)' : 'At-Risk Monitor (EWS)');
+    case 'central_exam_hub':
+      return orgType === 'company' || orgType === 'government'
+        ? (isTh ? 'คลังข้อสอบวัดความรู้พนักงาน' : 'Staff Assessment Hub')
+        : (isTh ? 'คลังข้อสอบ & แบบทดสอบกลาง' : 'Central Assessment Hub');
+    case 'portfolio':
+      return isTh ? 'แฟ้มผลงาน & เกียรติบัตร' : 'Portfolio & Certificates';
+    case 'admin_superadmin_desk':
+      return isTh ? 'ประสานงานผู้ให้บริการระบบ' : 'Platform Support Desk';
+    default:
+      return defaultLabel;
+  }
+}
+
+export function getCategoryLabelOverride(
+  categoryId: string,
+  organizationType: OrganizationType | string | null | undefined,
+  lang: AppLanguage,
+  defaultLabel: string
+): string {
+  const orgType = normalizeOrganizationType(organizationType);
+  if (orgType === 'school') return defaultLabel;
+  const terms = getOrgTerms(orgType, lang);
+  const isTh = lang === 'th';
+
+  switch (categoryId) {
+    case 'academic_setup':
+      return isTh
+        ? orgType === 'company' || orgType === 'government'
+          ? 'บุคลากร หลักสูตร & โครงสร้างองค์กร'
+          : 'ทะเบียนผู้เรียน วิทยากร & หลักสูตร'
+        : 'Directory & Program Setup';
+    case 'daily_work':
+      return isTh ? 'ปฏิบัติงาน & ลงเวลาประจำวัน' : 'Daily Operations';
+    case 'student_care':
+      return isTh ? `บัตร${terms.member} & ข้อมูลประจำตัว` : `${terms.member} Identity & Care`;
+    case 'administration':
+      return isTh ? `บริหารจัดการ${terms.orgUnit}` : `${terms.orgUnit} Administration`;
+    case 'report_monitor':
+      return isTh ? 'รายงานผู้บริหาร & KPI' : 'Executive Reports & KPI';
+    case 'innovation':
+      return isTh ? 'อบรมอัจฉริยะ & พัฒนาทักษะ' : 'Smart Learning & AI';
+    default:
+      return defaultLabel;
+  }
+}

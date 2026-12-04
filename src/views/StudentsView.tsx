@@ -60,6 +60,7 @@ import {
 import { FutureNavIcon } from '../components/common/FutureIcon';
 import { BaseModal } from '../components/common/BaseModal';
 import { PageHeader } from '../components/common/PageShell';
+import { getOrgTerms, normalizeOrganizationType } from '../lib/orgTerminology';
 import { getSupabaseClient, queryStudentsPaginated } from '../lib/supabase';
 import { findHomeroomTeachersForRoom } from '../lib/timetableRoomMatch';
 import {
@@ -1522,30 +1523,35 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
       )}
 
       {/* Clean Unified Workspace Header + Underline Tabs */}
-      <PageHeader
-        noPrint
-        icon={<FutureNavIcon tab="students" size={20} active />}
-        kicker="01 · ทะเบียน & ตารางเรียน"
-        title="ทะเบียนนักเรียน (DMC / SIS)"
-        description={
-          <div className="flex items-center gap-2 tabular-nums truncate">
-            <span>ทั้งหมด {students.length} คน</span>
-            <span aria-hidden="true">·</span>
-            <span>กำลังศึกษา {activeStudentsCount} คน</span>
-            {pendingAccountsCount > 0 && (
-              <>
+      {(() => {
+        const orgType = normalizeOrganizationType(activeSchool?.organizationType);
+        const terms = getOrgTerms(orgType, lang);
+        const isSchool = orgType === 'school';
+        return (
+          <PageHeader
+            noPrint
+            icon={<FutureNavIcon tab="students" size={20} active />}
+            kicker={isSchool ? '01 · ทะเบียน & ตารางเรียน' : '01 · ทำเนียบบุคลากร & โครงสร้าง'}
+            title={isSchool ? 'ทะเบียนนักเรียน (DMC / SIS)' : `ทะเบียน${terms.memberPlural}`}
+            description={
+              <div className="flex items-center gap-2 tabular-nums truncate">
+                <span>ทั้งหมด {students.length} คน</span>
                 <span aria-hidden="true">·</span>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('approvals')}
-                  className="text-rose-600 dark:text-rose-400 font-semibold hover:underline cursor-pointer"
-                >
-                  รออนุมัติ {pendingAccountsCount} บัญชี
-                </button>
-              </>
-            )}
-          </div>
-        }
+                <span>{isSchool ? `กำลังศึกษา ${activeStudentsCount} คน` : `ปฏิบัติงาน ${activeStudentsCount} คน`}</span>
+                {pendingAccountsCount > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('approvals')}
+                      className="text-rose-600 dark:text-rose-400 font-semibold hover:underline cursor-pointer"
+                    >
+                      รออนุมัติ {pendingAccountsCount} บัญชี
+                    </button>
+                  </>
+                )}
+              </div>
+            }
         actions={
           <>
             <ModuleTourTrigger moduleId="students" lang="th" />
@@ -1559,7 +1565,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                     className="btn-action-primary px-3.5 py-1.5 whitespace-nowrap shrink-0"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>เพิ่มนักเรียน</span>
+                    <span>{isSchool ? 'เพิ่มนักเรียน' : `เพิ่ม${terms.member}`}</span>
                   </button>
                 )}
 
@@ -1688,7 +1694,9 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
             })}
           </nav>
         }
-      />
+          />
+        );
+      })()}
 
       {activeTab === 'roster' && (() => {
         const extraRosterFilterCount =

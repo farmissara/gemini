@@ -1,4 +1,4 @@
-import { AuthUser, School, UserRole } from '../types';
+import { AuthUser, OrganizationType, School, UserRole } from '../types';
 import { getSupabaseClient } from './supabase';
 import {
   DEFAULT_SEMESTER_OPTIONS,
@@ -8,6 +8,7 @@ import {
   getSchoolSettingsUpdate,
 } from './schoolSettings';
 import { DEFAULT_SCHOOL_CUSTOM_PRESETS } from './schoolCustomPresets';
+import { normalizeOrganizationType } from './orgTerminology';
 import { normalizeSchoolTier } from './schoolFeatureFlags';
 
 export interface AuthContext {
@@ -24,6 +25,7 @@ export interface PendingSchoolRegistration {
   full_name_en: string;
   school_name_th: string;
   school_name_en: string;
+  organization_type?: OrganizationType | null;
   province: string;
   registration_created_at: string;
   email_confirmed: boolean;
@@ -101,6 +103,7 @@ export interface SchoolLoginPortalInfo {
   nameTh: string;
   nameEn: string;
   slug: string;
+  organizationType?: OrganizationType;
   logoUrl?: string;
   primaryColor: string;
   studentLoginIdentifierType: 'student_id_only' | 'email_only' | 'both';
@@ -121,6 +124,7 @@ interface SchoolRow {
   name_en: string;
   slug: string;
   type: School['type'];
+  organization_type?: string | null;
   province: string;
   address: string | null;
   phone: string | null;
@@ -180,6 +184,7 @@ function mapSchool(row: SchoolRow): School {
     nameEn: row.name_en,
     slug: row.slug,
     type: row.type,
+    organizationType: normalizeOrganizationType(row.organization_type),
     province: row.province,
     address: row.address || '',
     phone: row.phone || '',
@@ -508,6 +513,9 @@ export async function fetchSchoolLoginPortalInfo(params: {
       nameTh: String(row.name_th || ''),
       nameEn: String(row.name_en || ''),
       slug: String(row.slug || ''),
+      organizationType: normalizeOrganizationType(
+        typeof row.organization_type === 'string' ? row.organization_type : undefined
+      ),
       logoUrl: typeof row.logo_url === 'string' && row.logo_url ? row.logo_url : undefined,
       primaryColor: String(row.primary_color || '#1e40af'),
       studentLoginIdentifierType:
@@ -1177,10 +1185,13 @@ export async function registerSchoolWithSupabase(params: {
   schoolNameTh: string;
   schoolNameEn: string;
   schoolType: School['type'];
+  organizationType?: OrganizationType;
   province: string;
 }): Promise<void> {
   const client = getSupabaseClient();
   if (!client) throw new Error('Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.');
+
+  const resolvedOrgType = normalizeOrganizationType(params.organizationType);
 
   const { data, error } = await client.auth.signUp({
     email: params.email.trim().toLowerCase(),
@@ -1195,6 +1206,7 @@ export async function registerSchoolWithSupabase(params: {
         school_name_th: params.schoolNameTh.trim(),
         school_name_en: params.schoolNameEn.trim() || params.schoolNameTh.trim(),
         school_type: params.schoolType,
+        organization_type: resolvedOrgType,
         school_province: params.province.trim(),
       },
     },

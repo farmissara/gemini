@@ -17,6 +17,7 @@ import type {
   AppLanguage,
   LibraryBook,
   LibraryLoan,
+  OrganizationType,
   SchoolAsset,
   Student,
   Teacher,
@@ -39,6 +40,7 @@ import { FutureNavIcon } from '../components/common/FutureIcon';
 import { BaseModal } from '../components/common/BaseModal';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { emitAppToast } from '../components/common/ToastProvider';
+import { getOrgTerms, normalizeOrganizationType } from '../lib/orgTerminology';
 
 interface SchoolOperationsViewProps {
   schoolId: string;
@@ -47,6 +49,7 @@ interface SchoolOperationsViewProps {
   teachers: Teacher[];
   currentRole: UserRole;
   lang: AppLanguage;
+  organizationType?: OrganizationType;
   onAddStudent?: (student: Student) => boolean | void;
 }
 
@@ -89,6 +92,7 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
   teachers,
   currentRole,
   lang,
+  organizationType = 'school',
   onAddStudent,
 }) => {
   const canManage = currentRole === 'super_admin' || currentRole === 'admin';
@@ -518,20 +522,28 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
     });
   };
 
+  const resolvedOrgType = normalizeOrganizationType(organizationType);
+  const orgTerms = getOrgTerms(resolvedOrgType, lang);
+  const isSchoolOrg = resolvedOrgType === 'school';
+
   return (
     <div className={`${getModuleTone('school_operations')} h-full flex flex-col min-h-0 overflow-hidden space-y-4`}>
       <PageHeader
         compact
         icon={<FutureNavIcon tab="school_operations" size={20} active />}
-        kicker={`07 · ${lang === 'th' ? 'งานสนับสนุนโรงเรียน' : 'School Support Operations'}`}
-        title={lang === 'th' ? 'ห้องสมุด พัสดุ-ครุภัณฑ์ & รับสมัครนักเรียนใหม่' : 'Library, Assets & Admissions'}
+        kicker={`07 · ${isSchoolOrg ? (lang === 'th' ? 'งานสนับสนุนโรงเรียน' : 'School Support Operations') : (lang === 'th' ? `งานปฏิบัติการ${orgTerms.orgUnit}` : 'Organization Operations')}`}
+        title={isSchoolOrg ? (lang === 'th' ? 'ห้องสมุด พัสดุ-ครุภัณฑ์ & รับสมัครนักเรียนใหม่' : 'Library, Assets & Admissions') : orgTerms.operationsTitle}
         description={
-          lang === 'th'
-            ? 'บริหารคลังหนังสือและการยืม-คืน ทะเบียนครุภัณฑ์โรงเรียน และระบบรับสมัครนักเรียนใหม่พร้อมโอนเข้าทะเบียน'
-            : 'Manage school library circulation, asset inventory, and student admissions enrollment.'
+          isSchoolOrg
+            ? (lang === 'th'
+                ? 'บริหารคลังหนังสือและการยืม-คืน ทะเบียนครุภัณฑ์โรงเรียน และระบบรับสมัครนักเรียนใหม่พร้อมโอนเข้าทะเบียน'
+                : 'Manage school library circulation, asset inventory, and student admissions enrollment.')
+            : (lang === 'th'
+                ? `บริหารคลังเอกสาร-สื่อ พัสดุครุภัณฑ์${orgTerms.orgUnit} และระบบรับสมัคร${orgTerms.member}ใหม่พร้อมโอนเข้าทะเบียน`
+                : `Manage resource circulation, asset inventory, and ${orgTerms.member.toLowerCase()} onboarding.`)
         }
         actions={
-          <div className="seg-tab-group" role="group" aria-label="หมวดงานสนับสนุนโรงเรียน">
+          <div className="seg-tab-group" role="group" aria-label={`หมวดงานปฏิบัติการ${orgTerms.orgUnit}`}>
             <button
               type="button"
               data-active={subTab === 'library'}
@@ -540,7 +552,7 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
               className="seg-tab-btn"
             >
               <BookOpen className="w-3.5 h-3.5" />
-              <span>ห้องสมุด ({books.length})</span>
+              <span>{isSchoolOrg ? `ห้องสมุด (${books.length})` : `คลังเอกสาร/สื่อ (${books.length})`}</span>
             </button>
             <button
               type="button"

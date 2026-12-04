@@ -29,6 +29,8 @@ export type StudentStatus =
   | 'resigned' 
   | 'dropped';
 
+export type OrganizationType = 'school' | 'training_center' | 'company' | 'government';
+
 export interface School {
   id: string;
   code: string; // e.g. "SCH-BKK01"
@@ -36,6 +38,7 @@ export interface School {
   nameEn: string;
   slug: string;
   type: 'public' | 'private' | 'international' | 'demonstration';
+  organizationType?: OrganizationType;
   province: string;
   address: string;
   phone: string;

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { UserRole, SystemConfig, AppProgramMode, AppLanguage, AppTheme, School, AuthUser, ThemePalette, Course, GradeRecord, Student, Teacher, SchoolFeatureFlags, PlayerScore } from '../../types';
+import { UserRole, SystemConfig, AppProgramMode, AppLanguage, AppTheme, School, AuthUser, ThemePalette, Course, GradeRecord, Student, Teacher, SchoolFeatureFlags, PlayerScore, OrganizationType } from '../../types';
 import {
   Globe,
   LogOut,
@@ -33,6 +33,7 @@ import type { NavTab } from './Sidebar';
 import type { SuperAdminSubTab } from '../../features/navigation/useTabNavigation';
 import { isAllowedProgramModeForRole } from '../../lib/attendanceScope';
 import { isProgramModeEnabledByFeatureFlags } from '../../lib/schoolFeatureFlags';
+import { getOrgTerms, resolveBrandIdentity } from '../../lib/orgTerminology';
 import {
   CentralHudTelemetry,
   QuickWarpMenu,
@@ -94,6 +95,7 @@ interface NavbarProps {
   onQuickWarp?: (target: QuickWarpTarget) => void;
   isGameViewActive?: boolean;
   onToggleGameView?: () => void;
+  organizationType?: OrganizationType;
 }
 
 const buildInitialsAvatar = (name?: string) => {
@@ -149,6 +151,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   canWarpSchoolFarm = false,
   canWarpIsland = false,
   onQuickWarp,
+  organizationType,
 }) => {
   const [isToolsMenuOpen, setIsToolsMenuOpen] = useState(false);
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
@@ -158,6 +161,11 @@ export const Navbar: React.FC<NavbarProps> = ({
   const isDeveloperPlatformMode = currentRole === 'super_admin' && !isSuperAdminSchoolView;
   const canAccessSchoolOperations = !isDeveloperPlatformMode;
   const canSwitchSchool = currentRole === 'super_admin';
+  const resolvedOrgType = organizationType || activeSchool?.organizationType || 'school';
+  const brandIdentity = resolveBrandIdentity({
+    organizationType: isDeveloperPlatformMode ? undefined : resolvedOrgType,
+  });
+  const orgTerms = getOrgTerms(resolvedOrgType, lang);
 
   const islandTelemetry = useLiveIslandTelemetry({
     schoolId: activeSchool?.id,
@@ -212,11 +220,11 @@ export const Navbar: React.FC<NavbarProps> = ({
   }, [isToolsMenuOpen, isAccountMenuOpen]);
 
   const roleLabelMap: Record<UserRole, { th: string; en: string }> = {
-    super_admin: { th: 'ผู้ดูแลระบบแม่ข่าย', en: 'Super Admin' },
-    admin: { th: 'ผู้บริหารโรงเรียน', en: 'Admin' },
-    teacher: { th: 'อาจารย์', en: 'Teacher' },
-    student: { th: 'นักเรียน', en: 'Student' },
-    parent: { th: 'ผู้ปกครอง', en: 'Parent' },
+    super_admin: { th: getOrgTerms(resolvedOrgType, 'th').roleLabels.super_admin, en: getOrgTerms(resolvedOrgType, 'en').roleLabels.super_admin },
+    admin: { th: getOrgTerms(resolvedOrgType, 'th').roleLabels.admin, en: getOrgTerms(resolvedOrgType, 'en').roleLabels.admin },
+    teacher: { th: getOrgTerms(resolvedOrgType, 'th').roleLabels.teacher, en: getOrgTerms(resolvedOrgType, 'en').roleLabels.teacher },
+    student: { th: getOrgTerms(resolvedOrgType, 'th').roleLabels.student, en: getOrgTerms(resolvedOrgType, 'en').roleLabels.student },
+    parent: { th: getOrgTerms(resolvedOrgType, 'th').roleLabels.parent, en: getOrgTerms(resolvedOrgType, 'en').roleLabels.parent },
   };
 
   const displayName =
@@ -268,13 +276,13 @@ export const Navbar: React.FC<NavbarProps> = ({
         )}
 
         <div className="flex items-center gap-2 shrink-0">
-          <BaanPakKruLogo size={26} />
+          <BaanPakKruLogo size={26} brandVariant={brandIdentity.brandKey} />
           <span
             className={`hidden sm:inline font-bold text-[15px] tracking-tight whitespace-nowrap shrink-0 ${
               isIslandActive ? 'text-white' : 'text-[var(--color-text-title)]'
             }`}
           >
-            BaanPakKru
+            {brandIdentity.brandName}
           </span>
         </div>
 
@@ -291,10 +299,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                 data-guide-id="nav-school-switcher"
                 onClick={onOpenSchoolSwitcher}
                 className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:bg-[var(--color-card)] text-[var(--color-text-title)] text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40"
-                title={lang === 'th' ? 'เลือกโรงเรียนเพื่อเข้าตรวจสอบข้อมูล' : 'Select a school to inspect'}
+                title={lang === 'th' ? 'เลือกองค์กร/โรงเรียนเพื่อเข้าตรวจสอบข้อมูล' : 'Select an organization to inspect'}
               >
                 <Building2 className="w-3.5 h-3.5 text-[var(--color-primary-text)] shrink-0" />
-                <span>{lang === 'th' ? 'เข้าตรวจสอบโรงเรียน' : 'Inspect School'}</span>
+                <span>{lang === 'th' ? 'เข้าตรวจสอบองค์กร' : 'Inspect Org'}</span>
               </button>
             )}
           </>
@@ -318,7 +326,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     ? 'text-slate-200 hover:text-white hover:bg-white/10'
                     : 'hover:bg-[var(--color-card-subtle)] text-[var(--color-text-body)] hover:text-[var(--color-text-title)]'
                 }`}
-                title={lang === 'th' ? 'สลับโรงเรียน' : 'Switch School'}
+                title={lang === 'th' ? `สลับ${orgTerms.orgUnit}` : `Switch ${orgTerms.orgUnit}`}
               >
                 <span className="truncate">{lang === 'th' ? activeSchool.nameTh : activeSchool.nameEn}</span>
                 <ChevronDown className="w-3.5 h-3.5 opacity-70 shrink-0" />
@@ -775,7 +783,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                       }`}
                     >
                       <GraduationCap className="w-4 h-4 shrink-0" />
-                      <span>{lang === 'th' ? 'โหมดครู' : 'Teacher'}</span>
+                      <span>
+                        {lang === 'th'
+                          ? (resolvedOrgType === 'school' ? 'โหมดครู' : `โหมด${orgTerms.leader.split('/')[0].trim()}`)
+                          : (resolvedOrgType === 'school' ? 'Teacher' : orgTerms.leader.split('/')[0].trim())}
+                      </span>
                     </button>
                   </div>
                 </div>

@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  applyOrganizationPresetToFlags,
   checkStudentAdditionQuota,
   countEnabledGames,
   DEFAULT_PACKAGE_CATALOG,
@@ -113,5 +114,61 @@ describe('schoolFeatureFlags — Freemium Level 1 default & student quota', () =
     });
     assert.equal(superAdminBypass.allowed, true);
     assert.equal(superAdminBypass.overflow, 0);
+  });
+});
+
+describe('schoolFeatureFlags — organization-type presets & tier guardrails', () => {
+  it('disables school-specific modules for company on Level 4 while keeping HR/LMS/ops modules', () => {
+    const companyFlags = applyOrganizationPresetToFlags(
+      'company',
+      { ...TIER_PRESETS.level_4 },
+      DEFAULT_PACKAGE_CATALOG
+    );
+
+    assert.equal(companyFlags.tier, 'level_4');
+    assert.equal(companyFlags.students, true);
+    assert.equal(companyFlags.teachers, true);
+    assert.equal(companyFlags.attendance, true);
+    assert.equal(companyFlags.lms_classroom, true);
+    assert.equal(companyFlags.central_exam_hub, true);
+    assert.equal(companyFlags.ai_diagnostic, true);
+
+    assert.equal(companyFlags.parent_portal, false);
+    assert.equal(companyFlags.behavior_sdq, false);
+    assert.equal(companyFlags.infirmary, false);
+    assert.equal(companyFlags.games_3d, false);
+    assert.equal(companyFlags.school_farm, false);
+    assert.equal(companyFlags.socratic_tutor, false);
+  });
+
+  it('disables parent/infirmary/farm for training_center while keeping subject_labs and games', () => {
+    const trainFlags = applyOrganizationPresetToFlags(
+      'training_center',
+      { ...TIER_PRESETS.level_3 },
+      DEFAULT_PACKAGE_CATALOG
+    );
+
+    assert.equal(trainFlags.parent_portal, false);
+    assert.equal(trainFlags.infirmary, false);
+    assert.equal(trainFlags.school_farm, false);
+    assert.equal(trainFlags.lms_classroom, true);
+    assert.equal(trainFlags.central_exam_hub, true);
+    assert.equal(trainFlags.subject_labs, true);
+  });
+
+  it('never unlocks Level 2+ modules when applying company preset to Level 1 Free Starter', () => {
+    const level1Company = applyOrganizationPresetToFlags(
+      'company',
+      { ...TIER_PRESETS.level_1 },
+      DEFAULT_PACKAGE_CATALOG
+    );
+
+    assert.equal(level1Company.tier, 'level_1');
+    assert.equal(level1Company.students, true);
+    assert.equal(level1Company.teachers, true);
+    assert.equal(level1Company.attendance, false);
+    assert.equal(level1Company.lms_classroom, false);
+    assert.equal(level1Company.ai_diagnostic, false);
+    assert.equal(level1Company.allowStudentsAi, false);
   });
 });

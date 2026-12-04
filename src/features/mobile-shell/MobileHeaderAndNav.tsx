@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import type { AppLanguage, AuthUser, PlayerScore, School, Student, ThemePalette, UserRole } from '../../types';
 import { BaanPakKruLogo } from '../../components/common/BaanPakKruLogo';
+import { getOrgTerms, resolveBrandIdentity } from '../../lib/orgTerminology';
 import { FutureNavIcon } from '../../components/common/FutureIcon';
 import { PWAInstallButton } from '../../components/PWAInstallButton';
 import {
@@ -181,12 +182,13 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
     };
   }, [isToolsMenuOpen, isAccountMenuOpen]);
 
+  const brandIdentity = resolveBrandIdentity({ organizationType: activeSchool?.organizationType });
   const roleLabelMap: Record<UserRole, { th: string; en: string }> = {
-    super_admin: { th: 'ผู้ดูแลระบบแม่ข่าย', en: 'Super Admin' },
-    admin: { th: 'ผู้บริหารโรงเรียน', en: 'Admin' },
-    teacher: { th: 'ครูผู้สอน', en: 'Teacher' },
-    student: { th: 'นักเรียน', en: 'Student' },
-    parent: { th: 'ผู้ปกครอง', en: 'Parent' },
+    super_admin: { th: getOrgTerms(activeSchool?.organizationType, 'th').roleLabels.super_admin, en: getOrgTerms(activeSchool?.organizationType, 'en').roleLabels.super_admin },
+    admin: { th: getOrgTerms(activeSchool?.organizationType, 'th').roleLabels.admin, en: getOrgTerms(activeSchool?.organizationType, 'en').roleLabels.admin },
+    teacher: { th: getOrgTerms(activeSchool?.organizationType, 'th').roleLabels.teacher, en: getOrgTerms(activeSchool?.organizationType, 'en').roleLabels.teacher },
+    student: { th: getOrgTerms(activeSchool?.organizationType, 'th').roleLabels.student, en: getOrgTerms(activeSchool?.organizationType, 'en').roleLabels.student },
+    parent: { th: getOrgTerms(activeSchool?.organizationType, 'th').roleLabels.parent, en: getOrgTerms(activeSchool?.organizationType, 'en').roleLabels.parent },
   };
 
   const profileDisplayName =
@@ -208,7 +210,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
     >
       <div className="px-2.5 sm:px-5 h-12 flex items-center justify-between gap-1.5">
         <div className="flex items-center gap-1.5 min-w-0 flex-1">
-          <BaanPakKruLogo size={22} />
+          <BaanPakKruLogo size={22} brandVariant={brandIdentity.brandKey} />
           {onOpenSchoolSwitcher && currentRole === 'super_admin' ? (
             <button
               type="button"
