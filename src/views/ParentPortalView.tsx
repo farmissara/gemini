@@ -28,6 +28,7 @@ import {
   ExamRemediationLog,
   ParentPickupPass,
   PickupPassType,
+  Teacher,
 } from '../types';
 import { 
   UserCheck, 
@@ -54,10 +55,14 @@ import {
   Compass,
   QrCode,
   XCircle,
+  Receipt,
+  MessageCircle,
 } from 'lucide-react';
 import { getLocalDateString } from '../lib/date';
 import { PagedList } from '../components/PagedList';
 import { QrCodeMatrix } from '../components/QrCodeMatrix';
+import { TuitionBillingView } from './TuitionBillingView';
+import { ParentTeacherChatPanel } from '../components/communication/ParentTeacherChatPanel';
 import {
   CAMPUS_DATA_UPDATED_EVENT,
   getConsentForms,
@@ -112,6 +117,8 @@ interface ParentPortalViewProps {
     pickupDate?: string;
   }) => Promise<ParentPickupPass>;
   onCancelPickupPass?: (passId: string) => Promise<ParentPickupPass>;
+  teachers?: Teacher[];
+  currentGuardianName?: string;
 }
 
 export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
@@ -137,10 +144,14 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
   onLoadAttendanceRange,
   onCreatePickupPass,
   onCancelPickupPass,
+  teachers = [],
+  currentGuardianName = 'ผู้ปกครอง',
 }) => {
   const canSeeRealtimeAttendance = isSchoolPolicyEnabled(schoolPermissions, 'parent_realtime_attendance');
   const [selectedStudentId, setSelectedStudentId] = useState<string>(students[0]?.id || '');
-  const [activePortalTab, setActivePortalTab] = useState<'overview' | 'selfie_album' | 'leave_submission' | 'consent_slips'>('overview');
+  const [activePortalTab, setActivePortalTab] = useState<
+    'overview' | 'selfie_album' | 'leave_submission' | 'consent_slips' | 'tuition_fees' | 'teacher_chat'
+  >('overview');
   const [childCareerSnapshot, setChildCareerSnapshot] = useState<StudentCareerQuestState | null>(null);
   const [consentForms, setConsentForms] = useState<ConsentForm[]>(() => getConsentForms(schoolId));
   const [consentResponses, setConsentResponses] = useState<ConsentResponse[]>(() => getConsentResponses(schoolId));
@@ -518,6 +529,26 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
         >
           <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
           <span>หนังสือขออนุญาต ({consentForms.length})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActivePortalTab('tuition_fees')}
+          data-active={activePortalTab === 'tuition_fees'}
+          className="seg-tab-btn px-3.5 py-1.5 text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <Receipt className="w-3.5 h-3.5 shrink-0" />
+          <span>ค่าเทอม &amp; ใบเสร็จ e-Receipt</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActivePortalTab('teacher_chat')}
+          data-active={activePortalTab === 'teacher_chat'}
+          className="seg-tab-btn px-3.5 py-1.5 text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+          <span>ติดต่อครู &amp; นัดหมาย</span>
         </button>
       </div>
 
@@ -1530,6 +1561,30 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
             })()}
           </div>
         </div>
+      )}
+
+      {activePortalTab === 'tuition_fees' && student && (
+        <TuitionBillingView
+          schoolId={schoolId}
+          students={[student]}
+          systemConfig={systemConfig}
+          lang={lang}
+          mode="parent"
+          scopedStudentId={student.id}
+          currentUserName={currentGuardianName}
+        />
+      )}
+
+      {activePortalTab === 'teacher_chat' && student && (
+        <ParentTeacherChatPanel
+          schoolId={schoolId}
+          mode="parent"
+          students={[student]}
+          teachers={teachers}
+          currentUserName={currentGuardianName}
+          currentRole="parent"
+          scopedStudentId={student.id}
+        />
       )}
       </div>
 

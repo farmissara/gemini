@@ -35,7 +35,6 @@ import {
   FileSpreadsheet,
   Download,
   FileText,
-  Check,
   X,
   Eye,
   Calendar,
@@ -44,7 +43,8 @@ import {
   Upload,
   HeartPulse,
   Send,
-  ShieldAlert
+  ShieldAlert,
+  Cpu
 } from 'lucide-react';
 import { getLocalDateString } from '../lib/date';
 import { findMatchingStudents, resolveSingleMatchedStudent } from '../lib/studentLookup';
@@ -62,21 +62,24 @@ import {
 import { PagedList } from '../components/PagedList';
 import { ContinuousRapidScannerModal } from '../components/modals/ContinuousRapidScannerModal';
 import { AttendanceImportModal } from '../components/modals/AttendanceImportModal';
-import { AttendanceMonthlyTrendLineChart } from '../components/AttendanceMonthlyTrendLineChart';
-import { AttendanceCheckinHeatmap } from '../components/AttendanceCheckinHeatmap';
 import { WeeklyAttendanceGrid } from '../components/WeeklyAttendanceGrid';
 import { PeriodQrGeneratorPanel } from '../components/PeriodQrGeneratorPanel';
 import { enqueueOfflineAction, isOnlineNow } from '../lib/offlineSync';
 import { getAttendanceDuplicateReasons } from '../lib/duplicateRecords';
 import { buildCourseTeacherOptions, courseMatchesTeacherFilter } from '../lib/courseTeacherFilter';
-import { PaginatedTableRows } from '../components/common/PaginatedTableRows';
 import { EmptyState } from '../components/common/EmptyState';
+import {
+  AttendanceExportReportsPanel,
+  AttendanceLeaveApprovalPanel,
+  AttendancePhotoDrawer,
+} from '../features/attendance';
 import { emitAppToast } from '../components/common/ToastProvider';
 import {
   AttendanceCorrectionHub,
   type CorrectionPrefillSeed,
 } from '../components/attendance/AttendanceCorrectionHub';
 import { PersonalTimeCardPanel } from '../components/attendance/PersonalTimeCardPanel';
+import { GateKioskBridgePanel } from '../components/attendance/GateKioskBridgePanel';
 import { AttendanceAudienceSwitch, type AttendanceAudience } from '../components/attendance/AttendanceAudienceSwitch';
 import {
   ATTENDANCE_CORRECTIONS_UPDATED_EVENT,
@@ -207,7 +210,9 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
   );
 
   const loggedInProfile = resolveCurrentUserAttendanceProfile(currentUser, teachers, students);
-  const [activeTab, setActiveTab] = useState<'gate_scanner' | 'leave_approval' | 'time_corrections' | 'export_reports' | 'period_qr'>('gate_scanner');
+  const [activeTab, setActiveTab] = useState<
+    'gate_scanner' | 'leave_approval' | 'time_corrections' | 'export_reports' | 'period_qr' | 'kiosk_bridge'
+  >('gate_scanner');
   const [correctionPrefill, setCorrectionPrefill] = useState<CorrectionPrefillSeed | null>(null);
   const [correctionRevision, setCorrectionRevision] = useState(0);
 
@@ -1137,6 +1142,18 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                 >
                   <QrCode className="w-3.5 h-3.5 shrink-0" />
                   <span>{lang === 'th' ? 'QR รายคาบ' : 'Period QR'}</span>
+                </button>
+              )}
+              {isAdminUser && (
+                <button
+                  type="button"
+                  data-active={activeTab === 'kiosk_bridge'}
+                  onClick={() => setActiveTab('kiosk_bridge')}
+                  className="seg-tab-btn"
+                  title="เชื่อมต่อเครื่องสแกน RFID / สแกนใบหน้าหน้าประตูโรงเรียน"
+                >
+                  <Cpu className="w-3.5 h-3.5 shrink-0" />
+                  <span>{lang === 'th' ? 'เครื่องสแกน Gate Kiosk' : 'Gate Kiosk'}</span>
                 </button>
               )}
             </div>
@@ -2169,148 +2186,21 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
       {/* TAB 2: LEAVE REQUESTS APPROVAL WORKFLOW */}
       {/* ========================================================================= */}
       {activeTab === 'leave_approval' && (
-        <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
-          <div className="saas-card text-[var(--color-text-body)]">
-            <div className="saas-card-header">
-              <div>
-                <h2 className="type-section-title flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span>พิจารณาและอนุมัติใบลาออนไลน์</span>
-                </h2>
-                <p className="type-meta mt-0.5">
-                  เมื่ออนุมัติ ระบบจะอัปเดตสถานะเช็คชื่อประจำวันให้อัตโนมัติ
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-semibold">
-                {!isRestrictedViewer && onUpdateLeaveStatus && scopedLeaveRequests.some((r) => r.status === 'pending') && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const pending = scopedLeaveRequests.filter((r) => r.status === 'pending');
-                      pending.forEach((req) => {
-                        onUpdateLeaveStatus(req.id, 'approved', approvalNote[req.id] || 'อนุมัติแบบรวมรายการโดยครู/ผู้ดูแล');
-                      });
-                      setImportSuccessNotice(
-                        lang === 'th'
-                          ? `อนุมัติใบลาทั้งหมด ${pending.length} รายการ และอัปเดตสถานะเช็คชื่อเรียบร้อยแล้ว`
-                          : `Approved ${pending.length} leave requests.`
-                      );
-                      setTimeout(() => setImportSuccessNotice(null), 5000);
-                    }}
-                    className="btn-action-success px-3 py-1.5"
-                    title="อนุมัติคำขอลาที่รอดำเนินการทั้งหมดพร้อมกัน"
-                  >
-                    <Check className="w-3.5 h-3.5" />
-                    <span>อนุมัติทั้งหมด ({scopedLeaveRequests.filter((r) => r.status === 'pending').length})</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setLeaveFilter('all')}
-                  className={`py-1 border-b-2 transition cursor-pointer ${leaveFilter === 'all' ? 'border-[var(--color-primary)] text-[var(--color-text-title)] font-bold' : 'border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'}`}
-                >
-                  ทั้งหมด ({scopedLeaveRequests.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLeaveFilter('pending')}
-                  className={`py-1 border-b-2 transition cursor-pointer ${leaveFilter === 'pending' ? 'border-amber-600 dark:border-amber-400 text-amber-800 dark:text-amber-300 font-bold' : 'border-transparent text-[var(--color-text-muted)] hover:text-amber-800 dark:hover:text-amber-300'}`}
-                >
-                  รออนุมัติ ({scopedLeaveRequests.filter(r => r.status === 'pending').length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLeaveFilter('approved')}
-                  className={`py-1 border-b-2 transition cursor-pointer ${leaveFilter === 'approved' ? 'border-emerald-600 dark:border-emerald-400 text-emerald-800 dark:text-emerald-300 font-bold' : 'border-transparent text-[var(--color-text-muted)] hover:text-emerald-800 dark:hover:text-emerald-300'}`}
-                >
-                  อนุมัติแล้ว ({scopedLeaveRequests.filter(r => r.status === 'approved').length})
-                </button>
-              </div>
-            </div>
-
-            <div className="saas-card-body">
-              {filteredLeaveRequests.length === 0 ? (
-                <EmptyState
-                  compact
-                  icon={FileText}
-                  title="ไม่มีรายการใบลาในหมวดนี้"
-                  action={leaveFilter !== 'all' ? { label: 'ดูใบลาทั้งหมด', onClick: () => setLeaveFilter('all'), variant: 'neutral' } : undefined}
-                />
-              ) : (
-                <div className="divide-y divide-[var(--color-border)]">
-                  <PagedList items={filteredLeaveRequests} pageSize={4} renderItem={(req) => (
-                    <div key={req.id} className="py-3.5 first:pt-0 last:pb-0 space-y-2.5">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-baseline gap-x-2">
-                          <h4 className="type-card-title">{req.userName}</h4>
-                          <span className="type-meta">
-                            · {req.leaveType === 'sick' ? 'ลาป่วย' : req.leaveType === 'personal' ? 'ลากิจ' : 'ไปราชการ'} · {req.gradeLevelOrDepartment}
-                          </span>
-                        </div>
-
-                        <StatusBadge
-                          size="xs"
-                          status={req.status === 'approved' ? 'complete' : req.status === 'pending' ? 'pending' : 'delayed'}
-                          label={req.status === 'approved' ? 'อนุมัติเรียบร้อย' : req.status === 'pending' ? 'รออนุมัติ' : 'ไม่อนุมัติ'}
-                          className="self-start sm:self-auto"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <p className="type-meta">
-                          {req.startDate} – {req.endDate} · ยื่นเมื่อ {req.createdAt}
-                        </p>
-                        <p className="type-body">"{req.reason}"</p>
-                        {req.attachmentUrl && (
-                          <div className="pt-1.5">
-                            <span className="type-meta block mb-1">เอกสารแนบ</span>
-                            <img src={req.attachmentUrl} alt="Certificate" className="w-32 h-20 rounded-lg object-cover border border-[var(--color-border)]" />
-                          </div>
-                        )}
-                      </div>
-
-                      {req.status === 'pending' && onUpdateLeaveStatus && !isRestrictedViewer && (
-                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 pt-1">
-                          <input
-                            type="text"
-                            placeholder="หมายเหตุการอนุมัติ (ถ้ามี)..."
-                            value={approvalNote[req.id] || ''}
-                            onChange={(e) => setApprovalNote({ ...approvalNote, [req.id]: e.target.value })}
-                            className="px-3 py-1.5 rounded-lg border border-[var(--color-border)] text-xs text-[var(--color-text-title)] flex-1 bg-[var(--color-card-subtle)]"
-                          />
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => onUpdateLeaveStatus(req.id, 'approved', approvalNote[req.id])}
-                              className="btn-action-success px-3 py-1.5"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                              <span>อนุมัติ</span>
-                            </button>
-                            <TableActionMenu
-                              ariaLabel={`ตัวเลือกคำขอลาของ ${req.userName}`}
-                              menuWidth={170}
-                              items={[
-                                {
-                                  id: 'reject_leave',
-                                  label: 'ปฏิเสธคำขอลา',
-                                  icon: <X className="w-3.5 h-3.5" />,
-                                  variant: 'danger',
-                                  onClick: () => onUpdateLeaveStatus(req.id, 'rejected', approvalNote[req.id]),
-                                },
-                              ]}
-                            />
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )} />
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+        <AttendanceLeaveApprovalPanel
+          scopedLeaveRequests={scopedLeaveRequests}
+          filteredLeaveRequests={filteredLeaveRequests}
+          leaveFilter={leaveFilter}
+          onChangeLeaveFilter={setLeaveFilter}
+          approvalNote={approvalNote}
+          onChangeApprovalNote={setApprovalNote}
+          isRestrictedViewer={isRestrictedViewer}
+          onUpdateLeaveStatus={onUpdateLeaveStatus}
+          onBulkApproveNotice={(msg) => {
+            setImportSuccessNotice(msg);
+            setTimeout(() => setImportSuccessNotice(null), 5000);
+          }}
+          lang={lang}
+        />
       )}
 
       {/* ========================================================================= */}
@@ -2340,121 +2230,18 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
       {/* TAB 3: EXPORT REPORTS (EXCEL & PDF ATTENDANCE ENGINE) */}
       {/* ========================================================================= */}
       {activeTab === 'export_reports' && (
-        <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-4">
-          <div className="saas-card text-[var(--color-text-body)]">
-            <div className="saas-card-header">
-              <div>
-                <h2 className="type-section-title flex items-center gap-2">
-                  <FileSpreadsheet className="w-4 h-4 text-[var(--color-primary-text)] shrink-0" />
-                  <span>ส่งออกรายงานสถิติการเข้าเรียน</span>
-                </h2>
-                <p className="type-meta mt-0.5">
-                  ไฟล์ CSV (UTF-8) รองรับภาษาไทย พร้อมสรุปสิทธิ์สอบ (เกณฑ์ 80%)
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="saas-control-group">
-                  {!isRestrictedViewer && (
-                    <button
-                      type="button"
-                      onClick={() => setShowImportModal(true)}
-                      className="btn-icon-tool"
-                      title="นำเข้าบันทึกการเข้าเรียนจากไฟล์ Excel / CSV"
-                      aria-label="นำเข้าบันทึกการเข้าเรียนจากไฟล์ Excel หรือ CSV"
-                    >
-                      <Upload className="w-3.5 h-3.5 text-[var(--color-primary-text)]" />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => handleExportDailyCsv()}
-                    className="btn-icon-tool"
-                    title="ดาวน์โหลดรายการเข้า-ออกรายวัน (CSV)"
-                    aria-label="ดาวน์โหลดรายการเข้า-ออกรายวัน CSV"
-                  >
-                    <Download className="w-3.5 h-3.5 text-[var(--color-primary-text)]" />
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleExportMonthlySummaryCsv}
-                  className="btn-action-success px-3 py-1.5"
-                  title="ส่งออกสรุปสิทธิ์สอบ (มส.) รายเดือนเป็นไฟล์ CSV"
-                >
-                  <FileSpreadsheet className="w-3.5 h-3.5" />
-                  <span>ส่งออก Excel รายเดือน</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="saas-card-body space-y-5">
-              <AttendanceCheckinHeatmap
-                attendance={scopedAttendance}
-                campusGates={campusGates}
-                lang={lang}
-              />
-
-              <AttendanceMonthlyTrendLineChart
-                attendance={scopedAttendance}
-                students={scopedStudents}
-                lang={lang}
-                selectedRoom={classFilter}
-              />
-
-              {/* Monthly Summary Table Preview */}
-              <div className="space-y-2.5">
-                <h3 className="type-card-title">
-                  ตารางสรุปการเข้าเรียนและสิทธิ์สอบประจำเดือน
-                </h3>
-
-                <div className="border border-[var(--color-border)] rounded-xl overflow-x-auto">
-                  <table className="table-comfortable w-full text-left text-xs whitespace-nowrap">
-                    <thead className="bg-[var(--color-card-subtle)] text-[var(--color-text-title)] border-b border-[var(--color-border)]">
-                      <tr>
-                        <th className="p-3">รหัสนักเรียน</th>
-                        <th className="p-3">ชื่อ-นามสกุล</th>
-                        <th className="p-3">ชั้น / ห้อง</th>
-                        <th className="p-3 text-center">มาเรียน</th>
-                        <th className="p-3 text-center">มาสาย</th>
-                        <th className="p-3 text-center">ลา</th>
-                        <th className="p-3 text-center">ขาด</th>
-                        <th className="p-3 text-center">อัตรา</th>
-                        <th className="p-3 text-center">สิทธิ์สอบ</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--color-border)]">
-                      <PaginatedTableRows items={monthlySummary} colSpan={9} renderRow={(m) => (
-                        <tr key={m.student.id} className="hover:bg-[var(--color-card-subtle)] transition">
-                          <td className="p-3 font-mono type-meta">{m.student.studentIdNumber}</td>
-                          <td className="p-3 type-card-title">{m.student.firstNameTh} {m.student.lastNameTh}</td>
-                          <td className="p-3 type-body">{m.student.gradeLevel} {m.student.room}</td>
-                          <td className="p-3 text-center text-emerald-700 dark:text-emerald-300 font-bold tabular-nums">{m.presentDays}</td>
-                          <td className="p-3 text-center text-amber-800 dark:text-amber-300 font-bold tabular-nums">{m.lateDays}</td>
-                          <td className="p-3 text-center text-[var(--color-primary-text)] font-bold tabular-nums">{m.sickDays}</td>
-                          <td className="p-3 text-center text-rose-700 dark:text-rose-300 font-bold tabular-nums">{m.absentDays}</td>
-                          <td className="p-3 text-center font-mono font-bold text-[var(--color-text-title)] tabular-nums">{m.rate}%</td>
-                          <td className="p-3 text-center">
-                            <StatusBadge
-                              size="xs"
-                              status={m.isQualified ? 'complete' : 'delayed'}
-                              label={m.isQualified ? 'ผ่านเกณฑ์' : 'เสี่ยง มส.'}
-                              title={
-                                m.isQualified
-                                  ? `อัตราเข้าเรียน ${m.rate}% (ผ่านเกณฑ์ 80%)`
-                                  : `อัตราเข้าเรียน ${m.rate}% (ต่ำกว่า 80% เสี่ยง มส.)`
-                              }
-                            />
-                          </td>
-                        </tr>
-                      )} />
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+        <AttendanceExportReportsPanel
+          scopedAttendance={scopedAttendance}
+          scopedStudents={scopedStudents}
+          campusGates={campusGates}
+          classFilter={classFilter}
+          monthlySummary={monthlySummary}
+          isRestrictedViewer={isRestrictedViewer}
+          onOpenImportModal={() => setShowImportModal(true)}
+          onExportDailyCsv={() => handleExportDailyCsv()}
+          onExportMonthlySummaryCsv={handleExportMonthlySummaryCsv}
+          lang={lang}
+        />
       )}
 
       {/* ========================================================================= */}
@@ -2475,74 +2262,21 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
         </div>
       )}
 
-      {/* Slide-Over Drawer for Zooming Selfie Photo & GPS Proof */}
-      {selectedPhotoModal && (
-        <div
-          className="saas-drawer-backdrop animate-in fade-in duration-150"
-          onClick={() => setSelectedPhotoModal(null)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="รูปถ่ายเช็คชื่อตอนผ่านประตู"
-            onClick={(e) => e.stopPropagation()}
-            className="saas-drawer-panel animate-in slide-in-from-right duration-200 text-[var(--color-text-body)]"
-          >
-            <div className="p-4 border-b border-[var(--color-border)] bg-[var(--color-card-subtle)] flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <h4 className="type-section-title truncate">{selectedPhotoModal.userName || 'รูปถ่ายเช็คชื่อตอนผ่านประตู'}</h4>
-                <p className="type-meta tabular-nums">{selectedPhotoModal.date} · {selectedPhotoModal.time} น.</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedPhotoModal(null)}
-                className="btn-icon-tool"
-                aria-label="ปิดหน้าต่างรูปถ่าย"
-                title="ปิด"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-4 space-y-4 overflow-y-auto flex-1 min-h-0">
-              <div className="relative rounded-xl overflow-hidden aspect-4/3 max-h-72 border border-[var(--color-border)] bg-slate-950 flex items-center justify-center">
-                <AttendancePhoto
-                  src={selectedPhotoModal.photoUrl}
-                  alt="Selfie Zoom"
-                  className="w-full h-full object-contain"
-                />
-                <div className="absolute bottom-2 left-2 right-2 p-2 rounded-lg bg-black/75 backdrop-blur-md text-white type-meta flex items-center justify-between gap-2">
-                  <span className="truncate">{selectedPhotoModal.location?.geofenceZoneName || 'ประตูโรงเรียน'}</span>
-                  {typeof selectedPhotoModal.location?.distanceMeters === 'number' && (
-                    <span className="font-mono shrink-0">ระยะห่าง {selectedPhotoModal.location.distanceMeters} ม.</span>
-                  )}
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] divide-y divide-[var(--color-border)]">
-                <div className="p-3 flex items-center justify-between gap-2">
-                  <span className="type-meta">รหัส / ห้อง</span>
-                  <span className="type-card-title font-mono">{selectedPhotoModal.studentId} · {selectedPhotoModal.userDepartmentOrRoom || '-'}</span>
-                </div>
-                <div className="p-3 flex items-center justify-between gap-2">
-                  <span className="type-meta">หมายเหตุ</span>
-                  <span className="type-meta text-right">{selectedPhotoModal.remarks || 'สแกนประตู'}</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="p-4 border-t border-[var(--color-border)] bg-[var(--color-card-subtle)] flex justify-end">
-              <button
-                type="button"
-                onClick={() => setSelectedPhotoModal(null)}
-                className="btn-action-primary px-4 py-2"
-              >
-                ปิดหน้าต่าง
-              </button>
-            </div>
-          </div>
+      {activeTab === 'kiosk_bridge' && isAdminUser && (
+        <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
+          <GateKioskBridgePanel
+            schoolId={activeSchool?.id || currentUser?.schoolId || 'school-1'}
+            students={students}
+            onRecordAttendance={onRecordAttendance}
+          />
         </div>
       )}
+
+      {/* Slide-Over Drawer for Zooming Selfie Photo & GPS Proof */}
+      <AttendancePhotoDrawer
+        record={selectedPhotoModal}
+        onClose={() => setSelectedPhotoModal(null)}
+      />
 
       {/* Continuous Rapid Scanner Modal */}
       <ContinuousRapidScannerModal

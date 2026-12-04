@@ -48,6 +48,8 @@ import {
   Tag,
   X,
   Sprout,
+  Receipt,
+  MessageCircle,
   LucideIcon,
 } from 'lucide-react';
 import { UserRole, AppLanguage, SchoolFeatureFlags } from '../../types';
@@ -107,7 +109,9 @@ export type NavTab =
   | 'qualitative_summary'
   | 'central_exam_hub'
   | 'report_insights'
-  | 'announcements';
+  | 'announcements'
+  | 'tuition_billing'
+  | 'parent_chat';
 
 export type NavCategoryId =
   | 'super_admin'
@@ -184,6 +188,7 @@ const FOCUS_TEACHER_TABS = new Set<NavTab>([
   'central_exam_hub',
   'behavior_sdq',
   'announcements',
+  'parent_chat',
   'school_operations',
 ]);
 
@@ -205,6 +210,8 @@ const ADMIN_FOCUS_TABS = new Set<NavTab>([
   'behavior_sdq',
   'infirmary',
   'announcements',
+  'parent_chat',
+  'tuition_billing',
   'school_operations',
   'system_settings',
   'admin_superadmin_desk',
@@ -222,6 +229,8 @@ const ADMIN_SIMPLIFIED_TABS = new Set<NavTab>([
   'mobile_checkin',
   'homework',
   'announcements',
+  'parent_chat',
+  'tuition_billing',
 ]);
 
 const ARCADE_TABS = new Set<NavTab>(['games', 'school_farm', 'boss_raid', 'study_streak', 'hall_of_fame']);
@@ -618,6 +627,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
           icon: BellRing,
           roles: ['super_admin', 'admin', 'teacher', 'student', 'parent'],
         },
+        {
+          id: 'parent_chat',
+          labelTh: 'แชทครู–ผู้ปกครอง & นัดหมาย',
+          labelEn: 'Parent Chat & Appointments',
+          shortLabelTh: 'แชทผู้ปกครอง',
+          shortLabelEn: 'Parent Chat',
+          icon: MessageCircle,
+          roles: ['super_admin', 'admin', 'teacher', 'parent'],
+        },
       ],
     });
 
@@ -669,6 +687,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
       shortLabelEn: 'Admin',
       icon: SlidersHorizontal,
       items: [
+        {
+          id: 'tuition_billing',
+          labelTh: 'ค่าเทอม & ใบเสร็จ e-Receipt',
+          labelEn: 'Tuition Billing & e-Receipt',
+          shortLabelTh: 'ค่าเทอม',
+          shortLabelEn: 'Tuition',
+          icon: Receipt,
+          roles: ['super_admin', 'admin', 'parent'],
+        },
         {
           id: 'school_operations',
           labelTh: 'ห้องสมุด · พัสดุ · รับสมัครนักเรียน',

@@ -28,6 +28,9 @@ import {
 import { serverJobQueue } from './src/server/jobQueue.ts';
 import { getSchedulerInstanceId } from './src/server/schedulerLock.ts';
 import { createPaymentWebhookRouter, paymentWebhookRawParser } from './src/server/paymentWebhookRoutes.ts';
+import { createTuitionPaymentRouter, tuitionWebhookRawParser } from './src/server/tuitionPaymentRoutes.ts';
+import { createParentChatRouter } from './src/server/parentChatRoutes.ts';
+import { createKioskBridgeRouter } from './src/server/kioskBridgeRoutes.ts';
 import { createSessionRouter } from './src/server/sessionRoutes.ts';
 
 const viteEnv = loadEnv(process.env.NODE_ENV || 'development', process.cwd(), '');
@@ -227,6 +230,7 @@ async function createApp() {
   app.use(requestTracingMiddleware);
   app.use('/api/backup', backupRawParser());
   app.use('/api/payments', paymentWebhookRawParser(), createPaymentWebhookRouter(getServerEnv));
+  app.use('/api/tuition', tuitionWebhookRawParser(), createTuitionPaymentRouter(getServerEnv));
   app.use('/api/profile-avatar', createProfileAvatarRouter(getServerEnv));
   app.use(
     '/api/learning-ai',
@@ -243,6 +247,8 @@ async function createApp() {
   app.use('/api/attendance/cleanup-selfies', createSelfieCleanupRouter(getServerEnv));
   app.use('/api/attendance/absence-alerts', createAbsenceAlertRouter(getServerEnv));
   app.use('/api/school-care', createCareExtensionRouter(getServerEnv));
+  app.use('/api/parent-chat', createParentChatRouter(getServerEnv));
+  app.use('/api/kiosk', createKioskBridgeRouter(getServerEnv));
   app.use('/api/push', createPushRouter(getServerEnv));
   app.use('/api/telemetry', createTelemetryRouter(getServerEnv));
   app.use('/api/auth', createSessionRouter(getServerEnv));

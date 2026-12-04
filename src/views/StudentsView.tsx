@@ -52,9 +52,6 @@ import {
   X,
   QrCode,
   FileDown,
-  Copy,
-  Link2,
-  AlertTriangle,
   CheckCircle2,
   BookMarked,
   Printer,
@@ -63,7 +60,7 @@ import {
 import { FutureNavIcon } from '../components/common/FutureIcon';
 import { BaseModal } from '../components/common/BaseModal';
 import { PageHeader } from '../components/common/PageShell';
-import { getSupabaseClient, loadStaffInviteRpcSql, queryStudentsPaginated } from '../lib/supabase';
+import { getSupabaseClient, queryStudentsPaginated } from '../lib/supabase';
 import { findHomeroomTeachersForRoom } from '../lib/timetableRoomMatch';
 import {
   formatStudentIdPolicySummary,
@@ -83,7 +80,6 @@ import {
   listStudentAccountLinks,
   ParentCredentialResult,
   resetParentLoginPassword,
-  sendStaffInvitationSystemEmail,
   StaffParentAccountLink,
   StudentAccountLink,
   TeacherParentInviteResult,
@@ -113,62 +109,12 @@ import { EmptyState } from '../components/common/EmptyState';
 import { emitAppToast } from '../components/common/ToastProvider';
 import { StatusBadge, type StatusBadgeStatus } from '../components/common/StatusBadge';
 import { StudentsAnalyticsTab } from '../features/students/StudentsAnalyticsTab';
+import { StudentAvatar, formatCompactGradeLabel } from '../features/students/StudentAvatar';
+import { RoomPresetModal } from '../features/students/RoomPresetModal';
+import { InviteStudentParentModal } from '../features/students/InviteStudentParentModal';
+import { useOptionalSchoolData } from '../features/school/SchoolDataContext';
 import { studentFormSchema, validateWithSchema } from '../lib/formValidation';
 import { useUnsavedChangesGuard } from '../hooks/useUnsavedChangesGuard';
-
-const StudentAvatar: React.FC<{
-  src?: string;
-  firstNameTh?: string;
-  lastNameTh?: string;
-  firstNameEn?: string;
-  size?: 'sm' | 'lg';
-}> = ({ src, firstNameTh, lastNameTh, firstNameEn, size = 'sm' }) => {
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    setFailed(false);
-  }, [src]);
-
-  const initials = useMemo(() => {
-    const f = (firstNameTh || firstNameEn || '').replace(/^(เด็กชาย|เด็กหญิง|นาย|นางสาว|นาง|ด\.ช\.|ด\.ญ\.)\s*/u, '').trim();
-    const l = (lastNameTh || '').trim();
-    const c1 = f.charAt(0);
-    const c2 = l.charAt(0);
-    return (c1 + c2).toUpperCase() || 'ST';
-  }, [firstNameTh, lastNameTh, firstNameEn]);
-
-  const sizeClasses = size === 'lg' ? 'w-14 h-14 rounded-2xl text-base' : 'w-9 h-9 rounded-full text-xs';
-
-  if (src && !failed) {
-    return (
-      <img
-        src={src}
-        alt={firstNameTh || firstNameEn || 'Student'}
-        referrerPolicy="no-referrer"
-        onError={() => setFailed(true)}
-        className={`${sizeClasses} object-cover border border-[var(--color-border)] shrink-0 bg-[var(--color-card-subtle)]`}
-      />
-    );
-  }
-
-  return (
-    <span
-      aria-hidden="true"
-      className={`${sizeClasses} inline-flex items-center justify-center font-semibold shrink-0 border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] select-none`}
-    >
-      {initials}
-    </span>
-  );
-};
-
-function formatCompactGradeLabel(gradeLevel: string): string {
-  const g = (gradeLevel || '').trim();
-  if (!g) return '';
-  if (/อนุบาล\s*([1-3])/i.test(g)) return g.replace(/.*อนุบาล\s*([1-3]).*/i, 'อ.$1');
-  if (/ประถมศึกษาปีที่\s*([1-6])/i.test(g)) return g.replace(/.*ประถมศึกษาปีที่\s*([1-6]).*/i, 'ป.$1');
-  if (/มัธยมศึกษาปีที่\s*([1-6])/i.test(g)) return g.replace(/.*มัธยมศึกษาปีที่\s*([1-6]).*/i, 'ม.$1');
-  return g;
-}
 
 export type StudentsViewSubTab =
   | 'roster'
@@ -422,6 +368,8 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
   const canManageApprovals = ['admin', 'super_admin'].includes(currentRole);
   const canManageStudentRecords = canManageApprovals;
   const schoolId = activeSchool?.id || students[0]?.schoolId || 'sch-bkk-01';
+  const schoolDataCtx = useOptionalSchoolData();
+  const [isLoadingFullRoster, setIsLoadingFullRoster] = useState(false);
   const studentIdPolicy = useMemo(() => normalizeSchoolStudentIdPolicy(activeSchool), [activeSchool]);
   const { presets, updatePresets } = useSchoolCustomPresets(schoolId);
   const roomOptions = activeSchool?.roomOptions?.length ? activeSchool.roomOptions : presets.roomOptions;
@@ -1814,13 +1762,30 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                 );
               })()}
 
-              <div className="ml-auto flex items-center gap-2.5 text-xs text-[var(--color-text-muted)] tabular-nums">
+              <div className="ml-auto flex flex-wrap items-center gap-2.5 text-xs text-[var(--color-text-muted)] tabular-nums">
                 <span>
                   แสดง <strong className="text-[var(--color-text-title)]">{filteredStudents.length}</strong> จาก {students.length} คน
-                  {serverMatchedTotal !== null && serverMatchedTotal > filteredStudents.length
+                  {(schoolDataCtx?.schoolSummaryMetrics?.totalStudents || serverMatchedTotal) &&
+                  (schoolDataCtx?.schoolSummaryMetrics?.totalStudents ?? serverMatchedTotal ?? 0) > students.length
+                    ? ` (ทั้งโรงเรียน ${Math.max(schoolDataCtx?.schoolSummaryMetrics?.totalStudents ?? 0, serverMatchedTotal ?? 0)} คน)`
+                    : serverMatchedTotal !== null && serverMatchedTotal > filteredStudents.length
                     ? ` (ฐานข้อมูลทั้งหมด ${serverMatchedTotal} คน)`
                     : ''}
                 </span>
+                {schoolDataCtx?.partialDataFlags?.students && (
+                  <button
+                    type="button"
+                    disabled={isLoadingFullRoster}
+                    onClick={() => {
+                      setIsLoadingFullRoster(true);
+                      void schoolDataCtx.loadFullSchoolData().finally(() => setIsLoadingFullRoster(false));
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-sky-950/60 text-sky-800 dark:text-sky-200 font-semibold hover:bg-sky-100 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${isLoadingFullRoster ? 'animate-spin' : ''}`} />
+                    <span>{isLoadingFullRoster ? 'กำลังโหลด...' : 'โหลดรายชื่อทั้งโรงเรียน'}</span>
+                  </button>
+                )}
                 {hasActiveRosterFilters && (
                   <button
                     type="button"
@@ -2883,187 +2848,28 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
               {bulkAddError && <p role="alert" className="text-xs font-semibold text-rose-700 dark:text-rose-300">{bulkAddError}</p>}
       </BaseModal>
 
-      <BaseModal
+      <RoomPresetModal
         isOpen={showRoomPresetModal}
         onClose={() => setShowRoomPresetModal(false)}
-        title="ตั้งค่าระดับชั้นและห้องเรียนของโรงเรียน"
-        icon={<GraduationCap className="w-4 h-4 text-[var(--color-primary-text)]" />}
-        maxWidthClass="max-w-xl"
-        heightClass="max-h-[90vh]"
-        zIndexClass="z-50"
-        bodyClassName="flex-1 min-h-0 overflow-y-auto p-5 space-y-4 text-xs"
-      >
-            <div className="space-y-2">
-              <div className="font-bold text-[var(--color-text-title)]">ระดับชั้น ({presets.gradeLevels.length})</div>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={newPresetGradeInput}
-                  onChange={(e) => setNewPresetGradeInput(e.target.value)}
-                  placeholder="เพิ่มระดับชั้น เช่น เตรียมอนุบาล หรือ ปวช.1"
-                  className="flex-1 px-3 py-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)]"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    const val = newPresetGradeInput.trim();
-                    if (!val) return;
-                    updatePresets({ gradeLevels: [...presets.gradeLevels, val] });
-                    setNewPresetGradeInput('');
-                  }}
-                  className="px-3 py-1.5 rounded-xl bg-[var(--color-primary)] text-white font-bold cursor-pointer"
-                >
-                  + เพิ่ม
-                </button>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {presets.gradeLevels.map((lvl) => (
-                  <span key={lvl} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
-                    <span>{lvl}</span>
-                    {presets.gradeLevels.length > 1 && (
-                      <button type="button" onClick={() => updatePresets({ gradeLevels: presets.gradeLevels.filter((x) => x !== lvl) })} className="text-rose-600 font-bold cursor-pointer inline-flex items-center" aria-label={`ลบระดับชั้น ${lvl}`}><X className="w-3 h-3" /></button>
-                    )}
-                  </span>
-                ))}
-              </div>
-            </div>
-            <div className="space-y-2 border-t border-[var(--color-border)] pt-3">
-              <div className="font-bold text-[var(--color-text-title)]">ห้องเรียน ({roomOptions.length})</div>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={newPresetRoomInput}
-                  onChange={(e) => setNewPresetRoomInput(e.target.value)}
-                  placeholder="เพิ่มห้องเรียน เช่น ม.4/3 หรือ EP-1"
-                  className="flex-1 px-3 py-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)]"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    const val = newPresetRoomInput.trim();
-                    if (!val) return;
-                    if (roomOptions.some((room) => room.toLocaleLowerCase() === val.toLocaleLowerCase())) {
-                      setRoomPresetError('มีชื่อห้องนี้อยู่แล้ว');
-                      return;
-                    }
-                    void saveRoomOptions([...roomOptions, val]).then((saved) => {
-                      if (saved) setNewPresetRoomInput('');
-                    });
-                  }}
-                  disabled={isSavingRoomOptions}
-                  className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer"
-                >
-                  + เพิ่มห้อง
-                </button>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {roomOptions.map((room) => (
-                  <span key={room} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
-                    {editingRoomOption === room ? (
-                      <>
-                        <input
-                          autoFocus
-                          value={roomOptionDraft}
-                          onChange={(event) => setRoomOptionDraft(event.target.value)}
-                          className="w-28 px-1 py-0.5 rounded border border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-title)]"
-                        />
-                        <button
-                          type="button"
-                          disabled={isSavingRoomOptions}
-                          onClick={() => {
-                            const nextName = roomOptionDraft.trim();
-                            if (!nextName) {
-                              setRoomPresetError('ชื่อห้องต้องไม่ว่าง');
-                              return;
-                            }
-                            if (roomOptions.some((item) =>
-                              item !== room && item.toLocaleLowerCase() === nextName.toLocaleLowerCase()
-                            )) {
-                              setRoomPresetError('มีชื่อห้องนี้อยู่แล้ว');
-                              return;
-                            }
-                            const assignedStudents = students.filter((student) => student.room === room);
-                            const applyRenameRoom = () => {
-                              void saveRoomOptions(roomOptions.map((item) => item === room ? nextName : item)).then((saved) => {
-                                if (!saved) return;
-                                if (assignedStudents.length > 0) {
-                                  onBatchUpdateStudents?.(assignedStudents.map((student) => ({ ...student, room: nextName })));
-                                }
-                                setEditingRoomOption(null);
-                                setRoomOptionDraft('');
-                              });
-                            };
-                            if (assignedStudents.length > 0) {
-                              setPendingConfirm({
-                                title: 'ยืนยันเปลี่ยนชื่อห้องเรียน',
-                                description: `เปลี่ยนชื่อห้องและแก้ข้อมูลนักเรียน ${assignedStudents.length} คนจาก "${room}" เป็น "${nextName}" หรือไม่?`,
-                                confirmLabel: 'ยืนยันเปลี่ยนชื่อห้อง',
-                                action: applyRenameRoom,
-                              });
-                              return;
-                            }
-                            applyRenameRoom();
-                          }}
-                          className="text-emerald-700 font-bold cursor-pointer disabled:opacity-50"
-                        >
-                          บันทึก
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingRoomOption(null)}
-                          className="text-[var(--color-text-muted)] font-bold cursor-pointer"
-                        >
-                          ยกเลิก
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <span>{room}</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingRoomOption(room);
-                            setRoomOptionDraft(room);
-                            setRoomPresetError(null);
-                          }}
-                          className="text-blue-700 font-bold cursor-pointer"
-                          aria-label={`แก้ไขห้อง ${room}`}
-                        >
-                          แก้ไข
-                        </button>
-                        {roomOptions.length > 1 && (
-                          <button
-                            type="button"
-                            disabled={isSavingRoomOptions}
-                            onClick={() => {
-                              const assigned = students.filter((student) => student.room === room).length;
-                              const note = assigned > 0
-                                ? ` มีนักเรียน ${assigned} คนที่ยังใช้ชื่อนี้ในทะเบียน (จะไม่ลบข้อมูลนักเรียน)`
-                                : '';
-                              setPendingConfirm({
-                                title: 'ยืนยันลบห้องเรียนจากตัวเลือก',
-                                description: `ลบ "${room}" ออกจากรายการห้องที่เลือกได้หรือไม่?${note}`,
-                                confirmLabel: 'ยืนยันลบห้อง',
-                                action: async () => {
-                                  await saveRoomOptions(roomOptions.filter((item) => item !== room));
-                                },
-                              });
-                            }}
-                            className="text-rose-600 font-bold cursor-pointer disabled:opacity-50"
-                            aria-label={`ลบห้อง ${room}`}
-                          >
-                            ลบ
-                          </button>
-                        )}
-                      </>
-                    )}
-                  </span>
-                ))}
-              </div>
-              {roomPresetError && <p role="alert" className="text-xs font-semibold text-rose-700">{roomPresetError}</p>}
-              {isSavingRoomOptions && <p role="status" className="text-xs text-[var(--color-text-muted)]">กำลังบันทึกรายการห้องเรียน...</p>}
-            </div>
-      </BaseModal>
+        gradeLevels={presets.gradeLevels}
+        roomOptions={roomOptions}
+        students={students}
+        newPresetGradeInput={newPresetGradeInput}
+        onChangeNewPresetGradeInput={setNewPresetGradeInput}
+        newPresetRoomInput={newPresetRoomInput}
+        onChangeNewPresetRoomInput={setNewPresetRoomInput}
+        editingRoomOption={editingRoomOption}
+        onChangeEditingRoomOption={setEditingRoomOption}
+        roomOptionDraft={roomOptionDraft}
+        onChangeRoomOptionDraft={setRoomOptionDraft}
+        roomPresetError={roomPresetError}
+        onChangeRoomPresetError={setRoomPresetError}
+        isSavingRoomOptions={isSavingRoomOptions}
+        onUpdateGradePresets={(gradeLevels) => updatePresets({ gradeLevels })}
+        onSaveRoomOptions={saveRoomOptions}
+        onBatchUpdateStudents={onBatchUpdateStudents}
+        onRequestConfirm={setPendingConfirm}
+      />
 
       {/* Add / Edit Student Modal */}
       <BaseModal
@@ -3578,411 +3384,34 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
       />
 
       {/* Invite Student or Parent Modal */}
-      <BaseModal
-        isOpen={Boolean(inviteDialog)}
+      <InviteStudentParentModal
+        inviteDialog={inviteDialog}
         onClose={() => setInviteDialog(null)}
-        title={
-          inviteDialog?.role === 'parent'
-            ? 'สร้าง / เชิญบัญชีผู้ปกครองเข้าใช้งานแอป'
-            : 'เชิญนักเรียนตั้งค่าบัญชีเข้าสู่ระบบ'
-        }
-        icon={inviteDialog?.role === 'parent' ? <Users className="w-4 h-4 text-[var(--color-primary-text)]" /> : <Mail className="w-4 h-4 text-[var(--color-primary-text)]" />}
-        maxWidthClass="max-w-lg"
-        heightClass="max-h-[90vh]"
-        zIndexClass="z-50"
-        bodyClassName="flex-1 min-h-0 overflow-y-auto p-5"
-      >
-        {inviteDialog && (() => {
-          const schoolShortCode = activeSchool?.customLoginSlug?.trim() || activeSchool?.code || schoolId;
-          const parentPortalUrl = typeof window !== 'undefined'
-            ? `${window.location.origin}/?schoolId=${encodeURIComponent(schoolId)}&schoolCode=${encodeURIComponent(schoolShortCode)}&school=${encodeURIComponent(schoolShortCode)}&loginMode=parent`
-            : '';
-
-          return (
-          <form onSubmit={(e) => void handleSubmitInviteDialog(e)} className="space-y-4">
-              <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-3 text-xs space-y-1">
-                <p className="font-bold text-[var(--color-text-title)]">
-                  นักเรียน: {inviteDialog.student.firstNameTh} {inviteDialog.student.lastNameTh}
-                </p>
-                <p className="text-[11px] text-[var(--color-text-muted)]">
-                  รหัสนักเรียน: {inviteDialog.student.studentIdNumber} · {inviteDialog.student.gradeLevel} ({inviteDialog.student.room})
-                </p>
-              </div>
-
-              {inviteModalError && (
-                <div role="alert" className="rounded-xl border border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-950 px-3 py-2 text-xs text-rose-800 dark:text-rose-200">
-                  {inviteModalError}
-                </div>
-              )}
-
-              {parentCredentialResult ? (
-                <div className="space-y-3">
-                  <div className="rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 p-3.5 text-xs text-emerald-950 dark:text-emerald-100 space-y-1.5">
-                    <p className="font-bold flex items-center gap-1.5">
-                      <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                      <span>
-                        {parentCredentialResult.linkedToExistingParent
-                          ? 'เชื่อมบุตรหลานเข้ากับบัญชีผู้ปกครองที่มีเบอร์โทรเดียวกันเรียบร้อยแล้ว'
-                          : 'สร้างบัญชีผู้ปกครองพร้อมใช้งานทันที (ไม่ต้องใช้อีเมล)'}
-                      </span>
-                    </p>
-                    <p className="text-[11px] leading-relaxed">
-                      ผู้ปกครองเข้าใช้งานที่หน้าเดียวกับนักเรียน: เลือกรหัสโรงเรียน{' '}
-                      <strong className="font-mono">{schoolShortCode.toUpperCase()}</strong> แล้วสลับเป็นโหมด{' '}
-                      <strong>ผู้ปกครอง</strong>
-                    </p>
-                  </div>
-
-                  <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-3.5 space-y-2.5 text-xs">
-                    <div>
-                      <span className="text-[11px] font-bold text-[var(--color-text-muted)]">ชื่อผู้ใช้สำหรับเข้าสู่ระบบ:</span>
-                      <p className="mt-0.5 font-mono font-bold text-sm text-[var(--color-text-title)] select-all">
-                        {parentCredentialResult.loginIdentifiers.join(' หรือ ')}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-[11px] font-bold text-[var(--color-text-muted)]">รหัสผ่านเริ่มต้น:</span>
-                      {parentCredentialResult.linkedToExistingParent ? (
-                        <p className="mt-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                          ใช้รหัสผ่านเดิมของผู้ปกครองที่ตั้งไว้แล้ว (เห็นข้อมูลบุตรหลานหลายคนในบัญชีเดียว)
-                        </p>
-                      ) : (
-                        <div className="mt-1 flex items-center gap-2">
-                          <code className="flex-1 min-w-0 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 px-3 py-1.5 font-mono text-sm font-bold text-amber-950 dark:text-amber-100 select-all">
-                            {parentCredentialResult.temporaryPassword}
-                          </code>
-                          <button
-                            type="button"
-                            onClick={() => void handleCopyInviteField(parentCredentialResult.temporaryPassword, 'password')}
-                            className="shrink-0 px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-[11px] font-bold flex items-center gap-1 cursor-pointer"
-                          >
-                            {copiedInviteField === 'password' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                            <span>{copiedInviteField === 'password' ? 'คัดลอกแล้ว' : 'คัดลอกรหัส'}</span>
-                          </button>
-                        </div>
-                      )}
-                      {!parentCredentialResult.linkedToExistingParent && (
-                        <p className="mt-1 text-[11px] text-[var(--color-text-muted)]">
-                          เมื่อเข้าสู่ระบบครั้งแรก ระบบจะให้ผู้ปกครองตั้งรหัสผ่านใหม่ส่วนตัว (8 ตัวอักษรขึ้นไป)
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  {parentPortalUrl && (
-                    <div className="space-y-1.5">
-                      <span className="text-[11px] font-bold text-[var(--color-text-title)] flex items-center gap-1">
-                        <Link2 className="w-3.5 h-3.5 text-[var(--color-primary-text)]" />
-                        <span>ลิงก์เข้าสู่ระบบของโรงเรียน (เข้าจุดเดียวกับนักเรียน)</span>
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="text"
-                          readOnly
-                          value={parentPortalUrl}
-                          onFocus={(e) => e.currentTarget.select()}
-                          className="flex-1 min-w-0 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-2 text-[11px] font-mono text-[var(--color-text-title)] outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => void handleCopyInviteField(parentPortalUrl, 'link')}
-                          className="shrink-0 px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] hover:bg-[var(--color-primary-light)] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                        >
-                          {copiedInviteField === 'link' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                          <span>{copiedInviteField === 'link' ? 'คัดลอกแล้ว' : 'คัดลอกลิงก์'}</span>
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--color-border)]">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const msg = [
-                          `เรียนผู้ปกครองของ ${inviteDialog.student.firstNameTh} ${inviteDialog.student.lastNameTh}`,
-                          `เข้าใช้งานพอร์ทัลผู้ปกครอง ${activeSchool?.nameTh || ''}`,
-                          `1. เปิดลิงก์: ${parentPortalUrl}`,
-                          `   (หรือเข้าหน้าแรกแล้วเลือกรหัสโรงเรียน: ${schoolShortCode.toUpperCase()} แล้วเลือก "ผู้ปกครอง")`,
-                          `2. ชื่อผู้ใช้: ${parentCredentialResult.loginIdentifiers.join(' หรือ ')}`,
-                          parentCredentialResult.linkedToExistingParent
-                            ? '3. ใช้รหัสผ่านเดิมของท่านเข้าสู่ระบบได้ทันที'
-                            : `3. รหัสผ่านเริ่มต้น: ${parentCredentialResult.temporaryPassword} (เมื่อเข้าครั้งแรก ระบบจะให้ตั้งรหัสผ่านใหม่)`,
-                        ].join('\n');
-                        void handleCopyInviteField(msg, 'message');
-                      }}
-                      className="px-3.5 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:bg-[var(--color-primary-light)] text-xs font-bold text-[var(--color-text-title)] flex items-center gap-1.5 cursor-pointer"
-                    >
-                      {copiedInviteField === 'message' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <MessageSquare className="w-3.5 h-3.5" />}
-                      <span>{copiedInviteField === 'message' ? 'คัดลอกข้อความแล้ว' : 'คัดลอกข้อความส่ง LINE'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setInviteDialog(null)}
-                      className="px-4 py-2 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold cursor-pointer"
-                    >
-                      เสร็จสิ้น
-                    </button>
-                  </div>
-                </div>
-              ) : inviteLinkResult && inviteLinkResult.deliveryMethod === 'invite_link_rpc' ? (
-                <div className="space-y-3">
-                  <div
-                    className={`rounded-xl border p-3 text-xs space-y-1 ${
-                      inviteLinkResult.emailDeliveryError
-                        ? 'border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/60 text-amber-950 dark:text-amber-100'
-                        : 'border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200'
-                    }`}
-                  >
-                    <p className="font-bold flex items-center gap-1.5">
-                      {inviteLinkResult.emailDeliveryError ? (
-                        <AlertTriangle className="w-4 h-4 shrink-0" />
-                      ) : (
-                        <CheckCircle2 className="w-4 h-4 shrink-0" />
-                      )}
-                      <span>
-                        {inviteLinkResult.emailDeliveryError
-                          ? 'สร้างลิงก์คำเชิญแล้ว แต่อีเมลจากระบบยังส่งไม่สำเร็จ'
-                          : 'สร้างลิงก์คำเชิญผู้ปกครองสำเร็จ'}
-                      </span>
-                    </p>
-                    <p className="text-[11px] leading-relaxed">
-                      {inviteLinkResult.emailDeliveryError
-                        ? `${inviteLinkResult.emailDeliveryError} คุณสามารถกดส่งอีเมลจากระบบอีกครั้ง หรือคัดลอกลิงก์ส่งทาง LINE ได้ทันที`
-                        : `ส่งลิงก์ด้านล่างให้ผู้ปกครอง (${inviteLinkResult.email}) ทาง LINE หรือกดส่งอีเมลจากระบบ เพื่อให้กดตั้งรหัสผ่านและผูกบัญชีกับ ${inviteDialog.student.firstNameTh} ${inviteDialog.student.lastNameTh}`}
-                    </p>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <span className="text-[11px] font-bold text-[var(--color-text-title)] flex items-center gap-1">
-                      <Link2 className="w-3.5 h-3.5 text-[var(--color-primary-text)]" />
-                      <span>ลิงก์คำเชิญสำหรับตั้งรหัสผ่าน (ใช้ได้ 7 วัน)</span>
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        readOnly
-                        value={inviteLinkResult.inviteUrl}
-                        onFocus={(e) => e.currentTarget.select()}
-                        className="flex-1 min-w-0 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-2 text-[11px] font-mono text-[var(--color-text-title)] outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyInviteField(inviteLinkResult.inviteUrl, 'link')}
-                        className="shrink-0 px-3 py-2 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                      >
-                        {copiedInviteField === 'link' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                        <span>{copiedInviteField === 'link' ? 'คัดลอกแล้ว' : 'คัดลอกลิงก์'}</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const inviteMsg = `เรียนผู้ปกครองของ ${inviteDialog.student.firstNameTh} ${inviteDialog.student.lastNameTh}\nขอเชิญเข้าใช้งานระบบโรงเรียนบ้านพักครู (BaanPakKru)\nอีเมลบัญชี: ${inviteLinkResult.email}\nกรุณาเปิดลิงก์เพื่อตั้งรหัสผ่านและเข้าสู่ระบบ:\n${inviteLinkResult.inviteUrl}`;
-                        void handleCopyInviteField(inviteMsg, 'message');
-                      }}
-                      className="px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:bg-[var(--color-primary-light)] text-xs font-semibold text-[var(--color-text-title)] flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      {copiedInviteField === 'message' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <MessageSquare className="w-3.5 h-3.5" />}
-                      <span>{copiedInviteField === 'message' ? 'คัดลอกข้อความแล้ว' : 'คัดลอกข้อความส่ง LINE'}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={resendingSystemEmail}
-                      onClick={() => {
-                        void (async () => {
-                          setResendingSystemEmail(true);
-                          setInviteModalError(null);
-                          try {
-                            await sendStaffInvitationSystemEmail(inviteLinkResult.invitationId);
-                            const okMsg = `ส่งอีเมลคำเชิญจากระบบไปที่ ${inviteLinkResult.email} เรียบร้อยแล้ว`;
-                            setAccountsSuccess(okMsg);
-                            emitAppToast({ tone: 'success', message: okMsg });
-                            setInviteDialog(null);
-                          } catch (err) {
-                            const errMsg = err instanceof Error ? err.message : 'ส่งอีเมลคำเชิญจากระบบไม่สำเร็จ';
-                            setInviteLinkResult((prev) => (prev ? { ...prev, emailDeliveryError: errMsg } : prev));
-                          } finally {
-                            setResendingSystemEmail(false);
-                          }
-                        })();
-                      }}
-                      className="px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:bg-[var(--color-primary-light)] disabled:opacity-60 text-xs font-semibold text-[var(--color-text-title)] flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      {resendingSystemEmail ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />}
-                      <span>{resendingSystemEmail ? 'กำลังส่งอีเมลจากระบบ...' : 'ส่งอีเมลจากระบบอีกครั้ง'}</span>
-                    </button>
-                  </div>
-
-                  <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--color-border)]">
-                    <button
-                      type="button"
-                      onClick={() => setInviteDialog(null)}
-                      className="px-4 py-2 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold cursor-pointer"
-                    >
-                      เสร็จสิ้น
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  {inviteDialog.role === 'parent' && (
-                    <div className="grid grid-cols-2 p-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] gap-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setParentProvisionMode('instant');
-                          setInviteModalError(null);
-                        }}
-                        className={`px-3 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
-                          parentProvisionMode === 'instant'
-                            ? 'bg-[var(--color-card)] text-[var(--color-primary-text)] shadow-xs border border-[var(--color-border)]'
-                            : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
-                        }`}
-                      >
-                        สร้างบัญชีทันที (ไม่ต้องใช้อีเมล)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setParentProvisionMode('email');
-                          setInviteModalError(null);
-                        }}
-                        className={`px-3 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
-                          parentProvisionMode === 'email'
-                            ? 'bg-[var(--color-card)] text-[var(--color-primary-text)] shadow-xs border border-[var(--color-border)]'
-                            : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
-                        }`}
-                      >
-                        ส่งคำเชิญทางอีเมล
-                      </button>
-                    </div>
-                  )}
-
-                  {inviteBackendMissing && (
-                    <div className="rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/60 p-3.5 space-y-2.5 text-xs text-amber-950 dark:text-amber-100">
-                      <div className="flex items-start gap-2">
-                        <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                        <div className="space-y-1 min-w-0">
-                          <p className="font-bold">ต้องติดตั้งฟังก์ชันสร้างคำเชิญใน Supabase ก่อน (ทำครั้งเดียว)</p>
-                          <p className="text-[11px] leading-relaxed text-amber-900 dark:text-amber-200">
-                            {inviteBackendMissing.message} — กดคัดลอก SQL แล้วรันใน Supabase SQL Editor จากนั้นกดลองส่งคำเชิญอีกครั้ง
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => void loadStaffInviteRpcSql().then((sql) => handleCopyInviteField(sql, 'sql'))}
-                          className="px-3 py-1.5 rounded-lg bg-amber-700 hover:bg-amber-800 text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
-                        >
-                          {copiedInviteField === 'sql' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                          <span>{copiedInviteField === 'sql' ? 'คัดลอก SQL แล้ว' : '1. คัดลอก SQL ติดตั้งระบบคำเชิญ'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={invitingStudentId === inviteDialog.student.id}
-                          onClick={() => void submitInviteDialogAction()}
-                          className="px-3 py-1.5 rounded-lg border border-amber-400 dark:border-amber-600 bg-white/80 dark:bg-slate-900/60 hover:bg-white text-[11px] font-bold text-amber-900 dark:text-amber-100 flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                        >
-                          <RefreshCw className={`w-3 h-3 ${invitingStudentId === inviteDialog.student.id ? 'animate-spin' : ''}`} />
-                          <span>ลองส่งคำเชิญอีกครั้ง</span>
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {inviteDialog.role === 'parent' && (
-                    <label className="block text-xs font-bold text-[var(--color-text-title)] space-y-1">
-                      <span>ชื่อ-สกุลผู้ปกครอง {parentProvisionMode === 'instant' ? '(ไม่บังคับ)' : ''}</span>
-                      <input
-                        type="text"
-                        required={parentProvisionMode === 'email'}
-                        value={inviteFullNameInput}
-                        onChange={(e) => setInviteFullNameInput(e.target.value)}
-                        placeholder={`เช่น คุณสมหญิง ใจดี (ค่าเริ่มต้น: ผู้ปกครองของ ${inviteDialog.student.firstNameTh})`}
-                        className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-2.5 text-xs text-[var(--color-text-title)] outline-none focus:border-[var(--color-primary)]"
-                      />
-                    </label>
-                  )}
-
-                  {inviteDialog.role === 'parent' && parentProvisionMode === 'instant' ? (
-                    <label className="block text-xs font-bold text-[var(--color-text-title)] space-y-1">
-                      <span className="flex items-center gap-1.5">
-                        <Phone className="w-3.5 h-3.5 text-[var(--color-primary-text)]" />
-                        <span>เบอร์โทรศัพท์ผู้ปกครอง (ใช้ล็อกอินและเป็นรหัสผ่านเริ่มต้น — เว้นว่างได้)</span>
-                      </span>
-                      <input
-                        type="tel"
-                        value={invitePhoneInput}
-                        onChange={(e) => setInvitePhoneInput(e.target.value)}
-                        placeholder="เช่น 0812345678 (หากเว้นว่างจะใช้รหัสนักเรียนของบุตรหลานแทน)"
-                        className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-2.5 text-xs font-mono text-[var(--color-text-title)] outline-none focus:border-[var(--color-primary)]"
-                      />
-                    </label>
-                  ) : (
-                    <label className="block text-xs font-bold text-[var(--color-text-title)] space-y-1">
-                      <span>
-                        {inviteDialog.role === 'parent'
-                          ? 'อีเมลของผู้ปกครองสำหรับรับลิงก์ตั้งรหัสผ่าน'
-                          : 'อีเมลของนักเรียนสำหรับรับลิงก์ตั้งรหัสผ่าน'}
-                      </span>
-                      <input
-                        type="email"
-                        required
-                        value={inviteEmailInput}
-                        onChange={(e) => setInviteEmailInput(e.target.value)}
-                        placeholder={inviteDialog.role === 'parent' ? 'parent@example.com' : 'student@school.ac.th'}
-                        className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-2.5 text-xs text-[var(--color-text-title)] outline-none focus:border-[var(--color-primary)]"
-                      />
-                    </label>
-                  )}
-
-                  <p className="text-[11px] text-[var(--color-text-muted)] leading-relaxed">
-                    {inviteDialog.role === 'parent'
-                      ? parentProvisionMode === 'instant'
-                        ? `ผู้ปกครองจะเข้าสู่ระบบได้ที่จุดเดียวกับนักเรียน (เลือกรหัสโรงเรียน ${schoolShortCode.toUpperCase()} แล้วเลือก "ผู้ปกครอง") โดยใช้เบอร์โทรศัพท์หรือรหัสนักเรียนของบุตรหลาน โดยไม่ต้องมีอีเมล`
-                        : 'เมื่อผู้ปกครองกดลิงก์เชิญและตั้งรหัสผ่านแล้ว ระบบจะเชื่อมบัญชีผู้ปกครองกับข้อมูลนักเรียนคนนี้โดยอัตโนมัติ'
-                      : 'เมื่อนักเรียนกดลิงก์ในอีเมลและตั้งรหัสผ่านแล้ว บัญชีจะเชื่อมกับรหัสนักเรียนและเปิดใช้งานทันที'}
-                  </p>
-
-                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--color-border)]">
-                    <button
-                      type="button"
-                      onClick={() => setInviteDialog(null)}
-                      className="px-3.5 py-2 rounded-xl border border-[var(--color-border)] text-xs font-semibold text-[var(--color-text-body)] hover:bg-[var(--color-card-subtle)] cursor-pointer"
-                    >
-                      ยกเลิก
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={invitingStudentId === inviteDialog.student.id}
-                      className="px-4 py-2 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                    >
-                      {inviteDialog.role === 'parent' && parentProvisionMode === 'instant' ? (
-                        <KeyRound className="w-3.5 h-3.5" />
-                      ) : (
-                        <Send className="w-3.5 h-3.5" />
-                      )}
-                      <span>
-                        {invitingStudentId === inviteDialog.student.id
-                          ? 'กำลังดำเนินการ...'
-                          : inviteDialog.role === 'parent' && parentProvisionMode === 'instant'
-                            ? 'สร้างบัญชีผู้ปกครองทันที'
-                            : 'ส่งคำเชิญ'}
-                      </span>
-                    </button>
-                  </div>
-                </>
-              )}
-            </form>
-          );
-        })()}
-      </BaseModal>
+        activeSchool={activeSchool}
+        schoolId={schoolId}
+        parentProvisionMode={parentProvisionMode}
+        onChangeParentProvisionMode={setParentProvisionMode}
+        inviteEmailInput={inviteEmailInput}
+        onChangeInviteEmailInput={setInviteEmailInput}
+        invitePhoneInput={invitePhoneInput}
+        onChangeInvitePhoneInput={setInvitePhoneInput}
+        inviteFullNameInput={inviteFullNameInput}
+        onChangeInviteFullNameInput={setInviteFullNameInput}
+        inviteModalError={inviteModalError}
+        onChangeInviteModalError={setInviteModalError}
+        inviteLinkResult={inviteLinkResult}
+        onUpdateInviteLinkResult={setInviteLinkResult}
+        parentCredentialResult={parentCredentialResult}
+        inviteBackendMissing={inviteBackendMissing}
+        invitingStudentId={invitingStudentId}
+        resendingSystemEmail={resendingSystemEmail}
+        onChangeResendingSystemEmail={setResendingSystemEmail}
+        copiedInviteField={copiedInviteField}
+        onCopyInviteField={handleCopyInviteField}
+        onSubmitForm={handleSubmitInviteDialog}
+        onRetryInvite={submitInviteDialogAction}
+        onEmailResentSuccess={setAccountsSuccess}
+      />
 
       <ConfirmActionModal
         isOpen={Boolean(pendingConfirm)}

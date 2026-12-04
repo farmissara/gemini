@@ -93,6 +93,7 @@ import {
   TimetableSubstituteTab,
   TimetableViewMode,
   TimetableWorkloadTab,
+  TimetableAutoSolverModal,
   UNASSIGNED_GRADE_LEVEL,
   WorkloadStatusFilter,
 } from '../features/timetable';
@@ -274,6 +275,7 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
   const [subNotice, setSubNotice] = useState<string | null>(null);
   const [showGoogleCalendarModal, setShowGoogleCalendarModal] = useState(false);
   const [showImportExportModal, setShowImportExportModal] = useState(false);
+  const [showAutoSolverModal, setShowAutoSolverModal] = useState(false);
 
   useEffect(() => {
     const onNotesUpdated = () => setCalendarNotesTick((v) => v + 1);
@@ -2198,6 +2200,7 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
           onTriggerAddRoom={isAdmin && isViewingCurrentTerm ? () => setShowAddRoomInput(true) : undefined}
           onOpenAcademicPeriodEditor={onUpdateAcademicPeriod && isAdmin ? openAcademicPeriodEditorModal : undefined}
           setShowImportExportModal={setShowImportExportModal}
+          onOpenAutoSolver={isAdmin && isViewingCurrentTerm ? () => setShowAutoSolverModal(true) : undefined}
           openGoogleCalendarModal={openGoogleCalendarModal}
           setCalendarLayoutMode={setCalendarLayoutMode}
           setViewMode={setViewMode}
@@ -2374,6 +2377,31 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
         setIsConfirmingSlotAction={setIsConfirmingSlotAction}
         periodRosterTarget={periodRosterTarget}
         onRecordPeriodAttendance={onRecordPeriodAttendance}
+      />
+
+      <TimetableAutoSolverModal
+        isOpen={showAutoSolverModal}
+        onClose={() => setShowAutoSolverModal(false)}
+        schoolId={schoolId}
+        academicYear={viewAcademicYear}
+        semester={viewSemester}
+        courses={courses}
+        uniqueClassRooms={uniqueClassRooms}
+        lessonPeriods={lessonPeriods}
+        existingSlots={activeSlots}
+        onApplySlots={async (generatedSlots) => {
+          if (onImportSlots) {
+            await onImportSlots(generatedSlots);
+          } else {
+            for (const slot of generatedSlots) {
+              await onAddSlot(slot);
+            }
+          }
+          emitAppToast({
+            message: `นำเข้าตารางสอนอัตโนมัติสำเร็จ ${generatedSlots.length} คาบ`,
+            tone: 'success',
+          });
+        }}
       />
     </div>
   );

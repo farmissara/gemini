@@ -99,6 +99,11 @@ const AdminSuperAdminDeskView = lazyNamed(() => import('../../views/AdminSuperAd
 const CentralExamHubView = lazyNamed(() => import('../../views/CentralExamHubView'), 'CentralExamHubView');
 const CareerQuestView = lazyNamed(() => import('../../views/CareerQuestView'), 'CareerQuestView');
 const SchoolOperationsView = lazyNamed(() => import('../../views/SchoolOperationsView'), 'SchoolOperationsView');
+const TuitionBillingView = lazyNamed(() => import('../../views/TuitionBillingView'), 'TuitionBillingView');
+const ParentTeacherChatPanel = lazyNamed(
+  () => import('../../components/communication/ParentTeacherChatPanel'),
+  'ParentTeacherChatPanel'
+);
 
 export interface SchoolErpViewSwitchProps {
   programMode: AppProgramMode;
@@ -1405,6 +1410,28 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                   onAddStudent={currentRole === 'teacher' ? undefined : props.onAddStudent}
                 />
               )}
+
+              {currentTab === 'tuition_billing' && ['super_admin', 'admin'].includes(currentRole) && (
+                <TuitionBillingView
+                  schoolId={activeSchool.id}
+                  students={viewStudents}
+                  systemConfig={systemConfig}
+                  lang={lang}
+                  mode="admin"
+                  currentUserName={currentUser?.fullNameTh || currentUser?.fullNameEn || currentUser?.email}
+                />
+              )}
+
+              {currentTab === 'parent_chat' && ['super_admin', 'admin', 'teacher'].includes(currentRole) && (
+                <ParentTeacherChatPanel
+                  schoolId={activeSchool.id}
+                  mode="staff"
+                  students={viewStudents}
+                  teachers={viewTeachers}
+                  currentUserName={currentUser?.fullNameTh || currentUser?.fullNameEn || currentUser?.email || 'คุณครู'}
+                  currentRole={currentRole === 'teacher' ? 'teacher' : currentRole === 'super_admin' ? 'super_admin' : 'admin'}
+                />
+              )}
             </>
           )}
 
@@ -1454,6 +1481,8 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                 remediationLogs={props.remediationLogs}
                 onCreatePickupPass={props.onCreatePickupPass}
                 onCancelPickupPass={props.onCancelPickupPass}
+                teachers={viewTeachers}
+                currentGuardianName={currentUser?.fullNameTh || currentUser?.fullNameEn || 'ผู้ปกครอง'}
               />
             ) : (
               <div className="saas-card saas-card-body max-w-lg mx-auto my-8 text-center space-y-3">

@@ -65,6 +65,7 @@ export const MODULE_TONE_MAP: Record<NavTab, ModuleTone> = {
 
   // tone-6 (Cyan): Announcements & Comms
   announcements: 'tone-6',
+  parent_chat: 'tone-6',
 
   // tone-7 (Slate): System Settings & Coordination Desk
   school_gps: 'tone-7',
@@ -72,6 +73,7 @@ export const MODULE_TONE_MAP: Record<NavTab, ModuleTone> = {
   admin_student_accounts: 'tone-7',
   admin_saas_audit: 'tone-7',
   admin_superadmin_desk: 'tone-7',
+  tuition_billing: 'tone-2',
   school_operations: 'tone-7',
   system_settings: 'tone-7',
 

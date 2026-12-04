@@ -148,11 +148,137 @@ export async function queryStudentsPaginated(
   );
 }
 
+export interface SchoolSummaryMetrics {
+  schoolId: string;
+  totalStudents: number;
+  activeStudents: number;
+  totalTeachers: number;
+  totalCourses: number;
+  totalGrades: number;
+  todayDate: string;
+  todayCheckInCount: number;
+  todayPresentCount: number;
+  todayLateCount: number;
+  todayAbsentCount: number;
+  computedAt: string;
+}
+
+export async function fetchSchoolSummaryMetrics(params: {
+  schoolId: string;
+  academicYear?: string;
+  semester?: string;
+  todayDate: string;
+  forceRefresh?: boolean;
+}): Promise<SchoolSummaryMetrics> {
+  const client = getSupabaseClient();
+  const empty: SchoolSummaryMetrics = {
+    schoolId: params.schoolId,
+    totalStudents: 0,
+    activeStudents: 0,
+    totalTeachers: 0,
+    totalCourses: 0,
+    totalGrades: 0,
+    todayDate: params.todayDate,
+    todayCheckInCount: 0,
+    todayPresentCount: 0,
+    todayLateCount: 0,
+    todayAbsentCount: 0,
+    computedAt: new Date().toISOString(),
+  };
+  if (!client || !params.schoolId) return empty;
+
+  const cacheKey = `summary:${params.schoolId}:y=${params.academicYear || ''}:sem=${params.semester || ''}:d=${params.todayDate}`;
+  return fetchWithCache(
+    cacheKey,
+    async () => {
+      let coursesQuery = client
+        .from('courses')
+        .select('id', { count: 'exact', head: true })
+        .eq('school_id', params.schoolId);
+      if (params.academicYear) coursesQuery = coursesQuery.eq('academic_year', params.academicYear);
+      if (params.semester) coursesQuery = coursesQuery.eq('semester', params.semester);
+
+      let gradesQuery = client
+        .from('grades')
+        .select('id', { count: 'exact', head: true })
+        .eq('school_id', params.schoolId);
+      if (params.academicYear) gradesQuery = gradesQuery.eq('academic_year', params.academicYear);
+      if (params.semester) gradesQuery = gradesQuery.eq('semester', params.semester);
+
+      const [
+        totalStudentsRes,
+        activeStudentsRes,
+        teachersRes,
+        coursesRes,
+        gradesRes,
+        todayAllRes,
+        todayPresentRes,
+        todayLateRes,
+        todayAbsentRes,
+      ] = await Promise.all([
+        client.from('students').select('id', { count: 'exact', head: true }).eq('school_id', params.schoolId),
+        client
+          .from('students')
+          .select('id', { count: 'exact', head: true })
+          .eq('school_id', params.schoolId)
+          .eq('status', 'active'),
+        client.from('teachers').select('id', { count: 'exact', head: true }).eq('school_id', params.schoolId),
+        coursesQuery,
+        gradesQuery,
+        client
+          .from('attendance')
+          .select('id', { count: 'exact', head: true })
+          .eq('school_id', params.schoolId)
+          .eq('date', params.todayDate)
+          .neq('record_type', 'check_out'),
+        client
+          .from('attendance')
+          .select('id', { count: 'exact', head: true })
+          .eq('school_id', params.schoolId)
+          .eq('date', params.todayDate)
+          .neq('record_type', 'check_out')
+          .eq('status', 'present'),
+        client
+          .from('attendance')
+          .select('id', { count: 'exact', head: true })
+          .eq('school_id', params.schoolId)
+          .eq('date', params.todayDate)
+          .neq('record_type', 'check_out')
+          .eq('status', 'late'),
+        client
+          .from('attendance')
+          .select('id', { count: 'exact', head: true })
+          .eq('school_id', params.schoolId)
+          .eq('date', params.todayDate)
+          .neq('record_type', 'check_out')
+          .eq('status', 'absent'),
+      ]);
+
+      return {
+        schoolId: params.schoolId,
+        totalStudents: totalStudentsRes.count ?? 0,
+        activeStudents: activeStudentsRes.count ?? 0,
+        totalTeachers: teachersRes.count ?? 0,
+        totalCourses: coursesRes.count ?? 0,
+        totalGrades: gradesRes.count ?? 0,
+        todayDate: params.todayDate,
+        todayCheckInCount: todayAllRes.count ?? 0,
+        todayPresentCount: todayPresentRes.count ?? 0,
+        todayLateCount: todayLateRes.count ?? 0,
+        todayAbsentCount: todayAbsentRes.count ?? 0,
+        computedAt: new Date().toISOString(),
+      };
+    },
+    { ttlMs: 20_000, staleWhileRevalidateMs: 40_000, forceRefresh: params.forceRefresh },
+  );
+}
+
 export async function queryAttendancePaginated(params: {
   schoolId: string;
   startDate?: string;
   endDate?: string;
   status?: string;
+  recordType?: string;
   studentId?: string;
   page?: number;
   pageSize?: number;
@@ -165,7 +291,7 @@ export async function queryAttendancePaginated(params: {
     return { rows: [], total: 0, page: safePage, pageSize: safePageSize, totalPages: 1, fromServer: false };
   }
 
-  const cacheKey = `attendance:${params.schoolId}:p${safePage}:s${safePageSize}:from=${params.startDate || ''}:to=${params.endDate || ''}:st=${params.status || ''}:sid=${params.studentId || ''}`;
+  const cacheKey = `attendance:${params.schoolId}:p${safePage}:s${safePageSize}:from=${params.startDate || ''}:to=${params.endDate || ''}:st=${params.status || ''}:rt=${params.recordType || ''}:sid=${params.studentId || ''}`;
   return fetchWithCache(
     cacheKey,
     async () => {
@@ -181,6 +307,7 @@ export async function queryAttendancePaginated(params: {
       if (params.startDate) query = query.gte('date', params.startDate);
       if (params.endDate) query = query.lte('date', params.endDate);
       if (params.status && params.status !== 'ALL') query = query.eq('status', params.status);
+      if (params.recordType && params.recordType !== 'ALL') query = query.eq('record_type', params.recordType);
       if (params.studentId) query = query.eq('student_id', params.studentId);
 
       const { data, count, error } = await query
@@ -280,6 +407,7 @@ export async function queryGradesPaginated(params: {
 }
 
 export function invalidateSchoolQueryCaches(schoolId: string): void {
+  invalidateQueryPrefix(`summary:${schoolId}:`);
   invalidateQueryPrefix(`students:${schoolId}:`);
   invalidateQueryPrefix(`attendance:${schoolId}:`);
   invalidateQueryPrefix(`grades:${schoolId}:`);

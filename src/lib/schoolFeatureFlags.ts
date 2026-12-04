@@ -830,6 +830,8 @@ const PROTECTED_SYSTEM_TABS = new Set<string>([
   'obec_executive_dashboard',
   'pp6_executive_dashboard',
   'report_insights',
+  'tuition_billing',
+  'parent_chat',
 ]);
 
 const EDU_BATTLE_HUB_GAME_IDS: GameControlId[] = [

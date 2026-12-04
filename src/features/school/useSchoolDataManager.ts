@@ -63,8 +63,10 @@ import type { AuthContext } from '../../lib/authDb';
 import {
   loadAttendanceRangeFromSupabase,
   loadSchoolData,
+  loadSchoolFullTermData,
   saveTimetableSlotsToDb,
   syncDataToSupabase,
+  type SchoolSummaryMetrics,
 } from '../../lib/supabase';
 import { hydrateCampusDataFromSupabase } from '../../lib/campusDataStore';
 import { computeStudentPresentStreak } from '../../lib/schoolFarmEngine';
@@ -288,6 +290,12 @@ export function useSchoolDataManager({
   const [centralExamPacks, setCentralExamPacks] = useState<CentralExamPack[]>([]);
   const [schoolExamEntitlements, setSchoolExamEntitlements] = useState<SchoolExamEntitlement[]>([]);
   const [featureFlagsBySchool, setFeatureFlagsBySchool] = useState<Record<string, SchoolFeatureFlags>>({});
+  const [schoolSummaryMetrics, setSchoolSummaryMetrics] = useState<SchoolSummaryMetrics | null>(null);
+  const [partialDataFlags, setPartialDataFlags] = useState<{ students: boolean; grades: boolean; attendance: boolean }>({
+    students: false,
+    grades: false,
+    attendance: false,
+  });
 
   const schoolPermissions = useSchoolPermissions(activeSchool.id);
 
@@ -674,9 +682,18 @@ export function useSchoolDataManager({
     setDataLoadError(null);
     setIsUsingCachedSchoolData(false);
     setOrphanedGrades([]);
-    loadSchoolData(activeSchool.id, currentUser.id)
+    loadSchoolData(activeSchool.id, currentUser.id, {
+      academicYear: activeSchool.academicYear || systemConfig.academicYear,
+      semester: activeSchool.currentSemester || systemConfig.currentSemester,
+      role: currentUser.role,
+      loadMode: 'summary_first',
+    })
       .then((data) => {
         if (!active) return;
+        setSchoolSummaryMetrics(data.summaryMetrics || null);
+        setPartialDataFlags(
+          data.partialData || { students: false, grades: false, attendance: false },
+        );
         skipNextOfflineRowSyncRef.current = ['super_admin', 'admin', 'teacher'].includes(currentUser.role);
         if (data.attendanceLoadedRange) {
           const rangeScopeKey = `${currentUser.id}:${activeSchool.id}`;
@@ -1636,6 +1653,25 @@ export function useSchoolDataManager({
     schoolExamEntitlements,
     featureFlagsBySchool,
     schoolPermissions,
+    schoolSummaryMetrics,
+    partialDataFlags,
+    loadFullSchoolData: async () => {
+      if (!currentUser || !activeSchool.id) return null;
+      const fullData = await loadSchoolFullTermData(activeSchool.id, currentUser.id, {
+        academicYear: activeSchool.academicYear || systemConfig.academicYear,
+        semester: activeSchool.currentSemester || systemConfig.currentSemester,
+        role: currentUser.role,
+      });
+      setStudents(fullData.students);
+      setTeachers(fullData.teachers);
+      setCourses(fullData.courses);
+      setGrades(fullData.grades);
+      setAttendance(fullData.attendance);
+      setTimetableSlots(fullData.timetableSlots || []);
+      setSchoolSummaryMetrics(fullData.summaryMetrics || null);
+      setPartialDataFlags({ students: false, grades: false, attendance: false });
+      return fullData;
+    },
     loadAttendanceHistory,
     handleLogin,
     handleLogout,

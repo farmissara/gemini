@@ -56,7 +56,6 @@ import {
   X,
   ChevronDown,
   Calculator,
-  RotateCcw,
   Trash2,
   Clock,
 } from 'lucide-react';
@@ -107,7 +106,6 @@ import { Pp5CoreRoomSummaryView } from '../components/Pp5CoreRoomSummaryView';
 import { ThreeSemesterAchievementTrendChart } from '../components/ThreeSemesterAchievementTrendChart';
 import { MoeDocViewSelection, MoeStudentDocumentCenter } from '../components/MoeStudentDocumentCenter';
 import { ConfirmActionModal } from '../components/modals/ConfirmActionModal';
-import { BaseModal } from '../components/common/BaseModal';
 import {
   getPp3ApprovalStatusMeta,
   getStudentRegistryRecord,
@@ -115,31 +113,17 @@ import {
   loadSchoolRegistrySigners,
 } from '../lib/studentRegistryStore';
 import { GradebookPp3Tab, GradebookOnetTab } from '../features/gradebook/GradebookPp3AndOnetTabs';
+import { GradebookFilterDrawer } from '../features/gradebook/GradebookFilterDrawer';
+import {
+  GradebookWeightConfigPanel,
+  DEFAULT_SCORE_WEIGHTS,
+  type CourseScoreWeights,
+} from '../features/gradebook/GradebookWeightConfigPanel';
+import { GradebookRemediationModal } from '../features/gradebook/GradebookRemediationModal';
 import { useOptionalSchoolData } from '../features/school/SchoolDataContext';
 import { getSupabaseClient, queryGradesPaginated } from '../lib/supabase';
 import { gradeScoresSchema, validateWithSchema } from '../lib/formValidation';
 import { useUnsavedChangesGuard } from '../hooks/useUnsavedChangesGuard';
-
-interface CourseScoreWeights {
-  midterm: number;
-  final: number;
-  assignment: number;
-  quiz: number;
-}
-
-const DEFAULT_SCORE_WEIGHTS: CourseScoreWeights = {
-  midterm: 30,
-  final: 40,
-  assignment: 20,
-  quiz: 10,
-};
-
-const OBEC_WEIGHT_PRESETS: Array<{ id: string; label: string; weights: CourseScoreWeights }> = [
-  { id: '60_40', label: 'มาตรฐานระบบ 60:40', weights: { midterm: 30, final: 40, assignment: 20, quiz: 10 } },
-  { id: '70_30', label: 'เกณฑ์ สพฐ. 70:30', weights: { midterm: 25, final: 30, assignment: 30, quiz: 15 } },
-  { id: '80_20', label: 'เน้นชิ้นงาน/ปฏิบัติ 80:20', weights: { midterm: 20, final: 20, assignment: 45, quiz: 15 } },
-  { id: '50_50', label: 'เน้นสอบวัดผล 50:50', weights: { midterm: 25, final: 50, assignment: 15, quiz: 10 } },
-];
 
 interface GradebookViewProps {
   students: Student[];
@@ -2214,128 +2198,38 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
 
             {/* Expandable Secondary Filters Drawer */}
             {showMoreFilters && !isPersonalGradeViewer && (
-              <div className="pt-1.5 border-t border-[var(--color-border)] flex flex-wrap items-center gap-1.5">
-                <div className="relative w-full sm:w-40 shrink-0">
-                  <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-[var(--color-text-muted)]" />
-                  <input
-                    type="text"
-                    value={courseSearchTerm}
-                    onChange={(event) => setCourseSearchTerm(event.target.value)}
-                    placeholder={`กรองชื่อวิชา (${courses.length})...`}
-                    className="w-full h-7 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] pl-6 pr-5 text-xs text-[var(--color-text-title)] outline-none focus:border-[var(--tone)]"
-                  />
-                  {courseSearchTerm && (
-                    <button
-                      type="button"
-                      onClick={() => setCourseSearchTerm('')}
-                      aria-label="ล้างคำค้นหารายวิชา"
-                      className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] hover:text-[var(--color-text-title)] cursor-pointer"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  )}
-                </div>
-
-                {courseTeacherOptions.length > 0 && (
-                  <select
-                    aria-label="กรองวิชาตามรายชื่อครู"
-                    value={courseTeacherFilter}
-                    onChange={(event) => {
-                      const nextTeacher = event.target.value;
-                      setCourseTeacherFilter(nextTeacher);
-                      const matchingCourses = courses.filter((course) => {
-                        if (!courseMatchesTeacherFilter(course, nextTeacher, courseTeacherOptions)) return false;
-                        const search = courseSearchTerm.trim().toLocaleLowerCase();
-                        return !search || [course.code, course.titleTh, course.titleEn, course.teacherName, course.department, course.room]
-                          .some((value) => value?.toLocaleLowerCase().includes(search));
-                      });
-                      if (matchingCourses.length > 0 && !matchingCourses.some((c) => c.id === selectedCourseId)) {
-                        setSelectedCourseId(matchingCourses[0].id);
-                      }
-                      setGradePage(0);
-                      setPp5Page(0);
-                      setGradeRoomFilter('all');
-                      setGradeLevelFilter('all');
-                      setGradeEligibilityFilter('all');
-                      setGradeStatusFilter('all');
-                    }}
-                    className="h-7 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-2 text-xs text-[var(--color-text-title)] outline-none focus:border-[var(--tone)]"
-                  >
-                    <option value="all">ครูผู้สอนทุกคน ({courseTeacherOptions.length})</option>
-                    {courseTeacherOptions.map((opt) => (
-                      <option key={opt.key} value={opt.key}>
-                        {opt.label} ({opt.count})
-                      </option>
-                    ))}
-                  </select>
-                )}
-
-                {activeTab === 'gradebook' && (
-                  <>
-                    <select
-                      aria-label="กรองระดับชั้น"
-                      value={gradeLevelFilter}
-                      onChange={(event) => {
-                        setGradeLevelFilter(event.target.value);
-                        setGradePage(0);
-                      }}
-                      className="h-7 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-2 text-xs text-[var(--color-text-title)]"
-                    >
-                      <option value="all">ทุกชั้น</option>
-                      {gradeLevelOptions.map((level) => <option key={level} value={level}>{level}</option>)}
-                    </select>
-
-                    <select
-                      aria-label="กรองห้องเรียน"
-                      value={gradeRoomFilter}
-                      onChange={(event) => {
-                        setGradeRoomFilter(event.target.value);
-                        setGradePage(0);
-                      }}
-                      className="h-7 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-2 text-xs text-[var(--color-text-title)]"
-                    >
-                      <option value="all">ทุกห้อง</option>
-                      {gradeRoomOptions.map((room) => <option key={room} value={room}>{room}</option>)}
-                    </select>
-
-                    <select
-                      aria-label="กรองกลุ่มผลการเรียน"
-                      value={gradeStatusFilter}
-                      onChange={(event) => {
-                        const v = event.target.value;
-                        if (v === 'all' || v === 'excellent' || v === 'pass' || v === 'at_risk') {
-                          setGradeStatusFilter(v);
-                        }
-                        setGradePage(0);
-                      }}
-                      className="h-7 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-2 text-xs text-[var(--color-text-title)]"
-                    >
-                      <option value="all">ทุกเกรด</option>
-                      <option value="excellent">ดีเยี่ยม (3.5–4)</option>
-                      <option value="pass">ผ่านเกณฑ์</option>
-                      <option value="at_risk">กลุ่มเสี่ยง (0, ร, มส.)</option>
-                    </select>
-
-                    <select
-                      aria-label="กรองสิทธิ์สอบเวลาเรียน"
-                      value={gradeEligibilityFilter}
-                      onChange={(event) => {
-                        const value = event.target.value;
-                        if (value === 'all' || value === 'eligible' || value === 'near_risk' || value === 'at_risk') {
-                          setGradeEligibilityFilter(value);
-                        }
-                        setGradePage(0);
-                      }}
-                      className="h-7 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-2 text-xs text-[var(--color-text-title)]"
-                    >
-                      <option value="all">เวลาเรียนทั้งหมด</option>
-                      <option value="eligible">มีสิทธิ์สอบ (≥80%)</option>
-                      <option value="near_risk">เตือนล่วงหน้า (ใกล้เกณฑ์ &lt;{examWarningThresholdPercent}%)</option>
-                      <option value="at_risk">เสี่ยง มส. (&lt;80%)</option>
-                    </select>
-                  </>
-                )}
-              </div>
+              <GradebookFilterDrawer
+                courseSearchTerm={courseSearchTerm}
+                onChangeCourseSearchTerm={setCourseSearchTerm}
+                courses={courses}
+                selectedCourseId={selectedCourseId}
+                onSelectCourseId={setSelectedCourseId}
+                courseTeacherOptions={courseTeacherOptions}
+                courseTeacherFilter={courseTeacherFilter}
+                onChangeCourseTeacherFilter={setCourseTeacherFilter}
+                showGradebookStudentFilters={activeTab === 'gradebook'}
+                gradeLevelFilter={gradeLevelFilter}
+                gradeLevelOptions={gradeLevelOptions}
+                onChangeGradeLevelFilter={setGradeLevelFilter}
+                gradeRoomFilter={gradeRoomFilter}
+                gradeRoomOptions={gradeRoomOptions}
+                onChangeGradeRoomFilter={setGradeRoomFilter}
+                gradeStatusFilter={gradeStatusFilter}
+                onChangeGradeStatusFilter={setGradeStatusFilter}
+                gradeEligibilityFilter={gradeEligibilityFilter}
+                onChangeGradeEligibilityFilter={setGradeEligibilityFilter}
+                examWarningThresholdPercent={examWarningThresholdPercent}
+                onResetPages={() => {
+                  setGradePage(0);
+                  setPp5Page(0);
+                }}
+                onResetRoomAndGradeFilters={() => {
+                  setGradeRoomFilter('all');
+                  setGradeLevelFilter('all');
+                  setGradeEligibilityFilter('all');
+                  setGradeStatusFilter('all');
+                }}
+              />
             )}
           </div>
         );
@@ -2441,179 +2335,16 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
           <div className="p-2.5 space-y-2.5">
           {/* Real-time OBEC Score Weighting & Auto-Grading Panel */}
           {showWeightConfigPanel && effectiveCanEditGrades && (
-            <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-3 space-y-2.5 text-xs print:hidden">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <Calculator className="w-4 h-4 text-[var(--color-primary-text)] shrink-0" />
-                  <h3 className="font-bold text-[var(--color-text-title)]">
-                    คำนวณเกรดอัตโนมัติตามเกณฑ์ สพฐ. (ปรับค่าน้ำหนักแบบ Real-time)
-                  </h3>
-                  <span className="text-[11px] font-mono font-semibold text-[var(--color-primary-text)] tabular-nums">
-                    สัดส่วน ระหว่างภาค {normalizedWeightPercents.duringTerm}% : ปลายภาค {normalizedWeightPercents.final}%
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {OBEC_WEIGHT_PRESETS.map((preset) => {
-                    const isPresetActive =
-                      activeCourseWeights.midterm === preset.weights.midterm &&
-                      activeCourseWeights.final === preset.weights.final &&
-                      activeCourseWeights.assignment === preset.weights.assignment &&
-                      activeCourseWeights.quiz === preset.weights.quiz;
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => updateActiveCourseWeights(preset.weights)}
-                        className={`px-2 py-1 rounded-md border text-[11px] font-semibold transition cursor-pointer whitespace-nowrap ${
-                          isPresetActive
-                            ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-white'
-                            : 'border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-body)] hover:bg-[var(--color-primary-light)]'
-                        }`}
-                      >
-                        {preset.label}
-                      </button>
-                    );
-                  })}
-                  {!isDefaultCourseWeights && (
-                    <button
-                      type="button"
-                      onClick={() => updateActiveCourseWeights(DEFAULT_SCORE_WEIGHTS)}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[var(--color-border)] bg-[var(--color-card)] text-[11px] font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-text-title)] cursor-pointer whitespace-nowrap"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      <span>ค่าเริ่มต้น</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* 4 Component Weight Sliders */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-                {[
-                  { key: 'midterm' as const, label: 'สอบกลางภาค (Midterm)', maxRaw: 30 },
-                  { key: 'final' as const, label: 'สอบปลายภาค (Final)', maxRaw: 40 },
-                  { key: 'assignment' as const, label: 'งาน/ชิ้นงาน (Assignment)', maxRaw: 20 },
-                  { key: 'quiz' as const, label: 'ทดสอบย่อย (Quiz)', maxRaw: 10 },
-                ].map((item) => {
-                  const rawW = activeCourseWeights[item.key];
-                  const normPct = normalizedWeightPercents[item.key];
-                  return (
-                    <div
-                      key={item.key}
-                      className="rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-2.5 py-2 space-y-1.5"
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-[11px] font-semibold text-[var(--color-text-title)] truncate">
-                          {item.label}
-                        </span>
-                        <span className="font-mono text-[11px] font-bold text-[var(--color-primary-text)] tabular-nums shrink-0">
-                          {normPct}%
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="range"
-                          min={0}
-                          max={80}
-                          step={5}
-                          aria-label={`น้ำหนักคะแนน${item.label}`}
-                          value={rawW}
-                          onChange={(e) =>
-                            updateActiveCourseWeights({
-                              ...activeCourseWeights,
-                              [item.key]: Number(e.target.value),
-                            })
-                          }
-                          className="w-full accent-[var(--color-primary)] cursor-pointer"
-                        />
-                        <input
-                          type="number"
-                          min={0}
-                          max={100}
-                          aria-label={`กรอกน้ำหนักคะแนน${item.label}`}
-                          value={rawW}
-                          onChange={(e) =>
-                            updateActiveCourseWeights({
-                              ...activeCourseWeights,
-                              [item.key]: Number(e.target.value),
-                            })
-                          }
-                          className="w-12 px-1 py-0.5 text-center rounded border border-[var(--color-border)] bg-[var(--color-card-subtle)] font-mono text-xs font-bold text-[var(--color-text-title)] tabular-nums"
-                        />
-                      </div>
-                      <div className="text-[10px] text-[var(--color-text-muted)]">
-                        คะแนนดิบเต็ม {item.maxRaw} · คิดเป็น {normPct}% ของเกรดรวม
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Real-time Impact & Commit Action Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[var(--color-border)]">
-                <div className="flex flex-wrap items-center gap-3 text-[11px] tabular-nums">
-                  {weightSum !== 100 && (
-                    <span className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-300 font-semibold">
-                      ผลรวมน้ำหนัก = {weightSum} (ระบบปรับสัดส่วนเป็น 100% อัตโนมัติ)
-                      <button
-                        type="button"
-                        onClick={handleNormalizeWeightsTo100}
-                        className="underline font-bold cursor-pointer"
-                      >
-                        ปรับรวมเป็น 100
-                      </button>
-                    </span>
-                  )}
-                  <span className="text-[var(--color-text-muted)]">
-                    GPA เฉลี่ย Real-time:{' '}
-                    <strong className="font-mono text-[var(--color-text-title)]">
-                      {weightSimulationSummary.liveAvgGpa.toFixed(2)}
-                    </strong>
-                    {weightSimulationSummary.gpaDelta !== 0 && (
-                      <span
-                        className={`ml-1 font-mono font-bold ${
-                          weightSimulationSummary.gpaDelta > 0
-                            ? 'text-emerald-700 dark:text-emerald-300'
-                            : 'text-rose-700 dark:text-rose-300'
-                        }`}
-                      >
-                        ({weightSimulationSummary.gpaDelta > 0 ? '+' : ''}
-                        {weightSimulationSummary.gpaDelta.toFixed(2)})
-                      </span>
-                    )}
-                  </span>
-                  <span className="text-[var(--color-text-muted)]">
-                    อัตราผ่านเกณฑ์:{' '}
-                    <strong className="font-mono text-emerald-700 dark:text-emerald-300">
-                      {weightSimulationSummary.passRate}%
-                    </strong>
-                  </span>
-                  <span className="text-[var(--color-text-muted)]">
-                    เปลี่ยนแปลง:{' '}
-                    <strong className="font-mono text-[var(--color-primary-text)]">
-                      {weightSimulationSummary.changedCount}/{weightSimulationSummary.totalRows} คน
-                    </strong>
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={weightSimulationSummary.changedCount === 0}
-                    onClick={handleApplyWeightsToCourseGrades}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] disabled:opacity-45 text-white text-[11px] font-bold cursor-pointer transition whitespace-nowrap"
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>
-                      {weightSimulationSummary.changedCount > 0
-                        ? `บันทึกผลตัดเกรด Real-time (${weightSimulationSummary.changedCount} คน)`
-                        : 'ผลเกรดตรงตามน้ำหนักแล้ว'}
-                    </span>
-                  </button>
-                </div>
-              </div>
-            </div>
+            <GradebookWeightConfigPanel
+              activeCourseWeights={activeCourseWeights}
+              normalizedWeightPercents={normalizedWeightPercents}
+              weightSum={weightSum}
+              isDefaultCourseWeights={isDefaultCourseWeights}
+              weightSimulationSummary={weightSimulationSummary}
+              onUpdateWeights={updateActiveCourseWeights}
+              onNormalizeWeightsTo100={handleNormalizeWeightsTo100}
+              onApplyWeightsToCourseGrades={handleApplyWeightsToCourseGrades}
+            />
           )}
           {/* Batch Excel / Sheets Score Paste Panel */}
           {showBatchPastePanel && (
@@ -3700,114 +3431,50 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
       )}
 
       {/* MS Remediation Quick Log Modal */}
-      {remediationTarget && onCreateRemediationLog && (
-        <BaseModal
-          isOpen={true}
-          onClose={() => !isSavingRemediation && setRemediationTarget(null)}
-          zIndexClass="z-50"
-          maxWidthClass="max-w-md"
-          title="บันทึกซ่อมเสริมเวลาเรียนแก้ มส."
-          subtitle={`${remediationTarget.student.firstNameTh} ${remediationTarget.student.lastNameTh} • ${remediationTarget.course.code} ${remediationTarget.course.titleTh}`}
-        >
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (isSavingRemediation || !remediationTitle.trim()) return;
-              setIsSavingRemediation(true);
-              try {
-                await onCreateRemediationLog({
-                  studentId: remediationTarget.student.id,
-                  courseId: remediationTarget.course.id,
-                  courseCode: remediationTarget.course.code,
-                  courseTitleTh: remediationTarget.course.titleTh,
-                  remediationType,
-                  creditedHours: Math.max(0.5, Number(remediationHours) || 1),
-                  activityTitle: remediationTitle.trim(),
-                  notes: remediationNotes.trim() || undefined,
-                  completedDate: todayDateStr,
-                });
-                showAlertToast(
-                  `บันทึกซ่อมเสริมแก้ มส. +${remediationHours} ชม. สำเร็จ`,
-                  `${remediationTarget.student.firstNameTh} ${remediationTarget.student.lastNameTh} • ${remediationTarget.course.code}`
-                );
-                setRemediationTarget(null);
-              } catch (err) {
-                emitAppToast({
-                  title: 'บันทึกซ่อมเสริมไม่สำเร็จ',
-                  message: err instanceof Error ? err.message : 'กรุณาลองใหม่อีกครั้ง',
-                  tone: 'error',
-                });
-              } finally {
-                setIsSavingRemediation(false);
-              }
-            }}
-            className="space-y-3 text-xs"
-          >
-            <label className="block space-y-1">
-              <span className="font-semibold text-[var(--color-text-title)]">รูปแบบการซ่อมเสริม</span>
-              <select
-                value={remediationType}
-                onChange={(e) => setRemediationType(e.target.value as ExamRemediationType)}
-                className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2 text-[var(--color-text-title)]"
-              >
-                <option value="makeup_class">เข้าเรียนชดเชย / สอนเสริมเพิ่มเติม</option>
-                <option value="assignment_credit">ส่งชิ้นงาน/โครงงานเทียบเวลาเรียน</option>
-                <option value="medical_waiver">ใบรับรองแพทย์/ยกเว้นเวลาเรียนตามระเบียบ</option>
-              </select>
-            </label>
-            <label className="block space-y-1">
-              <span className="font-semibold text-[var(--color-text-title)]">จำนวนชั่วโมงชดเชยที่อนุมัติ</span>
-              <input
-                type="number"
-                min={0.5}
-                max={60}
-                step={0.5}
-                required
-                value={remediationHours}
-                onChange={(e) => setRemediationHours(Number(e.target.value))}
-                className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2 font-mono text-[var(--color-text-title)]"
-              />
-            </label>
-            <label className="block space-y-1">
-              <span className="font-semibold text-[var(--color-text-title)]">ชื่อกิจกรรม/หัวข้อซ่อมเสริม</span>
-              <input
-                type="text"
-                required
-                value={remediationTitle}
-                onChange={(e) => setRemediationTitle(e.target.value)}
-                placeholder="เช่น เรียนชดเชยหลังเลิกเรียน / แบบฝึกหัดชุดที่ 1-3"
-                className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2 text-[var(--color-text-title)]"
-              />
-            </label>
-            <label className="block space-y-1">
-              <span className="font-semibold text-[var(--color-text-title)]">หมายเหตุ (ถ้ามี)</span>
-              <textarea
-                rows={2}
-                value={remediationNotes}
-                onChange={(e) => setRemediationNotes(e.target.value)}
-                placeholder="รายละเอียดเพิ่มเติมสำหรับแจ้งผู้ปกครองและบันทึก ปพ.5"
-                className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2 text-[var(--color-text-title)]"
-              />
-            </label>
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                disabled={isSavingRemediation}
-                onClick={() => setRemediationTarget(null)}
-                className="px-3 py-1.5 rounded-xl border border-[var(--color-border)] text-[var(--color-text-body)] font-semibold cursor-pointer"
-              >
-                ยกเลิก
-              </button>
-              <button
-                type="submit"
-                disabled={isSavingRemediation || !remediationTitle.trim()}
-                className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold cursor-pointer"
-              >
-                {isSavingRemediation ? 'กำลังบันทึก...' : 'บันทึกชดเชยเวลาเรียน'}
-              </button>
-            </div>
-          </form>
-        </BaseModal>
+      {onCreateRemediationLog && (
+        <GradebookRemediationModal
+          target={remediationTarget}
+          remediationType={remediationType}
+          onChangeRemediationType={setRemediationType}
+          remediationHours={remediationHours}
+          onChangeRemediationHours={setRemediationHours}
+          remediationTitle={remediationTitle}
+          onChangeRemediationTitle={setRemediationTitle}
+          remediationNotes={remediationNotes}
+          onChangeRemediationNotes={setRemediationNotes}
+          isSaving={isSavingRemediation}
+          onClose={() => setRemediationTarget(null)}
+          onSubmit={async () => {
+            if (!remediationTarget) return;
+            setIsSavingRemediation(true);
+            try {
+              await onCreateRemediationLog({
+                studentId: remediationTarget.student.id,
+                courseId: remediationTarget.course.id,
+                courseCode: remediationTarget.course.code,
+                courseTitleTh: remediationTarget.course.titleTh,
+                remediationType,
+                creditedHours: Math.max(0.5, Number(remediationHours) || 1),
+                activityTitle: remediationTitle.trim(),
+                notes: remediationNotes.trim() || undefined,
+                completedDate: todayDateStr,
+              });
+              showAlertToast(
+                `บันทึกซ่อมเสริมแก้ มส. +${remediationHours} ชม. สำเร็จ`,
+                `${remediationTarget.student.firstNameTh} ${remediationTarget.student.lastNameTh} • ${remediationTarget.course.code}`
+              );
+              setRemediationTarget(null);
+            } catch (err) {
+              emitAppToast({
+                title: 'บันทึกซ่อมเสริมไม่สำเร็จ',
+                message: err instanceof Error ? err.message : 'กรุณาลองใหม่อีกครั้ง',
+                tone: 'error',
+              });
+            } finally {
+              setIsSavingRemediation(false);
+            }
+          }}
+        />
       )}
     </div>
   );

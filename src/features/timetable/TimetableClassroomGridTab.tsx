@@ -18,6 +18,7 @@ import {
   User,
   UserCheck,
   Users,
+  Wand2,
 } from 'lucide-react';
 import {
   AppLanguage,
@@ -99,6 +100,7 @@ interface TimetableClassroomGridTabProps {
   onTriggerAddRoom?: () => void;
   onOpenAcademicPeriodEditor?: () => void;
   setShowImportExportModal: (show: boolean) => void;
+  onOpenAutoSolver?: () => void;
   openGoogleCalendarModal: () => void;
   setCalendarLayoutMode: (mode: 'week' | 'month') => void;
   setViewMode: (mode: TimetableViewMode) => void;
@@ -169,6 +171,7 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
   onTriggerAddRoom,
   onOpenAcademicPeriodEditor,
   setShowImportExportModal,
+  onOpenAutoSolver,
   openGoogleCalendarModal,
   setCalendarLayoutMode,
   setViewMode,
@@ -424,6 +427,18 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                       : []),
                     ...(!isPersonalViewer
                       ? [
+                          ...(isAdmin && isViewingCurrentTerm && onOpenAutoSolver
+                            ? [
+                                {
+                                  id: 'auto_timetable_solver',
+                                  label: 'จัดตารางสอนอัตโนมัติ (Auto-Solver)',
+                                  icon: <Wand2 className="h-3.5 w-3.5" />,
+                                  variant: 'primary' as const,
+                                  dividerBefore: true,
+                                  onClick: onOpenAutoSolver,
+                                },
+                              ]
+                            : []),
                           {
                             id: 'import_export',
                             label: 'Export / Import Excel & CSV',

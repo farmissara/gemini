@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import AttendancePhoto, { resolveAttendancePhotoUrl } from '../components/AttendancePhoto';
+import AttendancePhoto from '../components/AttendancePhoto';
 import { 
   Users, 
   CheckCircle2, 
@@ -22,12 +22,7 @@ import {
   LogOut,
   LogIn,
   UserCheck,
-  FlaskConical,
-  BrainCircuit,
-  Trophy,
   ShieldAlert,
-  Flame,
-  Swords,
   BarChart3,
   BellRing,
   Monitor,
@@ -111,6 +106,13 @@ import { TableActionMenu } from '../components/common/TableActionMenu';
 import type { HomeroomDigestClientResult } from '../services/supabase/schoolCareClient';
 import { buildSchoolHomeroomDigests } from '../lib/homeroomDigest';
 import { normalizeAttendanceAlertPolicy } from '../lib/attendanceAlertsLogic';
+import { useOptionalSchoolData } from '../features/school/SchoolDataContext';
+import {
+  DashboardAnnouncementsAndHonorPanel,
+  DashboardInnovationHubPanel,
+  DashboardOnboardingDrawer,
+  DashboardPhotoDrawer,
+} from '../features/dashboard';
 
 export type DashboardSubTab =
   | 'overview'
@@ -455,9 +457,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const completedOnboardingCount = [step1Done, step2Done, step3Done].filter(Boolean).length;
   const showOnboardingCard = !onboardingDismissed && (currentRole === 'admin' || currentRole === 'super_admin') && completedOnboardingCount < 3;
 
-  // Compute key overall stats (scoped strictly for student/parent)
-  const totalStudents = scopedStudents.length;
-  const activeStudents = scopedStudents.filter(s => s.status === 'active').length;
+  // Compute key overall stats (scoped strictly for student/parent, summary-aware for staff)
+  const schoolDataCtx = useOptionalSchoolData();
+  const summaryMetrics = schoolDataCtx?.schoolSummaryMetrics;
+  const totalStudents = !isRestrictedPersonalRole && summaryMetrics?.totalStudents
+    ? Math.max(scopedStudents.length, summaryMetrics.totalStudents)
+    : scopedStudents.length;
+  const activeStudents = !isRestrictedPersonalRole && summaryMetrics?.activeStudents
+    ? Math.max(scopedStudents.filter((s) => s.status === 'active').length, summaryMetrics.activeStudents)
+    : scopedStudents.filter((s) => s.status === 'active').length;
 
   // Scope attendance so students/parents only see their own check-in records & photos
   const scopedAttendance = useMemo(
@@ -1200,9 +1208,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               isTodayWeekend={isTodayWeekend}
               totalStudents={totalStudents}
               activeStudents={activeStudents}
-              teachersCount={teachers.length}
-              coursesCount={courses.length}
-              gradesCount={grades.length}
+              teachersCount={summaryMetrics?.totalTeachers ? Math.max(teachers.length, summaryMetrics.totalTeachers) : teachers.length}
+              coursesCount={summaryMetrics?.totalCourses ? Math.max(courses.length, summaryMetrics.totalCourses) : courses.length}
+              gradesCount={summaryMetrics?.totalGrades ? Math.max(grades.length, summaryMetrics.totalGrades) : grades.length}
               todayScheduledSlots={todayScheduledSlots}
               teacherLeavesTodayCount={teacherLeavesTodayCount}
               totalForDate={totalForDate}
@@ -3057,513 +3065,57 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         )}
 
         {/* TAB 3: INNOVATIVE CLASSROOM HUB */}
-        {dashboardTab === 'innovative_hub' && (() => {
-          const hasUnifiedIsland = isModuleEnabled('games');
-          const hubItems = [
-            {
-              id: 'games',
-              title: 'LifeTown 3D',
-              desc: lang === 'th' ? 'เมืองจำลองชีวิต 3D ที่มีบ้านของคุณอยู่ใจกลางย่าน ทำฟาร์มหลังบ้าน ทำงานอาชีพ และสร้างเมือง' : 'Cozy Voxel 3D city where your home and backyard farm live alongside 16 careers',
-              icon: Swords,
-              color: 'bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-200 border-purple-300 dark:border-purple-700',
-              badge: 'LifeTown 3D',
-              actionLabel: lang === 'th' ? 'เข้าสู่ LifeTown 3D' : 'Enter LifeTown 3D',
-            },
-            {
-              id: 'socratic_tutor',
-              title: 'Socratic AI Tutor',
-              desc: lang === 'th' ? 'ผู้ช่วยติวอัจฉริยะที่ใช้หลักตั้งคำถามกระตุ้นกระบวนการคิด' : 'Inquiry-based AI learning mentor guiding critical thinking',
-              icon: BrainCircuit,
-              color: 'bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-200 border-cyan-300 dark:border-cyan-700',
-              badge: 'AI Powered',
-              actionLabel: lang === 'th' ? 'เริ่มติว' : 'Start Tutoring',
-            },
-            ...(!hasUnifiedIsland
-              ? [
-                  {
-                    id: 'study_streak',
-                    title: 'Study Streak & Quest Pass',
-                    desc: lang === 'th' ? 'สะสมแต้มการเข้าเรียนต่อเนื่อง ปลดล็อกสกินการ์ดและเหรียญรางวัล' : 'Daily streak challenges, avatar card borders, and rewards',
-                    icon: Flame,
-                    color: 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-700',
-                    badge: 'Gamified',
-                    actionLabel: lang === 'th' ? 'ดูเควสต์' : 'View Quests',
-                  },
-                  {
-                    id: 'school_farm',
-                    title: lang === 'th' ? 'สวนหลังบ้าน LifeTown 3D' : 'LifeTown 3D Backyard',
-                    desc: lang === 'th' ? 'ทำฟาร์ม คาเฟ่ และเชื่อมโยงกับบ้านของคุณในเมือง LifeTown 3D โดยตรง' : 'Backyard farm & cafe synced directly with your home in LifeTown 3D',
-                    icon: Sparkles,
-                    color: 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700',
-                    badge: 'LifeTown 3D',
-                    actionLabel: lang === 'th' ? 'เข้าสู่เมือง 3D' : 'Enter LifeTown 3D',
-                  },
-                  {
-                    id: 'boss_raid',
-                    title: 'Co-op Boss Raid',
-                    desc: lang === 'th' ? 'รวมพลังตอบโจทย์ความยากระดับบอส ประสานงานพิชิตด่านร่วมกัน' : 'Collaborative classroom quiz raid with team boss battles',
-                    icon: ShieldAlert,
-                    color: 'bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-200 border-rose-300 dark:border-rose-700',
-                    badge: 'Multiplayer',
-                    actionLabel: lang === 'th' ? 'เข้าร่วมเรดบอส' : 'Join Boss Raid',
-                  },
-                  {
-                    id: 'subject_labs',
-                    title: 'Subject Lab Simulation',
-                    desc: lang === 'th' ? 'ห้องทดลองวิทยาศาสตร์และฟิสิกส์เสมือนจริง ทดลองผสมสารได้อย่างปลอดภัย' : 'Interactive STEM lab simulator with chemistry & optics modules',
-                    icon: FlaskConical,
-                    color: 'bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-200 border-indigo-300 dark:border-indigo-700',
-                    badge: 'Interactive Lab',
-                    actionLabel: lang === 'th' ? 'เปิดห้องแล็บ' : 'Launch Lab',
-                  },
-                  {
-                    id: 'hall_of_fame',
-                    title: '3D Hall of Fame',
-                    desc: lang === 'th' ? 'หอเกียรติยศ 3 มิติ จัดแสดงผลงานยอดเยี่ยมและถ้วยรางวัลโรงเรียน' : 'Immersive 3D gallery honoring top academic and sports achievers',
-                    icon: Trophy,
-                    color: 'bg-yellow-100 dark:bg-yellow-950 text-yellow-800 dark:text-yellow-200 border-yellow-300 dark:border-yellow-700',
-                    badge: '3D Gallery',
-                    actionLabel: lang === 'th' ? 'ชมหอเกียรติยศ' : 'Visit Hall of Fame',
-                  },
-                ]
-              : []),
-            {
-              id: 'realworld_quests',
-              title: 'Real-World Snap Quest',
-              desc: lang === 'th' ? 'ถ่ายภาพปรากฏการณ์รอบตัวส่งตรวจด้วยการวิเคราะห์เชิงวิทยาศาสตร์' : 'Camera quest assignments linking real life to coursework',
-              icon: Camera,
-              color: 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700',
-              badge: 'Hands-on',
-              actionLabel: lang === 'th' ? 'ส่งเควสต์ภาพ' : 'Snap Quests',
-            },
-            {
-              id: 'ai_diagnostic',
-              title: 'AI Diagnostic Learning',
-              desc: lang === 'th' ? 'ระบบตรวจวินิจฉัยจุดอ่อนรายบุคคล แนะนำเนื้อหาเสริมเฉพาะจุดอย่างแม่นยำ' : 'Personalized diagnostic learning paths detecting knowledge gaps',
-              icon: BarChart3,
-              color: 'bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-200 border-blue-300 dark:border-blue-700',
-              badge: 'Adaptive',
-              actionLabel: lang === 'th' ? 'ดูผลวินิจฉัย' : 'View Diagnostics',
-            },
-            ...(canViewEarlyWarning
-              ? [{
-                  id: 'executive_warning',
-                  title: 'Executive Early Warning',
-                  desc: lang === 'th' ? 'ระบบเตือนภัยล่วงหน้าตรวจจับนักเรียนเสี่ยงตกหล่นหรือขาดเรียนบ่อย' : 'Early warning intelligence identifying attendance & academic drop risks',
-                  icon: ShieldAlert,
-                  color: 'bg-red-100 dark:bg-red-950 text-red-800 dark:text-red-200 border-red-300 dark:border-red-700',
-                  badge: 'Executive',
-                  actionLabel: lang === 'th' ? 'วิเคราะห์ความเสี่ยง' : 'View Risk Alerts',
-                }]
-              : []),
-          ].filter((item) => item.id === 'executive_warning' ? canViewEarlyWarning : isModuleEnabled(item.id as NavTab));
-
-          const totalHubPages = Math.max(1, Math.ceil(hubItems.length / 3));
-          const safeHubPage = Math.min(innovationPage, totalHubPages - 1);
-
-          return (
-          <div className="space-y-3 animate-in fade-in duration-150">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--color-border)]">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-[var(--color-primary-text)]" />
-                <h2 className="type-section-title">
-                  {lang === 'th' ? 'นวัตกรรมการเรียนรู้ดิจิทัล' : 'Digital Learning Hub'}
-                </h2>
-              </div>
-              {totalHubPages > 1 && (
-                <div className="saas-control-group">
-                  {Array.from({ length: totalHubPages }, (_, page) => (
-                    <button key={page} type="button" onClick={() => setInnovationPage(page)} className={`px-2.5 py-1 rounded-md type-meta font-semibold cursor-pointer ${safeHubPage === page ? 'bg-[var(--color-primary)] text-white' : 'text-[var(--color-text-body)] hover:bg-[var(--color-card)]'}`}>
-                      {page + 1} / {totalHubPages}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-            {hubItems.length === 0 ? (
-              <div className="saas-card saas-card-body py-10 text-center text-xs text-[var(--color-text-muted)]">
-                {lang === 'th' ? 'โมดูลนวัตกรรมและ AI ยังไม่ได้เปิดใช้งานสำหรับแพ็กเกจหรือสิทธิ์ของคุณ' : 'No innovation or AI modules enabled for your role/package'}
-              </div>
-            ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
-              {hubItems.filter((_, index) => Math.floor(index / 3) === safeHubPage).map((item) => (
-                <div
-                  key={item.id}
-                  className="saas-card saas-card-body hover:border-[var(--color-primary)] transition flex flex-col justify-between group"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className={`p-2 rounded-xl border ${item.color}`}>
-                        <item.icon className="w-4 h-4" />
-                      </div>
-                      <span className="type-meta font-semibold">
-                        {item.badge}
-                      </span>
-                    </div>
-
-                    <div>
-                      <h3 className="type-section-title group-hover:text-[var(--color-primary-text)] transition">
-                        {item.title}
-                      </h3>
-                      <p className="type-body text-[var(--color-text-muted)] mt-1 line-clamp-2">
-                        {item.desc}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="pt-3 mt-3 border-t border-[var(--color-border)] flex items-center justify-between">
-                    <span className="type-meta">
-                      {lang === 'th' ? 'พร้อมใช้งาน' : 'Ready'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (item.id === 'executive_warning') {
-                          setDashboardTab('early_warning');
-                          return;
-                        }
-                        onNavigate(item.id as NavTab);
-                      }}
-                      className="btn-tool-tone px-3 py-1.5"
-                    >
-                      <span>{item.actionLabel}</span>
-                      <ArrowUpRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-            )}
-          </div>
-          );
-        })()}
+        {dashboardTab === 'innovative_hub' && (
+          <DashboardInnovationHubPanel
+            lang={lang}
+            canViewEarlyWarning={canViewEarlyWarning}
+            isModuleEnabled={isModuleEnabled}
+            innovationPage={innovationPage}
+            onChangeInnovationPage={setInnovationPage}
+            onNavigate={onNavigate}
+            onOpenEarlyWarning={() => setDashboardTab('early_warning')}
+          />
+        )}
 
         {/* TAB 4: OFFICIAL ANNOUNCEMENTS & HONOR ROLL */}
         {dashboardTab === 'announcements' && (
-          <div className="space-y-4 animate-in fade-in duration-150">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              {/* Announcements Section (2 cols) */}
-              <div className="lg:col-span-2 saas-card min-w-0 overflow-hidden">
-                <div className="saas-card-header">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <BellRing className="w-4 h-4 text-[var(--color-primary)] shrink-0" />
-                    <h2 className="type-section-title">
-                      {lang === 'th' ? 'ข่าวสารและประกาศโรงเรียน' : 'Official School Announcements'}
-                    </h2>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('announcements')}
-                    className="type-meta font-semibold text-[var(--color-primary-text)] hover:underline inline-flex items-center gap-0.5 cursor-pointer shrink-0"
-                  >
-                    <span>{lang === 'th' ? 'ทั้งหมด' : 'All'}</span>
-                    <ArrowUpRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                <div className="saas-card-body divide-y divide-[var(--color-border)]">
-                  <PagedList items={scopedAnnouncements} pageSize={3} renderItem={(item) => (
-                    <div key={item.id} className="py-3 first:pt-0 last:pb-0 space-y-1.5 min-w-0">
-                      <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <span className="type-card-title">{item.title}</span>
-                        <span className="type-meta">{item.publishedAt}</span>
-                      </div>
-                      <p className="type-body text-[var(--color-text-body)] line-clamp-2">
-                        {item.content}
-                      </p>
-                      <div className="type-meta flex flex-wrap items-center gap-1.5">
-                        <span>{item.author}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-semibold text-[var(--color-primary-text)]">
-                          {item.authorRole}
-                        </span>
-                      </div>
-                    </div>
-                  )} />
-                </div>
-              </div>
-
-              {/* Honor Students Card (Staff & Parent only, never student peers/gradebook shortcut) */}
-              {currentRole !== 'student' && (
-              <div className="saas-card min-w-0 overflow-hidden">
-                <div className="saas-card-header">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Award className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                    <h2 className="type-section-title">
-                      {lang === 'th' ? 'ผลการเรียนดีเด่น' : 'Honor Roll'}
-                    </h2>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('gradebook')}
-                    className="type-meta font-semibold text-[var(--color-primary-text)] hover:underline inline-flex items-center gap-0.5 cursor-pointer shrink-0"
-                  >
-                    <span>{lang === 'th' ? 'สมุดคะแนน' : 'Gradebook'}</span>
-                    <ArrowUpRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                <div className="saas-card-body divide-y divide-[var(--color-border)]">
-                  <PagedList items={topStudents} pageSize={3} renderItem={(st, idx) => (
-                    <div
-                      key={st.id}
-                      className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-2"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-5 text-center type-meta font-bold shrink-0">
-                          #{idx + 1}
-                        </div>
-                        <img
-                          src={st.avatarUrl}
-                          alt={st.firstNameEn}
-                          className="w-8 h-8 rounded-full object-cover border border-[var(--color-border)] shrink-0"
-                        />
-                        <div className="min-w-0">
-                          <div className="type-card-title truncate">
-                            {lang === 'th' ? `${st.firstNameTh} ${st.lastNameTh}` : `${st.firstNameEn} ${st.lastNameEn}`}
-                          </div>
-                          <div className="type-meta truncate">
-                            {lang === 'th' ? `ชั้น ${st.gradeLevel} ${st.room}` : `Grade ${st.gradeLevel} / ${st.room}`}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="text-right shrink-0">
-                        {(() => {
-                          const summary = calculateStudentAcademicSummary({
-                            student: st,
-                            courses: scopedCourses,
-                            grades: scopedGrades,
-                            gradingSystem: systemConfig.gradingSystem,
-                          });
-                          if (summary.hideGpaCalculations) {
-                            const feedback = getRawScoreFeedback(summary.averageRawScore);
-                            return (
-                              <>
-                                <div className="type-label font-bold text-emerald-700 dark:text-emerald-300 font-mono">
-                                  {summary.averageRawScore !== null ? `${summary.averageRawScore}%` : 'รายปี'}
-                                </div>
-                                <div className="type-meta">
-                                  {summary.averageRawScore !== null ? feedback.labelTh : 'ประเมินรายปี'}
-                                </div>
-                              </>
-                            );
-                          }
-                          const hasRealGpa = summary.hasRecordedGrades && summary.gpax !== null;
-                          const effectiveGpa = hasRealGpa && summary.gpax !== null ? summary.gpax : 0;
-                          return (
-                            <>
-                              <div className="type-label font-bold text-[var(--color-primary-text)] font-mono tabular-nums">
-                                {hasRealGpa ? effectiveGpa.toFixed(2) : '—'}
-                              </div>
-                              <div className="type-meta">
-                                {hasRealGpa ? 'GPAX ปพ.5' : 'ยังไม่ตัดเกรด'}
-                              </div>
-                            </>
-                          );
-                        })()}
-                      </div>
-                    </div>
-                  )} />
-                </div>
-              </div>
-              )}
-            </div>
-          </div>
+          <DashboardAnnouncementsAndHonorPanel
+            lang={lang}
+            currentRole={currentRole}
+            scopedAnnouncements={scopedAnnouncements}
+            topStudents={topStudents}
+            scopedCourses={scopedCourses}
+            scopedGrades={scopedGrades}
+            gradingSystem={systemConfig.gradingSystem}
+            onNavigate={onNavigate}
+          />
         )}
       </div>
 
       {/* Slide-Over Drawer: Photo & GPS Inspection */}
-      {selectedPhotoRecord && (
-        <div
-          className="saas-drawer-backdrop animate-in fade-in duration-150"
-          onClick={() => setSelectedPhotoRecord(null)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={lang === 'th' ? 'หลักฐานเช็คชื่อและพิกัด GPS' : 'Check-in Proof & GPS'}
-            onClick={(e) => e.stopPropagation()}
-            className="saas-drawer-panel animate-in slide-in-from-right duration-200"
-          >
-            <div className="p-4 border-b border-[var(--color-border)] flex items-center justify-between gap-2 bg-[var(--color-card-subtle)]">
-              <div className="min-w-0">
-                <h3 className="type-section-title truncate">
-                  {selectedPhotoRecord.userName || (lang === 'th' ? 'หลักฐานการเช็คชื่อ' : 'Check-in Proof')}
-                </h3>
-                <p className="type-meta tabular-nums truncate">
-                  {selectedPhotoRecord.date} · {selectedPhotoRecord.time} {lang === 'th' ? 'น.' : ''}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedPhotoRecord(null)}
-                className="btn-icon-tool"
-                aria-label={lang === 'th' ? 'ปิดหน้าต่าง' : 'Close'}
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-4 space-y-4 overflow-y-auto flex-1 min-h-0">
-              <div className="relative rounded-xl overflow-hidden bg-slate-950 aspect-4/3 max-h-64 border border-[var(--color-border)] flex items-center justify-center">
-                <AttendancePhoto
-                  src={selectedPhotoRecord.photoUrl || selectedPhotoRecord.userAvatar || fallbackAvatarSvg(selectedPhotoRecord.userName)}
-                  alt={selectedPhotoRecord.userName}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-contain"
-                />
-                <div className="absolute bottom-2 left-2 right-2 px-2.5 py-1.5 rounded-lg bg-black/75 backdrop-blur-sm text-white text-[11px] flex items-center justify-between gap-2">
-                  <span className="font-semibold flex items-center gap-1 truncate">
-                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    <span className="truncate">{selectedPhotoRecord.location?.geofenceZoneName || (lang === 'th' ? 'ประตูโรงเรียน' : 'Main Gate')}</span>
-                  </span>
-                  <span className="font-mono shrink-0">{selectedPhotoRecord.location?.distanceMeters ?? 18} ม.</span>
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] divide-y divide-[var(--color-border)]">
-                <div className="p-3 flex items-center justify-between gap-2">
-                  <span className="type-meta">{lang === 'th' ? 'บทบาท / ห้อง' : 'Role / Room'}</span>
-                  <span className="type-card-title text-right">{selectedPhotoRecord.userDepartmentOrRoom || selectedPhotoRecord.userRole}</span>
-                </div>
-                <div className="p-3 flex items-center justify-between gap-2">
-                  <span className="type-meta">{lang === 'th' ? 'ประเภท / สถานะ' : 'Type / Status'}</span>
-                  <span className="type-label text-right">
-                    {selectedPhotoRecord.recordType === 'check_out' ? (lang === 'th' ? 'ออก' : 'Out') : (lang === 'th' ? 'เข้า' : 'In')} ·{' '}
-                    <span className={selectedPhotoRecord.status === 'present' ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}>
-                      {selectedPhotoRecord.status === 'present' ? (lang === 'th' ? 'ตรงเวลา' : 'On-time') : (lang === 'th' ? 'มาสาย' : 'Late')}
-                    </span>
-                  </span>
-                </div>
-                <div className="p-3 space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="type-meta">{lang === 'th' ? 'พิกัด GPS' : 'GPS Coordinates'}</span>
-                    <span className="type-meta font-mono tabular-nums">
-                      {selectedPhotoRecord.location?.lat || 13.7367}, {selectedPhotoRecord.location?.lng || 100.5231}
-                    </span>
-                  </div>
-                  <p className="type-meta">
-                    {selectedPhotoRecord.remarks || (lang === 'th' ? 'ลงชื่อผ่านมือถือพร้อมภาพถ่ายและพิกัด Geofence' : 'Verified with selfie and geofence')}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="p-4 border-t border-[var(--color-border)] bg-[var(--color-card-subtle)] flex items-center justify-between gap-2">
-              <span className="type-meta font-mono truncate">ID: {selectedPhotoRecord.id}</span>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const photoUrl = selectedPhotoRecord.photoUrl
-                      ? await resolveAttendancePhotoUrl(selectedPhotoRecord.photoUrl)
-                      : selectedPhotoRecord.userAvatar;
-                    if (!photoUrl) return;
-                    const link = document.createElement('a');
-                    link.href = photoUrl;
-                    link.download = `selfie_${selectedPhotoRecord.userName}_${selectedPhotoRecord.date}.jpg`;
-                    link.click();
-                  }}
-                  className="btn-tool-neutral px-3 py-1.5"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>{lang === 'th' ? 'บันทึกรูป' : 'Save'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedPhotoRecord(null)}
-                  className="btn-action-primary px-4 py-1.5"
-                >
-                  {lang === 'th' ? 'ปิด' : 'Close'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <DashboardPhotoDrawer
+        record={selectedPhotoRecord}
+        lang={lang}
+        fallbackAvatarSvg={fallbackAvatarSvg}
+        onClose={() => setSelectedPhotoRecord(null)}
+      />
 
       {/* Slide-Over Drawer: 3-Step Onboarding */}
-      {drawerMode === 'onboarding' && (
-        <div
-          className="saas-drawer-backdrop animate-in fade-in duration-150"
-          onClick={() => setDrawerMode(null)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            onClick={(e) => e.stopPropagation()}
-            className="saas-drawer-panel animate-in slide-in-from-right duration-200"
-          >
-            <div className="p-4 border-b border-[var(--color-border)] flex items-center justify-between gap-2 bg-[var(--color-card-subtle)]">
-              <div className="min-w-0">
-                <h3 className="type-section-title truncate">
-                  {lang === 'th' ? `ตั้งค่าโรงเรียน (${completedOnboardingCount}/3)` : `School Setup (${completedOnboardingCount}/3)`}
-                </h3>
-                <p className="type-meta truncate">
-                  {lang === 'th' ? 'เตรียมความพร้อมก่อนเปิดภาคเรียน' : 'Essential system configuration'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDrawerMode(null)}
-                className="btn-icon-tool"
-                aria-label={lang === 'th' ? 'ปิด' : 'Close'}
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-4 space-y-4 overflow-y-auto flex-1 min-h-0">
-              <div className="divide-y divide-[var(--color-border)] border border-[var(--color-border)] rounded-xl overflow-hidden">
-                {isModuleEnabled('students') && (
-                  <button
-                    type="button"
-                    onClick={() => { setDrawerMode(null); onNavigate('students'); }}
-                    className="w-full p-3.5 text-left flex items-center justify-between gap-2 hover:bg-[var(--color-card-subtle)] cursor-pointer transition"
-                  >
-                    <div className="min-w-0">
-                      <div className="type-card-title">1. {lang === 'th' ? 'นำเข้าข้อมูลนักเรียน & รายวิชา' : 'Import Students & Courses'}</div>
-                      <div className="type-meta mt-0.5">{students.length} {lang === 'th' ? 'นักเรียน' : 'students'} · {courses.length} {lang === 'th' ? 'วิชา' : 'courses'}</div>
-                    </div>
-                    <span className={`type-meta font-bold shrink-0 ${step1Done ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}`}>
-                      {step1Done ? (lang === 'th' ? 'พร้อมแล้ว' : 'Done') : (lang === 'th' ? 'ดำเนินการ' : 'Setup')}
-                    </span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => { setDrawerMode(null); onNavigate('system_settings'); }}
-                  className="w-full p-3.5 text-left flex items-center justify-between gap-2 hover:bg-[var(--color-card-subtle)] cursor-pointer transition"
-                >
-                  <div className="min-w-0">
-                    <div className="type-card-title">2. {lang === 'th' ? 'ตั้งค่าคาบเรียน & พิกัด GPS' : 'Periods & GPS Geofence'}</div>
-                    <div className="type-meta mt-0.5">{school?.latitude ? `GPS ${school.geofenceRadiusMeters || 200} ม.` : (lang === 'th' ? 'ยังไม่ได้ปักหมุด' : 'Not pinned')}</div>
-                  </div>
-                  <span className={`type-meta font-bold shrink-0 ${step2Done ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}`}>
-                    {step2Done ? (lang === 'th' ? 'พร้อมแล้ว' : 'Done') : (lang === 'th' ? 'ตั้งค่า' : 'Setup')}
-                  </span>
-                </button>
-                {isModuleEnabled('timetable') && (
-                  <button
-                    type="button"
-                    onClick={() => { setDrawerMode(null); onNavigate('timetable'); }}
-                    className="w-full p-3.5 text-left flex items-center justify-between gap-2 hover:bg-[var(--color-card-subtle)] cursor-pointer transition"
-                  >
-                    <div className="min-w-0">
-                      <div className="type-card-title">3. {lang === 'th' ? 'จัดตารางเรียน & ภาคเรียน' : 'Timetable & Semester'}</div>
-                      <div className="type-meta mt-0.5">{timetableSlots.length} {lang === 'th' ? 'คาบในระบบ' : 'slots'}</div>
-                    </div>
-                    <span className={`type-meta font-bold shrink-0 ${step3Done ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}`}>
-                      {step3Done ? (lang === 'th' ? 'พร้อมแล้ว' : 'Done') : (lang === 'th' ? 'จัดตาราง' : 'Setup')}
-                    </span>
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <DashboardOnboardingDrawer
+        isOpen={drawerMode === 'onboarding'}
+        lang={lang}
+        completedOnboardingCount={completedOnboardingCount}
+        step1Done={step1Done}
+        step2Done={step2Done}
+        step3Done={step3Done}
+        studentsCount={totalStudents}
+        coursesCount={summaryMetrics?.totalCourses ? Math.max(courses.length, summaryMetrics.totalCourses) : courses.length}
+        school={school}
+        timetableSlotsCount={timetableSlots.length}
+        isModuleEnabled={isModuleEnabled}
+        onNavigate={onNavigate}
+        onClose={() => setDrawerMode(null)}
+      />
     </div>
   );
 };

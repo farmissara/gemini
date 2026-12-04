@@ -177,10 +177,11 @@ export async function saveSchoolSnapshot(
 ): Promise<void> {
   const db = await openCacheDatabase();
   try {
-    // Signed photo URLs expire, so keep the storage paths and request fresh
-    // links only after Supabase is reachable again.
+    // Signed photo URLs expire, and citizen national IDs should not be persisted
+    // in browser offline snapshots for PDPA protection.
     const sanitizedData: SchoolData = {
       ...data,
+      students: data.students.map((student) => ({ ...student, nationalId: undefined })),
       attendance: data.attendance.map((record) => ({ ...record, photoUrl: undefined })),
     };
 

@@ -401,8 +401,15 @@ export function useTabNavigation({
       'super_admin_exam_payment',
       'super_admin_audit',
       'super_admin_backup',
+      'tuition_billing',
+      'parent_chat',
     ];
     if (currentRole === 'student' && staffOnlyTabs.includes(tab)) {
+      setDashboardInitialSubTab('overview');
+      setCurrentTab('dashboard');
+      return;
+    }
+    if (currentRole === 'teacher' && tab === 'tuition_billing') {
       setDashboardInitialSubTab('overview');
       setCurrentTab('dashboard');
       return;

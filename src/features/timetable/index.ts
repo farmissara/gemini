@@ -8,3 +8,4 @@ export { TimetableHoursCriteriaTab } from './TimetableHoursCriteriaTab';
 export { TimetableCalendarTab } from './TimetableCalendarTab';
 export { TimetableClassroomGridTab } from './TimetableClassroomGridTab';
 export { TimetableModals } from './TimetableModals';
+export { TimetableAutoSolverModal } from './TimetableAutoSolverModal';

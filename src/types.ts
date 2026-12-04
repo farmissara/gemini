@@ -1926,4 +1926,189 @@ export interface BackupSnapshotRecord {
   notes?: string;
 }
 
+// 17. Tuition Billing, Official e-Receipt & PromptPay Auto-Verify
+export type PromptPayTargetType = 'phone' | 'national_id' | 'tax_id' | 'e_wallet';
+export type TuitionInvoiceStatus = 'pending' | 'verifying' | 'paid' | 'overdue' | 'cancelled';
+export type TuitionPaymentChannel = 'promptpay_qr' | 'promptpay_gateway' | 'bank_transfer' | 'cash';
+
+export interface TuitionFeeLineItem {
+  id: string;
+  labelTh: string;
+  amount: number;
+}
+
+export interface TuitionFeeStructure {
+  id: string;
+  schoolId: string;
+  titleTh: string;
+  academicYear: string;
+  semester: string;
+  gradeLevel: string; // 'all' or specific grade e.g. 'ป.1', 'ม.1'
+  lineItems: TuitionFeeLineItem[];
+  totalAmount: number;
+  promptpayTarget: string;
+  promptpayTargetType: PromptPayTargetType;
+  promptpayAccountName: string;
+  dueDate: string; // YYYY-MM-DD
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TuitionInvoice {
+  id: string;
+  schoolId: string;
+  feeStructureId?: string;
+  invoiceNo: string;
+  studentId: string;
+  studentIdNumber?: string;
+  studentName: string;
+  gradeRoom: string;
+  academicYear: string;
+  semester: string;
+  titleTh: string;
+  lineItems: TuitionFeeLineItem[];
+  discountAmount: number;
+  totalAmount: number;
+  paidAmount: number;
+  dueDate: string;
+  status: TuitionInvoiceStatus;
+  promptpayTarget: string;
+  promptpayTargetType: PromptPayTargetType;
+  promptpayAccountName: string;
+  promptpayPayload: string;
+  paymentRef?: string;
+  paymentChannel?: TuitionPaymentChannel;
+  paidAt?: string;
+  receiptNo?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TuitionReceipt {
+  id: string;
+  schoolId: string;
+  invoiceId: string;
+  receiptNo: string; // REC-YYYYMM-XXXX
+  studentId: string;
+  studentName: string;
+  gradeRoom: string;
+  payerName: string;
+  amountPaid: number;
+  paymentChannel: TuitionPaymentChannel;
+  transRef: string;
+  verificationMethod: 'promptpay_auto' | 'gateway_webhook' | 'admin_manual';
+  verificationDigest: string;
+  issuedByName: string;
+  issuedAt: string;
+}
+
+// 18. Teacher-Parent Direct Chat (Office Hours) & Appointments
+export type WeekdayCode = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+
+export interface TeacherOfficeHoursPolicy {
+  id: string;
+  schoolId: string;
+  teacherId: string;
+  teacherName: string;
+  allowedDays: WeekdayCode[];
+  startTime: string; // HH:mm
+  endTime: string; // HH:mm
+  allowQueueOutsideHours: boolean;
+  autoReplyTh: string;
+  vacationMode: boolean;
+  updatedAt: string;
+}
+
+export interface ParentTeacherThread {
+  id: string;
+  schoolId: string;
+  studentId: string;
+  studentName: string;
+  gradeRoom: string;
+  teacherId: string;
+  teacherName: string;
+  parentName: string;
+  subjectTh: string;
+  lastMessagePreview: string;
+  lastMessageAt: string;
+  unreadForTeacher: number;
+  unreadForParent: number;
+  createdAt: string;
+}
+
+export interface ParentTeacherMessage {
+  id: string;
+  threadId: string;
+  schoolId: string;
+  studentId: string;
+  senderRole: 'teacher' | 'admin' | 'parent';
+  senderName: string;
+  body: string;
+  deliveryStatus: 'delivered' | 'queued';
+  queuedUntilLabel?: string;
+  createdAt: string;
+}
+
+export type ParentAppointmentStatus = 'requested' | 'confirmed' | 'completed' | 'cancelled';
+
+export interface ParentAppointment {
+  id: string;
+  schoolId: string;
+  studentId: string;
+  studentName: string;
+  gradeRoom: string;
+  teacherId: string;
+  teacherName: string;
+  parentName: string;
+  appointmentDate: string; // YYYY-MM-DD
+  startTime: string; // HH:mm
+  endTime: string; // HH:mm
+  meetingMode: 'in_person' | 'online_call' | 'phone';
+  topic: string;
+  notes?: string;
+  locationOrLink?: string;
+  status: ParentAppointmentStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// 19. Hardware Gate / Kiosk Bridge (RFID / Face Scan Terminals)
+export type GateDeviceType = 'rfid' | 'face_scan' | 'qr_kiosk' | 'hybrid';
+
+export interface SchoolGateDevice {
+  id: string;
+  schoolId: string;
+  name: string;
+  gateZone: string;
+  deviceType: GateDeviceType;
+  vendor?: string;
+  keyPrefix: string;
+  status: 'active' | 'disabled';
+  lastHeartbeatAt?: string | null;
+  lastIp?: string | null;
+  firmwareVersion?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface KioskScanEvent {
+  id: string;
+  schoolId: string;
+  deviceId: string;
+  externalEventId: string;
+  studentId?: string | null;
+  studentIdNumber?: string;
+  studentName?: string;
+  scanIdentifier: string;
+  deviceType: GateDeviceType;
+  direction: 'check_in' | 'check_out';
+  confidence?: number | null;
+  attendanceStatus: string;
+  attendanceRecordId?: string | null;
+  capturedAt: string;
+}
+
+
 

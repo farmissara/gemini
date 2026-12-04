@@ -13,15 +13,19 @@ export {
   loadStaffInviteRpcSql,
 } from '../../lib/sqlMigrations';
 export {
+  type LoadSchoolDataOptions,
   type SchoolData,
   loadAttendanceRangeFromSupabase,
   loadSchoolData,
+  loadSchoolFullTermData,
   fetchSchoolCounts,
 } from './schoolDataLoader';
 export {
   type PaginatedResult,
+  type SchoolSummaryMetrics,
   type StudentQueryParams,
   escapePostgrestLike,
+  fetchSchoolSummaryMetrics,
   paginateLocalRows,
   queryStudentsPaginated,
   queryAttendancePaginated,

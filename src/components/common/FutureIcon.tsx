@@ -120,6 +120,22 @@ export const FutureNavIcon: React.FC<FutureNavIconProps> = ({
           </>
         );
 
+      case 'tuition_billing':
+        return (
+          <>
+            <path d="M6 3.5H18V20.5L15 18.5L12 20.5L9 18.5L6 20.5V3.5Z" fill={`url(#${gradId})`} fillOpacity={fillOpacity} stroke="currentColor" strokeWidth="1.85" strokeLinejoin="round" />
+            <path d="M9.2 9H14.8M9.2 13H13.2" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" />
+          </>
+        );
+
+      case 'parent_chat':
+        return (
+          <>
+            <path d="M4.5 6.5C4.5 5.1 5.6 4 7 4H17C18.4 4 19.5 5.1 19.5 6.5V14C19.5 15.4 18.4 16.5 17 16.5H10L6 19.8V16.5H7C5.6 16.5 4.5 15.4 4.5 14V6.5Z" fill={`url(#${gradId})`} fillOpacity={fillOpacity} stroke="currentColor" strokeWidth="1.85" strokeLinejoin="round" />
+            <path d="M8.5 10H15.5M8.5 12.8H12.5" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" />
+          </>
+        );
+
       case 'behavior_sdq':
         return (
           <>

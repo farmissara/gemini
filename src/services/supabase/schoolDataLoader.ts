@@ -12,6 +12,7 @@ import type {
   Student,
   Teacher,
   TimetableSlot,
+  UserRole,
 } from '../../types';
 import { getCourseType, inferCourseLearningArea } from '../../lib/courseClassification';
 import { getLocalDateString } from '../../lib/date';
@@ -29,6 +30,15 @@ import {
   parseAssignmentStatus,
   parseHomeworkStatus,
 } from './mappers';
+import { fetchSchoolSummaryMetrics, type SchoolSummaryMetrics } from './paginatedQueries';
+
+export interface LoadSchoolDataOptions {
+  academicYear?: string;
+  semester?: string;
+  role?: UserRole;
+  loadMode?: 'summary_first' | 'full';
+  bootstrapLimit?: number;
+}
 
 export interface SchoolData {
   students: Student[];
@@ -46,17 +56,26 @@ export interface SchoolData {
   periodAttendance: PeriodAttendanceRecord[];
   attendanceLoadedRange?: { start: string; end: string };
   loadedFromCache?: boolean;
+  loadMode?: 'summary_first' | 'full';
+  summaryMetrics?: SchoolSummaryMetrics;
+  partialData?: {
+    students: boolean;
+    grades: boolean;
+    attendance: boolean;
+  };
 }
 
 const ATTENDANCE_SELECT =
   'id, school_id, student_id, user_name, record_type, date, time, status, checkin_method, photo_url, remarks';
 const SUPABASE_PAGE_SIZE = 1000;
-const RECENT_ATTENDANCE_DAYS = 30;
+const BOOTSTRAP_WINDOW_SIZE = 300;
+const RECENT_ATTENDANCE_DAYS_BOOTSTRAP = 7;
+const RECENT_ATTENDANCE_DAYS_FULL = 30;
 
-function getRecentAttendanceRange(): { start: string; end: string } {
+function getRecentAttendanceRange(days: number = RECENT_ATTENDANCE_DAYS_BOOTSTRAP): { start: string; end: string } {
   const endDate = new Date();
   const startDate = new Date(endDate);
-  startDate.setDate(startDate.getDate() - (RECENT_ATTENDANCE_DAYS - 1));
+  startDate.setDate(startDate.getDate() - Math.max(1, days - 1));
   return { start: getLocalDateString(startDate), end: getLocalDateString(endDate) };
 }
 
@@ -107,9 +126,13 @@ export async function loadAttendanceRangeFromSupabase(
   return rows.map(mapAttendanceDbRow);
 }
 
-export async function loadSchoolData(schoolId: string, userId: string): Promise<SchoolData> {
+export async function loadSchoolData(
+  schoolId: string,
+  userId: string,
+  options: LoadSchoolDataOptions = {},
+): Promise<SchoolData> {
   try {
-    const data = await loadSchoolDataFromSupabase(schoolId);
+    const data = await loadSchoolDataFromSupabase(schoolId, options);
     try {
       await saveSchoolSnapshot(userId, schoolId, data);
     } catch (cacheError) {
@@ -130,11 +153,29 @@ export async function loadSchoolData(schoolId: string, userId: string): Promise<
   }
 }
 
-async function loadSchoolDataFromSupabase(schoolId: string): Promise<SchoolData> {
+export async function loadSchoolFullTermData(
+  schoolId: string,
+  userId: string,
+  options: Omit<LoadSchoolDataOptions, 'loadMode'> = {},
+): Promise<SchoolData> {
+  return loadSchoolData(schoolId, userId, { ...options, loadMode: 'full' });
+}
+
+async function loadSchoolDataFromSupabase(
+  schoolId: string,
+  options: LoadSchoolDataOptions = {},
+): Promise<SchoolData> {
   const client = getSupabaseClient();
   if (!client) {
     throw new Error('Supabase ยังเชื่อมต่อไม่ได้ จึงกำลังลองเปิดข้อมูลสำรองในเครื่อง');
   }
+
+  const loadMode: 'summary_first' | 'full' = options.loadMode || 'summary_first';
+  const windowLimit = loadMode === 'summary_first'
+    ? Math.max(100, Math.min(SUPABASE_PAGE_SIZE, options.bootstrapLimit || BOOTSTRAP_WINDOW_SIZE))
+    : SUPABASE_PAGE_SIZE;
+  const activeAcademicYear = options.academicYear?.trim() || '';
+  const activeSemester = options.semester?.trim() || '';
 
   const STUDENTS_SELECT =
     'id, school_id, student_id_number, national_id, first_name_en, last_name_en, first_name_th, last_name_th, gender, date_of_birth, grade_level, room, status, avatar_url, gpa, guardian_name, guardian_relation, guardian_phone, guardian_email, enrolled_date';
@@ -149,26 +190,54 @@ async function loadSchoolDataFromSupabase(schoolId: string): Promise<SchoolData>
   const TEACHERS_EXTENDED_SELECT =
     `${TEACHERS_LEGACY_SELECT}, teacher_license_expiry, employment_type, start_working_date, annual_leave_quotas`;
 
-  const attendanceLoadedRange = getRecentAttendanceRange();
+  const attendanceLoadedRange = getRecentAttendanceRange(
+    loadMode === 'summary_first' ? RECENT_ATTENDANCE_DAYS_BOOTSTRAP : RECENT_ATTENDANCE_DAYS_FULL,
+  );
+
+  let coursesQuery = client
+    .from('courses')
+    .select(COURSES_SELECT)
+    .eq('school_id', schoolId);
+  if (loadMode === 'summary_first' && activeAcademicYear) {
+    coursesQuery = coursesQuery.eq('academic_year', activeAcademicYear);
+  }
+  if (loadMode === 'summary_first' && activeSemester) {
+    coursesQuery = coursesQuery.eq('semester', activeSemester);
+  }
+
+  let gradesQuery = client
+    .from('grades')
+    .select(GRADES_SELECT)
+    .eq('school_id', schoolId);
+  if (loadMode === 'summary_first' && activeAcademicYear) {
+    gradesQuery = gradesQuery.eq('academic_year', activeAcademicYear);
+  }
+  if (loadMode === 'summary_first' && activeSemester) {
+    gradesQuery = gradesQuery.eq('semester', activeSemester);
+  }
+
+  const summaryPromise = fetchSchoolSummaryMetrics({
+    schoolId,
+    academicYear: activeAcademicYear || undefined,
+    semester: activeSemester || undefined,
+    todayDate: getLocalDateString(),
+  }).catch(() => undefined);
+
   const schoolDataQueries = [
     client
       .from('students')
       .select(STUDENTS_SELECT)
       .eq('school_id', schoolId)
+      .order('grade_level', { ascending: true })
+      .order('room', { ascending: true })
+      .order('student_id_number', { ascending: true })
+      .range(0, windowLimit - 1),
+    coursesQuery
       .order('id', { ascending: true })
-      .range(0, SUPABASE_PAGE_SIZE - 1),
-    client
-      .from('courses')
-      .select(COURSES_SELECT)
-      .eq('school_id', schoolId)
+      .range(0, windowLimit - 1),
+    gradesQuery
       .order('id', { ascending: true })
-      .range(0, SUPABASE_PAGE_SIZE - 1),
-    client
-      .from('grades')
-      .select(GRADES_SELECT)
-      .eq('school_id', schoolId)
-      .order('id', { ascending: true })
-      .range(0, SUPABASE_PAGE_SIZE - 1),
+      .range(0, windowLimit - 1),
     client
       .from('attendance')
       .select(ATTENDANCE_SELECT)
@@ -178,15 +247,20 @@ async function loadSchoolDataFromSupabase(schoolId: string): Promise<SchoolData>
       .order('date', { ascending: false })
       .order('time', { ascending: false })
       .order('id', { ascending: true })
-      .range(0, SUPABASE_PAGE_SIZE - 1),
+      .range(0, windowLimit - 1),
     client
       .from('announcements')
       .select(ANNOUNCEMENTS_SELECT)
       .eq('school_id', schoolId)
+      .order('published_at', { ascending: false })
       .order('id', { ascending: true })
-      .range(0, SUPABASE_PAGE_SIZE - 1),
+      .range(0, 99),
   ] as const;
-  const results = await Promise.all(schoolDataQueries);
+
+  const [results, summaryMetrics] = await Promise.all([
+    Promise.all(schoolDataQueries),
+    summaryPromise,
+  ]);
   const failedQuery = results.find((result) => result.error);
   if (failedQuery?.error) {
     if (isMissingTableError(failedQuery.error)) {
@@ -205,79 +279,77 @@ async function loadSchoolDataFromSupabase(schoolId: string): Promise<SchoolData>
         timetableSlots: [],
         leaveRequests: [],
         periodAttendance: [],
+        loadMode,
+        summaryMetrics,
       };
     }
     throw new Error(`Could not load school data: ${failedQuery.error.message}`);
   }
 
   const [studentResult, courseResult, gradeResult, initialAttendanceResult, announcementResult] = results;
-  const [
-    studentRows,
-    courseRows,
-    gradeRows,
-    attendanceRows,
-    announcementRows,
-  ] = await Promise.all([
-    fetchRemainingPages(
-      studentResult.data || [],
-      (from, to) =>
-        client
-          .from('students')
-          .select(STUDENTS_SELECT)
-          .eq('school_id', schoolId)
-          .order('id', { ascending: true })
-          .range(from, to),
-      'Could not load students',
-    ),
-    fetchRemainingPages(
-      courseResult.data || [],
-      (from, to) =>
-        client
-          .from('courses')
-          .select(COURSES_SELECT)
-          .eq('school_id', schoolId)
-          .order('id', { ascending: true })
-          .range(from, to),
-      'Could not load courses',
-    ),
-    fetchRemainingPages(
-      gradeResult.data || [],
-      (from, to) =>
-        client
-          .from('grades')
-          .select(GRADES_SELECT)
-          .eq('school_id', schoolId)
-          .order('id', { ascending: true })
-          .range(from, to),
-      'Could not load grades',
-    ),
-    fetchRemainingPages(
-      (initialAttendanceResult.data || []) as AttendanceDbRow[],
-      (from, to) =>
-        client
-          .from('attendance')
-          .select(ATTENDANCE_SELECT)
-          .eq('school_id', schoolId)
-          .gte('date', attendanceLoadedRange.start)
-          .lte('date', attendanceLoadedRange.end)
-          .order('date', { ascending: false })
-          .order('time', { ascending: false })
-          .order('id', { ascending: true })
-          .range(from, to),
-      'Could not load recent attendance',
-    ),
-    fetchRemainingPages(
-      announcementResult.data || [],
-      (from, to) =>
-        client
-          .from('announcements')
-          .select(ANNOUNCEMENTS_SELECT)
-          .eq('school_id', schoolId)
-          .order('id', { ascending: true })
-          .range(from, to),
-      'Could not load announcements',
-    ),
-  ]);
+  const studentRows = loadMode === 'full'
+    ? await fetchRemainingPages(
+        studentResult.data || [],
+        (from, to) =>
+          client
+            .from('students')
+            .select(STUDENTS_SELECT)
+            .eq('school_id', schoolId)
+            .order('grade_level', { ascending: true })
+            .order('room', { ascending: true })
+            .order('student_id_number', { ascending: true })
+            .range(from, to),
+        'Could not load students',
+      )
+    : (studentResult.data || []);
+
+  const courseRows = loadMode === 'full'
+    ? await fetchRemainingPages(
+        courseResult.data || [],
+        (from, to) =>
+          client
+            .from('courses')
+            .select(COURSES_SELECT)
+            .eq('school_id', schoolId)
+            .order('id', { ascending: true })
+            .range(from, to),
+        'Could not load courses',
+      )
+    : (courseResult.data || []);
+
+  const gradeRows = loadMode === 'full'
+    ? await fetchRemainingPages(
+        gradeResult.data || [],
+        (from, to) =>
+          client
+            .from('grades')
+            .select(GRADES_SELECT)
+            .eq('school_id', schoolId)
+            .order('id', { ascending: true })
+            .range(from, to),
+        'Could not load grades',
+      )
+    : (gradeResult.data || []);
+
+  const attendanceRows = loadMode === 'full'
+    ? await fetchRemainingPages(
+        (initialAttendanceResult.data || []) as AttendanceDbRow[],
+        (from, to) =>
+          client
+            .from('attendance')
+            .select(ATTENDANCE_SELECT)
+            .eq('school_id', schoolId)
+            .gte('date', attendanceLoadedRange.start)
+            .lte('date', attendanceLoadedRange.end)
+            .order('date', { ascending: false })
+            .order('time', { ascending: false })
+            .order('id', { ascending: true })
+            .range(from, to),
+        'Could not load recent attendance',
+      )
+    : ((initialAttendanceResult.data || []) as AttendanceDbRow[]);
+
+  const announcementRows = announcementResult.data || [];
 
   let teacherSelectColumns = TEACHERS_EXTENDED_SELECT;
   let teacherResult = await client
@@ -519,27 +591,41 @@ async function loadSchoolDataFromSupabase(schoolId: string): Promise<SchoolData>
   const SUBMISSIONS_SELECT =
     'id, school_id, assignment_id, assignment_title, course_code, course_title_th, student_id, student_name, student_room, due_date, submitted_at, status, file_attachment, text_submission, score, max_score, teacher_feedback, graded_at, graded_by';
 
+  let timetableQuery = client
+    .from('timetable_slots')
+    .select(TIMETABLE_SELECT)
+    .eq('school_id', schoolId);
+  if (loadMode === 'summary_first' && activeAcademicYear) {
+    timetableQuery = timetableQuery.eq('academic_year', activeAcademicYear);
+  }
+  if (loadMode === 'summary_first' && activeSemester) {
+    timetableQuery = timetableQuery.eq('semester', activeSemester);
+  }
+
+  const periodAttRange = getRecentAttendanceRange(loadMode === 'summary_first' ? 14 : 45);
+  let periodAttQuery = client
+    .from('period_attendance')
+    .select(PERIOD_ATTENDANCE_SELECT)
+    .eq('school_id', schoolId);
+  if (loadMode === 'summary_first') {
+    periodAttQuery = periodAttQuery.gte('date', periodAttRange.start).lte('date', periodAttRange.end);
+  }
+
   const [timetableResult, leaveResult, periodAttResult] = await Promise.all([
-    client
-      .from('timetable_slots')
-      .select(TIMETABLE_SELECT)
-      .eq('school_id', schoolId)
+    timetableQuery
       .order('id', { ascending: true })
-      .range(0, SUPABASE_PAGE_SIZE - 1),
+      .range(0, windowLimit - 1),
     client
       .from('leave_requests')
       .select(LEAVE_REQUESTS_SELECT)
       .eq('school_id', schoolId)
       .order('created_at', { ascending: false })
       .order('id', { ascending: true })
-      .range(0, SUPABASE_PAGE_SIZE - 1),
-    client
-      .from('period_attendance')
-      .select(PERIOD_ATTENDANCE_SELECT)
-      .eq('school_id', schoolId)
+      .range(0, loadMode === 'summary_first' ? 199 : SUPABASE_PAGE_SIZE - 1),
+    periodAttQuery
       .order('date', { ascending: false })
       .order('id', { ascending: true })
-      .range(0, SUPABASE_PAGE_SIZE - 1),
+      .range(0, windowLimit - 1),
   ]);
   if (timetableResult.error) {
     if (!isMissingTableError(timetableResult.error)) {
@@ -560,14 +646,14 @@ async function loadSchoolDataFromSupabase(schoolId: string): Promise<SchoolData>
       .eq('school_id', schoolId)
       .order('due_date')
       .order('id', { ascending: true })
-      .range(0, SUPABASE_PAGE_SIZE - 1),
+      .range(0, loadMode === 'summary_first' ? 199 : SUPABASE_PAGE_SIZE - 1),
     client
       .from('homework_submissions')
       .select(SUBMISSIONS_SELECT)
       .eq('school_id', schoolId)
       .order('submitted_at', { ascending: false })
       .order('id', { ascending: true })
-      .range(0, SUPABASE_PAGE_SIZE - 1),
+      .range(0, loadMode === 'summary_first' ? 299 : SUPABASE_PAGE_SIZE - 1),
   ]);
   if (assignmentResult.error && !isMissingTableError(assignmentResult.error)) {
     throw new Error(`Could not load assignments: ${assignmentResult.error.message}`);
@@ -579,77 +665,85 @@ async function loadSchoolDataFromSupabase(schoolId: string): Promise<SchoolData>
     console.warn('Homework tables are not installed yet; assignments and submissions are unavailable until the migration is applied.');
   }
 
-  const [timetableRows, leaveRows, periodAttRows, assignmentRows, submissionRows] = await Promise.all([
-    timetableResult.error
-      ? []
-      : fetchRemainingPages(
-          timetableResult.data || [],
-          (from, to) =>
-            client
-              .from('timetable_slots')
-              .select(TIMETABLE_SELECT)
-              .eq('school_id', schoolId)
-              .order('id', { ascending: true })
-              .range(from, to),
-          'Could not load timetable slots',
-        ),
-    leaveResult.error
-      ? []
-      : fetchRemainingPages(
-          leaveResult.data || [],
-          (from, to) =>
-            client
-              .from('leave_requests')
-              .select(LEAVE_REQUESTS_SELECT)
-              .eq('school_id', schoolId)
-              .order('created_at', { ascending: false })
-              .order('id', { ascending: true })
-              .range(from, to),
-          'Could not load leave requests',
-        ),
-    periodAttResult.error
-      ? []
-      : fetchRemainingPages(
-          periodAttResult.data || [],
-          (from, to) =>
-            client
-              .from('period_attendance')
-              .select(PERIOD_ATTENDANCE_SELECT)
-              .eq('school_id', schoolId)
-              .order('date', { ascending: false })
-              .order('id', { ascending: true })
-              .range(from, to),
-          'Could not load period attendance',
-        ),
-    assignmentResult.error
-      ? []
-      : fetchRemainingPages(
-          assignmentResult.data || [],
-          (from, to) =>
-            client
-              .from('school_assignments')
-              .select(ASSIGNMENTS_SELECT)
-              .eq('school_id', schoolId)
-              .order('due_date')
-              .order('id', { ascending: true })
-              .range(from, to),
-          'Could not load assignments',
-        ),
-    submissionResult.error
-      ? []
-      : fetchRemainingPages(
-          submissionResult.data || [],
-          (from, to) =>
-            client
-              .from('homework_submissions')
-              .select(SUBMISSIONS_SELECT)
-              .eq('school_id', schoolId)
-              .order('submitted_at', { ascending: false })
-              .order('id', { ascending: true })
-              .range(from, to),
-          'Could not load homework submissions',
-        ),
-  ]);
+  const [timetableRows, leaveRows, periodAttRows, assignmentRows, submissionRows] = loadMode === 'full'
+    ? await Promise.all([
+        timetableResult.error
+          ? []
+          : fetchRemainingPages(
+              timetableResult.data || [],
+              (from, to) =>
+                client
+                  .from('timetable_slots')
+                  .select(TIMETABLE_SELECT)
+                  .eq('school_id', schoolId)
+                  .order('id', { ascending: true })
+                  .range(from, to),
+              'Could not load timetable slots',
+            ),
+        leaveResult.error
+          ? []
+          : fetchRemainingPages(
+              leaveResult.data || [],
+              (from, to) =>
+                client
+                  .from('leave_requests')
+                  .select(LEAVE_REQUESTS_SELECT)
+                  .eq('school_id', schoolId)
+                  .order('created_at', { ascending: false })
+                  .order('id', { ascending: true })
+                  .range(from, to),
+              'Could not load leave requests',
+            ),
+        periodAttResult.error
+          ? []
+          : fetchRemainingPages(
+              periodAttResult.data || [],
+              (from, to) =>
+                client
+                  .from('period_attendance')
+                  .select(PERIOD_ATTENDANCE_SELECT)
+                  .eq('school_id', schoolId)
+                  .order('date', { ascending: false })
+                  .order('id', { ascending: true })
+                  .range(from, to),
+              'Could not load period attendance',
+            ),
+        assignmentResult.error
+          ? []
+          : fetchRemainingPages(
+              assignmentResult.data || [],
+              (from, to) =>
+                client
+                  .from('school_assignments')
+                  .select(ASSIGNMENTS_SELECT)
+                  .eq('school_id', schoolId)
+                  .order('due_date')
+                  .order('id', { ascending: true })
+                  .range(from, to),
+              'Could not load assignments',
+            ),
+        submissionResult.error
+          ? []
+          : fetchRemainingPages(
+              submissionResult.data || [],
+              (from, to) =>
+                client
+                  .from('homework_submissions')
+                  .select(SUBMISSIONS_SELECT)
+                  .eq('school_id', schoolId)
+                  .order('submitted_at', { ascending: false })
+                  .order('id', { ascending: true })
+                  .range(from, to),
+              'Could not load homework submissions',
+            ),
+      ])
+    : [
+        timetableResult.error ? [] : (timetableResult.data || []),
+        leaveResult.error ? [] : (leaveResult.data || []),
+        periodAttResult.error ? [] : (periodAttResult.data || []),
+        assignmentResult.error ? [] : (assignmentResult.data || []),
+        submissionResult.error ? [] : (submissionResult.data || []),
+      ];
 
   const timetableSlots: TimetableSlot[] = timetableRows.map((row) => {
     const parsedTeachers = parseSlotTeachersFromRaw(row.teacher_name || '');
@@ -796,6 +890,13 @@ async function loadSchoolDataFromSupabase(schoolId: string): Promise<SchoolData>
     leaveRequests,
     periodAttendance,
     attendanceLoadedRange,
+    loadMode,
+    summaryMetrics,
+    partialData: {
+      students: Boolean(summaryMetrics && summaryMetrics.totalStudents > students.length),
+      grades: Boolean(summaryMetrics && summaryMetrics.totalGrades > grades.length),
+      attendance: attendanceRows.length >= windowLimit,
+    },
   };
 }
 
