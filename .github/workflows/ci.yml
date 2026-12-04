@@ -25,9 +25,9 @@ jobs:
       - run: npm run build
 
   e2e-smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: verify
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -36,7 +36,25 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-ubuntu24-playwright-${{ hashFiles('package-lock.json') }}
+      - name: Install Playwright Chromium shell
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install chromium --only-shell
+      - name: Ensure Chromium shared libraries
+        run: |
+          SHELL_BIN="$(find "$HOME/.cache/ms-playwright" -type f -name 'chrome-headless-shell' 2>/dev/null | head -n 1 || true)"
+          if [ -z "$SHELL_BIN" ]; then
+            npx playwright install chromium --only-shell
+            SHELL_BIN="$(find "$HOME/.cache/ms-playwright" -type f -name 'chrome-headless-shell' 2>/dev/null | head -n 1 || true)"
+          fi
+          if [ -n "$SHELL_BIN" ] && ldd "$SHELL_BIN" | grep -q "not found"; then
+            npx playwright install-deps chromium-headless-shell
+          fi
       - run: npm run test:e2e
 
   migration-smoke:
