@@ -315,7 +315,7 @@ async function clickSidebarNavigation(page: Page, isMobile: boolean, labelPatter
       await mobileMenuButton.click();
     }
   }
-  const navButton = page.getByRole('button', { name: labelPattern }).first();
+  const navButton = page.locator('aside.app-sidebar').getByRole('button', { name: labelPattern }).first();
   await expect(navButton).toBeVisible({ timeout: 10000 });
   await navButton.click();
 }
@@ -324,28 +324,32 @@ test.describe('Post-Login Role Flows (Admin / Teacher / Student / Parent)', () =
   test('Admin: signs in, opens Tuition Billing + e-Receipt & Gate Kiosk Bridge', async ({ page, isMobile }) => {
     await installRoleSessionStubs(page, 'admin', { forceDesktopView: isMobile });
 
-    await expect(page.getByText(/ผอ\.สมชาย|โรงเรียนสาธิต E2E/i).first()).toBeVisible({ timeout: 15000 });
+    await expect(
+      page.locator('main').getByText(/ผอ\.สมชาย|โรงเรียนสาธิต E2E|ภาพรวมโรงเรียน/i).first(),
+    ).toBeVisible({ timeout: 15000 });
 
     // Open Tuition Billing via sidebar/navigation
     await clickSidebarNavigation(page, isMobile, /ค่าเทอม|Tuition Billing/i);
-    await expect(page.getByText(/ระบบจัดเก็บค่าเทอม|e-Receipt/i).first()).toBeVisible();
+    await expect(page.locator('main').getByText(/ระบบจัดเก็บค่าเทอม|e-Receipt/i).first()).toBeVisible();
 
     // Open Attendance -> Gate Kiosk Bridge (Admin only)
     await clickSidebarNavigation(page, isMobile, /เช็คชื่อ|Check-in/i);
     const kioskTab = page.getByRole('button', { name: /Gate Kiosk|เครื่องสแกน Gate Kiosk/i }).first();
     await expect(kioskTab).toBeVisible();
     await kioskTab.click();
-    await expect(page.getByText(/USB-HID|RFID/i).first()).toBeVisible();
+    await expect(page.locator('main').getByText(/USB-HID|RFID/i).first()).toBeVisible();
   });
 
   test('Teacher: signs in, accesses Gradebook & Parent Chat while Tuition Admin stays hidden', async ({ page, isMobile }) => {
     await installRoleSessionStubs(page, 'teacher', { forceDesktopView: isMobile });
 
-    await expect(page.getByText(/ครูสมศรี|โรงเรียนสาธิต E2E/i).first()).toBeVisible({ timeout: 15000 });
+    await expect(
+      page.locator('main').getByText(/ครูสมศรี|โรงเรียนสาธิต E2E|โต๊ะทำงานครู/i).first(),
+    ).toBeVisible({ timeout: 15000 });
 
     // Teacher should see Parent Chat
     await clickSidebarNavigation(page, isMobile, /แชทครู–ผู้ปกครอง|Parent Chat/i);
-    await expect(page.getByText(/เวลาทำการครู|Office Hours/i).first()).toBeVisible();
+    await expect(page.locator('main').getByText(/เวลาทำการครู|Office Hours/i).first()).toBeVisible();
 
     // Teacher should NOT have Admin Tuition Billing management tab in sidebar
     if (isMobile) {
