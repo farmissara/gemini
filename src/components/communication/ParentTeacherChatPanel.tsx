@@ -15,6 +15,7 @@ import { BaseModal } from '../common/BaseModal';
 import { PageHeader } from '../common/PageShell';
 import { StatusBadge } from '../common/StatusBadge';
 import { useToast } from '../common/ToastProvider';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 import {
   WEEKDAY_LABELS_TH,
   createDefaultOfficeHours,
@@ -57,6 +58,7 @@ export const ParentTeacherChatPanel: React.FC<ParentTeacherChatPanelProps> = ({
   scopedStudentId,
 }) => {
   const toast = useToast();
+  const { isSchool, terms } = useOrgTerminology('th');
   const [loading, setLoading] = useState(true);
   const [subTab, setSubTab] = useState<'chat' | 'appointments'>('chat');
   const [officeHoursList, setOfficeHoursList] = useState<TeacherOfficeHoursPolicy[]>([]);
@@ -118,8 +120,8 @@ export const ParentTeacherChatPanel: React.FC<ParentTeacherChatPanelProps> = ({
       {
         id: 'homeroom_default',
         teacherIdNumber: 'T001',
-        fullNameTh: 'คุณครูประจำชั้น',
-        fullNameEn: 'Homeroom Teacher',
+        fullNameTh: isSchool ? 'คุณครูประจำชั้น' : terms.homeroomLeader,
+        fullNameEn: isSchool ? 'Homeroom Teacher' : terms.homeroomLeader,
         gender: 'female',
         email: '',
         phone: '',
@@ -127,14 +129,14 @@ export const ParentTeacherChatPanel: React.FC<ParentTeacherChatPanelProps> = ({
         academicDegree: '',
         major: '',
         academicStanding: '',
-        department: 'ครูประจำชั้น',
+        department: isSchool ? 'ครูประจำชั้น' : terms.homeroomLeader,
         teacherLicenseNo: '',
         teachingSubjects: [],
         homeroomClasses: students[0]?.gradeLevel ? [students[0].gradeLevel] : [],
         teachingGrades: [],
       } as Teacher,
     ];
-  }, [teachers, students]);
+  }, [teachers, students, isSchool, terms.homeroomLeader]);
 
   const currentStudent = useMemo(
     () => students.find((s) => s.id === (scopedStudentId || selectedStudentId)) || students[0],
@@ -147,8 +149,10 @@ export const ParentTeacherChatPanel: React.FC<ParentTeacherChatPanelProps> = ({
   );
 
   const currentTeacherName = currentTeacher
-    ? (currentTeacher.fullNameTh || currentTeacher.fullNameEn || 'ครูประจำชั้น').trim()
-    : 'ครูประจำชั้น';
+    ? (currentTeacher.fullNameTh || currentTeacher.fullNameEn || (isSchool ? 'ครูประจำชั้น' : terms.homeroomLeader)).trim()
+    : isSchool
+      ? 'ครูประจำชั้น'
+      : terms.homeroomLeader;
 
   const activePolicy = useMemo(() => {
     const found = officeHoursList.find((p) => p.teacherId === (currentTeacher?.id || 'homeroom_default'));
@@ -185,7 +189,11 @@ export const ParentTeacherChatPanel: React.FC<ParentTeacherChatPanelProps> = ({
 
   const handleSendMessage = async () => {
     if (!currentStudent || !currentTeacher) {
-      toast.error('กรุณาเลือกนักเรียนและครูผู้รับผิดชอบก่อนส่งข้อความ');
+      toast.error(
+        isSchool
+          ? 'กรุณาเลือกนักเรียนและครูผู้รับผิดชอบก่อนส่งข้อความ'
+          : `กรุณาเลือก${terms.member}และ${terms.leader}ผู้รับผิดชอบก่อนส่งข้อความ`
+      );
       return;
     }
     if (!draftMessage.trim()) return;
@@ -213,7 +221,11 @@ export const ParentTeacherChatPanel: React.FC<ParentTeacherChatPanelProps> = ({
       setDraftMessage('');
 
       if (message.deliveryStatus === 'queued') {
-        toast.info('ฝากข้อความไว้ในคิวเรียบร้อย (จะแจ้งเตือนครูเมื่อถึงเวลาทำการ)');
+        toast.info(
+          isSchool
+            ? 'ฝากข้อความไว้ในคิวเรียบร้อย (จะแจ้งเตือนครูเมื่อถึงเวลาทำการ)'
+            : `ฝากข้อความไว้ในคิวเรียบร้อย (จะแจ้งเตือน${terms.leader}เมื่อถึงเวลาทำการ)`
+        );
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'ส่งข้อความไม่สำเร็จ');
@@ -231,7 +243,11 @@ export const ParentTeacherChatPanel: React.FC<ParentTeacherChatPanelProps> = ({
       });
       setOfficeHoursList((prev) => [saved, ...prev.filter((p) => p.teacherId !== saved.teacherId)]);
       setShowOfficeHoursModal(false);
-      toast.success('บันทึกเวลาทำการสำหรับติดต่อผู้ปกครองเรียบร้อยแล้ว');
+      toast.success(
+        isSchool
+          ? 'บันทึกเวลาทำการสำหรับติดต่อผู้ปกครองเรียบร้อยแล้ว'
+          : `บันทึกเวลาทำการสำหรับติดต่อ${terms.guardian}เรียบร้อยแล้ว`
+      );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'บันทึกไม่สำเร็จ');
     }
@@ -252,7 +268,7 @@ export const ParentTeacherChatPanel: React.FC<ParentTeacherChatPanelProps> = ({
         gradeRoom: `${currentStudent.gradeLevel}${currentStudent.room ? `/${currentStudent.room}` : ''}`,
         teacherId: currentTeacher.id,
         teacherName: currentTeacherName,
-        parentName: mode === 'parent' ? currentUserName : 'ผู้ปกครอง',
+        parentName: mode === 'parent' ? currentUserName : terms.guardian,
         appointmentDate: apptDate,
         startTime: apptStart,
         endTime: apptEnd,
@@ -265,7 +281,11 @@ export const ParentTeacherChatPanel: React.FC<ParentTeacherChatPanelProps> = ({
       setShowApptModal(false);
       setApptTopic('');
       setApptNotes('');
-      toast.success('บันทึกนัดหมายผู้ปกครอง-ครูเรียบร้อยแล้ว');
+      toast.success(
+        isSchool
+          ? 'บันทึกนัดหมายผู้ปกครอง-ครูเรียบร้อยแล้ว'
+          : `บันทึกนัดหมาย${terms.guardian}–${terms.leader}เรียบร้อยแล้ว`
+      );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'นัดหมายไม่สำเร็จ');
     } finally {
@@ -293,8 +313,16 @@ export const ParentTeacherChatPanel: React.FC<ParentTeacherChatPanelProps> = ({
     <div className="space-y-4">
       {mode === 'staff' && (
         <PageHeader
-          title="สื่อสารครู-ผู้ปกครอง (จำกัดเวลาทัก) & นัดหมายพบครู"
-          description="แชทตรงแบบคุ้มครองเวลาพักผ่อนของครู (Office Hours) พร้อมคิวแจ้งเตือนอัตโนมัติและตารางนัดหมายผู้ปกครอง"
+          title={
+            isSchool
+              ? 'สื่อสารครู-ผู้ปกครอง (จำกัดเวลาทัก) & นัดหมายพบครู'
+              : `สื่อสาร${terms.leader}–${terms.guardian} (จำกัดเวลาทัก) & นัดหมาย`
+          }
+          description={
+            isSchool
+              ? 'แชทตรงแบบคุ้มครองเวลาพักผ่อนของครู (Office Hours) พร้อมคิวแจ้งเตือนอัตโนมัติและตารางนัดหมายผู้ปกครอง'
+              : `แชทตรงแบบคุ้มครองเวลาพักผ่อนของ${terms.leader} (Office Hours) พร้อมคิวแจ้งเตือนอัตโนมัติและตารางนัดหมาย${terms.guardian}`
+          }
           actions={
             <button
               type="button"
@@ -305,7 +333,7 @@ export const ParentTeacherChatPanel: React.FC<ParentTeacherChatPanelProps> = ({
               className="px-3.5 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] hover:bg-[var(--color-muted-bg)] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
               <Settings2 className="w-3.5 h-3.5" />
-              <span>ตั้งค่าเวลาทำการครู (Office Hours)</span>
+              <span>{isSchool ? 'ตั้งค่าเวลาทำการครู (Office Hours)' : `ตั้งค่าเวลาทำการ${terms.leader} (Office Hours)`}</span>
             </button>
           }
         />
@@ -378,7 +406,7 @@ export const ParentTeacherChatPanel: React.FC<ParentTeacherChatPanelProps> = ({
               {mode === 'staff' && (
                 <div>
                   <label className="block font-semibold text-[var(--color-text-muted)] mb-1">
-                    เลือกนักเรียน
+                    {isSchool ? 'เลือกนักเรียน' : `เลือก${terms.member}`}
                   </label>
                   <select
                     value={currentStudent?.id || ''}
@@ -396,7 +424,7 @@ export const ParentTeacherChatPanel: React.FC<ParentTeacherChatPanelProps> = ({
 
               <div>
                 <label className="block font-semibold text-[var(--color-text-muted)] mb-1">
-                  เลือกครูที่ปรึกษา / ครูผู้สอน
+                  {isSchool ? 'เลือกครูที่ปรึกษา / ครูผู้สอน' : `เลือก${terms.homeroomLeader} / ${terms.leader}`}
                 </label>
                 <select
                   value={currentTeacher?.id || ''}
@@ -457,7 +485,10 @@ export const ParentTeacherChatPanel: React.FC<ParentTeacherChatPanelProps> = ({
                 <div className="py-12 text-center space-y-1 text-xs text-[var(--color-text-muted)]">
                   <MessageCircle className="w-7 h-7 mx-auto opacity-60" />
                   <div>
-                    เริ่มส่งข้อความถึง {mode === 'parent' ? currentTeacherName : `ผู้ปกครองของ ${currentStudent?.firstNameTh || 'นักเรียน'}`}
+                    เริ่มส่งข้อความถึง{' '}
+                    {mode === 'parent'
+                      ? currentTeacherName
+                      : `${terms.guardian}ของ ${currentStudent?.firstNameTh || terms.member}`}
                   </div>
                 </div>
               ) : (
@@ -483,7 +514,7 @@ export const ParentTeacherChatPanel: React.FC<ParentTeacherChatPanelProps> = ({
                         <div className="whitespace-pre-wrap">{msg.body}</div>
                         {msg.deliveryStatus === 'queued' && (
                           <div className="text-[10px] bg-black/20 rounded-lg px-2 py-0.5 inline-block">
-                            คิวส่งอัตโนมัติ: {msg.queuedUntilLabel || 'รอเวลาทำการครู'}
+                            คิวส่งอัตโนมัติ: {msg.queuedUntilLabel || (isSchool ? 'รอเวลาทำการครู' : `รอเวลาทำการ${terms.leader}`)}
                           </div>
                         )}
                       </div>
@@ -537,7 +568,9 @@ export const ParentTeacherChatPanel: React.FC<ParentTeacherChatPanelProps> = ({
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <div className="text-xs font-bold text-[var(--color-text-title)]">
-              รายการนัดหมายผู้ปกครอง – ครู ({visibleAppointments.length})
+              {isSchool
+                ? `รายการนัดหมายผู้ปกครอง – ครู (${visibleAppointments.length})`
+                : `รายการนัดหมาย${terms.guardian} – ${terms.leader} (${visibleAppointments.length})`}
             </div>
             <button
               type="button"
@@ -545,13 +578,13 @@ export const ParentTeacherChatPanel: React.FC<ParentTeacherChatPanelProps> = ({
               className="px-3.5 py-2 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>ขอนัดหมายพบครู</span>
+              <span>{isSchool ? 'ขอนัดหมายพบครู' : `ขอนัดหมายพบ${terms.leader}`}</span>
             </button>
           </div>
 
           {visibleAppointments.length === 0 ? (
             <div className="p-8 rounded-2xl bg-[var(--color-card)] border border-[var(--color-border)] text-center text-xs text-[var(--color-text-muted)]">
-              ยังไม่มีการนัดหมาย กดปุ่ม &ldquo;ขอนัดหมายพบครู&rdquo; เพื่อจองช่วงเวลาสนทนา
+              ยังไม่มีการนัดหมาย กดปุ่ม &ldquo;{isSchool ? 'ขอนัดหมายพบครู' : `ขอนัดหมายพบ${terms.leader}`}&rdquo; เพื่อจองช่วงเวลาสนทนา
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -597,7 +630,9 @@ export const ParentTeacherChatPanel: React.FC<ParentTeacherChatPanelProps> = ({
                         ? 'ประชุมออนไลน์'
                         : apt.meetingMode === 'phone'
                           ? 'โทรศัพท์'
-                          : 'พบที่โรงเรียน'}
+                          : isSchool
+                            ? 'พบที่โรงเรียน'
+                            : `พบที่${terms.orgUnit}`}
                     </span>
                   </div>
                   {apt.status !== 'cancelled' && apt.status !== 'completed' && (
@@ -643,8 +678,8 @@ export const ParentTeacherChatPanel: React.FC<ParentTeacherChatPanelProps> = ({
         isOpen={showOfficeHoursModal}
         onClose={() => setShowOfficeHoursModal(false)}
         maxWidthClass="max-w-md"
-        title="ตั้งค่าเวลาทำการของครู (Teacher Office Hours)"
-        subtitle="กำหนดวัน-เวลาที่เปิดรับข้อความตรงจากผู้ปกครอง"
+        title={isSchool ? 'ตั้งค่าเวลาทำการของครู (Teacher Office Hours)' : `ตั้งค่าเวลาทำการของ${terms.leader} (Office Hours)`}
+        subtitle={isSchool ? 'กำหนดวัน-เวลาที่เปิดรับข้อความตรงจากผู้ปกครอง' : `กำหนดวัน-เวลาที่เปิดรับข้อความตรงจาก${terms.guardian}`}
         footer={
           <div className="flex justify-end gap-2">
             <button
@@ -667,7 +702,9 @@ export const ParentTeacherChatPanel: React.FC<ParentTeacherChatPanelProps> = ({
         {editingPolicy && (
           <div className="space-y-3 text-xs">
             <div>
-              <label className="block font-semibold mb-1.5">วันที่เปิดให้ผู้ปกครองติดต่อ</label>
+              <label className="block font-semibold mb-1.5">
+                {isSchool ? 'วันที่เปิดให้ผู้ปกครองติดต่อ' : `วันที่เปิดให้${terms.guardian}ติดต่อ`}
+              </label>
               <div className="flex flex-wrap gap-1.5">
                 {ALL_WEEKDAYS.map((day) => {
                   const selected = editingPolicy.allowedDays.includes(day);
@@ -735,7 +772,7 @@ export const ParentTeacherChatPanel: React.FC<ParentTeacherChatPanelProps> = ({
                   )
                 }
               />
-              <span>อนุญาตให้ผู้ปกครองฝากข้อความนอกเวลาเข้าคิว (Auto-Queue)</span>
+              <span>{isSchool ? 'อนุญาตให้ผู้ปกครองฝากข้อความนอกเวลาเข้าคิว (Auto-Queue)' : `อนุญาตให้${terms.guardian}ฝากข้อความนอกเวลาเข้าคิว (Auto-Queue)`}</span>
             </label>
 
             <label className="flex items-center gap-2 cursor-pointer">
@@ -769,8 +806,8 @@ export const ParentTeacherChatPanel: React.FC<ParentTeacherChatPanelProps> = ({
         isOpen={showApptModal}
         onClose={() => setShowApptModal(false)}
         maxWidthClass="max-w-md"
-        title="จองเวลานัดหมายผู้ปกครอง – ครู"
-        subtitle={`ครูผู้รับนัด: ${currentTeacherName}`}
+        title={isSchool ? 'จองเวลานัดหมายผู้ปกครอง – ครู' : `จองเวลานัดหมาย${terms.guardian} – ${terms.leader}`}
+        subtitle={`${isSchool ? 'ครูผู้รับนัด' : `${terms.leader}ผู้รับนัด`}: ${currentTeacherName}`}
         footer={
           <div className="flex justify-end gap-2">
             <button
@@ -798,7 +835,11 @@ export const ParentTeacherChatPanel: React.FC<ParentTeacherChatPanelProps> = ({
               type="text"
               value={apptTopic}
               onChange={(e) => setApptTopic(e.target.value)}
-              placeholder="เช่น ติดตามพัฒนาการการอ่าน / แนวทางการสอบปลายภาค"
+              placeholder={
+                isSchool
+                  ? 'เช่น ติดตามพัฒนาการการอ่าน / แนวทางการสอบปลายภาค'
+                  : `เช่น ติดตามความคืบหน้า${terms.course} / นัดหารือทั่วไป`
+              }
               className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]"
             />
           </div>
@@ -838,7 +879,7 @@ export const ParentTeacherChatPanel: React.FC<ParentTeacherChatPanelProps> = ({
               onChange={(e) => setApptMode(e.target.value as typeof apptMode)}
               className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]"
             >
-              <option value="in_person">พบครูที่โรงเรียน</option>
+              <option value="in_person">{isSchool ? 'พบครูที่โรงเรียน' : `พบ${terms.leader}ที่${terms.orgUnit}`}</option>
               <option value="online_call">ประชุมออนไลน์ (Video Call)</option>
               <option value="phone">พูดคุยทางโทรศัพท์</option>
             </select>

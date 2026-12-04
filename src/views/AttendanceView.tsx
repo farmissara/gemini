@@ -198,6 +198,9 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
 }) => {
   const isRestrictedViewer = isRestrictedAttendanceViewer(currentUser);
   const isAdminUser = currentRole === 'admin' || currentRole === 'super_admin';
+  const resolvedOrgType = normalizeOrganizationType(activeSchool?.organizationType);
+  const orgTerms = getOrgTerms(resolvedOrgType, lang);
+  const isSchoolOrg = resolvedOrgType === 'school';
   const studentScope = getAllowedStudentScope(currentUser, students);
   const ownStudent = resolveOwnStudent(currentUser, students);
   const scopedStudents = isRestrictedViewer ? studentScope.allowedStudents : students;
@@ -233,7 +236,9 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
   // Scanner state (Staff must enter Student ID before check-in; Students only see themselves)
   const [scannerStudentIdInput, setScannerStudentIdInput] = useState<string>('');
   const [status, setStatus] = useState<AttendanceStatus>('present');
-  const [remarks, setRemarks] = useState('ประตูใหญ่ด้านหน้า (Smart Turnstile Scanner)');
+  const [remarks, setRemarks] = useState(
+    isSchoolOrg ? 'ประตูใหญ่ด้านหน้า (Smart Turnstile Scanner)' : 'จุดลงเวลาหลัก / เครื่องสแกนหน้าทางเข้า'
+  );
   const [isScanning, setIsScanning] = useState(false);
   const [isSelfCheckingIn, setIsSelfCheckingIn] = useState(false);
   const [scannerResult, setScannerResult] = useState<string | null>(null);
@@ -427,7 +432,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
         studentId: stu.id,
         userType: 'student',
         userName: `${stu.firstNameTh} ${stu.lastNameTh}`,
-        userRole: `นักเรียน (${stu.gradeLevel})`,
+        userRole: `${orgTerms.member} (${stu.gradeLevel})`,
         userAvatar: stu.avatarUrl,
         userDepartmentOrRoom: stu.room,
         recordType: 'check_in',
@@ -435,7 +440,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
         time: nowTime,
         status: resolved,
         checkinMethod: 'teacher_proxy',
-        remarks: `เช็คชื่อโฮมรูมห้อง ${stu.room} (${loggedInProfile.userName})`,
+        remarks: `${isSchoolOrg ? 'เช็คชื่อโฮมรูมห้อง' : `เช็คชื่อ${orgTerms.groupSub}`} ${stu.room} (${loggedInProfile.userName})`,
         recordedBy: loggedInProfile.userName,
         recordedByRole: currentUser?.role || currentRole,
       };
@@ -445,8 +450,8 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
     setIsSavingRollCall(false);
     setImportSuccessNotice(
       lang === 'th'
-        ? `บันทึกเช็คชื่อห้อง ${effectiveRollCallRoom} ครบ ${records.length} คนเรียบร้อยแล้ว`
-        : `Saved roll call for ${records.length} students.`
+        ? `บันทึกเช็คชื่อ${isSchoolOrg ? 'ห้อง' : orgTerms.groupSub} ${effectiveRollCallRoom} ครบ ${records.length} คนเรียบร้อยแล้ว`
+        : `Saved roll call for ${records.length} ${orgTerms.memberPlural.toLowerCase()}.`
     );
     setTimeout(() => setImportSuccessNotice(null), 5000);
   };
@@ -540,14 +545,14 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
           studentId: pa.studentId,
           userType: 'student' as const,
           userName: stu ? `${stu.firstNameTh} ${stu.lastNameTh}` : pa.studentId,
-          userRole: stu ? `นักเรียน (${stu.gradeLevel})` : 'นักเรียน',
+          userRole: stu ? `${orgTerms.member} (${stu.gradeLevel})` : orgTerms.member,
           userAvatar: stu?.avatarUrl,
           userDepartmentOrRoom: stu?.room || matchedCourse?.room || '-',
           recordType: pa.recordType || ('check_in' as const),
           date: pa.date,
-          time: pa.timeSlot || `คาบ ${pa.periodNumber}`,
+          time: pa.timeSlot || `${orgTerms.periodUnit} ${pa.periodNumber}`,
           status: mappedStatus,
-          remarks: `รายวิชา ${matchedCourse?.code || ''} ${matchedCourse?.titleTh || ''} (คาบ ${pa.periodNumber})${pa.remarks ? ` - ${pa.remarks}` : ''}`.trim(),
+          remarks: `${matchedCourse?.code || ''} ${matchedCourse?.titleTh || ''} (${orgTerms.periodUnit} ${pa.periodNumber})${pa.remarks ? ` - ${pa.remarks}` : ''}`.trim(),
           checkinMethod: mappedMethod,
           recordedBy: pa.verifiedByTeacherName,
         };
@@ -794,7 +799,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
       const extraPayload = {
         recordType: 'check_in' as const,
         userName: `${matchedScannerStudent.firstNameTh} ${matchedScannerStudent.lastNameTh}`,
-        userRole: `นักเรียน (${matchedScannerStudent.gradeLevel})`,
+        userRole: `${orgTerms.member} (${matchedScannerStudent.gradeLevel})`,
         userDepartmentOrRoom: matchedScannerStudent.room,
         userAvatar: matchedScannerStudent.avatarUrl,
         recordedBy: currentUser?.fullNameTh,
@@ -863,20 +868,20 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
       'เวลา',
       'รหัสประจำตัว',
       'ชื่อ-นามสกุล (ไทย)',
-      'Student Name (EN)',
+      'Name (EN)',
       'บทบาท',
-      'ชั้น/ห้อง/กลุ่มสาระ',
-      'รายวิชาที่กรอง',
+      isSchoolOrg ? 'ชั้น/ห้อง/กลุ่มสาระ' : `${orgTerms.group}/${orgTerms.groupSub}`,
+      isSchoolOrg ? 'รายวิชาที่กรอง' : `${orgTerms.course}ที่กรอง`,
       'ประเภทการบันทึก',
       'สถานะ (Status)',
-      'วิธีการเช็คชื่อ',
+      'วิธีการลงเวลา',
       'จุดตรวจ/ประตู',
       'ระยะห่าง GPS (ม.)',
       'มีรูปถ่ายเซลฟี่',
       'หมายเหตุ'
     ];
 
-    const courseLabel = selectedCourseObj ? `${selectedCourseObj.code} ${selectedCourseObj.titleTh}` : 'ทุกวิชา (ประตูโรงเรียน)';
+    const courseLabel = selectedCourseObj ? `${selectedCourseObj.code} ${selectedCourseObj.titleTh}` : (isSchoolOrg ? 'ทุกวิชา (ประตูโรงเรียน)' : `ทั้งหมด (${orgTerms.orgUnit})`);
     const rows = exportRecords.map(log => {
       const stu = students.find(s => s.id === log.studentId);
       const displayName = log.userName || (stu ? `${stu.firstNameTh} ${stu.lastNameTh}` : 'ผู้ใช้งาน');
@@ -891,20 +896,20 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
           ? 'ลาป่วย (Sick)'
           : log.status === 'leave'
           ? 'ลากิจ (Leave)'
-          : 'ขาดเรียน (Absent)';
+          : (isSchoolOrg ? 'ขาดเรียน (Absent)' : 'ขาด (Absent)');
       return [
         `"${log.date}"`,
         `"${log.time}"`,
         `"${displayId}"`,
         `"${displayName}"`,
         `"${displayNameEn}"`,
-        `"${log.userType === 'teacher' ? 'ครู' : 'นักเรียน'}"`,
+        `"${log.userType === 'teacher' ? orgTerms.leader : orgTerms.member}"`,
         `"${log.userDepartmentOrRoom || stu?.room || '-'}"`,
         `"${courseLabel}"`,
-        `"${log.recordType === 'check_out' ? 'ออกโรงเรียน' : 'เข้าโรงเรียน'}"`,
+        `"${log.recordType === 'check_out' ? (isSchoolOrg ? 'ออกโรงเรียน' : 'ออกงาน/เลิก') : (isSchoolOrg ? 'เข้าโรงเรียน' : 'เข้างาน/เริ่ม')}"`,
         `"${statusLabel}"`,
-        `"${log.checkinMethod === 'selfie_geofence' ? 'ถ่ายรูปเซลฟี่+GPS' : log.checkinMethod === 'qr_scanner' ? 'เครื่องสแกน QR' : log.checkinMethod === 'nfc' ? 'แตะบัตร NFC' : log.checkinMethod === 'rfid' ? 'บัตร RFID' : log.checkinMethod === 'teacher_proxy' ? 'ครู/แอดมินลงชื่อ' : 'ระบบบันทึก'}"`,
-        `"${log.location?.geofenceZoneName || 'ประตูโรงเรียน'}"`,
+        `"${log.checkinMethod === 'selfie_geofence' ? 'ถ่ายรูปเซลฟี่+GPS' : log.checkinMethod === 'qr_scanner' ? 'เครื่องสแกน QR' : log.checkinMethod === 'nfc' ? 'แตะบัตร NFC' : log.checkinMethod === 'rfid' ? 'บัตร RFID' : log.checkinMethod === 'teacher_proxy' ? `${orgTerms.leader}/แอดมินลงชื่อ` : 'ระบบบันทึก'}"`,
+        `"${log.location?.geofenceZoneName || (isSchoolOrg ? 'ประตูโรงเรียน' : `จุดลงเวลา${orgTerms.orgUnit}`)}"`,
         log.location?.distanceMeters !== undefined ? `${log.location.distanceMeters}` : '-',
         `"${log.photoUrl ? 'ใช่' : 'ไม่ใช่'}"`,
         `"${(log.remarks || '').replace(/"/g, '""')}"`
@@ -926,24 +931,24 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
     URL.revokeObjectURL(url);
     emitAppToast({
       tone: 'success',
-      message: `ส่งออกรายงานเวลาเรียน (${exportRecords.length} รายการ) เป็น CSV แล้ว`,
+      message: `ส่งออกรายงานบันทึกเวลา (${exportRecords.length} รายการ) เป็น CSV แล้ว`,
     });
   };
 
   // Export Monthly Attendance Summary to CSV
   const handleExportMonthlySummaryCsv = () => {
     const headers = [
-      'รหัสนักเรียน',
+      orgTerms.memberIdLabel,
       'ชื่อ-นามสกุล',
-      'ระดับชั้น',
-      'ห้อง',
+      orgTerms.group,
+      orgTerms.groupSub,
       'จำนวนวันทั้งหมด',
       'มาตรงเวลา (วัน)',
       'มาสาย (วัน)',
       'ลาป่วย/กิจ (วัน)',
-      'ขาดเรียน (วัน)',
-      'อัตราการมาเรียน (%)',
-      'ผลการประเมินสิทธิ์สอบ'
+      isSchoolOrg ? 'ขาดเรียน (วัน)' : 'ขาด (วัน)',
+      'อัตราการเข้าปฏิบัติ (%)',
+      isSchoolOrg ? 'ผลการประเมินสิทธิ์สอบ' : 'ผลการประเมินเกณฑ์ 80%'
     ];
 
     const rows = monthlySummary.map(m => [
@@ -957,7 +962,9 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
       m.sickDays,
       m.absentDays,
       `${m.rate}%`,
-      m.isQualified ? 'มีสิทธิ์สอบ (ผ่านเกณฑ์)' : 'เสี่ยง มส. (ต่ำกว่า 80%)'
+      m.isQualified
+        ? (isSchoolOrg ? 'มีสิทธิ์สอบ (ผ่านเกณฑ์)' : 'ผ่านเกณฑ์ (>= 80%)')
+        : (isSchoolOrg ? 'เสี่ยง มส. (ต่ำกว่า 80%)' : 'ต่ำกว่าเกณฑ์ (< 80%)')
     ]);
 
     const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
@@ -1066,10 +1073,6 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
     [myPersonalTargetIds, attendance, leaveRequests, correctionRequestsList, activeSchoolId, todayDateStr]
   );
 
-  const resolvedOrgType = normalizeOrganizationType(activeSchool?.organizationType);
-  const orgTerms = getOrgTerms(resolvedOrgType, lang);
-  const isSchoolOrg = resolvedOrgType === 'school';
-
   return (
     <div className={`${getModuleTone('attendance')} h-full flex flex-col min-h-0 overflow-y-auto overflow-x-hidden space-y-4`}>
       {/* Compact SaaS Top Header */}
@@ -1093,9 +1096,9 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                 data-active={activeTab === 'gate_scanner'}
                 onClick={() => setActiveTab('gate_scanner')}
                 className="seg-tab-btn"
-                title="สแกนบัตรหน้าประตูและดูบันทึกเวลาแบบเรียลไทม์"
+                title={isSchoolOrg ? 'สแกนบัตรหน้าประตูและดูบันทึกเวลาแบบเรียลไทม์' : 'สแกนจุดลงเวลาและดูบันทึกแบบเรียลไทม์'}
               >
-                สแกนประตู
+                {isSchoolOrg ? 'สแกนประตู' : 'จุดลงเวลา'}
               </button>
               <button
                 type="button"
@@ -1117,7 +1120,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                 data-active={activeTab === 'time_corrections'}
                 onClick={() => setActiveTab('time_corrections')}
                 className="seg-tab-btn"
-                title="ครูประจำชั้นยืนยันเข้า-ออก และอนุมัติคำขอแก้ไขปรับปรุงเวลาตามลำดับชั้น"
+                title={`${orgTerms.homeroomLeader}ยืนยันเข้า-ออก และอนุมัติคำขอแก้ไขปรับปรุงเวลาตามลำดับขั้น`}
               >
                 <FileEdit className="w-3.5 h-3.5 shrink-0" />
                 <span>{lang === 'th' ? 'แก้ไขเวลา / ยืนยัน' : 'Time Corrections'}</span>
@@ -1143,10 +1146,10 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                   data-active={activeTab === 'period_qr'}
                   onClick={() => setActiveTab('period_qr')}
                   className="seg-tab-btn"
-                  title="สร้างรหัส QR เช็คชื่อประจำคาบเรียน"
+                  title={`สร้างรหัส QR เช็คชื่อประจำ${orgTerms.periodUnit}`}
                 >
                   <QrCode className="w-3.5 h-3.5 shrink-0" />
-                  <span>{lang === 'th' ? 'QR รายคาบ' : 'Period QR'}</span>
+                  <span>{lang === 'th' ? (isSchoolOrg ? 'QR รายคาบ' : `QR ${orgTerms.periodUnit}`) : 'Session QR'}</span>
                 </button>
               )}
               {isAdminUser && (
@@ -1155,7 +1158,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                   data-active={activeTab === 'kiosk_bridge'}
                   onClick={() => setActiveTab('kiosk_bridge')}
                   className="seg-tab-btn"
-                  title="เชื่อมต่อเครื่องสแกน RFID / สแกนใบหน้าหน้าประตูโรงเรียน"
+                  title={`เชื่อมต่อเครื่องสแกน RFID / สแกนใบหน้าหน้าจุดทางเข้า${orgTerms.orgUnit}`}
                 >
                   <Cpu className="w-3.5 h-3.5 shrink-0" />
                   <span>{lang === 'th' ? 'เครื่องสแกน Gate Kiosk' : 'Gate Kiosk'}</span>
@@ -1212,7 +1215,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
             );
           })()}
 
-          {!isRestrictedViewer && missingCheckoutSummary.length > 0 && (() => {
+          {!isRestrictedViewer && isSchoolOrg && missingCheckoutSummary.length > 0 && (() => {
             const infirmaryCount = missingCheckoutSummary.filter((m) => m.reason === 'resting_in_infirmary').length;
             return (
               <div className="saas-card overflow-hidden border-teal-300/70 dark:border-teal-800">
@@ -1286,7 +1289,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
             );
           })()}
 
-          {!isRestrictedViewer && isPickupPassEnabled && onVerifyPickupPass && (
+          {!isRestrictedViewer && isSchoolOrg && isPickupPassEnabled && onVerifyPickupPass && (
             <div className="saas-card px-4 py-3 border-sky-300/70 dark:border-sky-800 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs">
@@ -1351,7 +1354,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                 <span>
                   {isRestrictedViewer
                     ? 'เช็คชื่อด้วยบัญชีของคุณ'
-                    : 'จุดสแกนประตู'}
+                    : (isSchoolOrg ? 'จุดสแกนประตู' : 'จุดลงเวลาเข้า-ออก')}
                 </span>
               </h2>
             </div>
@@ -1369,7 +1372,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                     <div className="min-w-0">
                       <p className="type-card-title truncate">{loggedInProfile.userName}</p>
                       <p className="type-meta truncate">
-                        {currentUser?.role === 'super_admin' ? 'Super Admin' : currentUser?.role === 'admin' ? 'Admin' : currentUser?.role === 'teacher' ? 'ครูผู้สอน' : 'เจ้าหน้าที่'} · {loggedInProfile.userRoleLabel}
+                        {currentUser?.role === 'super_admin' ? 'Super Admin' : currentUser?.role === 'admin' ? orgTerms.adminLabel : currentUser?.role === 'teacher' ? orgTerms.leader : 'เจ้าหน้าที่'} · {loggedInProfile.userRoleLabel}
                       </p>
                     </div>
                   </div>
@@ -1378,11 +1381,11 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                     onClick={handleSelfCheckIn}
                     disabled={isSelfCheckingIn}
                     className="btn-action-success px-2.5 py-1.5 shrink-0 disabled:opacity-50"
-                    title="บันทึกเวลาเข้าโรงเรียน/ปฏิบัติหน้าที่สำหรับบัญชีของคุณ"
+                    title={`บันทึกเวลาเข้า${orgTerms.orgUnit}/ปฏิบัติหน้าที่สำหรับบัญชีของคุณ`}
                     aria-label="เช็คชื่อบัญชีฉัน"
                   >
                     {isSelfCheckingIn ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <UserCheck className="w-3.5 h-3.5" />}
-                    <span>เช็คชื่อฉัน</span>
+                    <span>ลงเวลาฉัน</span>
                   </button>
                 </div>
               )}
@@ -1409,13 +1412,13 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                 ) : (
                   <div className="space-y-1.5">
                     <label className="type-label block">
-                      รหัสหรือชื่อนักเรียน <span className="text-rose-600 dark:text-rose-400">*</span>
+                      รหัสหรือชื่อ{orgTerms.member} <span className="text-rose-600 dark:text-rose-400">*</span>
                     </label>
                     <input
                       type="text"
                       value={scannerStudentIdInput}
                       onChange={(e) => setScannerStudentIdInput(e.target.value)}
-                      placeholder={`พิมพ์รหัส เช่น ${scopedStudents[0]?.studentIdNumber || '2799'} หรือชื่อนักเรียน`}
+                      placeholder={`พิมพ์รหัส เช่น ${scopedStudents[0]?.studentIdNumber || '2799'} หรือชื่อ${orgTerms.member}`}
                       className="w-full px-3 py-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] type-body"
                     />
                     {trimmedScannerId && matchedScannerStudent && (
@@ -1462,7 +1465,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                     )}
                     {trimmedScannerId && !matchedScannerStudent && scannerSuggestions.length === 0 && (
                       <p className="type-meta text-rose-700 dark:text-rose-300 font-semibold">
-                        ไม่พบนักเรียนที่ตรงกับ "{trimmedScannerId}"
+                        ไม่พบ{orgTerms.member}ที่ตรงกับ "{trimmedScannerId}"
                       </p>
                     )}
                   </div>
@@ -1477,13 +1480,13 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                   >
                     <option value="present">ตรงเวลา</option>
                     <option value="late">มาสาย</option>
-                    <option value="absent">ขาดเรียน</option>
+                    <option value="absent">{isSchoolOrg ? 'ขาดเรียน' : 'ขาดงาน/ไม่มา'}</option>
                     <option value="sick">ลาป่วย</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="type-label block mb-1">จุดประตู / หมายเหตุ</label>
+                  <label className="type-label block mb-1">{isSchoolOrg ? 'จุดประตู / หมายเหตุ' : 'จุดลงเวลา / หมายเหตุ'}</label>
                   <input
                     type="text"
                     value={remarks}
@@ -1588,10 +1591,10 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                         setAttendanceViewMode('homeroom_rollcall');
                       }}
                       className="seg-tab-btn flex items-center gap-1"
-                      title="เช็คชื่อโฮมรูมทั้งห้องในคลิกเดียว"
+                      title={`เช็คชื่อทั้ง${orgTerms.groupSub}ในคลิกเดียว`}
                     >
                       <UserCheck className="w-3.5 h-3.5" />
-                      <span>{lang === 'th' ? 'โฮมรูม' : 'Homeroom'}</span>
+                      <span>{lang === 'th' ? (isSchoolOrg ? 'โฮมรูม' : `เช็คชื่อ${orgTerms.groupSub}`) : 'Roll Call'}</span>
                     </button>
                   )}
                 </div>
@@ -1697,12 +1700,12 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                     </div>
 
                     <select
-                      aria-label="กรองตามห้องเรียน"
+                      aria-label={`กรองตาม${orgTerms.groupSub}`}
                       value={classFilter}
                       onChange={(e) => setClassFilter(e.target.value)}
                       className="h-8 px-2.5 text-xs rounded-lg border border-[var(--color-border)] text-[var(--color-text-title)] bg-[var(--color-card)] font-medium"
                     >
-                      <option value="all">ทุกห้อง ({availableClasses.length})</option>
+                      <option value="all">ทุก{orgTerms.groupSub} ({availableClasses.length})</option>
                       {availableClasses.map((room) => (
                         <option key={room} value={room}>
                           {room}
@@ -1717,7 +1720,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                       data-active={showMoreFilters || teacherFilter !== 'all' || courseFilter !== 'all'}
                       onClick={() => setShowMoreFilters((v) => !v)}
                       className="btn-tool-neutral h-8 px-2.5"
-                      title="ตัวกรองเพิ่มเติม (ช่วงวันที่ ครู รายวิชา)"
+                      title={`ตัวกรองเพิ่มเติม (ช่วงวันที่ ${orgTerms.leader} ${orgTerms.course})`}
                     >
                       <Filter className="w-3.5 h-3.5" />
                       <span>{lang === 'th' ? 'ตัวกรอง' : 'Filters'}</span>
@@ -1758,7 +1761,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                     </div>
 
                     <select
-                      aria-label="กรองวิชาตามรายชื่อครู"
+                      aria-label={`กรองตามรายชื่อ${orgTerms.leader}`}
                       value={teacherFilter}
                       onChange={(e) => {
                         const nextTeacher = e.target.value;
@@ -1772,7 +1775,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                       }}
                       className="px-2 py-1.5 text-xs rounded-lg border border-[var(--color-border)] text-[var(--color-text-title)] bg-[var(--color-card-subtle)] font-medium max-w-[170px]"
                     >
-                      <option value="all">ครูทุกคน ({courseTeacherOptions.length})</option>
+                      <option value="all">{orgTerms.leader}ทุกคน ({courseTeacherOptions.length})</option>
                       {courseTeacherOptions.map((opt) => (
                         <option key={opt.key} value={opt.key}>
                           {opt.label} ({opt.count})
@@ -1781,15 +1784,15 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                     </select>
 
                     <select
-                      aria-label="กรองตามรายวิชา"
+                      aria-label={`กรองตาม${orgTerms.course}`}
                       value={courseFilter}
                       onChange={(e) => setCourseFilter(e.target.value)}
                       className="px-2 py-1.5 text-xs rounded-lg border border-[var(--color-border)] text-[var(--color-text-title)] bg-[var(--color-card-subtle)] font-medium max-w-[200px]"
                     >
                       <option value="all">
                         {teacherFilter === 'all'
-                          ? 'ทุกรายวิชา'
-                          : `วิชาครู (${teacherFilteredCourses.length})`}
+                          ? (isSchoolOrg ? 'ทุกรายวิชา' : 'ทุกหลักสูตร/โครงการ')
+                          : `ที่รับผิดชอบ (${teacherFilteredCourses.length})`}
                       </option>
                       {teacherFilteredCourses.map((course) => (
                         <option key={course.id} value={course.id}>
@@ -1807,7 +1810,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                     <div>
                       <h3 className="type-card-title flex items-center gap-1.5">
                         <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                        <span>เช็คชื่อโฮมรูมด่วน</span>
+                        <span>{isSchoolOrg ? 'เช็คชื่อโฮมรูมด่วน' : `ลงเวลาทั้ง${orgTerms.groupSub}ด่วน`}</span>
                       </h3>
                       <p className="type-meta">
                         ตั้งค่ามาทุกคนเป็นค่าเริ่มต้น และดึงใบลาอนุมัติแล้วให้อัตโนมัติ
@@ -1815,7 +1818,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                     </div>
                     <div className="saas-control-group">
                       <select
-                        aria-label="เลือกห้องเช็คชื่อโฮมรูม"
+                        aria-label={`เลือก${orgTerms.groupSub}เช็คชื่อ`}
                         value={effectiveRollCallRoom}
                         onChange={(e) => {
                           setRollCallRoom(e.target.value);
@@ -1824,18 +1827,18 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                         className="px-2 py-1 text-xs rounded-md border border-[var(--color-border)] bg-[var(--color-card)] font-semibold text-[var(--color-text-title)]"
                       >
                         {availableClasses.length === 0 ? (
-                          <option value="all">นักเรียนทั้งหมด</option>
+                          <option value="all">{orgTerms.member}ทั้งหมด</option>
                         ) : (
                           availableClasses.map((room) => (
                             <option key={room} value={room}>
-                              ห้อง {room} ({scopedStudents.filter((s) => s.room === room).length})
+                              {isSchoolOrg ? `ห้อง ${room}` : room} ({scopedStudents.filter((s) => s.room === room).length})
                             </option>
                           ))
                         )}
                       </select>
                       <input
                         type="date"
-                        aria-label="วันที่เช็คชื่อโฮมรูม"
+                        aria-label="วันที่เช็คชื่อ"
                         value={rollCallDate}
                         onChange={(e) => {
                           setRollCallDate(e.target.value);
@@ -1857,7 +1860,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
 
                   {rollCallStudents.length === 0 ? (
                     <p className="type-meta py-6 text-center">
-                      ไม่พบรายชื่อนักเรียนในห้องที่เลือก
+                      ไม่พบรายชื่อ{orgTerms.member}ใน{orgTerms.groupSub}ที่เลือก
                     </p>
                   ) : (
                     <>
@@ -1927,20 +1930,21 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                                     items={[
                                       {
                                         id: 'confirm_checkout',
-                                        label: 'ยืนยันออกโรงเรียน (ลืมสแกน)',
+                                        label: isSchoolOrg ? 'ยืนยันออกโรงเรียน (ลืมสแกน)' : 'ยืนยันเวลาออก (ลืมสแกน)',
                                         icon: <LogOut className="w-3.5 h-3.5" />,
                                         variant: 'primary',
                                         onClick: () => {
+                                          const checkoutActionLabel = isSchoolOrg ? 'ยืนยันออกโรงเรียน' : 'ยืนยันเวลาออก';
                                           onRecordAttendance(
                                             stu.id,
                                             'present',
-                                            `ครูประจำชั้นยืนยันออกโรงเรียน (กรณีลืมสแกนออก) โดย ${loggedInProfile.userName}`,
+                                            `${orgTerms.homeroomLeader}${checkoutActionLabel} (กรณีลืมสแกนออก) โดย ${loggedInProfile.userName}`,
                                             'teacher_proxy',
                                             {
                                               recordType: 'check_out',
                                               userType: 'student',
                                               userName: `${stu.firstNameTh} ${stu.lastNameTh}`,
-                                              userRole: `นักเรียน (${stu.gradeLevel})`,
+                                              userRole: `${orgTerms.member} (${stu.gradeLevel})`,
                                               userAvatar: stu.avatarUrl,
                                               userDepartmentOrRoom: stu.room,
                                               date: rollCallDate,
@@ -1951,8 +1955,8 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                                             }
                                           );
                                           sendEduVerseNotification({
-                                            title: `ยืนยันออกโรงเรียน: ${stu.firstNameTh} ${stu.lastNameTh}`,
-                                            body: `${loggedInProfile.userName} ยืนยันออกโรงเรียนวันที่ ${rollCallDate} เรียบร้อยแล้ว`,
+                                            title: `${checkoutActionLabel}: ${stu.firstNameTh} ${stu.lastNameTh}`,
+                                            body: `${loggedInProfile.userName} ${checkoutActionLabel}วันที่ ${rollCallDate} เรียบร้อยแล้ว`,
                                             category: 'attendance',
                                             priority: 'normal',
                                             schoolId: activeSchoolId,
@@ -1963,7 +1967,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                                           });
                                           emitAppToast({
                                             tone: 'success',
-                                            message: `ยืนยันออกโรงเรียนให้ ${stu.firstNameTh} ${stu.lastNameTh} และส่งแจ้งเตือนแล้ว`,
+                                            message: `${checkoutActionLabel}ให้ ${stu.firstNameTh} ${stu.lastNameTh} และส่งแจ้งเตือนแล้ว`,
                                           });
                                         },
                                       },
@@ -1993,7 +1997,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                           className="btn-action-success px-4 py-2 disabled:opacity-50"
                         >
                           <CheckCircle2 className="w-4 h-4" />
-                          <span>บันทึกทั้งห้อง ({rollCallStudents.length})</span>
+                          <span>{isSchoolOrg ? 'บันทึกทั้งห้อง' : `บันทึกทั้ง${orgTerms.groupSub}`} ({rollCallStudents.length})</span>
                         </button>
                       </div>
                     </>
@@ -2031,8 +2035,14 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                         <EmptyState
                           compact
                           icon={QrCode}
-                          title={logScopeFilter === 'mine' ? 'ไม่พบบันทึกเช็คชื่อของบัญชีคุณในวันนี้' : 'ไม่พบบันทึกการเข้าเรียนในวันที่เลือก'}
-                          description="ลองเปลี่ยนช่วงวันที่ ระดับชั้น หรือสลับดูรายการทั้งหมด"
+                          title={
+                            logScopeFilter === 'mine'
+                              ? 'ไม่พบบันทึกเช็คชื่อของบัญชีคุณในวันนี้'
+                              : isSchoolOrg
+                                ? 'ไม่พบบันทึกการเข้าเรียนในวันที่เลือก'
+                                : 'ไม่พบบันทึกการลงเวลาในวันที่เลือก'
+                          }
+                          description={`ลองเปลี่ยนช่วงวันที่ ${orgTerms.group} หรือสลับดูรายการทั้งหมด`}
                         />
                       );
                     }

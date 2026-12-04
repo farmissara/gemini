@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { AttendanceCheckType, AttendanceStatus, Student } from '../../types';
 import { PagedList } from '../../components/PagedList';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface TeacherProxyTabProps {
   embeddedMobile: boolean;
@@ -76,6 +77,7 @@ export const TeacherProxyTab: React.FC<TeacherProxyTabProps> = ({
   proxyRoomFilter,
   setProxyRoomFilter,
 }) => {
+  const { isSchool, terms } = useOrgTerminology('th');
   const roomOptions = Array.from(
     new Map(
       students
@@ -95,10 +97,12 @@ export const TeacherProxyTab: React.FC<TeacherProxyTabProps> = ({
           <div>
             <h3 className="type-section-title flex items-center gap-1.5">
               <UserCheck className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-              <span>เช็คชื่อเข้า/ออกโรงเรียนแทนนักเรียน</span>
+              <span>{isSchool ? 'เช็คชื่อเข้า/ออกโรงเรียนแทนนักเรียน' : `เช็คชื่อเข้า/ออก${terms.orgUnit}แทน${terms.member}`}</span>
             </h3>
             <p className="type-meta mt-0.5">
-              พิมพ์รหัสหรือชื่อนักเรียน แล้วเลือกชื่อเพื่อบันทึกเวลา
+              {isSchool
+                ? 'พิมพ์รหัสหรือชื่อนักเรียน แล้วเลือกชื่อเพื่อบันทึกเวลา'
+                : `พิมพ์${terms.memberIdLabel}หรือชื่อ${terms.member} แล้วเลือกชื่อเพื่อบันทึกเวลา`}
             </p>
           </div>
         </div>
@@ -115,7 +119,7 @@ export const TeacherProxyTab: React.FC<TeacherProxyTabProps> = ({
           <div className="space-y-3 type-body">
             <div className="space-y-1.5">
               <label className="type-label block">
-                รหัสหรือชื่อนักเรียน <span className="text-rose-600 dark:text-rose-400">*</span>
+                {isSchool ? 'รหัสหรือชื่อนักเรียน' : `${terms.memberIdLabel}หรือชื่อ${terms.member}`} <span className="text-rose-600 dark:text-rose-400">*</span>
               </label>
               <div className="flex flex-col sm:flex-row gap-2">
                 <div className="relative flex-1 min-w-0">
@@ -124,7 +128,7 @@ export const TeacherProxyTab: React.FC<TeacherProxyTabProps> = ({
                     type="text"
                     value={proxyStudentIdInput}
                     onChange={(e) => setProxyStudentIdInput(e.target.value)}
-                    placeholder={`พิมพ์รหัส เช่น ${students[0]?.studentIdNumber || '2799'} หรือชื่อนักเรียน`}
+                    placeholder={`พิมพ์รหัส เช่น ${students[0]?.studentIdNumber || '2799'} หรือชื่อ${terms.member}`}
                     className="w-full min-h-[42px] pl-8 pr-9 py-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] placeholder-[var(--color-text-muted)] text-xs focus:outline-hidden focus:ring-2 focus:ring-[var(--color-primary)]"
                   />
                   {proxyStudentIdInput && (
@@ -132,7 +136,7 @@ export const TeacherProxyTab: React.FC<TeacherProxyTabProps> = ({
                       type="button"
                       onClick={() => setProxyStudentIdInput('')}
                       className="min-h-[38px] min-w-[38px] flex items-center justify-center absolute right-0.5 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] hover:text-[var(--color-text-title)] cursor-pointer"
-                      aria-label="ล้างคำค้นหานักเรียน"
+                      aria-label={`ล้างคำค้นหา${terms.member}`}
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -141,12 +145,12 @@ export const TeacherProxyTab: React.FC<TeacherProxyTabProps> = ({
 
                 {!matchedProxyStudent && roomOptions.length > 1 && (
                   <select
-                    aria-label="กรองตามห้องเรียน"
+                    aria-label={isSchool ? 'กรองตามห้องเรียน' : `กรองตาม${terms.groupSub}`}
                     value={proxyRoomFilter}
                     onChange={(e) => setProxyRoomFilter(e.target.value)}
                     className="min-h-[42px] px-2.5 py-2 rounded-lg border border-[var(--color-border)] text-xs text-[var(--color-text-title)] bg-[var(--color-card-subtle)] sm:max-w-[170px]"
                   >
-                    <option value="all">ทุกห้อง ({students.length})</option>
+                    <option value="all">{isSchool ? `ทุกห้อง (${students.length})` : `ทุก${terms.groupSub} (${students.length})`}</option>
                     {roomOptions.map((room) => (
                       <option key={room} value={room}>
                         {room}
@@ -195,7 +199,7 @@ export const TeacherProxyTab: React.FC<TeacherProxyTabProps> = ({
                             : 'bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-body)]'
                         }`}
                       >
-                        เข้าโรงเรียน
+                        {`เข้า${terms.orgUnit}`}
                       </button>
                       <button
                         type="button"
@@ -206,7 +210,7 @@ export const TeacherProxyTab: React.FC<TeacherProxyTabProps> = ({
                             : 'bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-body)]'
                         }`}
                       >
-                        ออกโรงเรียน
+                        {`ออก${terms.orgUnit}`}
                       </button>
                     </div>
                   </div>
@@ -231,7 +235,7 @@ export const TeacherProxyTab: React.FC<TeacherProxyTabProps> = ({
                               : 'bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-body)]'
                           }`}
                         >
-                          {stt === 'present' ? 'มา' : stt === 'late' ? 'สาย' : stt === 'sick' ? 'ลา' : 'ขาด'}
+                          {stt === 'present' ? (isSchool ? 'มา' : 'เข้า') : stt === 'late' ? 'สาย' : stt === 'sick' ? 'ลา' : 'ขาด'}
                         </button>
                       ))}
                     </div>
@@ -273,15 +277,15 @@ export const TeacherProxyTab: React.FC<TeacherProxyTabProps> = ({
                 {trimmedProxyStudentId && matchingProxyCandidates.length === 0 ? (
                   <p className="type-meta text-rose-700 dark:text-rose-300 font-semibold flex items-center gap-1.5 py-2">
                     <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    <span>ไม่พบนักเรียนที่ตรงกับ "{trimmedProxyStudentId}"</span>
+                    <span>{`ไม่พบ${terms.member}ที่ตรงกับ "${trimmedProxyStudentId}"`}</span>
                   </p>
                 ) : (
                   <>
                     <div className="flex items-center justify-between gap-2 text-xs text-[var(--color-text-muted)]">
                       <span className="font-semibold">
                         {trimmedProxyStudentId
-                          ? `พบนักเรียนที่ตรงกัน (${matchingProxyCandidates.length} คน)`
-                          : `เลือกนักเรียนจากรายชื่อ (${matchingProxyCandidates.length} คน)`}
+                          ? `พบ${terms.member}ที่ตรงกัน (${matchingProxyCandidates.length} คน)`
+                          : `เลือก${terms.member}จากรายชื่อ (${matchingProxyCandidates.length} คน)`}
                       </span>
                     </div>
                     <div className="divide-y divide-[var(--color-border)] rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)]/40 overflow-hidden">
@@ -289,7 +293,7 @@ export const TeacherProxyTab: React.FC<TeacherProxyTabProps> = ({
                         items={matchingProxyCandidates}
                         pageSize={5}
                         emptyState={
-                          <p className="type-meta text-center py-4">ยังไม่มีรายชื่อนักเรียนในระบบ</p>
+                          <p className="type-meta text-center py-4">{`ยังไม่มีรายชื่อ${terms.member}ในระบบ`}</p>
                         }
                         renderItem={(st) => (
                           <button

@@ -97,6 +97,7 @@ import {
   UNASSIGNED_GRADE_LEVEL,
   WorkloadStatusFilter,
 } from '../features/timetable';
+import { useOrgTerminology } from '../hooks/useOrgTerminology';
 
 export type { TimetableScheduleViewProps };
 
@@ -134,6 +135,7 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
   onOpenPeriodCheckin,
   onRecordPeriodAttendance,
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang);
   const { presets, updatePresets } = useSchoolCustomPresets(schoolId);
   const roomOptions = savedRoomOptions?.length ? savedRoomOptions : presets.roomOptions;
   const isAdmin = currentRole === 'admin' || currentRole === 'super_admin';
@@ -592,7 +594,7 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
     const teacherKeysB = new Set(getSlotTeachers(slotB).map(normalizeTeacherName));
     const overlappingTeachers = teachersA.filter((name) => teacherKeysB.has(normalizeTeacherName(name)));
     if (overlappingTeachers.length > 0) {
-      reasons.push(`ครูผู้สอน ${overlappingTeachers.join(', ')}`);
+      reasons.push(`${terms.leader} ${overlappingTeachers.join(', ')}`);
     }
     const roomKey = normalizeTeacherName(slotA.room);
     if (roomKey && roomKey === normalizeTeacherName(slotB.room)) {
@@ -600,7 +602,7 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
     }
     const classRoomKey = normalizeTeacherName(slotA.classRoom);
     if (classRoomKey && classRoomKey === normalizeTeacherName(slotB.classRoom)) {
-      reasons.push(`ห้องเรียน ${slotA.classRoom}`);
+      reasons.push(`${terms.groupSub} ${slotA.classRoom}`);
     }
     if (reasons.length === 0) return null;
     return {
@@ -614,7 +616,7 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
     event.preventDefault();
     if (!editSlotDraft || !selectedSlotForDetail) return;
     if (!onUpdateSlot) {
-      setSlotActionError('ไม่พบช่องทางบันทึกการแก้ไขคาบเรียน กรุณาติดต่อผู้ดูแลระบบ');
+      setSlotActionError(`ไม่พบช่องทางบันทึกการแก้ไข${terms.periodUnit} กรุณาติดต่อผู้ดูแลระบบ`);
       return;
     }
 
@@ -623,7 +625,7 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
       editSlotDraft.coTeacherName?.trim() &&
       normalizeTeacherName(editSlotDraft.coTeacherName) === normalizeTeacherName(editSlotDraft.teacherName)
     ) {
-      setSlotActionError('ครูสอนคู่ต้องไม่ใช่บุคคลเดียวกับครูผู้สอนหลัก');
+      setSlotActionError(`${terms.leader}ร่วมต้องไม่ใช่บุคคลเดียวกับ${terms.leader}หลัก`);
       return;
     }
 
@@ -635,7 +637,7 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
       room: editSlotDraft.room.trim(),
     };
     if (!updatedSlot.classRoom) {
-      setSlotActionError('กรุณาระบุห้องเรียนก่อนบันทึก');
+      setSlotActionError(`กรุณาระบุ${terms.groupSub}ก่อนบันทึก`);
       return;
     }
 
@@ -889,27 +891,27 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
 
     const timeRange = `${featured.activity.startTime || '--:--'}–${featured.activity.endTime || '--:--'}`;
     const phaseNote = featured.activity.isActive
-      ? `ถึงเวลาคาบเรียน${featured.activity.remainingMinutes !== null ? ` (เหลือ ${featured.activity.remainingMinutes} น.)` : ''}`
+      ? `ถึงเวลา${terms.periodUnit}${featured.activity.remainingMinutes !== null ? ` (เหลือ ${featured.activity.remainingMinutes} น.)` : ''}`
       : featured.partialCheckedIn
         ? 'เช็คอินแล้ว · รอเช็คเอาท์'
         : featured.activity.minutesUntilStart !== null
-          ? `อีก ${featured.activity.minutesUntilStart} น. ถึงเวลาเรียน`
-          : 'รอถึงเวลาเรียน';
+          ? `อีก ${featured.activity.minutesUntilStart} น. ถึงเวลา`
+          : 'รอถึงเวลา';
 
     emitAppToast({
       id: 'timetable-period-mission-alert',
       tone: featured.activity.isActive || featured.partialCheckedIn ? 'warning' : 'info',
       title:
         lang === 'th'
-          ? `เตือนเช็คชื่อเข้า/ออกคาบเรียน (${completedCount}/${totalCount} เข้า · ${fullDoneCount}/${totalCount} ครบ)`
-          : `Period Check-in Reminder (${completedCount}/${totalCount})`,
-      message: `คาบ ${featured.slot.periodNumber} (${timeRange}) · ${featured.slot.courseCode} ${featured.slot.courseTitleTh || featured.slot.courseTitleEn} — ${phaseNote}`,
+          ? `เตือนเช็คชื่อเข้า/ออก${terms.periodUnit} (${completedCount}/${totalCount} เข้า · ${fullDoneCount}/${totalCount} ครบ)`
+          : `${terms.periodUnit} Check-in Reminder (${completedCount}/${totalCount})`,
+      message: `${terms.periodUnit} ${featured.slot.periodNumber} (${timeRange}) · ${featured.slot.courseCode} ${featured.slot.courseTitleTh || featured.slot.courseTitleEn} — ${phaseNote}`,
       actionLabel:
         featured.nextCheckType === 'check_out'
-          ? 'เช็คชื่อออกคาบนี้'
+          ? `เช็คชื่อออก${terms.periodUnit}นี้`
           : featured.activity.isActive
-            ? 'เช็คชื่อเข้าคาบตอนนี้'
-            : 'เช็คชื่อเข้าคาบนี้',
+            ? `เช็คชื่อเข้า${terms.periodUnit}ตอนนี้`
+            : `เช็คชื่อเข้า${terms.periodUnit}นี้`,
       durationMs: 7000,
       onAction: () => triggerSlotCheckin(featured.slot, todayBangkokDate, featured.nextCheckType),
     });
@@ -953,7 +955,7 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
         : `วันหยุดราชการไทย (${currentBangkokYear + 543})`;
 
     const message = todayHoliday
-      ? `${todayHoliday.nameTh} (งดการเรียนการสอน)`
+      ? `${todayHoliday.nameTh} (${isSchool ? 'งดการเรียนการสอน' : `วันหยุด${terms.orgUnit}`})`
       : currentWeekHolidays.length > 0
         ? currentWeekHolidays
             .map((h) => `${formatShortThaiDate(h.date)} · ${h.nameTh}`)
@@ -1019,7 +1021,7 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
     const maxPeriods = Number(workloadMaxDraft);
     if (!Number.isInteger(minPeriods) || !Number.isInteger(maxPeriods)
       || minPeriods < 0 || maxPeriods < minPeriods || maxPeriods > 60) {
-      setWorkloadSettingsError('กรุณากำหนดจำนวนคาบเป็นจำนวนเต็ม 0–60 และให้ค่าสูงสุดไม่น้อยกว่าค่าต่ำสุด');
+      setWorkloadSettingsError(`กรุณากำหนดจำนวน${terms.periodUnit}เป็นจำนวนเต็ม 0–60 และให้ค่าสูงสุดไม่น้อยกว่าค่าต่ำสุด`);
       return;
     }
     if (!onUpdateTeachingLoadThresholds) {
@@ -1082,7 +1084,8 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
   };
 
   const isTeachingStaff = (teacher: Teacher) => (
-    /ครู|อาจารย์|ผู้สอน/i.test(`${teacher.positionTitle || ''} ${teacher.academicStanding || ''}`)
+    !isSchool
+    || /ครู|อาจารย์|ผู้สอน|วิทยากร|หัวหน้า/i.test(`${teacher.positionTitle || ''} ${teacher.academicStanding || ''}`)
     || Boolean(teacher.teacherLicenseNo.trim())
     || teacher.teachingSubjects.length > 0
     || teacher.homeroomClasses.length > 0
@@ -1302,7 +1305,7 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
       },
     });
     setSentSubRequests((prev) => ({ ...prev, [requestKey]: true }));
-    setSubNotice(`ส่งแจ้งเตือนขอสอนแทนไปยัง ${candidateName} (คาบ ${targetSlot.periodNumber} · ${targetSlot.courseCode}) เรียบร้อยแล้ว`);
+    setSubNotice(`ส่งแจ้งเตือนขอปฏิบัติงานแทนไปยัง ${candidateName} (${terms.periodUnit} ${targetSlot.periodNumber} · ${targetSlot.courseCode}) เรียบร้อยแล้ว`);
   };
 
   const handleAssignSubstituteToSlot = async (
@@ -1317,7 +1320,7 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
         ...targetSlot,
         coTeacherName: candidateName,
       });
-      setSubNotice(`กำหนด ${candidateName} เป็นครูสอนคู่/สอนแทนในคาบ ${targetSlot.periodNumber} (${targetSlot.courseCode}) เรียบร้อยแล้ว`);
+      setSubNotice(`กำหนด ${candidateName} เป็น${terms.leader}ร่วม/ปฏิบัติงานแทนใน${terms.periodUnit} ${targetSlot.periodNumber} (${targetSlot.courseCode}) เรียบร้อยแล้ว`);
     } finally {
       setAssigningSubSlotKey(null);
     }
@@ -1383,12 +1386,12 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
   const handleCreateSlot = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newClassRoom) {
-      setSlotActionError('กรุณาเลือกห้องเรียนปลายทางก่อนเพิ่มคาบเรียน');
+      setSlotActionError(`กรุณาเลือก${terms.groupSub}ปลายทางก่อนเพิ่ม${terms.periodUnit}`);
       return;
     }
     if (!newCourseCode || !newTitleTh) return;
     if (newCoTeacher.trim() && normalizeTeacherName(newCoTeacher) === normalizeTeacherName(newTeacher)) {
-      setSlotActionError('ครูสอนคู่ต้องไม่ใช่บุคคลเดียวกับครูผู้สอนหลัก');
+      setSlotActionError(`${terms.leader}ร่วมต้องไม่ใช่บุคคลเดียวกับ${terms.leader}หลัก`);
       return;
     }
 
@@ -1456,9 +1459,9 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
     const prospectiveReasons = [...new Set([...duplicateReasons, ...overlapWarnings])];
     if (prospectiveReasons.length > 0) {
       setPendingSlotConfirm({
-        title: 'พบตารางสอนซ้อนทับกัน',
-        description: `${prospectiveReasons.join(' และ ')} — ต้องการบันทึกคาบเรียนนี้ทับหรือบันทึกต่อหรือไม่?`,
-        confirmLabel: 'ยืนยันเพิ่มคาบเรียน',
+        title: 'พบตารางซ้อนทับกัน',
+        description: `${prospectiveReasons.join(' และ ')} — ต้องการบันทึก${terms.periodUnit}นี้ทับหรือบันทึกต่อหรือไม่?`,
+        confirmLabel: `ยืนยันเพิ่ม${terms.periodUnit}`,
         tone: 'primary',
         onConfirm: executeAddSlot,
       });
@@ -1699,10 +1702,10 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
             aria-pressed={!myCoursesOnly}
             onClick={() => setTimetableTeacherScope(false)}
             className="seg-tab-btn inline-flex items-center gap-1.5 text-xs"
-            title="แสดงตารางสอนทั้งโรงเรียน"
+            title={`แสดงตารางทั้ง${terms.orgUnit}`}
           >
             <Users className="h-3.5 w-3.5" />
-            <span>ทั้งโรงเรียน</span>
+            <span>ทั้ง{terms.orgUnit}</span>
           </button>
           <button
             type="button"
@@ -1710,10 +1713,10 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
             aria-pressed={myCoursesOnly}
             onClick={() => setTimetableTeacherScope(true)}
             className="seg-tab-btn inline-flex items-center gap-1.5 text-xs"
-            title="แสดงเฉพาะคาบเรียนที่ฉันสอน"
+            title={`แสดงเฉพาะ${terms.periodUnit}ของฉัน`}
           >
             <UserCheck className="h-3.5 w-3.5" />
-            <span>คาบฉัน</span>
+            <span>{isSchool ? 'คาบฉัน' : `${terms.periodUnit}ฉัน`}</span>
           </button>
         </div>
       )}
@@ -1721,7 +1724,7 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
       {showRoomFilter && (activeScheduleFilters ? (
         <div className="inline-flex h-9 items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-2.5 text-xs">
           <span className="max-w-64 truncate font-semibold text-[var(--color-text-body)]">
-            {activeScheduleFilters.gradeLevel || 'ทุกระดับชั้น'} · {activeScheduleFilters.classRoom || 'ทุกห้อง'} · {activeScheduleFilters.teacherName || 'ครูทุกคน'}
+            {activeScheduleFilters.gradeLevel || `ทุก${terms.group}`} · {activeScheduleFilters.classRoom || `ทุก${terms.groupSub}`} · {activeScheduleFilters.teacherName || `${terms.leader}ทุกคน`}
           </span>
           <button
             type="button"
@@ -1733,7 +1736,7 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
         </div>
       ) : (
         <>
-          <label className="sr-only" htmlFor="timetable-room-select">เลือกห้องเรียน</label>
+          <label className="sr-only" htmlFor="timetable-room-select">เลือก{terms.groupSub}</label>
           <select
             id="timetable-room-select"
             value={selectedClassRoom}
@@ -1746,7 +1749,7 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
           >
             {(!isPersonalViewer || uniqueClassRooms.length > 1) && (
               <option value={ALL_CLASSROOMS} disabled={viewMode === 'hours_criteria' && !myCoursesOnly}>
-                {isPersonalViewer ? 'ทุกห้องเรียนของฉัน' : `ทุกห้อง (${uniqueClassRooms.length})`}
+                {isPersonalViewer ? `ทุก${terms.groupSub}ของฉัน` : `ทุก${terms.groupSub} (${uniqueClassRooms.length})`}
               </option>
             )}
             {uniqueClassRooms.map((room) => {
@@ -1756,9 +1759,9 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
               return (
                 <option key={room} value={room}>
                   {isPersonalViewer
-                    ? `${room} (${slotCount} คาบ)`
+                    ? `${room} (${slotCount} ${terms.periodUnit})`
                     : slotCount > 0
-                      ? `${room} (${slotCount} คาบ · ${studentCount} คน)`
+                      ? `${room} (${slotCount} ${terms.periodUnit} · ${studentCount} คน)`
                       : `${room} (${studentCount} คน)`}
                 </option>
               );
@@ -1828,7 +1831,7 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
       >
         {academicPeriodOptions.map((period) => (
           <option key={period.key} value={period.key}>
-            {formatSemesterLabel(period.semester)} · {period.academicYear}
+            {isSchool ? formatSemesterLabel(period.semester) : `${terms.termSemesterLabel} ${period.semester}`} · {period.academicYear}
             {period.key === activeAcademicPeriodKey ? ' · ปัจจุบัน' : ''}
           </option>
         ))}
@@ -1891,11 +1894,11 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
         compact
         noPrint
         icon={<FutureNavIcon tab="timetable" size={20} active />}
-        title="ตารางเรียนและตารางสอน"
+        title={isSchool ? 'ตารางเรียนและตารางสอน' : (terms.orgType === 'training_center' ? 'ตารางอบรม & ตารางสอน' : 'ตารางเวร / แผนปฏิบัติงาน')}
         actions={
           <>
             <ModuleTourTrigger moduleId="timetable" lang={lang} />
-            <nav data-guide-id="timetable-view-tabs" aria-label="หน้าตารางเรียนและตารางสอน" className="seg-tab-group max-w-full overflow-x-auto no-scrollbar">
+            <nav data-guide-id="timetable-view-tabs" aria-label="หน้าตารางปฏิบัติงาน" className="seg-tab-group max-w-full overflow-x-auto no-scrollbar">
               <button
                 type="button"
                 aria-pressed={viewMode === 'classroom'}
@@ -1904,7 +1907,7 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
                 className="seg-tab-btn"
               >
                 <Layers className="h-3.5 w-3.5 shrink-0" />
-                <span>ตารางสอน</span>
+                <span>{isSchool ? 'ตารางสอน' : 'ตารางแผนงาน'}</span>
               </button>
               {!isPersonalViewer && (
                 <button
@@ -1915,7 +1918,7 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
                   className="seg-tab-btn"
                 >
                   <UserCheck className="h-3.5 w-3.5 shrink-0" />
-                  <span>เช็คชื่อเข้า/ออกคาบเรียน</span>
+                  <span>เช็คชื่อเข้า/ออก{terms.periodUnit}</span>
                 </button>
               )}
               <button
@@ -1937,21 +1940,21 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
                   className="seg-tab-btn"
                 >
                   <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                  <span>เวลาเรียน 80%</span>
+                  <span>{isSchool ? 'เวลาเรียน 80%' : 'ชั่วโมงเข้าร่วม 80%'}</span>
                 </button>
               )}
             </nav>
 
             {!isPersonalViewer && (
               <TableActionMenu
-                ariaLabel="วิเคราะห์และจัดการตารางสอน"
+                ariaLabel="วิเคราะห์และจัดการตาราง"
                 triggerLabel={
                   viewMode === 'hours_criteria'
-                    ? 'เวลาเรียน 80%'
+                    ? isSchool ? 'เวลาเรียน 80%' : 'ชั่วโมงเข้าร่วม 80%'
                     : viewMode === 'workload'
-                      ? 'ภาระงานครู'
+                      ? `ภาระงาน${terms.leader}`
                       : viewMode === 'substitute'
-                        ? 'หาครูสอนแทน'
+                        ? `หา${terms.leader}แทน`
                         : 'วิเคราะห์ & จัดการ'
                 }
                 triggerClassName={
@@ -1964,21 +1967,21 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
                 items={[
                   {
                     id: 'hours_criteria',
-                    label: 'เกณฑ์เวลาเรียน 80% (ปพ.5)',
+                    label: isSchool ? 'เกณฑ์เวลาเรียน 80% (ปพ.5)' : 'สถิติชั่วโมงเข้าร่วม (80%)',
                     icon: <ShieldCheck className="h-3.5 w-3.5" />,
                     variant: viewMode === 'hours_criteria' ? 'primary' : 'default',
                     onClick: () => handleViewModeChange('hours_criteria'),
                   },
                   {
                     id: 'workload',
-                    label: `ภาระงานครู${lowWorkloadCount + highWorkloadCount > 0 ? ` (${lowWorkloadCount + highWorkloadCount})` : ''}`,
+                    label: `ภาระงาน${terms.leader}${lowWorkloadCount + highWorkloadCount > 0 ? ` (${lowWorkloadCount + highWorkloadCount})` : ''}`,
                     icon: <Users className="h-3.5 w-3.5" />,
                     variant: viewMode === 'workload' ? 'primary' : 'default',
                     onClick: () => handleViewModeChange('workload'),
                   },
                   {
                     id: 'substitute',
-                    label: `หาครูสอนแทน${teacherLeavesToday.length > 0 ? ` (${teacherLeavesToday.length})` : ''}`,
+                    label: `หา${terms.leader}แทน${teacherLeavesToday.length > 0 ? ` (${teacherLeavesToday.length})` : ''}`,
                     icon: <RefreshCw className="h-3.5 w-3.5" />,
                     variant: viewMode === 'substitute' ? 'primary' : teacherLeavesToday.length > 0 ? 'danger' : 'default',
                     onClick: () => handleViewModeChange('substitute'),

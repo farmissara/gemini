@@ -37,6 +37,8 @@ import {
 import { SmartEntityMapperPanel } from './SmartEntityMapperPanel';
 import { GovtExportPanel } from './GovtExportPanel';
 import { BaseModal } from '../common/BaseModal';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
+import { ORGANIZATION_TYPE_META } from '../../lib/orgTerminology';
 
 export type ImportExportTab =
   | 'students' // DMC ทะเบียนนักเรียน
@@ -63,7 +65,7 @@ interface DataImportExportModalProps {
   timetableSlots?: TimetableSlot[];
   schoolPeriods?: SchoolPeriodTime[];
   activeSchoolId?: string;
-  school?: Pick<School, 'id' | 'code' | 'nameTh' | 'nameEn'>;
+  school?: Pick<School, 'id' | 'code' | 'nameTh' | 'nameEn'> & { organizationType?: School['organizationType'] };
   academicYear?: string;
   semester?: string;
   gradingSystem?: GradingSystem;
@@ -126,10 +128,14 @@ export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
   initialTab = 'students',
   onOpenBackupCenter,
 }) => {
+  const { orgType, isSchool, terms } = useOrgTerminology(lang, school?.organizationType);
+  const orgMeta = ORGANIZATION_TYPE_META[orgType];
+  const obecOnlyTabs: ImportExportTab[] = ['cct', 'sdq', 'onet', 'pp3', 'govt_export'];
+  const requestedTab = VALID_TABS.includes(initialTab as ImportExportTab)
+    ? (initialTab as ImportExportTab)
+    : 'students';
   const [activeTab, setActiveTab] = useState<ImportExportTab>(
-    VALID_TABS.includes(initialTab as ImportExportTab)
-      ? (initialTab as ImportExportTab)
-      : 'students'
+    !isSchool && obecOnlyTabs.includes(requestedTab) ? 'students' : requestedTab
   );
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -441,18 +447,18 @@ export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
       headerActions={
         <div className="flex items-center gap-1.5">
           <span className="hidden md:inline-flex text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
-            มาตรฐาน สพฐ. / ศธ.
+            {isSchool ? 'มาตรฐาน สพฐ. / ศธ.' : `โหมด ${orgMeta.shortTh}`}
           </span>
           {onOpenBackupCenter && (
             <button
               type="button"
               onClick={onOpenBackupCenter}
-              aria-label={lang === 'th' ? 'สำรองทั้งโรงเรียน' : 'Back up entire school'}
-              title={lang === 'th' ? 'สำรองทั้งโรงเรียน' : 'Back up entire school'}
+              aria-label={lang === 'th' ? `สำรองทั้ง${terms.orgUnit}` : `Back up entire ${terms.orgUnit}`}
+              title={lang === 'th' ? `สำรองทั้ง${terms.orgUnit}` : `Back up entire ${terms.orgUnit}`}
               className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/60 px-2.5 py-1.5 text-xs font-semibold text-blue-800 dark:text-blue-200 hover:bg-blue-100 dark:hover:bg-blue-900/60 cursor-pointer"
             >
               <DatabaseBackup className="h-4 w-4" />
-              <span className="hidden sm:inline">สำรองทั้งโรงเรียน</span>
+              <span className="hidden sm:inline">สำรองทั้ง{terms.orgUnit}</span>
             </button>
           )}
         </div>
@@ -494,7 +500,7 @@ export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
             }`}
           >
             <Users className="w-4 h-4 text-blue-600" />
-            <span>DMC ทะเบียนนักเรียน ({students.length})</span>
+            <span>{isSchool ? `DMC ทะเบียนนักเรียน (${students.length})` : `ทะเบียน${terms.memberPlural} (${students.length})`}</span>
           </button>
 
           <button
@@ -507,7 +513,7 @@ export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
             }`}
           >
             <GraduationCap className="w-4 h-4 text-purple-600" />
-            <span>HRMS บุคลากร &amp; DPA ({teachers.length})</span>
+            <span>{isSchool ? `HRMS บุคลากร & DPA (${teachers.length})` : `ทะเบียน${terms.leaderPlural} (${teachers.length})`}</span>
           </button>
 
           <button
@@ -520,7 +526,7 @@ export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
             }`}
           >
             <BookOpen className="w-4 h-4 text-indigo-600" />
-            <span>School MIS หลักสูตร ({courses.length})</span>
+            <span>{isSchool ? `School MIS หลักสูตร (${courses.length})` : `${terms.course} (${courses.length})`}</span>
           </button>
 
           <button
@@ -533,7 +539,7 @@ export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
             }`}
           >
             <Award className="w-4 h-4 text-amber-600" />
-            <span>School MIS เกรด ปพ.5 ({grades.length})</span>
+            <span>{isSchool ? `School MIS เกรด ปพ.5 (${grades.length})` : `${terms.evaluation} (${grades.length})`}</span>
           </button>
 
           <button
@@ -546,7 +552,7 @@ export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
             }`}
           >
             <Clock className="w-4 h-4 text-sky-600" />
-            <span>เช็คชื่อเข้าเรียน ({attendance.length})</span>
+            <span>{isSchool ? `เช็คชื่อเข้าเรียน (${attendance.length})` : `${terms.attendanceTitle} (${attendance.length})`}</span>
           </button>
 
           <button
@@ -559,73 +565,77 @@ export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
             }`}
           >
             <Calendar className="w-4 h-4 text-emerald-600" />
-            <span>ตารางเรียน/สอน ({timetableSlots.length})</span>
+            <span>{isSchool ? `ตารางเรียน/สอน (${timetableSlots.length})` : `ตารางเวลา/รอบงาน (${timetableSlots.length})`}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('cct')}
-            className={`py-3 px-3 border-b-2 transition whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
-              activeTab === 'cct'
-                ? 'border-rose-600 text-rose-600 bg-[var(--color-card)] rounded-t-xl'
-                : 'border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
-            }`}
-          >
-            <HeartPulse className="w-4 h-4 text-rose-600" />
-            <span>CCT นักเรียนยากจน</span>
-          </button>
+          {isSchool && (
+            <>
+              <button
+                type="button"
+                onClick={() => setActiveTab('cct')}
+                className={`py-3 px-3 border-b-2 transition whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
+                  activeTab === 'cct'
+                    ? 'border-rose-600 text-rose-600 bg-[var(--color-card)] rounded-t-xl'
+                    : 'border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+                }`}
+              >
+                <HeartPulse className="w-4 h-4 text-rose-600" />
+                <span>CCT นักเรียนยากจน</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('sdq')}
-            className={`py-3 px-3 border-b-2 transition whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
-              activeTab === 'sdq'
-                ? 'border-teal-600 text-teal-600 bg-[var(--color-card)] rounded-t-xl'
-                : 'border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
-            }`}
-          >
-            <ShieldCheck className="w-4 h-4 text-teal-600" />
-            <span>OBEC Care (SDQ)</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('sdq')}
+                className={`py-3 px-3 border-b-2 transition whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
+                  activeTab === 'sdq'
+                    ? 'border-teal-600 text-teal-600 bg-[var(--color-card)] rounded-t-xl'
+                    : 'border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+                }`}
+              >
+                <ShieldCheck className="w-4 h-4 text-teal-600" />
+                <span>OBEC Care (SDQ)</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('onet')}
-            className={`py-3 px-3 border-b-2 transition whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
-              activeTab === 'onet'
-                ? 'border-cyan-600 text-cyan-600 bg-[var(--color-card)] rounded-t-xl'
-                : 'border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
-            }`}
-          >
-            <FileCheck2 className="w-4 h-4 text-cyan-600" />
-            <span>สทศ. O-NET</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('onet')}
+                className={`py-3 px-3 border-b-2 transition whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
+                  activeTab === 'onet'
+                    ? 'border-cyan-600 text-cyan-600 bg-[var(--color-card)] rounded-t-xl'
+                    : 'border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+                }`}
+              >
+                <FileCheck2 className="w-4 h-4 text-cyan-600" />
+                <span>สทศ. O-NET</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('pp3')}
-            className={`py-3 px-3 border-b-2 transition whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
-              activeTab === 'pp3'
-                ? 'border-orange-600 text-orange-600 bg-[var(--color-card)] rounded-t-xl'
-                : 'border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
-            }`}
-          >
-            <FileText className="w-4 h-4 text-orange-600" />
-            <span>ปพ.3 ออนไลน์</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('pp3')}
+                className={`py-3 px-3 border-b-2 transition whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
+                  activeTab === 'pp3'
+                    ? 'border-orange-600 text-orange-600 bg-[var(--color-card)] rounded-t-xl'
+                    : 'border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+                }`}
+              >
+                <FileText className="w-4 h-4 text-orange-600" />
+                <span>ปพ.3 ออนไลน์</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('govt_export')}
-            className={`py-3 px-3 border-b-2 transition whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
-              activeTab === 'govt_export'
-                ? 'border-emerald-700 text-emerald-700 dark:text-emerald-400 bg-[var(--color-card)] rounded-t-xl'
-                : 'border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
-            }`}
-          >
-            <FileSpreadsheet className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
-            <span>ส่งออกภาครัฐ (DMC/SchoolMIS/สทศ.)</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('govt_export')}
+                className={`py-3 px-3 border-b-2 transition whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
+                  activeTab === 'govt_export'
+                    ? 'border-emerald-700 text-emerald-700 dark:text-emerald-400 bg-[var(--color-card)] rounded-t-xl'
+                    : 'border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+                }`}
+              >
+                <FileSpreadsheet className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+                <span>ส่งออกภาครัฐ (DMC/SchoolMIS/สทศ.)</span>
+              </button>
+            </>
+          )}
         </div>
 
         {/* Modal Scrollable Body */}
@@ -637,8 +647,10 @@ export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
               lang={lang}
               subtitle={
                 lang === 'th'
-                  ? 'นำเข้าทะเบียนนักเรียน DMC (รองรับจับคู่คอลัมน์เอง ตรวจสอบเลข 13 หลัก/GPA และรายงานแถวที่ผิดพลาด)'
-                  : 'Import student records with custom CSV/Excel header mapping, ID/GPA validation, and failed-row reports.'
+                  ? isSchool
+                    ? 'นำเข้าทะเบียนนักเรียน DMC (รองรับจับคู่คอลัมน์เอง ตรวจสอบเลข 13 หลัก/GPA และรายงานแถวที่ผิดพลาด)'
+                    : `นำเข้าทะเบียน${terms.memberPlural} (รองรับจับคู่คอลัมน์เอง ตรวจสอบเลข 13 หลัก และรายงานแถวที่ผิดพลาด)`
+                  : `Import ${terms.memberPlural} records with custom CSV/Excel header mapping, validation, and failed-row reports.`
               }
               existingRecords={students}
               context={mapperContext}
@@ -648,8 +660,8 @@ export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
                 if (ok === false) {
                   throw new Error(
                     lang === 'th'
-                      ? 'จำนวนนักเรียนเกินโควตาของแพ็กเกจโรงเรียน กรุณาอัปเกรดแพ็กเกจหรือติดต่อผู้ดูแลระบบกลาง'
-                      : 'Student limit exceeded for your current school package.'
+                      ? `จำนวน${terms.member}เกินโควตาของแพ็กเกจ${terms.orgUnit} กรุณาอัปเกรดแพ็กเกจหรือติดต่อผู้ดูแลระบบกลาง`
+                      : `${terms.member} limit exceeded for your current package.`
                   );
                 }
               }}
@@ -664,8 +676,10 @@ export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
               lang={lang}
               subtitle={
                 lang === 'th'
-                  ? 'นำเข้าทะเบียนครูและบุคลากร HRMS พร้อมกลุ่มสาระฯ วิทยฐานะ และห้องที่ปรึกษา'
-                  : 'Import teachers & staff directory with custom column mapping and validation.'
+                  ? isSchool
+                    ? 'นำเข้าทะเบียนครูและบุคลากร HRMS พร้อมกลุ่มสาระฯ วิทยฐานะ และห้องที่ปรึกษา'
+                    : `นำเข้าทำเนียบ${terms.leaderPlural}และเจ้าหน้าที่ พร้อมแผนก ตำแหน่ง และ${terms.groupSub}ที่ดูแล`
+                  : `Import ${terms.leaderPlural} & staff directory with custom column mapping and validation.`
               }
               existingRecords={teachers}
               context={mapperContext}
@@ -684,8 +698,10 @@ export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
               lang={lang}
               subtitle={
                 lang === 'th'
-                  ? 'นำเข้ารายวิชา รหัสวิชา หน่วยกิต และครูผู้สอน (รองรับจับคู่คอลัมน์ไฟล์ Excel/CSV ภายนอก)'
-                  : 'Import courses, credits, and assigned instructors with custom header mapping.'
+                  ? isSchool
+                    ? 'นำเข้ารายวิชา รหัสวิชา หน่วยกิต และครูผู้สอน (รองรับจับคู่คอลัมน์ไฟล์ Excel/CSV ภายนอก)'
+                    : `นำเข้า${terms.course} รหัส หน่วย และ${terms.leader}ผู้รับผิดชอบ (รองรับจับคู่คอลัมน์ Excel/CSV)`
+                  : `Import ${terms.course}, credits, and assigned leaders with custom header mapping.`
               }
               existingRecords={courses}
               context={mapperContext}
@@ -702,8 +718,10 @@ export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
               lang={lang}
               subtitle={
                 lang === 'th'
-                  ? 'นำเข้าคะแนนกลางภาค ปลายภาค คะแนนเก็บ และเกรด ปพ.5 (ตรวจสอบช่วงคะแนน 0–100 และรหัสนักเรียน/วิชา)'
-                  : 'Import grades & scores with custom spreadsheet mapping, 0–100 bounds validation, and row error reporting.'
+                  ? isSchool
+                    ? 'นำเข้าคะแนนกลางภาค ปลายภาค คะแนนเก็บ และเกรด ปพ.5 (ตรวจสอบช่วงคะแนน 0–100 และรหัสนักเรียน/วิชา)'
+                    : `นำเข้าข้อมูล${terms.evaluation}และคะแนนประเมิน (ตรวจสอบช่วงคะแนน 0–100 และ${terms.memberIdLabel})`
+                  : 'Import assessment scores with custom spreadsheet mapping, 0–100 bounds validation, and row error reporting.'
               }
               existingRecords={grades}
               context={mapperContext}
@@ -720,7 +738,9 @@ export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
               lang={lang}
               subtitle={
                 lang === 'th'
-                  ? 'นำเข้าบันทึกการเช็คชื่อเข้าเรียน-ออก (รองรับวันที่ รูปแบบ Excel/CSV และสถานะมาเรียน/สาย/ขาด/ป่วย/ลา)'
+                  ? isSchool
+                    ? 'นำเข้าบันทึกการเช็คชื่อเข้าเรียน-ออก (รองรับวันที่ รูปแบบ Excel/CSV และสถานะมาเรียน/สาย/ขาด/ป่วย/ลา)'
+                    : `นำเข้าบันทึก${terms.attendanceTitle} (รองรับวันที่ รูปแบบ Excel/CSV และสถานะตรงเวลา/สาย/ขาด/ป่วย/ลา)`
                   : 'Import attendance logs with custom CSV/Excel header mapping, date/status parsing, and error reporting.'
               }
               existingRecords={attendance}
@@ -734,7 +754,7 @@ export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
           )}
 
           {/* TAB 5: CCT POVERTY */}
-          {activeTab === 'cct' && (
+          {isSchool && activeTab === 'cct' && (
             <div className="space-y-6">
               {renderUploadBox(
                 'CCT นักเรียนยากจนพิเศษ',
@@ -815,7 +835,7 @@ export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
           )}
 
           {/* TAB 6: OBEC CARE (SDQ) */}
-          {activeTab === 'sdq' && (
+          {isSchool && activeTab === 'sdq' && (
             <div className="space-y-6">
               {renderUploadBox(
                 'OBEC Care (SDQ 5 ด้าน & เยี่ยมบ้าน)',
@@ -874,7 +894,7 @@ export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
           )}
 
           {/* TAB 7: สทศ. (O-NET) */}
-          {activeTab === 'onet' && (
+          {isSchool && activeTab === 'onet' && (
             <div className="space-y-6">
               {renderUploadBox(
                 'สทศ. (O-NET ป.6 / ม.3 / ม.6)',
@@ -929,7 +949,7 @@ export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
           )}
 
           {/* TAB 8: ปพ.3 ออนไลน์ */}
-          {activeTab === 'pp3' && (
+          {isSchool && activeTab === 'pp3' && (
             <div className="space-y-6">
               {renderUploadBox(
                 'ปพ.3 ออนไลน์ (ใบจบรวม ป.6/ม.3/ม.6)',
@@ -974,8 +994,12 @@ export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
               lang={lang}
               subtitle={
                 lang === 'th'
-                  ? 'นำเข้าตารางเรียนและตารางสอน (รองรับครูผู้สอนหลัก ครูสอนคู่ และการจับคู่หัวคอลัมน์เอง)'
-                  : 'Import timetable slots with primary/co-teacher support and custom column mapping.'
+                  ? isSchool
+                    ? 'นำเข้าตารางเรียนและตารางสอน (รองรับครูผู้สอนหลัก ครูสอนคู่ และการจับคู่หัวคอลัมน์เอง)'
+                    : `นำเข้าตาราง${terms.periodUnit}และแผนงาน (รองรับ${terms.leader}หลัก ผู้ช่วย และการจับคู่หัวคอลัมน์เอง)`
+                  : isSchool
+                    ? 'Import timetable slots with primary/co-teacher support and custom column mapping.'
+                    : `Import schedule ${terms.periodUnit.toLowerCase()} slots with primary/co-${terms.leader.toLowerCase()} support and custom column mapping.`
               }
               existingRecords={timetableSlots}
               context={mapperContext}
@@ -988,7 +1012,7 @@ export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
           )}
 
           {/* TAB 10: GOVERNMENT EXPORTS (DMC / SchoolMIS / SGS / สทศ.) */}
-          {activeTab === 'govt_export' && (
+          {isSchool && activeTab === 'govt_export' && (
             <GovtExportPanel
               students={students}
               teachers={teachers}

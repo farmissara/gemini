@@ -67,6 +67,7 @@ import { getTimetableSlotCardStyle } from '../../lib/timetableColors';
 import { TableActionMenu } from '../../components/common/TableActionMenu';
 import { DAYS, formatTimeMinutes } from './types';
 import { SlotStaffStatusBadges } from './SlotStaffStatusBadges';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface TimetableCalendarTabProps {
   schoolId: string;
@@ -207,6 +208,7 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
   openGoogleCalendarModal,
   renderRoomAndTermControls,
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang);
   const monthHolidays = getHolidaysInMonth(calendarMonthCursor.year, calendarMonthCursor.month, schoolId);
   const firstDayOfMonth = new Date(Date.UTC(calendarMonthCursor.year, calendarMonthCursor.month, 1));
   const daysInMonth = new Date(Date.UTC(calendarMonthCursor.year, calendarMonthCursor.month + 1, 0)).getUTCDate();
@@ -307,12 +309,12 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-sm font-bold text-[var(--color-text-title)]">
-              {calendarLayoutMode === 'month' ? `ปฏิทินการศึกษา · ${monthTitleTh}` : 'ปฏิทินตารางสอนรายสัปดาห์'}
+              {calendarLayoutMode === 'month' ? `${isSchool ? 'ปฏิทินการศึกษา' : `ปฏิทิน${terms.orgUnit}`} · ${monthTitleTh}` : `ปฏิทิน${terms.operationsTitle}รายสัปดาห์`}
             </h2>
             <span className="text-[11px] text-[var(--color-text-muted)] tabular-nums">
               {calendarLayoutMode === 'month'
-                ? `วันหยุดเดือนนี้ ${monthHolidays.length} วัน · ${activeSlots.length} คาบ/สัปดาห์`
-                : `${calendarWeekRangeLabel} · ${activeSlots.length} คาบ/สัปดาห์`}
+                ? `วันหยุดเดือนนี้ ${monthHolidays.length} วัน · ${activeSlots.length} ${terms.periodUnit}/สัปดาห์`
+                : `${calendarWeekRangeLabel} · ${activeSlots.length} ${terms.periodUnit}/สัปดาห์`}
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -440,7 +442,7 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
                     },
                     {
                       id: 'add_holiday',
-                      label: 'เพิ่มวันหยุดโรงเรียน',
+                      label: `เพิ่มวันหยุด${terms.orgUnit}`,
                       icon: <CalendarDays className="h-3.5 w-3.5" />,
                       onClick: () => setShowAddHolidayForm((v) => !v),
                     },
@@ -498,12 +500,14 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
               />
             </div>
             <div className="flex-1 min-w-[200px]">
-              <label className="block text-[10px] font-bold text-[var(--color-text-muted)] mb-1">ชื่อวันหยุด / กิจกรรมงดเรียน</label>
+              <label className="block text-[10px] font-bold text-[var(--color-text-muted)] mb-1">
+                ชื่อวันหยุด / กิจกรรม{isSchool ? 'งดเรียน' : 'หยุดทำการ'}
+              </label>
               <input
                 type="text"
                 value={newHolidayNameTh}
                 onChange={(e) => setNewHolidayNameTh(e.target.value)}
-                placeholder="เช่น วันกีฬาสีโรงเรียน / วันหยุดพิเศษประจำปี"
+                placeholder={isSchool ? 'เช่น วันกีฬาสีโรงเรียน / วันหยุดพิเศษประจำปี' : `เช่น กิจกรรมพิเศษ${terms.orgUnit} / วันหยุดพิเศษประจำปี`}
                 className="w-full h-9 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-3 text-xs"
               />
             </div>
@@ -617,7 +621,7 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
                           </p>
                         ) : cellClassCount > 0 ? (
                           <p className="text-[10px] font-medium text-[var(--color-text-muted)] tabular-nums">
-                            {cellClassCount} คาบ
+                            {cellClassCount} {terms.periodUnit}
                           </p>
                         ) : isWeekend ? (
                           <p className="text-[9px] text-[var(--color-text-muted)]">เสาร์-อาทิตย์</p>
@@ -659,7 +663,7 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
                               setHolidayRefreshTick((v) => v + 1);
                             }}
                             className="p-1 text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
-                            title="ลบวันหยุดโรงเรียน"
+                            title={`ลบวันหยุด${terms.orgUnit}`}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -682,7 +686,7 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
                     {selectedCalendarDate}
                     {selectedDateHolidays.length > 0
                       ? ` · วันหยุด (${selectedDateHolidays[0].nameTh})`
-                      : ` · ${selectedDaySlots.length} คาบ`}
+                      : ` · ${selectedDaySlots.length} ${terms.periodUnit}`}
                   </p>
                 </div>
                 {selectedCalendarDate === todayBangkokDate && (
@@ -700,14 +704,14 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
                     {h.nameTh}
                   </p>
                   <p className="text-[11px] text-rose-700 dark:text-rose-300">
-                    {h.nameEn} · {h.isSchoolDayOff ? 'งดการเรียนการสอนตามปฏิทินวันหยุด' : 'กิจกรรมสำคัญของโรงเรียน'}
+                    {h.nameEn} · {h.isSchoolDayOff ? (isSchool ? 'งดการเรียนการสอนตามปฏิทินวันหยุด' : 'หยุดปฏิบัติงานตามปฏิทินวันหยุด') : `กิจกรรมสำคัญของ${terms.orgUnit}`}
                   </p>
                 </div>
               ))}
 
               {selectedDayAssignments.length > 0 && (
                 <div className="space-y-1.5">
-                  <p className="text-[11px] font-bold text-[var(--color-text-muted)]">กำหนดส่งงานวันนี้</p>
+                  <p className="text-[11px] font-bold text-[var(--color-text-muted)]">{isSchool ? 'กำหนดส่งงานวันนี้' : `กำหนดส่ง${terms.task}วันนี้`}</p>
                   {selectedDayAssignments.map((a) => (
                     <div key={a.id} className="rounded-xl border border-indigo-200 dark:border-indigo-800 bg-[var(--color-card)] p-2.5 text-xs">
                       <p className="font-bold text-[var(--color-text-title)]">
@@ -747,7 +751,7 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
                       type="text"
                       value={noteTitleDraft}
                       onChange={(e) => setNoteTitleDraft(e.target.value)}
-                      placeholder="หัวข้อโน้ต / เตือนความจำ (เช่น นัดประชุมผู้ปกครอง, เตรียมข้อสอบ)"
+                      placeholder={`หัวข้อโน้ต / เตือนความจำ (เช่น นัดประชุม${terms.guardian}, เตรียม${terms.evaluation})`}
                       className="w-full h-8 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-2.5 text-xs text-[var(--color-text-title)] placeholder:text-[var(--color-text-muted)] focus:outline-hidden focus:ring-1 focus:ring-[var(--color-primary)]"
                     />
                     <textarea
@@ -782,7 +786,7 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
                           className="h-7 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-2 text-[11px] font-semibold text-[var(--color-text-title)]"
                         >
                           <option value="personal">โน้ตส่วนตัว</option>
-                          <option value="school">โน้ตโรงเรียน (ทุกคนเห็น)</option>
+                          <option value="school">โน้ต{terms.orgUnit} (ทุกคนเห็น)</option>
                         </select>
                       )}
 
@@ -820,7 +824,7 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
                                   {note.title}
                                 </p>
                                 <span className={`rounded px-1.5 py-0.5 text-[9px] font-bold ${colorMeta.badgeClass}`}>
-                                  {note.scope === 'school' ? 'โรงเรียน' : 'ส่วนตัว'}
+                                  {note.scope === 'school' ? terms.orgUnit : 'ส่วนตัว'}
                                 </span>
                               </div>
                               {note.content && (
@@ -867,11 +871,11 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
               <div className="space-y-2 overflow-y-auto">
                 {!selectedDayKey ? (
                   <p className="py-8 text-center text-xs text-[var(--color-text-muted)]">
-                    วันหยุดสุดสัปดาห์ (ไม่มีตารางเรียนปกติ)
+                    วันหยุดสุดสัปดาห์ ({isSchool ? 'ไม่มีตารางเรียนปกติ' : `ไม่มี${terms.operationsTitle}ปกติ`})
                   </p>
                 ) : selectedDaySlots.length === 0 ? (
                   <p className="py-8 text-center text-xs text-[var(--color-text-muted)]">
-                    ไม่มีคาบเรียนในตัวกรองที่เลือก
+                    ไม่มี{terms.periodUnit}ในตัวกรองที่เลือก
                   </p>
                 ) : (
                   selectedDaySlots.map((slot) => {
@@ -909,10 +913,10 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
                             className="text-left min-w-0 flex-1 cursor-pointer"
                           >
                             <p className="text-[11px] font-semibold tabular-nums text-[var(--color-text-muted)] flex flex-wrap items-center gap-1.5">
-                              <span>คาบ {slot.periodNumber} · {slotActivity.startTime}–{slotActivity.endTime} · {slot.classRoom}</span>
+                              <span>{terms.periodUnit} {slot.periodNumber} · {slotActivity.startTime}–{slotActivity.endTime} · {slot.classRoom}</span>
                               {slotActivity.isActive && (
                                 <span className="inline-flex items-center gap-1 rounded-md bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
-                                  ถึงคาบเรียน{slotActivity.remainingMinutes !== null ? ` · เหลือ ${slotActivity.remainingMinutes} น.` : ''}
+                                  {isSchool ? 'ถึงคาบเรียน' : `ถึง${terms.periodUnit}`}{slotActivity.remainingMinutes !== null ? ` · เหลือ ${slotActivity.remainingMinutes} น.` : ''}
                                 </span>
                               )}
                             </p>
@@ -920,7 +924,7 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
                               {slot.courseCode} · {slot.courseTitleTh}
                             </p>
                             <p className="text-[11px] text-[var(--color-text-body)] mt-0.5">
-                              {formatSlotTeachersDisplay(slot)} {slot.room ? `· ห้อง ${slot.room}` : ''}
+                              {formatSlotTeachersDisplay(slot)} {slot.room ? `· ${isSchool ? 'ห้อง' : 'สถานที่'} ${slot.room}` : ''}
                             </p>
                             <SlotStaffStatusBadges
                               slot={slot}
@@ -951,7 +955,7 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
                               className="w-full min-h-[34px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 px-3 py-1.5 text-xs font-bold text-white shadow-xs cursor-pointer transition"
                             >
                               <UserCheck className="w-3.5 h-3.5 shrink-0" />
-                              <span>รายชื่อ / เช็กชื่อนักเรียน</span>
+                              <span>รายชื่อ / เช็กชื่อ{terms.member}</span>
                             </button>
                           </div>
                         )}
@@ -978,8 +982,8 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
                                 {status.hasCheckIn && status.hasCheckOut
                                   ? 'เช็คอิน/เอาท์แล้ว · อัปเดต'
                                   : nextCheckType === 'check_out'
-                                    ? 'เช็คเอาท์คาบเรียน'
-                                    : 'เช็คอินเข้าคาบเรียน'}
+                                    ? (isSchool ? 'เช็คเอาท์คาบเรียน' : `เช็คเอาท์${terms.periodUnit}`)
+                                    : (isSchool ? 'เช็คอินเข้าคาบเรียน' : `เช็คอินเข้า${terms.periodUnit}`)}
                               </span>
                             </button>
                             {!status.hasCheckIn && (
@@ -1007,10 +1011,10 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
           </div>
         ) : activeSlots.length === 0 ? (
           <p className="p-8 text-center text-xs text-[var(--color-text-muted)]">
-            ไม่มีคาบสอนในตัวกรองหรือภาคเรียนที่เลือก
+            {isSchool ? 'ไม่มีคาบสอนในตัวกรองหรือภาคเรียนที่เลือก' : `ไม่มี${terms.periodUnit}ในตัวกรองหรือ${terms.termSemesterLabel}ที่เลือก`}
           </p>
         ) : (
-          <div aria-label="ปฏิทินตารางสอนรายสัปดาห์" className="grid min-w-0 grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 items-start gap-2">
+          <div aria-label={`ปฏิทิน${terms.operationsTitle}รายสัปดาห์`} className="grid min-w-0 grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 items-start gap-2">
             {calendarWeekDays.map((day) => {
               const dayHoliday = getHolidayForDate(day.date, schoolId);
               const dayNotes = getVisibleCalendarNotesForDate(
@@ -1049,7 +1053,7 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
                       </p>
                     ) : (
                       <p className="mt-0.5 text-[9px] text-[var(--color-text-muted)] tabular-nums">
-                        {daySlots.length} คาบ{dayNotes.length > 0 ? ` · ${dayNotes.length} โน้ต` : ''}
+                        {daySlots.length} {terms.periodUnit}{dayNotes.length > 0 ? ` · ${dayNotes.length} โน้ต` : ''}
                       </p>
                     )}
                     {dayNotes.length > 0 && (
@@ -1075,7 +1079,7 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
                   </header>
                   <div className="space-y-1.5">
                     {daySlots.length === 0 ? (
-                      <p className="py-6 text-center text-[10px] text-[var(--color-text-muted)]">ไม่มีคาบ</p>
+                      <p className="py-6 text-center text-[10px] text-[var(--color-text-muted)]">ไม่มี{terms.periodUnit}</p>
                     ) : daySlots.map((slot) => {
                       const timeRange = getSlotTimeRange(slot);
                       const hasCoTeacher = getSlotTeachers(slot).length > 1;
@@ -1118,17 +1122,17 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
                                 className="inline-block h-2 w-2 rounded-full border border-black/15 shrink-0"
                                 style={{ backgroundColor: slotColor.swatchHex }}
                               />
-                              <span>{timeRange ? `${formatTimeMinutes(timeRange.start)}–${formatTimeMinutes(timeRange.end)}` : `คาบ ${slot.periodNumber}`}</span>
+                              <span>{timeRange ? `${formatTimeMinutes(timeRange.start)}–${formatTimeMinutes(timeRange.end)}` : `${terms.periodUnit} ${slot.periodNumber}`}</span>
                             </span>
                             <span className="flex items-center gap-1">
                               {slotActivity.isActive && (
                                 <span className="rounded bg-rose-600 px-1 py-0.5 text-[8px] font-bold text-white tabular-nums">
-                                  ถึงคาบ
+                                  ถึง{terms.periodUnit}
                                 </span>
                               )}
                               {hasCoTeacher && (
                                 <span className="rounded bg-emerald-100 px-1 py-0.5 text-[8px] font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
-                                  สอนคู่
+                                  {isSchool ? 'สอนคู่' : 'ดูแลร่วม'}
                                 </span>
                               )}
                               {conflictingSlotIds.has(slot.id) && !isPersonalViewer && (
@@ -1138,7 +1142,7 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
                                     event.stopPropagation();
                                     setSelectedConflictSlotId(slot.id);
                                   }}
-                                  aria-label={`ดูข้อขัดแย้งของคาบ ${slot.courseTitleTh}`}
+                                  aria-label={`ดูข้อขัดแย้งของ${terms.periodUnit} ${slot.courseTitleTh}`}
                                   title="ดูรายละเอียดข้อขัดแย้ง"
                                   className="rounded p-0.5 text-amber-700 hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-amber-900"
                                 >
@@ -1177,7 +1181,7 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
                                 className="w-full min-h-[28px] inline-flex items-center justify-center gap-1 rounded-md bg-emerald-700 hover:bg-emerald-800 px-2 py-1 text-[10px] font-bold text-white shadow-xs cursor-pointer"
                               >
                                 <UserCheck className="w-3 h-3 shrink-0" />
-                                <span>ดูรายชื่อ / เช็กชื่อคาบนี้</span>
+                                <span>ดูรายชื่อ / เช็กชื่อ{terms.periodUnit}นี้</span>
                               </button>
                             </div>
                           )}
@@ -1206,8 +1210,8 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
                                   {slotStatus.hasCheckIn && slotStatus.hasCheckOut
                                     ? 'เข้า+ออกแล้ว'
                                     : nextCheckType === 'check_out'
-                                      ? 'เช็คเอาท์คาบ'
-                                      : 'เช็คอินเข้าคาบ'}
+                                      ? `เช็คเอาท์${terms.periodUnit}`
+                                      : `เช็คอินเข้า${terms.periodUnit}`}
                                 </span>
                               </button>
                             </div>

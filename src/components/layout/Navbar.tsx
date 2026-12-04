@@ -350,6 +350,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         <QuickWarpMenu
           activeTarget={activeQuickWarpTarget}
           lang={lang}
+          organizationType={resolvedOrgType}
           canWarpClassroom={canWarpClassroom}
           canWarpSchoolFarm={canWarpSchoolFarm}
           canWarpIsland={canWarpIsland}

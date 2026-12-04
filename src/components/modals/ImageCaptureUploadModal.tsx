@@ -17,6 +17,7 @@ import {
   type CameraFacingMode,
 } from '../../lib/cameraStream';
 import { compressImageFileToDataUrl } from '../../lib/imageCompression';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface ImageCaptureUploadModalProps {
   isOpen: boolean;
@@ -33,6 +34,7 @@ export const ImageCaptureUploadModal: React.FC<ImageCaptureUploadModalProps> = (
   onSelectImage,
   onClose,
 }) => {
+  const { isSchool, terms } = useOrgTerminology('th');
   const [activeTab, setActiveTab] = useState<'upload' | 'camera' | 'presets' | 'url'>('upload');
   const [previewUrl, setPreviewUrl] = useState<string>(currentImageUrl || '');
   const [urlInput, setUrlInput] = useState<string>(currentImageUrl || '');
@@ -52,58 +54,56 @@ export const ImageCaptureUploadModal: React.FC<ImageCaptureUploadModalProps> = (
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Preset educator and student avatars
+  // Preset avatars
   const PRESET_AVATARS = [
-    // Educators & Teachers
     {
       id: 'tch-m-1',
-      label: 'ครูผู้ชาย (ทางการ)',
+      label: isSchool ? 'ครูผู้ชาย (ทางการ)' : `${terms.leader}ชาย (ทางการ)`,
       url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=300&auto=format&fit=crop&q=80',
     },
     {
       id: 'tch-f-1',
-      label: 'ครูผู้หญิง (ทางการ)',
+      label: isSchool ? 'ครูผู้หญิง (ทางการ)' : `${terms.leader}หญิง (ทางการ)`,
       url: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=300&auto=format&fit=crop&q=80',
     },
     {
       id: 'tch-f-2',
-      label: 'ครูผู้หญิง (วิชาการ)',
+      label: isSchool ? 'ครูผู้หญิง (วิชาการ)' : `${terms.leader}หญิง (เชี่ยวชาญ)`,
       url: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=300&auto=format&fit=crop&q=80',
     },
     {
       id: 'tch-m-2',
-      label: 'ครูผู้ชาย (รุ่นใหม่)',
+      label: isSchool ? 'ครูผู้ชาย (รุ่นใหม่)' : `${terms.leader}ชาย (รุ่นใหม่)`,
       url: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=300&auto=format&fit=crop&q=80',
     },
     {
       id: 'tch-f-3',
-      label: 'ครูผู้หญิง (ภาษา)',
+      label: isSchool ? 'ครูผู้หญิง (ภาษา)' : `${terms.leader}หญิง (ประสานงาน)`,
       url: 'https://images.unsplash.com/photo-1580894732444-8ecded7900cd?w=300&auto=format&fit=crop&q=80',
     },
-    // Students
     {
       id: 'stu-m-1',
-      label: 'นักเรียนชาย ม.ปลาย',
+      label: isSchool ? 'นักเรียนชาย ม.ปลาย' : `${terms.member}ชาย (ภาพที่ 1)`,
       url: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=300&auto=format&fit=crop&q=80',
     },
     {
       id: 'stu-f-1',
-      label: 'นักเรียนหญิง ม.ปลาย',
+      label: isSchool ? 'นักเรียนหญิง ม.ปลาย' : `${terms.member}หญิง (ภาพที่ 1)`,
       url: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=300&auto=format&fit=crop&q=80',
     },
     {
       id: 'stu-m-2',
-      label: 'นักเรียนชาย ม.ต้น',
+      label: isSchool ? 'นักเรียนชาย ม.ต้น' : `${terms.member}ชาย (ภาพที่ 2)`,
       url: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=300&auto=format&fit=crop&q=80',
     },
     {
       id: 'stu-f-2',
-      label: 'นักเรียนหญิง สดใส',
+      label: isSchool ? 'นักเรียนหญิง สดใส' : `${terms.member}หญิง (ภาพที่ 2)`,
       url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80',
     },
     {
       id: 'adm-1',
-      label: 'ผู้บริหาร/แอดมิน',
+      label: `ผู้บริหาร/${terms.adminLabel}`,
       url: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?w=300&auto=format&fit=crop&q=80',
     },
   ];

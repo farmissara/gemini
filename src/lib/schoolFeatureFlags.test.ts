@@ -5,7 +5,11 @@ import {
   checkStudentAdditionQuota,
   countEnabledGames,
   DEFAULT_PACKAGE_CATALOG,
+  FEATURE_FLAG_LABELS,
   GAME_CONTROL_CATALOG,
+  getOrgAwareFeatureFlagLabel,
+  getOrgAwarePackageCategoryMeta,
+  getOrgAwarePackageLevelMeta,
   getSchoolFeatureFlags,
   getSchoolStudentQuotaLimit,
   isGameEnabledByFeatureFlags,
@@ -14,6 +18,7 @@ import {
   setGameControlEnabled,
   TIER_PRESETS,
 } from './schoolFeatureFlags';
+import { DEFAULT_SCHOOL_ROLE_POLICIES, getOrgAwarePolicyCopy } from './schoolPermissions';
 import type { GameControlId } from '../types';
 
 describe('schoolFeatureFlags — per-game admin controls', () => {
@@ -170,5 +175,24 @@ describe('schoolFeatureFlags — organization-type presets & tier guardrails', (
     assert.equal(level1Company.lms_classroom, false);
     assert.equal(level1Company.ai_diagnostic, false);
     assert.equal(level1Company.allowStudentsAi, false);
+  });
+
+  it('adapts package category headers, module descriptions, package levels, and role policies per org type', () => {
+    const companyCats = getOrgAwarePackageCategoryMeta('company', 'th');
+    assert.equal(companyCats[0].label, 'บุคลากร โครงการ & โครงสร้างบริษัท');
+
+    const studentsDesc = FEATURE_FLAG_LABELS.find((f) => f.key === 'students')!;
+    const companyStudents = getOrgAwareFeatureFlagLabel(studentsDesc, 'company', 'th');
+    assert.equal(companyStudents.label, 'ทะเบียนพนักงาน & แผนก');
+    assert.ok(!companyStudents.desc.includes('นักเรียน'));
+
+    const govLevel1 = getOrgAwarePackageLevelMeta(DEFAULT_PACKAGE_CATALOG[0], 'government', 'th');
+    assert.ok(govLevel1.name.includes('Agency'));
+    assert.ok(!govLevel1.audience.includes('โรงเรียน'));
+
+    const teacherPolicy = DEFAULT_SCHOOL_ROLE_POLICIES.find((p) => p.id === 'teacher_grade_entry')!;
+    const trainPolicy = getOrgAwarePolicyCopy(teacherPolicy, 'training_center', 'th');
+    assert.ok(trainPolicy.title.includes('วิทยากร'));
+    assert.ok(!trainPolicy.title.includes('ปพ.1'));
   });
 });

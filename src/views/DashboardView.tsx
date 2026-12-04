@@ -107,6 +107,7 @@ import type { HomeroomDigestClientResult } from '../services/supabase/schoolCare
 import { buildSchoolHomeroomDigests } from '../lib/homeroomDigest';
 import { normalizeAttendanceAlertPolicy } from '../lib/attendanceAlertsLogic';
 import { useOptionalSchoolData } from '../features/school/SchoolDataContext';
+import { getOrgTerms, normalizeOrganizationType } from '../lib/orgTerminology';
 import {
   DashboardAnnouncementsAndHonorPanel,
   DashboardInnovationHubPanel,
@@ -269,6 +270,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const twoDaysAgoStr = getLocalDateString(new Date(Date.now() - 2 * 86400000));
 
   const currentRole = propCurrentRole || currentUser?.role || 'admin';
+  const orgType = normalizeOrganizationType(school?.organizationType);
+  const orgTerms = getOrgTerms(orgType, lang);
+  const isSchoolOrg = orgType === 'school';
   const isAdminSimplified = currentRole === 'admin' && adminSimplifiedView;
   const adminTeachersCount = useMemo(
     () => teachers.filter((t) => Boolean(t.isSchoolAdmin)).length,
@@ -283,8 +287,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     if (!candidate) return 'overview';
     if (candidate === 'realtime_daily' && !isStaffRole) return 'overview';
     if (candidate === 'executive_monitor' && !canViewExecutiveMonitor) return 'overview';
-    if (candidate === 'obec_learning_areas' && !canViewExecutiveMonitor) return 'overview';
-    if (candidate === 'pp6_quality_overview' && !canViewExecutiveMonitor) return 'overview';
+    if (candidate === 'obec_learning_areas' && (!canViewExecutiveMonitor || !isSchoolOrg)) {
+      return canViewExecutiveMonitor ? 'executive_monitor' : 'overview';
+    }
+    if (candidate === 'pp6_quality_overview' && (!canViewExecutiveMonitor || !isSchoolOrg)) {
+      return canViewExecutiveMonitor ? 'executive_monitor' : 'overview';
+    }
     if (candidate === 'early_warning' && !canViewEarlyWarning) return 'overview';
     return candidate;
   };
@@ -299,7 +307,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [dashboardTab, setDashboardTab] = useState<DashboardSubTab>(() => resolveAllowedSubTab(initialSubTab));
   const [lastExecReportTab, setLastExecReportTab] = useState<'executive_monitor' | 'obec_learning_areas' | 'pp6_quality_overview'>(() =>
-    initialSubTab === 'obec_learning_areas' || initialSubTab === 'pp6_quality_overview'
+    isSchoolOrg && (initialSubTab === 'obec_learning_areas' || initialSubTab === 'pp6_quality_overview')
       ? initialSubTab
       : 'executive_monitor'
   );
@@ -322,13 +330,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         setLastExecReportTab(resolved);
       }
     }
-  }, [initialSubTab, canViewExecutiveMonitor, canViewEarlyWarning]);
+  }, [initialSubTab, canViewExecutiveMonitor, canViewEarlyWarning, isSchoolOrg]);
 
   useEffect(() => {
+    if (!isSchoolOrg && (dashboardTab === 'obec_learning_areas' || dashboardTab === 'pp6_quality_overview')) {
+      setDashboardTab(canViewExecutiveMonitor ? 'executive_monitor' : 'overview');
+      setLastExecReportTab('executive_monitor');
+      return;
+    }
     if (dashboardTab === 'executive_monitor' || dashboardTab === 'obec_learning_areas' || dashboardTab === 'pp6_quality_overview') {
       setLastExecReportTab(dashboardTab);
     }
-  }, [dashboardTab]);
+  }, [dashboardTab, isSchoolOrg, canViewExecutiveMonitor]);
 
   useEffect(() => {
     if (isAdminSimplified) {
@@ -546,13 +559,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         type: 'success',
         message:
           lang === 'th'
-            ? `ส่งสรุปแจ้งเตือนประจำวันถึงครูประจำชั้นแล้ว ${res.digestsSent} ห้องเรียน (Push ${res.pushDelivered})`
-            : `Sent Homeroom Daily Digest to ${res.digestsSent} rooms (Push ${res.pushDelivered}).`,
+            ? `ส่งสรุปแจ้งเตือนประจำวันถึง${orgTerms.homeroomLeader}แล้ว ${res.digestsSent} ${orgTerms.groupSub} (Push ${res.pushDelivered})`
+            : `Sent Daily Digest to ${res.digestsSent} ${orgTerms.groupSub} (Push ${res.pushDelivered}).`,
       });
     } catch (error) {
       setExportFeedback({
         type: 'warning',
-        message: error instanceof Error ? error.message : 'ไม่สามารถส่งสรุปแจ้งเตือนครูประจำชั้นได้',
+        message: error instanceof Error ? error.message : `ไม่สามารถส่งสรุปแจ้งเตือน${orgTerms.homeroomLeader}ได้`,
       });
     } finally {
       setIsSendingHomeroomDigest(false);
@@ -677,7 +690,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       setExportFeedback({
         type: 'warning',
         message: lang === 'th'
-          ? `ยังไม่มีบันทึกการมาเรียนในวันที่ ${selectedDate} สำหรับส่งออก CSV`
+          ? `ยังไม่มีบันทึก${isSchoolOrg ? 'การมาเรียน' : 'การลงเวลา'}ในวันที่ ${selectedDate} สำหรับส่งออก CSV`
           : `No attendance records found on ${selectedDate} to export.`,
       });
       return;
@@ -686,13 +699,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     const headers = lang === 'th' ? [
       'วันที่',
       'เวลา',
-      'รหัสประจำตัว',
+      orgTerms.memberIdLabel,
       'ชื่อ-นามสกุล',
       'บทบาท',
-      'ชั้นหรือห้อง',
+      orgTerms.groupSub,
       'ประเภทการบันทึก',
       'สถานะ',
-      'จุดตรวจหรือประตู',
+      isSchoolOrg ? 'จุดตรวจหรือประตู' : 'จุดลงเวลา',
       'ระยะห่าง GPS (เมตร)',
       'มีรูปถ่ายเซลฟี่',
       'หมายเหตุ'
@@ -702,7 +715,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       'ID',
       'Full Name',
       'Role',
-      'Grade / Room',
+      orgTerms.groupSub,
       'Record Type',
       'Status',
       'Gate Zone',
@@ -716,11 +729,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       log.time,
       log.studentId,
       `"${log.userName || (students.find(s => s.id === log.studentId)?.firstNameTh + ' ' + students.find(s => s.id === log.studentId)?.lastNameTh) || 'User'}"`,
-      log.userType === 'teacher' ? (lang === 'th' ? 'ครู' : 'Teacher') : (lang === 'th' ? 'นักเรียน' : 'Student'),
+      log.userType === 'teacher' ? orgTerms.leader : orgTerms.member,
       log.userDepartmentOrRoom || (students.find(s => s.id === log.studentId)?.room) || '-',
-      log.recordType === 'check_out' ? (lang === 'th' ? 'ออกโรงเรียน' : 'Check-out') : (lang === 'th' ? 'เข้าโรงเรียน' : 'Check-in'),
+      log.recordType === 'check_out'
+        ? (lang === 'th' ? (isSchoolOrg ? 'ออกโรงเรียน' : 'ลงเวลาออก') : 'Check-out')
+        : (lang === 'th' ? (isSchoolOrg ? 'เข้าโรงเรียน' : 'ลงเวลาเข้า') : 'Check-in'),
       log.status === 'present' ? (lang === 'th' ? 'ตรงเวลา' : 'Present') : log.status === 'late' ? (lang === 'th' ? 'มาสาย' : 'Late') : log.status === 'sick' ? (lang === 'th' ? 'ลาป่วย' : 'Sick') : (lang === 'th' ? 'ขาด' : 'Absent'),
-      log.location?.geofenceZoneName || (lang === 'th' ? 'ประตูโรงเรียน' : 'Main Gate'),
+      log.location?.geofenceZoneName || (lang === 'th' ? (isSchoolOrg ? 'ประตูโรงเรียน' : `จุดลงเวลา${orgTerms.orgUnit}`) : 'Main Gate'),
       log.location?.distanceMeters !== undefined ? `${log.location.distanceMeters}` : '-',
       log.photoUrl ? (lang === 'th' ? 'ใช่' : 'Yes') : (lang === 'th' ? 'ไม่ใช่' : 'No'),
       `"${log.remarks || ''}"`
@@ -737,7 +752,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     setExportFeedback({
       type: 'success',
       message: lang === 'th'
-        ? `ส่งออกข้อมูลการมาเรียน ${filteredAttendanceByDate.length} รายการเป็นไฟล์ CSV เรียบร้อยแล้ว`
+        ? `ส่งออกข้อมูล${isSchoolOrg ? 'การมาเรียน' : 'การลงเวลา'} ${filteredAttendanceByDate.length} รายการเป็นไฟล์ CSV เรียบร้อยแล้ว`
         : `Exported ${filteredAttendanceByDate.length} attendance records to CSV.`,
     });
   };
@@ -793,12 +808,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const roleBadgeLabel =
     currentRole === 'super_admin' || currentRole === 'admin'
-      ? lang === 'th' ? 'ผู้บริหารสถานศึกษา' : 'School Administrator'
+      ? orgTerms.roleLabels.admin
       : currentRole === 'teacher'
-        ? lang === 'th' ? 'คุณครูผู้สอน' : 'Teacher'
+        ? orgTerms.roleLabels.teacher
         : currentRole === 'student'
-          ? lang === 'th' ? 'นักเรียน' : 'Student'
-          : lang === 'th' ? 'ผู้ปกครอง' : 'Parent';
+          ? orgTerms.roleLabels.student
+          : orgTerms.roleLabels.parent;
 
   const formattedTodayDate = new Date().toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-US', {
     weekday: 'long',
@@ -810,25 +825,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const teacherNextSlot = todayScheduledSlots[0] || null;
   const dailyBriefText = todayHoliday
     ? lang === 'th'
-      ? `วันนี้เป็นวันหยุด: ${todayHoliday.nameTh} · สามารถเช็กปฏิทินโรงเรียนและงานค้างได้`
-      : `Holiday today: ${todayHoliday.nameEn} · Check the school calendar and pending work`
+      ? `วันนี้เป็นวันหยุด: ${todayHoliday.nameTh} · สามารถเช็กปฏิทิน${orgTerms.orgUnit}และงานค้างได้`
+      : `Holiday today: ${todayHoliday.nameEn} · Check the calendar and pending work`
     : isTodayWeekend
       ? lang === 'th'
-        ? 'วันหยุดสุดสัปดาห์ · ไม่มีคาบเรียนปกติ ตรวจสอบปฏิทินวันหยุดราชการได้ในตารางเรียน'
-        : 'Weekend · Check upcoming holidays and assignments in your calendar'
+        ? `วันหยุดสุดสัปดาห์ · ไม่มี${orgTerms.periodUnit}ปกติ ตรวจสอบปฏิทินวันหยุดราชการได้ในตาราง`
+        : 'Weekend · Check upcoming holidays and tasks in your calendar'
       : currentRole === 'teacher'
         ? teacherNextSlot
           ? lang === 'th'
-            ? `วันนี้คุณมีสอน ${todayScheduledSlots.length} คาบ · คาบแรก ${teacherNextSlot.courseTitleTh || teacherNextSlot.courseCode} (${teacherNextSlot.room || 'ห้องเรียน'})`
-            : `You have ${todayScheduledSlots.length} classes today · First: ${teacherNextSlot.courseTitleEn || teacherNextSlot.courseCode}`
+            ? `วันนี้คุณมี${isSchoolOrg ? 'สอน' : 'กำหนดการ'} ${todayScheduledSlots.length} ${orgTerms.periodUnit} · ลำดับแรก ${teacherNextSlot.courseTitleTh || teacherNextSlot.courseCode} (${teacherNextSlot.room || orgTerms.groupSub})`
+            : `You have ${todayScheduledSlots.length} sessions today · First: ${teacherNextSlot.courseTitleEn || teacherNextSlot.courseCode}`
           : lang === 'th'
-            ? 'วันนี้ยังไม่มีคาบสอนในตาราง · พร้อมตรวจงานและบันทึกคะแนน ปพ.5'
-            : 'No classes scheduled today · Ready for grading and student support'
+            ? `วันนี้ยังไม่มี${orgTerms.periodUnit}ในตาราง · พร้อมตรวจงานและ${orgTerms.evaluation}`
+            : 'No sessions scheduled today · Ready for review and evaluations'
         : currentRole === 'admin' || currentRole === 'super_admin'
           ? [
               lang === 'th'
-                ? `ภาพรวมสถานศึกษาประจำวัน · นักเรียนในระบบ ${totalStudents} คน · ครู ${teachers.length} คน · ${courses.length} รายวิชา`
-                : `Daily campus summary · ${totalStudents} students · ${teachers.length} staff · ${courses.length} courses`,
+                ? `ภาพรวม${orgTerms.orgUnit}ประจำวัน · ${orgTerms.memberPlural}ในระบบ ${totalStudents} คน · ${orgTerms.leaderPlural} ${teachers.length} คน · ${courses.length} ${orgTerms.course}`
+                : `Daily summary · ${totalStudents} ${orgTerms.memberPlural} · ${teachers.length} ${orgTerms.leaderPlural} · ${courses.length} ${orgTerms.course}`,
               upcomingHoliday
                 ? lang === 'th'
                   ? `วันหยุดถัดไป (${upcomingHoliday.date}): ${upcomingHoliday.nameTh}`
@@ -838,17 +853,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           : currentRole === 'parent'
           ? primaryScopedStudent
             ? lang === 'th'
-              ? `ข้อมูลผู้เรียนในความดูแล: ${primaryScopedStudent.firstNameTh} ${primaryScopedStudent.lastNameTh} (ชั้น ${primaryScopedStudent.gradeLevel} ${primaryScopedStudent.room})`
-              : `Linked student: ${primaryScopedStudent.firstNameEn} ${primaryScopedStudent.lastNameEn} (${primaryScopedStudent.gradeLevel} ${primaryScopedStudent.room})`
+              ? `ข้อมูล${orgTerms.member}ในความดูแล: ${primaryScopedStudent.firstNameTh} ${primaryScopedStudent.lastNameTh} (${primaryScopedStudent.gradeLevel} ${primaryScopedStudent.room})`
+              : `Linked ${orgTerms.member}: ${primaryScopedStudent.firstNameEn} ${primaryScopedStudent.lastNameEn} (${primaryScopedStudent.gradeLevel} ${primaryScopedStudent.room})`
             : lang === 'th'
-              ? 'ติดตามการเข้าเรียน ผลการเรียน และประกาศของบุตรหลาน'
-              : 'Track your child’s attendance, grades, and school updates'
+              ? `ติดตามการลงเวลา ผลประเมิน และประกาศของ${orgTerms.orgUnit}`
+              : `Track attendance, reports, and ${orgTerms.orgUnit} updates`
           : lang === 'th'
-            ? `ภาพรวมสถานศึกษาประจำวัน · นักเรียนในระบบ ${totalStudents} คน · พร้อมใช้งานทุกโมดูล`
-            : `Daily campus summary · ${totalStudents} active students`;
+            ? `ภาพรวม${orgTerms.orgUnit}ประจำวัน · ${orgTerms.memberPlural}ในระบบ ${totalStudents} คน · พร้อมใช้งานทุกโมดูล`
+            : `Daily summary · ${totalStudents} active ${orgTerms.memberPlural}`;
   const academicPeriodGreeting = lang === 'th'
-    ? `ปีการศึกษา ${systemConfig.academicYear} (${formatSemesterLabel(systemConfig.currentSemester)})`
-    : `AY ${systemConfig.academicYear} · ${systemConfig.currentSemester}`;
+    ? `${orgTerms.termYearLabel} ${systemConfig.academicYear} (${isSchoolOrg ? formatSemesterLabel(systemConfig.currentSemester) : `${orgTerms.termSemesterLabel} ${systemConfig.currentSemester}`})`
+    : `${orgTerms.termYearLabel} ${systemConfig.academicYear} · ${systemConfig.currentSemester}`;
 
   useEffect(() => {
     if (!currentUser) return;
@@ -916,8 +931,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </h1>
             <p className="text-xs text-[#475569] font-medium">
               {lang === 'th'
-                ? `รายงานสรุปผู้บริหารและสถิติประจำวัน · ปีการศึกษา ${systemConfig.academicYear} (${formatSemesterLabel(systemConfig.currentSemester)})`
-                : `Administrative Dashboard Report · AY ${systemConfig.academicYear} (${systemConfig.currentSemester})`}
+                ? `รายงานสรุปผู้บริหารและสถิติประจำวัน · ${orgTerms.termYearLabel} ${systemConfig.academicYear} (${isSchoolOrg ? formatSemesterLabel(systemConfig.currentSemester) : `${orgTerms.termSemesterLabel} ${systemConfig.currentSemester}`})`
+                : `Administrative Dashboard Report · ${systemConfig.academicYear} (${systemConfig.currentSemester})`}
             </p>
           </div>
         </div>
@@ -958,13 +973,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <span className="inline-flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <span>
               {currentRole === 'teacher'
-                ? (lang === 'th' ? 'โต๊ะทำงานครูวันนี้' : "Teacher's Desk")
+                ? (lang === 'th' ? `โต๊ะทำงาน${orgTerms.leader}วันนี้` : `${orgTerms.leader} Desk`)
                 : (currentRole === 'admin' || currentRole === 'super_admin')
-                  ? (lang === 'th' ? 'ภาพรวมโรงเรียน' : 'School Overview')
+                  ? (lang === 'th' ? `ภาพรวม${orgTerms.orgUnit}` : `${orgTerms.orgUnit} Overview`)
                   : currentRole === 'parent'
-                    ? (lang === 'th' ? 'ภาพรวมบุตรหลาน' : 'Parent Overview')
+                    ? (lang === 'th' ? `ภาพรวม${orgTerms.guardian}` : `${orgTerms.guardian} Overview`)
                     : currentRole === 'student'
-                      ? (lang === 'th' ? 'ภาพรวมการเรียนของฉัน' : 'My Learning Overview')
+                      ? (lang === 'th' ? (isSchoolOrg ? 'ภาพรวมการเรียนของฉัน' : `ภาพรวมของ${orgTerms.member}`) : `My ${orgTerms.member} Overview`)
                       : (lang === 'th' ? systemConfig.schoolNameTh : systemConfig.schoolNameEn)}
             </span>
             {dashboardTab !== 'overview' && dashboardTab !== 'realtime_daily' && dashboardTab !== 'insights' && dashboardTab !== 'executive_monitor' && dashboardTab !== 'obec_learning_areas' && dashboardTab !== 'pp6_quality_overview' && dashboardTab !== 'early_warning' && (
@@ -1065,7 +1080,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   className="tone-3 seg-tab-btn whitespace-nowrap shrink-0"
                 >
                   <FutureNavIcon tab="executive_warning" size={14} active={dashboardTab === 'early_warning'} className="text-[var(--tone)]" />
-                  <span>{lang === 'th' ? 'ติดตามกลุ่มเสี่ยง' : 'At-Risk Students'}</span>
+                  <span>{lang === 'th' ? (isSchoolOrg ? 'ติดตามกลุ่มเสี่ยง' : orgTerms.earlyWarningTitle) : `At-Risk ${orgTerms.memberPlural}`}</span>
                 </button>
               )}
 
@@ -1251,7 +1266,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             />
             {!adminSimplifiedView && homeroomDigestEnabled && homeroomDigests.length > 0 && (
               <section
-                aria-label="สรุปแจ้งเตือนประจำวันสำหรับครูประจำชั้น"
+                aria-label={`สรุปแจ้งเตือนประจำวันสำหรับ${orgTerms.homeroomLeader}`}
                 className="no-print saas-card overflow-hidden mt-4"
               >
                 <div className="saas-card-header bg-[var(--color-card-subtle)] flex flex-wrap items-center justify-between gap-2">
@@ -1259,10 +1274,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <BellRing className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
                     <div>
                       <h2 className="type-section-title truncate">
-                        สรุปแจ้งเตือนประจำวันสำหรับครูประจำชั้น (Homeroom Daily Digest)
+                        สรุปแจ้งเตือนประจำวันสำหรับ{orgTerms.homeroomLeader} (Daily Digest)
                       </h2>
                       <p className="type-meta">
-                        พบความเคลื่อนไหว {homeroomDigests.filter((d) => d.totalAlertsCount > 0).length} / {homeroomDigests.length} ห้องเรียน ประจำวันที่ {todayStr}
+                        พบความเคลื่อนไหว {homeroomDigests.filter((d) => d.totalAlertsCount > 0).length} / {homeroomDigests.length} {orgTerms.groupSub} ประจำวันที่ {todayStr}
                       </p>
                     </div>
                   </div>
@@ -1274,7 +1289,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       className="btn-action-primary px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                     >
                       {isSendingHomeroomDigest ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-                      <span>ส่งสรุปเข้าแจ้งเตือนครูประจำชั้น</span>
+                      <span>ส่งสรุปเข้าแจ้งเตือน{orgTerms.homeroomLeader}</span>
                     </button>
                   )}
                 </div>
@@ -1286,7 +1301,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-bold text-[var(--color-text-title)]">
-                          ห้อง {digest.roomKey.startsWith('/') ? digest.room : digest.roomKey} ({digest.totalStudentsCount} คน)
+                          {orgTerms.groupSub} {digest.roomKey.startsWith('/') ? digest.room : digest.roomKey} ({digest.totalStudentsCount} คน)
                         </span>
                         <span
                           className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
@@ -1302,7 +1317,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         {digest.summaryBodyTh}
                       </p>
                       <div className="text-[10px] text-[var(--color-text-muted)]">
-                        ครูประจำชั้น: {digest.homeroomTeachers.map((t) => t.fullNameTh || t.fullNameEn).join(', ') || 'ยังไม่ระบุ'}
+                        {orgTerms.homeroomLeader}: {digest.homeroomTeachers.map((t) => t.fullNameTh || t.fullNameEn).join(', ') || 'ยังไม่ระบุ'}
                       </div>
                     </div>
                   ))}
@@ -1366,7 +1381,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             ? `เข้า ${inTime} น.${outTime ? ` · ออก ${outTime} น.` : ' · ยังไม่ลงเวลาออก'}`
                             : `In ${inTime}${outTime ? ` · Out ${outTime}` : ''}`
                           : lang === 'th'
-                            ? 'ยังไม่ได้ลงเวลาเข้าโรงเรียนวันนี้'
+                            ? `ยังไม่ได้ลงเวลาเข้า${orgTerms.orgUnit}วันนี้`
                             : 'Not checked in yet today'}
                       </p>
                     </div>
@@ -1415,7 +1430,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           <FutureIconBadge tone="tone-1" size="xs" variant="glass">
                             <FutureNavIcon tab="timetable" size={14} active />
                           </FutureIconBadge>
-                          <span>{lang === 'th' ? 'คาบสอนวันนี้ของฉัน' : 'My Classes Today'}</span>
+                          <span>{lang === 'th' ? `${orgTerms.periodUnit}วันนี้ของฉัน` : 'My Sessions Today'}</span>
                         </span>
                         <ArrowUpRight className="w-3.5 h-3.5 text-[var(--tone)] opacity-75 shrink-0" />
                       </div>
@@ -1423,8 +1438,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         <span className="type-kpi tabular-nums">{todayScheduledSlots.length}</span>
                         <span className="type-meta truncate">
                           {teacherNextSlot
-                            ? `${lang === 'th' ? 'คาบ' : 'P'}${teacherNextSlot.periodNumber} · ${teacherNextSlot.courseCode || teacherNextSlot.courseTitleTh}`
-                            : (lang === 'th' ? 'ไม่มีคาบสอนวันนี้' : 'No periods today')}
+                            ? `${lang === 'th' ? (isSchoolOrg ? 'คาบ' : orgTerms.periodUnit) : 'P'}${teacherNextSlot.periodNumber} · ${teacherNextSlot.courseCode || teacherNextSlot.courseTitleTh}`
+                            : (lang === 'th' ? `ไม่มี${orgTerms.periodUnit}วันนี้` : 'No sessions today')}
                         </span>
                       </div>
                     </button>
@@ -1475,8 +1490,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         </span>
                         <span className="type-meta tabular-nums">
                           {lang === 'th'
-                            ? `การบ้าน ${ungradedHomeworkCount} · ใบลา ${pendingLeaveCount}`
-                            : `${ungradedHomeworkCount} hw · ${pendingLeaveCount} leaves`}
+                            ? `${orgTerms.task} ${ungradedHomeworkCount} · ใบลา ${pendingLeaveCount}`
+                            : `${ungradedHomeworkCount} tasks · ${pendingLeaveCount} leaves`}
                         </span>
                       </div>
                     </button>
@@ -1494,7 +1509,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           <FutureIconBadge tone="tone-2" size="xs" variant="glass">
                             <FutureNavIcon tab="attendance" size={14} active />
                           </FutureIconBadge>
-                          <span>{lang === 'th' ? 'การมาเรียนบุตรหลาน' : 'Child Attendance'}</span>
+                          <span>{lang === 'th' ? (isSchoolOrg ? 'การมาเรียนบุตรหลาน' : `การลงเวลา${orgTerms.member}`) : `${orgTerms.member} Attendance`}</span>
                         </span>
                         <ArrowUpRight className="w-3.5 h-3.5 text-[var(--tone)] opacity-75 shrink-0" />
                       </div>
@@ -1520,7 +1535,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             <FutureIconBadge tone="tone-1" size="xs" variant="glass">
                               <FutureNavIcon tab="gradebook" size={14} active />
                             </FutureIconBadge>
-                            <span>{lang === 'th' ? 'ผลการเรียนเฉลี่ย' : 'Academic Standing'}</span>
+                            <span>{lang === 'th' ? (isSchoolOrg ? 'ผลการเรียนเฉลี่ย' : orgTerms.evaluation) : orgTerms.evaluation}</span>
                           </span>
                           <ArrowUpRight className="w-3.5 h-3.5 text-[var(--tone)] opacity-75 shrink-0" />
                         </div>
@@ -1530,7 +1545,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                               ? (ownAcademicSummary.averageRawScore !== null ? `${ownAcademicSummary.averageRawScore}%` : '—')
                               : (ownAcademicSummary?.hasRecordedGrades && ownAcademicSummary.gpax !== null ? ownAcademicSummary.gpax.toFixed(2) : '—')}
                           </span>
-                          <span className="type-meta">{lang === 'th' ? 'สมุดพกและรายวิชา' : 'View gradebook'}</span>
+                          <span className="type-meta">{lang === 'th' ? (isSchoolOrg ? 'สมุดพกและรายวิชา' : orgTerms.evaluationDoc) : orgTerms.evaluationDoc}</span>
                         </div>
                       </button>
                     ) : (
@@ -1544,13 +1559,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             <FutureIconBadge tone="tone-4" size="xs" variant="glass">
                               <FutureNavIcon tab="timetable" size={14} active />
                             </FutureIconBadge>
-                            <span>{lang === 'th' ? 'ตารางเรียนวันนี้' : 'Today’s Schedule'}</span>
+                            <span>{lang === 'th' ? 'ตารางวันนี้' : 'Today’s Schedule'}</span>
                           </span>
                           <ArrowUpRight className="w-3.5 h-3.5 text-[var(--tone)] opacity-75 shrink-0" />
                         </div>
                         <div className="flex items-baseline gap-2.5">
                           <span className="type-kpi tabular-nums">{todayScheduledSlots.length}</span>
-                          <span className="type-meta">{lang === 'th' ? 'คาบเรียน' : 'periods'}</span>
+                          <span className="type-meta">{orgTerms.periodUnit}</span>
                         </div>
                       </button>
                     )}
@@ -1566,13 +1581,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           <FutureIconBadge tone="tone-6" size="xs" variant="glass">
                             <FutureNavIcon tab="announcements" size={14} active />
                           </FutureIconBadge>
-                          <span>{lang === 'th' ? 'ประกาศจากโรงเรียน' : 'Announcements'}</span>
+                          <span>{lang === 'th' ? `ประกาศจาก${orgTerms.orgUnit}` : 'Announcements'}</span>
                         </span>
                         <ArrowUpRight className="w-3.5 h-3.5 text-[var(--tone)] opacity-75 shrink-0" />
                       </div>
                       <div className="flex items-baseline gap-2.5">
                         <span className="type-kpi tabular-nums">{scopedAnnouncements.length}</span>
-                        <span className="type-meta">{lang === 'th' ? 'ข่าวสารล่าสุด' : 'school updates'}</span>
+                        <span className="type-meta">{lang === 'th' ? `ข่าวสาร${orgTerms.orgUnit}` : 'updates'}</span>
                       </div>
                     </button>
                   </>
@@ -1628,8 +1643,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         </span>
                         <span className="type-meta tabular-nums">
                           {lang === 'th'
-                            ? `ใบลา ${pendingLeaveCount} · การบ้าน ${ungradedHomeworkCount}`
-                            : `${pendingLeaveCount} leaves · ${ungradedHomeworkCount} hw`}
+                            ? `ใบลา ${pendingLeaveCount} · ${orgTerms.task} ${ungradedHomeworkCount}`
+                            : `${pendingLeaveCount} leaves · ${ungradedHomeworkCount} tasks`}
                         </span>
                       </div>
                     </button>
@@ -1648,7 +1663,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           <FutureIconBadge tone="tone-1" size="xs" variant="glass">
                             <FutureNavIcon tab="timetable" size={14} active />
                           </FutureIconBadge>
-                          <span>{lang === 'th' ? 'คาบสอนวันนี้' : 'Classes Today'}</span>
+                          <span>{lang === 'th' ? `${orgTerms.periodUnit}วันนี้` : 'Sessions Today'}</span>
                         </span>
                         <ChevronRight className="w-3.5 h-3.5 text-[var(--tone)] opacity-75 shrink-0" />
                       </div>
@@ -1657,9 +1672,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           {todayScheduledSlots.length}
                         </span>
                         <span className="type-meta tabular-nums">
-                          {lang === 'th'
-                            ? `${courses.length} รายวิชา`
-                            : `${courses.length} courses`}
+                          {courses.length} {orgTerms.course}
                         </span>
                       </div>
                     </button>
@@ -1675,20 +1688,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 {/* LEFT PANE: Teacher Today's Teaching Schedule */}
                 <section
                   data-guide-id="dashboard-today-desk"
-                  aria-label={lang === 'th' ? 'ตารางสอนวันนี้ของฉัน' : "Today's Teaching Schedule"}
+                  aria-label={lang === 'th' ? (isSchoolOrg ? 'ตารางสอนวันนี้ของฉัน' : 'ตารางปฏิบัติงานวันนี้ของฉัน') : "Today's Schedule"}
                   className="saas-card flex flex-col justify-between min-w-0 print-avoid-break overflow-hidden"
                 >
                   <div>
                     <div className="saas-card-header">
                       <h2 className="type-section-title truncate">
-                        {lang === 'th' ? 'ตารางสอนวันนี้ของฉัน' : "Today's Teaching Schedule"}
+                        {lang === 'th' ? (isSchoolOrg ? 'ตารางสอนวันนี้ของฉัน' : 'ตารางปฏิบัติงานวันนี้ของฉัน') : "Today's Schedule"}
                       </h2>
                       <button
                         type="button"
                         onClick={() => onNavigate('timetable')}
                         className="no-print type-meta font-semibold text-[var(--color-primary-text)] hover:underline cursor-pointer shrink-0"
                       >
-                        {lang === 'th' ? 'ตารางทั้งหมด →' : 'Full timetable →'}
+                        {lang === 'th' ? 'ตารางทั้งหมด →' : 'Full schedule →'}
                       </button>
                     </div>
 
@@ -1699,8 +1712,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             {todayHoliday
                               ? (lang === 'th' ? `วันหยุดราชการ: ${todayHoliday.nameTh}` : `Holiday: ${todayHoliday.nameEn}`)
                               : isTodayWeekend
-                                ? (lang === 'th' ? 'วันหยุดสุดสัปดาห์ · ไม่มีคาบสอนปกติ' : 'Weekend · No classes scheduled')
-                                : (lang === 'th' ? 'วันนี้ยังไม่มีคาบสอนในตารางของคุณ' : 'No classes scheduled today')}
+                                ? (lang === 'th' ? `วันหยุดสุดสัปดาห์ · ไม่มี${orgTerms.periodUnit}ปกติ` : 'Weekend · No sessions scheduled')
+                                : (lang === 'th' ? `วันนี้ยังไม่มี${orgTerms.periodUnit}ในตารางของคุณ` : 'No sessions scheduled today')}
                           </p>
                           <div className="flex flex-wrap items-center justify-center gap-2">
                             {isModuleEnabled('timetable') && (
@@ -1710,7 +1723,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                 className="btn-tool-neutral px-3.5 py-2"
                               >
                                 <Calendar className="w-3.5 h-3.5" />
-                                <span>{lang === 'th' ? 'ดูตารางสอนรายสัปดาห์' : 'Weekly Timetable'}</span>
+                                <span>{lang === 'th' ? (isSchoolOrg ? 'ดูตารางสอนรายสัปดาห์' : 'ดูตารางรายสัปดาห์') : 'Weekly Schedule'}</span>
                               </button>
                             )}
                             {isModuleEnabled('gradebook') && (
@@ -1720,7 +1733,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                 className="btn-action-primary px-3.5 py-2"
                               >
                                 <Award className="w-3.5 h-3.5" />
-                                <span>{lang === 'th' ? 'สมุดคะแนน ปพ.5' : 'Gradebook ปพ.5'}</span>
+                                <span>{orgTerms.evaluationDoc}</span>
                               </button>
                             )}
                           </div>
@@ -1741,7 +1754,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                 <div className="flex items-center gap-3 min-w-0">
                                   <div className="w-10 h-10 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] flex flex-col items-center justify-center shrink-0 tabular-nums">
                                     <span className="text-[10px] font-medium text-[var(--color-text-muted)] leading-none">
-                                      {lang === 'th' ? 'คาบ' : 'P'}
+                                      {lang === 'th' ? (isSchoolOrg ? 'คาบ' : orgTerms.periodUnit) : 'P'}
                                     </span>
                                     <span className="text-sm font-bold text-[var(--color-text-title)] leading-tight">
                                       {slot.periodNumber}
@@ -1765,7 +1778,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                       className="btn-tool-neutral px-2.5 py-1.5 text-[11px]"
                                     >
                                       <Award className="w-3.5 h-3.5" />
-                                      <span>{lang === 'th' ? 'บันทึกคะแนน' : 'Record Grades'}</span>
+                                      <span>{lang === 'th' ? (isSchoolOrg ? 'บันทึกคะแนน' : orgTerms.evaluation) : orgTerms.evaluation}</span>
                                     </button>
                                   )}
                                   {teacherAttendanceTab && (
@@ -1827,7 +1840,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             onClick={() => onNavigate('gradebook')}
                             className="no-print type-meta font-semibold text-[var(--color-primary-text)] hover:underline cursor-pointer shrink-0"
                           >
-                            {lang === 'th' ? 'บันทึกคะแนน →' : 'Gradebook →'}
+                            {lang === 'th' ? `${isSchoolOrg ? 'บันทึกคะแนน' : orgTerms.evaluation} →` : `${orgTerms.evaluation} →`}
                           </button>
                         )
                       ) : (
@@ -1856,8 +1869,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           if (uncheckedTodayCount > 0 && !todayHoliday && !isTodayWeekend && teacherAttendanceTab === 'attendance') {
                             actionRows.push({
                               id: 'unchecked',
-                              label: lang === 'th' ? 'นักเรียนยังไม่เช็คชื่อวันนี้' : 'Unchecked Students Today',
-                              value: `${uncheckedTodayCount} ${lang === 'th' ? 'คน' : 'students'}`,
+                              label: lang === 'th' ? `${orgTerms.memberPlural}ยังไม่เช็คชื่อวันนี้` : `Unchecked ${orgTerms.memberPlural} Today`,
+                              value: `${uncheckedTodayCount} ${lang === 'th' ? 'คน' : ''}`,
                               icon: UserCheck,
                               urgent: true,
                               onClick: () => onNavigate('attendance'),
@@ -1876,7 +1889,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           if (ungradedHomeworkCount > 0 && isModuleEnabled('homework')) {
                             actionRows.push({
                               id: 'homework',
-                              label: lang === 'th' ? 'การบ้านรอตรวจให้คะแนน' : 'Homework to Grade',
+                              label: lang === 'th' ? `${orgTerms.task}รอตรวจให้คะแนน` : `${orgTerms.task} to Review`,
                               value: `${ungradedHomeworkCount} ${lang === 'th' ? 'ชิ้น' : 'items'}`,
                               icon: FileCheck2,
                               urgent: true,
@@ -2001,7 +2014,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
               {homeroomDigestEnabled && homeroomDigests.length > 0 && (
                 <section
-                  aria-label="สรุปแจ้งเตือนประจำวันสำหรับครูประจำชั้น"
+                  aria-label={`สรุปแจ้งเตือนประจำวันสำหรับ${orgTerms.homeroomLeader}`}
                   className="no-print saas-card overflow-hidden mt-4"
                 >
                   <div className="saas-card-header bg-[var(--color-card-subtle)] flex flex-wrap items-center justify-between gap-2">
@@ -2009,10 +2022,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <BellRing className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
                       <div>
                         <h2 className="type-section-title truncate">
-                          สรุปประจำวันห้องประจำชั้น (Homeroom Daily Digest)
+                          สรุปประจำวัน{orgTerms.groupSub} (Daily Digest)
                         </h2>
                         <p className="type-meta">
-                          ยังไม่เช็คอิน · ห้องพยาบาล · ยังไม่เช็คเอาท์ · บัตรรับตัว · เสี่ยง มส./ร ({todayStr})
+                          ยังไม่เช็คอิน · {orgTerms.infirmaryTitle} · ยังไม่เช็คเอาท์ · ติดตามความเสี่ยง ({todayStr})
                         </p>
                       </div>
                     </div>
@@ -2024,7 +2037,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         className="btn-action-primary px-3 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                       >
                         {isSendingHomeroomDigest ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-                        <span>ส่งสรุปเข้าแจ้งเตือนครูประจำชั้น</span>
+                        <span>ส่งสรุปเข้าแจ้งเตือน{orgTerms.homeroomLeader}</span>
                       </button>
                     )}
                   </div>
@@ -2036,7 +2049,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-bold text-[var(--color-text-title)]">
-                            ห้อง {digest.roomKey.startsWith('/') ? digest.room : digest.roomKey} ({digest.totalStudentsCount} คน)
+                            {orgTerms.groupSub} {digest.roomKey.startsWith('/') ? digest.room : digest.roomKey} ({digest.totalStudentsCount} คน)
                           </span>
                           <span
                             className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
@@ -2068,7 +2081,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <div className="saas-card-header">
                     <h2 className="type-section-title truncate">
                       {currentRole === 'parent'
-                        ? (lang === 'th' ? 'การมาเรียนของบุตรหลาน' : 'Child Check-in History')
+                        ? (lang === 'th' ? (isSchoolOrg ? 'การมาเรียนของบุตรหลาน' : `การลงเวลาของ${orgTerms.member}`) : `${orgTerms.member} Check-in History`)
                         : (lang === 'th' ? 'เช็คชื่อล่าสุด' : 'Recent Check-ins')}
                     </h2>
 
@@ -2119,7 +2132,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             onClick={() => onNavigate('timetable')}
                             className="btn-tool-neutral px-4 py-2 mx-auto"
                           >
-                            <span>{lang === 'th' ? 'ดูตารางเรียนบุตรหลาน' : 'View Child Timetable'}</span>
+                            <span>{lang === 'th' ? (isSchoolOrg ? 'ดูตารางเรียนบุตรหลาน' : `ดูตาราง${orgTerms.member}`) : `View ${orgTerms.member} Schedule`}</span>
                           </button>
                         ) : (
                           <button
@@ -2184,14 +2197,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <div>
                   <div className="saas-card-header">
                     <h2 className="type-section-title truncate">
-                      {lang === 'th' ? 'รายการสำคัญสำหรับผู้ปกครอง' : 'Family Action Items'}
+                      {lang === 'th' ? `รายการสำคัญสำหรับ${orgTerms.guardian}` : `${orgTerms.guardian} Action Items`}
                     </h2>
                     {(() => {
                       const headerTarget: { tab: NavTab; label: string } | null =
                         parentCanViewGrades
-                          ? { tab: 'gradebook', label: lang === 'th' ? 'ผลการเรียน →' : 'Grades →' }
+                          ? { tab: 'gradebook', label: lang === 'th' ? `${isSchoolOrg ? 'ผลการเรียน' : orgTerms.evaluation} →` : `${orgTerms.evaluation} →` }
                           : isModuleEnabled('timetable')
-                            ? { tab: 'timetable', label: lang === 'th' ? 'ตารางเรียน →' : 'Timetable →' }
+                            ? { tab: 'timetable', label: lang === 'th' ? 'ตารางเวลา →' : 'Schedule →' }
                             : null;
 
                       if (!headerTarget) return null;
@@ -2228,23 +2241,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       if (isModuleEnabled('timetable')) {
                         actionRows.push({
                           id: 'parent-timetable',
-                          label: lang === 'th' ? 'ตารางเรียนวันนี้ของบุตรหลาน' : 'Child’s Classes Today',
-                          value: `${todayScheduledSlots.length} ${lang === 'th' ? 'คาบ' : 'slots'}`,
+                          label: lang === 'th' ? (isSchoolOrg ? 'ตารางเรียนวันนี้ของบุตรหลาน' : `ตารางวันนี้ของ${orgTerms.member}`) : `${orgTerms.member}’s Schedule Today`,
+                          value: `${todayScheduledSlots.length} ${orgTerms.periodUnit}`,
                           onClick: () => onNavigate('timetable'),
                         });
                       }
                       if (parentCanViewGrades) {
                         actionRows.push({
                           id: 'parent-grades',
-                          label: lang === 'th' ? 'ตรวจสอบผลการเรียน' : 'Inspect Grades',
-                          value: `${scopedCourses.length} ${lang === 'th' ? 'วิชา' : 'courses'}`,
+                          label: lang === 'th' ? (isSchoolOrg ? 'ตรวจสอบผลการเรียน' : `ตรวจสอบ${orgTerms.evaluation}`) : `Inspect ${orgTerms.evaluation}`,
+                          value: `${scopedCourses.length} ${orgTerms.course}`,
                           onClick: () => onNavigate('gradebook'),
                         });
                       }
                       if (isModuleEnabled('announcements') && actionRows.length < 5) {
                         actionRows.push({
                           id: 'parent-announcements',
-                          label: lang === 'th' ? 'ข่าวสารและประกาศโรงเรียน' : 'School Announcements',
+                          label: lang === 'th' ? `ข่าวสารและประกาศ${orgTerms.orgUnit}` : `${orgTerms.orgUnit} Announcements`,
                           value: `${scopedAnnouncements.length} ${lang === 'th' ? 'ประกาศ' : 'posts'}`,
                           onClick: () => setDashboardTab('announcements'),
                         });
@@ -2282,7 +2295,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             {/* Print-Only Administrative Footer */}
             <div className="hidden print:flex items-center justify-between gap-4 pt-3 mt-4 border-t border-slate-300 text-[11px] text-[#475569]">
               <span>
-                {lang === 'th' ? systemConfig.schoolNameTh : systemConfig.schoolNameEn} · {lang === 'th' ? 'ระบบบริหารจัดการสถานศึกษา' : 'School Administration System'}
+                {lang === 'th' ? systemConfig.schoolNameTh : systemConfig.schoolNameEn} · {lang === 'th' ? (isSchoolOrg ? 'ระบบบริหารจัดการสถานศึกษา' : `ระบบบริหารจัดการ${orgTerms.orgUnit}`) : `${orgTerms.orgUnit} Administration System`}
               </span>
               <span className="tabular-nums">
                 {lang === 'th' ? `เอกสารรายงานอัตโนมัติ · ${printedAtLabel}` : `Generated Report · ${printedAtLabel}`}
@@ -2299,11 +2312,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <div className="flex items-center gap-2 min-w-0">
                 <TrendingUp className="w-4 h-4 text-[var(--color-primary-text)] shrink-0" />
                 <span className="type-card-title truncate">
-                  {lang === 'th' ? 'วิเคราะห์สถิติการมาเรียน ผลการเรียน และความก้าวหน้า' : 'Attendance Trends, Grade Analytics & Milestones'}
+                  {lang === 'th'
+                    ? (isSchoolOrg
+                        ? 'วิเคราะห์สถิติการมาเรียน ผลการเรียน และความก้าวหน้า'
+                        : `วิเคราะห์สถิติการลงเวลา ${orgTerms.evaluation} และความก้าวหน้า`)
+                    : `Attendance Trends, ${orgTerms.evaluation} & Milestones`}
                 </span>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                {canViewExecutiveMonitor && (
+                {canViewExecutiveMonitor && isSchoolOrg && (
                   <button
                     type="button"
                     onClick={() => setDashboardTab('obec_learning_areas')}
@@ -2407,7 +2424,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         )}
 
         {/* UNIFIED EXECUTIVE REPORTS INLINE SWITCHER */}
-        {canViewExecutiveMonitor &&
+        {canViewExecutiveMonitor && isSchoolOrg &&
           (dashboardTab === 'executive_monitor' ||
             dashboardTab === 'obec_learning_areas' ||
             dashboardTab === 'pp6_quality_overview') && (
@@ -2476,7 +2493,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         )}
 
         {/* UNIFIED LENS: OBEC 8 LEARNING AREAS EXECUTIVE EVALUATION */}
-        {dashboardTab === 'obec_learning_areas' && canViewExecutiveMonitor && (
+        {dashboardTab === 'obec_learning_areas' && canViewExecutiveMonitor && isSchoolOrg && (
           <div className="animate-in fade-in duration-150">
             <ObecLearningAreaExecutiveDashboard
               students={students}
@@ -2501,7 +2518,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         )}
 
         {/* UNIFIED LENS: EXECUTIVE PP.6 STUDENT QUALITY OVERVIEW */}
-        {dashboardTab === 'pp6_quality_overview' && canViewExecutiveMonitor && (
+        {dashboardTab === 'pp6_quality_overview' && canViewExecutiveMonitor && isSchoolOrg && (
           <div className="animate-in fade-in duration-150">
             <Pp6ExecutiveQualityDashboard
               students={students}
@@ -2525,6 +2542,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="animate-in fade-in duration-150">
             <ExecutiveEarlyWarningView
               schoolId={school?.id}
+              organizationType={school?.organizationType}
               students={students}
               teachers={teachers}
               attendance={attendance}
@@ -2627,8 +2645,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         className="px-2 py-1 type-meta rounded-md border border-[var(--color-border)] text-[var(--color-text-title)] bg-[var(--color-card)] max-w-full min-w-0 focus:outline-hidden"
                       >
                         <option value="all">{lang === 'th' ? 'ทุกบทบาท' : 'All Roles'}</option>
-                        <option value="student">{lang === 'th' ? 'นักเรียน' : 'Students'}</option>
-                        <option value="teacher">{lang === 'th' ? 'ครู' : 'Teachers'}</option>
+                        <option value="student">{orgTerms.memberPlural}</option>
+                        <option value="teacher">{orgTerms.leader}</option>
                       </select>
                     )}
                     <select
@@ -2638,8 +2656,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       className="px-2 py-1 type-meta rounded-md border border-[var(--color-border)] text-[var(--color-text-title)] bg-[var(--color-card)] max-w-full min-w-0 focus:outline-hidden"
                     >
                       <option value="all">{lang === 'th' ? 'เข้า & ออก' : 'All'}</option>
-                      <option value="check_in">{lang === 'th' ? 'เข้าเรียน' : 'Check-in'}</option>
-                      <option value="check_out">{lang === 'th' ? 'ออกโรงเรียน' : 'Check-out'}</option>
+                      <option value="check_in">{lang === 'th' ? (isSchoolOrg ? 'เข้าเรียน' : 'ลงเวลาเข้า') : 'Check-in'}</option>
+                      <option value="check_out">{lang === 'th' ? (isSchoolOrg ? 'ออกโรงเรียน' : 'ลงเวลาออก') : 'Check-out'}</option>
                     </select>
                   </div>
                 </div>
@@ -2684,14 +2702,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <p className="type-kpi-sm mt-1 tabular-nums">{totalForDate}</p>
               <p className="type-meta mt-0.5 tabular-nums">
                 {!isRestrictedPersonalRole
-                  ? (lang === 'th' ? `นร. ${studentCheckIns} · ครู ${teacherCheckIns}` : `S: ${studentCheckIns} · T: ${teacherCheckIns}`)
+                  ? (lang === 'th' ? `${orgTerms.member} ${studentCheckIns} · ${orgTerms.leader} ${teacherCheckIns}` : `${studentCheckIns} · ${teacherCheckIns}`)
                   : (lang === 'th' ? 'รายการวันนี้' : 'records')}
               </p>
             </div>
             <div className="p-3 text-center">
               <p className="type-meta text-emerald-700 dark:text-emerald-300 flex items-center justify-center gap-1">
                 <LogIn className="w-3.5 h-3.5" />
-                <span>{lang === 'th' ? 'เข้าเรียน (ตรงเวลา)' : 'Check-ins'}</span>
+                <span>{lang === 'th' ? (isSchoolOrg ? 'เข้าเรียน (ตรงเวลา)' : 'ลงเวลาเข้า (ตรงเวลา)') : 'Check-ins'}</span>
               </p>
               <p className="type-kpi-sm text-emerald-700 dark:text-emerald-300 mt-1 tabular-nums">{checkInsCount}</p>
               <p className="type-meta text-emerald-700 dark:text-emerald-400 mt-0.5 tabular-nums">{lang === 'th' ? `ตรงเวลา ${presentCount} คน` : `On-time: ${presentCount}`}</p>
@@ -2725,11 +2743,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <div>
                     <h3 className="type-card-title flex items-center gap-1.5">
                       <Clock className="w-4 h-4 text-[var(--color-primary)]" />
-                      <span>{lang === 'th' ? 'การเข้า-ออกโรงเรียนรายช่วงเวลา' : 'Traffic Distribution by Time Window'}</span>
+                      <span>{lang === 'th' ? (isSchoolOrg ? 'การเข้า-ออกโรงเรียนรายช่วงเวลา' : `การเข้า-ออก${orgTerms.orgUnit}รายช่วงเวลา`) : 'Traffic Distribution by Time Window'}</span>
                     </h3>
                     <p className="type-meta">
                       {lang === 'th'
-                        ? `ความหนาแน่นหน้าประตู · ${selectedDate}`
+                        ? `${isSchoolOrg ? 'ความหนาแน่นหน้าประตู' : 'ความหนาแน่นจุดลงเวลา'} · ${selectedDate}`
                         : `Hourly gate traffic · ${selectedDate}`}
                     </p>
                   </div>
@@ -2770,7 +2788,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <span>{lang === 'th' ? 'ความตรงเวลา & GPS' : 'Punctuality & GPS'}</span>
                   </h3>
                   <p className="type-meta mt-0.5">
-                    {lang === 'th' ? 'ตรวจสอบระยะห่างจากสถานศึกษา' : 'Geofence proximity verification'}
+                    {lang === 'th' ? `ตรวจสอบระยะห่างจาก${orgTerms.orgUnit}` : 'Geofence proximity verification'}
                   </p>
                 </div>
 
@@ -2919,7 +2937,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           <span>{isCheckOut ? (lang === 'th' ? 'ออก' : 'Exit') : (lang === 'th' ? 'เข้า' : 'Entry')}</span>
                         </span>
                         <span aria-hidden="true">·</span>
-                        <span>{isTeacher ? (lang === 'th' ? 'ครู' : 'Staff') : (lang === 'th' ? 'นักเรียน' : 'Student')}</span>
+                        <span>{isTeacher ? orgTerms.leader : orgTerms.member}</span>
                       </div>
 
                       <div className="flex items-center gap-1 font-mono font-semibold text-[var(--color-text-body)]">
@@ -2946,7 +2964,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           {rec.userName || (lang === 'th' ? 'ผู้ใช้งานระบบ' : 'System User')}
                         </p>
                         <p className="type-meta truncate">
-                          {rec.userDepartmentOrRoom || rec.userRole || (lang === 'th' ? 'โรงเรียน' : 'School')}
+                          {rec.userDepartmentOrRoom || rec.userRole || orgTerms.orgUnit}
                         </p>
                         <div className="pt-0.5">
                           {rec.status === 'present' ? (
@@ -2971,7 +2989,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         <span className="truncate">
                           {rec.location?.distanceMeters !== undefined 
                             ? (lang === 'th' ? `ห่าง ${rec.location.distanceMeters} ม.` : `${rec.location.distanceMeters}m away`)
-                            : (lang === 'th' ? 'ในเขตพื้นที่' : 'On campus')}
+                            : (lang === 'th' ? 'ในเขตพื้นที่' : 'On site')}
                         </span>
                       </div>
 
@@ -2997,7 +3015,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <div className="flex items-center gap-2 min-w-0">
                   <Activity className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <h2 className="type-section-title">
-                    {lang === 'th' ? 'บันทึกเข้า-ออกประตูวันนี้' : 'Live Gate Check-in Feed'}
+                    {lang === 'th' ? (isSchoolOrg ? 'บันทึกเข้า-ออกประตูวันนี้' : 'บันทึกลงเวลาเข้า-ออกวันนี้') : 'Live Check-in Feed'}
                   </h2>
                   <span className="type-meta font-semibold text-emerald-700 dark:text-emerald-300">
                     · {lang === 'th' ? 'อัปเดตล่าสุด' : 'Live'}
@@ -3068,6 +3086,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         {dashboardTab === 'innovative_hub' && (
           <DashboardInnovationHubPanel
             lang={lang}
+            organizationType={school?.organizationType}
             canViewEarlyWarning={canViewEarlyWarning}
             isModuleEnabled={isModuleEnabled}
             innovationPage={innovationPage}
@@ -3081,6 +3100,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         {dashboardTab === 'announcements' && (
           <DashboardAnnouncementsAndHonorPanel
             lang={lang}
+            organizationType={school?.organizationType}
             currentRole={currentRole}
             scopedAnnouncements={scopedAnnouncements}
             topStudents={topStudents}
@@ -3096,6 +3116,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <DashboardPhotoDrawer
         record={selectedPhotoRecord}
         lang={lang}
+        organizationType={school?.organizationType}
         fallbackAvatarSvg={fallbackAvatarSvg}
         onClose={() => setSelectedPhotoRecord(null)}
       />

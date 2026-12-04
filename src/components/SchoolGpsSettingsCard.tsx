@@ -25,6 +25,7 @@ import {
   isValidCoordinatePair,
   sanitizeSchoolCampusGates,
 } from '../lib/schoolGps';
+import { getOrgTerms } from '../lib/orgTerminology';
 
 interface SchoolGpsSettingsCardProps {
   activeSchool: School;
@@ -47,6 +48,12 @@ export const SchoolGpsSettingsCard: React.FC<SchoolGpsSettingsCardProps> = ({
   onSaveCampusGates,
   onUpdateSchoolCoordinates,
 }) => {
+  const orgTerms = useMemo(
+    () => getOrgTerms(activeSchool.organizationType, lang),
+    [activeSchool.organizationType, lang]
+  );
+  const isSchoolOrg = orgTerms.orgType === 'school';
+  const gateNounTh = isSchoolOrg ? 'ประตูโรงเรียน' : 'จุดเช็คอิน / ประตู';
   const canManageGeofence = currentRole === 'admin' || currentRole === 'super_admin';
   const [activeTab, setActiveTab] = useState<GpsSubTab>('center_geofence');
 
@@ -221,8 +228,8 @@ export const SchoolGpsSettingsCard: React.FC<SchoolGpsSettingsCardProps> = ({
         type: 'error',
         message:
           lang === 'th'
-            ? 'กรุณากำหนดพิกัด GPS จริงของโรงเรียนก่อนทดสอบระยะทาง'
-            : 'Please set real school GPS coordinates before testing distance.',
+            ? `กรุณากำหนดพิกัด GPS จริงของ${orgTerms.orgUnit}ก่อนทดสอบระยะทาง`
+            : `Please set real ${orgTerms.orgUnit.toLowerCase()} GPS coordinates before testing distance.`,
       });
       return;
     }
@@ -270,8 +277,8 @@ export const SchoolGpsSettingsCard: React.FC<SchoolGpsSettingsCardProps> = ({
         type: 'error',
         message:
           lang === 'th'
-            ? 'กรุณาดึงพิกัด GPS จริงหรือกรอกละติจูด/ลองจิจูดของโรงเรียนในแท็บที่ 1 ก่อนเพิ่มจุดเช็คชื่อ'
-            : 'Please set valid school coordinates in Tab 1 before adding a new gate.',
+            ? `กรุณาดึงพิกัด GPS จริงหรือกรอกละติจูด/ลองจิจูดของ${orgTerms.orgUnit}ในแท็บที่ 1 ก่อนเพิ่มจุดเช็คชื่อ`
+            : `Please set valid ${orgTerms.orgUnit.toLowerCase()} coordinates in Tab 1 before adding a new gate.`,
       });
       return;
     }
@@ -305,8 +312,8 @@ export const SchoolGpsSettingsCard: React.FC<SchoolGpsSettingsCardProps> = ({
         type: 'error',
         message:
           lang === 'th'
-            ? 'ต้องมีจุดเช็คชื่อพิกัด Geofence อย่างน้อย 1 จุดในโรงเรียน'
-            : 'At least one campus gate must remain.',
+            ? `ต้องมีจุดเช็คชื่อพิกัด Geofence อย่างน้อย 1 จุดใน${orgTerms.orgUnit}`
+            : 'At least one check-in gate must remain.',
       });
       return;
     }
@@ -386,8 +393,8 @@ export const SchoolGpsSettingsCard: React.FC<SchoolGpsSettingsCardProps> = ({
     if (gatesToSave.length === 0) {
       setSaveError(
         lang === 'th'
-          ? 'กรุณาดึงพิกัด GPS จริงของโรงเรียน หรือกรอกละติจูดและลองจิจูดให้ถูกต้องก่อนบันทึก'
-          : 'Please detect or enter valid real school GPS coordinates before saving.'
+          ? `กรุณาดึงพิกัด GPS จริงของ${orgTerms.orgUnit} หรือกรอกละติจูดและลองจิจูดให้ถูกต้องก่อนบันทึก`
+          : `Please detect or enter valid real ${orgTerms.orgUnit.toLowerCase()} GPS coordinates before saving.`
       );
       return;
     }
@@ -424,13 +431,13 @@ export const SchoolGpsSettingsCard: React.FC<SchoolGpsSettingsCardProps> = ({
       if (!savedToDatabase) {
         setSaveWarning(
           lang === 'th'
-            ? 'บันทึกไว้ในอุปกรณ์นี้เท่านั้น กรุณาตรวจสอบตาราง school_campus_gates ใน Supabase เพื่อให้ทุกคนในโรงเรียนใช้พิกัดร่วมกัน'
-            : 'Saved locally only. Ensure the school_campus_gates table is installed in Supabase to sync across devices.'
+            ? `บันทึกไว้ในอุปกรณ์นี้เท่านั้น กรุณาตรวจสอบตาราง school_campus_gates ใน Supabase เพื่อให้ทุกคนใน${orgTerms.orgUnit}ใช้พิกัดร่วมกัน`
+            : `Saved locally only. Ensure the school_campus_gates table is installed in Supabase to sync across your ${orgTerms.orgUnit.toLowerCase()}.`
         );
       }
       setTimeout(() => setSaveSuccess(false), 3500);
     } catch (e) {
-      setSaveError(e instanceof Error ? e.message : 'บันทึกพิกัดโรงเรียนไม่สำเร็จ');
+      setSaveError(e instanceof Error ? e.message : `บันทึกพิกัด${orgTerms.orgUnit}ไม่สำเร็จ`);
     } finally {
       setIsSaving(false);
     }
@@ -446,7 +453,7 @@ export const SchoolGpsSettingsCard: React.FC<SchoolGpsSettingsCardProps> = ({
               <MapPin className="w-4 h-4" />
             </span>
             <h2 className="text-sm sm:text-base font-bold text-white flex items-center gap-2 flex-wrap">
-              <span>{lang === 'th' ? 'กำหนดพิกัด GPS ประจำโรงเรียน' : 'School GPS & Geofence Settings'}</span>
+              <span>{lang === 'th' ? `กำหนดพิกัด GPS ประจำ${orgTerms.orgUnit}` : `${orgTerms.orgUnit} GPS & Geofence Settings`}</span>
               <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-white/15 text-white border border-white/25">
                 {activeSchool.nameTh}
               </span>
@@ -454,8 +461,8 @@ export const SchoolGpsSettingsCard: React.FC<SchoolGpsSettingsCardProps> = ({
           </div>
           <p className="text-xs text-white/85 leading-relaxed">
             {lang === 'th'
-              ? 'เฉพาะผู้ดูแลระบบโรงเรียนกำหนดพิกัด รัศมี และจุดประตูเช็คชื่อจริงสำหรับนักเรียนและครูทุกคน'
-              : 'School administrators configure real GPS coordinates, radius, and check-in gates for all students and staff.'}
+              ? `เฉพาะ${orgTerms.adminLabel}กำหนดพิกัด รัศมี และจุดเช็คชื่อจริงสำหรับ${orgTerms.member}และ${orgTerms.leader}ทุกคน`
+              : `${orgTerms.orgUnit} administrators configure real GPS coordinates, radius, and check-in gates for all ${orgTerms.memberPlural.toLowerCase()} and staff.`}
           </p>
         </div>
 
@@ -467,7 +474,7 @@ export const SchoolGpsSettingsCard: React.FC<SchoolGpsSettingsCardProps> = ({
             className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-bold text-xs shadow-md transition cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Save className="w-3.5 h-3.5 text-slate-950" />
-            <span>{isSaving ? 'กำลังบันทึก...' : lang === 'th' ? 'บันทึกพิกัดโรงเรียน' : 'Save School GPS'}</span>
+            <span>{isSaving ? 'กำลังบันทึก...' : lang === 'th' ? `บันทึกพิกัด${orgTerms.orgUnit}` : `Save ${orgTerms.orgUnit} GPS`}</span>
           </button>
         </div>
       </div>
@@ -542,7 +549,7 @@ export const SchoolGpsSettingsCard: React.FC<SchoolGpsSettingsCardProps> = ({
           }`}
         >
           <Layers className="w-3.5 h-3.5" />
-          <span>2. จุดเช็คชื่อ &amp; ประตูโรงเรียน ({gatesList.length} จุด)</span>
+          <span>2. จุดเช็คชื่อ &amp; {gateNounTh} ({gatesList.length} จุด)</span>
         </button>
 
         <button
@@ -566,7 +573,7 @@ export const SchoolGpsSettingsCard: React.FC<SchoolGpsSettingsCardProps> = ({
 
       {/* Main Tab Content Panel */}
       <div className="space-y-3">
-        {/* TAB 1: SCHOOL CENTER & GEOFENCE RADIUS */}
+        {/* TAB 1: CENTER & GEOFENCE RADIUS */}
         {activeTab === 'center_geofence' && (
           <div className="space-y-3">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
@@ -576,7 +583,7 @@ export const SchoolGpsSettingsCard: React.FC<SchoolGpsSettingsCardProps> = ({
                   <div className="flex items-center gap-2">
                     <Compass className="w-4 h-4 text-[var(--color-primary-text)]" />
                     <h3 className="text-xs font-bold text-[var(--color-text-title)] uppercase tracking-wider">
-                      พิกัด GPS จริงของโรงเรียน (Latitude / Longitude)
+                      พิกัด GPS จริงของ{orgTerms.orgUnit} (Latitude / Longitude)
                     </h3>
                   </div>
 
@@ -595,7 +602,7 @@ export const SchoolGpsSettingsCard: React.FC<SchoolGpsSettingsCardProps> = ({
                   <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-2">
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700 dark:text-amber-300" />
                     <span>
-                      ยังไม่ได้ตั้งค่าพิกัด GPS ของโรงเรียน กรุณากดปุ่ม &quot;ดึงพิกัดจากตำแหน่งปัจจุบัน&quot; ณ บริเวณโรงเรียน หรือกรอกค่าละติจูด/ลองจิจูดจริงจาก Google Maps แล้วกดบันทึก
+                      ยังไม่ได้ตั้งค่าพิกัด GPS ของ{orgTerms.orgUnit} กรุณากดปุ่ม &quot;ดึงพิกัดจากตำแหน่งปัจจุบัน&quot; ณ บริเวณ{orgTerms.orgUnit} หรือกรอกค่าละติจูด/ลองจิจูดจริงจาก Google Maps แล้วกดบันทึก
                     </span>
                   </div>
                 )}
@@ -611,7 +618,7 @@ export const SchoolGpsSettingsCard: React.FC<SchoolGpsSettingsCardProps> = ({
                       disabled={!canManageGeofence}
                       value={schoolLatText}
                       onChange={(e) => setSchoolLatText(e.target.value)}
-                      placeholder="กรอกละติจูดจริงของโรงเรียน"
+                      placeholder={`กรอกละติจูดจริงของ${orgTerms.orgUnit}`}
                       className="w-full px-3 py-2 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] text-xs font-mono font-bold focus:ring-2 focus:ring-[var(--color-primary)] focus:outline-hidden"
                     />
                   </div>
@@ -626,7 +633,7 @@ export const SchoolGpsSettingsCard: React.FC<SchoolGpsSettingsCardProps> = ({
                       disabled={!canManageGeofence}
                       value={schoolLngText}
                       onChange={(e) => setSchoolLngText(e.target.value)}
-                      placeholder="กรอกลองจิจูดจริงของโรงเรียน"
+                      placeholder={`กรอกลองจิจูดจริงของ${orgTerms.orgUnit}`}
                       className="w-full px-3 py-2 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] text-xs font-mono font-bold focus:ring-2 focus:ring-[var(--color-primary)] focus:outline-hidden"
                     />
                   </div>
@@ -706,9 +713,9 @@ export const SchoolGpsSettingsCard: React.FC<SchoolGpsSettingsCardProps> = ({
                     สถานะพิกัด GPS ที่ใช้งานจริง
                   </h3>
                   <ol className="space-y-2 text-xs text-[var(--color-text-body)] list-decimal list-inside leading-relaxed">
-                    <li>ยืนที่บริเวณประตูหลักของโรงเรียน แล้วกดปุ่ม &quot;ดึงพิกัดจากตำแหน่งปัจจุบัน&quot; หรือนำพิกัดจริงจาก Google Maps มากรอก</li>
-                    <li>กำหนดรัศมีเช็คชื่อที่เหมาะสมกับพื้นที่โรงเรียน (เช่น 100–300 เมตร)</li>
-                    <li>กด &quot;บันทึกพิกัดโรงเรียน&quot; เพื่อส่งพิกัดจริงไปยังเครื่องนักเรียนและครูทุกคนทันที</li>
+                    <li>ยืนที่บริเวณประตูหลักของ{orgTerms.orgUnit} แล้วกดปุ่ม &quot;ดึงพิกัดจากตำแหน่งปัจจุบัน&quot; หรือนำพิกัดจริงจาก Google Maps มากรอก</li>
+                    <li>กำหนดรัศมีเช็คชื่อที่เหมาะสมกับพื้นที่{orgTerms.orgUnit} (เช่น 100–300 เมตร)</li>
+                    <li>กด &quot;บันทึกพิกัด{orgTerms.orgUnit}&quot; เพื่อส่งพิกัดจริงไปยังเครื่อง{orgTerms.member}และ{orgTerms.leader}ทุกคนทันที</li>
                   </ol>
                 </div>
 
@@ -750,10 +757,10 @@ export const SchoolGpsSettingsCard: React.FC<SchoolGpsSettingsCardProps> = ({
               <div>
                 <h3 className="text-xs font-bold text-[var(--color-text-title)] uppercase tracking-wider flex items-center gap-1.5">
                   <MapPin className="w-3.5 h-3.5 text-indigo-700 dark:text-indigo-300" />
-                  <span>จุดตรวจสแกนเข้าเรียนและประตูโรงเรียน ({gatesList.length} จุด)</span>
+                  <span>จุดตรวจสแกน{isSchoolOrg ? 'เข้าเรียน' : 'เข้างาน/กิจกรรม'}และ{gateNounTh} ({gatesList.length} จุด)</span>
                 </h3>
                 <p className="text-[11px] text-[var(--color-text-muted)]">
-                  นักเรียนและครูจะเช็คชื่อได้เมื่ออยู่ภายในรัศมีของจุดตรวจจริงที่โรงเรียนกำหนดไว้เท่านั้น
+                  {orgTerms.member}และ{orgTerms.leader}จะเช็คชื่อได้เมื่ออยู่ภายในรัศมีของจุดตรวจจริงที่{orgTerms.orgUnit}กำหนดไว้เท่านั้น
                 </p>
               </div>
 
@@ -772,10 +779,10 @@ export const SchoolGpsSettingsCard: React.FC<SchoolGpsSettingsCardProps> = ({
               <div className="p-6 rounded-xl border border-dashed border-[var(--color-border)] bg-[var(--color-card-subtle)] text-center space-y-2">
                 <MapPin className="w-6 h-6 text-[var(--color-text-muted)] mx-auto" />
                 <p className="text-xs font-semibold text-[var(--color-text-title)]">
-                  ยังไม่มีจุดเช็คชื่อพิกัด GPS ของโรงเรียน
+                  ยังไม่มีจุดเช็คชื่อพิกัด GPS ของ{orgTerms.orgUnit}
                 </p>
                 <p className="text-[11px] text-[var(--color-text-muted)]">
-                  กรุณาดึงพิกัด GPS จริงในแท็บที่ 1 หรือกด &quot;เพิ่มจุดตรวจใหม่&quot; เพื่อสร้างประตูเช็คชื่อแรกของโรงเรียน
+                  กรุณาดึงพิกัด GPS จริงในแท็บที่ 1 หรือกด &quot;เพิ่มจุดตรวจใหม่&quot; เพื่อสร้างจุดเช็คชื่อแรกของ{orgTerms.orgUnit}
                 </p>
               </div>
             ) : (
@@ -951,8 +958,8 @@ export const SchoolGpsSettingsCard: React.FC<SchoolGpsSettingsCardProps> = ({
 
               <p className="text-xs text-[var(--color-text-body)] leading-relaxed">
                 {hasValidCenterCoords
-                  ? `ระบบจะอ่านพิกัดดาวเทียมจริงจากอุปกรณ์ปัจจุบัน และคำนวณระยะห่างถึงศูนย์กลางโรงเรียน (${parsedLat.toFixed(6)}, ${parsedLng.toFixed(6)})`
-                  : 'ยังไม่ได้ตั้งค่าพิกัดโรงเรียน กรุณากำหนดพิกัดจริงในแท็บที่ 1 ก่อนทดสอบระยะห่าง'}
+                  ? `ระบบจะอ่านพิกัดดาวเทียมจริงจากอุปกรณ์ปัจจุบัน และคำนวณระยะห่างถึงศูนย์กลาง${orgTerms.orgUnit} (${parsedLat.toFixed(6)}, ${parsedLng.toFixed(6)})`
+                  : `ยังไม่ได้ตั้งค่าพิกัด${orgTerms.orgUnit} กรุณากำหนดพิกัดจริงในแท็บที่ 1 ก่อนทดสอบระยะห่าง`}
               </p>
 
               {testResult ? (
@@ -972,8 +979,8 @@ export const SchoolGpsSettingsCard: React.FC<SchoolGpsSettingsCardProps> = ({
                       )}
                       <span>
                         {testResult.isInside
-                          ? 'อยู่ในขอบเขตรั้วโรงเรียน (สามารถเช็คชื่อได้)'
-                          : 'อยู่นอกขอบเขตรั้วโรงเรียน (เช็คชื่อไม่ได้)'}
+                          ? `อยู่ในขอบเขตพื้นที่${orgTerms.orgUnit} (สามารถเช็คชื่อได้)`
+                          : `อยู่นอกขอบเขตพื้นที่${orgTerms.orgUnit} (เช็คชื่อไม่ได้)`}
                       </span>
                     </span>
                     <span className="font-mono font-black text-base tabular-nums">
@@ -992,7 +999,7 @@ export const SchoolGpsSettingsCard: React.FC<SchoolGpsSettingsCardProps> = ({
                 </div>
               ) : (
                 <div className="p-4 rounded-xl border border-dashed border-[var(--color-border)] text-center text-xs text-[var(--color-text-muted)]">
-                  กดปุ่ม &quot;คำนวณระยะห่างจริงเดี๋ยวนี้&quot; เพื่อตรวจสอบตำแหน่งปัจจุบันของคุณเทียบกับพิกัดโรงเรียน
+                  กดปุ่ม &quot;คำนวณระยะห่างจริงเดี๋ยวนี้&quot; เพื่อตรวจสอบตำแหน่งปัจจุบันของคุณเทียบกับพิกัด{orgTerms.orgUnit}
                 </div>
               )}
 

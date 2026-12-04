@@ -9,6 +9,8 @@ import {
 } from 'lucide-react';
 import { PagedList } from '../PagedList';
 import { BaseModal } from '../common/BaseModal';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
+import { ORGANIZATION_TYPE_META, normalizeOrganizationType } from '../../lib/orgTerminology';
 
 interface SchoolSwitcherModalProps {
   schools: School[];
@@ -27,6 +29,11 @@ export const SchoolSwitcherModal: React.FC<SchoolSwitcherModalProps> = ({
   lang,
   isInspectionPrompt = false,
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang, activeSchool?.organizationType);
+  const hasNonSchoolEntries = schools.some((s) => normalizeOrganizationType(s.organizationType) !== 'school');
+  const orgNounTh = isSchool && !hasNonSchoolEntries ? 'โรงเรียน' : isSchool ? 'องค์กร / โรงเรียน' : terms.orgUnit;
+  const orgNounEn = isSchool && !hasNonSchoolEntries ? 'School' : isSchool ? 'Organization / School' : terms.orgUnit;
+
   return (
     <BaseModal
       isOpen={true}
@@ -35,25 +42,29 @@ export const SchoolSwitcherModal: React.FC<SchoolSwitcherModalProps> = ({
       title={
         isInspectionPrompt
           ? lang === 'th'
-            ? 'เลือกโรงเรียนเพื่อเข้าตรวจสอบข้อมูล (School Inspection)'
-            : 'Select School to Inspect'
+            ? `เลือก${orgNounTh}เพื่อเข้าตรวจสอบข้อมูล (Inspection)`
+            : `Select ${orgNounEn} to Inspect`
           : lang === 'th'
-            ? 'ข้อมูลสถาบันการศึกษา (School Institution)'
-            : 'School Institution Info'
+            ? isSchool && !hasNonSchoolEntries
+              ? 'ข้อมูลสถาบันการศึกษา (School Institution)'
+              : `ข้อมูล${terms.orgUnit} (Organization Info)`
+            : `${orgNounEn} Info`
       }
       subtitle={
         isInspectionPrompt
           ? lang === 'th'
-            ? 'เข้าสู่ระบบภายในของโรงเรียนเพื่อตรวจสอบการทำงาน (สามารถกลับมาหน้าผู้พัฒนาได้ตลอด)'
-            : 'Inspect a school workspace directly and exit back to Developer Mode anytime.'
+            ? `เข้าสู่ระบบภายในของ${orgNounTh}เพื่อตรวจสอบการทำงาน (สามารถกลับมาหน้าผู้พัฒนาได้ตลอด)`
+            : `Inspect a workspace directly and exit back to Developer Mode anytime.`
           : lang === 'th'
-            ? 'แสดงเฉพาะโรงเรียนที่บัญชีของคุณมีสิทธิ์เข้าถึง'
-            : 'Only schools your account is authorized to access are shown.'
+            ? `แสดงเฉพาะ${orgNounTh}ที่บัญชีของคุณมีสิทธิ์เข้าถึง`
+            : `Only organizations your account is authorized to access are shown.`
       }
       icon={<Building2 className="w-5 h-5" />}
       footer={
         <span className="text-xs text-[var(--color-text-muted)]">
-          {lang === 'th' ? `ระบบมีทั้งหมด ${schools.length} โรงเรียน` : `Total ${schools.length} Schools`}
+          {lang === 'th'
+            ? `ระบบมีทั้งหมด ${schools.length} ${isSchool && !hasNonSchoolEntries ? 'โรงเรียน' : 'แห่ง'}`
+            : `Total ${schools.length} ${isSchool && !hasNonSchoolEntries ? 'Schools' : 'Organizations'}`}
         </span>
       }
     >
@@ -63,6 +74,9 @@ export const SchoolSwitcherModal: React.FC<SchoolSwitcherModalProps> = ({
           pageSize={3}
           renderItem={(sch) => {
             const isActive = !isInspectionPrompt && activeSchool.id === sch.id;
+            const schOrgType = normalizeOrganizationType(sch.organizationType);
+            const schOrgMeta = ORGANIZATION_TYPE_META[schOrgType];
+            const isRowSchool = schOrgType === 'school';
             return (
               <div
                 key={sch.id}
@@ -92,10 +106,10 @@ export const SchoolSwitcherModal: React.FC<SchoolSwitcherModalProps> = ({
                     <span className="opacity-50">•</span>
                     <span className="flex items-center gap-1">
                       <Users className="w-3.5 h-3.5" />
-                      {sch.studentsCount.toLocaleString()} {lang === 'th' ? 'คน' : 'students'}
+                      {sch.studentsCount.toLocaleString()} {lang === 'th' ? 'คน' : isRowSchool ? 'students' : 'members'}
                     </span>
                     <span className="opacity-50">•</span>
-                    <span className="capitalize">{sch.type}</span>
+                    <span>{lang === 'th' ? schOrgMeta.shortTh : schOrgMeta.shortEn}</span>
                   </div>
                 </div>
 

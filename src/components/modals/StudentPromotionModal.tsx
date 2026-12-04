@@ -22,6 +22,7 @@ import {
   Calendar
 } from 'lucide-react';
 import { BaseModal } from '../common/BaseModal';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface StudentPromotionModalProps {
   isOpen: boolean;
@@ -46,6 +47,7 @@ export const StudentPromotionModal: React.FC<StudentPromotionModalProps> = ({
   students,
   onPromoteStudents,
 }) => {
+  const { isSchool, terms } = useOrgTerminology('th');
   // Extract distinct grade levels and rooms from existing students
   const availableGrades = useMemo(() => {
     const set = new Set<string>();
@@ -172,7 +174,7 @@ export const StudentPromotionModal: React.FC<StudentPromotionModalProps> = ({
         return {
           ...s,
           status: 'graduated' as StudentStatus,
-          gradeLevel: 'สำเร็จการศึกษา (Graduated)',
+          gradeLevel: isSchool ? 'สำเร็จการศึกษา (Graduated)' : 'สำเร็จหลักสูตร / สิ้นสุดรอบ (Completed)',
         };
       } else if (action === 'repeat') {
         return {
@@ -215,14 +217,20 @@ export const StudentPromotionModal: React.FC<StudentPromotionModalProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base sm:text-lg font-bold tracking-tight text-white">
-                  ระบบเลื่อนชั้นเรียนข้ามปีการศึกษา (Academic Year Grade Promotion)
+                  {isSchool
+                    ? 'ระบบเลื่อนชั้นเรียนข้ามปีการศึกษา (Academic Year Grade Promotion)'
+                    : `ระบบปรับ${terms.group}/${terms.groupSub}ประจำ${terms.termYearLabel}`}
                 </h2>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-200 border border-blue-400/40 font-bold uppercase">
-                  DMC / SIS
-                </span>
+                {isSchool && (
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-200 border border-blue-400/40 font-bold uppercase">
+                    DMC / SIS
+                  </span>
+                )}
               </div>
               <p className="text-xs text-blue-100/90 mt-0.5">
-                ส่งต่อนักเรียนขึ้นระดับชั้นถัดไป ย้ายห้องเรียน หรือบันทึกสำเร็จการศึกษา (ม.6/ป.6/อ.3) เมื่อสิ้นปีการศึกษา
+                {isSchool
+                  ? 'ส่งต่อนักเรียนขึ้นระดับชั้นถัดไป ย้ายห้องเรียน หรือบันทึกสำเร็จการศึกษา (ม.6/ป.6/อ.3) เมื่อสิ้นปีการศึกษา'
+                  : `ปรับระดับ${terms.member} ย้าย${terms.groupSub} หรือบันทึกสำเร็จหลักสูตร/สิ้นสุดสถานะประจำ${terms.termYearLabel}`}
               </p>
             </div>
           </div>
@@ -242,7 +250,7 @@ export const StudentPromotionModal: React.FC<StudentPromotionModalProps> = ({
             {/* 1. Source Grade */}
             <div>
               <label className="block text-[var(--color-text-title)] font-bold mb-1">
-                1. ชั้นเรียนปัจจุบัน (Source)
+                {isSchool ? '1. ชั้นเรียนปัจจุบัน (Source)' : `1. ${terms.group}ปัจจุบัน (Source)`}
               </label>
               <select
                 value={selectedSourceGrade}
@@ -260,14 +268,14 @@ export const StudentPromotionModal: React.FC<StudentPromotionModalProps> = ({
             {/* 2. Source Room */}
             <div>
               <label className="block text-[var(--color-text-title)] font-bold mb-1">
-                2. ห้องเรียนปัจจุบัน
+                2. {terms.groupSub}ปัจจุบัน
               </label>
               <select
                 value={selectedSourceRoom}
                 onChange={(e) => setSelectedSourceRoom(e.target.value)}
                 className="w-full px-3 py-2 text-xs rounded-xl bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-title)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]"
               >
-                <option value="all">ทุกห้องเรียน ({sourceStudents.length} คน)</option>
+                <option value="all">ทุก{terms.groupSub} ({sourceStudents.length} คน)</option>
                 {availableRoomsForGrade.map((r) => (
                   <option key={r} value={r}>
                     {r}
@@ -279,17 +287,19 @@ export const StudentPromotionModal: React.FC<StudentPromotionModalProps> = ({
             {/* 3. Target Grade */}
             <div>
               <label className="block text-[var(--color-text-title)] font-bold mb-1">
-                3. เลื่อนขึ้นเป็นระดับชั้น (Target)
+                {isSchool ? '3. เลื่อนขึ้นเป็นระดับชั้น (Target)' : `3. ปรับขึ้นเป็น${terms.group} (Target)`}
               </label>
               <input
                 list="promotion-target-grades"
                 value={targetGrade}
                 onChange={(e) => setTargetGrade(e.target.value)}
-                placeholder="เลือกระดับชั้นใหม่"
+                placeholder={`เลือก${terms.group}ใหม่`}
                 className="w-full px-3 py-2 text-xs rounded-xl bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-title)] font-bold text-[var(--color-primary-text)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]"
               />
               <datalist id="promotion-target-grades">
-                <option value="สำเร็จการศึกษา (Graduated)">สำเร็จการศึกษา (Graduated)</option>
+                <option value={isSchool ? 'สำเร็จการศึกษา (Graduated)' : 'สำเร็จหลักสูตร / สิ้นสุดรอบ (Completed)'}>
+                  {isSchool ? 'สำเร็จการศึกษา (Graduated)' : 'สำเร็จหลักสูตร / สิ้นสุดรอบ (Completed)'}
+                </option>
                 {ALL_GRADE_LEVELS.map((g) => (
                   <option key={g.value} value={g.value}>
                     {g.labelTh}
@@ -301,14 +311,14 @@ export const StudentPromotionModal: React.FC<StudentPromotionModalProps> = ({
             {/* 4. Target Room / Year */}
             <div>
               <label className="block text-[var(--color-text-title)] font-bold mb-1">
-                4. ห้องเรียนใหม่ & ปีการศึกษา
+                4. {terms.groupSub}ใหม่ & {terms.termYearLabel}
               </label>
               <div className="flex gap-1.5">
                 <input
                   type="text"
                   value={targetRoom}
                   onChange={(e) => setTargetRoom(e.target.value)}
-                  placeholder="เช่น ม.5/1"
+                  placeholder={isSchool ? 'เช่น ม.5/1' : `ระบุ${terms.groupSub}ใหม่`}
                   className="w-2/3 px-2.5 py-2 text-xs rounded-xl bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-title)]"
                 />
                 <input
@@ -317,7 +327,7 @@ export const StudentPromotionModal: React.FC<StudentPromotionModalProps> = ({
                   onChange={(e) => setAcademicYear(e.target.value)}
                   placeholder="ปี 2570"
                   className="w-1/3 px-2 py-2 text-xs rounded-xl bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-muted)] text-center font-mono"
-                  title="ปีการศึกษาใหม่"
+                  title={`${terms.termYearLabel}ใหม่`}
                 />
               </div>
             </div>
@@ -327,7 +337,7 @@ export const StudentPromotionModal: React.FC<StudentPromotionModalProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-[var(--color-text-muted)]">
             <div className="flex items-center gap-2">
               <span className="font-semibold text-[var(--color-text-title)]">
-                นักเรียนในเกณฑ์: <strong className="text-blue-700 dark:text-blue-400 font-mono">{sourceStudents.length}</strong> คน
+                {terms.member}ในเกณฑ์: <strong className="text-blue-700 dark:text-blue-400 font-mono">{sourceStudents.length}</strong> คน
               </span>
               <span>•</span>
               <span>
@@ -342,7 +352,7 @@ export const StudentPromotionModal: React.FC<StudentPromotionModalProps> = ({
                   type="text"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="ค้นหาชื่อหรือรหัสนักเรียน..."
+                  placeholder={`ค้นหาชื่อหรือ${terms.memberIdLabel}...`}
                   className="pl-8 pr-3 py-1 text-xs rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-title)] w-44 sm:w-56"
                 />
               </div>
@@ -373,8 +383,8 @@ export const StudentPromotionModal: React.FC<StudentPromotionModalProps> = ({
           {sourceStudents.length === 0 ? (
             <div className="p-8 text-center text-xs text-[var(--color-text-muted)] space-y-2">
               <Users className="w-8 h-8 mx-auto opacity-40 text-[var(--color-text-muted)]" />
-              <p className="font-semibold text-[var(--color-text-title)]">ไม่พบนักเรียนในระดับชั้นหรือเงื่อนไขที่เลือก</p>
-              <p>กรุณาเลือกระดับชั้นหรือห้องเรียนที่มีนักเรียนอยู่ในระบบ</p>
+              <p className="font-semibold text-[var(--color-text-title)]">ไม่พบ{terms.member}ใน{terms.group}หรือเงื่อนไขที่เลือก</p>
+              <p>กรุณาเลือก{terms.group}หรือ{terms.groupSub}ที่มี{terms.member}อยู่ในระบบ</p>
             </div>
           ) : (
             <table className="table-comfortable w-full text-left text-xs border-collapse">
@@ -388,11 +398,11 @@ export const StudentPromotionModal: React.FC<StudentPromotionModalProps> = ({
                       className="rounded cursor-pointer"
                     />
                   </th>
-                  <th className="p-2.5">นักเรียน</th>
-                  <th className="p-2.5">ชั้น/ห้องปัจจุบัน</th>
-                  <th className="p-2.5 text-center">GPA</th>
-                  <th className="p-2.5">การเลื่อนชั้น (Action)</th>
-                  <th className="p-2.5">ระดับชั้น & ห้องใหม่</th>
+                  <th className="p-2.5">{terms.member}</th>
+                  <th className="p-2.5">{isSchool ? 'ชั้น/ห้องปัจจุบัน' : `${terms.group}/${terms.groupSub}ปัจจุบัน`}</th>
+                  <th className="p-2.5 text-center">{isSchool ? 'GPA' : 'KPI / คะแนน'}</th>
+                  <th className="p-2.5">{isSchool ? 'การเลื่อนชั้น (Action)' : 'การปรับระดับ (Action)'}</th>
+                  <th className="p-2.5">{isSchool ? 'ระดับชั้น & ห้องใหม่' : `${terms.group} & ${terms.groupSub}ใหม่`}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--color-border)]">
@@ -404,7 +414,7 @@ export const StudentPromotionModal: React.FC<StudentPromotionModalProps> = ({
                   const targetG =
                     override.targetGrade ||
                     (action === 'graduate'
-                      ? 'สำเร็จการศึกษา (Graduated)'
+                      ? isSchool ? 'สำเร็จการศึกษา (Graduated)' : 'สำเร็จหลักสูตร / สิ้นสุดรอบ (Completed)'
                       : action === 'repeat'
                       ? student.gradeLevel
                       : targetGrade || defaultNext.nextGrade);
@@ -476,9 +486,9 @@ export const StudentPromotionModal: React.FC<StudentPromotionModalProps> = ({
                           }
                           className="px-2.5 py-1 text-xs rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-title)] font-semibold cursor-pointer disabled:opacity-50"
                         >
-                          <option value="promote">เลื่อนชั้นปกติ</option>
-                          <option value="repeat">ซ้ำชั้น / รอปรับผล</option>
-                          <option value="graduate">สำเร็จการศึกษา</option>
+                          <option value="promote">{isSchool ? 'เลื่อนชั้นปกติ' : 'ปรับระดับ / ย้ายกลุ่ม'}</option>
+                          <option value="repeat">{isSchool ? 'ซ้ำชั้น / รอปรับผล' : 'คงระดับเดิม / รอปรับผล'}</option>
+                          <option value="graduate">{isSchool ? 'สำเร็จการศึกษา' : 'สำเร็จหลักสูตร / สิ้นสุดสถานะ'}</option>
                         </select>
                       </td>
 
@@ -491,7 +501,7 @@ export const StudentPromotionModal: React.FC<StudentPromotionModalProps> = ({
                             </span>
                             {action !== 'graduate' && (
                               <span className="text-[11px] text-[var(--color-primary-text)] font-semibold">
-                                ห้อง: {targetR || 'ตามเดิม'}
+                                {terms.groupSub}: {targetR || 'ตามเดิม'}
                               </span>
                             )}
                           </div>
@@ -510,8 +520,8 @@ export const StudentPromotionModal: React.FC<StudentPromotionModalProps> = ({
           <div className="text-[var(--color-text-muted)] flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
             <span>
-              พร้อมส่งต่อเลื่อนชั้น: <strong className="text-[var(--color-text-title)] font-bold">{studentsToPromote.length}</strong> คน 
-              (จาก {sourceStudents.length} คนในห้องนี้)
+              {isSchool ? 'พร้อมส่งต่อเลื่อนชั้น' : `พร้อมปรับ${terms.group}/${terms.groupSub}`}: <strong className="text-[var(--color-text-title)] font-bold">{studentsToPromote.length}</strong> คน 
+              (จาก {sourceStudents.length} คนใน{terms.groupSub}นี้)
             </span>
           </div>
 
@@ -532,13 +542,13 @@ export const StudentPromotionModal: React.FC<StudentPromotionModalProps> = ({
                 className="px-5 py-2 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-bold shadow-md disabled:opacity-40 flex items-center gap-1.5 cursor-pointer transition"
               >
                 <GraduationCap className="w-4 h-4" />
-                <span>ตรวจสอบและอนุมัติเลื่อนชั้น ({studentsToPromote.length} คน)</span>
+                <span>{isSchool ? `ตรวจสอบและอนุมัติเลื่อนชั้น (${studentsToPromote.length} คน)` : `ตรวจสอบและบันทึกการปรับระดับ (${studentsToPromote.length} คน)`}</span>
               </button>
             ) : (
               <div className="flex items-center gap-2 bg-amber-50 dark:bg-amber-950 p-1.5 rounded-xl border border-amber-300 dark:border-amber-700">
                 <span className="text-[11px] font-bold text-amber-900 dark:text-amber-200 px-2 flex items-center gap-1">
                   <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                  ยืนยันปรับเลื่อนชั้น {studentsToPromote.length} คน?
+                  {isSchool ? `ยืนยันปรับเลื่อนชั้น ${studentsToPromote.length} คน?` : `ยืนยันปรับ${terms.group} ${studentsToPromote.length} คน?`}
                 </span>
                 <button
                   type="button"

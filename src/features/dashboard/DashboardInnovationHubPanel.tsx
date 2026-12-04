@@ -11,11 +11,13 @@ import {
   Swords,
   Trophy,
 } from 'lucide-react';
-import type { AppLanguage } from '../../types';
+import type { AppLanguage, OrganizationType } from '../../types';
 import type { NavTab } from '../../components/layout/Sidebar';
+import { getOrgTerms, normalizeOrganizationType } from '../../lib/orgTerminology';
 
 interface DashboardInnovationHubPanelProps {
   lang: AppLanguage;
+  organizationType?: OrganizationType;
   canViewEarlyWarning: boolean;
   isModuleEnabled: (tab: NavTab) => boolean;
   innovationPage: number;
@@ -26,6 +28,7 @@ interface DashboardInnovationHubPanelProps {
 
 export const DashboardInnovationHubPanel: React.FC<DashboardInnovationHubPanelProps> = ({
   lang,
+  organizationType,
   canViewEarlyWarning,
   isModuleEnabled,
   innovationPage,
@@ -33,6 +36,9 @@ export const DashboardInnovationHubPanel: React.FC<DashboardInnovationHubPanelPr
   onNavigate,
   onOpenEarlyWarning,
 }) => {
+  const orgType = normalizeOrganizationType(organizationType);
+  const orgTerms = getOrgTerms(orgType, lang);
+  const isSchoolOrg = orgType === 'school';
   const hasUnifiedIsland = isModuleEnabled('games');
   const hubItems = [
     {
@@ -117,9 +123,13 @@ export const DashboardInnovationHubPanel: React.FC<DashboardInnovationHubPanelPr
             id: 'hall_of_fame',
             title: '3D Hall of Fame',
             desc:
-              lang === 'th'
-                ? 'หอเกียรติยศ 3 มิติ จัดแสดงผลงานยอดเยี่ยมและถ้วยรางวัลโรงเรียน'
-                : 'Immersive 3D gallery honoring top academic and sports achievers',
+              isSchoolOrg
+                ? (lang === 'th'
+                    ? 'หอเกียรติยศ 3 มิติ จัดแสดงผลงานยอดเยี่ยมและถ้วยรางวัลโรงเรียน'
+                    : 'Immersive 3D gallery honoring top academic and sports achievers')
+                : (lang === 'th'
+                    ? `หอเกียรติยศ 3 มิติ จัดแสดงผลงานยอดเยี่ยมและรางวัล${orgTerms.orgUnit}`
+                    : `Immersive 3D gallery honoring top ${orgTerms.orgUnit.toLowerCase()} achievers`),
             icon: Trophy,
             color:
               'bg-yellow-100 dark:bg-yellow-950 text-yellow-800 dark:text-yellow-200 border-yellow-300 dark:border-yellow-700',
@@ -157,11 +167,15 @@ export const DashboardInnovationHubPanel: React.FC<DashboardInnovationHubPanelPr
       ? [
           {
             id: 'executive_warning',
-            title: 'Executive Early Warning',
+            title: isSchoolOrg ? 'Executive Early Warning' : orgTerms.earlyWarningTitle,
             desc:
-              lang === 'th'
-                ? 'ระบบเตือนภัยล่วงหน้าตรวจจับนักเรียนเสี่ยงตกหล่นหรือขาดเรียนบ่อย'
-                : 'Early warning intelligence identifying attendance & academic drop risks',
+              isSchoolOrg
+                ? (lang === 'th'
+                    ? 'ระบบเตือนภัยล่วงหน้าตรวจจับนักเรียนเสี่ยงตกหล่นหรือขาดเรียนบ่อย'
+                    : 'Early warning intelligence identifying attendance & academic drop risks')
+                : (lang === 'th'
+                    ? `ระบบเตือนภัยล่วงหน้าตรวจจับ${orgTerms.memberPlural}ที่มีความเสี่ยงขาด-ลาบ่อยหรือผลงานลดลง`
+                    : `Early warning intelligence identifying attendance & performance risks for ${orgTerms.memberPlural.toLowerCase()}`),
             icon: ShieldAlert,
             color: 'bg-red-100 dark:bg-red-950 text-red-800 dark:text-red-200 border-red-300 dark:border-red-700',
             badge: 'Executive',

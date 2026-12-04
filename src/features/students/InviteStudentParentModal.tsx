@@ -22,6 +22,7 @@ import {
   type TeacherParentInviteResult,
 } from '../../lib/authDb';
 import { emitAppToast } from '../../components/common/ToastProvider';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface InviteStudentParentModalProps {
   inviteDialog: { role: 'student' | 'parent'; student: Student } | null;
@@ -80,6 +81,7 @@ export const InviteStudentParentModal: React.FC<InviteStudentParentModalProps> =
   onRetryInvite,
   onEmailResentSuccess,
 }) => {
+  const { isSchool, terms, brand } = useOrgTerminology('th', activeSchool?.organizationType);
   const schoolShortCode = activeSchool?.customLoginSlug?.trim() || activeSchool?.code || schoolId;
   const parentPortalUrl =
     typeof window !== 'undefined'
@@ -92,8 +94,8 @@ export const InviteStudentParentModal: React.FC<InviteStudentParentModalProps> =
       onClose={onClose}
       title={
         inviteDialog?.role === 'parent'
-          ? 'สร้าง / เชิญบัญชีผู้ปกครองเข้าใช้งานแอป'
-          : 'เชิญนักเรียนตั้งค่าบัญชีเข้าสู่ระบบ'
+          ? `สร้าง / เชิญบัญชี${terms.guardian}เข้าใช้งานแอป`
+          : `เชิญ${terms.member}ตั้งค่าบัญชีเข้าสู่ระบบ`
       }
       icon={
         inviteDialog?.role === 'parent' ? (
@@ -111,10 +113,10 @@ export const InviteStudentParentModal: React.FC<InviteStudentParentModalProps> =
         <form onSubmit={(e) => void onSubmitForm(e)} className="space-y-4">
           <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-3 text-xs space-y-1">
             <p className="font-bold text-[var(--color-text-title)]">
-              นักเรียน: {inviteDialog.student.firstNameTh} {inviteDialog.student.lastNameTh}
+              {terms.member}: {inviteDialog.student.firstNameTh} {inviteDialog.student.lastNameTh}
             </p>
             <p className="text-[11px] text-[var(--color-text-muted)]">
-              รหัสนักเรียน: {inviteDialog.student.studentIdNumber} · {inviteDialog.student.gradeLevel} (
+              {terms.memberIdLabel}: {inviteDialog.student.studentIdNumber} · {inviteDialog.student.gradeLevel} (
               {inviteDialog.student.room})
             </p>
           </div>
@@ -135,14 +137,14 @@ export const InviteStudentParentModal: React.FC<InviteStudentParentModalProps> =
                   <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                   <span>
                     {parentCredentialResult.linkedToExistingParent
-                      ? 'เชื่อมบุตรหลานเข้ากับบัญชีผู้ปกครองที่มีเบอร์โทรเดียวกันเรียบร้อยแล้ว'
-                      : 'สร้างบัญชีผู้ปกครองพร้อมใช้งานทันที (ไม่ต้องใช้อีเมล)'}
+                      ? `เชื่อม${terms.member}เข้ากับบัญชี${terms.guardian}ที่มีเบอร์โทรเดียวกันเรียบร้อยแล้ว`
+                      : `สร้างบัญชี${terms.guardian}พร้อมใช้งานทันที (ไม่ต้องใช้อีเมล)`}
                   </span>
                 </p>
                 <p className="text-[11px] leading-relaxed">
-                  ผู้ปกครองเข้าใช้งานที่หน้าเดียวกับนักเรียน: เลือกรหัสโรงเรียน{' '}
+                  {terms.guardian}เข้าใช้งานที่หน้าเดียวกับ{terms.member}: เลือก{terms.orgCodeLabel}{' '}
                   <strong className="font-mono">{schoolShortCode.toUpperCase()}</strong> แล้วสลับเป็นโหมด{' '}
-                  <strong>ผู้ปกครอง</strong>
+                  <strong>{terms.guardian}</strong>
                 </p>
               </div>
 
@@ -159,7 +161,9 @@ export const InviteStudentParentModal: React.FC<InviteStudentParentModalProps> =
                   <span className="text-[11px] font-bold text-[var(--color-text-muted)]">รหัสผ่านเริ่มต้น:</span>
                   {parentCredentialResult.linkedToExistingParent ? (
                     <p className="mt-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                      ใช้รหัสผ่านเดิมของผู้ปกครองที่ตั้งไว้แล้ว (เห็นข้อมูลบุตรหลานหลายคนในบัญชีเดียว)
+                      {isSchool
+                        ? 'ใช้รหัสผ่านเดิมของผู้ปกครองที่ตั้งไว้แล้ว (เห็นข้อมูลบุตรหลานหลายคนในบัญชีเดียว)'
+                        : `ใช้รหัสผ่านเดิมของ${terms.guardian}ที่ตั้งไว้แล้ว`}
                     </p>
                   ) : (
                     <div className="mt-1 flex items-center gap-2">
@@ -182,7 +186,7 @@ export const InviteStudentParentModal: React.FC<InviteStudentParentModalProps> =
                   )}
                   {!parentCredentialResult.linkedToExistingParent && (
                     <p className="mt-1 text-[11px] text-[var(--color-text-muted)]">
-                      เมื่อเข้าสู่ระบบครั้งแรก ระบบจะให้ผู้ปกครองตั้งรหัสผ่านใหม่ส่วนตัว (8 ตัวอักษรขึ้นไป)
+                      เมื่อเข้าสู่ระบบครั้งแรก ระบบจะให้{terms.guardian}ตั้งรหัสผ่านใหม่ส่วนตัว (8 ตัวอักษรขึ้นไป)
                     </p>
                   )}
                 </div>
@@ -192,7 +196,7 @@ export const InviteStudentParentModal: React.FC<InviteStudentParentModalProps> =
                 <div className="space-y-1.5">
                   <span className="text-[11px] font-bold text-[var(--color-text-title)] flex items-center gap-1">
                     <Link2 className="w-3.5 h-3.5 text-[var(--color-primary-text)]" />
-                    <span>ลิงก์เข้าสู่ระบบของโรงเรียน (เข้าจุดเดียวกับนักเรียน)</span>
+                    <span>ลิงก์เข้าสู่ระบบของ{terms.orgUnit} (เข้าจุดเดียวกับ{terms.member})</span>
                   </span>
                   <div className="flex items-center gap-2">
                     <input
@@ -223,10 +227,10 @@ export const InviteStudentParentModal: React.FC<InviteStudentParentModalProps> =
                   type="button"
                   onClick={() => {
                     const msg = [
-                      `เรียนผู้ปกครองของ ${inviteDialog.student.firstNameTh} ${inviteDialog.student.lastNameTh}`,
-                      `เข้าใช้งานพอร์ทัลผู้ปกครอง ${activeSchool?.nameTh || ''}`,
+                      `เรียน${terms.guardian}ของ ${inviteDialog.student.firstNameTh} ${inviteDialog.student.lastNameTh}`,
+                      `เข้าใช้งาน${terms.portalTitle} ${activeSchool?.nameTh || ''}`,
                       `1. เปิดลิงก์: ${parentPortalUrl}`,
-                      `   (หรือเข้าหน้าแรกแล้วเลือกรหัสโรงเรียน: ${schoolShortCode.toUpperCase()} แล้วเลือก "ผู้ปกครอง")`,
+                      `   (หรือเข้าหน้าแรกแล้วเลือก${terms.orgCodeLabel}: ${schoolShortCode.toUpperCase()} แล้วเลือก "${terms.guardian}")`,
                       `2. ชื่อผู้ใช้: ${parentCredentialResult.loginIdentifiers.join(' หรือ ')}`,
                       parentCredentialResult.linkedToExistingParent
                         ? '3. ใช้รหัสผ่านเดิมของท่านเข้าสู่ระบบได้ทันที'
@@ -270,13 +274,13 @@ export const InviteStudentParentModal: React.FC<InviteStudentParentModalProps> =
                   <span>
                     {inviteLinkResult.emailDeliveryError
                       ? 'สร้างลิงก์คำเชิญแล้ว แต่อีเมลจากระบบยังส่งไม่สำเร็จ'
-                      : 'สร้างลิงก์คำเชิญผู้ปกครองสำเร็จ'}
+                      : `สร้างลิงก์คำเชิญ${terms.guardian}สำเร็จ`}
                   </span>
                 </p>
                 <p className="text-[11px] leading-relaxed">
                   {inviteLinkResult.emailDeliveryError
                     ? `${inviteLinkResult.emailDeliveryError} คุณสามารถกดส่งอีเมลจากระบบอีกครั้ง หรือคัดลอกลิงก์ส่งทาง LINE ได้ทันที`
-                    : `ส่งลิงก์ด้านล่างให้ผู้ปกครอง (${inviteLinkResult.email}) ทาง LINE หรือกดส่งอีเมลจากระบบ เพื่อให้กดตั้งรหัสผ่านและผูกบัญชีกับ ${inviteDialog.student.firstNameTh} ${inviteDialog.student.lastNameTh}`}
+                    : `ส่งลิงก์ด้านล่างให้${terms.guardian} (${inviteLinkResult.email}) ทาง LINE หรือกดส่งอีเมลจากระบบ เพื่อให้กดตั้งรหัสผ่านและผูกบัญชีกับ ${inviteDialog.student.firstNameTh} ${inviteDialog.student.lastNameTh}`}
                 </p>
               </div>
 
@@ -308,7 +312,10 @@ export const InviteStudentParentModal: React.FC<InviteStudentParentModalProps> =
                 <button
                   type="button"
                   onClick={() => {
-                    const inviteMsg = `เรียนผู้ปกครองของ ${inviteDialog.student.firstNameTh} ${inviteDialog.student.lastNameTh}\nขอเชิญเข้าใช้งานระบบโรงเรียนบ้านพักครู (BaanPakKru)\nอีเมลบัญชี: ${inviteLinkResult.email}\nกรุณาเปิดลิงก์เพื่อตั้งรหัสผ่านและเข้าสู่ระบบ:\n${inviteLinkResult.inviteUrl}`;
+                    const orgIntro = isSchool
+                      ? 'ระบบโรงเรียนบ้านพักครู (BaanPakKru)'
+                      : `${activeSchool?.nameTh || terms.orgUnit} (${brand.brandName})`;
+                    const inviteMsg = `เรียน${terms.guardian}ของ ${inviteDialog.student.firstNameTh} ${inviteDialog.student.lastNameTh}\nขอเชิญเข้าใช้งาน${orgIntro}\nอีเมลบัญชี: ${inviteLinkResult.email}\nกรุณาเปิดลิงก์เพื่อตั้งรหัสผ่านและเข้าสู่ระบบ:\n${inviteLinkResult.inviteUrl}`;
                     void onCopyInviteField(inviteMsg, 'message');
                   }}
                   className="px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:bg-[var(--color-primary-light)] text-xs font-semibold text-[var(--color-text-title)] flex items-center justify-center gap-1.5 cursor-pointer"
@@ -429,13 +436,13 @@ export const InviteStudentParentModal: React.FC<InviteStudentParentModalProps> =
 
               {inviteDialog.role === 'parent' && (
                 <label className="block text-xs font-bold text-[var(--color-text-title)] space-y-1">
-                  <span>ชื่อ-สกุลผู้ปกครอง {parentProvisionMode === 'instant' ? '(ไม่บังคับ)' : ''}</span>
+                  <span>ชื่อ-สกุล{terms.guardian} {parentProvisionMode === 'instant' ? '(ไม่บังคับ)' : ''}</span>
                   <input
                     type="text"
                     required={parentProvisionMode === 'email'}
                     value={inviteFullNameInput}
                     onChange={(e) => onChangeInviteFullNameInput(e.target.value)}
-                    placeholder={`เช่น คุณสมหญิง ใจดี (ค่าเริ่มต้น: ผู้ปกครองของ ${inviteDialog.student.firstNameTh})`}
+                    placeholder={`เช่น คุณสมหญิง ใจดี (ค่าเริ่มต้น: ${terms.guardian}ของ ${inviteDialog.student.firstNameTh})`}
                     className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-2.5 text-xs text-[var(--color-text-title)] outline-none focus:border-[var(--color-primary)]"
                   />
                 </label>
@@ -445,13 +452,13 @@ export const InviteStudentParentModal: React.FC<InviteStudentParentModalProps> =
                 <label className="block text-xs font-bold text-[var(--color-text-title)] space-y-1">
                   <span className="flex items-center gap-1.5">
                     <Phone className="w-3.5 h-3.5 text-[var(--color-primary-text)]" />
-                    <span>เบอร์โทรศัพท์ผู้ปกครอง (ใช้ล็อกอินและเป็นรหัสผ่านเริ่มต้น — เว้นว่างได้)</span>
+                    <span>เบอร์โทรศัพท์{terms.guardian} (ใช้ล็อกอินและเป็นรหัสผ่านเริ่มต้น — เว้นว่างได้)</span>
                   </span>
                   <input
                     type="tel"
                     value={invitePhoneInput}
                     onChange={(e) => onChangeInvitePhoneInput(e.target.value)}
-                    placeholder="เช่น 0812345678 (หากเว้นว่างจะใช้รหัสนักเรียนของบุตรหลานแทน)"
+                    placeholder={`เช่น 0812345678 (หากเว้นว่างจะใช้${terms.memberIdLabel}แทน)`}
                     className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-2.5 text-xs font-mono text-[var(--color-text-title)] outline-none focus:border-[var(--color-primary)]"
                   />
                 </label>
@@ -459,15 +466,21 @@ export const InviteStudentParentModal: React.FC<InviteStudentParentModalProps> =
                 <label className="block text-xs font-bold text-[var(--color-text-title)] space-y-1">
                   <span>
                     {inviteDialog.role === 'parent'
-                      ? 'อีเมลของผู้ปกครองสำหรับรับลิงก์ตั้งรหัสผ่าน'
-                      : 'อีเมลของนักเรียนสำหรับรับลิงก์ตั้งรหัสผ่าน'}
+                      ? `อีเมลของ${terms.guardian}สำหรับรับลิงก์ตั้งรหัสผ่าน`
+                      : `อีเมลของ${terms.member}สำหรับรับลิงก์ตั้งรหัสผ่าน`}
                   </span>
                   <input
                     type="email"
                     required
                     value={inviteEmailInput}
                     onChange={(e) => onChangeInviteEmailInput(e.target.value)}
-                    placeholder={inviteDialog.role === 'parent' ? 'parent@example.com' : 'student@school.ac.th'}
+                    placeholder={
+                      inviteDialog.role === 'parent'
+                        ? 'contact@example.com'
+                        : isSchool
+                          ? 'student@school.ac.th'
+                          : 'member@org.com'
+                    }
                     className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-2.5 text-xs text-[var(--color-text-title)] outline-none focus:border-[var(--color-primary)]"
                   />
                 </label>
@@ -476,9 +489,9 @@ export const InviteStudentParentModal: React.FC<InviteStudentParentModalProps> =
               <p className="text-[11px] text-[var(--color-text-muted)] leading-relaxed">
                 {inviteDialog.role === 'parent'
                   ? parentProvisionMode === 'instant'
-                    ? `ผู้ปกครองจะเข้าสู่ระบบได้ที่จุดเดียวกับนักเรียน (เลือกรหัสโรงเรียน ${schoolShortCode.toUpperCase()} แล้วเลือก "ผู้ปกครอง") โดยใช้เบอร์โทรศัพท์หรือรหัสนักเรียนของบุตรหลาน โดยไม่ต้องมีอีเมล`
-                    : 'เมื่อผู้ปกครองกดลิงก์เชิญและตั้งรหัสผ่านแล้ว ระบบจะเชื่อมบัญชีผู้ปกครองกับข้อมูลนักเรียนคนนี้โดยอัตโนมัติ'
-                  : 'เมื่อนักเรียนกดลิงก์ในอีเมลและตั้งรหัสผ่านแล้ว บัญชีจะเชื่อมกับรหัสนักเรียนและเปิดใช้งานทันที'}
+                    ? `${terms.guardian}จะเข้าสู่ระบบได้ที่จุดเดียวกับ${terms.member} (เลือก${terms.orgCodeLabel} ${schoolShortCode.toUpperCase()} แล้วเลือก "${terms.guardian}") โดยใช้เบอร์โทรศัพท์หรือ${terms.memberIdLabel} โดยไม่ต้องมีอีเมล`
+                    : `เมื่อ${terms.guardian}กดลิงก์เชิญและตั้งรหัสผ่านแล้ว ระบบจะเชื่อมบัญชี${terms.guardian}กับข้อมูล${terms.member}คนนี้โดยอัตโนมัติ`
+                  : `เมื่อ${terms.member}กดลิงก์ในอีเมลและตั้งรหัสผ่านแล้ว บัญชีจะเชื่อมกับ${terms.memberIdLabel}และเปิดใช้งานทันที`}
               </p>
 
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--color-border)]">
@@ -503,7 +516,7 @@ export const InviteStudentParentModal: React.FC<InviteStudentParentModalProps> =
                     {invitingStudentId === inviteDialog.student.id
                       ? 'กำลังดำเนินการ...'
                       : inviteDialog.role === 'parent' && parentProvisionMode === 'instant'
-                      ? 'สร้างบัญชีผู้ปกครองทันที'
+                      ? `สร้างบัญชี${terms.guardian}ทันที`
                       : 'ส่งคำเชิญ'}
                   </span>
                 </button>

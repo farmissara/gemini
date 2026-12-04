@@ -32,11 +32,12 @@ import {
   Play,
   MapPin
 } from 'lucide-react';
-import { AppLanguage, UserRole } from '../../types';
+import { AppLanguage, OrganizationType, UserRole } from '../../types';
 import { ROLE_WORKFLOW_STEPS } from '../../data/interactiveGuideTopics';
 import { GUIDED_PLAYBOOKS, MODULE_GUIDED_TOURS } from '../../data/moduleGuidedTours';
 import { useGuideTour } from '../guide/GuideTourContext';
 import { BaseModal } from '../common/BaseModal';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 export type GuideModuleId = 
   | 'dashboard'
@@ -59,6 +60,7 @@ interface ModuleGuideModalProps {
   initialRoleView?: ModuleGuideRoleView;
   lang: AppLanguage;
   currentRole: UserRole;
+  organizationType?: OrganizationType | string | null;
   onClose: () => void;
   onNavigateToModule?: (moduleId: string) => void;
 }
@@ -724,9 +726,11 @@ export const ModuleGuideModal: React.FC<ModuleGuideModalProps> = ({
   initialRoleView,
   lang,
   currentRole,
+  organizationType,
   onClose,
   onNavigateToModule
 }) => {
+  const { isSchool, terms, brand } = useOrgTerminology(lang, organizationType);
   const guideTour = useGuideTour();
   const [roleView, setRoleView] = useState<ModuleGuideRoleView>(() => {
     if (initialRoleView) return initialRoleView;
@@ -742,7 +746,53 @@ export const ModuleGuideModal: React.FC<ModuleGuideModalProps> = ({
 
   const resolveTourModuleId = (modId: string) => (modId === 'lms' ? 'lms_classroom' : modId);
 
-  const filteredGuides = MODULE_GUIDES.filter(g => {
+  const adaptOrgCopy = (text: string): string => {
+    if (isSchool || !text) return text;
+    return text
+      .replace(/นักเรียน\/นักศึกษา|นักเรียน/g, terms.member)
+      .replace(/ผู้ปกครอง/g, terms.guardian)
+      .replace(/ครูอาจารย์|คุณครู|อาจารย์ผู้สอน|ครูผู้สอน/g, terms.leader)
+      .replace(/ครูประจำชั้น/g, terms.homeroomLeader)
+      .replace(/ครู/g, terms.leader)
+      .replace(/ห้องเรียนออนไลน์/g, terms.lmsTitle)
+      .replace(/ห้องเรียน/g, terms.groupSub)
+      .replace(/ชั้นเรียน/g, terms.group)
+      .replace(/ระดับชั้น/g, terms.group)
+      .replace(/รายวิชา/g, terms.course)
+      .replace(/การบ้าน/g, terms.task)
+      .replace(/ผลการเรียน/g, terms.evaluation)
+      .replace(/โรงเรียน|สถานศึกษา/g, terms.orgUnit)
+      .replace(/BaanPakKru/g, brand.brandName);
+  };
+
+  const localizedGuides: GuideItem[] = isSchool
+    ? MODULE_GUIDES
+    : MODULE_GUIDES.map((g) => ({
+        ...g,
+        titleTh:
+          g.id === 'students'
+            ? `ทะเบียนประวัติ${terms.member} & ${terms.evaluationDoc}`
+            : g.id === 'courses'
+              ? `${terms.course} & แผนพัฒนา (${terms.course})`
+              : g.id === 'mobile_checkin'
+                ? `เช็คอินราย${terms.periodUnit} & มือถือ`
+                : g.id === 'portfolio'
+                  ? `${terms.portfolioTitle} (Digital Portfolio)`
+                  : g.id === 'gradebook'
+                    ? `บันทึกคะแนน & ${terms.evaluation} (${terms.evaluationDoc})`
+                    : g.id === 'lms'
+                      ? `${terms.lmsTitle} (LMS)`
+                      : g.id === 'parent_portal'
+                        ? terms.portalTitle
+                        : adaptOrgCopy(g.titleTh),
+        summaryTh: adaptOrgCopy(g.summaryTh),
+        roles: g.roles.map((r) => adaptOrgCopy(r)),
+        features: g.features.map((f) => ({ ...f, titleTh: adaptOrgCopy(f.titleTh), descTh: adaptOrgCopy(f.descTh) })),
+        steps: g.steps.map((s) => ({ ...s, titleTh: adaptOrgCopy(s.titleTh), descTh: adaptOrgCopy(s.descTh) })),
+        tipsTh: g.tipsTh.map((t) => adaptOrgCopy(t)),
+      }));
+
+  const filteredGuides = localizedGuides.filter(g => {
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
     return (
@@ -753,7 +803,7 @@ export const ModuleGuideModal: React.FC<ModuleGuideModalProps> = ({
     );
   });
 
-  const activeGuide = MODULE_GUIDES.find(g => g.id === selectedModuleId) || MODULE_GUIDES[0];
+  const activeGuide = localizedGuides.find(g => g.id === selectedModuleId) || localizedGuides[0];
   const ActiveIcon = activeGuide.icon;
   const activePlaybook =
     GUIDED_PLAYBOOKS.find((pb) => pb.id === selectedPlaybookId) || GUIDED_PLAYBOOKS[0];
@@ -765,16 +815,24 @@ export const ModuleGuideModal: React.FC<ModuleGuideModalProps> = ({
     <BaseModal
       isOpen={true}
       onClose={onClose}
-      title={lang === 'th' ? 'คู่มือใช้งานในระบบ · คุณครูและนักเรียน' : 'In-Module Interactive Teacher & Student Guide'}
+      title={
+        lang === 'th'
+          ? isSchool
+            ? 'คู่มือใช้งานในระบบ · คุณครูและนักเรียน'
+            : `คู่มือใช้งานในระบบ · ${terms.leader}และ${terms.member}`
+          : `In-Module Interactive ${terms.leader} & ${terms.member} Guide`
+      }
       subtitle={
         lang === 'th'
-          ? 'คู่มือภาพประกอบแยกสำหรับคุณครูและนักเรียน พร้อมขั้นตอนการทำงานแต่ละโมดูล'
-          : 'Illustrated Teacher & Student guides and step-by-step workflows for every module.'
+          ? isSchool
+            ? 'คู่มือภาพประกอบแยกสำหรับคุณครูและนักเรียน พร้อมขั้นตอนการทำงานแต่ละโมดูล'
+            : `คู่มือภาพประกอบแยกสำหรับ${terms.leader}และ${terms.member} พร้อมขั้นตอนการทำงานแต่ละโมดูล`
+          : `Illustrated ${terms.leader} & ${terms.member} guides and step-by-step workflows for every module.`
       }
       icon={<BookOpen className="w-6 h-6 text-[var(--color-primary-text)]" />}
       headerActions={
         <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[var(--color-primary-light)] text-[var(--color-primary-text)] border border-[var(--color-border)] tabular-nums">
-          {MODULE_GUIDES.length} {lang === 'th' ? 'โมดูล' : 'Modules'}
+          {localizedGuides.length} {lang === 'th' ? 'โมดูล' : 'Modules'}
         </span>
       }
       maxWidthClass="max-w-5xl"
@@ -785,7 +843,11 @@ export const ModuleGuideModal: React.FC<ModuleGuideModalProps> = ({
       footer={
         <>
           <div className="flex items-center gap-2">
-            <span>BaanPakKru · บ้านพักครู (Teacher Relief &amp; School System)</span>
+            <span>
+              {isSchool
+                ? 'BaanPakKru · บ้านพักครู (Teacher Relief & School System)'
+                : `${brand.brandNameTh} · ${brand.subtitleTh}`}
+            </span>
           </div>
           <button
             type="button"
@@ -824,7 +886,7 @@ export const ModuleGuideModal: React.FC<ModuleGuideModalProps> = ({
               }`}
             >
               <GraduationCap className="w-3.5 h-3.5 shrink-0" />
-              <span>{lang === 'th' ? 'คู่มือนักเรียน (ภาพประกอบ)' : 'Student Guide'}</span>
+              <span>{lang === 'th' ? `คู่มือ${terms.member} (ภาพประกอบ)` : `${terms.member} Guide`}</span>
             </button>
 
             <button
@@ -837,7 +899,7 @@ export const ModuleGuideModal: React.FC<ModuleGuideModalProps> = ({
               }`}
             >
               <UserCheck className="w-3.5 h-3.5 shrink-0" />
-              <span>{lang === 'th' ? 'คู่มือคุณครู (ภาพประกอบ)' : 'Teacher Guide'}</span>
+              <span>{lang === 'th' ? (isSchool ? 'คู่มือคุณครู (ภาพประกอบ)' : `คู่มือ${terms.leader} (ภาพประกอบ)`) : `${terms.leader} Guide`}</span>
             </button>
 
             <button
@@ -882,7 +944,7 @@ export const ModuleGuideModal: React.FC<ModuleGuideModalProps> = ({
                   >
                     <div className="flex items-center justify-between gap-1.5">
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-primary-text)] truncate">
-                        {lang === 'th' ? pb.roleTagTh : pb.roleTagEn}
+                        {lang === 'th' ? adaptOrgCopy(pb.roleTagTh) : pb.roleTagEn}
                       </span>
                       {isRecommended && (
                         <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
@@ -891,7 +953,7 @@ export const ModuleGuideModal: React.FC<ModuleGuideModalProps> = ({
                       )}
                     </div>
                     <div className="text-xs font-bold text-[var(--color-text-title)] leading-snug">
-                      {lang === 'th' ? pb.titleTh : pb.titleEn}
+                      {lang === 'th' ? adaptOrgCopy(pb.titleTh) : pb.titleEn}
                     </div>
                     <div className="flex items-center gap-2 text-[11px] text-[var(--color-text-muted)] tabular-nums">
                       <span>{pb.steps.length} {lang === 'th' ? 'ขั้นตอน' : 'stages'}</span>
@@ -912,17 +974,17 @@ export const ModuleGuideModal: React.FC<ModuleGuideModalProps> = ({
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-[var(--color-primary)] text-white">
                     <Compass className="w-3 h-3" />
-                    <span>{lang === 'th' ? activePlaybook.roleTagTh : activePlaybook.roleTagEn}</span>
+                    <span>{lang === 'th' ? adaptOrgCopy(activePlaybook.roleTagTh) : activePlaybook.roleTagEn}</span>
                   </span>
                   <span className="text-xs text-[var(--color-text-muted)] font-semibold tabular-nums">
                     {activePlaybook.steps.length} {lang === 'th' ? 'ด่านต่อเนื่อง' : 'sequential stages'}
                   </span>
                 </div>
                 <h3 className="text-base sm:text-lg font-extrabold text-[var(--color-text-title)]">
-                  {lang === 'th' ? activePlaybook.titleTh : activePlaybook.titleEn}
+                  {lang === 'th' ? adaptOrgCopy(activePlaybook.titleTh) : activePlaybook.titleEn}
                 </h3>
                 <p className="text-xs text-[var(--color-text-body)] leading-relaxed">
-                  {lang === 'th' ? activePlaybook.subtitleTh : activePlaybook.subtitleEn}
+                  {lang === 'th' ? adaptOrgCopy(activePlaybook.subtitleTh) : activePlaybook.subtitleEn}
                 </p>
               </div>
 
@@ -961,10 +1023,10 @@ export const ModuleGuideModal: React.FC<ModuleGuideModalProps> = ({
                       <div className="space-y-2 min-w-0">
                         <div>
                           <h4 className="text-sm font-bold text-[var(--color-text-title)]">
-                            {lang === 'th' ? stage.titleTh : stage.titleEn}
+                            {lang === 'th' ? adaptOrgCopy(stage.titleTh) : stage.titleEn}
                           </h4>
                           <p className="text-xs text-[var(--color-text-body)] mt-0.5 leading-relaxed">
-                            {lang === 'th' ? stage.summaryTh : stage.summaryEn}
+                            {lang === 'th' ? adaptOrgCopy(stage.summaryTh) : stage.summaryEn}
                           </p>
                         </div>
                         <ul className="space-y-1">
@@ -974,7 +1036,7 @@ export const ModuleGuideModal: React.FC<ModuleGuideModalProps> = ({
                               className="flex items-start gap-2 text-xs text-[var(--color-text-body)]"
                             >
                               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                              <span>{line}</span>
+                              <span>{lang === 'th' ? adaptOrgCopy(line) : line}</span>
                             </li>
                           ))}
                         </ul>
@@ -1026,20 +1088,26 @@ export const ModuleGuideModal: React.FC<ModuleGuideModalProps> = ({
                   <h3 className="text-sm sm:text-base font-extrabold text-[var(--color-text-title)]">
                     {roleView === 'student'
                       ? lang === 'th'
-                        ? 'คู่มือการใช้งานสำหรับนักเรียน (พร้อมภาพประกอบในโมดูล)'
-                        : 'Student In-Module Illustrated Guide'
+                        ? `คู่มือการใช้งานสำหรับ${terms.member} (พร้อมภาพประกอบในโมดูล)`
+                        : `${terms.member} In-Module Illustrated Guide`
                       : lang === 'th'
-                      ? 'คู่มือการใช้งานสำหรับคุณครู (พร้อมภาพประกอบในโมดูล)'
-                      : 'Teacher In-Module Illustrated Guide'}
+                      ? isSchool
+                        ? 'คู่มือการใช้งานสำหรับคุณครู (พร้อมภาพประกอบในโมดูล)'
+                        : `คู่มือการใช้งานสำหรับ${terms.leader} (พร้อมภาพประกอบในโมดูล)`
+                      : `${terms.leader} In-Module Illustrated Guide`}
                   </h3>
                   <p className="text-xs text-[var(--color-text-body)] mt-0.5">
                     {roleView === 'student'
                       ? lang === 'th'
-                        ? 'ครบทุกขั้นตอนตั้งแต่เปิดบัญชี เช็คชื่อ QR รายคาบ ดูตารางเรียน ส่งการบ้าน และเล่นเกมความรู้'
-                        : 'Everything from account activation, QR check-in, and LMS lessons to EduBattle games.'
+                        ? isSchool
+                          ? 'ครบทุกขั้นตอนตั้งแต่เปิดบัญชี เช็คชื่อ QR รายคาบ ดูตารางเรียน ส่งการบ้าน และเล่นเกมความรู้'
+                          : `ครบทุกขั้นตอนตั้งแต่เปิดบัญชี เช็คอิน QR ราย${terms.periodUnit} ดูตารางกิจกรรม ส่ง${terms.task} และร่วมกิจกรรมพัฒนาทักษะ`
+                        : `Everything from account activation, QR check-in, and ${terms.lmsTitle} to interactive challenges.`
                       : lang === 'th'
-                      ? 'ครบทุกขั้นตอนสำหรับครูผู้สอน: โต๊ะงานครู นำเข้ารายชื่อ Excel พิมพ์บัตร QR สแกนเช็คชื่อ และรายงานเกรด PDF'
-                      : 'Complete teacher guide: Today’s Desk, CSV import, printable QR passes, scanner, and grade PDFs.'}
+                      ? isSchool
+                        ? 'ครบทุกขั้นตอนสำหรับครูผู้สอน: โต๊ะงานครู นำเข้ารายชื่อ Excel พิมพ์บัตร QR สแกนเช็คชื่อ และรายงานเกรด PDF'
+                        : `ครบทุกขั้นตอนสำหรับ${terms.leader}: โต๊ะงานประจำวัน นำเข้ารายชื่อ Excel พิมพ์บัตร QR สแกนเช็คอิน และรายงาน${terms.evaluation} PDF`
+                      : `Complete ${terms.leader.toLowerCase()} guide: Today’s Desk, CSV import, printable QR passes, scanner, and PDF reports.`}
                   </p>
                 </div>
               </div>
@@ -1073,26 +1141,26 @@ export const ModuleGuideModal: React.FC<ModuleGuideModalProps> = ({
                           STEP {step.stepNumber}
                         </span>
                         <h4 className="text-sm font-bold text-white leading-snug">
-                          {lang === 'th' ? step.titleTh : step.titleEn}
+                          {lang === 'th' ? adaptOrgCopy(step.titleTh) : step.titleEn}
                         </h4>
                       </div>
                     </div>
 
                     <div className="p-4 space-y-2.5">
                       <p className="text-xs text-[var(--color-text-body)] leading-relaxed">
-                        {lang === 'th' ? step.summaryTh : step.summaryEn}
+                        {lang === 'th' ? adaptOrgCopy(step.summaryTh) : step.summaryEn}
                       </p>
                       <ul className="space-y-1.5">
                         {(lang === 'th' ? step.detailsTh : step.detailsEn).map((item, idx) => (
                           <li key={idx} className="flex items-start gap-2 text-xs text-[var(--color-text-body)]">
                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                            <span>{item}</span>
+                            <span>{lang === 'th' ? adaptOrgCopy(item) : item}</span>
                           </li>
                         ))}
                       </ul>
                       <div className="rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 px-3 py-2 text-[11px] text-amber-900 dark:text-amber-200 flex items-start gap-1.5">
                         <Lightbulb className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300 shrink-0 mt-0.5" />
-                        <span>{lang === 'th' ? step.tipTh : step.tipEn}</span>
+                        <span>{lang === 'th' ? adaptOrgCopy(step.tipTh) : step.tipEn}</span>
                       </div>
                     </div>
                   </div>
@@ -1100,7 +1168,7 @@ export const ModuleGuideModal: React.FC<ModuleGuideModalProps> = ({
                   {step.targetTab && (onNavigateToModule || hasLiveTour) && (
                     <div className="px-4 py-3 border-t border-[var(--color-border)] bg-[var(--color-card-subtle)] flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[11px] text-[var(--color-text-muted)] truncate">
-                        {lang === 'th' ? step.captionTh : step.captionEn}
+                        {lang === 'th' ? adaptOrgCopy(step.captionTh) : step.captionEn}
                       </span>
                       <div className="flex items-center gap-1.5 shrink-0">
                         {hasLiveTour && (

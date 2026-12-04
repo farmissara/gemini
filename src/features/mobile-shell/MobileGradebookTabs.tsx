@@ -25,6 +25,7 @@ import { LearningIndicatorAssessmentPanel } from '../../components/LearningIndic
 import { PagedList } from '../../components/PagedList';
 import { MobileBottomSheet } from '../../components/layout/MobileRoleWorkspace';
 import { MobileSubPageHeader } from './MobileHeaderAndNav';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface CourseScoreWeights {
   midterm: number;
@@ -78,6 +79,7 @@ export const MobileTeacherGradebookTab: React.FC<MobileTeacherGradebookTabProps>
   onAddGrade,
   onBackHome,
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang, activeSchool.organizationType);
   const [mobileGradeCourseId, setMobileGradeCourseId] = useState<string>(courses[0]?.id || '');
   const [mobileGradeSearch, setMobileGradeSearch] = useState('');
   const [mobileGradeRoom, setMobileGradeRoom] = useState('all');
@@ -240,7 +242,7 @@ export const MobileTeacherGradebookTab: React.FC<MobileTeacherGradebookTabProps>
   return (
     <div className="space-y-2.5 pb-3 animate-in fade-in duration-150">
       <MobileSubPageHeader
-        title={lang === 'th' ? 'สมุดคะแนน ปพ.5' : 'Gradebook (PP.5)'}
+        title={lang === 'th' ? (isSchool ? 'สมุดคะแนน ปพ.5' : `สมุด${terms.evaluationDoc}`) : isSchool ? 'Gradebook (PP.5)' : terms.evaluationDoc}
         iconTab="gradebook"
         backLabel={lang === 'th' ? 'กลับหน้าหลัก' : 'Back'}
         onBack={onBackHome}
@@ -249,13 +251,13 @@ export const MobileTeacherGradebookTab: React.FC<MobileTeacherGradebookTabProps>
       {/* 3-Tab Switcher */}
       <div
         role="tablist"
-        aria-label={lang === 'th' ? 'หมวดสมุดคะแนน' : 'Gradebook tabs'}
+        aria-label={lang === 'th' ? `หมวด${isSchool ? 'สมุดคะแนน' : terms.evaluation}` : 'Gradebook tabs'}
         className="grid grid-cols-3 gap-1 p-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)]"
       >
         {(
           [
             { id: 'scores', labelTh: 'กรอกคะแนน', labelEn: 'Scores' },
-            { id: 'indicators', labelTh: 'ตัวชี้วัด ปพ.5', labelEn: 'Indicators' },
+            { id: 'indicators', labelTh: isSchool ? 'ตัวชี้วัด ปพ.5' : `ตัวชี้วัด${terms.course}`, labelEn: 'Indicators' },
             { id: 'weights', labelTh: 'สัดส่วนคะแนน', labelEn: 'Weights' },
           ] as const
         ).map((tab) => {
@@ -300,7 +302,7 @@ export const MobileTeacherGradebookTab: React.FC<MobileTeacherGradebookTabProps>
       {/* Compact Course & Filter Strip */}
       <div className="p-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] space-y-2">
         <select
-          aria-label={lang === 'th' ? 'เลือกรายวิชา' : 'Select Course'}
+          aria-label={lang === 'th' ? `เลือก${isSchool ? 'รายวิชา' : terms.course}` : 'Select Course'}
           value={mobileGradeCourseId}
           onChange={(e) => setMobileGradeCourseId(e.target.value)}
           className="w-full h-9 px-2.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs font-semibold text-[var(--color-text-title)] focus:outline-hidden focus:ring-1 focus:ring-[var(--color-primary)]"
@@ -325,12 +327,12 @@ export const MobileTeacherGradebookTab: React.FC<MobileTeacherGradebookTabProps>
               />
             </div>
             <select
-              aria-label={lang === 'th' ? 'เลือกห้องเรียน' : 'Select Room'}
+              aria-label={lang === 'th' ? `เลือก${terms.groupSub}` : `Select ${terms.groupSub}`}
               value={mobileGradeRoom}
               onChange={(e) => setMobileGradeRoom(e.target.value)}
               className="w-full h-9 px-2.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs text-[var(--color-text-title)] focus:outline-hidden"
             >
-              <option value="all">{lang === 'th' ? 'ทุกห้องเรียน' : 'All Rooms'}</option>
+              <option value="all">{lang === 'th' ? (isSchool ? 'ทุกห้องเรียน' : `ทุก${terms.groupSub}`) : `All ${terms.groupSub}`}</option>
               {[...new Set(students.map((s) => `${s.gradeLevel} ${s.room}`.trim()).filter(Boolean))].map(
                 (roomLabel) => (
                   <option key={roomLabel} value={roomLabel}>
@@ -345,7 +347,7 @@ export const MobileTeacherGradebookTab: React.FC<MobileTeacherGradebookTabProps>
 
       {!selectedCourse ? (
         <div className="p-8 text-center rounded-xl border border-dashed border-[var(--color-border)] text-xs text-[var(--color-text-muted)]">
-          {lang === 'th' ? 'ยังไม่มีรายวิชาในโรงเรียน' : 'No courses available'}
+          {lang === 'th' ? `ยังไม่มี${isSchool ? 'รายวิชา' : terms.course}ใน${terms.orgUnit}` : 'No courses available'}
         </div>
       ) : gradebookSection === 'weights' ? (
         <div className="p-3.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] space-y-3">
@@ -374,7 +376,7 @@ export const MobileTeacherGradebookTab: React.FC<MobileTeacherGradebookTabProps>
                 onClick={() => saveCourseWeights(selectedCourse.id, preset.weights)}
                 className="h-9 px-2.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:border-[var(--color-primary)] text-[11px] font-semibold text-[var(--color-text-title)] text-left truncate disabled:opacity-60 cursor-pointer transition"
               >
-                {preset.label}
+                {!isSchool && preset.id === '70_30' ? 'มาตรฐาน 70:30' : preset.label}
               </button>
             ))}
           </div>
@@ -382,9 +384,9 @@ export const MobileTeacherGradebookTab: React.FC<MobileTeacherGradebookTabProps>
           <div className="grid grid-cols-4 gap-1.5">
             {(
               [
-                { key: 'midterm', label: 'กลางภาค' },
-                { key: 'final', label: 'ปลายภาค' },
-                { key: 'assignment', label: 'ชิ้นงาน' },
+                { key: 'midterm', label: isSchool ? 'กลางภาค' : 'ระหว่างรอบ' },
+                { key: 'final', label: isSchool ? 'ปลายภาค' : 'สรุปผล' },
+                { key: 'assignment', label: isSchool ? 'ชิ้นงาน' : 'ภาระงาน' },
                 { key: 'quiz', label: 'ทดสอบ' },
               ] as const
             ).map((item) => (
@@ -439,10 +441,10 @@ export const MobileTeacherGradebookTab: React.FC<MobileTeacherGradebookTabProps>
           pageSize={8}
           previousLabel={lang === 'th' ? 'ก่อนหน้า' : 'Previous'}
           nextLabel={lang === 'th' ? 'ถัดไป' : 'Next'}
-          paginationLabel={lang === 'th' ? 'หน้าคะแนนนักเรียน' : 'Gradebook pages'}
+          paginationLabel={lang === 'th' ? `หน้าคะแนน${terms.member}` : 'Gradebook pages'}
           emptyState={
             <div className="p-8 text-center rounded-xl border border-dashed border-[var(--color-border)] text-xs text-[var(--color-text-muted)]">
-              {lang === 'th' ? 'ไม่พบนักเรียนที่ตรงกับตัวกรอง' : 'No matching students'}
+              {lang === 'th' ? `ไม่พบ${terms.member}ที่ตรงกับตัวกรอง` : `No matching ${terms.memberPlural}`}
             </div>
           }
           renderItem={(stu) => {
@@ -525,19 +527,19 @@ export const MobileTeacherGradebookTab: React.FC<MobileTeacherGradebookTabProps>
                 [
                   {
                     field: 'midtermScore',
-                    label: lang === 'th' ? 'กลางภาค' : 'Midterm',
+                    label: lang === 'th' ? (isSchool ? 'กลางภาค' : 'ระหว่างรอบ') : 'Midterm',
                     max: courseWeights.midterm,
                     value: editingGrade?.midtermScore ?? 0,
                   },
                   {
                     field: 'finalScore',
-                    label: lang === 'th' ? 'ปลายภาค' : 'Final',
+                    label: lang === 'th' ? (isSchool ? 'ปลายภาค' : 'สรุปผล') : 'Final',
                     max: courseWeights.final,
                     value: editingGrade?.finalScore ?? 0,
                   },
                   {
                     field: 'assignmentScore',
-                    label: lang === 'th' ? 'ชิ้นงาน' : 'Assignments',
+                    label: lang === 'th' ? (isSchool ? 'ชิ้นงาน' : 'ภาระงาน') : 'Assignments',
                     max: courseWeights.assignment,
                     value: editingGrade?.assignmentScore ?? 0,
                   },
@@ -611,6 +613,7 @@ export const MobileStudentGradesTab: React.FC<MobileStudentGradesTabProps> = ({
   lang,
   onBackHome,
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang, activeSchool.organizationType);
   const [expandedGradeId, setExpandedGradeId] = useState<string | null>(null);
   const myGrades = ownStudent ? grades.filter((g) => g.studentId === ownStudent.id) : [];
   const summary = ownStudent
@@ -642,11 +645,11 @@ export const MobileStudentGradesTab: React.FC<MobileStudentGradesTabProps> = ({
   return (
     <div className="space-y-2.5 pb-3 animate-in fade-in duration-200">
       <MobileSubPageHeader
-        title={lang === 'th' ? 'ผลการเรียนของฉัน' : 'My Grades'}
+        title={lang === 'th' ? (isSchool ? 'ผลการเรียนของฉัน' : `${terms.evaluation}ของฉัน`) : isSchool ? 'My Grades' : terms.evaluation}
         subtitle={
           lang === 'th'
-            ? `ปีการศึกษา ${activeSchool.academicYear || '2569'} · เทอม ${activeSchool.currentSemester || '1'}`
-            : `AY ${activeSchool.academicYear || '2569'} · S${activeSchool.currentSemester || '1'}`
+            ? `${terms.termYearLabel} ${activeSchool.academicYear || '2569'} · ${terms.termSemesterLabel} ${activeSchool.currentSemester || '1'}`
+            : `${terms.termYearLabel} ${activeSchool.academicYear || '2569'} · ${terms.termSemesterLabel} ${activeSchool.currentSemester || '1'}`
         }
         iconTab="gradebook"
         backLabel={lang === 'th' ? 'กลับหน้าหลัก' : 'Back'}
@@ -657,15 +660,15 @@ export const MobileStudentGradesTab: React.FC<MobileStudentGradesTabProps> = ({
       <div className="rounded-3xl bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-950 text-white p-5 shadow-md flex items-center justify-between gap-4">
         <div className="space-y-1 min-w-0">
           <p className="text-xs font-medium text-sky-200">
-            {lang === 'th' ? 'ผลการเรียนเฉลี่ยสะสม (GPAX)' : 'Cumulative GPAX'}
+            {lang === 'th' ? (isSchool ? 'ผลการเรียนเฉลี่ยสะสม (GPAX)' : `สรุป${terms.evaluation}สะสม`) : 'Cumulative Summary'}
           </p>
           <div className="text-3xl font-extrabold tracking-tight tabular-nums">
             {gpaxVal > 0 ? gpaxVal.toFixed(2) : '—'}
           </div>
           <p className="text-xs text-slate-300 truncate tabular-nums">
             {ownStudent
-              ? `${ownStudent.gradeLevel} ${ownStudent.room} · ${myGrades.length} รายวิชาที่มีผลคะแนน`
-              : `${myGrades.length} รายวิชา`}
+              ? `${ownStudent.gradeLevel} ${ownStudent.room} · ${myGrades.length} ${isSchool ? 'รายวิชาที่มีผลคะแนน' : `${terms.course}ที่มีผลคะแนน`}`
+              : `${myGrades.length} ${isSchool ? 'รายวิชา' : terms.course}`}
           </p>
         </div>
         <div className="w-14 h-14 rounded-2xl bg-white/12 border border-white/20 flex items-center justify-center shrink-0">
@@ -678,12 +681,12 @@ export const MobileStudentGradesTab: React.FC<MobileStudentGradesTabProps> = ({
         <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] p-8 text-center space-y-2">
           <GraduationCap className="w-8 h-8 text-[var(--color-text-muted)] mx-auto opacity-50" />
           <p className="text-sm font-bold text-[var(--color-text-title)]">
-            {lang === 'th' ? 'ยังไม่มีข้อมูลผลการเรียนในภาคเรียนนี้' : 'No grade records yet'}
+            {lang === 'th' ? `ยังไม่มีข้อมูล${isSchool ? 'ผลการเรียนในภาคเรียนนี้' : `${terms.evaluation}ในรอบนี้`}` : 'No evaluation records yet'}
           </p>
           <p className="text-xs text-[var(--color-text-muted)]">
             {lang === 'th'
-              ? 'เมื่อคุณครูบันทึกคะแนนรายวิชาแล้ว ระบบจะแสดงผลการเรียนที่นี่อัตโนมัติ'
-              : 'Grades will appear here automatically once recorded by your teachers.'}
+              ? `เมื่อ${terms.leader}บันทึกคะแนน${isSchool ? 'รายวิชา' : terms.course}แล้ว ระบบจะแสดง${isSchool ? 'ผลการเรียน' : terms.evaluation}ที่นี่อัตโนมัติ`
+              : 'Results will appear here automatically once recorded.'}
           </p>
         </div>
       ) : (
@@ -704,8 +707,8 @@ export const MobileStudentGradesTab: React.FC<MobileStudentGradesTabProps> = ({
                       {course?.titleTh || course?.titleEn || g.courseId}
                     </p>
                     <p className="text-xs text-[var(--color-text-muted)] tabular-nums truncate">
-                      {course?.code || 'รายวิชา'}
-                      {course?.credits ? ` · ${course.credits} หน่วยกิต` : ''} · คะแนนรวม {g.totalScore}/100
+                      {course?.code || (isSchool ? 'รายวิชา' : terms.course)}
+                      {isSchool && course?.credits ? ` · ${course.credits} หน่วยกิต` : ''} · คะแนนรวม {g.totalScore}/100
                     </p>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
@@ -723,19 +726,19 @@ export const MobileStudentGradesTab: React.FC<MobileStudentGradesTabProps> = ({
                   <div className="px-4 pb-3.5 pt-1 bg-[var(--color-card-subtle)] space-y-2 border-t border-[var(--color-border)]">
                     <div className="grid grid-cols-4 gap-1.5 text-center">
                       <div className="p-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)]">
-                        <p className="text-[10px] text-[var(--color-text-muted)]">กลางภาค</p>
+                        <p className="text-[10px] text-[var(--color-text-muted)]">{isSchool ? 'กลางภาค' : 'ระหว่างรอบ'}</p>
                         <p className="text-xs font-bold tabular-nums text-[var(--color-text-title)]">
                           {g.midtermScore ?? 0}
                         </p>
                       </div>
                       <div className="p-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)]">
-                        <p className="text-[10px] text-[var(--color-text-muted)]">ปลายภาค</p>
+                        <p className="text-[10px] text-[var(--color-text-muted)]">{isSchool ? 'ปลายภาค' : 'สรุปผล'}</p>
                         <p className="text-xs font-bold tabular-nums text-[var(--color-text-title)]">
                           {g.finalScore ?? 0}
                         </p>
                       </div>
                       <div className="p-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)]">
-                        <p className="text-[10px] text-[var(--color-text-muted)]">ชิ้นงาน</p>
+                        <p className="text-[10px] text-[var(--color-text-muted)]">{isSchool ? 'ชิ้นงาน' : 'ภาระงาน'}</p>
                         <p className="text-xs font-bold tabular-nums text-[var(--color-text-title)]">
                           {g.assignmentScore ?? 0}
                         </p>
@@ -761,50 +764,52 @@ export const MobileStudentGradesTab: React.FC<MobileStudentGradesTabProps> = ({
         </div>
       )}
 
-      {/* Qualitative Assessment Summary (คุณลักษณะ / อ่านคิดวิเคราะห์ / สมรรถนะ / กิจกรรม) */}
-      {qualSummary ? (
-        <section className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] p-4 space-y-2.5">
-          <h3 className="text-xs font-bold text-[var(--color-text-title)]">
-            {lang === 'th' ? 'ผลประเมินคุณลักษณะและกิจกรรม ปพ.5/6' : 'Qualitative Assessment'}
-          </h3>
-          <div className="grid grid-cols-2 gap-2">
-            <div className="p-2.5 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
-              <p className="text-[10px] text-[var(--color-text-muted)]">คุณลักษณะอันพึงประสงค์</p>
-              <p className="text-xs font-bold text-[var(--color-text-title)] mt-0.5">
-                {qualSummary.summary.attrLabel}
-              </p>
+      {/* Qualitative Assessment Summary (คุณลักษณะ / อ่านคิดวิเคราะห์ / สมรรถนะ / กิจกรรม) — OBEC school-only */}
+      {isSchool && (
+        qualSummary ? (
+          <section className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] p-4 space-y-2.5">
+            <h3 className="text-xs font-bold text-[var(--color-text-title)]">
+              {lang === 'th' ? 'ผลประเมินคุณลักษณะและกิจกรรม ปพ.5/6' : 'Qualitative Assessment'}
+            </h3>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="p-2.5 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
+                <p className="text-[10px] text-[var(--color-text-muted)]">คุณลักษณะอันพึงประสงค์</p>
+                <p className="text-xs font-bold text-[var(--color-text-title)] mt-0.5">
+                  {qualSummary.summary.attrLabel}
+                </p>
+              </div>
+              <div className="p-2.5 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
+                <p className="text-[10px] text-[var(--color-text-muted)]">อ่าน คิดวิเคราะห์ เขียน</p>
+                <p className="text-xs font-bold text-[var(--color-text-title)] mt-0.5">
+                  {qualSummary.summary.readingLabel}
+                </p>
+              </div>
+              <div className="p-2.5 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
+                <p className="text-[10px] text-[var(--color-text-muted)]">สมรรถนะสำคัญผู้เรียน</p>
+                <p className="text-xs font-bold text-[var(--color-text-title)] mt-0.5">
+                  {qualSummary.summary.compLabel}
+                </p>
+              </div>
+              <div className="p-2.5 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
+                <p className="text-[10px] text-[var(--color-text-muted)]">กิจกรรมพัฒนาผู้เรียน</p>
+                <p className="text-xs font-bold text-[var(--color-text-title)] mt-0.5">
+                  {qualSummary.summary.activityResult}
+                </p>
+              </div>
             </div>
-            <div className="p-2.5 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
-              <p className="text-[10px] text-[var(--color-text-muted)]">อ่าน คิดวิเคราะห์ เขียน</p>
-              <p className="text-xs font-bold text-[var(--color-text-title)] mt-0.5">
-                {qualSummary.summary.readingLabel}
+            {qualSummary.record.homeroomComment && (
+              <p className="text-xs text-[var(--color-text-body)] pt-1 border-t border-[var(--color-border)]">
+                ความเห็นครูที่ปรึกษา: {qualSummary.record.homeroomComment}
               </p>
-            </div>
-            <div className="p-2.5 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
-              <p className="text-[10px] text-[var(--color-text-muted)]">สมรรถนะสำคัญผู้เรียน</p>
-              <p className="text-xs font-bold text-[var(--color-text-title)] mt-0.5">
-                {qualSummary.summary.compLabel}
-              </p>
-            </div>
-            <div className="p-2.5 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
-              <p className="text-[10px] text-[var(--color-text-muted)]">กิจกรรมพัฒนาผู้เรียน</p>
-              <p className="text-xs font-bold text-[var(--color-text-title)] mt-0.5">
-                {qualSummary.summary.activityResult}
-              </p>
-            </div>
+            )}
+          </section>
+        ) : (
+          <div className="rounded-2xl border border-dashed border-[var(--color-border)] px-4 py-3 text-xs text-[var(--color-text-muted)]">
+            {lang === 'th'
+              ? 'ผลประเมินคุณลักษณะอันพึงประสงค์ อ่านคิดวิเคราะห์ และกิจกรรม ยังไม่ได้ประกาศในภาคเรียนนี้'
+              : 'Qualitative assessment results have not been published yet.'}
           </div>
-          {qualSummary.record.homeroomComment && (
-            <p className="text-xs text-[var(--color-text-body)] pt-1 border-t border-[var(--color-border)]">
-              ความเห็นครูที่ปรึกษา: {qualSummary.record.homeroomComment}
-            </p>
-          )}
-        </section>
-      ) : (
-        <div className="rounded-2xl border border-dashed border-[var(--color-border)] px-4 py-3 text-xs text-[var(--color-text-muted)]">
-          {lang === 'th'
-            ? 'ผลประเมินคุณลักษณะอันพึงประสงค์ อ่านคิดวิเคราะห์ และกิจกรรม ยังไม่ได้ประกาศในภาคเรียนนี้'
-            : 'Qualitative assessment results have not been published yet.'}
-        </div>
+        )
       )}
     </div>
   );

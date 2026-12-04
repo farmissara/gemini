@@ -42,6 +42,7 @@ import {
   resolveRecordPhotoSource,
 } from '../../lib/personalAttendanceHistory';
 import { FutureIconBadge, FutureNavIcon } from '../common/FutureIcon';
+import { getOrgTerms, normalizeOrganizationType } from '../../lib/orgTerminology';
 
 interface StudentDesktopDashboardProps {
   currentUser?: AuthUser | null;
@@ -121,6 +122,9 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
   onOpenAnnouncementsTab,
   onOpenPhotoRecord,
 }) => {
+  const orgType = normalizeOrganizationType(school?.organizationType);
+  const orgTerms = getOrgTerms(orgType, lang);
+  const isSchoolOrg = orgType === 'school';
   const bangkokClock = useMemo(() => getBangkokClockSnapshot(), []);
 
   // --- Attendance Analytics (Real Data Only) ---
@@ -348,7 +352,7 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
       {/* 1. CLEAN EDITORIAL WELCOME HEADER (60-30-10: Neutral Surface + 1 CTA) */}
       {/* ==================================================================== */}
       <section
-        aria-label={lang === 'th' ? 'ภาพรวมประจำวันของนักเรียน' : 'Student daily summary'}
+        aria-label={lang === 'th' ? `ภาพรวมประจำวันของ${orgTerms.member}` : `${orgTerms.member} daily summary`}
         className="tone-1 app-hero rounded-2xl p-5 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-5 sm:gap-6"
       >
         <div className="min-w-0 space-y-1.5">
@@ -359,8 +363,8 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
             <span aria-hidden="true">·</span>
             <span>
               {lang === 'th'
-                ? `ปีการศึกษา ${systemConfig.academicYear} (${formatSemesterLabel(systemConfig.currentSemester)})`
-                : `AY ${systemConfig.academicYear} · ${systemConfig.currentSemester}`}
+                ? `${orgTerms.termYearLabel} ${systemConfig.academicYear} (${isSchoolOrg ? formatSemesterLabel(systemConfig.currentSemester) : `${orgTerms.termSemesterLabel} ${systemConfig.currentSemester}`})`
+                : `${orgTerms.termYearLabel} ${systemConfig.academicYear} · ${systemConfig.currentSemester}`}
             </span>
           </div>
 
@@ -370,7 +374,7 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
 
           <p className="text-sm sm:text-[15px] text-[var(--color-text-muted)] tabular-nums truncate">
             {student
-              ? `${student.gradeLevel} ${student.room} · ${lang === 'th' ? 'รหัส' : 'ID'} ${student.studentIdNumber}`
+              ? `${student.gradeLevel} ${student.room} · ${orgTerms.memberIdLabel} ${student.studentIdNumber}`
               : lang === 'th'
                 ? systemConfig.schoolNameTh
                 : systemConfig.schoolNameEn}
@@ -383,9 +387,9 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
                 ? lang === 'th'
                   ? 'วันหยุดสุดสัปดาห์'
                   : 'Weekend'
-                : lang === 'th'
-                  ? `วันนี้มีเรียน ${todayScheduledSlots.length} คาบ`
-                  : `${todayScheduledSlots.length} classes today`}
+                : isSchoolOrg
+                  ? (lang === 'th' ? `วันนี้มีเรียน ${todayScheduledSlots.length} คาบ` : `${todayScheduledSlots.length} classes today`)
+                  : (lang === 'th' ? `วันนี้มี ${todayScheduledSlots.length} ${orgTerms.periodUnit}` : `${todayScheduledSlots.length} sessions today`)}
           </p>
         </div>
 
@@ -407,9 +411,7 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
                   ? lang === 'th'
                     ? 'เช็คชื่อเข้าแล้ว · เช็คชื่อออก'
                     : 'Checked In · Check Out'
-                  : lang === 'th'
-                    ? 'เช็คชื่อเข้า-ออกโรงเรียน'
-                    : 'School Check-in'}
+                  : orgTerms.attendanceTitle}
               </span>
             </button>
           ) : canViewTimetable ? (
@@ -419,7 +421,7 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
               className="btn-action-primary min-h-12 w-full sm:w-auto justify-center px-5 py-2.5 rounded-xl text-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-4 focus-visible:ring-[var(--color-primary)]/25"
             >
               <FutureNavIcon tab="timetable" size={16} active />
-              <span>{lang === 'th' ? 'ดูตารางเรียนวันนี้' : 'View Today’s Schedule'}</span>
+              <span>{isSchoolOrg ? (lang === 'th' ? 'ดูตารางเรียนวันนี้' : 'View Today’s Schedule') : (lang === 'th' ? 'ดูตารางงานวันนี้' : 'View Today’s Schedule')}</span>
             </button>
           ) : null}
         </div>
@@ -434,7 +436,7 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
       >
         {/* CARD A: ATTENDANCE VISUAL PROGRESS */}
         <section
-          aria-label={lang === 'th' ? 'ความสม่ำเสมอในการมาเรียน' : 'Attendance progress'}
+          aria-label={isSchoolOrg ? (lang === 'th' ? 'ความสม่ำเสมอในการมาเรียน' : 'Attendance progress') : orgTerms.attendanceTitle}
           className="tone-2 saas-card p-5 sm:p-6 flex flex-col justify-between gap-6"
         >
           <div className="space-y-5">
@@ -446,7 +448,7 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
                 </FutureIconBadge>
                 <div className="space-y-0.5 min-w-0">
                   <h3 className="text-base font-bold text-[var(--color-text-title)]">
-                    {lang === 'th' ? 'การมาเรียนของคุณ' : 'Attendance'}
+                    {isSchoolOrg ? (lang === 'th' ? 'การมาเรียนของคุณ' : 'Attendance') : (lang === 'th' ? 'สถิติการลงเวลาของคุณ' : 'Your Attendance')}
                   </h3>
                   <p className={`text-xs font-semibold ${attendanceStanding.tone}`}>
                     {attendanceStanding.label}
@@ -601,10 +603,10 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
                 <p className="text-xs text-[var(--color-text-muted)] truncate">
                   {todayHoliday || isTodayWeekend
                     ? lang === 'th'
-                      ? 'วันนี้ไม่มีการเช็คชื่อเข้าเรียน'
+                      ? (isSchoolOrg ? 'วันนี้ไม่มีการเช็คชื่อเข้าเรียน' : 'วันนี้ไม่มีการลงเวลา')
                       : 'No check-in required today'
                     : lang === 'th'
-                      ? 'ยังไม่ได้เช็คชื่อเข้าเรียนวันนี้'
+                      ? (isSchoolOrg ? 'ยังไม่ได้เช็คชื่อเข้าเรียนวันนี้' : 'ยังไม่ได้ลงเวลาเข้างานวันนี้')
                       : 'Not checked in yet today'}
                 </p>
                 {studentCanSelfCheckin && !todayHoliday && !isTodayWeekend && (
@@ -641,9 +643,9 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
                           ? lang === 'th'
                             ? 'คะแนนเฉลี่ยสะสม'
                             : 'Average Score'
-                          : lang === 'th'
-                            ? 'ผลการเรียนเฉลี่ย (GPAX)'
-                            : 'Academic Standing (GPAX)'}
+                          : isSchoolOrg
+                            ? (lang === 'th' ? 'ผลการเรียนเฉลี่ย (GPAX)' : 'Academic Standing (GPAX)')
+                            : orgTerms.evaluation}
                       </h3>
                       <p className="text-xs font-semibold text-[var(--tone)]">
                         {gpaxDisplay.standingLabel}
@@ -655,7 +657,7 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
                     onClick={() => onNavigate('gradebook')}
                     className="text-[13px] font-semibold text-[var(--tone)] rounded-lg px-2 py-1 -mx-2 -my-1 hover:bg-[var(--tone-soft)] transition inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                   >
-                    <span>{lang === 'th' ? 'เปิดสมุดพก' : 'Report card'}</span>
+                    <span>{isSchoolOrg ? (lang === 'th' ? 'เปิดสมุดพก' : 'Report card') : orgTerms.evaluationDoc}</span>
                     <ChevronRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -724,12 +726,14 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
                   <div className="py-5 text-center space-y-1">
                     <GraduationCap className="w-6 h-6 text-[var(--color-text-muted)] mx-auto opacity-50" />
                     <p className="text-xs font-medium text-[var(--color-text-title)]">
-                      {lang === 'th' ? 'ยังไม่มีผลคะแนนรายวิชาในภาคเรียนนี้' : 'No course grades recorded yet'}
+                      {isSchoolOrg
+                        ? (lang === 'th' ? 'ยังไม่มีผลคะแนนรายวิชาในภาคเรียนนี้' : 'No course grades recorded yet')
+                        : (lang === 'th' ? `ยังไม่มีผลประเมินใน${orgTerms.termSemesterLabel}นี้` : 'No evaluations recorded yet')}
                     </p>
                     <p className="text-xs text-[var(--color-text-muted)]">
                       {lang === 'th'
-                        ? 'แถบความก้าวหน้ารายวิชาจะแสดงอัตโนมัติเมื่อครูบันทึกคะแนน'
-                        : 'Subject progress bars will appear once teachers enter scores.'}
+                        ? `แถบความก้าวหน้าจะแสดงอัตโนมัติเมื่อ${orgTerms.leader}บันทึกคะแนน`
+                        : `Progress bars will appear once ${orgTerms.leader.toLowerCase()} enters scores.`}
                     </p>
                   </div>
                 )}
@@ -737,22 +741,22 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
 
               <div className="pt-4 border-t border-[var(--color-border)] flex items-center justify-between text-xs text-[var(--color-text-muted)] tabular-nums">
                 <span>
-                  {lang === 'th'
-                    ? `ลงทะเบียนทั้งหมด ${scopedCourses.length} รายวิชา`
-                    : `${scopedCourses.length} enrolled courses`}
+                  {isSchoolOrg
+                    ? (lang === 'th' ? `ลงทะเบียนทั้งหมด ${scopedCourses.length} รายวิชา` : `${scopedCourses.length} enrolled courses`)
+                    : (lang === 'th' ? `${orgTerms.course}ทั้งหมด ${scopedCourses.length} รายการ` : `${scopedCourses.length} enrolled programs`)}
                 </span>
               </div>
             </>
           ) : (
-            /* Fallback when school hides grades: Homework Completion Focus */
+            /* Fallback when grades hidden: Task Completion Focus */
             <div className="space-y-5">
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-0.5">
                   <h3 className="text-base font-semibold text-[var(--color-text-title)]">
-                    {lang === 'th' ? 'ความคืบหน้าการส่งงาน' : 'Assignment Progress'}
+                    {isSchoolOrg ? (lang === 'th' ? 'ความคืบหน้าการส่งงาน' : 'Assignment Progress') : (lang === 'th' ? `ความคืบหน้า${orgTerms.task}` : 'Task Progress')}
                   </h3>
                   <p className="text-xs text-[var(--color-text-muted)]">
-                    {lang === 'th' ? 'สรุปภาระงานและแบบฝึกหัดทั้งหมด' : 'Overview of assigned work'}
+                    {lang === 'th' ? `สรุป${orgTerms.task}ทั้งหมด` : 'Overview of assigned work'}
                   </p>
                 </div>
                 {canAccessHomework && (
@@ -761,7 +765,7 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
                     onClick={() => onNavigate('homework')}
                     className="text-[13px] font-medium text-[var(--color-primary-text)] rounded-lg px-2 py-1 -mx-2 -my-1 hover:bg-[var(--color-primary-light)] transition cursor-pointer"
                   >
-                    {lang === 'th' ? 'เปิดหน้าการบ้าน →' : 'Open tasks →'}
+                    {isSchoolOrg ? (lang === 'th' ? 'เปิดหน้าการบ้าน →' : 'Open tasks →') : (lang === 'th' ? `เปิด${orgTerms.task} →` : 'Open tasks →')}
                   </button>
                 )}
               </div>
@@ -793,7 +797,7 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
         {/* CARD C: TODAY'S SCHEDULE */}
         <section
           data-guide-id="dashboard-today-desk"
-          aria-label={lang === 'th' ? 'ตารางเรียนวันนี้' : 'Today’s schedule'}
+          aria-label={isSchoolOrg ? (lang === 'th' ? 'ตารางเรียนวันนี้' : 'Today’s schedule') : (lang === 'th' ? 'ตารางวันนี้' : 'Today’s schedule')}
           className="tone-4 saas-card p-5 sm:p-6 flex flex-col justify-between gap-4"
         >
           <div className="space-y-4">
@@ -804,7 +808,7 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
                 </FutureIconBadge>
                 <div className="min-w-0">
                   <h3 className="text-base font-bold text-[var(--color-text-title)]">
-                    {lang === 'th' ? 'ตารางเรียนวันนี้' : 'Today’s Schedule'}
+                    {isSchoolOrg ? (lang === 'th' ? 'ตารางเรียนวันนี้' : 'Today’s Schedule') : (lang === 'th' ? 'ตารางงาน / อบรมวันนี้' : 'Today’s Schedule')}
                   </h3>
                   <p className="text-xs text-[var(--color-text-muted)] tabular-nums mt-0.5">
                     {todayHoliday
@@ -814,8 +818,8 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
                           ? 'วันหยุดสุดสัปดาห์'
                           : 'Weekend'
                         : lang === 'th'
-                          ? `${todayScheduledSlots.length} คาบเรียน`
-                          : `${todayScheduledSlots.length} periods scheduled`}
+                          ? `${todayScheduledSlots.length} ${orgTerms.periodUnit}`
+                          : `${todayScheduledSlots.length} sessions scheduled`}
                   </p>
                 </div>
               </div>
@@ -825,7 +829,7 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
                   onClick={() => onNavigate('timetable')}
                   className="text-[13px] font-semibold text-[var(--tone)] rounded-lg px-2 py-1 -mx-2 -my-1 hover:bg-[var(--tone-soft)] transition inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <span>{lang === 'th' ? 'ดูตารางทั้งหมด' : 'Full timetable'}</span>
+                  <span>{lang === 'th' ? 'ดูตารางทั้งหมด' : 'Full schedule'}</span>
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               )}
@@ -838,8 +842,8 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
                   {todayHoliday
                     ? todayHoliday.nameTh
                     : lang === 'th'
-                      ? 'ไม่มีคาบเรียนในวันหยุดสุดสัปดาห์'
-                      : 'No regular classes on weekends'}
+                      ? `ไม่มี${orgTerms.periodUnit}ในวันหยุดสุดสัปดาห์`
+                      : 'No regular sessions on weekends'}
                 </p>
                 {upcomingHoliday && !todayHoliday && (
                   <p className="text-xs text-[var(--color-text-muted)] tabular-nums">
@@ -853,12 +857,12 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
               <div className="py-8 text-center space-y-1.5">
                 <Clock className="w-7 h-7 text-[var(--color-text-muted)] mx-auto opacity-50" />
                 <p className="text-sm font-medium text-[var(--color-text-title)]">
-                  {lang === 'th' ? 'ยังไม่มีตารางเรียนสำหรับวันนี้' : 'No classes scheduled today'}
+                  {lang === 'th' ? `ยังไม่มี${orgTerms.periodUnit}สำหรับวันนี้` : 'No sessions scheduled today'}
                 </p>
                 <p className="text-xs text-[var(--color-text-muted)]">
                   {lang === 'th'
-                    ? 'ตรวจสอบตารางเรียนรายสัปดาห์ได้ที่เมนูตารางเรียน'
-                    : 'Check your weekly schedule in the Timetable view.'}
+                    ? 'ตรวจสอบตารางรายสัปดาห์ได้ที่เมนูตารางเวลา'
+                    : 'Check your weekly schedule in the Schedule view.'}
                 </p>
               </div>
             ) : (
@@ -887,8 +891,8 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
                             {slot.courseTitleTh || slot.courseTitleEn || slot.courseCode}
                           </p>
                           <p className="text-xs text-[var(--color-text-muted)] truncate">
-                            {lang === 'th' ? `คาบ ${slot.periodNumber}` : `Period ${slot.periodNumber}`}
-                            {slot.room ? ` · ${lang === 'th' ? 'ห้อง' : 'Room'} ${slot.room}` : ''}
+                            {isSchoolOrg ? (lang === 'th' ? `คาบ ${slot.periodNumber}` : `Period ${slot.periodNumber}`) : `${orgTerms.periodUnit} ${slot.periodNumber}`}
+                            {slot.room ? ` · ${isSchoolOrg ? (lang === 'th' ? 'ห้อง' : 'Room') : orgTerms.groupSub} ${slot.room}` : ''}
                             {slot.teacherName ? ` · ${slot.teacherName}` : ''}
                           </p>
                         </div>
@@ -901,9 +905,7 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
                         }`}
                       >
                         {activity.isActive
-                          ? lang === 'th'
-                            ? 'กำลังเรียน'
-                            : 'In class'
+                          ? (isSchoolOrg ? (lang === 'th' ? 'กำลังเรียน' : 'In class') : (lang === 'th' ? 'กำลังดำเนินการ' : 'Active'))
                           : slot.courseCode}
                       </span>
                     </button>
@@ -914,12 +916,12 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
           </div>
         </section>
 
-        {/* CARD D: HOMEWORK PROGRESS & LATEST UPDATES */}
+        {/* CARD D: TASKS PROGRESS & LATEST UPDATES */}
         <section
-          aria-label={lang === 'th' ? 'การบ้านและประกาศโรงเรียน' : 'Homework and updates'}
+          aria-label={isSchoolOrg ? (lang === 'th' ? 'การบ้านและประกาศโรงเรียน' : 'Homework and updates') : (lang === 'th' ? `${orgTerms.task}และประกาศ${orgTerms.orgUnit}` : 'Tasks and updates')}
           className="tone-3 saas-card p-5 sm:p-6 flex flex-col justify-between gap-5"
         >
-          {/* Student lesson entry point: resume an unfinished lesson or open the latest available course. */}
+          {/* Lesson entry point */}
           {canAccessLessons && <div className="space-y-3 border-b border-[var(--color-border)] pb-4">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
@@ -927,14 +929,14 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
                   <FutureIconBadge tone="tone-1" size="xs" variant="glass">
                     <FutureNavIcon tab="courses" size={14} active />
                   </FutureIconBadge>
-                  {lang === 'th' ? 'บทเรียนของฉัน' : 'My lessons'}
+                  {isSchoolOrg ? (lang === 'th' ? 'บทเรียนของฉัน' : 'My lessons') : (lang === 'th' ? 'หลักสูตรอบรมของฉัน' : 'My training')}
                 </h3>
                 <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
                   {lessonProgress.total > 0
                     ? lang === 'th'
                       ? `เรียนจบ ${lessonProgress.completed} จาก ${lessonProgress.total} บท`
                       : `${lessonProgress.completed} of ${lessonProgress.total} lessons completed`
-                    : lang === 'th' ? 'บทเรียนที่ครูเพิ่มในรายวิชาของคุณ' : 'Lessons added to your courses'}
+                    : lang === 'th' ? `บทเรียนที่${orgTerms.leader}เพิ่มใน${orgTerms.course}ของคุณ` : 'Lessons added to your programs'}
                 </p>
               </div>
               {lessonProgress.pending[0] && (
@@ -943,7 +945,7 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
                   onClick={() => onOpenLesson(lessonProgress.pending[0].courseId, lessonProgress.pending[0].id)}
                   className="text-[13px] font-medium text-[var(--color-primary-text)] rounded-lg px-2 py-1 hover:bg-[var(--color-primary-light)] transition inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  {lang === 'th' ? 'เปิดห้องเรียน' : 'Open classroom'}
+                  {isSchoolOrg ? (lang === 'th' ? 'เปิดห้องเรียน' : 'Open classroom') : orgTerms.lmsTitle}
                   <ChevronRight className="h-3.5 w-3.5" />
                 </button>
               )}
@@ -994,7 +996,7 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
                 </FutureIconBadge>
                 <div className="min-w-0">
                   <h3 className="text-base font-bold text-[var(--color-text-title)]">
-                    {lang === 'th' ? 'การบ้านและงานที่ได้รับมอบหมาย' : 'Homework & Tasks'}
+                    {isSchoolOrg ? (lang === 'th' ? 'การบ้านและงานที่ได้รับมอบหมาย' : 'Homework & Tasks') : orgTerms.task}
                   </h3>
                   <p className="text-xs text-[var(--color-text-muted)] tabular-nums mt-0.5">
                     {homeworkStats.total > 0
@@ -1013,7 +1015,7 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
                   onClick={() => onNavigate('homework')}
                   className="text-[13px] font-semibold text-[var(--tone)] rounded-lg px-2 py-1 -mx-2 -my-1 hover:bg-[var(--tone-soft)] transition inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <span>{lang === 'th' ? 'เปิดหน้าการบ้าน' : 'All tasks'}</span>
+                  <span>{isSchoolOrg ? (lang === 'th' ? 'เปิดหน้าการบ้าน' : 'All tasks') : (lang === 'th' ? `เปิด${orgTerms.task}` : 'All tasks')}</span>
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               )}
@@ -1092,7 +1094,7 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
                       {latestAnnouncement.title}
                     </p>
                     <p className="text-xs text-[var(--color-text-muted)] truncate tabular-nums">
-                      {lang === 'th' ? 'ประกาศโรงเรียน' : 'Announcement'} · {latestAnnouncement.publishedAt}
+                      {isSchoolOrg ? (lang === 'th' ? 'ประกาศโรงเรียน' : 'Announcement') : (lang === 'th' ? `ประกาศ${orgTerms.orgUnit}` : 'Announcement')} · {latestAnnouncement.publishedAt}
                     </p>
                   </div>
                 </div>
@@ -1108,7 +1110,7 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
                   className="inline-flex items-center gap-1.5 hover:text-[var(--color-primary-text)] transition cursor-pointer"
                 >
                   <Award className="w-3.5 h-3.5 text-[var(--color-text-muted)]" />
-                  <span>{lang === 'th' ? 'แฟ้มผลงานของฉัน' : 'My Portfolio'}</span>
+                  <span>{isSchoolOrg ? (lang === 'th' ? 'แฟ้มผลงานของฉัน' : 'My Portfolio') : orgTerms.portfolioTitle}</span>
                 </button>
               )}
               {canViewDigitalId && (
@@ -1118,7 +1120,7 @@ export const StudentDesktopDashboard: React.FC<StudentDesktopDashboardProps> = (
                   className="inline-flex items-center gap-1.5 hover:text-[var(--color-primary-text)] transition cursor-pointer"
                 >
                   <CreditCard className="w-3.5 h-3.5 text-[var(--color-text-muted)]" />
-                  <span>{lang === 'th' ? 'บัตรนักเรียนดิจิทัล' : 'Digital Student ID'}</span>
+                  <span>{orgTerms.idCardTitle}</span>
                 </button>
               )}
             </div>

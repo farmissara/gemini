@@ -51,8 +51,10 @@ import {
   InfirmaryVisit,
   HomeworkSubmission,
   RiskInterventionRecord,
-  SchoolFeatureFlags
+  SchoolFeatureFlags,
+  OrganizationType,
 } from '../types';
+import { getOrgTerms, normalizeOrganizationType } from '../lib/orgTerminology';
 import { PagedList } from '../components/PagedList';
 import { BaseModal } from '../components/common/BaseModal';
 import { FutureNavIcon } from '../components/common/FutureIcon';
@@ -120,6 +122,7 @@ export interface EnrichedStudentRiskProfile {
 
 interface ExecutiveEarlyWarningViewProps {
   schoolId?: string;
+  organizationType?: OrganizationType;
   students?: Student[];
   teachers?: Teacher[];
   attendance?: AttendanceRecord[];
@@ -163,6 +166,7 @@ interface ExecutiveEarlyWarningViewProps {
 
 export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps> = ({
   schoolId = 'default-school',
+  organizationType,
   students = [],
   teachers = [],
   attendance = [],
@@ -180,13 +184,17 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
   featureFlags,
   lang = 'th',
   currentRole = 'super_admin',
-  currentUserName = 'ผู้อำนวยการสถานศึกษา',
+  currentUserName,
   gradingSystem = 'thai',
   onNavigateToTab,
   onLogIntervention,
   onCreateRemediationLog,
   onDispatchAcademicRiskAlerts,
 }) => {
+  const orgType = normalizeOrganizationType(organizationType);
+  const orgTerms = getOrgTerms(orgType, lang);
+  const isSchoolOrg = orgType === 'school';
+  const resolvedActorName = currentUserName?.trim() || (isSchoolOrg ? 'ผู้อำนวยการสถานศึกษา' : orgTerms.adminLabel);
   // Threshold Configurations
   const [absenceThresholdPct, setAbsenceThresholdPct] = useState<number>(20); // 20% absence => <80% attendance (OBEC standard)
   const [gpaThreshold, setGpaThreshold] = useState<number>(2.0);
@@ -215,7 +223,9 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
   const [remediationTarget, setRemediationTarget] = useState<{ student: Student; course: Course } | null>(null);
   const [remediationType, setRemediationType] = useState<ExamRemediationType>('makeup_class');
   const [remediationHours, setRemediationHours] = useState<number>(2);
-  const [remediationTitle, setRemediationTitle] = useState<string>('เรียนชดเชยเวลาเรียนแก้ มส.');
+  const [remediationTitle, setRemediationTitle] = useState<string>(
+    isSchoolOrg ? 'เรียนชดเชยเวลาเรียนแก้ มส.' : `ชดเชยเวลา${orgTerms.periodUnit}`,
+  );
   const [remediationNotes, setRemediationNotes] = useState<string>('');
   const [isSavingRemediation, setIsSavingRemediation] = useState(false);
 
@@ -278,11 +288,13 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
     try {
       const res = await onDispatchAcademicRiskAlerts();
       setNotificationToast(
-        `ส่งแจ้งเตือนเสี่ยงติด ร / งานค้าง ${res.warningsCount} รายการแล้ว (ผู้ปกครอง ${res.storedCount} · Push ${res.pushDelivered} · Email ${res.emailSent})`,
+        isSchoolOrg
+          ? `ส่งแจ้งเตือนเสี่ยงติด ร / งานค้าง ${res.warningsCount} รายการแล้ว (ผู้ปกครอง ${res.storedCount} · Push ${res.pushDelivered} · Email ${res.emailSent})`
+          : `ส่งแจ้งเตือนงานค้างและผลประเมิน ${res.warningsCount} รายการแล้ว (${orgTerms.guardian} ${res.storedCount} · Push ${res.pushDelivered} · Email ${res.emailSent})`,
       );
       setTimeout(() => setNotificationToast(null), 5000);
     } catch (error) {
-      setNotificationToast(error instanceof Error ? error.message : 'ไม่สามารถส่งแจ้งเตือนความเสี่ยงติด ร ได้');
+      setNotificationToast(error instanceof Error ? error.message : 'ไม่สามารถส่งแจ้งเตือนความเสี่ยงได้');
       setTimeout(() => setNotificationToast(null), 5000);
     } finally {
       setIsDispatchingAcademicRisk(false);
@@ -302,11 +314,11 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
           eventId: `exam-manual:${item.course.id}:${item.eligibility.riskTier}:${todayStr}`,
           date: todayStr,
           title: isCritical
-            ? `🚨 เตือนด่วนสิทธิ์สอบ (เสี่ยง มส.): ${fullName}`
-            : `⚠️ เตือนล่วงหน้าเวลาเรียนใกล้เกณฑ์: ${fullName}`,
+            ? (isSchoolOrg ? `🚨 เตือนด่วนสิทธิ์สอบ (เสี่ยง มส.): ${fullName}` : `🚨 เตือนด่วนเวลาเข้าร่วมต่ำกว่าเกณฑ์: ${fullName}`)
+            : `⚠️ เตือนล่วงหน้าเวลาใกล้เกณฑ์: ${fullName}`,
           body:
-            `${fullName} (${item.student.gradeLevel}/${item.student.room}) วิชา ${item.course.code} ${item.course.titleTh} ` +
-            `เวลาเรียน ${item.eligibility.attendancePercent}% (${item.eligibility.attendedHours}/${item.eligibility.totalScheduledHours} ชม.) ` +
+            `${fullName} (${item.student.gradeLevel}/${item.student.room}) ${orgTerms.course} ${item.course.code} ${item.course.titleTh} ` +
+            `เวลา ${item.eligibility.attendancePercent}% (${item.eligibility.attendedHours}/${item.eligibility.totalScheduledHours} ชม.) ` +
             `• เหลือสิทธิ์ขาด/ลาอีก ${item.eligibility.maxAbsentHoursRemaining} ชม. ก่อนต่ำกว่า 80%`,
         };
       });
@@ -317,9 +329,9 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
         void sendEduVerseNotification({
           title:
             item.eligibility.riskTier === 'critical'
-              ? `🚨 เตือนเสี่ยง มส. รายวิชา: ${fullName}`
-              : `⚠️ เฝ้าระวังเวลาเรียนรายวิชา: ${fullName}`,
-          body: `วิชา ${item.course.code} ${item.course.titleTh} • เวลาเรียน ${item.eligibility.attendancePercent}% (เหลือ ${item.eligibility.maxAbsentHoursRemaining} ชม.)`,
+              ? (isSchoolOrg ? `🚨 เตือนเสี่ยง มส. รายวิชา: ${fullName}` : `🚨 เวลาเข้าร่วมต่ำกว่าเกณฑ์: ${fullName}`)
+              : `⚠️ เฝ้าระวังเวลาเข้าร่วม: ${fullName}`,
+          body: `${item.course.code} ${item.course.titleTh} • เวลา ${item.eligibility.attendancePercent}% (เหลือ ${item.eligibility.maxAbsentHoursRemaining} ชม.)`,
           category: 'attendance',
           priority: 'urgent',
           tag: `exam-manual:${item.course.id}:${item.student.id}:${todayStr}`,
@@ -341,7 +353,9 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
         staffSummary: {
           categoryKey: `exam_eligibility_manual:${todayStr}`,
           dedupeDaily: false,
-          title: `🎓 แจ้งเตือนเฝ้าระวังสิทธิ์สอบ (${criticalCount} เสี่ยง มส. / ${warningCount} ใกล้เกณฑ์)`,
+          title: isSchoolOrg
+            ? `🎓 แจ้งเตือนเฝ้าระวังสิทธิ์สอบ (${criticalCount} เสี่ยง มส. / ${warningCount} ใกล้เกณฑ์)`
+            : `📋 แจ้งเตือนเฝ้าระวังเวลาเข้าร่วม (${criticalCount} ต่ำกว่าเกณฑ์ / ${warningCount} ใกล้เกณฑ์)`,
           body: examEligibilityWarnings
             .slice(0, 4)
             .map((w) => `${w.student.firstNameTh} ${w.student.lastNameTh} (${w.course.code}: ${w.eligibility.attendancePercent}%)`)
@@ -349,7 +363,9 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
         },
       });
       setNotificationToast(
-        `ส่งแจ้งเตือนสิทธิ์สอบถึงครูผู้สอน/ครูประจำชั้น และผู้ปกครองแล้ว ${res.storedCount} รายการ (Push ${res.pushDelivered} · Email ${res.emailSent})`,
+        isSchoolOrg
+          ? `ส่งแจ้งเตือนสิทธิ์สอบถึงครูผู้สอน/ครูประจำชั้น และผู้ปกครองแล้ว ${res.storedCount} รายการ (Push ${res.pushDelivered} · Email ${res.emailSent})`
+          : `ส่งแจ้งเตือนถึง${orgTerms.leader}/${orgTerms.homeroomLeader} และ${orgTerms.guardian}แล้ว ${res.storedCount} รายการ (Push ${res.pushDelivered} · Email ${res.emailSent})`,
       );
       setTimeout(() => setNotificationToast(null), 5000);
     } catch (error) {
@@ -509,37 +525,43 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
 
       if (attendanceRate !== null && attendanceRate < attendanceMinRate && riskFactors.length >= 2) {
         riskLevel = 'high';
-        outcome = 'วิกฤตพหุมิติ (เสี่ยง มส. + ผลการเรียนตกต่ำ)';
+        outcome = isSchoolOrg
+          ? 'วิกฤตพหุมิติ (เสี่ยง มส. + ผลการเรียนตกต่ำ)'
+          : 'ความเสี่ยงพหุมิติ (เวลาปฏิบัติงาน + ผลประเมินต่ำ)';
         primaryReasonTh = failingCoursesCount === null
-          ? `อัตราการมาเรียนจากรายการที่บันทึก ${attendanceRate}% ต่ำกว่าเกณฑ์ ${attendanceMinRate}% และพบปัจจัยเสี่ยงอื่น`
-          : `อัตราการมาเรียนจากรายการที่บันทึก ${attendanceRate}% ต่ำกว่าเกณฑ์ ${attendanceMinRate}% และมีผลการเรียนไม่ผ่าน ${failingCoursesCount} วิชา`;
+          ? `อัตราการมา${isSchoolOrg ? 'เรียน' : 'ปฏิบัติงาน'}จากรายการที่บันทึก ${attendanceRate}% ต่ำกว่าเกณฑ์ ${attendanceMinRate}% และพบปัจจัยเสี่ยงอื่น`
+          : `อัตราการมา${isSchoolOrg ? 'เรียน' : 'ปฏิบัติงาน'}จากรายการที่บันทึก ${attendanceRate}% ต่ำกว่าเกณฑ์ ${attendanceMinRate}% และไม่ผ่านเกณฑ์ ${failingCoursesCount} รายการ`;
         primaryReasonEn = failingCoursesCount === null
           ? `Recorded attendance ${attendanceRate}% is below ${attendanceMinRate}% with other risk factors`
-          : `Recorded attendance ${attendanceRate}% is below ${attendanceMinRate}% and ${failingCoursesCount} courses are failing`;
+          : `Recorded attendance ${attendanceRate}% is below ${attendanceMinRate}% and ${failingCoursesCount} items are below threshold`;
       } else if (attendanceRate !== null && attendanceRate < attendanceMinRate) {
         riskLevel = 'high';
-        outcome = 'เสี่ยงหมดสิทธิ์สอบ (มส. เวลาเรียนไม่พอ)';
-        primaryReasonTh = `อัตราการมาเรียนจากรายการที่บันทึก ${attendanceRate}% ต่ำกว่าเกณฑ์ขั้นต่ำ ${attendanceMinRate}%`;
+        outcome = isSchoolOrg
+          ? 'เสี่ยงหมดสิทธิ์สอบ (มส. เวลาเรียนไม่พอ)'
+          : 'เวลาเข้าร่วม/ปฏิบัติงานต่ำกว่าเกณฑ์';
+        primaryReasonTh = `อัตราการมา${isSchoolOrg ? 'เรียน' : 'ปฏิบัติงาน'}จากรายการที่บันทึก ${attendanceRate}% ต่ำกว่าเกณฑ์ขั้นต่ำ ${attendanceMinRate}%`;
         primaryReasonEn = `Recorded attendance rate ${attendanceRate}% is below the configured ${attendanceMinRate}% threshold`;
       } else if ((realGpa !== null && realGpa < 1.8) || (failingCoursesCount !== null && failingCoursesCount >= 2)) {
         riskLevel = 'high';
-        outcome = 'ผลการเรียนต่ำกว่าเกณฑ์';
-        primaryReasonTh = `เกรดเฉลี่ย ${effectiveGpa.toFixed(2)} หรือผลคะแนนรายวิชาต่ำกว่าเกณฑ์`;
-        primaryReasonEn = `GPA ${effectiveGpa.toFixed(2)} or course scores are below the configured threshold`;
+        outcome = isSchoolOrg ? 'ผลการเรียนต่ำกว่าเกณฑ์' : `${orgTerms.evaluation}ต่ำกว่าเกณฑ์`;
+        primaryReasonTh = isSchoolOrg
+          ? `เกรดเฉลี่ย ${effectiveGpa.toFixed(2)} หรือผลคะแนนรายวิชาต่ำกว่าเกณฑ์`
+          : `คะแนนประเมินเฉลี่ย ${effectiveGpa.toFixed(2)} ต่ำกว่าเกณฑ์`;
+        primaryReasonEn = `Score ${effectiveGpa.toFixed(2)} is below the configured threshold`;
       } else if (riskFactors.length > 0) {
         riskLevel = 'moderate';
         outcome = 'กลุ่มเฝ้าระวัง (ต้องการการดูแลเชิงรุก)';
         primaryReasonTh = demeritPoints >= demeritThreshold 
-          ? `ถูกตัดคะแนนพฤติกรรมสะสม ${demeritPoints} คะแนน`
+          ? `ถูกตัดคะแนนวินัย/พฤติกรรมสะสม ${demeritPoints} คะแนน`
           : sdqRiskStatus !== null && sdqRiskStatus !== 'normal'
-          ? `ผลคัดกรองสุขภาพจิต SDQ บ่งชี้ความเครียด/ความยากลำบาก`
-          : `เกรดเฉลี่ย ${effectiveGpa.toFixed(2)} มีแนวโน้มลดลง`;
-        primaryReasonEn = 'Moderate risk requiring advisor and parental follow-up';
+          ? (isSchoolOrg ? 'ผลคัดกรองสุขภาพจิต SDQ บ่งชี้ความเครียด/ความยากลำบาก' : 'ผลประเมินสวัสดิภาพบ่งชี้ว่าควรติดตามดูแลใกล้ชิด')
+          : `ผลประเมินเฉลี่ย ${effectiveGpa.toFixed(2)} มีแนวโน้มลดลง`;
+        primaryReasonEn = 'Moderate risk requiring supervisor follow-up';
       } else if (attendanceRate === null || failingCoursesCount === null) {
         riskLevel = 'unknown';
         outcome = 'ข้อมูลไม่เพียงพอสำหรับสรุประดับความเสี่ยง';
-        primaryReasonTh = 'ยังไม่มีข้อมูลเวลาเรียนหรือผลการเรียนครบถ้วน จึงไม่จัดนักเรียนเป็นกลุ่มปกติ';
-        primaryReasonEn = 'Attendance or grade data is missing; risk status cannot be determined.';
+        primaryReasonTh = `ยังไม่มีข้อมูลเวลาปฏิบัติงานหรือผลประเมินครบถ้วน จึงไม่จัด${orgTerms.member}เป็นกลุ่มปกติ`;
+        primaryReasonEn = 'Attendance or evaluation data is missing; risk status cannot be determined.';
       }
 
       return {
@@ -573,35 +595,35 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
           {
             id: `act-${stu.id}-1`,
             actionType: 'line_parent_alert',
-            titleTh: 'นัดพบผู้ปกครอง / ติดต่อครอบครัว',
-            titleEn: 'Parent Meeting / Contact',
+            titleTh: isSchoolOrg ? 'นัดพบผู้ปกครอง / ติดต่อครอบครัว' : `ติดต่อประสาน${orgTerms.guardian}`,
+            titleEn: isSchoolOrg ? 'Parent Meeting / Contact' : `Contact ${orgTerms.guardian}`,
             status: 'pending'
           },
           {
             id: `act-${stu.id}-2`,
             actionType: 'counselor_meeting',
-            titleTh: 'แผนเยี่ยมบ้าน & แนะแนว',
-            titleEn: 'Home Visit & Counselor Plan',
+            titleTh: isSchoolOrg ? 'แผนเยี่ยมบ้าน & แนะแนว' : 'นัดพูดคุย & วางแผนพัฒนา',
+            titleEn: isSchoolOrg ? 'Home Visit & Counselor Plan' : 'Coaching & Counseling Plan',
             status: 'pending'
           },
           {
             id: `act-${stu.id}-3`,
             actionType: 'remedial_course',
-            titleTh: 'ติวซ่อมเสริม & ติดตาม 14 วัน',
-            titleEn: 'Remedial & 14-Day Follow-up',
+            titleTh: isSchoolOrg ? 'ติวซ่อมเสริม & ติดตาม 14 วัน' : 'แผนพัฒนา & ติดตาม 14 วัน',
+            titleEn: isSchoolOrg ? 'Remedial & 14-Day Follow-up' : '14-Day Follow-up Plan',
             status: 'pending'
           },
           {
             id: `act-${stu.id}-4`,
             actionType: 'official_notice_letter',
-            titleTh: 'ร่างหนังสือติดตามเวลาเรียน (มส.)',
-            titleEn: 'Print Official Notice Letter (มส.)',
+            titleTh: isSchoolOrg ? 'ร่างหนังสือติดตามเวลาเรียน (มส.)' : 'ร่างหนังสือติดตามเวลาปฏิบัติงาน',
+            titleEn: isSchoolOrg ? 'Print Official Notice Letter (มส.)' : 'Print Attendance Notice Draft',
             status: 'pending'
           }
         ]
       };
     }).sort((a, b) => b.riskScore - a.riskScore);
-  }, [students, attendance, grades, courses, sdqAssessments, behaviorRecords, infirmaryVisits, homeworkSubmissions, absenceThresholdPct, gpaThreshold, demeritThreshold, courseMap, lang, gradingSystem]);
+  }, [students, attendance, grades, courses, sdqAssessments, behaviorRecords, infirmaryVisits, homeworkSubmissions, absenceThresholdPct, gpaThreshold, demeritThreshold, courseMap, lang, gradingSystem, isSchoolOrg, orgTerms]);
 
   // Profiles State
   const [profiles, setProfiles] = useState<EnrichedStudentRiskProfile[]>(computedProfiles);
@@ -722,7 +744,7 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
       interventionType: mappedType,
       titleTh: action.titleTh,
       notes: customNote?.trim() || `เปิดบันทึกติดตามเคส (${action.titleTh})`,
-      ownerName: currentUserName,
+      ownerName: resolvedActorName,
       followUpDate: new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0],
       status: 'in_progress',
     });
@@ -749,7 +771,7 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
       setActiveDetailStudent(prev => prev ? updateAction(prev) : null);
     }
 
-    setNotificationToast(`บันทึกเคสช่วยเหลือของ ${studentName} (${action.titleTh}) ลงแฟ้มโรงเรียนเรียบร้อย`);
+    setNotificationToast(`บันทึกเคสช่วยเหลือของ ${studentName} (${action.titleTh}) ลงแฟ้ม${orgTerms.orgUnit}เรียบร้อย`);
     setTimeout(() => setNotificationToast(null), 3500);
   };
 
@@ -824,7 +846,9 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
             <FutureNavIcon tab="executive_warning" size={18} active />
           </span>
           <h2 className="text-sm sm:text-base font-bold tracking-tight text-[var(--color-text-title)] truncate">
-            {lang === 'th' ? 'ศูนย์เฝ้าระวังกลุ่มเสี่ยง (มส./ร./0)' : 'Executive Early Warning Radar'}
+            {isSchoolOrg
+              ? (lang === 'th' ? 'ศูนย์เฝ้าระวังกลุ่มเสี่ยง (มส./ร./0)' : 'Executive Early Warning Radar')
+              : orgTerms.earlyWarningTitle}
           </h2>
         </div>
 
@@ -847,7 +871,7 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
               className="seg-tab-btn flex items-center gap-1.5"
             >
               <Users className="w-3.5 h-3.5" />
-              <span>{lang === 'th' ? 'มาตรการครูประจำชั้น' : 'Advisor Intervention'}</span>
+              <span>{isSchoolOrg ? (lang === 'th' ? 'มาตรการครูประจำชั้น' : 'Advisor Intervention') : (lang === 'th' ? `มาตรการ${orgTerms.homeroomLeader}` : 'Supervisor Intervention')}</span>
             </button>
           </div>
 
@@ -862,9 +886,9 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
                   data-active={absenceThresholdPct === pct}
                   onClick={() => setAbsenceThresholdPct(pct)}
                   className="seg-tab-btn px-2 py-0.5 text-[11px] font-bold"
-                  title={pct === 20 ? 'เกณฑ์ สพฐ. มาตรฐาน (เวลาเรียนต่ำกว่า 80%)' : undefined}
+                  title={pct === 20 ? (isSchoolOrg ? 'เกณฑ์ สพฐ. มาตรฐาน (เวลาเรียนต่ำกว่า 80%)' : 'เกณฑ์มาตรฐานองค์กร (เวลาเข้าร่วมต่ำกว่า 80%)') : undefined}
                 >
-                  &gt;{pct}%{pct === 20 ? ' (มส.)' : ''}
+                  &gt;{pct}%{pct === 20 && isSchoolOrg ? ' (มส.)' : ''}
                 </button>
               ))}
             </div>
@@ -889,7 +913,9 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
                 <span className="text-xs font-normal text-[var(--color-text-muted)]">/ {totalStudents}</span>
               </h3>
               <p className="text-[10px] text-[var(--color-text-muted)] font-medium truncate tabular-nums">
-                {lang === 'th' ? `เสี่ยงหมดสิทธิ์สอบ · ติดตามแล้ว ${totalInterventionsTaken} ครั้ง` : `Retention risk · ${totalInterventionsTaken} follow-ups`}
+                {lang === 'th'
+                  ? `${isSchoolOrg ? 'เสี่ยงหมดสิทธิ์สอบ' : 'ความเสี่ยงสูง'} · ติดตามแล้ว ${totalInterventionsTaken} ครั้ง`
+                  : `High risk · ${totalInterventionsTaken} follow-ups`}
               </p>
             </div>
           </div>
@@ -898,17 +924,17 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
           <div className="saas-kpi-cell flex flex-col justify-between gap-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-bold text-amber-700 dark:text-amber-400 truncate">
-                {lang === 'th' ? `ขาดเรียน > ${absenceThresholdPct}%` : `Absence > ${absenceThresholdPct}%`}
+                {lang === 'th' ? `ขาด${isSchoolOrg ? 'เรียน' : ''} > ${absenceThresholdPct}%` : `Absence > ${absenceThresholdPct}%`}
               </span>
               <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
             </div>
             <div>
               <h3 className="text-2xl font-extrabold tabular-nums text-[var(--color-text-title)]">
                 {attendanceDangerCount}{' '}
-                <span className="text-xs font-normal text-[var(--color-text-muted)]">{lang === 'th' ? 'คน' : 'stu'}</span>
+                <span className="text-xs font-normal text-[var(--color-text-muted)]">{lang === 'th' ? 'คน' : 'members'}</span>
               </h3>
               <p className="text-[10px] text-[var(--color-text-muted)] font-medium truncate tabular-nums">
-                {lang === 'th' ? `เวลาเรียนต่ำกว่าเกณฑ์ ${100 - absenceThresholdPct}%` : `Below ${100 - absenceThresholdPct}% attendance`}
+                {lang === 'th' ? `เวลา${isSchoolOrg ? 'เรียน' : 'ปฏิบัติงาน'}ต่ำกว่าเกณฑ์ ${100 - absenceThresholdPct}%` : `Below ${100 - absenceThresholdPct}% attendance`}
               </p>
             </div>
           </div>
@@ -917,17 +943,17 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
           <div className="saas-kpi-cell flex flex-col justify-between gap-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-bold text-indigo-700 dark:text-indigo-400 truncate">
-                {lang === 'th' ? 'ผลสัมฤทธิ์ตกต่ำ' : 'Academic Hazard'}
+                {isSchoolOrg ? (lang === 'th' ? 'ผลสัมฤทธิ์ตกต่ำ' : 'Academic Hazard') : (lang === 'th' ? `${orgTerms.evaluation}ต่ำกว่าเกณฑ์` : 'Performance Hazard')}
               </span>
               <BookOpen className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
             </div>
             <div>
               <h3 className="text-2xl font-extrabold tabular-nums text-[var(--color-text-title)]">
                 {academicDangerCount}{' '}
-                <span className="text-xs font-normal text-[var(--color-text-muted)]">{lang === 'th' ? 'คน' : 'stu'}</span>
+                <span className="text-xs font-normal text-[var(--color-text-muted)]">{lang === 'th' ? 'คน' : 'members'}</span>
               </h3>
               <p className="text-[10px] text-[var(--color-text-muted)] font-medium truncate">
-                {lang === 'th' ? 'GPA < 2.00 หรือสอบตก' : 'GPA < 2.00 or failing marks'}
+                {isSchoolOrg ? (lang === 'th' ? 'GPA < 2.00 หรือสอบตก' : 'GPA < 2.00 or failing marks') : (lang === 'th' ? 'คะแนนประเมินต่ำกว่าเกณฑ์' : 'Below KPI threshold')}
               </p>
             </div>
           </div>
@@ -936,17 +962,17 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
           <div className="saas-kpi-cell flex flex-col justify-between gap-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-bold text-purple-700 dark:text-purple-400 truncate">
-                {lang === 'th' ? 'พฤติกรรม & SDQ' : 'Behavior & SDQ'}
+                {isSchoolOrg ? (lang === 'th' ? 'พฤติกรรม & SDQ' : 'Behavior & SDQ') : orgTerms.careTitle}
               </span>
               <Activity className="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0" />
             </div>
             <div>
               <h3 className="text-2xl font-extrabold tabular-nums text-[var(--color-text-title)]">
                 {behaviorDangerCount + sdqDangerCount}{' '}
-                <span className="text-xs font-normal text-[var(--color-text-muted)]">{lang === 'th' ? 'คน' : 'stu'}</span>
+                <span className="text-xs font-normal text-[var(--color-text-muted)]">{lang === 'th' ? 'คน' : 'members'}</span>
               </h3>
               <p className="text-[10px] text-[var(--color-text-muted)] font-medium truncate">
-                {lang === 'th' ? 'ตัดคะแนน ≥ 10 หรือ SDQ เสี่ยง' : 'Demerits >= 10 or SDQ stress'}
+                {isSchoolOrg ? (lang === 'th' ? 'ตัดคะแนน ≥ 10 หรือ SDQ เสี่ยง' : 'Demerits >= 10 or SDQ stress') : (lang === 'th' ? 'ตัดคะแนนวินัย ≥ 10 หรือเฝ้าระวัง' : 'Conduct >= 10 or wellness watch')}
               </p>
             </div>
           </div>
@@ -966,12 +992,17 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
                 <GraduationCap className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                 <div>
                   <h3 className="text-xs font-bold text-[var(--color-text-title)]">
-                    {lang === 'th'
-                      ? 'ระบบเฝ้าระวังสิทธิ์สอบรายวิชาอัตโนมัติ (คำนวณจากเช็คชื่อรายคาบ + ใบลาอนุมัติ)'
-                      : 'Course Exam Eligibility Early Warning (Period Logs + Approved Leaves)'}
+                    {isSchoolOrg
+                      ? (lang === 'th'
+                          ? 'ระบบเฝ้าระวังสิทธิ์สอบรายวิชาอัตโนมัติ (คำนวณจากเช็คชื่อรายคาบ + ใบลาอนุมัติ)'
+                          : 'Course Exam Eligibility Early Warning (Period Logs + Approved Leaves)')
+                      : (lang === 'th'
+                          ? `ระบบเฝ้าระวังเวลาเข้าร่วมอัตโนมัติ (คำนวณจากเช็คชื่อราย${orgTerms.periodUnit} + ใบลาอนุมัติ)`
+                          : 'Automatic Attendance Eligibility Monitor')}
                   </h3>
                   <p className="text-[11px] text-[var(--color-text-muted)]">
-                    เสี่ยง มส. (&lt;80%): <strong className="text-rose-700 dark:text-rose-300">{criticalItems.length}</strong> รายการ ·
+                    {isSchoolOrg ? 'เสี่ยง มส. (<80%):' : 'ต่ำกว่าเกณฑ์ (<80%):'}{' '}
+                    <strong className="text-rose-700 dark:text-rose-300">{criticalItems.length}</strong> รายการ ·
                     เตือนล่วงหน้า (&lt;{examWarningThresholdPercent}%): <strong className="text-amber-700 dark:text-amber-300">{warningItems.length}</strong> รายการ
                   </p>
                 </div>
@@ -983,7 +1014,7 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
                 className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
                 {isDispatchingExamAlerts ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-                <span>{lang === 'th' ? 'แจ้งเตือนครูผู้สอน ครูประจำชั้น & ผู้ปกครอง' : 'Notify Teachers & Parents'}</span>
+                <span>{isSchoolOrg ? (lang === 'th' ? 'แจ้งเตือนครูผู้สอน ครูประจำชั้น & ผู้ปกครอง' : 'Notify Teachers & Parents') : `แจ้งเตือน${orgTerms.leader} & ${orgTerms.guardian}`}</span>
               </button>
             </div>
 
@@ -995,10 +1026,10 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
                       {item.student.firstNameTh} {item.student.lastNameTh}
                     </span>
                     <span className="ml-1.5 text-[11px] text-[var(--color-text-muted)]">
-                      ({item.student.gradeLevel}/{item.student.room}) · วิชา {item.course.code} {item.course.titleTh}
+                      ({item.student.gradeLevel}/{item.student.room}) · {orgTerms.course} {item.course.code} {item.course.titleTh}
                     </span>
                     <div className="text-[10px] text-[var(--color-text-muted)] mt-0.5">
-                      ครูผู้สอน: {item.subjectTeacherNames.join(', ') || '-'} · ครูประจำชั้น: {item.homeroomTeacherNames.join(', ') || '-'}
+                      {orgTerms.leader}: {item.subjectTeacherNames.join(', ') || '-'} · {orgTerms.homeroomLeader}: {item.homeroomTeacherNames.join(', ') || '-'}
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1018,7 +1049,7 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
                       }`}
                     >
                       {item.eligibility.riskTier === 'critical'
-                        ? `มส. (${item.eligibility.attendancePercent}%)`
+                        ? `${isSchoolOrg ? 'มส.' : 'ต่ำกว่าเกณฑ์'} (${item.eligibility.attendancePercent}%)`
                         : `เตือนล่วงหน้า (${item.eligibility.attendancePercent}%)`}
                     </span>
                     {msRemediationEnabled && onCreateRemediationLog && (
@@ -1027,13 +1058,13 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
                         onClick={() => {
                           setRemediationType('makeup_class');
                           setRemediationHours(Math.max(1, item.eligibility.absentPeriodsCount || 2));
-                          setRemediationTitle('เรียนชดเชยเวลาเรียนแก้ มส.');
+                          setRemediationTitle(isSchoolOrg ? 'เรียนชดเชยเวลาเรียนแก้ มส.' : `ชดเชยเวลา${orgTerms.periodUnit}`);
                           setRemediationNotes('');
                           setRemediationTarget({ student: item.student, course: item.course });
                         }}
                         className="px-2 py-0.5 rounded-md border border-emerald-400/70 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 text-[10px] font-bold hover:bg-emerald-100 dark:hover:bg-emerald-900/50 cursor-pointer"
                       >
-                        + ซ่อมเสริม มส.
+                        {isSchoolOrg ? '+ ซ่อมเสริม มส.' : '+ บันทึกชดเชย'}
                       </button>
                     )}
                   </div>
@@ -1057,13 +1088,14 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
                 <BookOpen className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
                 <div>
                   <h3 className="text-xs font-bold text-[var(--color-text-title)]">
-                    {lang === 'th'
-                      ? 'เฝ้าระวังเสี่ยงติด ร / งานค้างส่ง & คะแนนเก็บไม่ครบ'
-                      : 'Coursework & Grade "ร" Early Warning'}
+                    {isSchoolOrg
+                      ? (lang === 'th' ? 'เฝ้าระวังเสี่ยงติด ร / งานค้างส่ง & คะแนนเก็บไม่ครบ' : 'Coursework & Grade "ร" Early Warning')
+                      : (lang === 'th' ? `เฝ้าระวัง${orgTerms.task}ค้างส่ง & คะแนนประเมินไม่ครบ` : 'Pending Tasks & Score Risk Warning')}
                   </h3>
                   <p className="text-[11px] text-[var(--color-text-muted)]">
-                    เสี่ยงติด ร วิกฤต: <strong className="text-rose-700 dark:text-rose-300">{criticalAcademic.length}</strong> รายการ ·
-                    เฝ้าระวังงานค้าง/คะแนนเก็บ (&lt;{alertPolicy.academicRiskMinScorePercent}%): <strong className="text-amber-700 dark:text-amber-300">{warningAcademic.length}</strong> รายการ
+                    {isSchoolOrg ? 'เสี่ยงติด ร วิกฤต:' : 'ความเสี่ยงสูง:'}{' '}
+                    <strong className="text-rose-700 dark:text-rose-300">{criticalAcademic.length}</strong> รายการ ·
+                    เฝ้าระวังงานค้าง/คะแนน (&lt;{alertPolicy.academicRiskMinScorePercent}%): <strong className="text-amber-700 dark:text-amber-300">{warningAcademic.length}</strong> รายการ
                   </p>
                 </div>
               </div>
@@ -1075,7 +1107,7 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
                   className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                 >
                   {isDispatchingAcademicRisk ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-                  <span>{lang === 'th' ? 'ส่งแจ้งเตือนครูและผู้ปกครอง' : 'Notify Teachers & Parents'}</span>
+                  <span>{isSchoolOrg ? (lang === 'th' ? 'ส่งแจ้งเตือนครูและผู้ปกครอง' : 'Notify Teachers & Parents') : `ส่งแจ้งเตือน${orgTerms.leader}และ${orgTerms.guardian}`}</span>
                 </button>
               )}
             </div>
@@ -1088,7 +1120,7 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
                       {item.student.firstNameTh} {item.student.lastNameTh}
                     </span>
                     <span className="ml-1.5 text-[11px] text-[var(--color-text-muted)]">
-                      ({item.student.gradeLevel}/{item.student.room}) · วิชา {item.course.code} {item.course.titleTh}
+                      ({item.student.gradeLevel}/{item.student.room}) · {orgTerms.course} {item.course.code} {item.course.titleTh}
                     </span>
                     <div className="text-[10px] text-[var(--color-text-muted)] mt-0.5">
                       {item.risk.reasonsTh.join(' • ')}
@@ -1108,7 +1140,7 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
                       }`}
                     >
                       {item.risk.riskTier === 'critical'
-                        ? `เสี่ยง ร (ค้าง ${item.risk.missingAssignmentsCount})`
+                        ? `${isSchoolOrg ? 'เสี่ยง ร' : 'เสี่ยงสูง'} (ค้าง ${item.risk.missingAssignmentsCount})`
                         : `เฝ้าระวัง (ค้าง ${item.risk.missingAssignmentsCount})`}
                     </span>
                   </div>
@@ -1127,10 +1159,10 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2 text-xs font-bold text-[var(--color-text-title)]">
               <TrendingDown className="w-4 h-4 text-rose-600" />
-              <span>{lang === 'th' ? 'สัดส่วนนักเรียนกลุ่มเสี่ยงแยกตามห้องเรียน (Room Risk Matrix)' : 'At-Risk Student Distribution by Classroom'}</span>
+              <span>{lang === 'th' ? `สัดส่วน${orgTerms.member}กลุ่มเสี่ยงแยกตาม${orgTerms.groupSub}` : `At-Risk Distribution by ${orgTerms.groupSub}`}</span>
             </div>
             <span className="text-[11px] text-[var(--color-text-muted)]">
-              {lang === 'th' ? 'จัดเรียงตามห้องที่มีอัตราความเสี่ยงสูงสุด' : 'Sorted by highest risk rate'}
+              {lang === 'th' ? `จัดเรียงตาม${orgTerms.groupSub}ที่มีอัตราความเสี่ยงสูงสุด` : 'Sorted by highest risk rate'}
             </span>
           </div>
 
@@ -1147,7 +1179,7 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
                 }`}
               >
                 <div className="flex items-center justify-between text-xs font-bold">
-                  <span className="text-[var(--color-text-title)]">ห้อง {item.room}</span>
+                  <span className="text-[var(--color-text-title)]">{isSchoolOrg ? 'ห้อง' : orgTerms.groupSub} {item.room}</span>
                   <span className={`text-[11px] ${item.high > 0 ? 'text-rose-700 dark:text-rose-400 font-black' : 'text-slate-500'}`}>
                     {item.high + item.moderate} คน
                   </span>
@@ -1183,10 +1215,10 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-bold text-[var(--color-text-title)] flex items-center gap-2">
               <ShieldAlert className="w-4 h-4 text-rose-600" />
-              <span>{lang === 'th' ? 'ตารางรายชื่อนักเรียนในข่ายเฝ้าระวัง' : 'Watchlist Student Roster'}</span>
+              <span>{lang === 'th' ? `ตารางรายชื่อ${orgTerms.member}ในข่ายเฝ้าระวัง` : 'Watchlist Roster'}</span>
             </h2>
             <span className="text-xs font-semibold text-[var(--color-text-muted)] tabular-nums">
-              ({filteredProfiles.length} {lang === 'th' ? 'คน' : 'students'})
+              ({filteredProfiles.length} {lang === 'th' ? 'คน' : 'members'})
             </span>
           </div>
 
@@ -1213,9 +1245,9 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
               className="px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs font-semibold text-[var(--color-text-title)] cursor-pointer"
             >
               <option value="all">ทุกมิติความเสี่ยง</option>
-              <option value="attendance">เวลาเรียน (เสี่ยง มส.)</option>
-              <option value="academic">ผลการเรียน</option>
-              <option value="behavior">พฤติกรรมและ SDQ</option>
+              <option value="attendance">{isSchoolOrg ? 'เวลาเรียน (เสี่ยง มส.)' : 'เวลาปฏิบัติงาน/เข้าร่วม'}</option>
+              <option value="academic">{isSchoolOrg ? 'ผลการเรียน' : orgTerms.evaluation}</option>
+              <option value="behavior">{isSchoolOrg ? 'พฤติกรรมและ SDQ' : orgTerms.careTitle}</option>
               <option value="compound">ความเสี่ยงพหุมิติ (2+ ด้าน)</option>
             </select>
 
@@ -1225,9 +1257,9 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
               onChange={(e) => setSelectedRoomFilter(e.target.value)}
               className="px-2.5 py-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs font-semibold text-[var(--color-text-title)] cursor-pointer"
             >
-              <option value="all">ทุกห้องเรียน</option>
+              <option value="all">ทุก{orgTerms.groupSub}</option>
               {availableRooms.map(r => (
-                <option key={r} value={r}>ห้อง {r}</option>
+                <option key={r} value={r}>{isSchoolOrg ? 'ห้อง' : orgTerms.groupSub} {r}</option>
               ))}
             </select>
 
@@ -1238,7 +1270,7 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={lang === 'th' ? 'ค้นหาชื่อ, เลขประจำตัว, หรือห้อง...' : 'Search student...'}
+                placeholder={lang === 'th' ? `ค้นหาชื่อ, ${orgTerms.memberIdLabel}, หรือ${orgTerms.groupSub}...` : 'Search name or ID...'}
                 className="pl-8 pr-3 py-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs text-[var(--color-text-title)] w-40 sm:w-48"
               />
             </div>
@@ -1259,7 +1291,7 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
               type="button"
               onClick={handleExportCsv}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:bg-[var(--color-primary-light)] text-[var(--color-text-title)] font-bold text-xs shadow-xs transition cursor-pointer"
-              title="ดาวน์โหลดรายงานสรุปนักเรียนกลุ่มเสี่ยงเป็น Excel/CSV (UTF-8 BOM)"
+              title={`ดาวน์โหลดรายงานสรุป${orgTerms.member}กลุ่มเสี่ยงเป็น Excel/CSV (UTF-8 BOM)`}
             >
               <Download className="w-3.5 h-3.5 text-emerald-600" />
               <span className="hidden sm:inline">CSV</span>
@@ -1274,14 +1306,14 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
               {students.length === 0 ? (
                 <>
                   <Info className="w-10 h-10 mx-auto text-amber-500" />
-                  <p className="font-bold text-sm text-[var(--color-text-title)]">ยังไม่มีข้อมูลนักเรียนจริงสำหรับประเมิน</p>
-                  <p>ระบบจะไม่แสดงข้อมูลตัวอย่างแทนข้อมูลของโรงเรียน</p>
+                  <p className="font-bold text-sm text-[var(--color-text-title)]">ยังไม่มีข้อมูล{orgTerms.member}จริงสำหรับประเมิน</p>
+                  <p>ระบบจะไม่แสดงข้อมูลตัวอย่างแทนข้อมูลของ{orgTerms.orgUnit}</p>
                 </>
               ) : (
                 <>
                   <Info className="w-10 h-10 mx-auto text-slate-400" />
                   <p className="font-bold text-sm text-[var(--color-text-title)]">ไม่มีรายการตรงกับตัวกรองที่เลือก</p>
-                  <p>{unknownRiskCount > 0 ? `ยังมีนักเรียน ${unknownRiskCount} คนที่ข้อมูลเวลาเรียนหรือผลการเรียนไม่ครบ` : 'ลองเปลี่ยนตัวกรองหรือคำค้นหา'}</p>
+                  <p>{unknownRiskCount > 0 ? `ยังมี${orgTerms.member} ${unknownRiskCount} คนที่ข้อมูลเวลาหรือผลประเมินไม่ครบ` : 'ลองเปลี่ยนตัวกรองหรือคำค้นหา'}</p>
                 </>
               )}
             </div>
@@ -1313,7 +1345,7 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
                             {stu.studentName}
                           </h4>
                           <span className="text-[11px] text-[var(--color-text-muted)] font-mono">
-                            เลขที่/รหัส: {stu.studentNumber} · ห้อง {stu.studentRoom}
+                            {orgTerms.memberIdLabel}: {stu.studentNumber} · {isSchoolOrg ? 'ห้อง' : orgTerms.groupSub} {stu.studentRoom}
                           </span>
                         </div>
                         <p className="text-[11px] font-medium text-rose-700 dark:text-rose-400 mt-0.5">
@@ -1338,7 +1370,7 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
                           ? 'bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-800' 
                           : 'bg-[var(--color-card)] text-[var(--color-text-body)] border border-[var(--color-border)]'
                       }`}>
-                        <span className="text-[9px] font-normal text-[var(--color-text-muted)]">เวลาเรียน</span>
+                        <span className="text-[9px] font-normal text-[var(--color-text-muted)]">{isSchoolOrg ? 'เวลาเรียน' : 'เวลาปฏิบัติงาน'}</span>
                         <span>{stu.attendanceRate === null ? 'ไม่มีข้อมูล' : `${stu.attendanceRate}%`}</span>
                       </div>
 
@@ -1348,8 +1380,8 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
                           ? 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800' 
                           : 'bg-[var(--color-card)] text-[var(--color-text-body)] border border-[var(--color-border)]'
                       }`}>
-                        <span className="text-[9px] font-normal text-[var(--color-text-muted)]">เกรดเฉลี่ย</span>
-                        <span>GPA {stu.gpa.toFixed(2)}</span>
+                        <span className="text-[9px] font-normal text-[var(--color-text-muted)]">{isSchoolOrg ? 'เกรดเฉลี่ย' : orgTerms.evaluation}</span>
+                        <span>{isSchoolOrg ? 'GPA' : 'คะแนน'} {stu.gpa.toFixed(2)}</span>
                       </div>
 
                       {/* Behavior Demerits */}
@@ -1358,7 +1390,7 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
                           ? 'bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300 border border-purple-300 dark:border-purple-800'
                           : 'bg-[var(--color-card)] text-[var(--color-text-body)] border border-[var(--color-border)]'
                       }`}>
-                        <span className="text-[9px] font-normal text-[var(--color-text-muted)]">ความประพฤติ</span>
+                        <span className="text-[9px] font-normal text-[var(--color-text-muted)]">{isSchoolOrg ? 'ความประพฤติ' : 'วินัย'}</span>
                         <span>{stu.demeritCount > 0 ? `-${stu.demeritPoints} แต้ม` : 'ปกติ'}</span>
                       </div>
 
@@ -1370,9 +1402,9 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
                           ? 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
                           : 'bg-[var(--color-card)] text-[var(--color-text-body)] border border-[var(--color-border)]'
                       }`}>
-                        <span className="text-[9px] font-normal text-[var(--color-text-muted)]">SDQ / ห้องพยาบาล</span>
+                        <span className="text-[9px] font-normal text-[var(--color-text-muted)]">{isSchoolOrg ? 'SDQ / ห้องพยาบาล' : `เฝ้าระวัง / ${orgTerms.infirmaryTitle}`}</span>
                         <span>
-                          {stu.sdqRiskStatus === 'problem' ? 'SDQ มีปัญหา' : stu.sdqRiskStatus === 'risk' ? 'SDQ เสี่ยง' : 'ปกติ'} • ป่วย {stu.infirmaryVisitsCount} ครั้ง
+                          {stu.sdqRiskStatus === 'problem' ? 'เฝ้าระวังสูง' : stu.sdqRiskStatus === 'risk' ? 'กลุ่มเสี่ยง' : 'ปกติ'} • พยาบาล {stu.infirmaryVisitsCount} ครั้ง
                         </span>
                       </div>
                     </div>
@@ -1385,7 +1417,7 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
                       <p className="font-semibold text-[var(--color-text-title)]">{stu.primaryAlertReasonTh}</p>
                       {stu.failingCourseNames.length > 0 && (
                         <p className="text-[10px] text-rose-600 dark:text-rose-400 mt-0.5">
-                          วิชาที่มีความเสี่ยง: {stu.failingCourseNames.join(', ')}
+                          {orgTerms.course}ที่ต้องติดตาม: {stu.failingCourseNames.join(', ')}
                         </p>
                       )}
                     </div>
@@ -1442,7 +1474,7 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
           {/* Cohort & Room Comparison + Persistent Intervention Log */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-2">
             <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-3.5 space-y-2">
-              <h3 className="text-xs font-bold text-[var(--color-text-title)]">เปรียบเทียบความเสี่ยง &amp; GPA รายห้อง (Cohort Comparison)</h3>
+              <h3 className="text-xs font-bold text-[var(--color-text-title)]">เปรียบเทียบความเสี่ยง &amp; {isSchoolOrg ? 'GPA' : orgTerms.evaluation} ราย{orgTerms.groupSub}</h3>
               <div className="space-y-1.5 max-h-44 overflow-y-auto text-xs">
                 {roomRiskBreakdown.map((item) => {
                   const roomProfiles = profiles.filter((p) => (p.studentRoom || 'ทั่วไป') === item.room);
@@ -1451,7 +1483,7 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
                     <div key={item.room} className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] tabular-nums">
                       <span className="font-semibold text-[var(--color-text-title)]">{item.room} ({item.total} คน)</span>
                       <div className="flex items-center gap-3 text-[11px]">
-                        <span>GPA {avgGpa}</span>
+                        <span>{isSchoolOrg ? 'GPA' : 'คะแนน'} {avgGpa}</span>
                         <span className={item.riskRate >= 30 ? 'text-rose-600 dark:text-rose-400 font-bold' : 'text-[var(--color-text-muted)]'}>
                           เสี่ยง {item.high + item.moderate} ({item.riskRate}%)
                         </span>
@@ -1463,7 +1495,7 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
             </div>
 
             <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-3.5 space-y-2">
-              <h3 className="text-xs font-bold text-[var(--color-text-title)]">ประวัติเคสช่วยเหลือและเยี่ยมบ้าน ({savedInterventions.length})</h3>
+              <h3 className="text-xs font-bold text-[var(--color-text-title)]">ประวัติเคสช่วยเหลือและติดตามผล ({savedInterventions.length})</h3>
               {savedInterventions.length === 0 ? (
                 <p className="text-xs text-[var(--color-text-muted)] py-4 text-center">ยังไม่มีบันทึกการติดตามเคส กดปุ่มมาตรการช่วยเหลือหรือดูแฟ้มวิเคราะห์เพื่อเริ่มต้นติดตามผล 14 วัน</p>
               ) : (
@@ -1508,7 +1540,7 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
         title={activeDetailStudent?.studentName || ''}
         subtitle={
           activeDetailStudent
-            ? `เลขประจำตัว: ${activeDetailStudent.studentNumber} · ห้องเรียน ${activeDetailStudent.studentRoom}`
+            ? `${orgTerms.memberIdLabel}: ${activeDetailStudent.studentNumber} · ${orgTerms.groupSub} ${activeDetailStudent.studentRoom}`
             : undefined
         }
         icon={
@@ -1570,40 +1602,40 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
 
               {/* 4 Quadrants Detailed Analysis */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                {/* 1. เวลาเรียนและการมาโรงเรียน */}
+                {/* 1. เวลาเรียน / เวลาปฏิบัติงาน */}
                 <div className="p-3 rounded-2xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] space-y-2">
                   <div className="flex items-center justify-between font-bold text-[var(--color-text-title)]">
                     <span className="flex items-center gap-1.5">
                       <Clock className="w-4 h-4 text-amber-500" />
-                      เวลาเรียนจากรายการที่บันทึก
+                      เวลา{isSchoolOrg ? 'เรียน' : 'ปฏิบัติงาน'}จากรายการที่บันทึก
                     </span>
                     <span className={activeDetailStudent.attendanceRate !== null && activeDetailStudent.attendanceRate < 100 - absenceThresholdPct ? 'text-rose-600 font-black' : ''}>
                       {activeDetailStudent.attendanceRate === null ? 'ไม่มีข้อมูล' : `${activeDetailStudent.attendanceRate}%`}
                     </span>
                   </div>
                   <div className="space-y-1 text-[11px] text-[var(--color-text-muted)]">
-                    <p>• จำนวนวันขาดเรียนสะสม: <strong className="text-[var(--color-text-title)]">{activeDetailStudent.absenceCount === null ? 'ไม่มีข้อมูล' : `${activeDetailStudent.absenceCount} วัน`}</strong></p>
+                    <p>• จำนวนวันขาดสะสม: <strong className="text-[var(--color-text-title)]">{activeDetailStudent.absenceCount === null ? 'ไม่มีข้อมูล' : `${activeDetailStudent.absenceCount} วัน`}</strong></p>
                     <p>• มาสายสะสม: <strong className="text-[var(--color-text-title)]">{activeDetailStudent.lateCount === null ? 'ไม่มีข้อมูล' : `${activeDetailStudent.lateCount} ครั้ง`}</strong></p>
                     {activeDetailStudent.recentAbsenceDates.length > 0 && (
-                      <p>• วันที่ขาดเรียนล่าสุด: {activeDetailStudent.recentAbsenceDates.join(', ')}</p>
+                      <p>• วันที่ขาด/สายล่าสุด: {activeDetailStudent.recentAbsenceDates.join(', ')}</p>
                     )}
                   </div>
                 </div>
 
-                {/* 2. ผลสัมฤทธิ์ทางการเรียน */}
+                {/* 2. ผลสัมฤทธิ์ทางการเรียน / ผลประเมิน */}
                 <div className="p-3 rounded-2xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] space-y-2">
                   <div className="flex items-center justify-between font-bold text-[var(--color-text-title)]">
                     <span className="flex items-center gap-1.5">
                       <BookOpen className="w-4 h-4 text-indigo-500" />
-                      ผลการเรียน & ส่งการบ้าน
+                      {orgTerms.evaluation} &amp; {orgTerms.task}
                     </span>
-                    <span>GPA {activeDetailStudent.gpa.toFixed(2)}</span>
+                    <span>{isSchoolOrg ? 'GPA' : 'คะแนน'} {activeDetailStudent.gpa.toFixed(2)}</span>
                   </div>
                   <div className="space-y-1 text-[11px] text-[var(--color-text-muted)]">
                     <p>• คะแนนรวมเฉลี่ย: <strong className="text-[var(--color-text-title)]">{activeDetailStudent.midtermAverageScore === null ? 'ไม่มีข้อมูล' : `${activeDetailStudent.midtermAverageScore} / 100`}</strong></p>
-                    <p>• อัตราการส่งการบ้าน: <strong className="text-[var(--color-text-title)]">{activeDetailStudent.homeworkCompletionRate === null ? 'ไม่มีข้อมูล' : `${activeDetailStudent.homeworkCompletionRate}%`}</strong></p>
+                    <p>• อัตราการส่ง{orgTerms.task}: <strong className="text-[var(--color-text-title)]">{activeDetailStudent.homeworkCompletionRate === null ? 'ไม่มีข้อมูล' : `${activeDetailStudent.homeworkCompletionRate}%`}</strong></p>
                     {activeDetailStudent.failingCourseNames.length > 0 && (
-                      <p className="text-rose-600 dark:text-rose-400 font-semibold">• รายวิชาที่ติดขัด: {activeDetailStudent.failingCourseNames.join(', ')}</p>
+                      <p className="text-rose-600 dark:text-rose-400 font-semibold">• รายการที่ต้องติดตาม: {activeDetailStudent.failingCourseNames.join(', ')}</p>
                     )}
                   </div>
                 </div>
@@ -1613,7 +1645,7 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
                   <div className="flex items-center justify-between font-bold text-[var(--color-text-title)]">
                     <span className="flex items-center gap-1.5">
                       <Activity className="w-4 h-4 text-purple-500" />
-                      คะแนนความประพฤติ
+                      {isSchoolOrg ? 'คะแนนความประพฤติ' : 'บันทึกวินัยองค์กร'}
                     </span>
                     <span className={activeDetailStudent.demeritPoints >= 10 ? 'text-rose-600 font-black' : ''}>
                       -{activeDetailStudent.demeritPoints} คะแนน
@@ -1636,7 +1668,7 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
                   <div className="flex items-center justify-between font-bold text-[var(--color-text-title)]">
                     <span className="flex items-center gap-1.5">
                       <ShieldAlert className="w-4 h-4 text-rose-500" />
-                      คัดกรองสุขภาพจิต SDQ
+                      {isSchoolOrg ? 'คัดกรองสุขภาพจิต SDQ' : 'การคัดกรอง & เฝ้าระวัง'}
                     </span>
                     <span className={activeDetailStudent.sdqRiskStatus && activeDetailStudent.sdqRiskStatus !== 'normal' ? 'text-amber-600 font-black' : 'text-[var(--color-text-muted)]'}>
                       {activeDetailStudent.sdqRiskStatus === 'problem' ? 'มีปัญหา' : activeDetailStudent.sdqRiskStatus === 'risk' ? 'เสี่ยง' : activeDetailStudent.sdqRiskStatus === 'normal' ? 'ปกติ' : 'ไม่มีข้อมูล'}
@@ -1644,7 +1676,7 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
                   </div>
                   <div className="space-y-1 text-[11px] text-[var(--color-text-muted)]">
                     <p>• คะแนนรวมความยากลำบาก: {activeDetailStudent.sdqTotalScore === null ? 'ไม่มีข้อมูล' : `${activeDetailStudent.sdqTotalScore} / 40`}</p>
-                    <p>• การประสานงานกับครูแนะแนวและผู้ปกครองต้องดำเนินการโดยผู้รับผิดชอบ ระบบไม่ส่งต่ออัตโนมัติ</p>
+                    <p>• การประสานงานกับผู้รับผิดชอบและ{orgTerms.guardian}ต้องดำเนินการโดยเจ้าหน้าที่ ระบบไม่ส่งต่ออัตโนมัติ</p>
                   </div>
                 </div>
               </div>
@@ -1653,7 +1685,7 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
               <div className="p-3.5 rounded-2xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] space-y-2.5">
                 <h4 className="text-xs font-bold text-[var(--color-text-title)] flex items-center gap-1.5">
                   <Sparkles className="w-4 h-4 text-amber-500" />
-                  แผนปฏิบัติการช่วยเหลือรายบุคคล &amp; บันทึกเยี่ยมบ้าน
+                  แผนปฏิบัติการช่วยเหลือรายบุคคล &amp; การติดตามผล
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <select
@@ -1662,9 +1694,9 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
                     className="px-2.5 py-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] text-xs text-[var(--color-text-title)]"
                   >
                     <option value="follow_up_14d">ติดตามผล 14 วัน</option>
-                    <option value="home_visit">บันทึกเยี่ยมบ้าน</option>
-                    <option value="parent_meeting">นัดพบผู้ปกครอง</option>
-                    <option value="remedial_plan">แผนซ่อมเสริมรายวิชา</option>
+                    <option value="home_visit">{isSchoolOrg ? 'บันทึกเยี่ยมบ้าน' : 'บันทึกพูดคุย/ให้คำปรึกษา'}</option>
+                    <option value="parent_meeting">{isSchoolOrg ? 'นัดพบผู้ปกครอง' : `นัดประสาน${orgTerms.guardian}`}</option>
+                    <option value="remedial_plan">{isSchoolOrg ? 'แผนซ่อมเสริมรายวิชา' : 'แผนพัฒนาทักษะ/ปรับปรุงงาน'}</option>
                   </select>
                   <input
                     type="text"
@@ -1679,17 +1711,17 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
                   onClick={() => {
                     const labels: Record<RiskInterventionRecord['interventionType'], string> = {
                       follow_up_14d: 'ติดตามผลต่อเนื่อง 14 วัน',
-                      home_visit: 'แผนเยี่ยมบ้านนักเรียน',
-                      parent_meeting: 'นัดพบผู้ปกครองที่โรงเรียน',
-                      remedial_plan: 'แผนติวซ่อมเสริมรายวิชา',
+                      home_visit: isSchoolOrg ? `แผนเยี่ยมบ้าน${orgTerms.member}` : `บันทึกพูดคุยดูแล${orgTerms.member}`,
+                      parent_meeting: isSchoolOrg ? `นัดพบผู้ปกครองที่${orgTerms.orgUnit}` : `นัดประสาน${orgTerms.guardian}`,
+                      remedial_plan: isSchoolOrg ? 'แผนติวซ่อมเสริมรายวิชา' : `แผนพัฒนาทักษะราย${orgTerms.course}`,
                     };
                     const created = addSchoolIntervention(schoolId, {
                       studentId: activeDetailStudent.studentId,
                       studentName: activeDetailStudent.studentName,
                       interventionType: interventionTypeInput,
                       titleTh: labels[interventionTypeInput],
-                      notes: interventionNoteInput.trim() || 'เปิดเคสติดตามโดยครูที่ปรึกษา',
-                      ownerName: currentUserName,
+                      notes: interventionNoteInput.trim() || `เปิดเคสติดตามโดย${orgTerms.homeroomLeader}`,
+                      ownerName: resolvedActorName,
                       followUpDate: new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0],
                       status: 'in_progress',
                     });
@@ -1701,7 +1733,7 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
                   }}
                   className="px-3 py-1.5 rounded-xl bg-[var(--color-primary)] text-white text-xs font-bold cursor-pointer"
                 >
-                  บันทึกเคสติดตามลงแฟ้มนักเรียน
+                  บันทึกเคสติดตามลงแฟ้ม{orgTerms.member}
                 </button>
                 
                 <div className="space-y-2">
@@ -1783,27 +1815,27 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
             <div className="p-6 sm:p-8 space-y-4 text-xs font-serif leading-relaxed overflow-y-auto flex-1">
               {/* Draft header */}
               <div className="text-center space-y-1 border-b pb-4">
-                <p className="font-bold text-sm tracking-wide">ร่างหนังสือขอให้ตรวจสอบและติดตามเวลาเรียน</p>
-                <p className="text-[11px] text-slate-600">กลุ่มบริหารวิชาการและงานวัดผลประเมินผล สถานศึกษา</p>
-                <p className="text-[10px] text-rose-700 font-bold">เอกสารร่าง — ยังไม่ใช่หนังสือทางการและไม่มีการส่งถึงผู้ปกครอง</p>
+                <p className="font-bold text-sm tracking-wide">ร่างหนังสือขอให้ตรวจสอบและติดตามเวลา{isSchoolOrg ? 'เรียน' : 'ปฏิบัติงาน'}</p>
+                <p className="text-[11px] text-slate-600">{isSchoolOrg ? 'กลุ่มบริหารวิชาการและงานวัดผลประเมินผล สถานศึกษา' : `ฝ่ายบริหารและติดตามผล ${orgTerms.orgUnit}`}</p>
+                <p className="text-[10px] text-rose-700 font-bold">เอกสารร่าง — ยังไม่ใช่หนังสือทางการและไม่มีการส่งถึง{orgTerms.guardian}</p>
               </div>
 
               <div className="space-y-2 pt-2">
                 <p className="text-right">วันที่ {new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
-                <p><strong>เรื่อง:</strong> ขอให้ตรวจสอบและติดตามข้อมูลเวลาเรียน</p>
-                <p><strong>เรียน:</strong> ผู้ปกครองของ <strong>{officialNoticeStudent.studentName}</strong> (ชั้น ม.{officialNoticeStudent.studentRoom} เลขประจำตัว {officialNoticeStudent.studentNumber})</p>
+                <p><strong>เรื่อง:</strong> ขอให้ตรวจสอบและติดตามข้อมูลเวลา{isSchoolOrg ? 'เรียน' : 'ปฏิบัติงาน'}</p>
+                <p><strong>เรียน:</strong> {orgTerms.guardian}ของ <strong>{officialNoticeStudent.studentName}</strong> ({isSchoolOrg ? `ชั้น ม.${officialNoticeStudent.studentRoom}` : `${orgTerms.groupSub} ${officialNoticeStudent.studentRoom}`} {orgTerms.memberIdLabel} {officialNoticeStudent.studentNumber})</p>
                 
                 <p className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-amber-900">
-                  ข้อมูลร้อยละด้านล่างคำนวณจากรายการเวลาเรียนที่พบในระบบเท่านั้น ไม่ใช่สัดส่วนเวลาเรียนรวมอย่างเป็นทางการ โปรดตรวจสอบทะเบียนเวลาเรียนและเกณฑ์ของสถานศึกษาก่อนนำร่างนี้ไปใช้
+                  ข้อมูลร้อยละด้านล่างคำนวณจากรายการเวลาที่พบในระบบเท่านั้น โปรดตรวจสอบทะเบียนเวลาและเกณฑ์ของ{orgTerms.orgUnit}ก่อนนำร่างนี้ไปใช้
                 </p>
                 <p className="indent-6 leading-relaxed pt-2">
-                  จากรายการที่บันทึกในระบบ พบอัตราการมาเรียน {officialNoticeStudent.attendanceRate ?? 'ไม่มีข้อมูล'}% และรายการขาดเรียน {officialNoticeStudent.absenceCount ?? 'ไม่มีข้อมูล'} วัน
-                  จึงขอความร่วมมือตรวจสอบข้อมูลเวลาเรียนที่ถูกต้อง และประสานสถานศึกษาเพื่อวางแผนติดตามตามความเหมาะสม
+                  จากรายการที่บันทึกในระบบ พบอัตราการมา{isSchoolOrg ? 'เรียน' : 'ปฏิบัติงาน'} {officialNoticeStudent.attendanceRate ?? 'ไม่มีข้อมูล'}% และรายการขาด {officialNoticeStudent.absenceCount ?? 'ไม่มีข้อมูล'} วัน
+                  จึงขอความร่วมมือตรวจสอบข้อมูลเวลาที่ถูกต้อง และประสาน{orgTerms.orgUnit}เพื่อวางแผนติดตามตามความเหมาะสม
                 </p>
 
                 {officialNoticeStudent.failingCourseNames.length > 0 && (
                   <div className="p-2.5 bg-slate-50 border rounded-lg space-y-1">
-                    <p className="font-bold">รายวิชาที่คะแนนรวมต่ำกว่าเกณฑ์จากข้อมูลที่มี:</p>
+                    <p className="font-bold">รายการ{orgTerms.course}ที่คะแนนรวมต่ำกว่าเกณฑ์จากข้อมูลที่มี:</p>
                     <ul className="list-disc list-inside text-slate-700 pl-2">
                       {officialNoticeStudent.failingCourseNames.map((name, i) => (
                         <li key={i}>{name}</li>
@@ -1813,7 +1845,7 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
                 )}
 
                 <p className="indent-6 leading-relaxed">
-                  จึงเรียนมาเพื่อโปรดให้ผู้ปกครองติดต่อพบครูที่ปรึกษาหรือครูประจำวิชา เพื่อร่วมกันวางแผนการเรียนชดเชยและแก้ไขปัญหา 
+                  จึงเรียนมาเพื่อโปรดติดต่อประสานกับ{orgTerms.homeroomLeader}หรือ{orgTerms.leader} เพื่อร่วมกันวางแผนติดตามและแก้ไขปัญหา 
                   ภายในระยะเวลา ๗ วันทำการนับตั้งแต่วันที่ได้รับหนังสือฉบับนี้
                 </p>
               </div>
@@ -1822,11 +1854,11 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
               <div className="grid grid-cols-2 pt-8 text-center text-xs">
                 <div className="space-y-12">
                   <p>ลงชื่อ......................................................</p>
-                  <p>(..........................................................)<br/>ครูที่ปรึกษาประจำชั้น</p>
+                  <p>(..........................................................)<br/>{isSchoolOrg ? 'ครูที่ปรึกษาประจำชั้น' : orgTerms.homeroomLeader}</p>
                 </div>
                 <div className="space-y-12">
                   <p>ลงชื่อ......................................................</p>
-                  <p>( {currentUserName} )<br/>ผู้อำนวยการสถานศึกษา</p>
+                  <p>( {resolvedActorName} )<br/>{isSchoolOrg ? 'ผู้อำนวยการสถานศึกษา' : orgTerms.adminLabel}</p>
                 </div>
               </div>
             </div>
@@ -1841,7 +1873,7 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
           onClose={() => !isSavingRemediation && setRemediationTarget(null)}
           zIndexClass="z-50"
           maxWidthClass="max-w-md"
-          title="บันทึกซ่อมเสริมเวลาเรียนแก้ มส."
+          title={isSchoolOrg ? 'บันทึกซ่อมเสริมเวลาเรียนแก้ มส.' : `บันทึกชดเชยเวลา${orgTerms.periodUnit}`}
           subtitle={`${remediationTarget.student.firstNameTh} ${remediationTarget.student.lastNameTh} • ${remediationTarget.course.code} ${remediationTarget.course.titleTh}`}
         >
           <form

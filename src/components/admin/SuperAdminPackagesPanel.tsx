@@ -15,9 +15,16 @@ import { BaseModal } from '../common/BaseModal';
 import {
   DEFAULT_PACKAGE_CATALOG,
   FEATURE_FLAG_LABELS,
-  PACKAGE_CATEGORY_META,
   countEnabledFeatures,
+  getOrgAwareFeatureFlagLabel,
+  getOrgAwarePackageCategoryMeta,
+  getOrgAwarePackageLevelMeta,
 } from '../../lib/schoolFeatureFlags';
+import {
+  ORGANIZATION_TYPE_META,
+  VALID_ORGANIZATION_TYPES,
+  getOrgTerms,
+} from '../../lib/orgTerminology';
 import {
   loadPackageCatalog,
   loadSchoolPackageOrders,
@@ -26,6 +33,7 @@ import {
 } from '../../lib/schoolPackageStore';
 import type {
   AppLanguage,
+  OrganizationType,
   PackageLevelConfig,
   PackageLevelId,
   SchoolFeatureFlagKey,
@@ -60,6 +68,15 @@ export const SuperAdminPackagesPanel: React.FC<SuperAdminPackagesPanelProps> = (
   const [reviewingOrderId, setReviewingOrderId] = useState<string | null>(null);
   const [reviewNoteMap, setReviewNoteMap] = useState<Record<string, string>>({});
   const [previewSlipUrl, setPreviewSlipUrl] = useState<string | null>(null);
+  const [previewOrgType, setPreviewOrgType] = useState<OrganizationType>('school');
+  const previewCategories = useMemo(
+    () => getOrgAwarePackageCategoryMeta(previewOrgType, lang),
+    [previewOrgType, lang]
+  );
+  const previewOrgTerms = useMemo(
+    () => getOrgTerms(previewOrgType, lang),
+    [previewOrgType, lang]
+  );
 
   const refreshAll = async () => {
     setCatalogLoading(true);
@@ -198,10 +215,22 @@ export const SuperAdminPackagesPanel: React.FC<SuperAdminPackagesPanelProps> = (
               <span>กำหนดแพ็กเกจแบ่งตามเลเวล (Level 1 – Level 4) และโมดูลที่เปิดขาย</span>
             </h3>
             <p className="text-xs text-[var(--color-text-body)] mt-0.5">
-              ผู้ดูแลระบบกลางกำหนดราคา ชื่อแพ็กเกจ และเปิด/ปิดฟังก์ชันทั้ง 27 โมดูลของแต่ละเลเวลเพื่อให้โรงเรียนซื้ออัปเกรดได้ทันที
+              ผู้ดูแลระบบกลางกำหนดราคา ชื่อแพ็กเกจ และเปิด/ปิดฟังก์ชันทั้ง {FEATURE_FLAG_LABELS.length} โมดูลของแต่ละเลเวลเพื่อให้องค์กร / สถานศึกษาซื้ออัปเกรดได้ทันที
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={previewOrgType}
+              onChange={(e) => setPreviewOrgType(e.target.value as OrganizationType)}
+              aria-label="ดูตัวอย่างคำศัพท์ตามประเภทองค์กร"
+              className="px-2.5 py-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs font-semibold text-[var(--color-text-title)]"
+            >
+              {VALID_ORGANIZATION_TYPES.map((orgTypeKey) => (
+                <option key={orgTypeKey} value={orgTypeKey}>
+                  มุมมองคำศัพท์: {ORGANIZATION_TYPE_META[orgTypeKey].shortTh}
+                </option>
+              ))}
+            </select>
             <button
               type="button"
               onClick={handleResetDefaults}
@@ -234,6 +263,7 @@ export const SuperAdminPackagesPanel: React.FC<SuperAdminPackagesPanelProps> = (
           {catalog.map((pkg) => {
             const isSelected = pkg.id === selectedLevel.id;
             const enabledCount = countEnabledFeatures(pkg.features);
+            const pkgMeta = getOrgAwarePackageLevelMeta(pkg, previewOrgType, lang);
             return (
               <button
                 key={pkg.id}
@@ -254,14 +284,14 @@ export const SuperAdminPackagesPanel: React.FC<SuperAdminPackagesPanelProps> = (
                   </span>
                 </div>
                 <div className="text-xs font-bold text-[var(--color-text-title)] truncate">
-                  {lang === 'th' ? pkg.nameTh : pkg.nameEn}
+                  {pkgMeta.name}
                 </div>
                 <div className="text-sm font-extrabold font-mono tabular-nums text-[var(--color-text-title)]">
                   ฿{pkg.yearlyPriceThb.toLocaleString()}{' '}
                   <span className="text-[10px] font-normal text-[var(--color-text-muted)]">/ ปี</span>
                 </div>
                 <div className="text-[11px] text-[var(--color-text-muted)] tabular-nums">
-                  {enabledCount} / {FEATURE_FLAG_LABELS.length} โมดูล · สูงสุด {pkg.maxStudents.toLocaleString()} คน
+                  {enabledCount} / {FEATURE_FLAG_LABELS.length} โมดูล · {previewOrgTerms.memberPlural}สูงสุด {pkg.maxStudents.toLocaleString()} คน
                 </div>
               </button>
             );
@@ -303,7 +333,7 @@ export const SuperAdminPackagesPanel: React.FC<SuperAdminPackagesPanelProps> = (
               />
             </label>
             <label className="space-y-1">
-              <span className="font-semibold text-[var(--color-text-body)]">จำนวนนักเรียนสูงสุด</span>
+              <span className="font-semibold text-[var(--color-text-body)]">จำนวนสมาชิกหลักสูงสุด ({previewOrgTerms.memberPlural})</span>
               <input
                 type="number"
                 min={50}
@@ -326,7 +356,7 @@ export const SuperAdminPackagesPanel: React.FC<SuperAdminPackagesPanelProps> = (
               />
             </label>
             <label className="flex items-center justify-between px-3 py-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] cursor-pointer">
-              <span className="font-semibold text-[var(--color-text-title)]">เปิดให้โรงเรียนกดสั่งซื้อได้</span>
+              <span className="font-semibold text-[var(--color-text-title)]">เปิดให้องค์กร / สถานศึกษากดสั่งซื้อได้</span>
               <input
                 type="checkbox"
                 checked={selectedLevel.isAvailable}
@@ -336,9 +366,9 @@ export const SuperAdminPackagesPanel: React.FC<SuperAdminPackagesPanelProps> = (
             </label>
           </div>
 
-          {/* 27 Modules grouped by category */}
+          {/* All Modules grouped by category */}
           <div className="space-y-4 pt-2 border-t border-[var(--color-border)]">
-            {PACKAGE_CATEGORY_META.map((cat) => {
+            {previewCategories.map((cat) => {
               const items = FEATURE_FLAG_LABELS.filter((f) => f.category === cat.id);
               const enabledInCat = items.filter((f) => selectedLevel.features[f.key]).length;
               return (
@@ -346,7 +376,7 @@ export const SuperAdminPackagesPanel: React.FC<SuperAdminPackagesPanelProps> = (
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="text-xs font-bold text-[var(--color-text-title)] flex items-center gap-1.5">
                       {cat.id === 'ai_suite' && <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />}
-                      <span>{lang === 'th' ? cat.labelTh : cat.labelEn}</span>
+                      <span>{cat.label}</span>
                       <span className="text-[11px] font-mono tabular-nums text-[var(--color-text-muted)]">
                         ({enabledInCat}/{items.length})
                       </span>
@@ -373,6 +403,7 @@ export const SuperAdminPackagesPanel: React.FC<SuperAdminPackagesPanelProps> = (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                     {items.map((item) => {
                       const active = selectedLevel.features[item.key];
+                      const itemMeta = getOrgAwareFeatureFlagLabel(item, previewOrgType, lang);
                       return (
                         <button
                           key={item.key}
@@ -386,10 +417,10 @@ export const SuperAdminPackagesPanel: React.FC<SuperAdminPackagesPanelProps> = (
                         >
                           <div className="min-w-0">
                             <div className="text-xs font-semibold text-[var(--color-text-title)] truncate">
-                              {lang === 'th' ? item.labelTh : item.labelEn}
+                              {itemMeta.label}
                             </div>
                             <div className="text-[10px] text-[var(--color-text-muted)] truncate">
-                              {item.descTh}
+                              {itemMeta.desc}
                             </div>
                           </div>
                           <span
@@ -412,16 +443,16 @@ export const SuperAdminPackagesPanel: React.FC<SuperAdminPackagesPanelProps> = (
         </div>
       </div>
 
-      {/* Section 2: School Package Purchase Orders & Slip Verification */}
+      {/* Section 2: Package Purchase Orders & Slip Verification */}
       <div className="rounded-xl bg-[var(--color-card)] border border-[var(--color-border)] p-5 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--color-border)] pb-3">
           <div>
             <h3 className="text-sm font-bold text-[var(--color-text-title)] flex items-center gap-2">
               <CreditCard className="w-4 h-4 text-[var(--color-primary-text)]" />
-              <span>คำขอซื้อ / อัปเกรดแพ็กเกจจากโรงเรียน (รออนุมัติ {pendingCount})</span>
+              <span>คำขอซื้อ / อัปเกรดแพ็กเกจจากองค์กร (รออนุมัติ {pendingCount})</span>
             </h3>
             <p className="text-xs text-[var(--color-text-body)] mt-0.5">
-              ตรวจสอบสลิปโอนเงิน PromptPay แล้วกดอนุมัติเพื่อเปิดใช้ระดับแพ็กเกจและโมดูลทั้งหมดในเลเวลนั้นให้โรงเรียนอัตโนมัติ
+              ตรวจสอบสลิปโอนเงิน PromptPay แล้วกดอนุมัติเพื่อเปิดใช้ระดับแพ็กเกจและโมดูลทั้งหมดในเลเวลนั้นให้องค์กรอัตโนมัติ
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

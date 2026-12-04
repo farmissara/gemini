@@ -20,6 +20,7 @@ import { resolveLinkedStudentsForUser } from '../lib/attendanceScope';
 import { isSchoolPolicyEnabled, SchoolPolicyId } from '../lib/schoolPermissions';
 import { FutureNavIcon } from '../components/common/FutureIcon';
 import { PageHeader } from '../components/common/PageShell';
+import { useOrgTerminology } from '../hooks/useOrgTerminology';
 
 interface LmsClassroomViewProps {
   schoolId: string;
@@ -54,6 +55,7 @@ export const LmsClassroomView: React.FC<LmsClassroomViewProps> = ({
   onSaveLesson,
   onSubmitAssignment,
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang);
   const [selectedCourseId, setSelectedCourseId] = useState<string>(initialCourseId || courses[0]?.id || '');
   const [teacherFilter, setTeacherFilter] = useState<string>('all');
   const [selectedLessonId, setSelectedLessonId] = useState<string>(initialLessonId || lessons[0]?.id || '');
@@ -158,7 +160,9 @@ export const LmsClassroomView: React.FC<LmsClassroomViewProps> = ({
       await onSubmitAssignment(id);
       setSubmittedAlert(
         lang === 'th'
-          ? 'ส่งการบ้านเรียบร้อยแล้ว'
+          ? isSchool
+            ? 'ส่งการบ้านเรียบร้อยแล้ว'
+            : `ส่ง${terms.task}เรียบร้อยแล้ว`
           : 'Assignment submitted successfully.'
       );
       setTimeout(() => setSubmittedAlert(null), 3000);
@@ -181,7 +185,7 @@ export const LmsClassroomView: React.FC<LmsClassroomViewProps> = ({
         compact
         icon={<FutureNavIcon tab="courses" size={20} active />}
         kicker={activeCourse ? `${activeCourse.code} · ${activeCourse.teacherName}` : undefined}
-        title={lang === 'th' ? (activeCourse?.titleTh || 'ห้องเรียนออนไลน์') : (activeCourse?.titleEn || 'Online Classroom')}
+        title={lang === 'th' ? (activeCourse?.titleTh || terms.lmsTitle) : (activeCourse?.titleEn || terms.lmsTitle)}
         actions={
           <>
             <ModuleTourTrigger moduleId="lms_classroom" lang={lang} />
@@ -216,7 +220,7 @@ export const LmsClassroomView: React.FC<LmsClassroomViewProps> = ({
             <button type="button" onClick={() => setLessonForm(null)} className="text-sm text-[var(--color-text-muted)]">{lang === 'th' ? 'ปิด' : 'Cancel'}</button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="text-xs space-y-1">{lang === 'th' ? 'รายวิชา' : 'Course'}
+            <label className="text-xs space-y-1">{isSchool ? (lang === 'th' ? 'รายวิชา' : 'Course') : terms.course}
               <select value={lessonForm.courseId} onChange={(e) => setLessonForm({ ...lessonForm, courseId: e.target.value })} className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] p-2 text-sm">
                 {filteredCourses.map((course) => <option key={course.id} value={course.id}>{course.code} · {course.titleTh}</option>)}
               </select>
@@ -249,8 +253,10 @@ export const LmsClassroomView: React.FC<LmsClassroomViewProps> = ({
       {isTeacherUser && filteredCourses.length === 0 && (
         <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           {lang === 'th'
-            ? 'บัญชีครูนี้ยังไม่พบรายวิชาที่ผูกกับชื่อหรืออีเมลของคุณ โปรดให้ผู้ดูแลตรวจสอบข้อมูลครูและผู้สอนในรายวิชา'
-            : 'No courses are assigned to this teacher account. Ask an administrator to verify your teacher profile and course assignments.'}
+            ? isSchool
+              ? 'บัญชีครูนี้ยังไม่พบรายวิชาที่ผูกกับชื่อหรืออีเมลของคุณ โปรดให้ผู้ดูแลตรวจสอบข้อมูลครูและผู้สอนในรายวิชา'
+              : `บัญชี${terms.leader}นี้ยังไม่พบ${terms.course}ที่ผูกกับชื่อหรืออีเมลของคุณ โปรดให้ผู้ดูแลตรวจสอบข้อมูล${terms.leader}และผู้รับผิดชอบ`
+            : `No courses are assigned to this ${terms.leader.toLowerCase()} account. Ask an administrator to verify your profile and assignments.`}
         </div>
       )}
 
@@ -258,7 +264,7 @@ export const LmsClassroomView: React.FC<LmsClassroomViewProps> = ({
       <div className="lms-course-toolbar shrink-0">
         {!isTeacherUser && teacherFilterOptions.length > 0 && (
           <select
-            aria-label="กรองวิชาตามรายชื่อครู"
+            aria-label={isSchool ? 'กรองวิชาตามรายชื่อครู' : `กรอง${terms.course}ตามรายชื่อ${terms.leader}`}
             value={teacherFilter}
             onChange={(e) => {
               const nextTeacher = e.target.value;
@@ -276,8 +282,10 @@ export const LmsClassroomView: React.FC<LmsClassroomViewProps> = ({
           >
             <option value="all">
               {lang === 'th'
-                ? `ครูผู้สอนทุกคน (${teacherFilterOptions.length})`
-                : `All Teachers (${teacherFilterOptions.length})`}
+                ? isSchool
+                  ? `ครูผู้สอนทุกคน (${teacherFilterOptions.length})`
+                  : `${terms.leader}ทุกคน (${teacherFilterOptions.length})`
+                : `All ${terms.leaderPlural} (${teacherFilterOptions.length})`}
             </option>
             {teacherFilterOptions.map((opt) => (
               <option key={opt.key} value={opt.key}>
@@ -287,9 +295,9 @@ export const LmsClassroomView: React.FC<LmsClassroomViewProps> = ({
           </select>
         )}
         <label className="lms-course-picker-label">
-          <span>{lang === 'th' ? 'รายวิชา' : 'Course'}</span>
+          <span>{isSchool ? (lang === 'th' ? 'รายวิชา' : 'Course') : terms.course}</span>
           <select
-            aria-label={lang === 'th' ? 'เลือกรายวิชา' : 'Choose a course'}
+            aria-label={isSchool ? (lang === 'th' ? 'เลือกรายวิชา' : 'Choose a course') : (lang === 'th' ? `เลือก${terms.course}` : `Choose ${terms.course}`)}
             disabled={filteredCourses.length === 0}
             value={activeCourseIdResolved}
             onChange={(e) => {
@@ -306,7 +314,7 @@ export const LmsClassroomView: React.FC<LmsClassroomViewProps> = ({
               </option>
             ))}
             {filteredCourses.length === 0 && (
-              <option value="">{lang === 'th' ? 'ไม่พบรายวิชาที่สอน' : 'No assigned courses'}</option>
+              <option value="">{isSchool ? (lang === 'th' ? 'ไม่พบรายวิชาที่สอน' : 'No assigned courses') : (lang === 'th' ? `ไม่พบ${terms.course}` : `No assigned ${terms.course.toLowerCase()}`)}</option>
             )}
           </select>
         </label>
@@ -321,7 +329,9 @@ export const LmsClassroomView: React.FC<LmsClassroomViewProps> = ({
           className="seg-tab-btn"
         >
           <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-          {lang === 'th' ? 'บทเรียนวิดีโอ & สื่อการสอน' : 'Video Lessons & Notes'}
+          {isSchool
+            ? (lang === 'th' ? 'บทเรียนวิดีโอ & สื่อการสอน' : 'Video Lessons & Notes')
+            : (lang === 'th' ? 'บทเรียนวิดีโอ & คู่มืออบรม' : 'Video Lessons & Materials')}
         </button>
         <button
           data-guide-id="lms-homework-tab"
@@ -330,7 +340,9 @@ export const LmsClassroomView: React.FC<LmsClassroomViewProps> = ({
           className="seg-tab-btn"
         >
           <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-          {lang === 'th' ? 'การบ้าน & ใบงานออนไลน์' : 'Assignments & Tasks'}
+          {isSchool
+            ? (lang === 'th' ? 'การบ้าน & ใบงานออนไลน์' : 'Assignments & Tasks')
+            : `${terms.task}${lang === 'th' ? 'ออนไลน์' : ''}`}
         </button>
       </div>
 
@@ -355,8 +367,8 @@ export const LmsClassroomView: React.FC<LmsClassroomViewProps> = ({
                   ) : (
                     <div className="text-center p-6 space-y-2">
                       <Video className="w-8 h-8 text-indigo-300 mx-auto" />
-                      <p className="text-sm font-semibold text-white">Live Stream &amp; Interactive Lesson</p>
-                      <p className="text-xs text-slate-200">Class meets via EduVerse Cloud Stream</p>
+                      <p className="text-sm font-semibold text-white">Live Stream &amp; Interactive Session</p>
+                      <p className="text-xs text-slate-200">{lang === 'th' ? `สตรีมและห้องอบรมออนไลน์ (${terms.orgUnit})` : `Online session stream (${terms.orgUnit})`}</p>
                     </div>
                   )}
                 </div>
@@ -419,7 +431,11 @@ export const LmsClassroomView: React.FC<LmsClassroomViewProps> = ({
               </>
             ) : (
               <p className="text-xs text-[var(--color-text-muted)] text-center py-12">
-                {lang === 'th' ? 'ไม่มีบทเรียนในรายวิชานี้' : 'No lessons available for this course.'}
+                {lang === 'th'
+                  ? isSchool
+                    ? 'ไม่มีบทเรียนในรายวิชานี้'
+                    : `ไม่มีบทเรียนใน${terms.course}นี้`
+                  : 'No lessons available for this item.'}
               </p>
             )}
           </div>
@@ -428,7 +444,7 @@ export const LmsClassroomView: React.FC<LmsClassroomViewProps> = ({
           <div className="lg:col-span-4 rounded-2xl bg-[var(--color-card)] border border-[var(--color-border)] p-5 space-y-4 shadow-xs">
             <h3 className="text-sm font-bold text-[var(--color-text-title)] flex items-center gap-2">
               <BookOpen className="w-4 h-4 text-[var(--color-primary-text)]" />
-              {lang === 'th' ? 'สารบัญบทเรียนทั้งหมด' : 'Course Curriculum'}
+              {lang === 'th' ? (isSchool ? 'สารบัญบทเรียนทั้งหมด' : 'สารบัญเนื้อหาทั้งหมด') : 'Program Curriculum'}
             </h3>
 
             <div className="space-y-2.5">
@@ -523,7 +539,12 @@ export const LmsClassroomView: React.FC<LmsClassroomViewProps> = ({
 
                   <div className="pt-3 border-t border-[var(--color-border)] flex items-center justify-between">
                     <span className="text-xs text-[var(--color-text-muted)]">
-                      {(asg.submittedStudentIds || []).length} {lang === 'th' ? 'คนส่งแล้วในชั้นเรียน' : 'submissions'}
+                      {(asg.submittedStudentIds || []).length}{' '}
+                      {lang === 'th'
+                        ? isSchool
+                          ? 'คนส่งแล้วในชั้นเรียน'
+                          : `คนส่งแล้วใน${terms.groupSub}`
+                        : 'submissions'}
                     </span>
 
                     {isStudentUser && !isSubmitted && (
@@ -537,11 +558,15 @@ export const LmsClassroomView: React.FC<LmsClassroomViewProps> = ({
                           <Upload className="w-3.5 h-3.5" />
                           <span>{isSubmittingAssignment
                             ? (lang === 'th' ? 'กำลังส่ง...' : 'Submitting...')
-                            : (lang === 'th' ? 'ส่งงานให้อาจารย์' : 'Submit Homework')}</span>
+                            : (lang === 'th'
+                                ? isSchool
+                                  ? 'ส่งงานให้อาจารย์'
+                                  : `ส่งงานให้${terms.leader}`
+                                : `Submit ${terms.task}`)}</span>
                         </button>
                       ) : (
                         <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-300">
-                          {lang === 'th' ? 'โรงเรียนปิดการส่งงานออนไลน์ชั่วคราว' : 'Online submission paused'}
+                          {lang === 'th' ? `${terms.orgUnit}ปิดการส่งงานออนไลน์ชั่วคราว` : 'Online submission paused'}
                         </span>
                       )
                     )}

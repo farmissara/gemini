@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { BaseModal } from '../../components/common/BaseModal';
 import { MobileSubPageHeader } from './MobileHeaderAndNav';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 import type {
   AppLanguage,
   AttendanceRecord,
@@ -94,6 +95,7 @@ export const MobileAttendanceHistoryTab: React.FC<MobileAttendanceHistoryTabProp
   onOpenCorrectionFromHistory,
   onOpenLeaveFromHistory,
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang);
   const [mode, setMode] = useState<'daily' | 'period'>('daily');
   const [statusFilter, setStatusFilter] = useState<'all' | 'present' | 'late' | 'absent' | 'leave'>('all');
   const [actionMenuTarget, setActionMenuTarget] = useState<
@@ -176,7 +178,7 @@ export const MobileAttendanceHistoryTab: React.FC<MobileAttendanceHistoryTabProp
   return (
     <div className="space-y-2.5 pb-3 animate-in fade-in duration-150">
       <MobileSubPageHeader
-        title={lang === 'th' ? 'ประวัติมาเรียน' : 'Attendance'}
+        title={lang === 'th' ? (isSchool ? 'ประวัติมาเรียน' : terms.attendanceTitle) : isSchool ? 'Attendance' : terms.attendanceTitle}
         iconTab="attendance"
         backLabel={lang === 'th' ? 'กลับหน้าหลัก' : 'Back'}
         onBack={onBackHome}
@@ -221,7 +223,7 @@ export const MobileAttendanceHistoryTab: React.FC<MobileAttendanceHistoryTabProp
               : 'text-[var(--color-text-muted)]'
           }`}
         >
-          เข้า/ออกโรงเรียน ({personalRows.length})
+          {isSchool ? 'เข้า/ออกโรงเรียน' : `เข้า/ออก${terms.orgUnit}`} ({personalRows.length})
         </button>
         <button
           type="button"
@@ -232,7 +234,7 @@ export const MobileAttendanceHistoryTab: React.FC<MobileAttendanceHistoryTabProp
               : 'text-[var(--color-text-muted)]'
           }`}
         >
-          เข้า/ออกคาบเรียน ({scopedPeriodAttendance.length})
+          {isSchool ? 'เข้า/ออกคาบเรียน' : `เข้า/ออก${terms.periodUnit}`} ({scopedPeriodAttendance.length})
         </button>
       </div>
 
@@ -307,7 +309,7 @@ export const MobileAttendanceHistoryTab: React.FC<MobileAttendanceHistoryTabProp
           nextLabel="ถัดไป"
           emptyState={
             <div className="p-8 text-center rounded-2xl border border-dashed border-[var(--color-border)] text-xs text-[var(--color-text-muted)]">
-              ไม่มีประวัติการเช็คชื่อรายคาบในตัวกรองนี้
+              {isSchool ? 'ไม่มีประวัติการเช็คชื่อรายคาบในตัวกรองนี้' : `ไม่มีประวัติการเช็คชื่อราย${terms.periodUnit}ในตัวกรองนี้`}
             </div>
           }
           renderItem={(rec) => {
@@ -321,8 +323,10 @@ export const MobileAttendanceHistoryTab: React.FC<MobileAttendanceHistoryTabProp
                 <div className="min-w-0 space-y-0.5 flex-1">
                   <p className="font-bold text-[var(--color-text-title)] truncate">{courseName}</p>
                   <p className="text-[11px] text-[var(--color-text-muted)] tabular-nums truncate">
-                    {formatThaiShortDateLabel(rec.date)} · คาบ {rec.periodNumber} ({rec.timeSlot}) ·{' '}
-                    {rec.recordType === 'check_out' ? 'ออกคาบ' : 'เข้าคาบ'}
+                    {formatThaiShortDateLabel(rec.date)} · {isSchool ? 'คาบ' : terms.periodUnit} {rec.periodNumber} ({rec.timeSlot}) ·{' '}
+                    {rec.recordType === 'check_out'
+                      ? isSchool ? 'ออกคาบ' : `ออก${terms.periodUnit}`
+                      : isSchool ? 'เข้าคาบ' : `เข้า${terms.periodUnit}`}
                     {rec.actualCheckInTime ? ` ${rec.actualCheckInTime}` : ''}
                   </p>
                 </div>
@@ -340,7 +344,7 @@ export const MobileAttendanceHistoryTab: React.FC<MobileAttendanceHistoryTabProp
                     }
                     label={
                       rec.status === 'present'
-                        ? 'เข้าเรียน'
+                        ? isSchool ? 'เข้าเรียน' : 'เข้าร่วม'
                         : rec.status === 'late'
                           ? 'สาย'
                           : rec.status === 'excused'
@@ -354,7 +358,7 @@ export const MobileAttendanceHistoryTab: React.FC<MobileAttendanceHistoryTabProp
                       setActionMenuTarget({ kind: 'period', record: rec, courseName })
                     }
                     className="min-h-[44px] min-w-[44px] -mr-1.5 rounded-xl inline-flex items-center justify-center text-[var(--color-text-muted)] hover:text-[var(--color-text-title)] hover:bg-[var(--color-card-subtle)] cursor-pointer transition"
-                    aria-label={lang === 'th' ? 'เมนูจัดการรายการคาบเรียน' : 'Period row actions'}
+                    aria-label={lang === 'th' ? (isSchool ? 'เมนูจัดการรายการคาบเรียน' : `เมนูจัดการรายการ${terms.periodUnit}`) : 'Period row actions'}
                   >
                     <MoreVertical className="w-4 h-4" />
                   </button>
@@ -369,7 +373,7 @@ export const MobileAttendanceHistoryTab: React.FC<MobileAttendanceHistoryTabProp
       <BaseModal
         isOpen={Boolean(actionMenuTarget)}
         onClose={() => setActionMenuTarget(null)}
-        title={actionMenuTarget ? `${actionMenuTarget.courseName} · คาบ ${actionMenuTarget.record.periodNumber}` : ''}
+        title={actionMenuTarget ? `${actionMenuTarget.courseName} · ${isSchool ? 'คาบ' : terms.periodUnit} ${actionMenuTarget.record.periodNumber}` : ''}
         subtitle={
           actionMenuTarget
             ? `${formatThaiShortDateLabel(actionMenuTarget.record.date)} (${actionMenuTarget.record.timeSlot})`
@@ -478,12 +482,15 @@ export const MobileBehaviorSdqTab: React.FC<MobileBehaviorSdqTabProps> = ({
   onAddSdqAssessment,
   onBackHome,
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang, activeSchool.organizationType);
   const { presets } = useSchoolCustomPresets(activeSchool.id);
   const [subTab, setSubTab] = useState<'behavior' | 'sdq' | 'history'>('behavior');
   const [studentSearch, setStudentSearch] = useState('');
   const [selectedStudentId, setSelectedStudentId] = useState(students[0]?.id || '');
   const [recordType, setRecordType] = useState<'merit' | 'demerit'>('merit');
-  const [category, setCategory] = useState(presets.behaviorMeritPresets[0]?.label || 'ช่วยงานครู / จิตอาสา');
+  const [category, setCategory] = useState(
+    presets.behaviorMeritPresets[0]?.label || (isSchool ? 'ช่วยงานครู / จิตอาสา' : `ช่วยงาน${terms.leader} / จิตอาสา`)
+  );
   const [points, setPoints] = useState<number>(presets.behaviorMeritPresets[0]?.points || 5);
   const [notes, setNotes] = useState('');
   const [notifyParent, setNotifyParent] = useState(true);
@@ -535,7 +542,7 @@ export const MobileBehaviorSdqTab: React.FC<MobileBehaviorSdqTabProps> = ({
       points: signedPts,
       category: category || (recordType === 'merit' ? 'ความดี' : 'ตักเตือน'),
       notes: notes.trim() || (recordType === 'merit' ? 'บันทึกคะแนนความประพฤติเชิงบวก' : 'ตัดคะแนนความประพฤติ'),
-      recordedBy: currentUser?.fullNameTh || currentUser?.fullNameEn || 'ครูผู้สอน',
+      recordedBy: currentUser?.fullNameTh || currentUser?.fullNameEn || terms.leader,
     });
     setNotes('');
     setToast(`บันทึกคะแนน ${activeStudent.firstNameTh} (${signedPts > 0 ? `+${signedPts}` : signedPts}) แล้ว`);
@@ -552,7 +559,7 @@ export const MobileBehaviorSdqTab: React.FC<MobileBehaviorSdqTabProps> = ({
       studentName: `${activeStudent.firstNameTh} ${activeStudent.lastNameTh}`.trim(),
       studentRoom: `${activeStudent.gradeLevel} ${activeStudent.room}`.trim(),
       assessorType: 'teacher',
-      assessorName: currentUser?.fullNameTh || currentUser?.fullNameEn || 'ครูประจำชั้น',
+      assessorName: currentUser?.fullNameTh || currentUser?.fullNameEn || terms.homeroomLeader,
       academicYear: activeSchool.academicYear || '2569',
       semester: activeSchool.currentSemester || '1',
       emotionalScore: sdqEmotional,
@@ -566,7 +573,11 @@ export const MobileBehaviorSdqTab: React.FC<MobileBehaviorSdqTabProps> = ({
       notes: sdqNotes.trim() || undefined,
     });
     setSdqNotes('');
-    setToast(`บันทึกผลคัดกรอง SDQ ของ ${activeStudent.firstNameTh} แล้ว`);
+    setToast(
+      isSchool
+        ? `บันทึกผลคัดกรอง SDQ ของ ${activeStudent.firstNameTh} แล้ว`
+        : `บันทึกผล${terms.careTitle}ของ ${activeStudent.firstNameTh} แล้ว`
+    );
     window.setTimeout(() => setToast(null), 2600);
   };
 
@@ -575,7 +586,7 @@ export const MobileBehaviorSdqTab: React.FC<MobileBehaviorSdqTabProps> = ({
   return (
     <div className="space-y-2.5 pb-3 animate-in fade-in duration-150">
       <MobileSubPageHeader
-        title={lang === 'th' ? 'พฤติกรรม & SDQ' : 'Behavior & SDQ'}
+        title={lang === 'th' ? (isSchool ? 'พฤติกรรม & SDQ' : terms.careTitle) : isSchool ? 'Behavior & SDQ' : terms.careTitle}
         iconTab="behavior_sdq"
         backLabel={lang === 'th' ? 'กลับหน้าหลัก' : 'Back'}
         onBack={onBackHome}
@@ -605,7 +616,7 @@ export const MobileBehaviorSdqTab: React.FC<MobileBehaviorSdqTabProps> = ({
             subTab === 'sdq' ? 'bg-[var(--color-card)] text-[var(--color-text-title)] shadow-xs' : 'text-[var(--color-text-muted)]'
           }`}
         >
-          ประเมิน SDQ
+          {isSchool ? 'ประเมิน SDQ' : 'ประเมินดูแล'}
         </button>
         <button
           type="button"
@@ -624,7 +635,7 @@ export const MobileBehaviorSdqTab: React.FC<MobileBehaviorSdqTabProps> = ({
             type="text"
             value={studentSearch}
             onChange={(e) => setStudentSearch(e.target.value)}
-            placeholder="ค้นหาชื่อ / รหัส / ห้องนักเรียน..."
+            placeholder={isSchool ? 'ค้นหาชื่อ / รหัส / ห้องนักเรียน...' : `ค้นหาชื่อ / รหัส / ${terms.groupSub}${terms.member}...`}
             className="w-full min-h-[44px] px-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs text-[var(--color-text-title)]"
           />
           <select
@@ -733,7 +744,7 @@ export const MobileBehaviorSdqTab: React.FC<MobileBehaviorSdqTabProps> = ({
           </div>
 
           <label className="flex items-center justify-between py-1 text-xs cursor-pointer">
-            <span className="font-semibold text-[var(--color-text-title)]">ส่งแจ้งเตือนผู้ปกครอง</span>
+            <span className="font-semibold text-[var(--color-text-title)]">ส่งแจ้งเตือน{terms.guardian}</span>
             <input
               type="checkbox"
               checked={notifyParent}
@@ -793,7 +804,7 @@ export const MobileBehaviorSdqTab: React.FC<MobileBehaviorSdqTabProps> = ({
             rows={2}
             value={sdqNotes}
             onChange={(e) => setSdqNotes(e.target.value)}
-            placeholder="ข้อสังเกต / แนวทางช่วยเหลือนักเรียน..."
+            placeholder={`ข้อสังเกต / แนวทางช่วยเหลือ${terms.member}...`}
             className="w-full p-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs"
           />
 
@@ -803,7 +814,7 @@ export const MobileBehaviorSdqTab: React.FC<MobileBehaviorSdqTabProps> = ({
             className="w-full min-h-[48px] rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] disabled:opacity-50 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
           >
             <Activity className="w-4 h-4" />
-            <span>บันทึกผลประเมิน SDQ</span>
+            <span>{isSchool ? 'บันทึกผลประเมิน SDQ' : `บันทึกผล${terms.careTitle}`}</span>
           </button>
         </form>
       )}
@@ -861,6 +872,7 @@ export const MobileInfirmaryTab: React.FC<MobileInfirmaryTabProps> = ({
   onAddInfirmaryVisit,
   onBackHome,
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang, activeSchool.organizationType);
   const { presets } = useSchoolCustomPresets(activeSchool.id);
   const [tab, setTab] = useState<'new' | 'visits' | 'allergies'>('new');
   const [studentSearch, setStudentSearch] = useState('');
@@ -907,19 +919,19 @@ export const MobileInfirmaryTab: React.FC<MobileInfirmaryTabProps> = ({
       medicationDispensed: medication.trim() || undefined,
       bedNumber: status === 'resting' ? bedNumber : undefined,
       status,
-      recordedByNurse: currentUser?.fullNameTh || currentUser?.fullNameEn || 'ครูเวร / ห้องพยาบาล',
+      recordedByNurse: currentUser?.fullNameTh || currentUser?.fullNameEn || (isSchool ? 'ครูเวร / ห้องพยาบาล' : `เจ้าหน้าที่ / ${terms.infirmaryTitle}`),
       parentNotified: notifyParent,
       notes: activeStudent.allergies?.length ? `ประวัติแพ้: ${activeStudent.allergies.join(', ')}` : undefined,
     });
     setSymptoms('');
-    setToast(`บันทึกเข้าห้องพยาบาลของ ${activeStudent.firstNameTh} แล้ว`);
+    setToast(`บันทึกเข้า${terms.infirmaryTitle}ของ ${activeStudent.firstNameTh} แล้ว`);
     window.setTimeout(() => setToast(null), 2600);
   };
 
   return (
     <div className="space-y-2.5 pb-3 animate-in fade-in duration-150">
       <MobileSubPageHeader
-        title={lang === 'th' ? 'ห้องพยาบาล' : 'Infirmary'}
+        title={lang === 'th' ? terms.infirmaryTitle : isSchool ? 'Infirmary' : terms.infirmaryTitle}
         iconTab="infirmary"
         backLabel={lang === 'th' ? 'กลับหน้าหลัก' : 'Back'}
         onBack={onBackHome}
@@ -968,7 +980,7 @@ export const MobileInfirmaryTab: React.FC<MobileInfirmaryTabProps> = ({
             type="text"
             value={studentSearch}
             onChange={(e) => setStudentSearch(e.target.value)}
-            placeholder="ค้นหาชื่อ / รหัสนักเรียน..."
+            placeholder={isSchool ? 'ค้นหาชื่อ / รหัสนักเรียน...' : `ค้นหาชื่อ / ${terms.memberIdLabel}...`}
             className="w-full min-h-[44px] px-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)]"
           />
           <select
@@ -1037,8 +1049,8 @@ export const MobileInfirmaryTab: React.FC<MobileInfirmaryTabProps> = ({
               className="w-full min-h-[44px] px-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)]"
             >
               <option value="resting">นอนพักสังเกตอาการ</option>
-              <option value="back_to_class">กลับเข้าเรียนแล้ว</option>
-              <option value="sent_home">ผู้ปกครองรับกลับ</option>
+              <option value="back_to_class">{isSchool ? 'กลับเข้าเรียนแล้ว' : 'กลับเข้าปฏิบัติงาน/กิจกรรมแล้ว'}</option>
+              <option value="sent_home">{terms.guardian}รับกลับ</option>
               <option value="hospital_referral">ส่งต่อโรงพยาบาล</option>
             </select>
             <select
@@ -1070,7 +1082,7 @@ export const MobileInfirmaryTab: React.FC<MobileInfirmaryTabProps> = ({
           />
 
           <label className="flex items-center justify-between py-1 cursor-pointer">
-            <span className="font-semibold text-[var(--color-text-title)]">แจ้งผู้ปกครอง</span>
+            <span className="font-semibold text-[var(--color-text-title)]">แจ้ง{terms.guardian}</span>
             <input
               type="checkbox"
               checked={notifyParent}
@@ -1085,7 +1097,7 @@ export const MobileInfirmaryTab: React.FC<MobileInfirmaryTabProps> = ({
             className="w-full min-h-[48px] rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] disabled:opacity-50 text-white font-bold flex items-center justify-center gap-2 cursor-pointer"
           >
             <HeartPulse className="w-4 h-4" />
-            <span>บันทึกเข้าห้องพยาบาล</span>
+            <span>บันทึกเข้า{terms.infirmaryTitle}</span>
           </button>
         </form>
       )}
@@ -1098,7 +1110,7 @@ export const MobileInfirmaryTab: React.FC<MobileInfirmaryTabProps> = ({
           nextLabel="ถัดไป"
           emptyState={
             <div className="p-8 text-center rounded-2xl border border-dashed border-[var(--color-border)] text-xs text-[var(--color-text-muted)]">
-              ยังไม่มีรายการเข้าห้องพยาบาล
+              ยังไม่มีรายการเข้า{terms.infirmaryTitle}
             </div>
           }
           renderItem={(v) => (
@@ -1127,7 +1139,7 @@ export const MobileInfirmaryTab: React.FC<MobileInfirmaryTabProps> = ({
           nextLabel="ถัดไป"
           emptyState={
             <div className="p-8 text-center rounded-2xl border border-dashed border-[var(--color-border)] text-xs text-[var(--color-text-muted)]">
-              ไม่พบนักเรียนที่มีประวัติแพ้ยาหรือโรคประจำตัว
+              ไม่พบ{terms.member}ที่มีประวัติแพ้ยาหรือโรคประจำตัว
             </div>
           }
           renderItem={(s) => (
@@ -1172,6 +1184,7 @@ export const MobileLmsTab: React.FC<MobileLmsTabProps> = ({
   onSaveLesson,
   onBackHome,
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang, activeSchool.organizationType);
   const isStaff = ['teacher', 'admin', 'super_admin'].includes(currentRole);
   const [selectedCourseId, setSelectedCourseId] = useState(scopedCourses[0]?.id || '');
   const [selectedLessonId, setSelectedLessonId] = useState<string | null>(null);
@@ -1240,7 +1253,7 @@ export const MobileLmsTab: React.FC<MobileLmsTabProps> = ({
   return (
     <div className="space-y-2.5 pb-3 animate-in fade-in duration-150">
       <MobileSubPageHeader
-        title={lang === 'th' ? 'บทเรียน LMS' : 'LMS'}
+        title={lang === 'th' ? (isSchool ? 'บทเรียน LMS' : terms.lmsTitle) : isSchool ? 'LMS' : terms.lmsTitle}
         iconTab="lms_classroom"
         backLabel={selectedLesson ? 'กลับรายการบทเรียน' : lang === 'th' ? 'กลับหน้าหลัก' : 'Back'}
         onBack={() => (selectedLesson ? setSelectedLessonId(null) : onBackHome())}
@@ -1325,7 +1338,7 @@ export const MobileLmsTab: React.FC<MobileLmsTabProps> = ({
           {courseLessons.length === 0 ? (
             <div className="p-8 text-center rounded-2xl border border-dashed border-[var(--color-border)] text-xs text-[var(--color-text-muted)] space-y-1">
               <BookOpen className="w-7 h-7 mx-auto opacity-50" />
-              <p>ยังไม่มีบทเรียนในรายวิชานี้</p>
+              <p>ยังไม่มีบทเรียนใน{isSchool ? 'รายวิชา' : terms.course}นี้</p>
             </div>
           ) : (
             <div className="space-y-2.5">
@@ -1341,7 +1354,7 @@ export const MobileLmsTab: React.FC<MobileLmsTabProps> = ({
                     <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--color-text-muted)] tabular-nums">
                       <span>บทที่ {lesson.chapterNumber} · {lesson.durationMinutes} นาที</span>
                       {done && (
-                        <StatusBadge status="complete" size="xs" label="เรียนจบแล้ว" />
+                        <StatusBadge status="complete" size="xs" label={isSchool ? 'เรียนจบแล้ว' : 'ศึกษาจบแล้ว'} />
                       )}
                     </div>
                     <h3 className="text-sm font-bold text-[var(--color-text-title)]">{lesson.titleTh}</h3>
@@ -1374,7 +1387,7 @@ export const MobileLmsTab: React.FC<MobileLmsTabProps> = ({
             >
               <span className="flex items-center gap-2">
                 <Video className="w-4 h-4" />
-                <span>เปิดวิดีโอประกอบการเรียน</span>
+                <span>{isSchool ? 'เปิดวิดีโอประกอบการเรียน' : 'เปิดวิดีโอประกอบการอบรม/เรียนรู้'}</span>
               </span>
               <ExternalLink className="w-4 h-4" />
             </a>
@@ -1412,8 +1425,8 @@ export const MobileLmsTab: React.FC<MobileLmsTabProps> = ({
               <CheckCircle2 className="w-4 h-4" />
               <span>
                 {studentKey && selectedLesson.completedByStudentIds.includes(studentKey)
-                  ? 'เรียนจบบทนี้แล้ว'
-                  : 'บันทึกว่าเรียนจบบทนี้'}
+                  ? isSchool ? 'เรียนจบบทนี้แล้ว' : 'ศึกษาจบบทนี้แล้ว'
+                  : isSchool ? 'บันทึกว่าเรียนจบบทนี้' : 'บันทึกว่าศึกษาจบบทนี้'}
               </span>
             </button>
           )}

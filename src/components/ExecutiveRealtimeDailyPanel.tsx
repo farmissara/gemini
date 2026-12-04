@@ -53,6 +53,7 @@ import {
 } from '../lib/timetableAttendanceStatus';
 import { getSlotTeachers } from '../lib/timetableTeachers';
 import { StatusBadge } from './common/StatusBadge';
+import { getOrgTerms, normalizeOrganizationType } from '../lib/orgTerminology';
 
 type DailyRadarMode = 'auto_full' | 'morning_gate' | 'classrooms';
 type FaceWallFilter = 'all' | 'window_08_09' | 'present' | 'late' | 'with_photo' | 'teachers';
@@ -141,6 +142,9 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
   const [now, setNow] = useState<Date>(() => new Date());
   const bangkokClock = useMemo(() => getBangkokClockSnapshot(now), [now]);
   const todayStr = bangkokClock.dateStr || getLocalDateString();
+  const orgType = normalizeOrganizationType(school?.organizationType);
+  const orgTerms = getOrgTerms(orgType, lang);
+  const isSchoolOrg = orgType === 'school';
   const yesterdayStr = useMemo(
     () => getLocalDateString(new Date(Date.now() - 86400000)),
     []
@@ -637,11 +641,11 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
     const lines = [
       `รายงานภาพรวมเรียลไทม์ประจำวัน (${selectedDate}) — ${school?.nameTh || systemConfig.schoolNameTh}`,
       `อัปเดตเวลา: ${bangkokClock.timeLabel} น. (ตัดสาย ${lateCutoffTime} น.)`,
-      `• มาเรียนหน้าประตู: ${studentGateOverview.attendedCount}/${studentGateOverview.scopedTotal} คน (${studentGateOverview.attendanceRate}%)`,
+      `• ${orgTerms.member}เช็กอิน: ${studentGateOverview.attendedCount}/${studentGateOverview.scopedTotal} คน (${studentGateOverview.attendanceRate}%)`,
       `  - มาตรงเวลา ${studentGateOverview.presentList.length} · มาสาย ${studentGateOverview.lateList.length} · ลา ${studentGateOverview.approvedLeaveList.length} · ยังไม่สแกน/ขาด ${studentGateOverview.absentUncheckedList.length}`,
-      `• ครูลงเวลาเข้างาน: ${teacherPresenceSummary.checkedInCount}/${teacherPresenceSummary.totalTeachers} คน (ลา ${teacherPresenceSummary.leaveCount} คน)`,
-      `• ความพร้อมห้องเรียนวันนี้: เปิดห้องและเช็กชื่อแล้ว ${readinessOverviewStats.readySlots}/${readinessOverviewStats.totalSlots} คาบ`,
-      `• ห้องพยาบาล: กำลังพัก ${operationalSignals.restingNow} คน (ใช้บริการวันนี้ ${operationalSignals.todayInfirmaryCount} ครั้ง)`,
+      `• ${orgTerms.leader}ลงเวลาเข้างาน: ${teacherPresenceSummary.checkedInCount}/${teacherPresenceSummary.totalTeachers} คน (ลา ${teacherPresenceSummary.leaveCount} คน)`,
+      `• ความพร้อม${orgTerms.groupSub}วันนี้: เปิดเช็กชื่อแล้ว ${readinessOverviewStats.readySlots}/${readinessOverviewStats.totalSlots} ${orgTerms.periodUnit}`,
+      `• ${orgTerms.infirmaryTitle}: กำลังพัก ${operationalSignals.restingNow} คน (ใช้บริการวันนี้ ${operationalSignals.todayInfirmaryCount} ครั้ง)`,
     ].join('\n');
 
     try {
@@ -656,10 +660,10 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
   const handleExportRealtimeCsv = () => {
     const headers = [
       'วันที่',
-      'รหัส',
+      orgTerms.memberIdLabel,
       'ชื่อ-นามสกุล',
-      'ชั้น/ห้อง',
-      'สถานะประตู',
+      orgTerms.groupSub,
+      'สถานะจุดสแกน',
       'เวลาเข้า',
       'สถานะใบลา',
     ];
@@ -671,7 +675,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
       rows.push([selectedDate, student.studentIdNumber || student.id, `${student.firstNameTh} ${student.lastNameTh}`, getStudentRoomLabel(student), `มาสาย (+${lateMinutes} นาที)`, time, '-']);
     });
     studentGateOverview.approvedLeaveList.forEach(({ student, leave }) => {
-      rows.push([selectedDate, student.studentIdNumber || student.id, `${student.firstNameTh} ${student.lastNameTh}`, getStudentRoomLabel(student), 'ลาเรียน', '-', leave?.reason || 'ลาที่อนุมัติ']);
+      rows.push([selectedDate, student.studentIdNumber || student.id, `${student.firstNameTh} ${student.lastNameTh}`, getStudentRoomLabel(student), isSchoolOrg ? 'ลาเรียน' : 'ลางาน', '-', leave?.reason || 'ลาที่อนุมัติ']);
     });
     studentGateOverview.absentUncheckedList.forEach(({ student }) => {
       rows.push([selectedDate, student.studentIdNumber || student.id, `${student.firstNameTh} ${student.lastNameTh}`, getStudentRoomLabel(student), 'ยังไม่เช็คอิน/ขาด', '-', '-']);
@@ -757,7 +761,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
                   { id: 'present', label: 'ตรงเวลา' },
                   { id: 'late', label: 'มาสาย' },
                   { id: 'with_photo', label: `มีรูป (${withPhotoCount})` },
-                  { id: 'teachers', label: 'ครู/บุคลากร' },
+                  { id: 'teachers', label: isSchoolOrg ? 'ครู/บุคลากร' : orgTerms.leader },
                 ] as const
               ).map((tab) => (
                 <button
@@ -787,7 +791,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
                 </p>
                 <p className={`type-meta ${mutedCls}`}>
                   {lang === 'th'
-                    ? 'เมื่อนักเรียนหรือครูสแกนบัตร/QR หรือเช็คอินกล้อง GPS รูปใบหน้าและเวลาจะขึ้นที่หน้านี้ทันที'
+                    ? `เมื่อ${orgTerms.member}หรือ${orgTerms.leader}สแกนบัตร/QR หรือเช็คอินกล้อง GPS รูปใบหน้าและเวลาจะขึ้นที่หน้านี้ทันที`
                     : 'Faces and arrival timestamps appear here automatically upon check-in'}
                 </p>
               </div>
@@ -799,7 +803,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
                     const stu = !isTeacher ? studentById.get(rec.studentId) : undefined;
                     const deptLabel =
                       rec.userDepartmentOrRoom ||
-                      (stu ? getStudentRoomLabel(stu) : isTeacher ? 'ครู/บุคลากร' : 'นักเรียน');
+                      (stu ? getStudentRoomLabel(stu) : isTeacher ? orgTerms.leader : orgTerms.member);
                     const isLate = rec.status === 'late';
                     const hasPhoto = Boolean(rec.photoUrl || rec.photoStoragePath);
 
@@ -848,7 +852,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
                             {rec.userName || 'ผู้ใช้งาน'}
                           </div>
                           <div className={`text-[11px] truncate ${mutedCls}`}>
-                            {isTeacher ? 'ครู · ' : ''}
+                            {isTeacher ? `${orgTerms.leader} · ` : ''}
                             {deptLabel}
                           </div>
                           <div className={`text-[10px] truncate flex items-center gap-1 ${mutedCls}`}>
@@ -908,7 +912,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
                 onClick={() => onNavigate('attendance')}
                 className="type-meta font-semibold text-[var(--color-primary-text)] hover:underline cursor-pointer shrink-0"
               >
-                {lang === 'th' ? 'เช็กชื่อประตู →' : 'Attendance →'}
+                {isSchoolOrg ? (lang === 'th' ? 'เช็กชื่อประตู →' : 'Attendance →') : (lang === 'th' ? 'เช็กชื่อทั้งหมด →' : 'Attendance →')}
               </button>
             )}
           </div>
@@ -929,7 +933,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
                 onClick={() => setFollowupTab('approved_leave')}
                 className="seg-tab-btn text-[11px] justify-center whitespace-nowrap"
               >
-                ลาเรียน ({followupSearchFiltered.leave.length})
+                {isSchoolOrg ? 'ลาเรียน' : 'ลางาน'} ({followupSearchFiltered.leave.length})
               </button>
               <button
                 type="button"
@@ -948,7 +952,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
                 <div className="py-10 text-center space-y-1.5">
                   <CheckCircle2 className="w-8 h-8 text-emerald-600 dark:text-emerald-400 mx-auto" />
                   <p className={`text-xs font-semibold ${titleCls}`}>
-                    นักเรียนทุกคนสแกนเข้าเรียนหรือแจ้งลาครบแล้ว
+                    {orgTerms.member}ทุกคนสแกนเข้า{isSchoolOrg ? 'เรียน' : 'งาน'}หรือแจ้งลาครบแล้ว
                   </p>
                 </div>
               ) : (
@@ -961,7 +965,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
                         </div>
                         <div className={`text-[11px] truncate tabular-nums ${mutedCls}`}>
                           {getStudentRoomLabel(student)} · รหัส {student.studentIdNumber || student.id}
-                          {student.guardianName ? ` · ผปค. ${student.guardianName}` : ''}
+                          {student.guardianName ? ` · ${isSchoolOrg ? 'ผปค.' : orgTerms.guardian} ${student.guardianName}` : ''}
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0 text-[11px]">
@@ -976,7 +980,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
                   ))}
                   {followupSearchFiltered.absent.length > 40 && (
                     <div className={`pt-2 text-center text-[11px] ${mutedCls}`}>
-                      แสดง 40 จาก {followupSearchFiltered.absent.length} คน — ใช้ช่องค้นหาหรือกรองห้องด้านบนเพื่อดูรายบุคคล
+                      แสดง 40 จาก {followupSearchFiltered.absent.length} คน — ใช้ช่องค้นหาหรือกรอง{orgTerms.groupSub}ด้านบนเพื่อดูรายบุคคล
                     </div>
                   )}
                 </div>
@@ -986,7 +990,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
             {followupTab === 'approved_leave' && (
               followupSearchFiltered.leave.length === 0 ? (
                 <div className="py-10 text-center text-xs text-[var(--color-text-muted)]">
-                  ไม่มีรายการลาเรียนที่อนุมัติในวันที่ {selectedDate}
+                  ไม่มีรายการลาที่อนุมัติในวันที่ {selectedDate}
                 </div>
               ) : (
                 <div className="divide-y divide-[var(--color-border)]">
@@ -997,7 +1001,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
                           {student.firstNameTh} {student.lastNameTh}
                         </div>
                         <div className={`text-[11px] truncate ${mutedCls}`}>
-                          {getStudentRoomLabel(student)} · {leave?.reason || 'ลาเรียนที่บันทึกในระบบ'}
+                          {getStudentRoomLabel(student)} · {leave?.reason || 'ใบลาที่บันทึกในระบบ'}
                         </div>
                       </div>
                       <span className="text-[11px] font-semibold text-sky-700 dark:text-sky-300 shrink-0">
@@ -1005,7 +1009,9 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
                           ? 'ลาป่วย'
                           : leave?.leaveType === 'personal'
                             ? 'ลากิจ'
-                            : 'ลาเรียน'}
+                            : isSchoolOrg
+                              ? 'ลาเรียน'
+                              : 'ลางาน'}
                       </span>
                     </div>
                   ))}
@@ -1016,7 +1022,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
             {followupTab === 'late_arrivals' && (
               followupSearchFiltered.late.length === 0 ? (
                 <div className="py-10 text-center text-xs text-[var(--color-text-muted)]">
-                  ไม่พบนักเรียนมาสายหลังเวลา {lateCutoffTime} น.
+                  ไม่พบ{orgTerms.member}มาสายหลังเวลา {lateCutoffTime} น.
                 </div>
               ) : (
                 <div className="divide-y divide-[var(--color-border)]">
@@ -1071,19 +1077,21 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
             <DoorOpen className="w-4 h-4 text-[var(--color-primary-text)] shrink-0" />
             <h3 className={`type-section-title ${titleCls}`}>
               {lang === 'th'
-                ? `ความพร้อมห้องเรียนและสถานะการเข้าสอนรายคาบ (วัน${DAY_NAMES_TH[selectedDayKey] || selectedDayKey})`
-                : 'Live Classroom Readiness & Teacher Attendance'}
+                ? isSchoolOrg
+                  ? `ความพร้อมห้องเรียนและสถานะการเข้าสอนรายคาบ (วัน${DAY_NAMES_TH[selectedDayKey] || selectedDayKey})`
+                  : `ความพร้อม${orgTerms.groupSub}และสถานะการปฏิบัติงาน (วัน${DAY_NAMES_TH[selectedDayKey] || selectedDayKey})`
+                : `Live ${orgTerms.groupSub} Readiness`}
             </h3>
             {currentLivePeriodNumber !== null && isTodaySelected && (
               <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
-                · กำลังเรียนคาบ {currentLivePeriodNumber}
+                · {isSchoolOrg ? 'กำลังเรียนคาบ' : `กำลังดำเนินการ ${orgTerms.periodUnit}`} {currentLivePeriodNumber}
               </span>
             )}
           </div>
           <p className={`type-meta mt-0.5 tabular-nums ${mutedCls}`}>
             {lang === 'th'
-              ? `เปิดห้องและเช็กชื่อแล้ว ${readinessOverviewStats.readySlots}/${readinessOverviewStats.totalSlots} คาบ · ยังไม่เปิดเช็ก ${readinessOverviewStats.unopenedSlots} คาบ · ครูลา ${readinessOverviewStats.teacherLeaveSlots} คาบ · เฉลี่ยมาเรียนในคาบ ${readinessOverviewStats.avgClassAttendancePct}%`
-              : `${readinessOverviewStats.readySlots}/${readinessOverviewStats.totalSlots} classes opened · ${readinessOverviewStats.unopenedSlots} pending`}
+              ? `เปิดเช็กชื่อแล้ว ${readinessOverviewStats.readySlots}/${readinessOverviewStats.totalSlots} ${orgTerms.periodUnit} · ยังไม่เปิดเช็ก ${readinessOverviewStats.unopenedSlots} ${orgTerms.periodUnit} · ${orgTerms.leader}ลา ${readinessOverviewStats.teacherLeaveSlots} ${orgTerms.periodUnit} · เฉลี่ยเข้าร่วม ${readinessOverviewStats.avgClassAttendancePct}%`
+              : `${readinessOverviewStats.readySlots}/${readinessOverviewStats.totalSlots} opened · ${readinessOverviewStats.unopenedSlots} pending`}
           </p>
         </div>
 
@@ -1091,10 +1099,10 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
           <div className="seg-tab-group inline-flex">
             {(
               [
-                { id: 'attention', label: `กำลังสอน/ยังไม่เช็ก (${readinessOverviewStats.attentionSlots})` },
+                { id: 'attention', label: `${isSchoolOrg ? 'กำลังสอน' : 'กำลังดำเนินการ'}/ยังไม่เช็ก (${readinessOverviewStats.attentionSlots})` },
                 { id: 'unopened', label: `ยังไม่เช็ก (${readinessOverviewStats.unopenedSlots})` },
                 { id: 'ready', label: `เปิดเช็กแล้ว (${readinessOverviewStats.readySlots})` },
-                { id: 'all', label: `ทุกคาบ (${classroomReadinessList.length})` },
+                { id: 'all', label: `ทุก${orgTerms.periodUnit} (${classroomReadinessList.length})` },
               ] as const
             ).map((f) => (
               <button
@@ -1115,7 +1123,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
               data-active={classroomViewStyle === 'grid'}
               onClick={() => setClassroomViewStyle('grid')}
               className="seg-tab-btn px-2 py-1 inline-flex items-center gap-1 text-[11px]"
-              title="มุมมองการ์ดห้องเรียน"
+              title={`มุมมองการ์ด${orgTerms.groupSub}`}
             >
               <LayoutGrid className="w-3.5 h-3.5" />
               <span>การ์ด</span>
@@ -1139,7 +1147,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
               className="btn-tool-neutral px-2.5 py-1 text-xs whitespace-nowrap"
             >
               <Calendar className="w-3.5 h-3.5" />
-              <span>ตารางสอนเต็ม</span>
+              <span>{isSchoolOrg ? 'ตารางสอนเต็ม' : 'ตารางทั้งหมด'}</span>
             </button>
           )}
         </div>
@@ -1148,7 +1156,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
       {/* Period Selector Strip */}
       {teachingPeriodsMeta.length > 0 && (
         <div className="px-4 py-2.5 border-b border-[var(--color-border)] bg-[var(--color-card-subtle)] flex items-center gap-2 overflow-x-auto">
-          <span className={`text-[11px] font-semibold shrink-0 ${mutedCls}`}>คาบเรียน:</span>
+          <span className={`text-[11px] font-semibold shrink-0 ${mutedCls}`}>{orgTerms.periodUnit}:</span>
           <div className="seg-tab-group inline-flex shrink-0">
             <button
               type="button"
@@ -1156,7 +1164,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
               onClick={() => setSelectedPeriodFilter('all')}
               className="seg-tab-btn text-[11px] whitespace-nowrap"
             >
-              ทุกคาบวันนี้
+              ทุก{orgTerms.periodUnit}วันนี้
             </button>
             {teachingPeriodsMeta.map((p) => {
               const isCurrent = isTodaySelected && currentLivePeriodNumber === p.periodNumber;
@@ -1168,7 +1176,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
                   onClick={() => setSelectedPeriodFilter(String(p.periodNumber))}
                   className="seg-tab-btn text-[11px] whitespace-nowrap tabular-nums"
                 >
-                  คาบ {p.periodNumber}
+                  {isSchoolOrg ? 'คาบ' : orgTerms.periodUnit} {p.periodNumber}
                   {isCurrent ? ' (ตอนนี้)' : ''}
                 </button>
               );
@@ -1182,10 +1190,14 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
           <div className="py-10 text-center space-y-1.5 border border-dashed border-[var(--color-border)] rounded-xl">
             <Calendar className="w-8 h-8 text-[var(--color-text-muted)] mx-auto" />
             <p className={`text-sm font-semibold ${titleCls}`}>
-              วันหยุดสุดสัปดาห์ · ไม่มีตารางสอนปกติในวันนี้
+              {isSchoolOrg
+                ? 'วันหยุดสุดสัปดาห์ · ไม่มีตารางสอนปกติในวันนี้'
+                : 'วันหยุดสุดสัปดาห์ · ไม่มีตารางปฏิบัติงานปกติในวันนี้'}
             </p>
             <p className={`type-meta ${mutedCls}`}>
-              เลือกดูวันเรียนก่อนหน้าจากปฏิทินด้านบน หรือเปิดดูหน้าตารางเรียนรายสัปดาห์
+              {isSchoolOrg
+                ? 'เลือกดูวันเรียนก่อนหน้าจากปฏิทินด้านบน หรือเปิดดูหน้าตารางเรียนรายสัปดาห์'
+                : 'เลือกดูวันก่อนหน้าจากปฏิทินด้านบน หรือเปิดดูตารางรายสัปดาห์'}
             </p>
           </div>
         ) : filteredClassrooms.length === 0 ? (
@@ -1193,14 +1205,14 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
             <CheckCircle2 className="w-7 h-7 text-emerald-600 dark:text-emerald-400 mx-auto" />
             <p className={`text-sm font-semibold ${titleCls}`}>
               {classroomReadinessList.length === 0
-                ? 'ยังไม่มีตารางคาบสอนที่กำหนดไว้สำหรับวันนี้'
+                ? `ยังไม่มีตาราง${orgTerms.periodUnit}ที่กำหนดไว้สำหรับวันนี้`
                 : classroomStatusFilter === 'attention'
-                  ? 'ไม่มีคาบที่กำลังสอนหรือค้างเช็กชื่อในขณะนี้'
-                  : 'ไม่พบห้องเรียนตามตัวกรองที่เลือก'}
+                  ? `ไม่มี${orgTerms.periodUnit}ที่${isSchoolOrg ? 'กำลังสอน' : 'กำลังดำเนินการ'}หรือค้างเช็กชื่อในขณะนี้`
+                  : `ไม่พบ${orgTerms.groupSub}ตามตัวกรองที่เลือก`}
             </p>
             <p className={`type-meta ${mutedCls}`}>
               {classroomReadinessList.length === 0
-                ? 'สามารถเพิ่มหรือนำเข้าตารางสอนได้ในเมนู ตารางเรียน/ตารางสอน'
+                ? 'สามารถเพิ่มหรือนำเข้าตารางได้ในเมนู ตารางปฏิบัติงาน/ตารางเรียน'
                 : 'ดูรายการทั้งหมดในวันนี้ได้โดยกดปุ่มด้านล่าง'}
             </p>
             {classroomReadinessList.length > 0 && classroomStatusFilter !== 'all' && (
@@ -1212,7 +1224,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
                 }}
                 className="btn-tool-neutral px-3 py-1.5 text-xs mx-auto"
               >
-                <span>แสดงทุกคาบวันนี้ ({classroomReadinessList.length})</span>
+                <span>แสดงทุก{orgTerms.periodUnit}วันนี้ ({classroomReadinessList.length})</span>
               </button>
             )}
           </div>
@@ -1239,10 +1251,10 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
                     {/* Top Meta Line (zero-pill inline text) */}
                     <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums">
                       <span className={`font-semibold ${mutedCls}`}>
-                        คาบ {slot.periodNumber} · {timeRange || '-'}
+                        {isSchoolOrg ? 'คาบ' : orgTerms.periodUnit} {slot.periodNumber} · {timeRange || '-'}
                         {isLiveNow && (
                           <span className="ml-1.5 font-bold text-[var(--color-primary-text)]">
-                            · กำลังสอน
+                            · {isSchoolOrg ? 'กำลังสอน' : 'กำลังดำเนินการ'}
                           </span>
                         )}
                       </span>
@@ -1258,7 +1270,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
                         {isClassroomReady ? (
                           <>
                             <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>เปิดห้อง &amp; เช็กแล้ว</span>
+                            <span>{isSchoolOrg ? 'เปิดห้อง & เช็กแล้ว' : 'เปิดเช็กชื่อแล้ว'}</span>
                           </>
                         ) : isPastOrLive ? (
                           <>
@@ -1268,7 +1280,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
                         ) : (
                           <>
                             <Clock className="w-3.5 h-3.5" />
-                            <span>รอถึงเวลาเรียน</span>
+                            <span>{isSchoolOrg ? 'รอถึงเวลาเรียน' : 'รอถึงเวลา'}</span>
                           </>
                         )}
                       </span>
@@ -1277,18 +1289,18 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
                     {/* Subject & Room */}
                     <div>
                       <div className={`text-sm font-bold truncate ${titleCls}`}>
-                        {slot.classRoom || slot.room || 'ห้องเรียนรวม'} · {slot.courseTitleTh || slot.courseCode}
+                        {slot.classRoom || slot.room || `${orgTerms.groupSub}รวม`} · {slot.courseTitleTh || slot.courseCode}
                       </div>
                       <div className={`text-xs truncate ${mutedCls}`}>
                         {slot.courseCode}
-                        {slot.room && slot.classRoom && slot.room !== slot.classRoom ? ` · ห้อง ${slot.room}` : ''}
+                        {slot.room && slot.classRoom && slot.room !== slot.classRoom ? ` · ${orgTerms.groupSub} ${slot.room}` : ''}
                       </div>
                     </div>
 
                     {/* Teacher Gate Readiness */}
                     <div className="pt-1 border-t border-[var(--color-border)] flex items-center justify-between gap-2 text-[11px]">
                       <span className={`truncate ${bodyCls}`}>
-                        ครู: <strong className={titleCls}>{primaryTeacher?.teacherName || slot.teacherName || 'ยังไม่ระบุ'}</strong>
+                        {orgTerms.leader}: <strong className={titleCls}>{primaryTeacher?.teacherName || slot.teacherName || 'ยังไม่ระบุ'}</strong>
                       </span>
                       {primaryTeacher && (
                         <span
@@ -1322,12 +1334,18 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
                   <div className="space-y-1.5 pt-1">
                     <div className="flex items-center justify-between text-[11px] tabular-nums">
                       <span className={mutedCls}>
-                        {isClassroomReady ? 'เช็กเข้าคาบแล้ว' : 'สแกนประตูวันนี้ (อ้างอิง)'}
+                        {isClassroomReady
+                          ? isSchoolOrg
+                            ? 'เช็กเข้าคาบแล้ว'
+                            : 'เช็กชื่อแล้ว'
+                          : isSchoolOrg
+                            ? 'สแกนประตูวันนี้ (อ้างอิง)'
+                            : 'สแกนจุดลงเวลาวันนี้ (อ้างอิง)'}
                       </span>
                       <span className={`font-bold ${titleCls}`}>
                         {isClassroomReady
                           ? `${summary.periodPresent + summary.periodLate}/${summary.expectedTotal} คน (${item.attendanceInClassPercent}%)`
-                          : `${summary.gatePresentCount}/${summary.expectedTotal} คนเข้าโรงเรียน`}
+                          : `${summary.gatePresentCount}/${summary.expectedTotal} คน${isSchoolOrg ? 'เข้าโรงเรียน' : 'ลงเวลาเข้า'}`}
                       </span>
                     </div>
                     <div className="w-full h-2 rounded-full bg-[var(--color-border)] overflow-hidden flex">
@@ -1382,12 +1400,12 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
             <table className="table-comfortable w-full text-left border-collapse text-xs tabular-nums">
               <thead>
                 <tr className={`border-b border-[var(--color-border)] text-[11px] font-bold ${mutedCls}`}>
-                  <th className="py-2.5 px-3">คาบ / เวลา</th>
-                  <th className="py-2.5 px-3">ห้องเรียน &amp; รายวิชา</th>
-                  <th className="py-2.5 px-3">ครูผู้สอน / สถานะเข้างาน</th>
-                  <th className="py-2.5 px-3 text-right">ความครบถ้วนในคาบ</th>
-                  <th className="py-2.5 px-3 text-right">สแกนหน้าประตู</th>
-                  <th className="py-2.5 px-3 text-right">สถานะห้องเรียน</th>
+                  <th className="py-2.5 px-3">{orgTerms.periodUnit} / เวลา</th>
+                  <th className="py-2.5 px-3">{orgTerms.groupSub} &amp; {orgTerms.course}</th>
+                  <th className="py-2.5 px-3">{orgTerms.leader} / สถานะเข้างาน</th>
+                  <th className="py-2.5 px-3 text-right">{isSchoolOrg ? 'ความครบถ้วนในคาบ' : 'ความครบถ้วน'}</th>
+                  <th className="py-2.5 px-3 text-right">{isSchoolOrg ? 'สแกนหน้าประตู' : 'สแกนจุดลงเวลา'}</th>
+                  <th className="py-2.5 px-3 text-right">สถานะ{orgTerms.groupSub}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--color-border)]">
@@ -1400,7 +1418,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
                       className="hover:bg-[var(--color-card-subtle)] cursor-pointer transition"
                     >
                       <td className="py-2.5 px-3 whitespace-nowrap font-mono">
-                        คาบ {item.slot.periodNumber} · {item.timeRange || '-'}
+                        {isSchoolOrg ? 'คาบ' : orgTerms.periodUnit} {item.slot.periodNumber} · {item.timeRange || '-'}
                       </td>
                       <td className="py-2.5 px-3">
                         <div className={`font-bold ${titleCls}`}>
@@ -1412,7 +1430,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
                         <div className={titleCls}>{primaryTeacher?.teacherName || item.slot.teacherName}</div>
                         <div className={`text-[11px] ${mutedCls}`}>
                           {primaryTeacher?.status === 'checked_in'
-                            ? `เข้าโรงเรียน ${primaryTeacher.checkInTime || ''} น.`
+                            ? `${isSchoolOrg ? 'เข้าโรงเรียน' : 'เข้างาน'} ${primaryTeacher.checkInTime || ''} น.`
                             : primaryTeacher?.status === 'late'
                               ? `มาสาย ${primaryTeacher.checkInTime || ''} น.`
                               : primaryTeacher?.status === 'on_leave_approved' ||
@@ -1461,7 +1479,9 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
             </h2>
             <span className={`text-xs tabular-nums font-mono whitespace-nowrap ${mutedCls}`}>
               {bangkokClock.timeLabel} น.
-              {currentLivePeriodNumber !== null && isTodaySelected ? ` · คาบ ${currentLivePeriodNumber}` : ''}
+              {currentLivePeriodNumber !== null && isTodaySelected
+                ? ` · ${isSchoolOrg ? 'คาบ' : orgTerms.periodUnit} ${currentLivePeriodNumber}`
+                : ''}
             </span>
           </div>
 
@@ -1480,7 +1500,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
               onClick={() => setRadarMode('classrooms')}
               className="seg-tab-btn text-xs whitespace-nowrap shrink-0"
             >
-              ความพร้อมรายคาบ ({readinessOverviewStats.attentionSlots})
+              ความพร้อมราย{orgTerms.periodUnit} ({readinessOverviewStats.attentionSlots})
             </button>
             <button
               type="button"
@@ -1488,7 +1508,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
               onClick={() => setRadarMode('morning_gate')}
               className="seg-tab-btn text-xs whitespace-nowrap shrink-0"
             >
-              ประตูเช้า &amp; ขาด/ลา
+              {isSchoolOrg ? 'ประตูเช้า & ขาด/ลา' : 'จุดลงเวลา & ขาด/ลา'}
             </button>
           </div>
         </div>
@@ -1527,12 +1547,12 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
           </div>
 
           <select
-            aria-label="กรองตามห้องเรียน"
+            aria-label={`กรองตาม${orgTerms.groupSub}`}
             value={roomFilter}
             onChange={(e) => setRoomFilter(e.target.value)}
             className="h-8 px-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-xs font-medium text-[var(--color-text-title)]"
           >
-            <option value="all">ทุกห้อง ({activeStudents.length})</option>
+            <option value="all">ทุก{orgTerms.groupSub} ({activeStudents.length})</option>
             {distinctRooms.map((rm) => (
               <option key={rm} value={rm}>
                 {rm}
@@ -1546,7 +1566,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="ค้นหาชื่อ/ห้อง/วิชา..."
+              placeholder={`ค้นหาชื่อ/${orgTerms.groupSub}/รายการ...`}
               className="h-8 pl-8 pr-2.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-xs text-[var(--color-text-title)] w-40 sm:w-44 focus:outline-hidden"
             />
           </div>
@@ -1590,7 +1610,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
         <div className="grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[var(--color-border)]">
           <div className="saas-kpi-cell space-y-1">
             <div className="flex items-center justify-between text-xs text-emerald-700 dark:text-emerald-300 font-semibold">
-              <span>มาเรียนหน้าประตู</span>
+              <span>{isSchoolOrg ? 'มาเรียนหน้าประตู' : `${orgTerms.memberPlural}ลงเวลาเข้า`}</span>
               <LogIn className="w-3.5 h-3.5 shrink-0" />
             </div>
             <div className="type-kpi-sm tabular-nums text-[var(--color-text-title)]">
@@ -1604,7 +1624,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
 
           <div className="saas-kpi-cell space-y-1">
             <div className="flex items-center justify-between text-xs text-indigo-700 dark:text-indigo-300 font-semibold">
-              <span>ความพร้อมห้องเรียน</span>
+              <span>ความพร้อม{orgTerms.groupSub}</span>
               <DoorOpen className="w-3.5 h-3.5 shrink-0" />
             </div>
             <div className="type-kpi-sm tabular-nums text-[var(--color-text-title)]">
@@ -1612,14 +1632,14 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
             </div>
             <div className="type-meta tabular-nums truncate">
               {readinessOverviewStats.attentionSlots > 0
-                ? `กำลังสอน/ค้างเช็ก ${readinessOverviewStats.attentionSlots} คาบ`
-                : 'เปิดเช็กชื่อครบทุกคาบ'}
+                ? `${isSchoolOrg ? 'กำลังสอน' : 'กำลังดำเนินการ'}/ค้างเช็ก ${readinessOverviewStats.attentionSlots} ${orgTerms.periodUnit}`
+                : `เปิดเช็กชื่อครบทุก${orgTerms.periodUnit}`}
             </div>
           </div>
 
           <div className="saas-kpi-cell space-y-1">
             <div className="flex items-center justify-between text-xs text-blue-700 dark:text-blue-300 font-semibold">
-              <span>ครูเข้าปฏิบัติงาน</span>
+              <span>{orgTerms.leader}เข้าปฏิบัติงาน</span>
               <UserCheck className="w-3.5 h-3.5 shrink-0" />
             </div>
             <div className="type-kpi-sm tabular-nums text-[var(--color-text-title)]">
@@ -1632,14 +1652,14 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
 
           <div className="saas-kpi-cell space-y-1">
             <div className="flex items-center justify-between text-xs text-amber-700 dark:text-amber-300 font-semibold">
-              <span>คิวด่วน &amp; ห้องพยาบาล</span>
+              <span>คิวด่วน &amp; {orgTerms.infirmaryTitle}</span>
               <HeartPulse className="w-3.5 h-3.5 shrink-0" />
             </div>
             <div className="type-kpi-sm tabular-nums text-[var(--color-text-title)]">
               {teacherPresenceSummary.pendingLeaveCount + operationalSignals.restingNow}
             </div>
             <div className="type-meta tabular-nums truncate">
-              ใบลา {teacherPresenceSummary.pendingLeaveCount} · พยาบาลพัก{' '}
+              ใบลา {teacherPresenceSummary.pendingLeaveCount} · พักดูแล{' '}
               {operationalSignals.restingNow}
             </div>
           </div>
@@ -1665,7 +1685,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
           <div className="flex items-center gap-2">
             <HeartPulse className="w-4 h-4 text-rose-500 shrink-0" />
             <h3 className={`type-section-title ${titleCls}`}>
-              ผู้ป่วยกำลังพักในห้องพยาบาลตอนนี้ ({operationalSignals.restingNow})
+              กำลังพักใน{orgTerms.infirmaryTitle}ตอนนี้ ({operationalSignals.restingNow})
             </h3>
           </div>
           {onNavigate && (
@@ -1674,14 +1694,14 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
               onClick={() => onNavigate('infirmary')}
               className="type-meta font-semibold text-[var(--color-primary-text)] hover:underline cursor-pointer"
             >
-              เปิดห้องพยาบาล →
+              เปิด{orgTerms.infirmaryTitle} →
             </button>
           )}
         </div>
         <div className="saas-card-body">
           {operationalSignals.restingList.length === 0 ? (
             <p className={`text-xs py-2 text-center ${mutedCls}`}>
-              ขณะนี้ไม่มีนักเรียนพักรักษาตัวในห้องพยาบาล
+              ขณะนี้ไม่มี{orgTerms.member}พักรักษาตัวใน{orgTerms.infirmaryTitle}
             </p>
           ) : (
             <div className="divide-y divide-[var(--color-border)]">
@@ -1715,14 +1735,14 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="รายละเอียดความพร้อมห้องเรียน"
+            aria-label={`รายละเอียดความพร้อม${orgTerms.groupSub}`}
             onClick={(e) => e.stopPropagation()}
             className="saas-drawer-panel animate-in slide-in-from-right duration-200"
           >
             <div className="p-4 border-b border-[var(--color-border)] flex items-center justify-between gap-2 bg-[var(--color-card-subtle)]">
               <div className="min-w-0">
                 <p className="type-meta font-semibold text-[var(--color-primary-text)] tabular-nums">
-                  คาบ {selectedClassroomDetail.slot.periodNumber} ·{' '}
+                  {isSchoolOrg ? 'คาบ' : orgTerms.periodUnit} {selectedClassroomDetail.slot.periodNumber} ·{' '}
                   {selectedClassroomDetail.timeRange || '-'}
                 </p>
                 <h3 className="type-section-title truncate">
@@ -1730,7 +1750,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
                   {selectedClassroomDetail.slot.courseTitleTh}
                 </h3>
                 <p className="type-meta truncate">
-                  ครูผู้สอน: {selectedClassroomDetail.slot.teacherName || '-'} · ผู้เรียน{' '}
+                  {orgTerms.leader}: {selectedClassroomDetail.slot.teacherName || '-'} · {orgTerms.memberPlural}{' '}
                   {selectedClassroomDetail.rows.length} คน
                 </p>
               </div>
@@ -1747,7 +1767,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
             <div className="p-4 space-y-3 overflow-y-auto flex-1 min-h-0">
               <div className="grid grid-cols-4 gap-2 text-center rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-2.5 tabular-nums">
                 <div>
-                  <div className="text-[10px] text-[var(--color-text-muted)]">มาในคาบ</div>
+                  <div className="text-[10px] text-[var(--color-text-muted)]">{isSchoolOrg ? 'มาในคาบ' : 'ตรงเวลา'}</div>
                   <div className="text-sm font-bold text-emerald-700 dark:text-emerald-300">
                     {selectedClassroomDetail.summary.periodPresent}
                   </div>
@@ -1783,11 +1803,13 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
                         {row.student.firstNameTh} {row.student.lastNameTh}
                       </div>
                       <div className="text-[11px] text-[var(--color-text-muted)] tabular-nums truncate">
-                        {row.student.studentIdNumber || row.student.id} · ประตูโรงเรียน:{' '}
+                        {row.student.studentIdNumber || row.student.id} · {isSchoolOrg ? 'ประตูโรงเรียน:' : 'จุดลงเวลา:'}{' '}
                         {row.gateStatus === 'present' || row.gateStatus === 'late'
                           ? `สแกน ${row.gateTime || ''} น.`
                           : row.leave
-                            ? 'แจ้งลาเรียน'
+                            ? isSchoolOrg
+                              ? 'แจ้งลาเรียน'
+                              : 'แจ้งลางาน'
                             : 'ยังไม่สแกนเข้า'}
                       </div>
                     </div>
@@ -1805,14 +1827,20 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
                       }`}
                     >
                       {row.periodStatus === 'present'
-                        ? 'มาเรียน'
+                        ? isSchoolOrg
+                          ? 'มาเรียน'
+                          : 'มาตรงเวลา'
                         : row.periodStatus === 'late'
                           ? 'มาสาย'
                           : row.periodStatus === 'excused'
-                            ? 'ลาเรียน'
+                            ? isSchoolOrg
+                              ? 'ลาเรียน'
+                              : 'ลางาน'
                             : row.periodStatus === 'absent'
-                              ? 'ขาดเรียน'
-                              : 'ยังไม่เช็กชื่อในคาบ'}
+                              ? isSchoolOrg
+                                ? 'ขาดเรียน'
+                                : 'ขาดงาน'
+                              : `ยังไม่เช็กชื่อใน${orgTerms.periodUnit}`}
                     </span>
                   </div>
                 ))}
@@ -1829,7 +1857,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
                   }}
                   className="btn-tool-tone px-3 py-1.5 text-xs"
                 >
-                  <span>เปิดในตารางสอนเพื่อเช็กชื่อ</span>
+                  <span>{isSchoolOrg ? 'เปิดในตารางสอนเพื่อเช็กชื่อ' : 'เปิดตารางเพื่อเช็กชื่อ'}</span>
                 </button>
               )}
               <button
@@ -1890,7 +1918,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
                   <span className="font-semibold flex items-center gap-1 truncate">
                     <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                     <span className="truncate">
-                      {internalPhotoRecord.location?.geofenceZoneName || 'จุดสแกนประตูโรงเรียน'}
+                      {internalPhotoRecord.location?.geofenceZoneName || (isSchoolOrg ? 'จุดสแกนประตูโรงเรียน' : `จุดลงเวลา${orgTerms.orgUnit}`)}
                     </span>
                   </span>
                   <span className="font-mono shrink-0">
@@ -1900,7 +1928,7 @@ export const ExecutiveRealtimeDailyPanel: React.FC<ExecutiveRealtimeDailyPanelPr
               </div>
               <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] divide-y divide-[var(--color-border)] text-xs">
                 <div className="p-3 flex items-center justify-between gap-2">
-                  <span className="text-[var(--color-text-muted)]">ห้อง / แผนก</span>
+                  <span className="text-[var(--color-text-muted)]">{orgTerms.groupSub} / สังกัด</span>
                   <span className="font-bold text-[var(--color-text-title)]">
                     {internalPhotoRecord.userDepartmentOrRoom || internalPhotoRecord.userRole}
                   </span>

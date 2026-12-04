@@ -36,6 +36,7 @@ import { BaseModal } from '../common/BaseModal';
 import { getSupabaseClient } from '../../lib/supabase';
 import { clearSchoolSnapshotsForUser } from '../../lib/offlineSchoolCache';
 import { clearAuditLogs } from '../../lib/auditLog';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface UserProfileModalProps {
   currentUser: AuthUser;
@@ -56,6 +57,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   onDeletePortfolioItem,
   onClose,
 }) => {
+  const { isSchool, terms, brand, getRoleLabel } = useOrgTerminology(lang);
   const [activeTab, setActiveTab] = useState<'personal' | 'academic' | 'portfolio' | 'preview_book' | 'security'>('personal');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [showImageModal, setShowImageModal] = useState(false);
@@ -304,7 +306,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   {formData.fullNameTh || formData.fullNameEn}
                 </h2>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-900 text-blue-100 border border-blue-600 uppercase font-bold">
-                  {currentUser.role === 'super_admin' ? 'ผู้ดูแลระบบสูงสุด' : currentUser.role === 'admin' ? 'ผู้ดูแลโรงเรียน' : currentUser.role === 'teacher' ? 'ครูผู้สอน' : currentUser.role === 'student' ? 'นักเรียน' : currentUser.role === 'parent' ? 'ผู้ปกครอง' : currentUser.role}
+                  {getRoleLabel(currentUser.role)}
                 </span>
               </div>
               <p className="text-xs text-slate-200 font-mono mt-0.5">
@@ -357,7 +359,19 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
           >
             {currentUser.role === 'student' ? <GraduationCap className="w-4 h-4" /> : currentUser.role === 'super_admin' ? <ShieldCheck className="w-4 h-4" /> : <Briefcase className="w-4 h-4" />}
             <span>
-              {currentUser.role === 'student' ? 'การศึกษา & เป้าหมาย TCAS' : currentUser.role === 'teacher' ? 'วิชาการ & วิทยฐานะ ว.PA' : currentUser.role === 'super_admin' ? 'ข้อมูลผู้ดูแลระบบ' : currentUser.role === 'admin' ? 'ข้อมูลการบริหารโรงเรียน' : 'ข้อมูลการทำงาน'}
+              {currentUser.role === 'student'
+                ? isSchool
+                  ? 'การศึกษา & เป้าหมาย TCAS'
+                  : `ข้อมูล${terms.member} & เป้าหมาย`
+                : currentUser.role === 'teacher'
+                  ? isSchool
+                    ? 'วิชาการ & วิทยฐานะ ว.PA'
+                    : `ตำแหน่ง & การประเมิน${terms.leader}`
+                  : currentUser.role === 'super_admin'
+                    ? 'ข้อมูลผู้ดูแลระบบ'
+                    : currentUser.role === 'admin'
+                      ? `ข้อมูลการบริหาร${terms.orgUnit}`
+                      : 'ข้อมูลการทำงาน'}
             </span>
           </button>
 
@@ -525,7 +539,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                       value={formData.email || ''}
                       onChange={e => handleChange('email', e.target.value)}
                       className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] focus:ring-2 focus:ring-[var(--color-primary)] focus:outline-hidden font-mono"
-                      placeholder="student@eduverse.school"
+                      placeholder={isSchool ? 'student@eduverse.school' : 'user@orgverse.app'}
                     />
                   </div>
                 </div>
@@ -645,9 +659,15 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   <div className="p-4 rounded-2xl bg-indigo-100 dark:bg-indigo-950 border border-indigo-300 dark:border-indigo-700 text-indigo-950 dark:text-indigo-100 flex items-start gap-3">
                     <Sparkles className="w-5 h-5 text-indigo-700 dark:text-indigo-300 shrink-0 mt-0.5" />
                     <div>
-                      <h4 className="font-extrabold text-xs sm:text-sm">ข้อมูลสำหรับจัดทำแฟ้มสะสมผลงาน TCAS รอบที่ 1</h4>
+                      <h4 className="font-extrabold text-xs sm:text-sm">
+                        {isSchool
+                          ? 'ข้อมูลสำหรับจัดทำแฟ้มสะสมผลงาน TCAS รอบที่ 1'
+                          : `ข้อมูลสำหรับ${terms.portfolioTitle}และแผนพัฒนา${terms.member}`}
+                      </h4>
                       <p className="text-[11px] text-indigo-800 dark:text-indigo-200 mt-0.5">
-                        ข้อมูลในส่วนนี้จะถูกนำไปจัดหน้าปกและบทนำของเล่ม Portfolio ส่งตรงถึงคณะกรรมการคัดเลือกของมหาวิทยาลัย
+                        {isSchool
+                          ? 'ข้อมูลในส่วนนี้จะถูกนำไปจัดหน้าปกและบทนำของเล่ม Portfolio ส่งตรงถึงคณะกรรมการคัดเลือกของมหาวิทยาลัย'
+                          : `ข้อมูลในส่วนนี้จะแสดงบนหน้าปก${terms.portfolioTitle}และประวัติผลงานใน${terms.orgUnit}`}
                       </p>
                     </div>
                   </div>
@@ -655,12 +675,12 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {/* Student ID */}
                     <div>
-                      <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">รหัสประจำตัวนักเรียน</label>
+                      <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">{terms.memberIdLabel}</label>
                       <input
                         type="text"
                         value={formData.studentIdNumber || ''}
                         onChange={e => handleChange('studentIdNumber', e.target.value)}
-                        placeholder="ระบุรหัสนักเรียน"
+                        placeholder={`ระบุ${terms.memberIdLabel}`}
                         className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] focus:ring-2 focus:ring-[var(--color-primary)] font-mono"
                       />
                     </div>
@@ -668,22 +688,22 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                     {/* Grade Level & Room */}
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">ระดับชั้น</label>
+                        <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">{terms.group}</label>
                         <input
                           type="text"
                           value={formData.gradeLevel || ''}
                           onChange={e => handleChange('gradeLevel', e.target.value)}
-                          placeholder="เช่น ม.4"
+                          placeholder={isSchool ? 'เช่น ม.4' : `ระบุ${terms.group}`}
                           className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] focus:ring-2 focus:ring-[var(--color-primary)]"
                         />
                       </div>
                       <div>
-                        <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">ห้องเรียน</label>
+                        <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">{terms.groupSub}</label>
                         <input
                           type="text"
                           value={formData.room || ''}
                           onChange={e => handleChange('room', e.target.value)}
-                          placeholder="เช่น ห้อง 1"
+                          placeholder={isSchool ? 'เช่น ห้อง 1' : `ระบุ${terms.groupSub}`}
                           className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] focus:ring-2 focus:ring-[var(--color-primary)]"
                         />
                       </div>
@@ -691,31 +711,37 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
                     {/* Academic Track */}
                     <div>
-                      <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">แผนการเรียน (Academic Track)</label>
+                      <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">
+                        {isSchool ? 'แผนการเรียน (Academic Track)' : `สายงาน / หลักสูตร (${terms.course})`}
+                      </label>
                       <input
                         type="text"
                         value={formData.academicTrack || ''}
                         onChange={e => handleChange('academicTrack', e.target.value)}
                         className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] focus:ring-2 focus:ring-[var(--color-primary)]"
-                        placeholder="เช่น วิทย์-คณิต, ศิลป์-คำนวณ, ศิลป์-ภาษา"
+                        placeholder={isSchool ? 'เช่น วิทย์-คณิต, ศิลป์-คำนวณ, ศิลป์-ภาษา' : `ระบุสายงานหรือกลุ่ม${terms.course}`}
                       />
                     </div>
 
                     {/* Advisor Name */}
                     <div>
-                      <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">ครูที่ปรึกษาประจำห้อง</label>
+                      <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">
+                        {isSchool ? 'ครูที่ปรึกษาประจำห้อง' : `${terms.homeroomLeader}ประจำ${terms.groupSub}`}
+                      </label>
                       <input
                         type="text"
                         value={formData.advisorName || ''}
                         onChange={e => handleChange('advisorName', e.target.value)}
-                        placeholder="ระบุชื่อครูที่ปรึกษา"
+                        placeholder={`ระบุชื่อ${terms.homeroomLeader}`}
                         className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] focus:ring-2 focus:ring-[var(--color-primary)]"
                       />
                     </div>
 
                     {/* GPAX */}
                     <div>
-                      <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">เกรดเฉลี่ยสะสม (GPAX)</label>
+                      <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">
+                        {isSchool ? 'เกรดเฉลี่ยสะสม (GPAX)' : `คะแนน${terms.evaluation}สะสม`}
+                      </label>
                       <input
                         type="number"
                         step="0.01"
@@ -730,39 +756,45 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
                     {/* Dream Career */}
                     <div>
-                      <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">อาชีพในฝัน (Career Aspiration)</label>
+                      <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">
+                        {isSchool ? 'อาชีพในฝัน (Career Aspiration)' : 'เป้าหมายสายอาชีพ / บทบาทที่มุ่งหวัง'}
+                      </label>
                       <input
                         type="text"
                         value={formData.dreamCareer || ''}
                         onChange={e => handleChange('dreamCareer', e.target.value)}
                         className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] focus:ring-2 focus:ring-[var(--color-primary)]"
-                        placeholder="เช่น Lead AI Research Scientist"
+                        placeholder={isSchool ? 'เช่น Lead AI Research Scientist' : 'เช่น Senior Specialist / Team Lead'}
                       />
                     </div>
 
-                    {/* Target University */}
-                    <div className="md:col-span-2">
-                      <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">มหาวิทยาลัยเป้าหมายในฝัน (Target University for TCAS)</label>
-                      <input
-                        type="text"
-                        value={formData.targetUniversity || ''}
-                        onChange={e => handleChange('targetUniversity', e.target.value)}
-                        className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] focus:ring-2 focus:ring-[var(--color-primary)]"
-                        placeholder="เช่น จุฬาลงกรณ์มหาวิทยาลัย, สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง"
-                      />
-                    </div>
+                    {isSchool && (
+                      <>
+                        {/* Target University */}
+                        <div className="md:col-span-2">
+                          <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">มหาวิทยาลัยเป้าหมายในฝัน (Target University for TCAS)</label>
+                          <input
+                            type="text"
+                            value={formData.targetUniversity || ''}
+                            onChange={e => handleChange('targetUniversity', e.target.value)}
+                            className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] focus:ring-2 focus:ring-[var(--color-primary)]"
+                            placeholder="เช่น จุฬาลงกรณ์มหาวิทยาลัย, สถาบันเทคโนโลยีพระจอมเกล้าเจ้าคุณทหารลาดกระบัง"
+                          />
+                        </div>
 
-                    {/* Target Faculty */}
-                    <div className="md:col-span-2">
-                      <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">คณะและสาขาวิชาที่ต้องการศึกษาต่อ (Target Faculty / Major)</label>
-                      <input
-                        type="text"
-                        value={formData.targetFaculty || ''}
-                        onChange={e => handleChange('targetFaculty', e.target.value)}
-                        className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] focus:ring-2 focus:ring-[var(--color-primary)]"
-                        placeholder="เช่น คณะวิศวกรรมศาสตร์ สาขาวิศวกรรมคอมพิวเตอร์และปัญญาประดิษฐ์"
-                      />
-                    </div>
+                        {/* Target Faculty */}
+                        <div className="md:col-span-2">
+                          <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">คณะและสาขาวิชาที่ต้องการศึกษาต่อ (Target Faculty / Major)</label>
+                          <input
+                            type="text"
+                            value={formData.targetFaculty || ''}
+                            onChange={e => handleChange('targetFaculty', e.target.value)}
+                            className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] focus:ring-2 focus:ring-[var(--color-primary)]"
+                            placeholder="เช่น คณะวิศวกรรมศาสตร์ สาขาวิศวกรรมคอมพิวเตอร์และปัญญาประดิษฐ์"
+                          />
+                        </div>
+                      </>
+                    )}
 
                     {/* Special Skills / Competencies Tags */}
                     <div className="md:col-span-2">
@@ -813,9 +845,15 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   <div className="p-4 rounded-2xl bg-emerald-100 dark:bg-emerald-950 border border-emerald-300 dark:border-emerald-700 text-emerald-950 dark:text-emerald-100 flex items-start gap-3">
                     <Briefcase className="w-5 h-5 text-emerald-700 dark:text-emerald-300 shrink-0 mt-0.5" />
                     <div>
-                      <h4 className="font-extrabold text-xs sm:text-sm">ข้อมูลวิทยฐานะ & ผลงานทางวิชาการ (ว.PA)</h4>
+                      <h4 className="font-extrabold text-xs sm:text-sm">
+                        {isSchool
+                          ? 'ข้อมูลวิทยฐานะ & ผลงานทางวิชาการ (ว.PA)'
+                          : `ข้อมูลตำแหน่ง & การประเมินผลงานของ${terms.leader}`}
+                      </h4>
                       <p className="text-[11px] text-emerald-800 dark:text-emerald-200 mt-0.5">
-                        สำหรับประเมินผลการปฏิบัติงานตามข้อตกลง ว.PA และการขอมี/เลื่อนวิทยฐานะของครูอาจารย์
+                        {isSchool
+                          ? 'สำหรับประเมินผลการปฏิบัติงานตามข้อตกลง ว.PA และการขอมี/เลื่อนวิทยฐานะของครูอาจารย์'
+                          : `สำหรับประเมินผลการปฏิบัติงาน ความเชี่ยวชาญ และ${terms.portfolioTitle}ของ${terms.leader}`}
                       </p>
                     </div>
                   </div>
@@ -823,7 +861,9 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {/* Teacher ID */}
                     <div>
-                      <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">รหัสประจำตัวครู (Teacher ID)</label>
+                      <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">
+                        {isSchool ? 'รหัสประจำตัวครู (Teacher ID)' : `รหัสประจำตัว${terms.leader}`}
+                      </label>
                       <input
                         type="text"
                         value={formData.teacherIdNumber || 'TCH-2024-0012'}
@@ -832,74 +872,96 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                       />
                     </div>
 
-                    {/* Academic Standing (วิทยฐานะ) */}
+                    {/* Academic Standing */}
                     <div>
-                      <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">วิทยฐานะปัจจุบัน</label>
-                      <select
-                        value={formData.academicStanding || 'ครูชำนาญการพิเศษ (คศ.3)'}
-                        onChange={e => handleChange('academicStanding', e.target.value)}
-                        className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] font-semibold"
-                      >
-                        <option value="ครูผู้ช่วย">ครูผู้ช่วย</option>
-                        <option value="ครู (คศ.1)">ครู (คศ.1)</option>
-                        <option value="ครูชำนาญการ (คศ.2)">ครูชำนาญการ (คศ.2)</option>
-                        <option value="ครูชำนาญการพิเศษ (คศ.3)">ครูชำนาญการพิเศษ (คศ.3)</option>
-                        <option value="ครูเชี่ยวชาญ (คศ.4)">ครูเชี่ยวชาญ (คศ.4)</option>
-                        <option value="ครูเชี่ยวชาญพิเศษ (คศ.5)">ครูเชี่ยวชาญพิเศษ (คศ.5)</option>
-                      </select>
+                      <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">
+                        {isSchool ? 'วิทยฐานะปัจจุบัน' : `ระดับตำแหน่ง${terms.leader}`}
+                      </label>
+                      {isSchool ? (
+                        <select
+                          value={formData.academicStanding || 'ครูชำนาญการพิเศษ (คศ.3)'}
+                          onChange={e => handleChange('academicStanding', e.target.value)}
+                          className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] font-semibold"
+                        >
+                          <option value="ครูผู้ช่วย">ครูผู้ช่วย</option>
+                          <option value="ครู (คศ.1)">ครู (คศ.1)</option>
+                          <option value="ครูชำนาญการ (คศ.2)">ครูชำนาญการ (คศ.2)</option>
+                          <option value="ครูชำนาญการพิเศษ (คศ.3)">ครูชำนาญการพิเศษ (คศ.3)</option>
+                          <option value="ครูเชี่ยวชาญ (คศ.4)">ครูเชี่ยวชาญ (คศ.4)</option>
+                          <option value="ครูเชี่ยวชาญพิเศษ (คศ.5)">ครูเชี่ยวชาญพิเศษ (คศ.5)</option>
+                        </select>
+                      ) : (
+                        <input
+                          type="text"
+                          value={formData.academicStanding || ''}
+                          onChange={e => handleChange('academicStanding', e.target.value)}
+                          placeholder={`ระบุตำแหน่ง / ระดับของ${terms.leader}`}
+                          className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] font-semibold"
+                        />
+                      )}
                     </div>
 
                     {/* Highest Degree */}
                     <div>
-                      <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">วุฒิการศึกษาสูงสุด</label>
+                      <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">
+                        {isSchool ? 'วุฒิการศึกษาสูงสุด' : 'คุณวุฒิ / การรับรองหลัก'}
+                      </label>
                       <input
                         type="text"
                         value={formData.academicDegree || ''}
                         onChange={e => handleChange('academicDegree', e.target.value)}
                         className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)]"
-                        placeholder="เช่น ปริญญาเอก ปร.ด. นวัตกรรมหลักสูตรและการสอน"
+                        placeholder={isSchool ? 'เช่น ปริญญาเอก ปร.ด. นวัตกรรมหลักสูตรและการสอน' : 'ระบุวุฒิการศึกษาหรือใบรับรองวิชาชีพ'}
                       />
                     </div>
 
                     {/* Major */}
                     <div>
-                      <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">สาขาวิชาเอก / ความเชี่ยวชาญ</label>
+                      <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">
+                        {isSchool ? 'สาขาวิชาเอก / ความเชี่ยวชาญ' : 'สายงานหลัก / ความเชี่ยวชาญ'}
+                      </label>
                       <input
                         type="text"
                         value={formData.major || ''}
                         onChange={e => handleChange('major', e.target.value)}
                         className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)]"
-                        placeholder="เช่น วิทยาการคำนวณและเทคโนโลยีศึกษา"
+                        placeholder={isSchool ? 'เช่น วิทยาการคำนวณและเทคโนโลยีศึกษา' : 'ระบุความเชี่ยวชาญเฉพาะด้าน'}
                       />
                     </div>
 
                     {/* Department */}
                     <div>
-                      <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">กลุ่มสาระการเรียนรู้</label>
+                      <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">
+                        {isSchool ? 'กลุ่มสาระการเรียนรู้' : `${terms.group} / ฝ่ายที่สังกัด`}
+                      </label>
                       <input
                         type="text"
                         value={formData.department || ''}
                         onChange={e => handleChange('department', e.target.value)}
                         className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)]"
-                        placeholder="เช่น กลุ่มสาระการเรียนรู้วิทยาศาสตร์และเทคโนโลยี"
+                        placeholder={isSchool ? 'เช่น กลุ่มสาระการเรียนรู้วิทยาศาสตร์และเทคโนโลยี' : `ระบุ${terms.group}ที่สังกัด`}
                       />
                     </div>
 
                     {/* License No */}
                     <div>
-                      <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">เลขที่ใบอนุญาตประกอบวิชาชีพครู</label>
+                      <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">
+                        {isSchool ? 'เลขที่ใบอนุญาตประกอบวิชาชีพครู' : 'เลขทะเบียนบุคลากร / ใบอนุญาตวิชาชีพ'}
+                      </label>
                       <input
                         type="text"
                         value={formData.teacherLicenseNo || ''}
                         onChange={e => handleChange('teacherLicenseNo', e.target.value)}
                         className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] font-mono"
-                        placeholder="คส. 6110900045678"
+                        placeholder={isSchool ? 'คส. 6110900045678' : 'ระบุเลขทะเบียน (ถ้ามี)'}
                       />
                     </div>
 
                     {/* Teaching Subjects */}
                     <div className="md:col-span-2">
-                      <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">รายวิชาที่รับผิดชอบสอน</label>
+                      <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">
+                        {isSchool ? 'รายวิชาที่รับผิดชอบสอน' : `${terms.course} / ภารกิจที่รับผิดชอบ`}
+                      </label>
                       <div className="flex flex-wrap gap-2 mb-2 p-2 bg-[var(--color-card-subtle)] rounded-xl border border-[var(--color-border)] min-h-12 items-center">
                         {(formData.teachingSubjects || []).map((sub, idx) => (
                           <span key={idx} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-950 text-emerald-900 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700 text-xs font-semibold">
@@ -921,7 +983,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                           value={newSubjectInput}
                           onChange={e => setNewSubjectInput(e.target.value)}
                           onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleAddSubject(); } }}
-                          placeholder="พิมพ์รหัสและชื่อวิชา เช่น ว30101 วิทยาการคำนวณ แล้วกดเพิ่ม"
+                          placeholder={isSchool ? 'พิมพ์รหัสและชื่อวิชา เช่น ว30101 วิทยาการคำนวณ แล้วกดเพิ่ม' : `พิมพ์ชื่อ${terms.course}หรือโครงการที่รับผิดชอบ แล้วกดเพิ่ม`}
                           className="flex-1 px-3 py-2 text-xs rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] focus:ring-2 focus:ring-[var(--color-primary)]"
                         />
                         <button
@@ -929,7 +991,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                           onClick={handleAddSubject}
                           className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold cursor-pointer"
                         >
-                          + เพิ่มวิชาที่สอน
+                          {isSchool ? '+ เพิ่มวิชาที่สอน' : `+ เพิ่ม${terms.course}`}
                         </button>
                       </div>
                     </div>
@@ -943,7 +1005,11 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                     <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-indigo-700 dark:text-indigo-300" />
                     <div>
                       <h4 className="text-sm font-extrabold">โปรไฟล์ผู้ดูแลระบบสูงสุด</h4>
-                      <p className="mt-1 text-xs leading-relaxed text-indigo-800 dark:text-indigo-200">บัญชีนี้ดูแลระบบส่วนกลางและสถานศึกษาทั้งหมด จึงไม่มีตำแหน่งหรือสำนักงานประจำโรงเรียน</p>
+                      <p className="mt-1 text-xs leading-relaxed text-indigo-800 dark:text-indigo-200">
+                        {isSchool
+                          ? 'บัญชีนี้ดูแลระบบส่วนกลางและสถานศึกษาทั้งหมด จึงไม่มีตำแหน่งหรือสำนักงานประจำโรงเรียน'
+                          : `บัญชีนี้ดูแลระบบส่วนกลางและทุก${terms.orgUnit}ทั้งหมด จึงไม่มีตำแหน่งประจำ${terms.orgUnit}ใดเพียงแห่งเดียว`}
+                      </p>
                     </div>
                   </div>
                   <div className="grid gap-3 sm:grid-cols-2">
@@ -953,7 +1019,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                     </div>
                     <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-4">
                       <p className="text-[11px] font-semibold text-[var(--color-text-muted)]">ขอบเขตการดูแล</p>
-                      <p className="mt-1 font-bold text-[var(--color-text-title)]">ระบบส่วนกลางและทุกโรงเรียน</p>
+                      <p className="mt-1 font-bold text-[var(--color-text-title)]">ระบบส่วนกลางและทุก{terms.orgUnit}</p>
                     </div>
                   </div>
                 </div>
@@ -965,19 +1031,19 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   <div className="p-4 rounded-2xl bg-amber-100 dark:bg-amber-950 border border-amber-300 dark:border-amber-700 text-amber-950 dark:text-amber-100 flex items-start gap-3">
                     <Building2 className="w-5 h-5 text-amber-700 dark:text-amber-300 shrink-0 mt-0.5" />
                     <div>
-                      <h4 className="font-extrabold text-xs sm:text-sm">ข้อมูลฝ่ายบริหารและอำนวยการโรงเรียน</h4>
+                      <h4 className="font-extrabold text-xs sm:text-sm">ข้อมูลฝ่ายบริหารและอำนวยการ{terms.orgUnit}</h4>
                       <p className="text-[11px] text-amber-800 dark:text-amber-200 mt-0.5">
-                        ข้อมูลการบริหารงานสถานศึกษาและช่องทางการติดต่อราชการภายใน
+                        ข้อมูลการบริหารงาน{terms.orgUnit}และช่องทางการติดต่อภายใน
                       </p>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">ตำแหน่งการบริหารสถานศึกษา</label>
+                      <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">ตำแหน่งการบริหาร{terms.orgUnit}</label>
                       <input
                         type="text"
-                        value={formData.adminPositionTitle || 'ผู้อำนวยการสถานศึกษา (Director & Principal)'}
+                        value={formData.adminPositionTitle || (isSchool ? 'ผู้อำนวยการสถานศึกษา (Director & Principal)' : `ผู้บริหารและ${terms.adminLabel}`)}
                         onChange={e => handleChange('adminPositionTitle', e.target.value)}
                         className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] font-semibold"
                       />
@@ -987,7 +1053,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                       <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">ฝ่าย / สำนักที่สังกัด</label>
                       <input
                         type="text"
-                        value={formData.adminDepartment || 'สำนักงานบริหารและอำนวยการสถานศึกษา'}
+                        value={formData.adminDepartment || `สำนักงานบริหารและอำนวยการ${terms.orgUnit}`}
                         onChange={e => handleChange('adminDepartment', e.target.value)}
                         className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)]"
                       />
@@ -1007,7 +1073,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                       <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">ห้องทำงาน / อาคาร</label>
                       <input
                         type="text"
-                        value={formData.officeRoom || 'ห้องบริหาร 101 อาคารเฉลิมพระเกียรติ'}
+                        value={formData.officeRoom || (isSchool ? 'ห้องบริหาร 101 อาคารเฉลิมพระเกียรติ' : `สำนักงานอำนวยการ${terms.orgUnit}`)}
                         onChange={e => handleChange('officeRoom', e.target.value)}
                         className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)]"
                       />
@@ -1030,7 +1096,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   className="px-5 py-2.5 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold flex items-center gap-2 shadow-lg cursor-pointer"
                 >
                   <Save className="w-4 h-4" />
-                  <span>{currentUser.role === 'admin' ? 'บันทึกข้อมูลการบริหารโรงเรียน' : 'บันทึกข้อมูลวิชาการ'}</span>
+                  <span>{currentUser.role === 'admin' ? `บันทึกข้อมูลการบริหาร${terms.orgUnit}` : isSchool ? 'บันทึกข้อมูลวิชาการ' : 'บันทึกข้อมูลการทำงาน'}</span>
                 </button>
               </div>}
             </form>
@@ -1045,7 +1111,9 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                     ผลงาน โครงงาน และเกียรติบัตรที่บันทึกไว้ ({myPortfolioItems.length} รายการ)
                   </h3>
                   <p className="text-xs text-[var(--color-text-muted)]">
-                    รวบรวมเพื่อจัดทำแฟ้มสะสมผลงานดิจิทัล ยื่นเข้าศึกษาต่อ TCAS รอบ 1 หรือประเมิน ว.PA
+                    {isSchool
+                      ? 'รวบรวมเพื่อจัดทำแฟ้มสะสมผลงานดิจิทัล ยื่นเข้าศึกษาต่อ TCAS รอบ 1 หรือประเมิน ว.PA'
+                      : `รวบรวมเพื่อจัดทำ${terms.portfolioTitle}และหลักฐานผลการปฏิบัติงาน`}
                   </p>
                 </div>
 
@@ -1114,11 +1182,11 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                             <option value="academic">ผลงานทางวิชาการ</option>
                             <option value="activity">กิจกรรมบำเพ็ญประโยชน์</option>
                             <option value="certificate">เกียรติบัตร / สัมมนา</option>
-                            <option value="pa_research">งานวิจัย ว.PA (ครู)</option>
+                            <option value="pa_research">{isSchool ? 'งานวิจัย ว.PA (ครู)' : `โครงการพัฒนาผลงาน (${terms.leader})`}</option>
                           </select>
                         </div>
                         <div>
-                          <label className="text-[11px] font-bold text-[var(--color-text-body)] block mb-1">ปีการศึกษา / ปีที่ได้</label>
+                          <label className="text-[11px] font-bold text-[var(--color-text-body)] block mb-1">{isSchool ? 'ปีการศึกษา / ปีที่ได้' : `${terms.termYearLabel} / ปีที่ได้`}</label>
                           <input
                             type="text"
                             value={workYear}
@@ -1221,7 +1289,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                         <div className="pt-2 border-t border-[var(--color-border)] flex items-center justify-between text-[11px] text-[var(--color-text-muted)]">
                           <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-300 font-semibold">
                             <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>รับรองโดยโรงเรียน</span>
+                            <span>{isSchool ? 'รับรองโดยโรงเรียน' : `รับรองโดย${terms.orgUnit}`}</span>
                           </span>
 
                           {onDeletePortfolioItem && (
@@ -1268,10 +1336,12 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 <div>
                   <h3 className="font-extrabold text-sm sm:text-base text-[var(--color-text-title)] flex items-center gap-2">
                     <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-300" />
-                    <span>พรีวิวรูปเล่มแฟ้มสะสมผลงานดิจิทัล (Digital TCAS & Professional Book)</span>
+                    <span>{isSchool ? 'พรีวิวรูปเล่มแฟ้มสะสมผลงานดิจิทัล (Digital TCAS & Professional Book)' : `พรีวิวรูปเล่ม${terms.portfolioTitle}ดิจิทัล`}</span>
                   </h3>
                   <p className="text-xs text-[var(--color-text-muted)]">
-                    จัดหน้าตามเกณฑ์การคัดเลือก TCAS รอบ 1 แฟ้มสะสมผลงาน และมาตรฐาน ก.ค.ศ. ว.PA
+                    {isSchool
+                      ? 'จัดหน้าตามเกณฑ์การคัดเลือก TCAS รอบ 1 แฟ้มสะสมผลงาน และมาตรฐาน ก.ค.ศ. ว.PA'
+                      : `จัดหน้าสรุปผลงานและทักษะสำคัญสำหรับ${terms.orgUnit}`}
                   </p>
                 </div>
 
@@ -1299,7 +1369,11 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
                   <div className="text-center sm:text-left space-y-2 flex-1">
                     <span className="inline-block px-3 py-1 rounded-full bg-amber-950/80 text-amber-200 border border-amber-400/60 text-xs font-black uppercase tracking-wider">
-                      {currentUser.role === 'student' ? 'OFFICIAL TCAS 1 PORTFOLIO' : 'OFFICIAL TEACHER PA PORTFOLIO'}
+                      {isSchool
+                        ? currentUser.role === 'student'
+                          ? 'OFFICIAL TCAS 1 PORTFOLIO'
+                          : 'OFFICIAL TEACHER PA PORTFOLIO'
+                        : `OFFICIAL ${brand.brandName.toUpperCase()} PORTFOLIO`}
                     </span>
                     <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
                       {formData.fullNameTh}
@@ -1316,7 +1390,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
                   {currentUser.role === 'student' && typeof formData.gpax === 'number' && formData.gpax > 0 && (
                     <div className="p-4 rounded-2xl bg-slate-900/80 border border-white/25 text-center shrink-0">
-                      <div className="text-[10px] uppercase font-bold text-slate-200">GPAX รวม</div>
+                      <div className="text-[10px] uppercase font-bold text-slate-200">{isSchool ? 'GPAX รวม' : terms.evaluation}</div>
                       <div className="text-2xl font-black text-amber-300 font-mono">{formData.gpax.toFixed(2)}</div>
                       <div className="text-[9px] text-slate-200 mt-0.5">รับรองความถูกต้อง</div>
                     </div>
@@ -1324,7 +1398,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 </div>
 
                 {/* Goals & Aspirations Banner */}
-                {currentUser.role === 'student' && (formData.targetUniversity || formData.targetFaculty) && (
+                {isSchool && currentUser.role === 'student' && (formData.targetUniversity || formData.targetFaculty) && (
                   <div className="mt-6 p-4 rounded-2xl bg-slate-900/60 border border-white/15 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                     {formData.targetUniversity && (
                       <div>
@@ -1401,7 +1475,11 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 <div className="mt-10 pt-6 border-t border-white/20 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-200">
                   <div className="flex items-center gap-2">
                     <ShieldCheck className="w-5 h-5 text-emerald-300" />
-                    <span>เอกสารแฟ้มสะสมผลงานดิจิทัลรับรองโดยสถานศึกษา EduVerse SIS</span>
+                    <span>
+                      {isSchool
+                        ? 'เอกสารแฟ้มสะสมผลงานดิจิทัลรับรองโดยสถานศึกษา EduVerse SIS'
+                        : `เอกสาร${terms.portfolioTitle}ดิจิทัลรับรองโดย${terms.orgUnit} ${brand.brandName}`}
+                    </span>
                   </div>
                   <div className="font-mono text-[10px]">
                     ออกเอกสารวันที่: {new Date().toLocaleDateString('th-TH')}

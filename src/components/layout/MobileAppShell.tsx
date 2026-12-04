@@ -18,6 +18,7 @@ import { DEFAULT_SCHOOL_PERIODS } from '../../lib/schoolPeriods';
 import { resolveMatchedTeacherForUser, slotMatchesLoggedInTeacher } from '../../lib/courseTeacherFilter';
 import { isGameEnabledByFeatureFlags, isTabEnabledByFeatureFlags } from '../../lib/schoolFeatureFlags';
 import { getModuleTone } from '../../lib/moduleTheme';
+import { getNavLabelOverride, getOrgTerms } from '../../lib/orgTerminology';
 import { CALENDAR_NOTES_UPDATED_EVENT } from '../../lib/calendarNotes';
 import {
   TEACHER_PERIOD_CHECKIN_EVENT,
@@ -632,7 +633,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
     if (currentRole === 'teacher') {
       const teacherKey = matchedTeacher?.id || currentUser?.id || 'usr-teacher';
       const teacherDisplay =
-        currentUser?.fullNameTh || currentUser?.fullNameEn || matchedTeacher?.fullNameTh || 'ครูผู้สอน';
+        currentUser?.fullNameTh || currentUser?.fullNameEn || matchedTeacher?.fullNameTh || getOrgTerms(activeSchool?.organizationType, lang).leader;
       recordTeacherPeriodCheck({
         schoolId: activeSchool.id,
         teacherId: teacherKey,
@@ -830,8 +831,11 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
     };
   }, [attendance, students, teachers, courses, infirmaryVisits, sdqAssessments]);
 
+  const orgTerms = getOrgTerms(activeSchool?.organizationType, lang);
   const mobileOtherMenuItems = useMemo<MobileQuickMenuItem[]>(() => {
     const items: MobileQuickMenuItem[] = [];
+    const customMenuLabels = featureFlags?.customMenuLabels;
+    const isSchoolOrg = orgTerms.orgType === 'school';
     const slot3IsTimetable =
       currentRole !== 'admin' && currentRole !== 'super_admin' && canViewTimetable;
     const slot3IsHomework =
@@ -849,7 +853,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       if (canAccessHomework) {
         items.push({
           id: 'homework',
-          label: lang === 'th' ? 'การบ้าน / ตรวจงาน' : 'Homework',
+          label: getNavLabelOverride('homework', activeSchool?.organizationType, lang, lang === 'th' ? 'การบ้าน / ตรวจงาน' : 'Homework', currentRole, customMenuLabels),
           meta: scopedAssignments.length > 0 ? `${scopedAssignments.length}` : undefined,
           icon: <FileText className="w-4 h-4 text-blue-600 dark:text-blue-400" />,
           active: activeTab === 'homework',
@@ -859,7 +863,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       if (canOpenLms) {
         items.push({
           id: 'lms',
-          label: lang === 'th' ? 'ห้องเรียน LMS' : 'LMS Classroom',
+          label: getNavLabelOverride('lms_classroom', activeSchool?.organizationType, lang, lang === 'th' ? 'ห้องเรียน LMS' : 'LMS Classroom', currentRole, customMenuLabels),
           meta: scopedLessons.length > 0 ? `${scopedLessons.length}` : undefined,
           icon: <BookOpen className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />,
           active: activeTab === 'lms',
@@ -869,7 +873,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       if (isModuleEnabled('gradebook')) {
         items.push({
           id: 'gradebook',
-          label: lang === 'th' ? 'คะแนน & ปพ.' : 'Gradebook',
+          label: getNavLabelOverride('gradebook', activeSchool?.organizationType, lang, lang === 'th' ? 'คะแนน & ปพ.' : 'Gradebook', currentRole, customMenuLabels),
           icon: <GraduationCap className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />,
           active: activeTab === 'gradebook',
           onClick: () => setActiveTab('gradebook'),
@@ -888,7 +892,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       if (canOpenBehaviorSdq) {
         items.push({
           id: 'behavior_sdq',
-          label: lang === 'th' ? 'พฤติกรรม SDQ' : 'Behavior & SDQ',
+          label: getNavLabelOverride('behavior_sdq', activeSchool?.organizationType, lang, lang === 'th' ? 'พฤติกรรม SDQ' : 'Behavior & SDQ', currentRole, customMenuLabels),
           meta: execMetrics.riskCount > 0 ? `${execMetrics.riskCount}` : undefined,
           icon: <HeartHandshake className="w-4 h-4 text-rose-600 dark:text-rose-400" />,
           active: activeTab === 'behavior_sdq',
@@ -898,7 +902,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       if (canOpenInfirmary) {
         items.push({
           id: 'infirmary',
-          label: lang === 'th' ? 'ห้องพยาบาล' : 'Infirmary',
+          label: getNavLabelOverride('infirmary', activeSchool?.organizationType, lang, lang === 'th' ? 'ห้องพยาบาล' : 'Infirmary', currentRole, customMenuLabels),
           meta: execMetrics.todayInfirmary > 0 ? `${execMetrics.todayInfirmary}` : undefined,
           icon: <HeartPulse className="w-4 h-4 text-teal-600 dark:text-teal-400" />,
           active: activeTab === 'infirmary',
@@ -908,7 +912,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       if (!slot3IsExecutive) {
         items.push({
           id: 'executive',
-          label: lang === 'th' ? 'ภาพรวมโรงเรียน' : 'School Overview',
+          label: getNavLabelOverride('dashboard', activeSchool?.organizationType, lang, lang === 'th' ? 'ภาพรวมโรงเรียน' : 'School Overview', 'admin', customMenuLabels),
           meta: `${execMetrics.attendanceRate}%`,
           icon: <BarChart3 className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />,
           active: activeTab === 'executive',
@@ -928,7 +932,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       if (canAccessHomework && !slot3IsHomework) {
         items.push({
           id: 'homework',
-          label: lang === 'th' ? 'การบ้าน' : 'Homework',
+          label: getNavLabelOverride('homework', activeSchool?.organizationType, lang, lang === 'th' ? 'การบ้าน' : 'Homework', currentRole, customMenuLabels),
           meta: pendingHomeworkCount > 0 ? `${pendingHomeworkCount}` : undefined,
           icon: <FileText className="w-4 h-4 text-blue-600 dark:text-blue-400" />,
           active: activeTab === 'homework',
@@ -938,7 +942,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       if (canOpenLms) {
         items.push({
           id: 'lms',
-          label: lang === 'th' ? 'ห้องเรียน LMS' : 'LMS Classroom',
+          label: getNavLabelOverride('lms_classroom', activeSchool?.organizationType, lang, lang === 'th' ? 'ห้องเรียน LMS' : 'LMS Classroom', currentRole, customMenuLabels),
           meta: scopedLessons.length > 0 ? `${scopedLessons.length}` : undefined,
           icon: <BookOpen className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />,
           active: activeTab === 'lms',
@@ -948,7 +952,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       if (canViewGradesStudent && !slot3IsStudentGrades) {
         items.push({
           id: 'student_grades',
-          label: lang === 'th' ? 'ผลการเรียน' : 'Grades',
+          label: isSchoolOrg ? (lang === 'th' ? 'ผลการเรียน' : 'Grades') : orgTerms.evaluation,
           icon: <GraduationCap className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />,
           active: activeTab === 'student_grades',
           onClick: () => setActiveTab('student_grades'),
@@ -957,7 +961,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       if (canOpenPortfolio && !slot3IsPortfolio) {
         items.push({
           id: 'portfolio',
-          label: lang === 'th' ? 'ผลงานของฉัน' : 'Portfolio',
+          label: isSchoolOrg ? (lang === 'th' ? 'ผลงานของฉัน' : 'Portfolio') : orgTerms.portfolioTitle,
           meta: myOwnPortfolioCount > 0 ? `${myOwnPortfolioCount}` : undefined,
           icon: <Award className="w-4 h-4 text-amber-600 dark:text-amber-400" />,
           active: activeTab === 'portfolio',
@@ -976,7 +980,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       }
       items.push({
         id: 'attendance_history',
-        label: lang === 'th' ? 'ประวัติมาเรียน' : 'Attendance History',
+        label: isSchoolOrg ? (lang === 'th' ? 'ประวัติมาเรียน' : 'Attendance History') : (lang === 'th' ? 'ประวัติลงเวลา' : 'Attendance History'),
         icon: <History className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
         active: activeTab === 'attendance_history',
         onClick: () => setActiveTab('attendance_history'),
@@ -993,7 +997,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       if (canViewDigitalId) {
         items.push({
           id: 'digital_id',
-          label: lang === 'th' ? 'บัตรนักเรียนดิจิทัล' : 'Digital ID',
+          label: getNavLabelOverride('student_id_cards', activeSchool?.organizationType, lang, lang === 'th' ? 'บัตรนักเรียนดิจิทัล' : 'Digital ID', currentRole, customMenuLabels),
           icon: <CreditCard className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />,
           active: activeTab === 'profile' && profilePage === 0,
           onClick: () => {
@@ -1006,7 +1010,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       if (canOpenLeave) {
         items.push({
           id: 'leave',
-          label: lang === 'th' ? 'ยื่นใบลาให้บุตรหลาน' : 'Submit Leave Request',
+          label: isSchoolOrg ? (lang === 'th' ? 'ยื่นใบลาให้บุตรหลาน' : 'Submit Leave Request') : (lang === 'th' ? `ยื่นใบลา (${orgTerms.member})` : 'Submit Leave Request'),
           meta: pendingLeavesCount > 0 ? `${pendingLeavesCount}` : undefined,
           icon: <FileText className="w-4 h-4 text-amber-600 dark:text-amber-400" />,
           active: activeTab === 'leave',
@@ -1016,7 +1020,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       if (canViewGradesStudent) {
         items.push({
           id: 'student_grades',
-          label: lang === 'th' ? 'ผลการเรียนบุตรหลาน' : "Child's Grades",
+          label: isSchoolOrg ? (lang === 'th' ? 'ผลการเรียนบุตรหลาน' : "Child's Grades") : orgTerms.evaluation,
           icon: <GraduationCap className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
           active: activeTab === 'student_grades',
           onClick: () => setActiveTab('student_grades'),
@@ -1025,7 +1029,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       if (canAccessHomework) {
         items.push({
           id: 'homework',
-          label: lang === 'th' ? 'การบ้านบุตรหลาน' : "Child's Homework",
+          label: isSchoolOrg ? (lang === 'th' ? 'การบ้านบุตรหลาน' : "Child's Homework") : orgTerms.task,
           meta: pendingHomeworkCount > 0 ? `${pendingHomeworkCount}` : undefined,
           icon: <BookOpen className="w-4 h-4 text-violet-600 dark:text-violet-400" />,
           active: activeTab === 'homework',
@@ -1035,7 +1039,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       if (canOpenPortfolio) {
         items.push({
           id: 'portfolio',
-          label: lang === 'th' ? 'ผลงานบุตรหลาน' : "Child's Portfolio",
+          label: isSchoolOrg ? (lang === 'th' ? 'ผลงานบุตรหลาน' : "Child's Portfolio") : orgTerms.portfolioTitle,
           icon: <Award className="w-4 h-4 text-amber-600 dark:text-amber-400" />,
           active: activeTab === 'portfolio',
           onClick: () => setActiveTab('portfolio'),
@@ -1044,7 +1048,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       if (canViewDigitalId) {
         items.push({
           id: 'digital_id',
-          label: lang === 'th' ? 'บัตรนักเรียนดิจิทัล' : 'Digital ID',
+          label: getNavLabelOverride('student_id_cards', activeSchool?.organizationType, lang, lang === 'th' ? 'บัตรนักเรียนดิจิทัล' : 'Digital ID', currentRole, customMenuLabels),
           icon: <CreditCard className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />,
           active: activeTab === 'profile' && profilePage === 0,
           onClick: () => {
@@ -1056,7 +1060,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
     } else if (currentRole === 'admin') {
       items.push({
         id: 'executive',
-        label: lang === 'th' ? 'ภาพรวมโรงเรียน' : 'School Overview',
+        label: getNavLabelOverride('dashboard', activeSchool?.organizationType, lang, lang === 'th' ? 'ภาพรวมโรงเรียน' : 'School Overview', 'admin', customMenuLabels),
         meta: `${execMetrics.attendanceRate}%`,
         icon: <BarChart3 className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />,
         active: activeTab === 'executive',
@@ -1065,7 +1069,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       if (canViewTimetable && !slot3IsTimetable) {
         items.push({
           id: 'timetable',
-          label: lang === 'th' ? 'ตารางสอน' : 'Timetable',
+          label: getNavLabelOverride('timetable', activeSchool?.organizationType, lang, lang === 'th' ? 'ตารางสอน' : 'Timetable', currentRole, customMenuLabels),
           icon: <BookOpen className="w-4 h-4 text-blue-600 dark:text-blue-400" />,
           active: activeTab === 'timetable',
           onClick: () => setActiveTab('timetable'),
@@ -1074,7 +1078,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       if (canOpenBehaviorSdq) {
         items.push({
           id: 'behavior_sdq',
-          label: lang === 'th' ? 'พฤติกรรม SDQ' : 'Behavior & SDQ',
+          label: getNavLabelOverride('behavior_sdq', activeSchool?.organizationType, lang, lang === 'th' ? 'พฤติกรรม SDQ' : 'Behavior & SDQ', currentRole, customMenuLabels),
           icon: <HeartHandshake className="w-4 h-4 text-rose-600 dark:text-rose-400" />,
           active: activeTab === 'behavior_sdq',
           onClick: () => setActiveTab('behavior_sdq'),
@@ -1083,7 +1087,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       if (canOpenInfirmary) {
         items.push({
           id: 'infirmary',
-          label: lang === 'th' ? 'ห้องพยาบาล' : 'Infirmary',
+          label: getNavLabelOverride('infirmary', activeSchool?.organizationType, lang, lang === 'th' ? 'ห้องพยาบาล' : 'Infirmary', currentRole, customMenuLabels),
           icon: <HeartPulse className="w-4 h-4 text-teal-600 dark:text-teal-400" />,
           active: activeTab === 'infirmary',
           onClick: () => setActiveTab('infirmary'),
@@ -1094,7 +1098,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
     if (canOpenAnnouncements) {
       items.push({
         id: 'announcements',
-        label: lang === 'th' ? 'ประกาศและข่าวสาร' : 'Announcements',
+        label: getNavLabelOverride('announcements', activeSchool?.organizationType, lang, lang === 'th' ? 'ประกาศและข่าวสาร' : 'Announcements', currentRole, customMenuLabels),
         meta: scopedAnnouncements.length > 0 ? `${scopedAnnouncements.length}` : undefined,
         icon: <Megaphone className="w-4 h-4 text-sky-600 dark:text-sky-400" />,
         active: activeTab === 'announcements',
@@ -1104,6 +1108,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
 
     return items;
   }, [
+    activeSchool?.organizationType,
     activeTab,
     canAccessHomework,
     canOpenAnnouncements,
@@ -1124,6 +1129,11 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
     featureFlags,
     lang,
     myOwnPortfolioCount,
+    orgTerms.evaluation,
+    orgTerms.guardian,
+    orgTerms.member,
+    orgTerms.portfolioTitle,
+    orgTerms.task,
     pendingHomeworkCount,
     pendingLeavesCount,
     profilePage,
@@ -1729,6 +1739,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
           {activeTab === 'announcements' && (
             <MobileAnnouncementsTab
               lang={lang}
+              organizationType={activeSchool?.organizationType}
               currentRole={currentRole}
               currentUser={currentUser}
               scopedAnnouncements={scopedAnnouncements}
@@ -1940,8 +1951,8 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
               currentRole === 'student' && ownStudent
                 ? `${ownStudent.gradeLevel} ${ownStudent.room}`
                 : currentRole === 'teacher'
-                  ? teacherFullName || 'ตารางสอนของฉัน'
-                  : 'ตารางเรียนโรงเรียน'
+                  ? teacherFullName || `${orgTerms.periodUnit}ของฉัน`
+                  : `${orgTerms.orgUnit}`
             }
             defaultStartDate={todayBangkokStr}
             defaultEndDate={addCalendarDays(todayBangkokStr, 120)}

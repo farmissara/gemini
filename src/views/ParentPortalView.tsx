@@ -85,6 +85,7 @@ import { calculateStudentCourseEligibility } from '../lib/examEligibility';
 import { calculateStudentCourseAcademicRisk } from '../lib/academicRiskWarning';
 import { normalizeAttendanceAlertPolicy } from '../lib/attendanceAlertsLogic';
 import type { StudentCareerQuestState } from '../types';
+import { useOrgTerminology } from '../hooks/useOrgTerminology';
 
 interface ParentPortalViewProps {
   schoolId?: string;
@@ -145,8 +146,10 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
   onCreatePickupPass,
   onCancelPickupPass,
   teachers = [],
-  currentGuardianName = 'ผู้ปกครอง',
+  currentGuardianName,
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang);
+  const resolvedGuardianName = currentGuardianName || terms.guardian;
   const canSeeRealtimeAttendance = isSchoolPolicyEnabled(schoolPermissions, 'parent_realtime_attendance');
   const [selectedStudentId, setSelectedStudentId] = useState<string>(students[0]?.id || '');
   const [activePortalTab, setActivePortalTab] = useState<
@@ -198,7 +201,7 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
   const [leaveError, setLeaveError] = useState<string | null>(null);
   const [pickupType, setPickupType] = useState<PickupPassType>('regular_delegate');
   const [delegateName, setDelegateName] = useState('');
-  const [delegateRelation, setDelegateRelation] = useState('มารดา / ผู้ปกครอง');
+  const [delegateRelation, setDelegateRelation] = useState(() => (isSchool ? 'มารดา / ผู้ปกครอง' : terms.guardian));
   const [delegatePhone, setDelegatePhone] = useState('');
   const [pickupReason, setPickupReason] = useState('');
   const [isCreatingPass, setIsCreatingPass] = useState(false);
@@ -296,8 +299,8 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
       events.push({
         id: `att-${rec.id}`,
         timeLabel: `${rec.date} ${rec.time}`,
-        title: rec.recordType === 'check_out' ? 'สแกนออกประตูโรงเรียน' : 'เข้าประตูโรงเรียน',
-        detail: `${rec.status === 'present' ? 'ตรงเวลา' : rec.status === 'late' ? 'มาสาย' : rec.status} • ${rec.location?.geofenceZoneName || 'ประตูโรงเรียน'}`,
+        title: rec.recordType === 'check_out' ? `สแกนออก${terms.orgUnit}` : `เข้า${terms.orgUnit}`,
+        detail: `${rec.status === 'present' ? 'ตรงเวลา' : rec.status === 'late' ? 'มาสาย' : rec.status} • ${rec.location?.geofenceZoneName || terms.orgUnit}`,
         category: 'gate',
         onClick: rec.photoUrl ? () => setSelectedZoomPhoto(rec) : undefined,
       });
@@ -305,8 +308,8 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
     studentPeriodAttendance.slice(0, 4).forEach((p) => {
       events.push({
         id: `per-${p.id}`,
-        timeLabel: `${p.date} คาบ ${p.periodNumber}`,
-        title: `เข้าเรียนวิชา ${p.courseCode}`,
+        timeLabel: `${p.date} ${terms.periodUnit} ${p.periodNumber}`,
+        title: `${isSchool ? 'เข้าเรียนวิชา' : 'เช็คชื่อ'} ${p.courseCode}`,
         detail: `สถานะ: ${p.status} • บันทึกโดย ${p.verifiedByTeacherName}`,
         category: 'class',
       });
@@ -315,7 +318,7 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
       events.push({
         id: `hw-${hw.id}`,
         timeLabel: hw.submittedAt || hw.dueDate,
-        title: `การบ้าน: ${hw.assignmentTitle}`,
+        title: `${terms.task}: ${hw.assignmentTitle}`,
         detail: hw.status === 'graded' ? `ตรวจแล้ว (${hw.score ?? '-'}/${hw.maxScore})` : `สถานะ: ${hw.status}`,
         category: 'homework',
       });
@@ -340,7 +343,7 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
       });
     });
     return events.sort((a, b) => b.timeLabel.localeCompare(a.timeLabel)).slice(0, 8);
-  }, [schoolId, student?.id, studentAttendance, studentPeriodAttendance, studentHomework, studentInfirmary]);
+  }, [schoolId, student?.id, studentAttendance, studentPeriodAttendance, studentHomework, studentInfirmary, isSchool, terms.orgUnit, terms.periodUnit, terms.task]);
 
   // Filter attendance for the selected date in child's selfie album
   const dateRecords = studentAttendance.filter((a) => a.date === albumSelectedDate);
@@ -394,7 +397,7 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
       leaveType,
       startDate: leaveStartDate,
       endDate: leaveEndDate,
-      reason: `(ผู้ปกครองแจ้งลา: ${student.guardianName}) ${leaveReason}`,
+      reason: `(${terms.guardian}แจ้งลา: ${student.guardianName}) ${leaveReason}`,
       attachmentUrl: leaveAttachmentUrl || undefined,
       status: 'pending',
       createdAt: `${getLocalDateString()} ${new Date().toLocaleTimeString('th-TH')}`
@@ -419,13 +422,13 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
           </div>
           <h2 className="text-base font-bold text-[var(--color-text-title)]">
             {lang === 'th'
-              ? 'ยังไม่มีข้อมูลนักเรียนที่ผูกกับบัญชีผู้ปกครองนี้'
-              : 'No student record is linked to this parent account yet'}
+              ? `ยังไม่มีข้อมูล${terms.member}ที่ผูกกับบัญชี${terms.guardian}นี้`
+              : `No ${terms.member.toLowerCase()} record is linked to this account yet`}
           </h2>
           <p className="text-xs text-[var(--color-text-muted)] leading-relaxed max-w-md mx-auto">
             {lang === 'th'
-              ? 'เพื่อความเป็นส่วนตัวของข้อมูลนักเรียน ระบบจะแสดงผลเฉพาะบุตรหลานที่ผูกอีเมลผู้ปกครองไว้ในทะเบียนนักเรียนเท่านั้น กรุณาติดต่อฝ่ายทะเบียนโรงเรียนเพื่อเชื่อมโยงข้อมูล'
-              : 'For student privacy, only students linked to your guardian email are displayed. Please contact the school registrar.'}
+              ? `เพื่อความเป็นส่วนตัวของข้อมูล${terms.member} ระบบจะแสดงผลเฉพาะ${isSchool ? 'บุตรหลาน' : terms.memberPlural}ที่ผูกอีเมล${terms.guardian}ไว้ในทะเบียนเท่านั้น กรุณาติดต่อฝ่ายทะเบียน${terms.orgUnit}เพื่อเชื่อมโยงข้อมูล`
+              : `For privacy, only records linked to your contact email are displayed. Please contact your ${terms.orgUnit.toLowerCase()} registrar.`}
           </p>
         </div>
       </div>
@@ -462,7 +465,7 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
               {student?.gradeLevel} · {student?.room}
             </span>
             <span className="block truncate tabular-nums">
-              {lang === 'th' ? 'ผู้ปกครอง:' : 'Guardian:'} {student?.guardianName} ({student?.guardianRelation}) · {student?.guardianPhone}
+              {lang === 'th' ? `${terms.guardian}:` : `${terms.guardian}:`} {student?.guardianName} ({student?.guardianRelation}) · {student?.guardianPhone}
             </span>
           </>
         }
@@ -470,7 +473,7 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
           <div data-guide-id="parent-student-switcher" className="flex flex-col items-start sm:items-end gap-1.5 shrink-0">
             <ModuleTourTrigger moduleId="parent_portal" lang={lang} />
             <label className="text-[11px] font-semibold text-[var(--color-text-muted)]">
-              {lang === 'th' ? 'เลือกลูก/นักเรียนในการดูแล:' : 'Select Student:'}
+              {lang === 'th' ? (isSchool ? 'เลือกลูก/นักเรียนในการดูแล:' : `เลือก${terms.member}ในความดูแล:`) : `Select ${terms.member}:`}
             </label>
             <select
               value={selectedStudentId}
@@ -496,7 +499,7 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
           className="seg-tab-btn px-3.5 py-1.5 text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
         >
           <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-          <span>ภาพรวม &amp; บัตรนักเรียน</span>
+          <span>ภาพรวม &amp; บัตร{terms.member}</span>
         </button>
 
         {canSeeRealtimeAttendance && (
@@ -518,7 +521,7 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
           className="seg-tab-btn px-3.5 py-1.5 text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
         >
           <FileText className="w-3.5 h-3.5 shrink-0" />
-          <span>ยื่นใบลาให้ลูก{studentLeaveRequests.length > 0 ? ` (${studentLeaveRequests.length})` : ''}</span>
+          <span>{isSchool ? 'ยื่นใบลาให้ลูก' : `ยื่นใบลาให้${terms.member}`}{studentLeaveRequests.length > 0 ? ` (${studentLeaveRequests.length})` : ''}</span>
         </button>
 
         <button
@@ -528,7 +531,7 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
           className="seg-tab-btn px-3.5 py-1.5 text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
         >
           <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-          <span>หนังสือขออนุญาต ({consentForms.length})</span>
+          <span>{terms.consentDocTitle} ({consentForms.length})</span>
         </button>
 
         <button
@@ -538,7 +541,7 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
           className="seg-tab-btn px-3.5 py-1.5 text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Receipt className="w-3.5 h-3.5 shrink-0" />
-          <span>ค่าเทอม &amp; ใบเสร็จ e-Receipt</span>
+          <span>{terms.billingTitle}</span>
         </button>
 
         <button
@@ -548,7 +551,7 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
           className="seg-tab-btn px-3.5 py-1.5 text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
         >
           <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-          <span>ติดต่อครู &amp; นัดหมาย</span>
+          <span>ติดต่อ{terms.leader} &amp; นัดหมาย</span>
         </button>
       </div>
 
@@ -568,7 +571,7 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs font-semibold text-[var(--color-text-title)] tabular-nums">
-                    สถานะปลอดภัยเข้า-ออกโรงเรียนวันนี้ ({todayStr})
+                    สถานะเข้า-ออก{terms.orgUnit}วันนี้ ({todayStr})
                   </span>
                   <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold ${
                     todayInfirmaryActive
@@ -592,16 +595,16 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
                       {todayInfirmaryActive
                         ? 'กำลังพักที่ห้องพยาบาล'
                         : todayCheckOut
-                          ? 'เช็คเอาท์กลับบ้านแล้ว'
+                          ? (isSchool ? 'เช็คเอาท์กลับบ้านแล้ว' : 'เช็คเอาท์ออกแล้ว')
                           : todayCheckIn
-                            ? 'อยู่ในโรงเรียน (ยังไม่เช็คเอาท์)'
+                            ? `อยู่ใน${terms.orgUnit} (ยังไม่เช็คเอาท์)`
                             : 'รอการเช็คชื่อ'}
                     </span>
                   </span>
                 </div>
                 <p className="text-xs text-[var(--color-text-body)] mt-1 tabular-nums">
                   {!canSeeRealtimeAttendance ? (
-                    'โรงเรียนปิดการแจ้งเตือนเวลาเข้า-ออกประตูแบบเรียลไทม์ชั่วคราว'
+                    `${terms.orgUnit}ปิดการแจ้งเตือนเวลาเข้า-ออกแบบเรียลไทม์ชั่วคราว`
                   ) : todayInfirmaryActive ? (
                     <>
                       <strong className="text-rose-700 dark:text-rose-300">
@@ -613,19 +616,19 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
                   ) : todayCheckOut ? (
                     <>
                       <strong className="text-emerald-700 dark:text-emerald-300 font-mono font-semibold">
-                        เช็คเอาท์กลับบ้านเวลา {todayCheckOut.time} น.
+                        เช็คเอาท์เวลา {todayCheckOut.time} น.
                       </strong>
-                      {todayCheckIn ? ` (เข้าเรียน ${todayCheckIn.time} น.)` : ''}
+                      {todayCheckIn ? ` (เช็คอิน ${todayCheckIn.time} น.)` : ''}
                       {todayCheckOut.location?.geofenceZoneName ? ` · ${todayCheckOut.location.geofenceZoneName}` : ''}
                     </>
                   ) : todayCheckIn ? (
                     <>
-                      เข้าประตูเวลา <strong className="text-[var(--color-text-title)] font-mono font-semibold">{todayCheckIn.time} น.</strong> · สถานะ:{' '}
+                      เช็คอินเวลา <strong className="text-[var(--color-text-title)] font-mono font-semibold">{todayCheckIn.time} น.</strong> · สถานะ:{' '}
                       <span className="text-teal-700 dark:text-teal-400 font-semibold">{todayCheckIn.status === 'present' ? 'ตรงเวลา' : 'มาสาย'}</span>
                       {todayCheckIn.location?.distanceMeters && ` · ในเขต ${todayCheckIn.location.distanceMeters} ม.`}
                     </>
                   ) : (
-                    'ยังไม่มีข้อมูลการสแกนผ่านประตูหรือถ่ายรูปเช็คชื่อในเช้าวันนี้'
+                    `ยังไม่มีข้อมูลการสแกนหรือถ่ายรูปเช็คชื่อในวันนี้`
                   )}
                 </p>
               </div>
@@ -646,7 +649,7 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
                   </h3>
                 </div>
                 <span className="text-[10px] font-semibold tracking-wider px-2 py-0.5 rounded-md bg-white/10 text-indigo-200 border border-white/15">
-                  STUDENT PASS
+                  {isSchool ? 'STUDENT PASS' : 'MEMBER PASS'}
                 </span>
               </div>
 
@@ -667,14 +670,14 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
                     ID: {student?.studentIdNumber}
                   </p>
                   <p className="text-[11px] text-slate-300">
-                    ชั้น: {student?.gradeLevel} {student?.room}
+                    {terms.groupSub}: {student?.gradeLevel} {student?.room}
                   </p>
                 </div>
               </div>
 
               <div className="pt-2.5 border-t border-white/10 flex items-center justify-between text-[11px] text-slate-300 font-mono tabular-nums">
-                <span>อัตราการมาเรียน: {attRate}%</span>
-                <span>ปีการศึกษา {systemConfig.academicYear}</span>
+                <span>อัตราการ{isSchool ? 'มาเรียน' : 'เข้าปฏิบัติงาน/อบรม'}: {attRate}%</span>
+                <span>{terms.termYearLabel} {systemConfig.academicYear}</span>
               </div>
             </div>
 
@@ -684,15 +687,15 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-[var(--color-text-title)] flex items-center gap-2">
                     <Award className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                    <span>สรุปผลการเรียน &amp; ประเมินผล</span>
+                    <span>{isSchool ? 'สรุปผลการเรียน & ประเมินผล' : `สรุปผล${terms.evaluation}`}</span>
                   </h3>
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 dark:text-teal-400">
                     <span className="w-1.5 h-1.5 rounded-full bg-teal-500" />
-                    <span>ภาคเรียนที่ {systemConfig.currentSemester}/{systemConfig.academicYear}</span>
+                    <span>{terms.termSemesterLabel} {systemConfig.currentSemester}/{systemConfig.academicYear}</span>
                   </span>
                 </div>
                 <p className="text-xs text-[var(--color-text-muted)] tabular-nums">
-                  มีบันทึกผลการประเมินแล้ว {studentGrades.length} รายวิชา · บันทึกเข้าห้องเรียน {studentPeriodAttendance.length} คาบ
+                  มีบันทึกผลการประเมินแล้ว {studentGrades.length} {isSchool ? 'รายวิชา' : 'รายการ'} · บันทึกเข้า{terms.periodUnit} {studentPeriodAttendance.length} {terms.periodUnit}
                 </p>
               </div>
 
@@ -711,16 +714,16 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
                 const primaryFeedback = getRawScoreFeedback(summary?.averageRawScore);
                 return (
                   <div className="pt-3.5 border-t border-[var(--color-border)] flex items-center justify-between gap-2">
-                    {summary?.hideGpaCalculations ? (
+                    {summary?.hideGpaCalculations || !isSchool ? (
                       <div>
                         <span className="text-[11px] text-[var(--color-text-muted)] block">
-                          คะแนนดิบเฉลี่ยรายปี (เต็ม 100)
+                          {isSchool ? 'คะแนนดิบเฉลี่ยรายปี (เต็ม 100)' : `คะแนน${terms.evaluation}เฉลี่ย (เต็ม 100)`}
                         </span>
                         <div className="flex items-center gap-2 mt-0.5">
                           <span className="text-2xl font-bold font-mono text-indigo-700 dark:text-indigo-400 tabular-nums">
-                            {summary.averageRawScore !== null ? `${summary.averageRawScore}%` : 'รอประเมิน'}
+                            {summary?.averageRawScore !== null && summary?.averageRawScore !== undefined ? `${summary.averageRawScore}%` : 'รอประเมิน'}
                           </span>
-                          {summary.averageRawScore !== null && (
+                          {summary?.averageRawScore !== null && summary?.averageRawScore !== undefined && (
                             <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${primaryFeedback.badgeClass}`}>
                               {primaryFeedback.labelTh}
                             </span>
@@ -742,7 +745,7 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
                       className="px-3.5 py-2 rounded-xl bg-[var(--color-card-subtle)] hover:bg-indigo-500/10 border border-[var(--color-border)] hover:border-indigo-500/40 text-[var(--color-text-title)] text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0 transition"
                     >
                       <Award className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                      <span>{summary?.hideGpaCalculations ? 'ดูผลประเมินรายปี' : 'ดูใบเกรด ปพ.1'}</span>
+                      <span>{isSchool ? (summary?.hideGpaCalculations ? 'ดูผลประเมินรายปี' : 'ดูใบเกรด ปพ.1') : `ดู${terms.evaluationDoc}`}</span>
                     </button>
                   </div>
                 );
@@ -750,8 +753,8 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
             </div>
           </div>
 
-          {/* Child Per-Course Exam Eligibility Early Warning */}
-          {(() => {
+          {/* Child Per-Course Exam Eligibility Early Warning (School only) */}
+          {isSchool && (() => {
             const riskCourses = studentCourseEligibilityList.filter(
               (item) => item.eligibility.riskTier === 'critical' || item.eligibility.riskTier === 'warning',
             );
@@ -800,7 +803,7 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
           })()}
 
           {/* Academic Risk Warning (เสี่ยงติด ร / งานค้าง & คะแนนเก็บไม่ครบ) */}
-          {alertPolicy.academicRiskWarningEnabled && studentCourseAcademicRisks.length > 0 && (
+          {isSchool && alertPolicy.academicRiskWarningEnabled && studentCourseAcademicRisks.length > 0 && (
             <div className="p-4 sm:p-5 rounded-2xl bg-[var(--color-card)] border border-rose-300/70 dark:border-rose-800 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -847,10 +850,10 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
                   <QrCode className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
                   <div>
                     <h3 className="text-xs sm:text-sm font-bold text-[var(--color-text-title)]">
-                      บัตรรับตัวนักเรียน &amp; ผู้มารับแทน (Parent Pickup Pass)
+                      บัตรรับตัว{terms.member} &amp; ผู้มารับแทน (Pickup Pass)
                     </h3>
                     <p className="text-[11px] text-[var(--color-text-muted)]">
-                      ออก QR Code / รหัส OTP 6 หลักสำหรับให้ผู้มารับแสดงต่อครูปกครองหน้าประตูหรือห้องพยาบาลวันนี้ ({todayStr})
+                      ออก QR Code / รหัส OTP 6 หลักสำหรับให้ผู้มารับแสดงต่อ{terms.leader}หน้าประตูหรือห้องพยาบาลวันนี้ ({todayStr})
                     </p>
                   </div>
                 </div>
@@ -874,7 +877,7 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
                   onSubmit={async (e) => {
                     e.preventDefault();
                     if (!onCreatePickupPass || !delegateName.trim()) {
-                      setPickupPassNotice({ type: 'error', text: 'กรุณาระบุชื่อผู้มารับนักเรียน' });
+                      setPickupPassNotice({ type: 'error', text: `กรุณาระบุชื่อผู้มารับ${terms.member}` });
                       return;
                     }
                     setIsCreatingPass(true);
@@ -884,7 +887,7 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
                         studentId: student.id,
                         pickupType,
                         delegateName: delegateName.trim(),
-                        delegateRelation: delegateRelation.trim() || 'ผู้ปกครอง',
+                        delegateRelation: delegateRelation.trim() || terms.guardian,
                         delegatePhone: delegatePhone.trim(),
                         reason: pickupReason.trim() || undefined,
                         pickupDate: todayStr,
@@ -916,13 +919,13 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
                         className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] font-semibold"
                       >
                         <option value="regular_delegate">มอบหมายผู้มารับแทน</option>
-                        <option value="early_dismissal">รับกลับบ้านก่อนเวลา</option>
+                        <option value="early_dismissal">รับกลับก่อนเวลา</option>
                         <option value="infirmary_pickup">รับตัวจากห้องพยาบาล</option>
                       </select>
                     </div>
                     <div>
                       <label className="block text-[11px] font-semibold text-[var(--color-text-muted)] mb-1">
-                        ความสัมพันธ์กับนักเรียน
+                        ความสัมพันธ์กับ{terms.member}
                       </label>
                       <input
                         type="text"
@@ -1093,12 +1096,12 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--color-border)]">
               <h3 className="text-sm font-semibold text-[var(--color-text-title)] flex items-center gap-2">
                 <Clock className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                <span>ไทม์ไลน์ชีวิตประจำวันของ {student?.firstNameTh} (Daily Pulse)</span>
+                <span>ไทม์ไลน์กิจกรรมประจำวันของ {student?.firstNameTh} (Daily Pulse)</span>
               </h3>
-              <span className="text-[11px] text-[var(--color-text-muted)]">อัปเดตล่าสุดจากประตู คาบเรียน การบ้าน และห้องพยาบาล</span>
+              <span className="text-[11px] text-[var(--color-text-muted)]">อัปเดตล่าสุดจากจุดลงเวลา {terms.periodUnit} {terms.task} และห้องพยาบาล</span>
             </div>
             {dailyPulseEvents.length === 0 ? (
-              <p className="text-xs text-[var(--color-text-muted)] py-5 text-center">ยังไม่มีความเคลื่อนไหวล่าสุดสำหรับนักเรียนคนนี้</p>
+              <p className="text-xs text-[var(--color-text-muted)] py-5 text-center">ยังไม่มีความเคลื่อนไหวล่าสุดสำหรับ{terms.member}คนนี้</p>
             ) : (
               <div className="divide-y divide-[var(--color-border)] text-xs">
                 {dailyPulseEvents.map((ev) => (
@@ -1129,10 +1132,10 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
             <div>
               <h3 className="text-base font-bold text-[var(--color-text-title)] flex items-center gap-2">
                 <Camera className="w-5 h-5 text-[var(--color-primary-text)]" />
-                <span>อัลบั้มภาพถ่ายเช็คชื่อเข้า-ออกของบุตรหลาน ({student?.firstNameTh})</span>
+                <span>อัลบั้มภาพถ่ายเช็คชื่อเข้า-ออกของ{isSchool ? 'บุตรหลาน' : terms.member} ({student?.firstNameTh})</span>
               </h3>
               <p className="text-xs text-[var(--color-text-muted)]">
-                รูปถ่ายยืนยันตัวตนตอนผ่านประตูโรงเรียน พร้อมบันทึกวัน-เวลาและพิกัด GPS
+                รูปถ่ายยืนยันตัวตนตอนเช็คชื่อ{terms.orgUnit} พร้อมบันทึกวัน-เวลาและพิกัด GPS
               </p>
             </div>
 
@@ -1198,7 +1201,7 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
                       <span className={`px-2 py-0.5 rounded text-[11px] font-bold border ${
                         isCheckOut ? 'bg-purple-100 dark:bg-purple-950 text-purple-900 dark:text-purple-200 border-purple-300 dark:border-purple-700' : 'bg-emerald-100 dark:bg-emerald-950 text-emerald-900 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700'
                       }`}>
-                        {isCheckOut ? 'เช็คชื่อออกโรงเรียน (Check-out)' : 'เช็คชื่อเข้าโรงเรียน (Check-in)'}
+                        {isCheckOut ? `เช็คชื่อออก${terms.orgUnit} (Check-out)` : `เช็คชื่อเข้า${terms.orgUnit} (Check-in)`}
                       </span>
                       <span className="font-mono font-bold text-xs text-[var(--color-text-title)]">
                         {rec.time} น.
@@ -1216,7 +1219,7 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
                       <div className="text-xs space-y-1">
                         <p className="font-bold text-[var(--color-text-title)]">{student?.firstNameTh} {student?.lastNameTh}</p>
                         <p className="text-[11px] text-[var(--color-text-body)]">
-                          จุดบันทึก: {rec.location?.geofenceZoneName || 'ประตูโรงเรียน'}
+                          จุดบันทึก: {rec.location?.geofenceZoneName || terms.orgUnit}
                         </p>
                         {typeof rec.location?.distanceMeters === 'number' && (
                           <p className="text-[11px] text-emerald-800 dark:text-emerald-300 font-semibold">
@@ -1247,10 +1250,10 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
             <div className="border-b border-[var(--color-border)] pb-3">
               <h3 className="text-base font-bold text-[var(--color-text-title)] flex items-center gap-2">
                 <FileText className="w-5 h-5 text-emerald-700 dark:text-emerald-400" />
-                <span>ผู้ปกครองส่งใบลาออนไลน์ให้บุตรหลาน</span>
+                <span>{terms.guardian}ส่งใบลาออนไลน์ให้{isSchool ? 'บุตรหลาน' : terms.member}</span>
               </h3>
               <p className="text-xs text-[var(--color-text-muted)]">
-                ส่งตรงถึงครูประจำชั้น {student?.room} พร้อมแนบใบรับรองแพทย์หรือหลักฐาน
+                ส่งตรงถึง{terms.homeroomLeader} {student?.room} พร้อมแนบใบรับรองแพทย์หรือหลักฐาน
               </p>
             </div>
 
@@ -1270,9 +1273,9 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
 
             <form onSubmit={handleParentSubmitLeave} className="space-y-4 text-xs">
               <div className="p-3 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
-                <span className="text-[11px] text-[var(--color-text-muted)]">นักเรียนที่ลา:</span>
+                <span className="text-[11px] text-[var(--color-text-muted)]">{terms.member}ที่ลา:</span>
                 <p className="font-bold text-[var(--color-text-title)]">{student?.firstNameTh} {student?.lastNameTh} ({student?.room})</p>
-                <span className="text-[10px] text-[var(--color-text-body)]">ผู้ปกครองผู้ยื่น: {student?.guardianName}</span>
+                <span className="text-[10px] text-[var(--color-text-body)]">{terms.guardian}ผู้ยื่น: {student?.guardianName}</span>
               </div>
 
               <div className="space-y-1.5">
@@ -1359,7 +1362,7 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
                 className="btn-action-primary w-full py-3 text-xs flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
               >
                 <Send className="w-4 h-4" />
-                <span>ส่งใบลาให้ครูประจำชั้น</span>
+                <span>ส่งใบลาให้{terms.homeroomLeader}</span>
               </button>
             </form>
           </div>
@@ -1372,7 +1375,7 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
             </h4>
 
             {studentLeaveRequests.length === 0 ? (
-              <p className="text-xs text-[var(--color-text-muted)] py-6 text-center">ไม่มีประวัติการขอยื่นใบลาในภาคเรียนนี้</p>
+              <p className="text-xs text-[var(--color-text-muted)] py-6 text-center">ไม่มีประวัติการขอยื่นใบลาใน{terms.termSemesterLabel}นี้</p>
             ) : (
               <div className="space-y-3">
                 {studentLeaveRequests.map((req) => (
@@ -1384,7 +1387,7 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
                       <StatusBadge
                         size="xs"
                         status={req.status === 'approved' ? 'complete' : req.status === 'pending' ? 'pending' : 'delayed'}
-                        label={req.status === 'approved' ? 'อนุมัติแล้ว' : req.status === 'pending' ? 'รอครูอนุมัติ' : 'ไม่อนุมัติ'}
+                        label={req.status === 'approved' ? 'อนุมัติแล้ว' : req.status === 'pending' ? `รอ${terms.leader}อนุมัติ` : 'ไม่อนุมัติ'}
                       />
                     </div>
                     <p className="text-[11px] text-[var(--color-text-body)]">
@@ -1405,9 +1408,9 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
       {activePortalTab === 'consent_slips' && student && (
         <div className="p-5 rounded-2xl bg-[var(--color-card)] border border-[var(--color-border)] space-y-4 text-[var(--color-text-title)]">
           <div>
-            <h3 className="text-base font-bold">หนังสือขออนุญาตผู้ปกครอง (Digital Permission Slips)</h3>
+            <h3 className="text-base font-bold">{terms.consentDocTitle}</h3>
             <p className="text-xs text-[var(--color-text-muted)]">
-              ยืนยันการอนุญาตเข้าร่วมกิจกรรม/ทัศนศึกษา/ฉีดวัคซีน สำหรับ {student.firstNameTh} {student.lastNameTh} ({student.room})
+              ยืนยันการอนุญาต/ตอบรับ สำหรับ {student.firstNameTh} {student.lastNameTh} ({student.room})
             </p>
           </div>
           <div className="space-y-3">
@@ -1482,10 +1485,10 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
           <div className="pt-4 border-t border-[var(--color-border)] space-y-3">
             <div>
               <h4 className="text-sm font-bold text-[var(--color-text-title)]">
-                ความยินยอมคุ้มครองข้อมูลส่วนบุคคล (PDPA) ของบุตรหลาน
+                ความยินยอมคุ้มครองข้อมูลส่วนบุคคล (PDPA) ของ{isSchool ? 'บุตรหลาน' : terms.member}
               </h4>
               <p className="text-xs text-[var(--color-text-muted)]">
-                ผู้ปกครองสามารถกำหนดหรือปรับเปลี่ยนความยินยอมแยกตามวัตถุประสงค์ได้ตลอดเวลา
+                {terms.guardian}สามารถกำหนดหรือปรับเปลี่ยนความยินยอมแยกตามวัตถุประสงค์ได้ตลอดเวลา
               </p>
             </div>
             {(() => {
@@ -1496,15 +1499,15 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
                   id: currentRec?.id || `pdpa-${student.id}`,
                   schoolId,
                   studentId: student.id,
-                  guardianName: student.guardianName || 'ผู้ปกครอง',
-                  guardianRelation: student.guardianRelation || 'ผู้ปกครอง',
+                  guardianName: student.guardianName || terms.guardian,
+                  guardianRelation: student.guardianRelation || terms.guardian,
                   purposes: { ...purposes, [pKey]: nextStatus },
                   consentDate: new Date().toISOString().slice(0, 10),
-                  updatedBy: student.guardianName || 'ผู้ปกครอง',
+                  updatedBy: student.guardianName || terms.guardian,
                   updatedAt: new Date().toISOString(),
                 };
                 const nextList = await savePdpaConsent(updated, {
-                  name: student.guardianName || 'ผู้ปกครอง',
+                  name: student.guardianName || terms.guardian,
                   role: 'parent',
                 });
                 setPdpaConsents(nextList);
@@ -1571,7 +1574,7 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
           lang={lang}
           mode="parent"
           scopedStudentId={student.id}
-          currentUserName={currentGuardianName}
+          currentUserName={resolvedGuardianName}
         />
       )}
 
@@ -1581,7 +1584,7 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
           mode="parent"
           students={[student]}
           teachers={teachers}
-          currentUserName={currentGuardianName}
+          currentUserName={resolvedGuardianName}
           currentRole="parent"
           scopedStudentId={student.id}
         />

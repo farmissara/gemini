@@ -9,6 +9,7 @@ import {
 import { normalizeTeacherName } from '../../lib/timetableTeachers';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { TeacherWorkloadRow, WorkloadStatusFilter } from './types';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface TimetableWorkloadTabProps {
   isAdmin: boolean;
@@ -61,6 +62,7 @@ export const TimetableWorkloadTab: React.FC<TimetableWorkloadTabProps> = ({
   highWorkloadCount,
   renderRoomAndTermControls,
 }) => {
+  const { isSchool, terms } = useOrgTerminology('th');
   return (
     <section className="flex-1 min-h-0 overflow-hidden rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] shadow-sm flex flex-col">
       <header className="shrink-0 border-b border-[var(--color-border)] px-3 py-2 space-y-2">
@@ -68,10 +70,10 @@ export const TimetableWorkloadTab: React.FC<TimetableWorkloadTabProps> = ({
           <div className="min-w-0 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
             <h2 className="flex items-center gap-1.5 text-sm font-bold text-[var(--color-text-title)]">
               <Users className="h-4 w-4 text-[var(--color-primary-text)] shrink-0" />
-              <span>ภาระงานสอนรายบุคคล</span>
+              <span>{isSchool ? 'ภาระงานสอนรายบุคคล' : `ภาระงาน${terms.leader}รายบุคคล`}</span>
             </h2>
             <span className="text-[11px] text-[var(--color-text-muted)]">
-              เกณฑ์คัดกรองเบื้องต้น {workloadMinPeriods}–{workloadMaxPeriods} คาบ/สัปดาห์ · คำนวณจากตารางสอนจริง
+              เกณฑ์คัดกรองเบื้องต้น {workloadMinPeriods}–{workloadMaxPeriods} {terms.periodUnit}/สัปดาห์ · คำนวณจาก{isSchool ? 'ตารางสอนจริง' : `${terms.operationsTitle}จริง`}
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -95,11 +97,11 @@ export const TimetableWorkloadTab: React.FC<TimetableWorkloadTabProps> = ({
                   className="absolute right-0 top-full z-30 mt-1.5 w-64 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-3 shadow-xl space-y-2.5 text-left"
                 >
                   <div className="text-[11px] font-bold text-[var(--color-text-title)]">
-                    เกณฑ์ภาระงานสอนครู (ไม่ใช่เกณฑ์ตำแหน่ง)
+                    {isSchool ? 'เกณฑ์ภาระงานสอนครู (ไม่ใช่เกณฑ์ตำแหน่ง)' : `เกณฑ์ภาระงาน${terms.leader} (ไม่ใช่เกณฑ์ตำแหน่ง)`}
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <label className="space-y-1 text-[10px] text-[var(--color-text-muted)]">
-                      ขั้นต่ำ (คาบ/สัปดาห์)
+                      ขั้นต่ำ ({terms.periodUnit}/สัปดาห์)
                       <input
                         type="number"
                         min={0}
@@ -107,12 +109,12 @@ export const TimetableWorkloadTab: React.FC<TimetableWorkloadTabProps> = ({
                         step={1}
                         value={workloadMinDraft}
                         onChange={(event) => setWorkloadMinDraft(event.target.value)}
-                        aria-label="จำนวนคาบขั้นต่ำต่อสัปดาห์"
+                        aria-label={`จำนวน${terms.periodUnit}ขั้นต่ำต่อสัปดาห์`}
                         className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-2 py-1 text-xs text-[var(--color-text-title)]"
                       />
                     </label>
                     <label className="space-y-1 text-[10px] text-[var(--color-text-muted)]">
-                      สูงสุด (คาบ/สัปดาห์)
+                      สูงสุด ({terms.periodUnit}/สัปดาห์)
                       <input
                         type="number"
                         min={0}
@@ -120,7 +122,7 @@ export const TimetableWorkloadTab: React.FC<TimetableWorkloadTabProps> = ({
                         step={1}
                         value={workloadMaxDraft}
                         onChange={(event) => setWorkloadMaxDraft(event.target.value)}
-                        aria-label="จำนวนคาบสูงสุดต่อสัปดาห์"
+                        aria-label={`จำนวน${terms.periodUnit}สูงสุดต่อสัปดาห์`}
                         className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-2 py-1 text-xs text-[var(--color-text-title)]"
                       />
                     </label>
@@ -151,7 +153,7 @@ export const TimetableWorkloadTab: React.FC<TimetableWorkloadTabProps> = ({
             onClick={() => setWorkloadStatusFilter('all')}
             className={`flex items-center justify-between gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-2.5 py-1.5 text-left transition hover:border-[var(--color-primary)] cursor-pointer ${workloadStatusFilter === 'all' ? 'ring-2 ring-[var(--color-primary)]' : ''}`}
           >
-            <span className="text-[11px] font-medium text-[var(--color-text-muted)] truncate">ครูทั้งหมด</span>
+            <span className="text-[11px] font-medium text-[var(--color-text-muted)] truncate">{isSchool ? 'ครูทั้งหมด' : `${terms.leader}ทั้งหมด`}</span>
             <span className="text-xs font-extrabold tabular-nums text-[var(--color-text-title)] shrink-0">{teacherWorkloadRows.length} คน</span>
           </button>
           <button
@@ -160,7 +162,7 @@ export const TimetableWorkloadTab: React.FC<TimetableWorkloadTabProps> = ({
             onClick={() => setWorkloadStatusFilter('unassigned')}
             className={`flex items-center justify-between gap-2 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-left transition hover:border-slate-500 dark:border-slate-700 dark:bg-slate-900/40 cursor-pointer ${workloadStatusFilter === 'unassigned' ? 'ring-2 ring-slate-400' : ''}`}
           >
-            <span className="text-[11px] font-medium text-slate-700 dark:text-slate-300 truncate">ยังไม่มีคาบ</span>
+            <span className="text-[11px] font-medium text-slate-700 dark:text-slate-300 truncate">ยังไม่มี{terms.periodUnit}</span>
             <span className="text-xs font-extrabold tabular-nums text-slate-900 dark:text-slate-100 shrink-0">{unassignedWorkloadCount} คน</span>
           </button>
           <button
@@ -169,7 +171,7 @@ export const TimetableWorkloadTab: React.FC<TimetableWorkloadTabProps> = ({
             onClick={() => setWorkloadStatusFilter('low')}
             className={`flex items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-left transition hover:border-amber-500 dark:border-amber-800 dark:bg-amber-950/40 cursor-pointer ${workloadStatusFilter === 'low' ? 'ring-2 ring-amber-400' : ''}`}
           >
-            <span className="text-[11px] font-medium text-amber-800 dark:text-amber-200 truncate">ต่ำกว่า {workloadMinPeriods} คาบ</span>
+            <span className="text-[11px] font-medium text-amber-800 dark:text-amber-200 truncate">ต่ำกว่า {workloadMinPeriods} {terms.periodUnit}</span>
             <span className="text-xs font-extrabold tabular-nums text-amber-900 dark:text-amber-100 shrink-0">{lowWorkloadCount} คน</span>
           </button>
           <button
@@ -178,7 +180,7 @@ export const TimetableWorkloadTab: React.FC<TimetableWorkloadTabProps> = ({
             onClick={() => setWorkloadStatusFilter('within')}
             className={`flex items-center justify-between gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-left transition hover:border-emerald-500 dark:border-emerald-800 dark:bg-emerald-950/40 cursor-pointer ${workloadStatusFilter === 'within' ? 'ring-2 ring-emerald-400' : ''}`}
           >
-            <span className="text-[11px] font-medium text-emerald-800 dark:text-emerald-200 truncate">{workloadMinPeriods}–{workloadMaxPeriods} คาบ</span>
+            <span className="text-[11px] font-medium text-emerald-800 dark:text-emerald-200 truncate">{workloadMinPeriods}–{workloadMaxPeriods} {terms.periodUnit}</span>
             <span className="text-xs font-extrabold tabular-nums text-emerald-900 dark:text-emerald-100 shrink-0">{withinWorkloadCount} คน</span>
           </button>
           <button
@@ -187,7 +189,7 @@ export const TimetableWorkloadTab: React.FC<TimetableWorkloadTabProps> = ({
             onClick={() => setWorkloadStatusFilter('high')}
             className={`flex items-center justify-between gap-2 rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-left transition hover:border-rose-500 dark:border-rose-800 dark:bg-rose-950/40 cursor-pointer ${workloadStatusFilter === 'high' ? 'ring-2 ring-rose-400' : ''}`}
           >
-            <span className="text-[11px] font-medium text-rose-800 dark:text-rose-200 truncate">มากกว่า {workloadMaxPeriods} คาบ</span>
+            <span className="text-[11px] font-medium text-rose-800 dark:text-rose-200 truncate">มากกว่า {workloadMaxPeriods} {terms.periodUnit}</span>
             <span className="text-xs font-extrabold tabular-nums text-rose-900 dark:text-rose-100 shrink-0">{highWorkloadCount} คน</span>
           </button>
         </div>
@@ -200,8 +202,8 @@ export const TimetableWorkloadTab: React.FC<TimetableWorkloadTabProps> = ({
             type="search"
             value={workloadSearchTerm}
             onChange={(event) => setWorkloadSearchTerm(event.target.value)}
-            placeholder="ค้นหาชื่อครู วิชา รหัสวิชา หรือห้อง"
-            aria-label="ค้นหาภาระงานครู"
+            placeholder={isSchool ? 'ค้นหาชื่อครู วิชา รหัสวิชา หรือห้อง' : `ค้นหาชื่อ${terms.leader} ${terms.course} รหัส หรือ${terms.group}`}
+            aria-label={`ค้นหาภาระงาน${terms.leader}`}
             className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] py-1.5 pl-8 pr-3 text-xs text-[var(--color-text-title)] outline-none focus:border-[var(--color-primary)]"
           />
         </label>
@@ -217,11 +219,11 @@ export const TimetableWorkloadTab: React.FC<TimetableWorkloadTabProps> = ({
           className="w-full min-w-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-2.5 py-1.5 text-xs text-[var(--color-text-title)]"
         >
           <option value="all">ทุกสถานะ</option>
-          <option value="scheduled">มีคาบสอนแล้ว</option>
-          <option value="unassigned">ยังไม่มีคาบ</option>
-          <option value="low">ต่ำกว่า {workloadMinPeriods} คาบ</option>
-          <option value="within">{workloadMinPeriods}–{workloadMaxPeriods} คาบ</option>
-          <option value="high">มากกว่า {workloadMaxPeriods} คาบ</option>
+          <option value="scheduled">{isSchool ? 'มีคาบสอนแล้ว' : `มี${terms.periodUnit}แล้ว`}</option>
+          <option value="unassigned">ยังไม่มี{terms.periodUnit}</option>
+          <option value="low">ต่ำกว่า {workloadMinPeriods} {terms.periodUnit}</option>
+          <option value="within">{workloadMinPeriods}–{workloadMaxPeriods} {terms.periodUnit}</option>
+          <option value="high">มากกว่า {workloadMaxPeriods} {terms.periodUnit}</option>
         </select>
         <span className="self-center text-[11px] font-semibold tabular-nums text-[var(--color-text-muted)] sm:text-right">
           พบ {filteredTeacherWorkloadRows.length} / {teacherWorkloadRows.length} คน
@@ -232,7 +234,7 @@ export const TimetableWorkloadTab: React.FC<TimetableWorkloadTabProps> = ({
         {filteredTeacherWorkloadRows.length === 0 ? (
           <p className="p-8 text-center text-xs text-[var(--color-text-muted)]">
             {teacherWorkloadRows.length === 0
-              ? 'ยังไม่มีรายชื่อครูหรือข้อมูลผู้สอนในตารางสอน'
+              ? (isSchool ? 'ยังไม่มีรายชื่อครูหรือข้อมูลผู้สอนในตารางสอน' : `ยังไม่มีรายชื่อ${terms.leader}หรือข้อมูลผู้รับผิดชอบใน${terms.operationsTitle}`)
               : 'ไม่พบรายชื่อที่ตรงกับคำค้นหาหรือตัวกรอง'}
           </p>
         ) : (
@@ -264,7 +266,7 @@ export const TimetableWorkloadTab: React.FC<TimetableWorkloadTabProps> = ({
                   <div className="min-w-24 max-w-48">
                     <div className="flex items-baseline gap-2">
                       <span className="font-mono text-sm font-bold tabular-nums text-[var(--color-text-title)]">
-                        {teacher.periodCount} <span className="font-sans text-[10px] font-medium">คาบ</span>
+                        {teacher.periodCount} <span className="font-sans text-[10px] font-medium">{terms.periodUnit}</span>
                       </span>
                       <span className="text-[10px] tabular-nums text-[var(--color-text-muted)]">
                         {teacher.hours.toFixed(1)} ชม.
@@ -272,11 +274,11 @@ export const TimetableWorkloadTab: React.FC<TimetableWorkloadTabProps> = ({
                     </div>
                     <div
                       role="progressbar"
-                      aria-label={`ภาระงานสอนของ${teacher.name}`}
+                      aria-label={`ภาระงานของ${teacher.name}`}
                       aria-valuemin={0}
                       aria-valuemax={workloadMaxPeriods}
                       aria-valuenow={Math.min(teacher.periodCount, workloadMaxPeriods)}
-                      aria-valuetext={`${teacher.periodCount} คาบต่อสัปดาห์; เกณฑ์เบื้องต้น ${workloadMinPeriods}–${workloadMaxPeriods} คาบ`}
+                      aria-valuetext={`${teacher.periodCount} ${terms.periodUnit}ต่อสัปดาห์; เกณฑ์เบื้องต้น ${workloadMinPeriods}–${workloadMaxPeriods} ${terms.periodUnit}`}
                       className="mt-1 h-1.5 overflow-hidden rounded-full bg-[var(--color-card-subtle)]"
                     >
                       <div
@@ -295,7 +297,7 @@ export const TimetableWorkloadTab: React.FC<TimetableWorkloadTabProps> = ({
                   </div>
 
                   {teacher.status === 'unassigned' ? (
-                    <StatusBadge size="xs" status="neutral" label="ยังไม่มีคาบ" />
+                    <StatusBadge size="xs" status="neutral" label={`ยังไม่มี${terms.periodUnit}`} />
                   ) : teacher.status === 'low' ? (
                     <StatusBadge size="xs" status="pending" label={`ต่ำกว่า ${workloadMinPeriods}`} />
                   ) : teacher.status === 'high' ? (
@@ -305,7 +307,7 @@ export const TimetableWorkloadTab: React.FC<TimetableWorkloadTabProps> = ({
                   )}
 
                   <span className="inline-flex items-center justify-end gap-1 whitespace-nowrap text-[10px] font-semibold text-[var(--color-primary-text)]">
-                    {teacher.subjects.length > 0 ? `${teacher.subjects.length} วิชา` : 'ดูข้อมูล'}
+                    {teacher.subjects.length > 0 ? `${teacher.subjects.length} ${terms.course}` : 'ดูข้อมูล'}
                     <ChevronRight className="h-3.5 w-3.5 transition-transform group-open:rotate-90" />
                   </span>
                 </summary>
@@ -321,24 +323,26 @@ export const TimetableWorkloadTab: React.FC<TimetableWorkloadTabProps> = ({
                               {subject.title ? ` · ${subject.title}` : ''}
                               {subject.coTaughtPeriods > 0 && (
                                 <span className="ml-1.5 inline-flex items-center rounded-md bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
-                                  สอนคู่ ({subject.coTaughtPeriods} คาบ)
+                                  {isSchool ? 'สอนคู่' : 'ดูแลร่วม'} ({subject.coTaughtPeriods} {terms.periodUnit})
                                 </span>
                               )}
                             </span>
                             <span className="whitespace-nowrap text-[10px] font-semibold text-[var(--color-text-muted)]">
-                              {subject.periodCount} คาบ/สัปดาห์
+                              {subject.periodCount} {terms.periodUnit}/สัปดาห์
                             </span>
                           </div>
                           {subject.rooms.length > 0 && (
                             <div className="mt-1 text-[10px] text-[var(--color-text-muted)]">
-                              ห้อง {subject.rooms.join(', ')}
+                              {isSchool ? 'ห้อง' : terms.group} {subject.rooms.join(', ')}
                             </div>
                           )}
                         </div>
                       ))}
                     </div>
                   ) : (
-                    <p className="text-xs text-[var(--color-text-muted)]">ยังไม่มีรายวิชาในตารางสอน</p>
+                    <p className="text-xs text-[var(--color-text-muted)]">
+                      {isSchool ? 'ยังไม่มีรายวิชาในตารางสอน' : `ยังไม่มี${terms.course}ใน${terms.operationsTitle}`}
+                    </p>
                   )}
                 </div>
               </details>

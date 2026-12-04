@@ -5,6 +5,7 @@ import { EmptyState } from '../../components/common/EmptyState';
 import { PagedList } from '../../components/PagedList';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { TableActionMenu } from '../../components/common/TableActionMenu';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface AttendanceLeaveApprovalPanelProps {
   scopedLeaveRequests: LeaveRequest[];
@@ -31,6 +32,8 @@ export const AttendanceLeaveApprovalPanel: React.FC<AttendanceLeaveApprovalPanel
   onBulkApproveNotice,
   lang,
 }) => {
+  const { orgType, isSchool, terms } = useOrgTerminology(lang);
+  const officialLeaveLabel = isSchool || orgType === 'government' ? 'ไปราชการ' : 'ลานอกสถานที่';
   const pendingRequests = scopedLeaveRequests.filter((r) => r.status === 'pending');
 
   return (
@@ -56,7 +59,10 @@ export const AttendanceLeaveApprovalPanel: React.FC<AttendanceLeaveApprovalPanel
                     onUpdateLeaveStatus(
                       req.id,
                       'approved',
-                      approvalNote[req.id] || 'อนุมัติแบบรวมรายการโดยครู/ผู้ดูแล'
+                      approvalNote[req.id] ||
+                        (isSchool
+                          ? 'อนุมัติแบบรวมรายการโดยครู/ผู้ดูแล'
+                          : `อนุมัติแบบรวมรายการโดย${terms.leader}/${terms.adminLabel}`)
                     );
                   });
                   onBulkApproveNotice(
@@ -131,7 +137,7 @@ export const AttendanceLeaveApprovalPanel: React.FC<AttendanceLeaveApprovalPanel
                       <div className="flex flex-wrap items-baseline gap-x-2">
                         <h4 className="type-card-title">{req.userName}</h4>
                         <span className="type-meta">
-                          · {req.leaveType === 'sick' ? 'ลาป่วย' : req.leaveType === 'personal' ? 'ลากิจ' : 'ไปราชการ'} ·{' '}
+                          · {req.leaveType === 'sick' ? 'ลาป่วย' : req.leaveType === 'personal' ? 'ลากิจ' : officialLeaveLabel} ·{' '}
                           {req.gradeLevelOrDepartment}
                         </span>
                       </div>

@@ -44,6 +44,7 @@ import {
 import { emitAppToast } from '../components/common/ToastProvider';
 import { FutureNavIcon } from '../components/common/FutureIcon';
 import { TableActionMenu } from '../components/common/TableActionMenu';
+import { useOrgTerminology } from '../hooks/useOrgTerminology';
 
 interface DigitalIdCardViewProps {
   students: Student[];
@@ -74,6 +75,7 @@ export const DigitalIdCardView: React.FC<DigitalIdCardViewProps> = ({
   onUpdateTeacher,
   onUpdateOwnAvatar,
 }) => {
+  const { terms: orgTerms, isSchool: isSchoolOrg } = useOrgTerminology(lang, school?.organizationType);
   const effectiveRole: UserRole = currentRole || currentUser?.role || 'student';
   const isStudentViewer = effectiveRole === 'student';
   const isParentViewer = effectiveRole === 'parent';
@@ -111,17 +113,17 @@ export const DigitalIdCardView: React.FC<DigitalIdCardViewProps> = ({
       id: currentUser.id,
       schoolId: currentUser.schoolId || school.id,
       teacherIdNumber: currentUser.teacherIdNumber || currentUser.id.slice(0, 10).toUpperCase(),
-      fullNameTh: currentUser.fullNameTh || currentUser.email || 'ครูผู้สอน',
+      fullNameTh: currentUser.fullNameTh || currentUser.email || orgTerms.leader,
       fullNameEn: currentUser.fullNameEn || currentUser.email || 'Faculty Staff',
-      positionTitle: currentUser.adminPositionTitle || currentUser.academicStanding || 'ครูผู้สอน',
+      positionTitle: currentUser.adminPositionTitle || currentUser.academicStanding || orgTerms.leader,
       gender: currentUser.gender || 'other',
       email: currentUser.email || '',
       phone: currentUser.phone || school.phone || '',
       avatarUrl: currentUser.avatarUrl || '',
       academicDegree: currentUser.academicDegree || '',
       major: currentUser.major || '',
-      academicStanding: currentUser.academicStanding || 'ครูผู้สอน',
-      department: currentUser.department || currentUser.adminDepartment || 'ฝ่ายวิชาการ',
+      academicStanding: currentUser.academicStanding || orgTerms.leader,
+      department: currentUser.department || currentUser.adminDepartment || (isSchoolOrg ? 'ฝ่ายวิชาการ' : orgTerms.groupSub),
       teacherLicenseNo: currentUser.teacherLicenseNo || '',
       teachingSubjects: currentUser.teachingSubjects || [],
       homeroomClasses: currentUser.homeroomClasses || (currentUser.homeroomClass ? [currentUser.homeroomClass] : []),
@@ -324,10 +326,10 @@ export const DigitalIdCardView: React.FC<DigitalIdCardViewProps> = ({
         icon={<FutureNavIcon tab="student_id_cards" size={19} active />}
         title={
           isTeacherViewer
-            ? (lang === 'th' ? 'บัตรประจำตัวครู / บุคลากรของฉัน' : 'My Staff ID Card')
+            ? (lang === 'th' ? `บัตรประจำตัว${orgTerms.leader}ของฉัน` : 'My Staff ID Card')
             : isStudentViewer
-              ? (lang === 'th' ? 'บัตรประจำตัวนักเรียนของฉัน' : 'My Student ID Card')
-              : (lang === 'th' ? 'บัตรประจำตัวดิจิทัล' : 'Virtual ID Card')
+              ? (lang === 'th' ? `บัตรประจำตัว${orgTerms.member}ของฉัน` : `My ${orgTerms.member} ID Card`)
+              : (lang === 'th' ? orgTerms.idCardTitle : 'Virtual ID Card')
         }
         description={
           lang === 'th'
@@ -349,7 +351,7 @@ export const DigitalIdCardView: React.FC<DigitalIdCardViewProps> = ({
                     }}
                     className="seg-tab-btn"
                   >
-                    {lang === 'th' ? `บัตรนักเรียน (${visibleStudents.length})` : `Students (${visibleStudents.length})`}
+                    {lang === 'th' ? `บัตร${orgTerms.member} (${visibleStudents.length})` : `${orgTerms.memberPlural} (${visibleStudents.length})`}
                   </button>
                   <button
                     type="button"
@@ -361,7 +363,7 @@ export const DigitalIdCardView: React.FC<DigitalIdCardViewProps> = ({
                     }}
                     className="seg-tab-btn"
                   >
-                    {lang === 'th' ? `บัตรครู/บุคลากร (${visibleTeachers.length})` : `Staff (${visibleTeachers.length})`}
+                    {lang === 'th' ? `บัตร${orgTerms.leaderPlural} (${visibleTeachers.length})` : `Staff (${visibleTeachers.length})`}
                   </button>
                 </div>
 
@@ -451,8 +453,8 @@ export const DigitalIdCardView: React.FC<DigitalIdCardViewProps> = ({
             <div className="shrink-0 flex items-center justify-between pb-2 border-b border-[var(--color-border)]">
               <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-title)]">
                 {activeCardType === 'staff'
-                  ? (lang === 'th' ? 'เลือกบัตรครู/บุคลากร' : 'Select Staff')
-                  : (lang === 'th' ? 'เลือกบัตรนักเรียน' : 'Select Student')}
+                  ? (lang === 'th' ? `เลือกบัตร${orgTerms.leaderPlural}` : 'Select Staff')
+                  : (lang === 'th' ? `เลือกบัตร${orgTerms.member}` : `Select ${orgTerms.member}`)}
               </h3>
               <span className="text-[11px] text-[var(--color-text-muted)] font-mono tabular-nums">
                 {activeCardType === 'staff' ? filteredTeachers.length : filteredStudents.length} รายการ
@@ -468,8 +470,8 @@ export const DigitalIdCardView: React.FC<DigitalIdCardViewProps> = ({
                   onChange={(e) => setSearchTerm(e.target.value)}
                   placeholder={
                     activeCardType === 'staff'
-                      ? (lang === 'th' ? 'ค้นหารหัส / ชื่อครู...' : 'Search staff...')
-                      : (lang === 'th' ? 'ค้นหารหัส / ชื่อ...' : 'Search student...')
+                      ? (lang === 'th' ? `ค้นหารหัส / ชื่อ${orgTerms.leader}...` : 'Search staff...')
+                      : (lang === 'th' ? 'ค้นหารหัส / ชื่อ...' : 'Search...')
                   }
                   className="w-full bg-[var(--color-card-subtle)] text-[var(--color-text-title)] placeholder:text-[var(--color-text-muted)] text-xs pl-8 pr-3 py-1.5 rounded-xl border border-[var(--color-border)] focus:outline-none focus:border-[var(--color-primary)]"
                 />
@@ -614,7 +616,7 @@ export const DigitalIdCardView: React.FC<DigitalIdCardViewProps> = ({
                   pageSize={6}
                   emptyState={
                     <p className="py-2 text-xs text-[var(--color-text-muted)]">
-                      {lang === 'th' ? 'ไม่พบนักเรียน' : 'No students found.'}
+                      {lang === 'th' ? `ไม่พบ${orgTerms.member}` : `No ${orgTerms.memberPlural} found.`}
                     </p>
                   }
                   renderItem={(stu) => {
@@ -701,21 +703,21 @@ export const DigitalIdCardView: React.FC<DigitalIdCardViewProps> = ({
               </div>
               <p className="text-sm font-bold text-[var(--color-text-title)]">
                 {activeCardType === 'staff'
-                  ? (lang === 'th' ? 'ไม่พบข้อมูลบัตรประจำตัวบุคลากรของคุณ' : 'No Staff ID Record Found')
-                  : (lang === 'th' ? 'ไม่พบข้อมูลบัตรประจำตัวของคุณ' : 'No Student ID Record Found')}
+                  ? (lang === 'th' ? `ไม่พบข้อมูลบัตรประจำตัว${orgTerms.leaderPlural}ของคุณ` : 'No Staff ID Record Found')
+                  : (lang === 'th' ? 'ไม่พบข้อมูลบัตรประจำตัวของคุณ' : `No ${orgTerms.member} ID Record Found`)}
               </p>
               <p className="text-xs text-[var(--color-text-muted)] leading-relaxed">
                 {isStudentViewer
                   ? (lang === 'th'
-                      ? 'บัญชีนักเรียนของคุณยังไม่ได้ผูกกับระเบียนนักเรียน กรุณาติดต่อผู้ดูแลระบบโรงเรียน'
-                      : 'Your account is not linked to a student record yet. Please contact your school administrator.')
+                      ? `บัญชี${orgTerms.member}ของคุณยังไม่ได้ผูกกับระเบียนข้อมูล กรุณาติดต่อผู้ดูแล${orgTerms.orgUnit}`
+                      : `Your account is not linked to a ${orgTerms.member} record yet. Please contact your administrator.`)
                   : activeCardType === 'staff'
                     ? (lang === 'th'
-                        ? 'ยังไม่มีข้อมูลครูหรือบุคลากรสำหรับแสดงบัตรประจำตัวดิจิทัล'
+                        ? `ยังไม่มีข้อมูล${orgTerms.leaderPlural}สำหรับแสดงบัตรประจำตัวดิจิทัล`
                         : 'No staff records available to display.')
                     : (lang === 'th'
-                        ? 'ยังไม่มีข้อมูลนักเรียนสำหรับแสดงบัตรประจำตัวดิจิทัล'
-                        : 'No student records available to display.')}
+                        ? `ยังไม่มีข้อมูล${orgTerms.member}สำหรับแสดงบัตรประจำตัวดิจิทัล`
+                        : `No ${orgTerms.member} records available to display.`)}
               </p>
             </div>
           ) : (
@@ -780,8 +782,8 @@ export const DigitalIdCardView: React.FC<DigitalIdCardViewProps> = ({
                   <span>{lang === 'th' ? 'รูปแบบด้านหลังบัตร (เลือกได้)' : 'Back-Side Layout'}</span>
                   <span className="text-[var(--color-primary-text)]">
                     {activeCardType === 'staff'
-                      ? (lang === 'th' ? 'บัตรครู/บุคลากร' : 'Staff Card')
-                      : (lang === 'th' ? 'บัตรนักเรียน' : 'Student Card')}
+                      ? (lang === 'th' ? `บัตร${orgTerms.leaderPlural}` : 'Staff Card')
+                      : (lang === 'th' ? `บัตร${orgTerms.member}` : `${orgTerms.member} Card`)}
                   </span>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
@@ -919,8 +921,8 @@ export const DigitalIdCardView: React.FC<DigitalIdCardViewProps> = ({
 
               <p className="text-[11px] text-[var(--color-text-muted)] text-center max-w-md">
                 {lang === 'th'
-                  ? 'บาร์โค้ด Code 128 และ QR Code เป็นรหัสจริง สแกนเข้า-ออกโรงเรียนได้ทันที · แตะที่บัตรเพื่อพลิกดูอีกด้าน'
-                  : 'Real Code 128 barcode & QR code ready for school gate scanning · Click card to flip'}
+                  ? `บาร์โค้ด Code 128 และ QR Code เป็นรหัสจริง สแกนเข้า-ออก${orgTerms.orgUnit}ได้ทันที · แตะที่บัตรเพื่อพลิกดูอีกด้าน`
+                  : 'Real Code 128 barcode & QR code ready for gate scanning · Click card to flip'}
               </p>
             </div>
           )}
@@ -936,12 +938,12 @@ export const DigitalIdCardView: React.FC<DigitalIdCardViewProps> = ({
                 <p className="font-bold text-sm text-slate-900">{school.nameTh}</p>
                 <p className="text-[10px] text-slate-500">
                   {activeCardType === 'staff'
-                    ? 'บัตรประจำตัวครูและบุคลากรทางการศึกษา (มาตรฐาน CR80: 85.60 × 53.98 มม.)'
-                    : 'บัตรประจำตัวนักเรียน (มาตรฐาน CR80: 85.60 × 53.98 มม.)'}
+                    ? (isSchoolOrg ? 'บัตรประจำตัวครูและบุคลากรทางการศึกษา (มาตรฐาน CR80: 85.60 × 53.98 มม.)' : `บัตรประจำตัว${orgTerms.leaderPlural} (มาตรฐาน CR80: 85.60 × 53.98 มม.)`)
+                    : `บัตรประจำตัว${orgTerms.member} (มาตรฐาน CR80: 85.60 × 53.98 มม.)`}
                 </p>
               </div>
               <span className="text-[10px] font-mono text-slate-600">
-                ปีการศึกษา {school.academicYear || '2569'}
+                {orgTerms.termYearLabel} {school.academicYear || '2569'}
               </span>
             </div>
 

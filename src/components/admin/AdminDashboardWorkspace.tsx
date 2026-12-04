@@ -195,10 +195,12 @@ export const AdminDashboardWorkspace: React.FC<AdminDashboardWorkspaceProps> = (
     if (uncheckedPeriodsTodayCount > 0 && !todayHoliday && !isTodayWeekend && isModuleEnabled('timetable')) {
       rows.push({
         id: 'unchecked-periods',
-        groupLabel: lang === 'th' ? 'รายคาบ' : 'Periods',
+        groupLabel: isSchoolOrg ? (lang === 'th' ? 'รายคาบ' : 'Periods') : orgTerms.periodUnit,
         groupColorClass: 'text-amber-700 dark:text-amber-300',
-        label: lang === 'th' ? 'คาบเรียนวันนี้ยังไม่เช็กชื่อ' : 'Unchecked Periods Today',
-        value: `${uncheckedPeriodsTodayCount} ${lang === 'th' ? 'คาบ' : 'periods'}`,
+        label: isSchoolOrg
+          ? (lang === 'th' ? 'คาบเรียนวันนี้ยังไม่เช็กชื่อ' : 'Unchecked Periods Today')
+          : (lang === 'th' ? `${orgTerms.periodUnit}วันนี้ยังไม่ลงเวลา` : `Unchecked ${orgTerms.periodUnit} Today`),
+        value: `${uncheckedPeriodsTodayCount} ${isSchoolOrg ? (lang === 'th' ? 'คาบ' : 'periods') : (lang === 'th' ? 'รายการ' : 'items')}`,
         urgent: true,
         onClick: () => onSelectSubTab('realtime_daily'),
       });
@@ -277,6 +279,8 @@ export const AdminDashboardWorkspace: React.FC<AdminDashboardWorkspaceProps> = (
     uncheckedTodayCount,
     todayHoliday,
     isTodayWeekend,
+    isSchoolOrg,
+    orgTerms,
   ]);
 
   // Keep the most frequent operational shortcuts first; setup records remain in the sidebar.
@@ -389,13 +393,15 @@ export const AdminDashboardWorkspace: React.FC<AdminDashboardWorkspaceProps> = (
     unclaimedCentralPacksCount,
     announcementsCount,
     onNavigate,
+    isSchoolOrg,
+    orgTerms,
   ]);
 
   return (
     <div className="dash-scroll-stack animate-in fade-in duration-150">
       {/* 1. UNBOXED ACTION BAR (No redundant school/date card box stacked below header) */}
       <div
-        aria-label={lang === 'th' ? 'ทางลัดผู้บริหารสถานศึกษา' : 'Executive shortcuts'}
+        aria-label={lang === 'th' ? `ทางลัดผู้บริหาร${orgTerms.orgUnit}` : 'Executive shortcuts'}
         className="no-print flex flex-wrap items-center justify-between gap-2.5"
       >
         <div className="flex flex-wrap items-center gap-2 min-w-0 text-xs text-[var(--color-text-muted)] tabular-nums">
@@ -410,7 +416,9 @@ export const AdminDashboardWorkspace: React.FC<AdminDashboardWorkspaceProps> = (
             <>
               {(todayHoliday || isTodayWeekend) && <span aria-hidden="true">·</span>}
               <span className="font-medium text-amber-700 dark:text-amber-300">
-                {lang === 'th' ? `ครูลาวันนี้ ${teacherLeavesTodayCount} ท่าน` : `${teacherLeavesTodayCount} staff on leave today`}
+                {isSchoolOrg
+                  ? (lang === 'th' ? `ครูลาวันนี้ ${teacherLeavesTodayCount} ท่าน` : `${teacherLeavesTodayCount} staff on leave today`)
+                  : (lang === 'th' ? `${orgTerms.leader}ลาวันนี้ ${teacherLeavesTodayCount} ท่าน` : `${teacherLeavesTodayCount} ${orgTerms.leader.toLowerCase()} on leave today`)}
               </span>
             </>
           )}
@@ -426,7 +434,9 @@ export const AdminDashboardWorkspace: React.FC<AdminDashboardWorkspaceProps> = (
               title={
                 simplifiedView
                   ? (lang === 'th' ? 'ปิดมุมมองแบบกระชับเพื่อแสดงตั้งค่าเทคนิคทั้งหมด' : 'Show full admin menus & technical settings')
-                  : (lang === 'th' ? 'ซ่อนตั้งค่าเทคนิค แสดงเฉพาะเมนูหลัก (นักเรียน รายวิชา เช็คชื่อ)' : 'Hide technical settings and keep core tabs')
+                  : (lang === 'th'
+                      ? `ซ่อนตั้งค่าเทคนิค แสดงเฉพาะเมนูหลัก (${orgTerms.memberPlural} ${orgTerms.course} ลงเวลา)`
+                      : 'Hide technical settings and keep core tabs')
               }
               className={
                 simplifiedView
@@ -453,7 +463,7 @@ export const AdminDashboardWorkspace: React.FC<AdminDashboardWorkspaceProps> = (
       {/* 2. 4 KPI CELLS (Calm Neutral Hairline Grid) */}
       <section
         data-guide-id="dashboard-kpis"
-        aria-label={lang === 'th' ? 'ตัวชี้วัดหลักสถานศึกษา' : 'Key Campus Metrics'}
+        aria-label={lang === 'th' ? `ตัวชี้วัดหลัก${orgTerms.orgUnit}` : `Key ${orgTerms.orgUnit} Metrics`}
         className="saas-kpi-strip print-avoid-break"
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[var(--color-border)]">
@@ -525,14 +535,16 @@ export const AdminDashboardWorkspace: React.FC<AdminDashboardWorkspaceProps> = (
                 <FutureIconBadge tone="tone-1" size="xs" variant="glass">
                   <FutureNavIcon tab="students" size={14} active />
                 </FutureIconBadge>
-                <span>{lang === 'th' ? 'ผู้เรียน & วิชาการ' : 'Students & Academics'}</span>
+                <span>{isSchoolOrg ? (lang === 'th' ? 'ผู้เรียน & วิชาการ' : 'Students & Academics') : (lang === 'th' ? `${orgTerms.memberPlural} & งานหลัก` : `${orgTerms.memberPlural} & Core`)}</span>
               </span>
               <ArrowUpRight className="w-3.5 h-3.5 text-[var(--tone)] opacity-70 shrink-0" />
             </div>
             <div className="flex items-baseline gap-2.5 min-w-0">
               <span className="type-kpi tabular-nums">{totalStudents}</span>
               <span className="type-meta tabular-nums truncate">
-                {lang === 'th' ? `ครู ${teachersCount} · วิชา ${coursesCount} · คาบ ${todayScheduledSlots.length}` : `${teachersCount} staff · ${coursesCount} courses`}
+                {isSchoolOrg
+                  ? (lang === 'th' ? `ครู ${teachersCount} · วิชา ${coursesCount} · คาบ ${todayScheduledSlots.length}` : `${teachersCount} staff · ${coursesCount} courses`)
+                  : (lang === 'th' ? `${orgTerms.leader} ${teachersCount} · หลักสูตร/งาน ${coursesCount} · รอบ ${todayScheduledSlots.length}` : `${teachersCount} ${orgTerms.leader.toLowerCase()} · ${coursesCount} programs`)}
               </span>
             </div>
           </button>
@@ -550,14 +562,16 @@ export const AdminDashboardWorkspace: React.FC<AdminDashboardWorkspaceProps> = (
                 <FutureIconBadge tone="tone-4" size="xs" variant="glass">
                   <FutureNavIcon tab="timetable" size={14} active />
                 </FutureIconBadge>
-                <span>{lang === 'th' ? 'รายวิชา & ตารางสอน' : 'Courses & Schedule'}</span>
+                <span>{isSchoolOrg ? (lang === 'th' ? 'รายวิชา & ตารางสอน' : 'Courses & Schedule') : (lang === 'th' ? `${orgTerms.course} & ตารางเวลา` : `${orgTerms.course} & Schedule`)}</span>
               </span>
               <ArrowUpRight className="w-3.5 h-3.5 text-[var(--tone)] opacity-70 shrink-0" />
             </div>
             <div className="flex items-baseline gap-2.5 min-w-0">
               <span className="type-kpi tabular-nums">{coursesCount}</span>
               <span className="type-meta tabular-nums truncate">
-                {lang === 'th' ? `วิชา · คาบวันนี้ ${todayScheduledSlots.length} · ครู ${teachersCount}` : `${todayScheduledSlots.length} slots · ${teachersCount} staff`}
+                {isSchoolOrg
+                  ? (lang === 'th' ? `วิชา · คาบวันนี้ ${todayScheduledSlots.length} · ครู ${teachersCount}` : `${todayScheduledSlots.length} slots · ${teachersCount} staff`)
+                  : (lang === 'th' ? `รายการ · ${orgTerms.periodUnit}วันนี้ ${todayScheduledSlots.length} · ${orgTerms.leader} ${teachersCount}` : `${todayScheduledSlots.length} slots · ${teachersCount} leads`)}
               </span>
             </div>
           </button>
@@ -588,7 +602,7 @@ export const AdminDashboardWorkspace: React.FC<AdminDashboardWorkspaceProps> = (
                   onClick={() => onNavigate('attendance')}
                   className="no-print type-meta font-semibold text-[var(--tone)] hover:underline cursor-pointer shrink-0"
                 >
-                  {lang === 'th' ? 'เช็คชื่อ →' : 'Attendance →'}
+                  {isSchoolOrg ? (lang === 'th' ? 'เช็คชื่อ →' : 'Attendance →') : `${orgTerms.attendanceTitle} →`}
                 </button>
               )}
             </div>
@@ -605,7 +619,7 @@ export const AdminDashboardWorkspace: React.FC<AdminDashboardWorkspaceProps> = (
                       onClick={() => onNavigate('timetable')}
                       className="btn-tool-neutral px-3 py-1.5 mx-auto"
                     >
-                      <span>{lang === 'th' ? 'ดูตารางสอนวันนี้' : 'View Today’s Timetable'}</span>
+                      <span>{isSchoolOrg ? (lang === 'th' ? 'ดูตารางสอนวันนี้' : 'View Today’s Timetable') : (lang === 'th' ? 'ดูตารางงานวันนี้' : 'View Today’s Schedule')}</span>
                     </button>
                   )}
                 </div>

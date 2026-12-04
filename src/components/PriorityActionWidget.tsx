@@ -22,6 +22,7 @@ import {
 } from '../types';
 import { NavTab } from './layout/Sidebar';
 import { getLocalDateString } from '../lib/date';
+import { useOrgTerminology } from '../hooks/useOrgTerminology';
 
 interface PriorityActionWidgetProps {
   students: Student[];
@@ -101,6 +102,7 @@ export const PriorityActionWidget: React.FC<PriorityActionWidgetProps> = ({
   compact = true,
   embedded = false,
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang);
   const todayStr = getLocalDateString();
   const storageKey = `eduverse_priority_followed_${schoolId}_${todayStr}`;
 
@@ -360,7 +362,13 @@ export const PriorityActionWidget: React.FC<PriorityActionWidgetProps> = ({
 
   return (
     <section
-      aria-label={lang === 'th' ? 'รายการเร่งด่วนสำหรับครู' : 'Priority Actions'}
+      aria-label={
+        lang === 'th'
+          ? isSchool
+            ? 'รายการเร่งด่วนสำหรับครู'
+            : `รายการเร่งด่วนสำหรับ${terms.leader}`
+          : 'Priority Actions'
+      }
       className={embedded ? 'flex flex-col justify-between h-full print-avoid-break' : 'saas-card dash-card flex flex-col justify-between h-full print-avoid-break'}
     >
       <div className="dash-card-stack">
@@ -382,7 +390,13 @@ export const PriorityActionWidget: React.FC<PriorityActionWidgetProps> = ({
             type="button"
             onClick={() => onNavigate('executive_warning')}
             className="no-print type-meta font-semibold text-[var(--color-primary-text)] hover:underline inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap shrink-0"
-            title={lang === 'th' ? 'เปิดระบบเตือนภัยและวิเคราะห์ความเสี่ยงผู้เรียน' : 'Open Early Warning & Risk Alerts'}
+            title={
+              lang === 'th'
+                ? isSchool
+                  ? 'เปิดระบบเตือนภัยและวิเคราะห์ความเสี่ยงผู้เรียน'
+                  : `เปิด${terms.earlyWarningTitle}`
+                : 'Open Early Warning & Risk Alerts'
+            }
           >
             <span>{lang === 'th' ? 'เตือนภัย' : 'Alerts'}</span>
             <ArrowUpRight className="w-3.5 h-3.5" />
@@ -436,7 +450,7 @@ export const PriorityActionWidget: React.FC<PriorityActionWidgetProps> = ({
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder={lang === 'th' ? 'ค้นหาชื่อ / ห้อง...' : 'Search...'}
+              placeholder={lang === 'th' ? `ค้นหาชื่อ / ${isSchool ? 'ห้อง' : terms.groupSub}...` : 'Search...'}
               className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] placeholder-[var(--color-text-muted)] type-label focus:outline-hidden focus:ring-1 focus:ring-[var(--color-primary)]"
             />
           </div>
@@ -459,8 +473,10 @@ export const PriorityActionWidget: React.FC<PriorityActionWidgetProps> = ({
             <p className="type-label">
               {counts.all === 0
                 ? lang === 'th'
-                  ? 'ไม่มีรายการขาดเรียนหรือค้างส่งงานเร่งด่วน'
-                  : 'No urgent student flags right now'
+                  ? isSchool
+                    ? 'ไม่มีรายการขาดเรียนหรือค้างส่งงานเร่งด่วน'
+                    : `ไม่มีรายการขาดหรือค้าง${terms.task}เร่งด่วน`
+                  : 'No urgent flags right now'
                 : lang === 'th'
                   ? 'ไม่พบรายการตามตัวกรองที่เลือก'
                   : 'No matching items'}
@@ -563,7 +579,17 @@ export const PriorityActionWidget: React.FC<PriorityActionWidgetProps> = ({
                   <button
                     type="button"
                     onClick={() => toggleFollowUp(student.id)}
-                    title={followedTime ? (lang === 'th' ? `ติดตามแล้วเมื่อ ${followedTime}` : `Followed at ${followedTime}`) : (lang === 'th' ? 'บันทึกว่าติดตามผู้ปกครองแล้ว' : 'Mark as contacted')}
+                    title={
+                      followedTime
+                        ? lang === 'th'
+                          ? `ติดตามแล้วเมื่อ ${followedTime}`
+                          : `Followed at ${followedTime}`
+                        : lang === 'th'
+                          ? isSchool
+                            ? 'บันทึกว่าติดตามผู้ปกครองแล้ว'
+                            : `บันทึกว่าติดตาม${terms.guardian}แล้ว`
+                          : 'Mark as contacted'
+                    }
                     className={`no-print px-2.5 py-1.5 rounded-lg type-meta font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 transition ${
                       followedTime
                         ? 'bg-emerald-700 text-white hover:bg-emerald-800'

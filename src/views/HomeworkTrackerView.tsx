@@ -43,6 +43,7 @@ import { StatusBadge, type StatusBadgeStatus } from '../components/common/Status
 import { FutureNavIcon } from '../components/common/FutureIcon';
 import { BaseModal } from '../components/common/BaseModal';
 import { PageHeader } from '../components/common/PageShell';
+import { useOrgTerminology } from '../hooks/useOrgTerminology';
 
 interface HomeworkTrackerViewProps {
   submissions: HomeworkSubmission[];
@@ -75,6 +76,7 @@ export const HomeworkTrackerView: React.FC<HomeworkTrackerViewProps> = ({
   lang,
   currentRole
 }) => {
+  const { terms: orgTerms, isSchool: isSchoolOrg } = useOrgTerminology(lang);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'submitted' | 'late' | 'pending' | 'graded'>('all');
   const [teacherFilter, setTeacherFilter] = useState<string>('all');
@@ -221,7 +223,7 @@ export const HomeworkTrackerView: React.FC<HomeworkTrackerViewProps> = ({
       setHwTab('assignments');
       emitAppToast({
         tone: 'success',
-        message: lang === 'th' ? `สั่งการบ้าน "${assignmentTitleTh.trim()}" เรียบร้อยแล้ว` : `Assignment "${assignmentTitleTh.trim()}" created`,
+        message: lang === 'th' ? `สร้างงาน "${assignmentTitleTh.trim()}" เรียบร้อยแล้ว` : `Assignment "${assignmentTitleTh.trim()}" created`,
       });
       setAssignmentTitleTh('');
       setAssignmentTitleEn('');
@@ -240,7 +242,7 @@ export const HomeworkTrackerView: React.FC<HomeworkTrackerViewProps> = ({
     const student = students.find((s) => s.id === submitStudentId);
     const assignment = selectedSubmitAssignment;
     if (!student || !assignment) {
-      setSubmitError(lang === 'th' ? 'กรุณาเลือกนักเรียนและงานที่ต้องการส่ง' : 'Select a student and assignment.');
+      setSubmitError(lang === 'th' ? `กรุณาเลือก${orgTerms.member}และงานที่ต้องการส่ง` : `Select a ${orgTerms.member} and assignment.`);
       return;
     }
     if (submitDupReasons.length > 0 && !allowDuplicateConfirm) return;
@@ -316,7 +318,7 @@ export const HomeworkTrackerView: React.FC<HomeworkTrackerViewProps> = ({
       <PageHeader
         compact
         icon={<FutureNavIcon tab="homework" size={20} active />}
-        title={lang === 'th' ? 'การบ้าน & ติดตามการส่งงาน' : 'Homework & Submissions'}
+        title={isSchoolOrg ? (lang === 'th' ? 'การบ้าน & ติดตามการส่งงาน' : 'Homework & Submissions') : orgTerms.task}
         actions={
           <>
             <ModuleTourTrigger moduleId="homework" lang={lang} />
@@ -379,7 +381,7 @@ export const HomeworkTrackerView: React.FC<HomeworkTrackerViewProps> = ({
               >
                 <UploadCloud className="w-3.5 h-3.5" />
                 <span>{canStudentSubmit
-                  ? (lang === 'th' ? 'ส่งการบ้าน' : 'Submit Homework')
+                  ? (lang === 'th' ? (isSchoolOrg ? 'ส่งการบ้าน' : 'ส่งงานมอบหมาย') : 'Submit Task')
                   : (lang === 'th' ? 'ปิดรับส่งงานออนไลน์' : 'Online submission paused')}</span>
               </button>
             ) : null}
@@ -411,14 +413,14 @@ export const HomeworkTrackerView: React.FC<HomeworkTrackerViewProps> = ({
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder={lang === 'th' ? 'ค้นหาวิชา / หัวข้องาน / ชื่อนักเรียน...' : 'Search tasks or students...'}
+            placeholder={lang === 'th' ? `ค้นหา${orgTerms.course} / หัวข้องาน / ชื่อ${orgTerms.member}...` : 'Search tasks or members...'}
             className="w-full bg-[var(--color-card-subtle)] text-[var(--color-text-title)] text-xs pl-7 pr-2.5 py-1.5 rounded-lg border border-[var(--color-border)] focus:outline-none focus:border-[var(--tone)]"
           />
         </div>
 
         {teacherFilterOptions.length > 0 && (
           <select
-            aria-label="กรองวิชาตามรายชื่อครู"
+            aria-label={`กรองตามรายชื่อ${orgTerms.leader}`}
             value={teacherFilter}
             onChange={(e) => {
               const nextTeacher = e.target.value;
@@ -432,24 +434,24 @@ export const HomeworkTrackerView: React.FC<HomeworkTrackerViewProps> = ({
             }}
             className="bg-[var(--color-card-subtle)] text-[var(--color-text-title)] text-xs font-medium px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] focus:outline-none focus:border-[var(--tone)] max-w-56"
           >
-            <option value="all">{lang === 'th' ? `ครูผู้สอนทุกคน (${teacherFilterOptions.length})` : `All Teachers (${teacherFilterOptions.length})`}</option>
+            <option value="all">{lang === 'th' ? `${orgTerms.leader}ทุกคน (${teacherFilterOptions.length})` : `All Leaders (${teacherFilterOptions.length})`}</option>
             {teacherFilterOptions.map((opt) => (
               <option key={opt.key} value={opt.key}>
-                {opt.label} ({opt.count} วิชา)
+                {opt.label} ({opt.count} รายการ)
               </option>
             ))}
           </select>
         )}
 
         <select
-          aria-label="กรองตามรายวิชา"
+          aria-label={`กรองตาม${orgTerms.course}`}
           value={courseFilter}
           onChange={(e) => setCourseFilter(e.target.value)}
           className="bg-[var(--color-card-subtle)] text-[var(--color-text-title)] text-xs font-medium px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] focus:outline-none focus:border-[var(--tone)] max-w-60"
         >
           <option value="all">
             {lang === 'th'
-              ? `ทุกรายวิชา (${teacherFilteredCourses.length})`
+              ? `ทุก${orgTerms.course} (${teacherFilteredCourses.length})`
               : `All Courses (${teacherFilteredCourses.length})`}
           </option>
           {teacherFilteredCourses.map((c) => (
@@ -497,7 +499,7 @@ export const HomeworkTrackerView: React.FC<HomeworkTrackerViewProps> = ({
             <div className="flex items-center gap-2">
               <Layers className="w-4 h-4 text-amber-700 dark:text-amber-300" />
               <h3 className="text-xs font-bold text-[var(--color-text-title)] uppercase tracking-wider">
-                {lang === 'th' ? 'รายการส่งการบ้านรายบุคคล' : 'Homework Submissions List'}
+                {lang === 'th' ? `รายการส่ง${isSchoolOrg ? 'การบ้าน' : 'งาน'}รายบุคคล` : 'Task Submissions List'}
               </h3>
             </div>
             <span className="text-[11px] font-mono font-bold text-[var(--color-text-muted)]">
@@ -509,8 +511,8 @@ export const HomeworkTrackerView: React.FC<HomeworkTrackerViewProps> = ({
             <table className="table-comfortable w-full text-left text-xs">
               <thead className="sticky top-0 z-10">
                 <tr className="border-b border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[11px] text-[var(--color-text-title)] uppercase">
-                  <th className="p-2.5">{lang === 'th' ? 'หัวข้อการบ้าน / วิชา' : 'Assignment & Course'}</th>
-                  <th className="p-2.5">{lang === 'th' ? 'นักเรียน' : 'Student'}</th>
+                  <th className="p-2.5">{lang === 'th' ? `หัวข้องาน / ${orgTerms.course}` : 'Assignment & Course'}</th>
+                  <th className="p-2.5">{orgTerms.member}</th>
                   <th className="p-2.5 text-center">{lang === 'th' ? 'กำหนดส่ง / ส่งเมื่อ' : 'Due / Submitted'}</th>
                   <th className="p-2.5">{lang === 'th' ? 'ไฟล์งานที่แนบ' : 'Attached File'}</th>
                   <th className="p-2.5 text-center">{lang === 'th' ? 'คะแนน' : 'Score'}</th>
@@ -687,7 +689,7 @@ export const HomeworkTrackerView: React.FC<HomeworkTrackerViewProps> = ({
           {/* KPI Cards */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
             <div className="bg-[var(--color-card)] p-3 rounded-xl border border-[var(--color-border)] shadow-2xs">
-              <span className="text-[11px] text-[var(--color-text-muted)]">การบ้านทั้งหมด</span>
+              <span className="text-[11px] text-[var(--color-text-muted)]">{isSchoolOrg ? 'การบ้านทั้งหมด' : 'งานมอบหมายทั้งหมด'}</span>
               <p className="text-lg font-bold text-[var(--color-text-title)] mt-1">{submissions.length} ชิ้นงาน</p>
             </div>
             <div className="bg-[var(--color-card)] p-3 rounded-xl border border-[var(--color-border)] shadow-2xs">
@@ -714,7 +716,7 @@ export const HomeworkTrackerView: React.FC<HomeworkTrackerViewProps> = ({
           <div className="bg-[var(--color-card)] p-3.5 rounded-xl border border-rose-400 dark:border-rose-700 shadow-xs">
             <h3 className="text-xs font-bold text-rose-800 dark:text-rose-300 uppercase tracking-wider pb-2 border-b border-[var(--color-border)] flex items-center gap-1.5 mb-2.5">
               <AlertCircle className="w-4 h-4 text-rose-700 dark:text-rose-300" />
-              <span>รายชื่อนักเรียนที่มีงานค้างส่ง (Pending Assignment Watchlist)</span>
+              <span>รายชื่อ{orgTerms.member}ที่มีงานค้างส่ง (Pending Assignment Watchlist)</span>
             </h3>
 
             <div className="space-y-2">
@@ -726,7 +728,7 @@ export const HomeworkTrackerView: React.FC<HomeworkTrackerViewProps> = ({
                     compact
                     icon={CheckCircle2}
                     title={lang === 'th' ? 'ไม่พบงานค้างส่งในขณะนี้' : 'No pending submissions'}
-                    description={lang === 'th' ? 'นักเรียนทุกคนส่งงานครบตามกำหนดแล้ว' : 'All filtered students are up to date'}
+                    description={lang === 'th' ? `${orgTerms.memberPlural}ทุกคนส่งงานครบตามกำหนดแล้ว` : `All filtered ${orgTerms.memberPlural} are up to date`}
                   />
                 )}
                 renderItem={(sub) => (
@@ -765,7 +767,7 @@ export const HomeworkTrackerView: React.FC<HomeworkTrackerViewProps> = ({
         <form onSubmit={handleCreateAssignment} className="space-y-3 text-xs">
               <div>
                 <label className="block text-[var(--color-text-body)] mb-1 font-semibold">
-                  {lang === 'th' ? 'รายวิชา' : 'Course'}
+                  {lang === 'th' ? orgTerms.course : 'Course'}
                 </label>
                 <select
                   required
@@ -773,7 +775,7 @@ export const HomeworkTrackerView: React.FC<HomeworkTrackerViewProps> = ({
                   onChange={(e) => setAssignmentCourseId(e.target.value)}
                   className="w-full bg-[var(--color-card-subtle)] border border-[var(--color-border)] rounded-xl p-2.5 text-[var(--color-text-title)]"
                 >
-                  <option value="">{lang === 'th' ? 'เลือกรายวิชา' : 'Select a course'}</option>
+                  <option value="">{lang === 'th' ? `เลือก${orgTerms.course}` : 'Select a course'}</option>
                   {teacherFilteredCourses.map((course) => (
                     <option key={course.id} value={course.id}>
                       {course.code} — {lang === 'th' ? course.titleTh : course.titleEn}
@@ -782,7 +784,7 @@ export const HomeworkTrackerView: React.FC<HomeworkTrackerViewProps> = ({
                 </select>
                 {teacherFilteredCourses.length === 0 && (
                   <p className="mt-1 text-amber-800 dark:text-amber-300">
-                    {lang === 'th' ? 'ไม่พบรายวิชาที่ครูสามารถมอบหมายงานได้' : 'No courses are available for assignment.'}
+                    {lang === 'th' ? `ไม่พบ${orgTerms.course}ที่${orgTerms.leader}สามารถมอบหมายงานได้` : 'No courses are available for assignment.'}
                   </p>
                 )}
               </div>
@@ -885,7 +887,7 @@ export const HomeworkTrackerView: React.FC<HomeworkTrackerViewProps> = ({
         isOpen={Boolean(selectedSubForGrading)}
         onClose={() => setSelectedSubForGrading(null)}
         closeDisabled={isSavingGrade}
-        title={lang === 'th' ? 'ตรวจและให้คะแนนการบ้าน' : 'Grade Assignment'}
+        title={lang === 'th' ? `ตรวจและให้คะแนน${isSchoolOrg ? 'การบ้าน' : 'งานมอบหมาย'}` : 'Grade Assignment'}
         icon={<Award className="w-4 h-4 text-amber-700 dark:text-amber-300" />}
         maxWidthClass="max-w-lg"
         zIndexClass="z-50"
@@ -896,7 +898,7 @@ export const HomeworkTrackerView: React.FC<HomeworkTrackerViewProps> = ({
             <div className="p-3 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] space-y-1 text-xs">
               <p className="font-bold text-[var(--color-text-title)]">{selectedSubForGrading.assignmentTitle}</p>
               <p className="text-[var(--color-text-body)]">
-                นักเรียน: <strong className="text-[var(--color-primary-text)]">{selectedSubForGrading.studentName}</strong> ({selectedSubForGrading.studentRoom})
+                {orgTerms.member}: <strong className="text-[var(--color-primary-text)]">{selectedSubForGrading.studentName}</strong> ({selectedSubForGrading.studentRoom})
               </p>
               {selectedSubForGrading.textSubmission && (
                 <p className="text-[11px] text-[var(--color-text-body)] bg-[var(--color-card)] border border-[var(--color-border)] p-2 rounded mt-2 italic">
@@ -925,7 +927,7 @@ export const HomeworkTrackerView: React.FC<HomeworkTrackerViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-[var(--color-text-body)] mb-1 font-semibold">{lang === 'th' ? 'คำแนะนำ / Feedback จากครูผู้สอน' : 'Teacher Feedback'}</label>
+                <label className="block text-[var(--color-text-body)] mb-1 font-semibold">{lang === 'th' ? `คำแนะนำ / Feedback จาก${orgTerms.leader}` : `${orgTerms.leader} Feedback`}</label>
                 <textarea
                   rows={3}
                   value={gradingFeedback}
@@ -970,7 +972,7 @@ export const HomeworkTrackerView: React.FC<HomeworkTrackerViewProps> = ({
         isOpen={showSubmitModal && canStudentSubmit}
         onClose={() => setShowSubmitModal(false)}
         closeDisabled={isSubmittingHomework}
-        title={lang === 'th' ? 'ส่งการบ้านออนไลน์' : 'Submit Homework'}
+        title={lang === 'th' ? (isSchoolOrg ? 'ส่งการบ้านออนไลน์' : 'ส่งงานมอบหมายออนไลน์') : 'Submit Task'}
         icon={<UploadCloud className="w-4 h-4 text-amber-700 dark:text-amber-300" />}
         maxWidthClass="max-w-lg"
         zIndexClass="z-50"
@@ -1003,7 +1005,7 @@ export const HomeworkTrackerView: React.FC<HomeworkTrackerViewProps> = ({
 
               <div>
                 <label className="block text-[var(--color-text-body)] mb-1 font-semibold">
-                  {lang === 'th' ? 'ข้อความถึงอาจารย์ (ไม่บังคับ)' : 'Note to teacher (optional)'}
+                  {lang === 'th' ? `ข้อความถึง${orgTerms.leader} (ไม่บังคับ)` : `Note to ${orgTerms.leader} (optional)`}
                 </label>
                 <textarea
                   rows={3}

@@ -32,6 +32,7 @@ import { fetchAuditLogsFromSupabase, getAuditLogs } from '../../lib/auditLog';
 import { BaseModal } from '../common/BaseModal';
 import { StatusBadge } from '../common/StatusBadge';
 import { emitAppToast } from '../common/ToastProvider';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface PdpaCompliancePanelProps {
   schoolId: string;
@@ -40,12 +41,6 @@ interface PdpaCompliancePanelProps {
   currentRole: UserRole;
   lang: AppLanguage;
 }
-
-const CONSENT_STATUS_LABEL: Record<PdpaConsentStatus, { label: string; status: 'success' | 'warning' | 'danger' }> = {
-  granted: { label: 'ยินยอม', status: 'success' },
-  pending: { label: 'รอผู้ปกครอง', status: 'warning' },
-  withdrawn: { label: 'ถอนความยินยอม', status: 'danger' },
-};
 
 const SENSITIVE_AUDIT_ACTIONS = new Set<AuditLogEntry['actionType']>([
   'sensitive_data_view',
@@ -60,13 +55,21 @@ export const PdpaCompliancePanel: React.FC<PdpaCompliancePanelProps> = ({
   students,
   currentUser,
   currentRole,
+  lang,
 }) => {
+  const { terms: orgTerms, isSchool: isSchoolOrg } = useOrgTerminology(lang);
+  const CONSENT_STATUS_LABEL: Record<PdpaConsentStatus, { label: string; status: 'success' | 'warning' | 'danger' }> = {
+    granted: { label: 'ยินยอม', status: 'success' },
+    pending: { label: isSchoolOrg ? 'รอผู้ปกครอง' : 'รอยืนยัน', status: 'warning' },
+    withdrawn: { label: 'ถอนความยินยอม', status: 'danger' },
+  };
+
   const [consents, setConsents] = useState<StudentPdpaConsentRecord[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterMode, setFilterMode] = useState<'all' | 'recorded' | 'pending' | 'withdrawn'>('all');
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
   const [guardianName, setGuardianName] = useState('');
-  const [guardianRelation, setGuardianRelation] = useState('ผู้ปกครอง');
+  const [guardianRelation, setGuardianRelation] = useState(orgTerms.guardian);
   const [purposeDraft, setPurposeDraft] = useState<Record<PdpaPurposeKey, PdpaConsentStatus>>({
     ...DEFAULT_PDPA_PURPOSES,
   });
@@ -121,7 +124,7 @@ export const PdpaCompliancePanel: React.FC<PdpaCompliancePanelProps> = ({
     const existing = consentMap.get(student.id);
     setEditingStudent(student);
     setGuardianName(existing?.guardianName || student.guardianName || '');
-    setGuardianRelation(existing?.guardianRelation || student.guardianRelation || 'ผู้ปกครอง');
+    setGuardianRelation(existing?.guardianRelation || student.guardianRelation || orgTerms.guardian);
     setPurposeDraft({ ...DEFAULT_PDPA_PURPOSES, ...(existing?.purposes || {}) });
     setNoteDraft(existing?.note || '');
   };
@@ -132,13 +135,13 @@ export const PdpaCompliancePanel: React.FC<PdpaCompliancePanelProps> = ({
     setSavingConsent(true);
     try {
       const existing = consentMap.get(editingStudent.id);
-      const actorName = currentUser?.fullNameTh || currentUser?.fullNameEn || currentUser?.email || 'ผู้ดูแลโรงเรียน';
+      const actorName = currentUser?.fullNameTh || currentUser?.fullNameEn || currentUser?.email || orgTerms.adminLabel;
       const record: StudentPdpaConsentRecord = {
         id: existing?.id || `pdpa-${editingStudent.id}`,
         schoolId,
         studentId: editingStudent.id,
-        guardianName: guardianName.trim() || editingStudent.guardianName || 'ผู้ปกครอง',
-        guardianRelation: guardianRelation.trim() || 'ผู้ปกครอง',
+        guardianName: guardianName.trim() || editingStudent.guardianName || orgTerms.guardian,
+        guardianRelation: guardianRelation.trim() || orgTerms.guardian,
         purposes: purposeDraft,
         consentDate: new Date().toISOString().slice(0, 10),
         note: noteDraft.trim() || undefined,
@@ -186,10 +189,10 @@ export const PdpaCompliancePanel: React.FC<PdpaCompliancePanelProps> = ({
           </div>
           <div>
             <h3 className="text-sm font-bold text-[var(--color-text-title)]">
-              ศูนย์กำกับดูแล PDPA ความยินยอมผู้ปกครอง &amp; ประวัติเข้าถึงข้อมูลอ่อนไหว
+              ศูนย์กำกับดูแล PDPA ความยินยอม{isSchoolOrg ? 'ผู้ปกครอง' : ` (${orgTerms.member} / ${orgTerms.guardian})`} &amp; ประวัติเข้าถึงข้อมูลอ่อนไหว
             </h3>
             <p className="text-xs text-[var(--color-text-muted)]">
-              จัดการความยินยอมแยกตามวัตถุประสงค์ (ม.26 ข้อมูลสุขภาพ/SDQ, รูปเช็กชื่อ, เลขบัตร 13 หลัก/ปพ., AI) พร้อมบันทึก Audit Log อัตโนมัติ
+              จัดการความยินยอมแยกตามวัตถุประสงค์ (ม.26 ข้อมูลสุขภาพ/{isSchoolOrg ? 'SDQ' : orgTerms.careTitle}, ภาพลงเวลา, เลขบัตร 13 หลัก/{isSchoolOrg ? 'ปพ.' : orgTerms.evaluationDoc}, AI) พร้อมบันทึก Audit Log อัตโนมัติ
             </p>
           </div>
         </div>
@@ -240,7 +243,7 @@ export const PdpaCompliancePanel: React.FC<PdpaCompliancePanelProps> = ({
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="ค้นหาชื่อนักเรียน รหัสนักเรียน หรือห้องเรียน..."
+            placeholder={`ค้นหาชื่อ${orgTerms.member} ${orgTerms.memberIdLabel} หรือ${orgTerms.groupSub}...`}
             className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs text-[var(--color-text-title)]"
           />
         </div>
@@ -268,18 +271,18 @@ export const PdpaCompliancePanel: React.FC<PdpaCompliancePanelProps> = ({
         </div>
       </div>
 
-      {/* Student Consents Table */}
+      {/* Member Consents Table */}
       <div className="saas-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="table-comfortable w-full text-xs text-left">
             <thead className="bg-[var(--color-card-subtle)] text-[11px] font-bold text-[var(--color-text-muted)]">
               <tr>
-                <th className="px-4 py-3">นักเรียน &amp; เลขบัตร (Masked)</th>
-                <th className="px-3 py-3">สุขภาพ / SDQ</th>
-                <th className="px-3 py-3">ภาพเช็กชื่อ</th>
-                <th className="px-3 py-3">ปพ. / DMC</th>
+                <th className="px-4 py-3">{orgTerms.member} &amp; เลขบัตร (Masked)</th>
+                <th className="px-3 py-3">{isSchoolOrg ? 'สุขภาพ / SDQ' : orgTerms.careTitle}</th>
+                <th className="px-3 py-3">{isSchoolOrg ? 'ภาพเช็กชื่อ' : 'ภาพลงเวลา'}</th>
+                <th className="px-3 py-3">{isSchoolOrg ? 'ปพ. / DMC' : orgTerms.evaluationDoc}</th>
                 <th className="px-3 py-3">AI วิเคราะห์</th>
-                <th className="px-3 py-3">ผู้ปกครอง / วันที่</th>
+                <th className="px-3 py-3">{orgTerms.guardian} / วันที่</th>
                 <th className="px-3 py-3 text-right">จัดการ</th>
               </tr>
             </thead>
@@ -331,7 +334,7 @@ export const PdpaCompliancePanel: React.FC<PdpaCompliancePanelProps> = ({
               {filteredStudents.length === 0 && (
                 <tr>
                   <td colSpan={7} className="px-4 py-8 text-center text-[var(--color-text-muted)]">
-                    ไม่พบรายชื่อนักเรียนในเงื่อนไขที่เลือก
+                    ไม่พบรายชื่อ{orgTerms.member}ในเงื่อนไขที่เลือก
                   </td>
                 </tr>
               )}
@@ -350,7 +353,9 @@ export const PdpaCompliancePanel: React.FC<PdpaCompliancePanelProps> = ({
                 บันทึกการเข้าถึงและส่งออกข้อมูลอ่อนไหว (Sensitive Data Audit Log · {auditEntries.length})
               </h4>
               <p className="text-[11px] text-[var(--color-text-muted)]">
-                ติดตามการเปิดดูเลขบัตรประชาชน 13 หลัก การเข้าดูเวชระเบียนห้องพยาบาล/SDQ การส่งออกไฟล์ สพฐ. และการแก้ไขความยินยอม PDPA
+                {isSchoolOrg
+                  ? 'ติดตามการเปิดดูเลขบัตรประชาชน 13 หลัก การเข้าดูเวชระเบียนห้องพยาบาล/SDQ การส่งออกไฟล์ สพฐ. และการแก้ไขความยินยอม PDPA'
+                  : `ติดตามการเปิดดูเลขบัตรประชาชน 13 หลัก ข้อมูล${orgTerms.infirmaryTitle}/${orgTerms.careTitle} การส่งออก${orgTerms.evaluationDoc} และการแก้ไขความยินยอม PDPA`}
               </p>
             </div>
           </div>
@@ -412,13 +417,13 @@ export const PdpaCompliancePanel: React.FC<PdpaCompliancePanelProps> = ({
         isOpen={Boolean(editingStudent)}
         onClose={() => setEditingStudent(null)}
         title={`บันทึกความยินยอม PDPA: ${editingStudent ? `${editingStudent.firstNameTh} ${editingStudent.lastNameTh}` : ''}`}
-        subtitle="กำหนดสถานะความยินยอมของผู้ปกครองแยกตามวัตถุประสงค์"
+        subtitle={`กำหนดสถานะความยินยอมของ${orgTerms.guardian}แยกตามวัตถุประสงค์`}
         maxWidthClass="max-w-lg"
       >
         <form onSubmit={(e) => void handleSaveConsent(e)} className="p-5 space-y-3 text-xs">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="block font-semibold text-[var(--color-text-body)]">
-              ชื่อผู้ปกครองผู้ให้ความยินยอม
+              ชื่อ{orgTerms.guardian} / ผู้ให้ความยินยอม
               <input
                 type="text"
                 required
@@ -428,7 +433,7 @@ export const PdpaCompliancePanel: React.FC<PdpaCompliancePanelProps> = ({
               />
             </label>
             <label className="block font-semibold text-[var(--color-text-body)]">
-              ความสัมพันธ์
+              ความสัมพันธ์ / ตำแหน่ง
               <input
                 type="text"
                 value={guardianRelation}
@@ -464,7 +469,7 @@ export const PdpaCompliancePanel: React.FC<PdpaCompliancePanelProps> = ({
                     className="rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-2 py-1 text-xs font-semibold text-[var(--color-text-title)]"
                   >
                     <option value="granted">ยินยอม (Granted)</option>
-                    <option value="pending">รอผู้ปกครอง (Pending)</option>
+                    <option value="pending">{isSchoolOrg ? 'รอผู้ปกครอง (Pending)' : 'รอยืนยัน (Pending)'}</option>
                     <option value="withdrawn">ถอนความยินยอม (Withdrawn)</option>
                   </select>
                 </div>
@@ -479,7 +484,7 @@ export const PdpaCompliancePanel: React.FC<PdpaCompliancePanelProps> = ({
               type="text"
               value={noteDraft}
               onChange={(e) => setNoteDraft(e.target.value)}
-              placeholder="เช่น ลงนามเอกสารมอบตัว / ผู้ปกครองยืนยันผ่านพอร์ทัล"
+              placeholder={`เช่น ลงนามเอกสาร / ${orgTerms.guardian}ยืนยันผ่านพอร์ทัล`}
               className="mt-1 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-2 text-sm text-[var(--color-text-title)]"
             />
           </label>

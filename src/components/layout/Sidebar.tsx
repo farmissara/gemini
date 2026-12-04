@@ -55,7 +55,7 @@ import {
 import { UserRole, AppLanguage, SchoolFeatureFlags, OrganizationType } from '../../types';
 import { isTabEnabledByFeatureFlags } from '../../lib/schoolFeatureFlags';
 import { getModuleTone, getCategoryTone, getCategoryGroupMeta } from '../../lib/moduleTheme';
-import { getCategoryLabelOverride, getNavLabelOverride } from '../../lib/orgTerminology';
+import { getCategoryLabelOverride, getNavLabelOverride, getOrgTerms, normalizeOrganizationType } from '../../lib/orgTerminology';
 import { SchoolPolicyId } from '../../lib/schoolPermissions';
 import { FutureNavIcon } from '../common/FutureIcon';
 import type { SuperAdminSubTab } from '../../features/navigation/useTabNavigation';
@@ -360,12 +360,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const categories: NavCategoryDef[] = useMemo(() => {
     const list: NavCategoryDef[] = [];
 
+    const resolvedOrgType = normalizeOrganizationType(organizationType);
+    const orgTerms = getOrgTerms(resolvedOrgType, lang);
+    const isSchoolOrg = resolvedOrgType === 'school';
+
     if (isDeveloperPlatformMode) {
       list.push({
         id: 'dev_platform',
         labelTh: 'แพลตฟอร์ม & กำกับดูแลระบบ',
         labelEn: 'Platform & Governance',
-        helperTh: 'อนุมัติโรงเรียน ตรวจสอบผู้เช่า สิทธิ์มาตรฐาน และ Audit Log',
+        helperTh: 'อนุมัติองค์กร/สถานศึกษา ตรวจสอบผู้เช่า สิทธิ์มาตรฐาน และ Audit Log',
         helperEn: 'Approvals, tenants, RBAC policies & system audit',
         shortLabelTh: 'แพลตฟอร์ม',
         shortLabelEn: 'Platform',
@@ -373,8 +377,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         items: [
           {
             id: 'super_admin_approvals',
-            labelTh: 'อนุมัติเปิดใช้โรงเรียนใหม่',
-            labelEn: 'School Approvals',
+            labelTh: 'อนุมัติเปิดใช้องค์กรใหม่',
+            labelEn: 'Tenant Approvals',
             shortLabelTh: 'อนุมัติ',
             shortLabelEn: 'Approvals',
             icon: MailCheck,
@@ -382,10 +386,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
           },
           {
             id: 'super_admin_schools',
-            labelTh: 'สถานศึกษาในระบบ & เข้าตรวจสอบ',
-            labelEn: 'Schools & Inspection',
-            shortLabelTh: 'โรงเรียน',
-            shortLabelEn: 'Schools',
+            labelTh: 'องค์กร / สถานศึกษาในระบบ',
+            labelEn: 'Tenants & Inspection',
+            shortLabelTh: 'องค์กร',
+            shortLabelEn: 'Orgs',
             icon: Building2,
             roles: ['super_admin'],
           },
@@ -463,8 +467,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         id: 'dev_infra',
         labelTh: 'โครงสร้างพื้นฐาน & ประสานงาน',
         labelEn: 'Infrastructure & Support',
-        helperTh: 'สำรอง/กู้คืนข้อมูลในเครื่องและตอบกลับโรงเรียน',
-        helperEn: 'Local data backups & school desk',
+        helperTh: 'สำรอง/กู้คืนข้อมูลในเครื่องและตอบกลับองค์กร/สถานศึกษา',
+        helperEn: 'Local data backups & tenant support desk',
         shortLabelTh: 'ระบบ/ดูแล',
         shortLabelEn: 'Infra',
         icon: DatabaseBackup,
@@ -480,8 +484,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           },
           {
             id: 'admin_superadmin_desk',
-            labelTh: 'กล่องประสานงานโรงเรียนทุกแห่ง',
-            labelEn: 'School Coordination Desk',
+            labelTh: 'กล่องประสานงานองค์กรทุกแห่ง',
+            labelEn: 'Tenant Coordination Desk',
             shortLabelTh: 'ประสานงาน',
             shortLabelEn: 'Desk',
             icon: Mail,
@@ -505,15 +509,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
         items: [
           {
             id: 'super_admin_console',
-            labelTh: isSuperAdminSchoolView ? 'ออกจากโหมดโรงเรียน (กลับหน้าผู้พัฒนา)' : 'ศูนย์ควบคุมระบบแม่ข่าย',
-            labelEn: isSuperAdminSchoolView ? 'Exit School View (Developer)' : 'System Control Center',
+            labelTh: isSuperAdminSchoolView
+              ? `ออกจากโหมด${orgTerms.orgUnit} (กลับหน้าผู้พัฒนา)`
+              : 'ศูนย์ควบคุมระบบแม่ข่าย',
+            labelEn: isSuperAdminSchoolView
+              ? `Exit ${orgTerms.orgUnit} View (Developer)`
+              : 'System Control Center',
             icon: ShieldCheck,
             roles: ['super_admin'],
           },
           {
             id: 'admin_superadmin_desk',
-            labelTh: 'แชต/จดหมายประสานงานโรงเรียน',
-            labelEn: 'School Urgent Desk',
+            labelTh: `แชต/จดหมายประสานงาน${orgTerms.orgUnit}`,
+            labelEn: `${orgTerms.orgUnit} Urgent Desk`,
             icon: Mail,
             badge: coordinationUnreadCount > 0 ? `${coordinationUnreadCount} ใหม่` : null,
             roles: ['super_admin'],
@@ -527,8 +535,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       id: 'academic_setup',
       labelTh: 'ทะเบียนและเตรียมภาคเรียน',
       labelEn: 'Registry & Term Setup',
-      helperTh: 'ทำตอนเปิดเทอม หรือเมื่อข้อมูลเปลี่ยน',
-      helperEn: 'Start of term or when records change',
+      helperTh: isSchoolOrg
+        ? 'ทำตอนเปิดเทอม หรือเมื่อข้อมูลเปลี่ยน'
+        : `จัดการทะเบียน${orgTerms.memberPlural} ${orgTerms.leaderPlural} และ${orgTerms.course}`,
+      helperEn: isSchoolOrg
+        ? 'Start of term or when records change'
+        : `Manage ${orgTerms.memberPlural.toLowerCase()}, ${orgTerms.leaderPlural.toLowerCase()} & programs`,
       shortLabelTh: 'ทะเบียน',
       shortLabelEn: 'Registry',
       icon: Users,
@@ -579,8 +591,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       id: 'daily_work',
       labelTh: 'งานประจำวัน',
       labelEn: 'Daily Work',
-      helperTh: 'ดูตาราง → เช็คชื่อ → บันทึก/ติดตามงาน',
-      helperEn: 'Schedule → attendance → grades and follow-up',
+      helperTh: isSchoolOrg ? 'ดูตาราง → เช็คชื่อ → บันทึก/ติดตามงาน' : `ดูตาราง → ${orgTerms.attendanceTitle} → ${orgTerms.evaluation}`,
+      helperEn: isSchoolOrg ? 'Schedule → attendance → grades and follow-up' : `Schedule → check-in → ${orgTerms.evaluation.toLowerCase()}`,
       shortLabelTh: 'งานประจำ',
       shortLabelEn: 'Daily',
       icon: Calendar,
@@ -647,8 +659,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       id: 'student_care',
       labelTh: 'ดูแลช่วยเหลือนักเรียน',
       labelEn: 'Student Support',
-      helperTh: 'ใช้เมื่อมีเคส หรือถึงรอบคัดกรอง',
-      helperEn: 'As cases arise or during screening periods',
+      helperTh: isSchoolOrg ? 'ใช้เมื่อมีเคส หรือถึงรอบคัดกรอง' : `ข้อมูลประจำตัว สวัสดิการ & ดูแล${orgTerms.memberPlural}`,
+      helperEn: isSchoolOrg ? 'As cases arise or during screening periods' : `${orgTerms.member} ID, wellness & conduct`,
       shortLabelTh: 'ดูแล',
       shortLabelEn: 'Care',
       icon: HeartPulse,
@@ -762,8 +774,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       id: 'report_monitor',
       labelTh: 'รายงานและติดตามคุณภาพ',
       labelEn: 'Reports & Quality Monitoring',
-      helperTh: 'ทบทวนรายเดือน / รายภาคเรียน',
-      helperEn: 'Review monthly or each term',
+      helperTh: isSchoolOrg ? 'ทบทวนรายเดือน / รายภาคเรียน' : `สรุปรายวัน รายเดือน และ${orgTerms.termSemesterLabel}`,
+      helperEn: isSchoolOrg ? 'Review monthly or each term' : 'Review daily, monthly, or each cycle',
       shortLabelTh: 'รายงาน',
       shortLabelEn: 'Reports',
       icon: BarChart3,
@@ -820,8 +832,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       id: 'innovation',
       labelTh: 'กิจกรรมเสริมและ AI',
       labelEn: 'Enrichment & AI',
-      helperTh: 'ใช้เสริมตามแผนการเรียนรู้',
-      helperEn: 'Use as learning extensions',
+      helperTh: isSchoolOrg ? 'ใช้เสริมตามแผนการเรียนรู้' : 'เครื่องมือ AI อบรม และกิจกรรมเสริมทักษะ',
+      helperEn: isSchoolOrg ? 'Use as learning extensions' : 'AI mentor, training & skill enrichment',
       shortLabelTh: 'กิจกรรม',
       shortLabelEn: 'Arcade',
       icon: Sparkles,
@@ -935,6 +947,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
     unclaimedCentralPacksCount,
     focusMode,
     supportsFocusMode,
+    organizationType,
+    lang,
   ]);
 
   // Resolve visual active tab in Sidebar

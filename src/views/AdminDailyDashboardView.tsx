@@ -34,6 +34,7 @@ import {
 } from '../lib/authDb';
 import { MobileBottomSheet } from '../components/layout/MobileRoleWorkspace';
 import type { NavTab } from '../components/layout/Sidebar';
+import { getOrgTerms, normalizeOrganizationType } from '../lib/orgTerminology';
 
 interface AdminDailyDashboardViewProps {
   activeSchool: School;
@@ -95,6 +96,9 @@ export const AdminDailyDashboardView: React.FC<AdminDailyDashboardViewProps> = (
   canSwitchAdminTeacherMode: _canSwitchAdminTeacherMode = false,
   onSwitchOperationalRole: _onSwitchOperationalRole,
 }) => {
+  const orgType = normalizeOrganizationType(activeSchool?.organizationType);
+  const orgTerms = getOrgTerms(orgType, lang);
+  const isSchoolOrg = orgType === 'school';
   const todayStr = getLocalDateString();
   const [section, setSection] = useState<DailySection>('attendance');
   const [attFilter, setAttFilter] = useState<AttendanceFilter>('all');
@@ -126,7 +130,7 @@ export const AdminDailyDashboardView: React.FC<AdminDailyDashboardViewProps> = (
       const rows = await listStudentAccountLinks(activeSchool.id);
       setAccountLinks(rows);
     } catch (err) {
-      setAccountError(err instanceof Error ? err.message : 'ไม่สามารถโหลดคำขอบัญชีนักเรียนได้');
+      setAccountError(err instanceof Error ? err.message : `ไม่สามารถโหลดคำขอบัญชี${orgTerms.member}ได้`);
     } finally {
       setLoadingAccounts(false);
     }
@@ -222,18 +226,20 @@ export const AdminDailyDashboardView: React.FC<AdminDailyDashboardViewProps> = (
   const totalPendingApprovals = pendingStudentAccounts.length;
 
   const handleQuickMarkAttendance = (stu: Student, status: AttendanceStatus) => {
+    const presentLabel = isSchoolOrg ? 'มาเรียน' : 'มาปฏิบัติงาน';
+    const absentLabel = isSchoolOrg ? 'ขาดเรียน' : 'ขาด';
     const statusLabel =
-      status === 'present' ? 'มาเรียน' : status === 'late' ? 'มาสาย' : status === 'sick' ? 'ลา' : 'ขาด';
+      status === 'present' ? presentLabel : status === 'late' ? 'มาสาย' : status === 'sick' ? 'ลา' : absentLabel;
     onRecordAttendance(
       stu.id,
       status,
-      `ผู้บริหาร/แอดมินเช็คชื่อด่วนรายวัน (${statusLabel})`,
+      `ผู้บริหาร/แอดมิน${orgTerms.attendanceTitle}ด่วนรายวัน (${statusLabel})`,
       'teacher_proxy',
       {
         recordType: 'check_in',
         userType: 'student',
         userName: `${stu.firstNameTh} ${stu.lastNameTh}`,
-        userRole: `นักเรียน (${stu.gradeLevel})`,
+        userRole: `${orgTerms.member} (${stu.gradeLevel})`,
         userAvatar: stu.avatarUrl,
         userDepartmentOrRoom: stu.room,
         date: todayStr,
@@ -297,7 +303,7 @@ export const AdminDailyDashboardView: React.FC<AdminDailyDashboardViewProps> = (
     if (method === 'qr_scanner') return 'QR/Barcode';
     if (method === 'nfc') return lang === 'th' ? 'แตะบัตร NFC' : 'NFC Tap';
     if (method === 'rfid') return 'RFID Card';
-    if (method === 'teacher_proxy') return lang === 'th' ? 'ครู/แอดมิน' : 'Staff';
+    if (method === 'teacher_proxy') return lang === 'th' ? `${orgTerms.leader}/Admin` : 'Staff';
     if (method === 'manual') return lang === 'th' ? 'กรอกเอง' : 'Manual';
     return lang === 'th' ? 'ระบบ' : 'System';
   };
@@ -353,7 +359,7 @@ export const AdminDailyDashboardView: React.FC<AdminDailyDashboardViewProps> = (
                 section === 'attendance' ? 'text-emerald-700 dark:text-emerald-300' : 'text-[var(--color-text-muted)]'
               }`}
             >
-              {lang === 'th' ? 'เช็คชื่อวันนี้' : 'Attendance'}
+              {isSchoolOrg ? (lang === 'th' ? 'เช็คชื่อวันนี้' : 'Attendance') : (lang === 'th' ? 'ลงเวลาวันนี้' : 'Attendance')}
             </span>
             <span className="text-base font-bold tabular-nums text-emerald-700 dark:text-emerald-300 mt-0.5">
               {attendanceMetrics.rate}%
@@ -417,7 +423,7 @@ export const AdminDailyDashboardView: React.FC<AdminDailyDashboardViewProps> = (
         <section className="p-3.5 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-[var(--color-text-title)]">
-              {lang === 'th' ? 'เช็คชื่อวันนี้' : "Today's Attendance"}
+              {isSchoolOrg ? (lang === 'th' ? 'เช็คชื่อวันนี้' : "Today's Attendance") : (lang === 'th' ? 'ลงเวลาวันนี้' : "Today's Attendance")}
             </h2>
             {filteredAttendanceStudents.length > 5 && (
               <button
@@ -440,7 +446,7 @@ export const AdminDailyDashboardView: React.FC<AdminDailyDashboardViewProps> = (
                 type="text"
                 value={attQuery}
                 onChange={(e) => setAttQuery(e.target.value)}
-                placeholder={lang === 'th' ? 'ค้นหาชื่อ รหัส หรือห้องเรียน...' : 'Search name, ID, or room...'}
+                placeholder={lang === 'th' ? `ค้นหาชื่อ รหัส หรือ${orgTerms.groupSub}...` : `Search name, ID, or ${orgTerms.groupSub.toLowerCase()}...`}
                 className="w-full min-h-[44px] pl-9 pr-9 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs text-[var(--color-text-title)] placeholder:text-[var(--color-text-muted)] focus:outline-hidden focus:ring-2 focus:ring-[var(--color-primary)]"
               />
               {attQuery && (
@@ -459,7 +465,7 @@ export const AdminDailyDashboardView: React.FC<AdminDailyDashboardViewProps> = (
               {([
                 { id: 'all', th: `ทั้งหมด (${attendanceMetrics.total})`, en: `All (${attendanceMetrics.total})` },
                 { id: 'unchecked', th: `ยังไม่เช็ค (${attendanceMetrics.unchecked})`, en: `Unchecked (${attendanceMetrics.unchecked})` },
-                { id: 'present', th: `มาเรียน (${attendanceMetrics.present})`, en: `Present (${attendanceMetrics.present})` },
+                { id: 'present', th: `${isSchoolOrg ? 'มาเรียน' : 'มาปกติ'} (${attendanceMetrics.present})`, en: `Present (${attendanceMetrics.present})` },
                 { id: 'late', th: `มาสาย (${attendanceMetrics.late})`, en: `Late (${attendanceMetrics.late})` },
               ] as const).map((chip) => (
                 <button
@@ -482,7 +488,7 @@ export const AdminDailyDashboardView: React.FC<AdminDailyDashboardViewProps> = (
           {filteredAttendanceStudents.length === 0 ? (
             <div className="py-8 text-center space-y-2">
               <p className="text-xs text-[var(--color-text-muted)]">
-                {lang === 'th' ? 'ไม่พบรายชื่อนักเรียนในเงื่อนไขที่เลือก' : 'No matching students found.'}
+                {lang === 'th' ? `ไม่พบรายชื่อ${orgTerms.memberPlural}ในเงื่อนไขที่เลือก` : `No matching ${orgTerms.memberPlural.toLowerCase()} found.`}
               </p>
               {attFilter !== 'all' && (
                 <button
@@ -507,7 +513,7 @@ export const AdminDailyDashboardView: React.FC<AdminDailyDashboardViewProps> = (
                     : 'Pending'
                   : rec.status === 'present'
                   ? lang === 'th'
-                    ? 'มาเรียน'
+                    ? (isSchoolOrg ? 'มาเรียน' : 'มาปกติ')
                     : 'Present'
                   : rec.status === 'late'
                   ? lang === 'th'
@@ -617,7 +623,7 @@ export const AdminDailyDashboardView: React.FC<AdminDailyDashboardViewProps> = (
                         <p className="text-[11px] text-[var(--color-text-muted)] tabular-nums mt-0.5">
                           {formatLeaveTypeLabel(req.leaveType)}
                           <span aria-hidden="true"> · </span>
-                          {req.gradeLevelOrDepartment || (req.userRole === 'teacher' ? 'ครู' : 'นักเรียน')}
+                          {req.gradeLevelOrDepartment || (req.userRole === 'teacher' ? orgTerms.roleLabels.teacher : orgTerms.member)}
                           <span aria-hidden="true"> · </span>
                           {req.startDate === req.endDate ? req.startDate : `${req.startDate} – ${req.endDate}`}
                         </p>
@@ -726,7 +732,7 @@ export const AdminDailyDashboardView: React.FC<AdminDailyDashboardViewProps> = (
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-[var(--color-text-title)] flex items-center gap-2">
                 <UserPlus className="w-4 h-4 text-[var(--color-primary-text)] shrink-0" />
-                <span>{lang === 'th' ? 'คำขอเปิดบัญชีนักเรียนใหม่' : 'New Student Account Requests'}</span>
+                <span>{lang === 'th' ? `คำขอเปิดบัญชี${orgTerms.member}ใหม่` : `New ${orgTerms.member} Account Requests`}</span>
               </h2>
               <button
                 type="button"
@@ -750,7 +756,7 @@ export const AdminDailyDashboardView: React.FC<AdminDailyDashboardViewProps> = (
               </p>
             ) : pendingStudentAccounts.length === 0 ? (
               <p className="text-xs text-[var(--color-text-muted)] py-2.5 text-center">
-                {lang === 'th' ? 'ไม่มีคำขอเปิดบัญชีนักเรียนที่รอตรวจสอบ' : 'No pending student accounts.'}
+                {lang === 'th' ? `ไม่มีคำขอเปิดบัญชี${orgTerms.member}ที่รอตรวจสอบ` : `No pending ${orgTerms.member.toLowerCase()} accounts.`}
               </p>
             ) : (
               <div className="divide-y divide-[var(--color-border)]">
@@ -822,7 +828,7 @@ export const AdminDailyDashboardView: React.FC<AdminDailyDashboardViewProps> = (
                   </p>
                   <p className="font-bold text-[var(--color-text-title)] tabular-nums">
                     {rec
-                      ? `${rec.status === 'present' ? 'มาเรียน' : rec.status === 'late' ? 'มาสาย' : rec.status === 'sick' ? 'ลา' : 'ขาด'} · ${rec.time} (${formatCheckinMethod(rec.checkinMethod)})`
+                      ? `${rec.status === 'present' ? (isSchoolOrg ? 'มาเรียน' : 'มาปกติ') : rec.status === 'late' ? 'มาสาย' : rec.status === 'sick' ? 'ลา' : 'ขาด'} · ${rec.time} (${formatCheckinMethod(rec.checkinMethod)})`
                       : lang === 'th'
                       ? 'ยังไม่มีบันทึกเช็คชื่อวันนี้'
                       : 'Not checked in yet today'}
@@ -837,10 +843,10 @@ export const AdminDailyDashboardView: React.FC<AdminDailyDashboardViewProps> = (
               </p>
               <div className="grid grid-cols-2 gap-2">
                 {([
-                  { status: 'present', labelTh: 'มาเรียน', labelEn: 'Present', cls: 'bg-emerald-700 text-white' },
+                  { status: 'present', labelTh: isSchoolOrg ? 'มาเรียน' : 'มาปกติ', labelEn: 'Present', cls: 'bg-emerald-700 text-white' },
                   { status: 'late', labelTh: 'มาสาย', labelEn: 'Late', cls: 'bg-amber-500 text-slate-950' },
                   { status: 'sick', labelTh: 'ลา', labelEn: 'Leave', cls: 'bg-[var(--color-primary)] text-white' },
-                  { status: 'absent', labelTh: 'ขาดเรียน', labelEn: 'Absent', cls: 'bg-rose-700 text-white' },
+                  { status: 'absent', labelTh: isSchoolOrg ? 'ขาดเรียน' : 'ขาด', labelEn: 'Absent', cls: 'bg-rose-700 text-white' },
                 ] as const).map((item) => (
                   <button
                     key={item.status}
@@ -864,7 +870,7 @@ export const AdminDailyDashboardView: React.FC<AdminDailyDashboardViewProps> = (
               >
                 <Phone className="w-4 h-4" />
                 <span>
-                  {lang === 'th' ? 'โทรหาผู้ปกครอง' : 'Call Guardian'}: {selectedStudent.guardianPhone}
+                  {lang === 'th' ? `โทรหา${orgTerms.guardian}` : `Call ${orgTerms.guardian}`}: {selectedStudent.guardianPhone}
                 </span>
               </a>
             )}

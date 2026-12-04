@@ -26,6 +26,7 @@ import {
   parseAttendanceImportFile,
 } from '../../lib/attendanceImport';
 import { BaseModal } from '../common/BaseModal';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface AttendanceImportModalProps {
   isOpen: boolean;
@@ -78,6 +79,7 @@ export const AttendanceImportModal: React.FC<AttendanceImportModalProps> = ({
   initialRoomFilter = 'all',
   onConfirmImport,
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [templateRoom, setTemplateRoom] = useState<string>(initialRoomFilter);
   const [templateDate, setTemplateDate] = useState<string>(getLocalDateString());
@@ -126,7 +128,7 @@ export const AttendanceImportModal: React.FC<AttendanceImportModalProps> = ({
         setStatusNotice({
           type: 'error',
           text: lang === 'th'
-            ? 'ไม่พบข้อมูลแถวการเข้าเรียนในไฟล์ที่อัปโหลด กรุณาตรวจสอบหัวตารางหรือใช้เทมเพลต'
+            ? `ไม่พบข้อมูลแถว${isSchool ? 'การเข้าเรียน' : 'การลงเวลา'}ในไฟล์ที่อัปโหลด กรุณาตรวจสอบหัวตารางหรือใช้เทมเพลต`
             : 'No attendance rows were detected in the uploaded file.',
         });
       }
@@ -199,13 +201,13 @@ export const AttendanceImportModal: React.FC<AttendanceImportModalProps> = ({
       icon={<FileSpreadsheet className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />}
       title={
         lang === 'th'
-          ? 'นำเข้าข้อมูลการเข้าเรียนจาก Excel / CSV (Batch Class Import)'
+          ? `นำเข้าข้อมูล${isSchool ? 'การเข้าเรียน' : terms.attendanceTitle}จาก Excel / CSV (Batch Import)`
           : 'Import Attendance Records from Excel / CSV Template'
       }
       subtitle={
         lang === 'th'
-          ? 'ดาวน์โหลดเทมเพลตพร้อมรายชื่อนักเรียนในห้อง กรอกสถานะครั้งเดียวแล้วอัปโหลดเข้าระบบทันที'
-          : 'Download a pre-filled class template (.xlsx / .csv), mark statuses, and upload to bulk-record attendance.'
+          ? `ดาวน์โหลดเทมเพลตพร้อมรายชื่อ${terms.member}ใน${terms.groupSub} กรอกสถานะครั้งเดียวแล้วอัปโหลดเข้าระบบทันที`
+          : `Download a pre-filled template (.xlsx / .csv), mark statuses, and upload to bulk-record attendance.`
       }
       bodyClassName="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4 text-xs"
       footer={
@@ -240,7 +242,7 @@ export const AttendanceImportModal: React.FC<AttendanceImportModalProps> = ({
                 <Sparkles className="w-4 h-4 text-[var(--color-primary-text)]" />
                 <span>
                   {lang === 'th'
-                    ? 'ขั้นตอนที่ 1: ดาวน์โหลดเทมเพลต Excel / CSV พร้อมรายชื่อนักเรียน'
+                    ? `ขั้นตอนที่ 1: ดาวน์โหลดเทมเพลต Excel / CSV พร้อมรายชื่อ${terms.member}`
                     : 'Step 1: Download Pre-filled Excel / CSV Template'}
                 </span>
               </span>
@@ -249,7 +251,7 @@ export const AttendanceImportModal: React.FC<AttendanceImportModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 items-end">
               <label className="block">
                 <span className="block text-[11px] font-semibold text-[var(--color-text-muted)] mb-1">
-                  {lang === 'th' ? 'เลือกห้องเรียนสำหรับเทมเพลต' : 'Class / Room'}
+                  {lang === 'th' ? `เลือก${terms.groupSub}สำหรับเทมเพลต` : terms.groupSub}
                 </span>
                 <select
                   value={templateRoom}
@@ -257,7 +259,7 @@ export const AttendanceImportModal: React.FC<AttendanceImportModalProps> = ({
                   className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-title)] font-medium"
                 >
                   <option value="all">
-                    {lang === 'th' ? `ทุกห้องเรียน (${students.length} คน)` : `All Students (${students.length})`}
+                    {lang === 'th' ? `ทุก${terms.groupSub} (${students.length} คน)` : `All (${students.length})`}
                   </option>
                   {availableRooms.map((room) => (
                     <option key={room} value={room}>
@@ -454,8 +456,8 @@ export const AttendanceImportModal: React.FC<AttendanceImportModalProps> = ({
                   <thead className="bg-[var(--color-card-subtle)] text-[var(--color-text-title)] border-b border-[var(--color-border)] sticky top-0">
                     <tr>
                       <th className="p-2.5">แถว</th>
-                      <th className="p-2.5">รหัสนักเรียน</th>
-                      <th className="p-2.5">ชื่อนักเรียน</th>
+                      <th className="p-2.5">{terms.memberIdLabel}</th>
+                      <th className="p-2.5">ชื่อ{terms.member}</th>
                       <th className="p-2.5">วันที่ / เวลา</th>
                       <th className="p-2.5">สถานะ</th>
                       <th className="p-2.5">ผลตรวจสอบ</th>
@@ -491,7 +493,11 @@ export const AttendanceImportModal: React.FC<AttendanceImportModalProps> = ({
                           </td>
                           <td className="p-2.5">
                             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${badge.cls}`}>
-                              {lang === 'th' ? badge.labelTh : badge.labelEn}
+                              {lang === 'th'
+                                ? row.status === 'absent' && !isSchool
+                                  ? 'ขาดงาน/ไม่เข้าร่วม'
+                                  : badge.labelTh
+                                : badge.labelEn}
                             </span>
                           </td>
                           <td className="p-2.5">

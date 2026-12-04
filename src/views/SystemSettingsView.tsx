@@ -243,6 +243,9 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
   canSwitchAdminTeacherMode = false,
   onSwitchOperationalRole,
 }) => {
+  const activeOrgType = normalizeOrganizationType(activeSchool.organizationType);
+  const isSchoolOrg = activeOrgType === 'school';
+  const orgTerms = getOrgTerms(activeOrgType, lang);
   const { presets: customPresets, updatePresets: updateCustomPresets, resetPresets: resetCustomPresets } = useSchoolCustomPresets(activeSchool.id);
   const [activeTab, setActiveTab] = useState<SystemSettingsTab>(initialTab || 'control_overview');
   useEffect(() => {
@@ -403,7 +406,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
 
   const handleLinkStudentAccount = async () => {
     if (!selectedAccountId || !selectedStudentId) {
-      setStudentAccountError('กรุณาเลือกบัญชีและรายชื่อนักเรียน');
+      setStudentAccountError(`กรุณาเลือกบัญชีและรายชื่อ${orgTerms.member}`);
       return;
     }
 
@@ -413,10 +416,10 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
     try {
       await approveStudentAccountInSupabase(activeSchool.id, selectedAccountId, selectedStudentId);
       await linkStudentAccountToStudent(activeSchool.id, selectedAccountId, selectedStudentId);
-      setStudentAccountSuccess('อนุมัติและผูกบัญชีกับระเบียนนักเรียนเรียบร้อยแล้ว');
+      setStudentAccountSuccess(`อนุมัติและผูกบัญชีกับทะเบียน${orgTerms.member}เรียบร้อยแล้ว`);
       await reloadStudentAccounts();
     } catch (error) {
-      setStudentAccountError(error instanceof Error ? error.message : 'ผูกบัญชีนักเรียนไม่สำเร็จ');
+      setStudentAccountError(error instanceof Error ? error.message : `ผูกบัญชี${orgTerms.member}ไม่สำเร็จ`);
     } finally {
       setStudentAccountSaving(false);
     }
@@ -489,7 +492,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
           ? 'เลือกใช้วันเดือนปีเกิด 8 หลักเป็นรหัสผ่านเริ่มต้นสำหรับรอบนี้แล้ว'
           : cleanPrefix
             ? `กำหนดคำนำหน้ารหัสผ่านเริ่มต้น "${cleanPrefix}" สำหรับการสร้างบัญชีรอบนี้แล้ว`
-            : 'ใช้รหัสนักเรียนตรงๆ เป็นรหัสผ่านเริ่มต้น'
+            : `ใช้${orgTerms.memberIdLabel}ตรงๆ เป็นรหัสผ่านเริ่มต้น`
       );
       return;
     }
@@ -502,10 +505,10 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
       });
       setStudentAccountSuccess(
         nextType === 'birthdate'
-          ? 'บันทึกการใช้วันเดือนปีเกิด พ.ศ. 8 หลัก เป็นรหัสผ่านเริ่มต้นของโรงเรียนเรียบร้อยแล้ว'
+          ? `บันทึกการใช้วันเดือนปีเกิด พ.ศ. 8 หลัก เป็นรหัสผ่านเริ่มต้นของ${orgTerms.orgUnit}เรียบร้อยแล้ว`
           : cleanPrefix
             ? `บันทึกคำนำหน้ารหัสผ่านเริ่มต้น "${cleanPrefix}" สำหรับรหัสสั้นกว่า 6 ตัวเรียบร้อยแล้ว`
-            : 'บันทึกการใช้รหัสนักเรียนเป็นรหัสผ่านเริ่มต้นเรียบร้อยแล้ว'
+            : `บันทึกการใช้${orgTerms.memberIdLabel}เป็นรหัสผ่านเริ่มต้นเรียบร้อยแล้ว`
       );
     } catch (error) {
       setStudentAccountError(error instanceof Error ? error.message : 'ไม่สามารถบันทึกตั้งค่ารหัสผ่านเริ่มต้นได้');
@@ -517,7 +520,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
   const handleCreateStudentLoginAccount = async (targetId?: string) => {
     const targetStudentId = targetId || credentialStudentId;
     if (!targetStudentId) {
-      setStudentAccountError('กรุณาเลือกรายชื่อนักเรียน');
+      setStudentAccountError(`กรุณาเลือกรายชื่อ${orgTerms.member}`);
       return;
     }
     setStudentAccountSaving(true);
@@ -532,7 +535,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
         getEffectivePasswordConfig()
       );
       setTemporaryCredential(credential);
-      setStudentAccountSuccess(`สร้างบัญชีให้นักเรียน ${credential.studentIdNumber} เรียบร้อยแล้ว`);
+      setStudentAccountSuccess(`สร้างบัญชีให้${orgTerms.member} ${credential.studentIdNumber} เรียบร้อยแล้ว`);
       if (!targetId) setCredentialStudentId('');
       setSelectedMissingStudentIds((prev) => {
         if (!prev.has(targetStudentId)) return prev;
@@ -542,7 +545,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
       });
       await reloadStudentAccounts();
     } catch (error) {
-      setStudentAccountError(error instanceof Error ? error.message : 'สร้างบัญชีนักเรียนไม่สำเร็จ');
+      setStudentAccountError(error instanceof Error ? error.message : `สร้างบัญชี${orgTerms.member}ไม่สำเร็จ`);
     } finally {
       setStudentAccountSaving(false);
     }
@@ -635,7 +638,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
       }
       await reloadStudentAccounts();
     } catch (error) {
-      setStudentAccountError(error instanceof Error ? error.message : 'สร้างบัญชีนักเรียนเป็นชุดไม่สำเร็จ');
+      setStudentAccountError(error instanceof Error ? error.message : `สร้างบัญชี${orgTerms.member}เป็นชุดไม่สำเร็จ`);
     } finally {
       setStudentAccountSaving(false);
       setShowBulkCreateConfirm(false);
@@ -646,7 +649,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
   const handleCopyBulkCredentials = async () => {
     if (!bulkCredentialResult?.created.length) return;
     const text = [
-      'รหัสนักเรียน\tรหัสผ่านเริ่มต้น (รหัสนักเรียน)\tเงื่อนไขการเข้าใช้',
+      `${orgTerms.memberIdLabel}\tรหัสผ่านเริ่มต้น (${orgTerms.memberIdLabel})\tเงื่อนไขการเข้าใช้`,
       ...bulkCredentialResult.created.map((credential) =>
         `${credential.studentIdNumber}\t${credential.temporaryPassword}\t${
           credential.expiresAt
@@ -675,10 +678,10 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
     try {
       const credential = await resetStudentLoginPassword(activeSchool.id, studentId, getEffectivePasswordConfig());
       setTemporaryCredential(credential);
-      setStudentAccountSuccess(`รีเซ็ตรหัสผ่านเริ่มต้นให้นักเรียน ${credential.studentIdNumber} เป็นรหัสผ่านเริ่มต้นเรียบร้อยแล้ว`);
+      setStudentAccountSuccess(`รีเซ็ตรหัสผ่านเริ่มต้นให้${orgTerms.member} ${credential.studentIdNumber} เป็นรหัสผ่านเริ่มต้นเรียบร้อยแล้ว`);
       await reloadStudentAccounts();
     } catch (error) {
-      setStudentAccountError(error instanceof Error ? error.message : 'รีเซ็ตรหัสผ่านนักเรียนไม่สำเร็จ');
+      setStudentAccountError(error instanceof Error ? error.message : `รีเซ็ตรหัสผ่าน${orgTerms.member}ไม่สำเร็จ`);
     } finally {
       setStudentAccountSaving(false);
       setPendingPasswordReset(null);
@@ -770,8 +773,8 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
       setSingleParentCredential(result);
       setStudentAccountSuccess(
         result.linkedToExistingParent
-          ? `เชื่อมนักเรียน ${student.studentIdNumber} เข้ากับบัญชีผู้ปกครองเบอร์ ${result.guardianPhone || ''} แล้ว`
-          : `สร้างบัญชีผู้ปกครองของนักเรียน ${student.studentIdNumber} เรียบร้อยแล้ว (ไม่ต้องใช้อีเมล)`
+          ? `เชื่อม${orgTerms.member} ${student.studentIdNumber} เข้ากับบัญชี${orgTerms.guardian}เบอร์ ${result.guardianPhone || ''} แล้ว`
+          : `สร้างบัญชี${orgTerms.guardian}ของ ${student.studentIdNumber} เรียบร้อยแล้ว (ไม่ต้องใช้อีเมล)`
       );
       setSelectedMissingParentStudentIds((prev) => {
         if (!prev.has(student.id)) return prev;
@@ -781,7 +784,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
       });
       await reloadStudentAccounts();
     } catch (error) {
-      setStudentAccountError(error instanceof Error ? error.message : 'สร้างบัญชีผู้ปกครองไม่สำเร็จ');
+      setStudentAccountError(error instanceof Error ? error.message : `สร้างบัญชี${orgTerms.guardian}ไม่สำเร็จ`);
     } finally {
       setStudentAccountSaving(false);
     }
@@ -801,7 +804,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
       });
       setBulkParentCredentialResult(result);
       setStudentAccountSuccess(
-        `สร้างบัญชีผู้ปกครองสำเร็จ ${result.created.length} คน · ข้าม ${result.skipped.length} คน · ล้มเหลว ${result.failed.length} คน`
+        `สร้างบัญชี${orgTerms.guardian}สำเร็จ ${result.created.length} ราย · ข้าม ${result.skipped.length} ราย · ล้มเหลว ${result.failed.length} ราย`
       );
       if (targetIds) {
         setSelectedMissingParentStudentIds((prev) => {
@@ -814,7 +817,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
       }
       await reloadStudentAccounts();
     } catch (error) {
-      setStudentAccountError(error instanceof Error ? error.message : 'สร้างบัญชีผู้ปกครองเป็นชุดไม่สำเร็จ');
+      setStudentAccountError(error instanceof Error ? error.message : `สร้างบัญชี${orgTerms.guardian}เป็นชุดไม่สำเร็จ`);
     } finally {
       setStudentAccountSaving(false);
       setShowBulkCreateParentsConfirm(false);
@@ -826,12 +829,12 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
     if (!bulkParentCredentialResult?.created.length) return;
     const schoolShortCode = activeSchool.customLoginSlug?.trim() || activeSchool.code || activeSchool.id;
     const text = [
-      `รหัสโรงเรียน: ${schoolShortCode.toUpperCase()} (เลือกเข้าสู่ระบบ > รหัสโรงเรียน > ผู้ปกครอง)`,
-      'ชื่อผู้ปกครอง\tชื่อผู้ใช้ (เบอร์โทร หรือ รหัสนักเรียนบุตรหลาน)\tรหัสผ่านเริ่มต้น\tสถานะ',
+      `${orgTerms.orgCodeLabel}: ${schoolShortCode.toUpperCase()} (เลือกเข้าสู่ระบบ > ${orgTerms.orgCodeLabel} > ${orgTerms.roleLabels.parent})`,
+      `ชื่อ${orgTerms.guardian}\tชื่อผู้ใช้ (เบอร์โทร หรือ ${orgTerms.memberIdLabel})\tรหัสผ่านเริ่มต้น\tสถานะ`,
       ...bulkParentCredentialResult.created.map((item) =>
         `${item.guardianName}\t${item.loginIdentifiers.join(' หรือ ')}\t${
-          item.linkedToExistingParent ? '(ใช้รหัสผ่านเดิมของครอบครัว)' : item.temporaryPassword
-        }\t${item.linkedToExistingParent ? 'เชื่อมพี่น้องเข้าบัญชีเดิม' : 'เปลี่ยนรหัสผ่านเมื่อเข้าครั้งแรก'}`
+          item.linkedToExistingParent ? '(ใช้รหัสผ่านเดิมที่เชื่อมอยู่)' : item.temporaryPassword
+        }\t${item.linkedToExistingParent ? 'เชื่อมเข้าบัญชีเดิม' : 'เปลี่ยนรหัสผ่านเมื่อเข้าครั้งแรก'}`
       ),
     ].join('\n');
     try {
@@ -839,7 +842,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
       setCopiedField('bulkParentCredentials');
       setTimeout(() => setCopiedField(null), 2500);
     } catch (error) {
-      setStudentAccountError(error instanceof Error ? error.message : 'คัดลอกข้อมูลบัญชีผู้ปกครองไม่สำเร็จ');
+      setStudentAccountError(error instanceof Error ? error.message : `คัดลอกข้อมูลบัญชี${orgTerms.guardian}ไม่สำเร็จ`);
     }
   };
 
@@ -859,10 +862,10 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
         passwordConfig: getEffectivePasswordConfig(),
       });
       setSingleParentCredential(result);
-      setStudentAccountSuccess(`รีเซ็ตรหัสผ่านเริ่มต้นให้ผู้ปกครอง "${result.guardianName}" เรียบร้อยแล้ว`);
+      setStudentAccountSuccess(`รีเซ็ตรหัสผ่านเริ่มต้นให้${orgTerms.guardian} "${result.guardianName}" เรียบร้อยแล้ว`);
       await reloadStudentAccounts();
     } catch (error) {
-      setStudentAccountError(error instanceof Error ? error.message : 'รีเซ็ตรหัสผ่านผู้ปกครองไม่สำเร็จ');
+      setStudentAccountError(error instanceof Error ? error.message : `รีเซ็ตรหัสผ่าน${orgTerms.guardian}ไม่สำเร็จ`);
     } finally {
       setStudentAccountSaving(false);
       setPendingParentPasswordReset(null);
@@ -872,7 +875,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
   const handleConfirmDeleteParentAccount = async () => {
     if (!pendingParentAccountDelete) return;
     const target = pendingParentAccountDelete;
-    const displayName = target.full_name_th || target.full_name_en || target.phone || 'ผู้ปกครอง';
+    const displayName = target.full_name_th || target.full_name_en || target.phone || orgTerms.guardian;
     setStudentAccountSaving(true);
     setStudentAccountError(null);
     setStudentAccountSuccess(null);
@@ -880,9 +883,9 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
       await deleteParentLoginAccount(activeSchool.id, target.id);
       setParentAccounts((prev) => prev.filter((item) => item.id !== target.id));
       if (singleParentCredential?.userId === target.id) setSingleParentCredential(null);
-      setStudentAccountSuccess(`ลบบัญชีผู้ปกครอง "${displayName}" เรียบร้อยแล้ว`);
+      setStudentAccountSuccess(`ลบบัญชี${orgTerms.guardian} "${displayName}" เรียบร้อยแล้ว`);
     } catch (error) {
-      setStudentAccountError(error instanceof Error ? error.message : 'ไม่สามารถลบบัญชีผู้ปกครองได้');
+      setStudentAccountError(error instanceof Error ? error.message : `ไม่สามารถลบบัญชี${orgTerms.guardian}ได้`);
     } finally {
       setStudentAccountSaving(false);
       setPendingParentAccountDelete(null);
@@ -948,9 +951,9 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
     try {
       const logoUrl = await uploadSchoolLogo(activeSchool.id, file);
       await onUpdateSchool?.({ logoUrl });
-      setSchoolLogoSuccess('บันทึกโลโก้โรงเรียนเรียบร้อยแล้ว');
+      setSchoolLogoSuccess(`บันทึกโลโก้${orgTerms.orgUnit}เรียบร้อยแล้ว`);
     } catch (error) {
-      setSchoolLogoError(error instanceof Error ? error.message : 'ไม่สามารถบันทึกโลโก้โรงเรียนได้');
+      setSchoolLogoError(error instanceof Error ? error.message : `ไม่สามารถบันทึกโลโก้${orgTerms.orgUnit}ได้`);
     } finally {
       setSchoolLogoUploading(false);
       event.target.value = '';
@@ -959,16 +962,16 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
 
   const handleSaveRoomOptions = async () => {
     if (!['admin', 'super_admin'].includes(currentRole)) {
-      setRoomOptionsSaveError('เฉพาะผู้ดูแลโรงเรียนเท่านั้นที่แก้ไขรายการห้องเรียนได้');
+      setRoomOptionsSaveError(`เฉพาะ${orgTerms.roleLabels.admin}เท่านั้นที่แก้ไขรายการ${orgTerms.groupSub}ได้`);
       return;
     }
     const roomOptions = [...new Set(customPresets.roomOptions.map((room) => room.trim()).filter(Boolean))];
     if (roomOptions.length === 0) {
-      setRoomOptionsSaveError('ต้องมีห้องเรียนอย่างน้อย 1 ห้อง');
+      setRoomOptionsSaveError(`ต้องมี${orgTerms.groupSub}อย่างน้อย 1 รายการ`);
       return;
     }
     if (!onUpdateSchool) {
-      setRoomOptionsSaveError('ไม่พบช่องทางบันทึกการตั้งค่าโรงเรียน');
+      setRoomOptionsSaveError(`ไม่พบช่องทางบันทึกการตั้งค่า${orgTerms.orgUnit}`);
       return;
     }
     setRoomOptionsSaving(true);
@@ -977,7 +980,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
       await onUpdateSchool({ roomOptions });
       updateCustomPresets({ roomOptions });
     } catch (error) {
-      setRoomOptionsSaveError(error instanceof Error ? error.message : 'บันทึกรายการห้องเรียนไม่สำเร็จ');
+      setRoomOptionsSaveError(error instanceof Error ? error.message : `บันทึกรายการ${orgTerms.groupSub}ไม่สำเร็จ`);
     } finally {
       setRoomOptionsSaving(false);
     }
@@ -985,7 +988,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
 
   const handlePrimaryCourseCreditSettingChange = async (showPrimaryCourseCredits: boolean) => {
     if (!onUpdateSchool) {
-      setPrimaryCourseCreditSettingError('ไม่พบช่องทางบันทึกการตั้งค่าโรงเรียน');
+      setPrimaryCourseCreditSettingError(`ไม่พบช่องทางบันทึกการตั้งค่า${orgTerms.orgUnit}`);
       return;
     }
     setSavingPrimaryCourseCreditSetting(true);
@@ -1114,27 +1117,27 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
       if (!result.isInstructionalDay) {
         setAbsenceSweepFeedback({
           type: 'success',
-          text: `วันนี้ (${result.dateStr}) เป็น${result.holidayNameTh || 'วันหยุดเรียน'} ระบบงดส่งแจ้งเตือนขาดเรียนอัตโนมัติ`,
+          text: `วันนี้ (${result.dateStr}) เป็น${result.holidayNameTh || (isSchoolOrg ? 'วันหยุดเรียน' : 'วันหยุดทำการ')} ระบบงดส่งแจ้งเตือนขาดอัตโนมัติ`,
         });
       } else if (dryRun) {
         setAbsenceSweepFeedback({
           type: 'success',
-          text: `ตรวจพบนักเรียนที่ยังไม่สแกนเข้าเรียนและไม่ได้ยื่นใบลา ${result.missingStudentsCount} คน${
+          text: `ตรวจพบ${orgTerms.member}ที่ยังไม่สแกนเข้าและไม่ได้ยื่นใบลา ${result.missingStudentsCount} คน${
             result.consecutiveAbsentCount > 0 ? ` · ขาดต่อเนื่อง ${result.consecutiveAbsentCount} คน` : ''
           }`,
         });
       } else {
         setAbsenceSweepFeedback({
           type: 'success',
-          text: `ส่งแจ้งเตือนแล้ว: ผู้ปกครอง ${result.parentNotificationsStored} รายการ (Push ${result.parentPushDelivered} · Email ${result.parentEmailSent})${
-            result.staffNotified ? ` · แจ้งครู/แอดมิน (Push ${result.staffPushDelivered} · Email ${result.staffEmailSent})` : ''
+          text: `ส่งแจ้งเตือนแล้ว: ${orgTerms.guardian} ${result.parentNotificationsStored} รายการ (Push ${result.parentPushDelivered} · Email ${result.parentEmailSent})${
+            result.staffNotified ? ` · แจ้ง${orgTerms.leader}/แอดมิน (Push ${result.staffPushDelivered} · Email ${result.staffEmailSent})` : ''
           }`,
         });
       }
     } catch (error) {
       setAbsenceSweepFeedback({
         type: 'error',
-        text: error instanceof Error ? error.message : 'ไม่สามารถตรวจสอบรายชื่อนักเรียนยังไม่สแกนเข้าเรียนได้',
+        text: error instanceof Error ? error.message : `ไม่สามารถตรวจสอบรายชื่อ${orgTerms.member}ยังไม่สแกนเข้าได้`,
       });
     } finally {
       setIsRunningAbsenceSweep(false);
@@ -1162,25 +1165,25 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
       if (!result.isInstructionalDay) {
         setSafeCheckoutFeedback({
           type: 'success',
-          text: `วันนี้ (${result.dateStr}) เป็น${result.holidayNameTh || 'วันหยุดเรียน'} ระบบงดส่งแจ้งเตือน Safe Checkout อัตโนมัติ`,
+          text: `วันนี้ (${result.dateStr}) เป็น${result.holidayNameTh || (isSchoolOrg ? 'วันหยุดเรียน' : 'วันหยุดทำการ')} ระบบงดส่งแจ้งเตือน Safe Checkout อัตโนมัติ`,
         });
       } else if (dryRun) {
         setSafeCheckoutFeedback({
           type: 'success',
-          text: `ตรวจพบนักเรียนที่ยังไม่พบการสแกนกลับบ้าน ${result.missingCheckoutCount} คน (กำลังพักอยู่ที่ห้องพยาบาล ${result.infirmaryRestingCount} คน)`,
+          text: `ตรวจพบ${orgTerms.member}ที่ยังไม่พบการสแกนออก ${result.missingCheckoutCount} คน (กำลังพักอยู่ที่${orgTerms.infirmaryTitle} ${result.infirmaryRestingCount} คน)`,
         });
       } else {
         setSafeCheckoutFeedback({
           type: 'success',
-          text: `ส่งแจ้งเตือน Safe Checkout แล้ว: ผู้ปกครอง ${result.parentNotificationsStored} รายการ (Push ${result.parentPushDelivered} · Email ${result.parentEmailSent})${
-            result.staffNotified ? ` · แจ้งครู/แอดมิน (Push ${result.staffPushDelivered} · Email ${result.staffEmailSent})` : ''
+          text: `ส่งแจ้งเตือน Safe Checkout แล้ว: ${orgTerms.guardian} ${result.parentNotificationsStored} รายการ (Push ${result.parentPushDelivered} · Email ${result.parentEmailSent})${
+            result.staffNotified ? ` · แจ้ง${orgTerms.leader}/แอดมิน (Push ${result.staffPushDelivered} · Email ${result.staffEmailSent})` : ''
           }`,
         });
       }
     } catch (error) {
       setSafeCheckoutFeedback({
         type: 'error',
-        text: error instanceof Error ? error.message : 'ไม่สามารถตรวจสอบรายชื่อนักเรียนช่วงเลิกเรียนได้',
+        text: error instanceof Error ? error.message : `ไม่สามารถตรวจสอบรายชื่อ${orgTerms.member}ช่วงเลิกงาน/เลิกเรียนได้`,
       });
     } finally {
       setIsRunningSafeCheckout(false);
@@ -1218,13 +1221,13 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
       setHomeroomDigestFeedback({
         type: 'success',
         text: dryRun
-          ? `สรุปข้อมูลประจำวันแล้ว: พบ ${result.roomsWithAlerts} ห้องเรียนที่มีรายการเฝ้าระวัง จาก ${result.roomsEvaluated} ห้อง`
-          : `ส่งสรุปประจำวันให้ครูประจำชั้นแล้ว ${result.digestsSent} ห้องเรียน (Push ${result.pushDelivered})`,
+          ? `สรุปข้อมูลประจำวันแล้ว: พบ ${result.roomsWithAlerts} ${orgTerms.groupSub}ที่มีรายการเฝ้าระวัง จาก ${result.roomsEvaluated} ${orgTerms.groupSub}`
+          : `ส่งสรุปประจำวันให้${orgTerms.homeroomLeader}แล้ว ${result.digestsSent} ${orgTerms.groupSub} (Push ${result.pushDelivered})`,
       });
     } catch (error) {
       setHomeroomDigestFeedback({
         type: 'error',
-        text: error instanceof Error ? error.message : 'ไม่สามารถประมวลผลสรุปครูประจำชั้นได้',
+        text: error instanceof Error ? error.message : `ไม่สามารถประมวลผลสรุป${orgTerms.homeroomLeader}ได้`,
       });
     } finally {
       setIsRunningHomeroomDigest(false);
@@ -1236,7 +1239,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
     const semesterOptions = [...new Set(generalConfig.semesterOptions.map((term) => term.trim()).filter(Boolean))];
     const staffPositionOptions = [...new Set(generalConfig.staffPositionOptions.map((position) => position.trim()).filter(Boolean))];
     if (semesterOptions.length === 0 || staffPositionOptions.length === 0) {
-      setSaveError('กรุณาระบุภาคเรียนและตำแหน่งบุคลากรอย่างน้อยประเภทละ 1 รายการ');
+      setSaveError(`กรุณาระบุ${orgTerms.termSemesterLabel}และตำแหน่งบุคลากรอย่างน้อยประเภทละ 1 รายการ`);
       return;
     }
     const updated: SystemConfig = {
@@ -1286,7 +1289,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : 'บันทึกการตั้งค่าโรงเรียนไม่สำเร็จ');
+      setSaveError(error instanceof Error ? error.message : `บันทึกการตั้งค่า${orgTerms.orgUnit}ไม่สำเร็จ`);
     }
   };
 
@@ -1314,31 +1317,31 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
       ],
     },
     {
-      groupLabel: lang === 'th' ? 'สถานศึกษา & GPS' : 'Campus & GPS',
+      groupLabel: lang === 'th' ? `${orgTerms.orgUnit} & GPS` : `${orgTerms.orgUnit} & GPS`,
       tone: 'tone-1',
       groupIcon: Building2,
       items: [
         {
           id: 'school_general',
-          label: lang === 'th' ? `ข้อมูล${getOrgTerms(activeSchool.organizationType, lang).orgUnit} & สำรองข้อมูล` : 'General & Backup',
+          label: lang === 'th' ? `ข้อมูล${orgTerms.orgUnit} & สำรองข้อมูล` : 'General & Backup',
           icon: Building2,
         },
-        { id: 'school_gps', label: lang === 'th' ? 'พิกัด GPS & ประตู' : 'Campus GPS & Gates', icon: MapPin },
+        { id: 'school_gps', label: lang === 'th' ? 'พิกัด GPS & จุดลงเวลา' : 'GPS & Check-in Points', icon: MapPin },
         { id: 'attendance_cutoff', label: lang === 'th' ? 'เวลาเข้า-ออก & ตัดสาย' : 'Attendance Cutoff', icon: Clock },
       ],
     },
     {
       groupLabel:
         lang === 'th'
-          ? normalizeOrganizationType(activeSchool.organizationType) === 'school'
+          ? isSchoolOrg
             ? 'บัญชีนักเรียน & ผู้ปกครอง'
-            : `บัญชี${getOrgTerms(activeSchool.organizationType, lang).memberPlural} & ลิงก์เข้าใช้`
+            : `บัญชี${orgTerms.memberPlural} & ลิงก์เข้าใช้`
           : 'Member & Portal Accounts',
       tone: 'tone-7',
       groupIcon: KeyRound,
       items: [
         { id: 'student_accounts', label: lang === 'th' ? 'อนุมัติ & ออกรหัสบัญชี' : 'Accounts & Passwords', icon: KeyRound, adminOnly: true },
-        { id: 'student_login_config', label: lang === 'th' ? `ลิงก์${getOrgTerms(activeSchool.organizationType, lang).orgUnit} & QR` : 'Portal Link & QR', icon: GraduationCap, adminOnly: true },
+        { id: 'student_login_config', label: lang === 'th' ? `ลิงก์${orgTerms.orgUnit} & QR` : 'Portal Link & QR', icon: GraduationCap, adminOnly: true },
       ],
     },
   ];
@@ -1351,8 +1354,6 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
     .filter((section) => section.items.length > 0);
 
   const allVisibleNavItems = settingsNavSections.flatMap((s) => s.items);
-  const activeOrgType = normalizeOrganizationType(activeSchool.organizationType);
-  const orgTerms = getOrgTerms(activeOrgType, lang);
 
   return (
     <div className={`flex flex-col space-y-3 ${getModuleTone('system_settings')}`}>
@@ -1365,7 +1366,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
         description={
           <span className="tabular-nums">
             {lang === 'th'
-              ? `เข้าเรียน ${generalConfig.schoolStartTime} น. · ตัดสาย ${generalConfig.lateCutoffTime} น. · ตัดขาด ${generalConfig.absenceCutoffTime} น.`
+              ? `${isSchoolOrg ? 'เข้าเรียน' : 'เริ่มงาน/อบรม'} ${generalConfig.schoolStartTime} น. · ตัดสาย ${generalConfig.lateCutoffTime} น. · ${isSchoolOrg ? 'ตัดขาด' : 'ตัดขาดงาน/อบรม'} ${generalConfig.absenceCutoffTime} น.`
               : `Start ${generalConfig.schoolStartTime} · Late ${generalConfig.lateCutoffTime} · Absent ${generalConfig.absenceCutoffTime}`}
           </span>
         }
@@ -1471,7 +1472,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
       <div data-guide-id="settings-overview-panel" className="min-w-0 space-y-4">
       {/* TAB 0: UNIFIED SYSTEM CONTROL OPERATIONS OVERVIEW */}
       {activeTab === 'control_overview' && (() => {
-        const policies = getSchoolRolePolicies(activeSchool.id);
+        const policies = getSchoolRolePolicies(activeSchool.id, activeOrgType, lang);
         const enabledPolicyCount = policies.filter((p) => p.enabled).length;
         const policyById = new Map(policies.map((p) => [p.id, p]));
         const adminTeachers = teachers.filter((t) => Boolean(t.isSchoolAdmin));
@@ -1512,10 +1513,10 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
             actorName: currentUser?.fullNameTh || currentUser?.fullNameEn || currentUser?.email || 'Admin',
             actorRole: currentRole,
             actionType: 'feature_flags_update',
-            targetLabel: 'สิทธิ์ใช้งาน AI สำหรับนักเรียน',
-            details: nextAllowAi ? 'อนุญาตให้นักเรียนใช้งาน AI Tutor / Diagnostic' : 'ระงับฟีเจอร์ AI สำหรับนักเรียนชั่วคราว',
+            targetLabel: `สิทธิ์ใช้งาน AI สำหรับ${orgTerms.member}`,
+            details: nextAllowAi ? `อนุญาตให้${orgTerms.member}ใช้งาน AI Tutor / Diagnostic` : `ระงับฟีเจอร์ AI สำหรับ${orgTerms.member}ชั่วคราว`,
           });
-          setQuickSwitchMessage(`${nextAllowAi ? 'เปิด' : 'ปิด'}ฟีเจอร์ AI สำหรับนักเรียนแล้ว`);
+          setQuickSwitchMessage(`${nextAllowAi ? 'เปิด' : 'ปิด'}ฟีเจอร์ AI สำหรับ${orgTerms.member}แล้ว`);
           window.setTimeout(() => setQuickSwitchMessage(null), 2600);
         };
 
@@ -1531,65 +1532,65 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
         }> = [
           {
             id: 'school_gps',
-            category: 'ตำแหน่ง & ประตูสแกน',
+            category: 'ตำแหน่ง & จุดสแกนลงเวลา',
             title: 'พิกัด GPS & รัศมี Geofence',
             statusLabel: gpsConfigured ? 'พร้อมใช้งาน' : 'ยังไม่ปักพิกัด',
             ready: gpsConfigured,
             detail: campusGates.length > 0
-              ? `กำหนดจุดประตูแล้ว ${campusGates.length} จุด · รัศมีหลัก ${activeSchool.geofenceRadiusMeters || 200} ม.`
+              ? `กำหนดจุดสแกนแล้ว ${campusGates.length} จุด · รัศมีหลัก ${activeSchool.geofenceRadiusMeters || 200} ม.`
               : Number.isFinite(activeSchool.latitude)
               ? `พิกัดหลัก ${Number(activeSchool.latitude).toFixed(4)}, ${Number(activeSchool.longitude).toFixed(4)} · รัศมี ${activeSchool.geofenceRadiusMeters || 200} ม.`
-              : 'กรุณาตั้งค่าพิกัดโรงเรียนเพื่อเปิดเช็คชื่อด้วยมือถือในรัศมี',
+              : `กรุณาตั้งค่าพิกัด${orgTerms.orgUnit}เพื่อเปิดเช็คชื่อด้วยมือถือในรัศมี`,
             icon: MapPin,
-            actionLabel: 'ตั้งค่า GPS & ประตู',
+            actionLabel: 'ตั้งค่า GPS & จุดสแกน',
           },
           {
             id: 'school_permissions',
             category: 'ความปลอดภัย & สิทธิ์',
-            title: 'สิทธิ์บทบาทครู / นักเรียน / ผู้ปกครอง',
+            title: `สิทธิ์บทบาท ${orgTerms.roleLabels.teacher} / ${orgTerms.roleLabels.student} / ${orgTerms.roleLabels.parent}`,
             statusLabel: `${enabledPolicyCount}/${policies.length} สิทธิ์เปิดอยู่`,
             ready: enabledPolicyCount > 0,
-            detail: `ครูที่มีสิทธิ์ผู้ดูแล (Admin Switch): ${adminTeachers.length} คน · กำหนดสิทธิ์แยกตามบทบาททันที`,
+            detail: `${orgTerms.leader}ที่มีสิทธิ์ผู้ดูแล (Admin Switch): ${adminTeachers.length} คน · กำหนดสิทธิ์แยกตามบทบาททันที`,
             icon: ShieldCheck,
             actionLabel: 'จัดการสิทธิ์ทั้งหมด',
           },
           {
             id: 'attendance_cutoff',
-            category: 'เวลาเรียน & การมาเรียน',
-            title: 'เวลาเข้าเรียน ตัดสาย และเวลาเลิกเรียน',
+            category: isSchoolOrg ? 'เวลาเรียน & การมาเรียน' : 'เวลาเข้า-ออกงาน/อบรม',
+            title: isSchoolOrg ? 'เวลาเข้าเรียน ตัดสาย และเวลาเลิกเรียน' : 'เวลาเริ่มงาน/อบรม ตัดสาย และเลิกงาน',
             statusLabel: `ตัดสาย ${generalConfig.lateCutoffTime} น.`,
             ready: Boolean(generalConfig.lateCutoffTime && generalConfig.absenceCutoffTime),
-            detail: `เริ่ม ${generalConfig.schoolStartTime} น. · ตัดสาย ${generalConfig.lateCutoffTime} น. · ตัดขาด ${generalConfig.absenceCutoffTime} น. · เลิกเรียน ${generalConfig.checkoutStartTime} น.`,
+            detail: `เริ่ม ${generalConfig.schoolStartTime} น. · ตัดสาย ${generalConfig.lateCutoffTime} น. · ตัดขาด ${generalConfig.absenceCutoffTime} น. · เช็คเอาท์ ${generalConfig.checkoutStartTime} น.`,
             icon: Clock,
-            actionLabel: 'ตั้งค่าเวลาเรียน',
+            actionLabel: isSchoolOrg ? 'ตั้งค่าเวลาเรียน' : 'ตั้งค่าเวลาเข้า-ออก',
           },
           {
             id: 'school_general',
-            category: 'โครงสร้างสถานศึกษา',
-            title: 'ปีการศึกษา ภาคเรียน โลโก้ และข้อมูลหลัก',
-            statusLabel: `ปี ${activeSchool.academicYear}/${activeSchool.currentSemester}`,
+            category: `โครงสร้าง${orgTerms.orgUnit}`,
+            title: `${orgTerms.termYearLabel} ${orgTerms.termSemesterLabel} โลโก้ และประเภทองค์กร`,
+            statusLabel: `${orgTerms.termYearLabel} ${activeSchool.academicYear}/${activeSchool.currentSemester}`,
             ready: Boolean(activeSchool.academicYear && activeSchool.currentSemester),
-            detail: `ระบบเกรด: ${activeSchool.gradingSystem === 'international' ? 'International (A-F)' : 'สพฐ. ไทย (4.00)'} · สำรองข้อมูล JSON ได้ทันที`,
+            detail: `ระบบประเมิน: ${activeSchool.gradingSystem === 'international' ? 'International (A-F)' : isSchoolOrg ? 'สพฐ. ไทย (4.00)' : 'มาตราฐานไทย (0–4)'} · สำรองข้อมูล JSON ได้ทันที`,
             icon: Building2,
-            actionLabel: 'แก้ข้อมูลโรงเรียน',
+            actionLabel: `แก้ข้อมูล${orgTerms.orgUnit}`,
           },
           {
             id: 'student_accounts',
             category: 'บัญชีผู้ใช้งาน',
-            title: 'อนุมัติบัญชี & ลิงก์ล็อกอินโรงเรียน',
-            statusLabel: `รหัส/ล็อกอิน: ${activeSchool.studentLoginIdentifierType === 'student_id_only' ? 'รหัสนักเรียน' : activeSchool.studentLoginIdentifierType === 'email_only' ? 'อีเมล' : 'ทั้งคู่'}`,
+            title: `อนุมัติบัญชี & ลิงก์ล็อกอิน${orgTerms.orgUnit}`,
+            statusLabel: `รหัส/ล็อกอิน: ${activeSchool.studentLoginIdentifierType === 'student_id_only' ? orgTerms.memberIdLabel : activeSchool.studentLoginIdentifierType === 'email_only' ? 'อีเมล' : 'ทั้งคู่'}`,
             ready: true,
-            detail: `นักเรียนในระบบ ${students.length} คน · สร้างบัญชีเป็นชุด ออกรหัสชั่วคราว และตั้งค่าลิงก์ล็อกอินโรงเรียน`,
+            detail: `${orgTerms.memberPlural}ในระบบ ${students.length} คน · สร้างบัญชีเป็นชุด ออกรหัสชั่วคราว และตั้งค่าลิงก์ล็อกอิน${orgTerms.orgUnit}`,
             icon: KeyRound,
-            actionLabel: 'จัดการบัญชีนักเรียน',
+            actionLabel: `จัดการบัญชี${orgTerms.memberPlural}`,
           },
           {
             id: 'pdpa_compliance',
-            category: 'คุ้มครองข้อมูลเด็ก (PDPA)',
-            title: 'ความยินยอมผู้ปกครอง & บันทึกดูข้อมูลอ่อนไหว',
+            category: 'คุ้มครองข้อมูลส่วนบุคคล (PDPA)',
+            title: `ความยินยอม${orgTerms.guardian} & บันทึกดูข้อมูลอ่อนไหว`,
             statusLabel: 'พร้อมกำกับดูแล',
             ready: true,
-            detail: 'ปิดบังเลขบัตร 13 หลักอัตโนมัติ เก็บความยินยอมผู้ปกครอง 4 วัตถุประสงค์ และบันทึก Audit การเปิดดูข้อมูลสุขภาพ/SDQ',
+            detail: `ปิดบังเลขบัตร 13 หลักอัตโนมัติ เก็บความยินยอม 4 วัตถุประสงค์ และบันทึก Audit การเปิดดูข้อมูลสุขภาพ/${isSchoolOrg ? 'SDQ' : 'ประวัติส่วนบุคคล'}`,
             icon: Lock,
             actionLabel: 'จัดการ PDPA & Audit',
           },
@@ -1597,9 +1598,9 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
             id: 'saas_audit',
             category: 'AI & ตรวจสอบย้อนหลัง',
             title: 'แพ็กเกจระบบ สิทธิ์ AI & Audit Log',
-            statusLabel: localFlags.allowStudentsAi === false ? 'AI นักเรียน: ปิด' : 'AI นักเรียน: เปิด',
+            statusLabel: localFlags.allowStudentsAi === false ? `AI ${orgTerms.member}: ปิด` : `AI ${orgTerms.member}: เปิด`,
             ready: true,
-            detail: `บันทึก Audit Log ที่จัดเก็บ ${getAuditLogs(activeSchool.id).length} รายการ · ตรวจสอบการแก้เกรด สลิป และตั้งค่า`,
+            detail: `บันทึก Audit Log ที่จัดเก็บ ${getAuditLogs(activeSchool.id).length} รายการ · ตรวจสอบการแก้คะแนน สลิป และตั้งค่า`,
             icon: Sliders,
             actionLabel: 'เปิด AI & Audit Log',
           },
@@ -1624,21 +1625,23 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
         }> = [
           {
             id: 'student_self_checkin',
-            label: 'เช็คชื่อด้วยมือถือ & GPS สำหรับนักเรียน',
-            desc: 'ให้นักเรียนสแกน QR / เซลฟี่เช็คอินในรัศมี GPS ที่โรงเรียนกำหนด',
+            label: `เช็คชื่อด้วยมือถือ & GPS สำหรับ${orgTerms.memberPlural}`,
+            desc: `ให้${orgTerms.memberPlural}สแกน QR / เซลฟี่เช็คอินในรัศมี GPS ที่${orgTerms.orgUnit}กำหนด`,
             enabled: policyById.get('student_self_checkin')?.enabled !== false,
-            onToggle: () => handleQuickPolicyToggle('student_self_checkin', 'เช็คชื่อด้วยมือถือ & GPS สำหรับนักเรียน'),
+            onToggle: () => handleQuickPolicyToggle('student_self_checkin', `เช็คชื่อด้วยมือถือ & GPS สำหรับ${orgTerms.memberPlural}`),
           },
           {
             id: 'student_view_grades',
-            label: 'ให้นักเรียนดูเกรดและ ปพ. ออนไลน์',
-            desc: 'เปิดสิทธิ์ดูผลคะแนน GPAX และรายงานผลการเรียนด้วยตนเอง',
+            label: isSchoolOrg ? 'ให้นักเรียนดูเกรดและ ปพ. ออนไลน์' : `ให้${orgTerms.memberPlural}ดู${orgTerms.evaluationDoc}ออนไลน์`,
+            desc: isSchoolOrg
+              ? 'เปิดสิทธิ์ดูผลคะแนน GPAX และรายงานผลการเรียนด้วยตนเอง'
+              : `เปิดสิทธิ์ดูผลคะแนนและ${orgTerms.evaluationDoc}ด้วยตนเอง`,
             enabled: policyById.get('student_view_grades')?.enabled !== false,
-            onToggle: () => handleQuickPolicyToggle('student_view_grades', 'ให้นักเรียนดูเกรดและ ปพ. ออนไลน์'),
+            onToggle: () => handleQuickPolicyToggle('student_view_grades', isSchoolOrg ? 'ให้นักเรียนดูเกรดและ ปพ. ออนไลน์' : `ให้${orgTerms.memberPlural}ดู${orgTerms.evaluationDoc}ออนไลน์`),
           },
           {
             id: 'allowStudentsAi',
-            label: 'เปิดใช้งานผู้ช่วย AI สำหรับนักเรียน',
+            label: `เปิดใช้งานผู้ช่วย AI สำหรับ${orgTerms.memberPlural}`,
             desc: 'ควบคุมการเข้าถึง AI Diagnostic, Socratic Tutor และ Career Quest AI',
             enabled: localFlags.allowStudentsAi !== false,
             onToggle: handleQuickStudentAiToggle,
@@ -1652,74 +1655,78 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
           },
           {
             id: 'safeCheckoutAlertEnabled',
-            label: 'แจ้งเตือนปลอดภัยช่วงเลิกเรียน (Safe Checkout Alert)',
-            desc: 'แจ้งเตือนผู้ปกครองเมื่อเด็กเช็คเอาท์ และเตือนครู/ผู้ปกครองหากพ้นเวลาเลิกเรียนแล้วยังไม่พบสแกนออกหรือยังอยู่ห้องพยาบาล',
+            label: isSchoolOrg ? 'แจ้งเตือนปลอดภัยช่วงเลิกเรียน (Safe Checkout Alert)' : 'แจ้งเตือนปลอดภัยช่วงเลิกงาน/อบรม (Safe Checkout Alert)',
+            desc: `แจ้งเตือน${orgTerms.guardian}เมื่อเช็คเอาท์ และเตือน${orgTerms.leader}/${orgTerms.guardian}หากพ้นเวลาแล้วยังไม่พบสแกนออกหรือยังอยู่${orgTerms.infirmaryTitle}`,
             enabled: attendanceAlertPolicy.safeCheckoutAlertEnabled,
             onToggle: () =>
               toggleCareFeatureWithAudit(
                 'safeCheckoutAlertEnabled',
                 attendanceAlertPolicy.safeCheckoutAlertEnabled,
-                'แจ้งเตือนปลอดภัยช่วงเลิกเรียน (Safe Checkout)',
+                'แจ้งเตือนปลอดภัยช่วงเช็คเอาท์ (Safe Checkout)',
               ),
           },
           {
             id: 'parentPickupPassEnabled',
-            label: 'บัตรรับตัวนักเรียน & ผู้มารับแทน (Parent Pickup Pass QR)',
-            desc: 'ให้ผู้ปกครองออก QR Code + รหัส OTP 6 หลักสำหรับผู้มารับแทน รับกลับก่อนเวลา หรือรับตัวจากห้องพยาบาล พร้อมสแกนยืนยันที่ประตู/พยาบาล',
+            label: `บัตรรับตัว${orgTerms.member} & ผู้ประสานงาน (Pickup Pass QR)`,
+            desc: `ให้${orgTerms.guardian}ออก QR Code + รหัส OTP 6 หลักสำหรับยืนยันรับตัวหรือรับกลับก่อนเวลา พร้อมสแกนยืนยันที่จุดคัดกรอง/${orgTerms.infirmaryTitle}`,
             enabled: attendanceAlertPolicy.parentPickupPassEnabled,
             onToggle: () =>
               toggleCareFeatureWithAudit(
                 'parentPickupPassEnabled',
                 attendanceAlertPolicy.parentPickupPassEnabled,
-                'บัตรรับตัวนักเรียนและผู้มารับแทน (Pickup Pass)',
+                `บัตรรับตัว${orgTerms.member} (Pickup Pass)`,
               ),
           },
           {
             id: 'autoNotifyExamEligibilityRisk',
-            label: 'ระบบเฝ้าระวังสิทธิ์สอบอัตโนมัติ (<80% / เสี่ยง มส.)',
-            desc: 'คำนวณเวลาเรียนรายวิชาจากเช็คชื่อรายคาบและใบลา แล้วแจ้งเตือนครูผู้สอน ครูประจำชั้น และผู้ปกครองล่วงหน้า',
+            label: isSchoolOrg ? 'ระบบเฝ้าระวังสิทธิ์สอบอัตโนมัติ (<80% / เสี่ยง มส.)' : 'ระบบเฝ้าระวังเวลาเข้าร่วมอัตโนมัติ (<80%)',
+            desc: isSchoolOrg
+              ? 'คำนวณเวลาเรียนรายวิชาจากเช็คชื่อรายคาบและใบลา แล้วแจ้งเตือนครูผู้สอน ครูประจำชั้น และผู้ปกครองล่วงหน้า'
+              : `คำนวณเวลาเข้าร่วม${orgTerms.course}จากการเช็คชื่อและใบลา แล้วแจ้งเตือน${orgTerms.leader}และ${orgTerms.guardian}ล่วงหน้า`,
             enabled: attendanceAlertPolicy.autoNotifyExamEligibilityRisk,
             onToggle: () =>
               toggleCareFeatureWithAudit(
                 'autoNotifyExamEligibilityRisk',
                 attendanceAlertPolicy.autoNotifyExamEligibilityRisk,
-                'ระบบเฝ้าระวังสิทธิ์สอบอัตโนมัติ (<80% / เสี่ยง มส.)',
+                isSchoolOrg ? 'ระบบเฝ้าระวังสิทธิ์สอบอัตโนมัติ (<80% / เสี่ยง มส.)' : 'ระบบเฝ้าระวังเวลาเข้าร่วมอัตโนมัติ (<80%)',
               ),
           },
           {
             id: 'msRemediationEnabled',
-            label: 'ระบบซ่อมเสริมและบันทึกชดเชยเวลาเรียนแก้ มส.',
-            desc: 'ให้ครูบันทึกชั่วโมงเรียนซ่อมเสริม/งานชดเชย เพื่อหักลดชั่วโมงขาดและคืนสิทธิ์สอบอัตโนมัติพร้อมแจ้งผู้ปกครอง',
+            label: isSchoolOrg ? 'ระบบซ่อมเสริมและบันทึกชดเชยเวลาเรียนแก้ มส.' : 'ระบบบันทึกชั่วโมงชดเชยเวลาเข้าร่วม',
+            desc: isSchoolOrg
+              ? 'ให้ครูบันทึกชั่วโมงเรียนซ่อมเสริม/งานชดเชย เพื่อหักลดชั่วโมงขาดและคืนสิทธิ์สอบอัตโนมัติพร้อมแจ้งผู้ปกครอง'
+              : `ให้${orgTerms.leader}บันทึกชั่วโมงชดเชย เพื่อปรับปรุงสถิติการเข้าร่วมและแจ้งเตือนอัตโนมัติ`,
             enabled: attendanceAlertPolicy.msRemediationEnabled,
             onToggle: () =>
               toggleCareFeatureWithAudit(
                 'msRemediationEnabled',
                 attendanceAlertPolicy.msRemediationEnabled,
-                'ระบบซ่อมเสริมและบันทึกชดเชยแก้ มส.',
+                isSchoolOrg ? 'ระบบซ่อมเสริมและบันทึกชดเชยแก้ มส.' : 'ระบบบันทึกชั่วโมงชดเชย',
               ),
           },
           {
             id: 'academicRiskWarningEnabled',
-            label: 'ระบบเฝ้าระวังเสี่ยงติด ร / งานค้างส่ง & คะแนนเก็บไม่ครบ',
-            desc: 'ตรวจจับนักเรียนที่ค้างส่งงานเกินเกณฑ์หรือคะแนนเก็บสะสมต่ำกว่าเกณฑ์ แล้วแจ้งเตือนครูและผู้ปกครองก่อนตัดเกรด',
+            label: isSchoolOrg ? 'ระบบเฝ้าระวังเสี่ยงติด ร / งานค้างส่ง & คะแนนเก็บไม่ครบ' : `ระบบเฝ้าระวัง${orgTerms.task}ค้างส่ง & ผลประเมินต่ำกว่าเกณฑ์`,
+            desc: `ตรวจจับ${orgTerms.member}ที่ค้างส่งงานเกินเกณฑ์หรือคะแนนสะสมต่ำกว่าเกณฑ์ แล้วแจ้งเตือน${orgTerms.leader}และ${orgTerms.guardian}ก่อนสรุปผล`,
             enabled: attendanceAlertPolicy.academicRiskWarningEnabled,
             onToggle: () =>
               toggleCareFeatureWithAudit(
                 'academicRiskWarningEnabled',
                 attendanceAlertPolicy.academicRiskWarningEnabled,
-                'ระบบเฝ้าระวังเสี่ยงติด ร (งานค้าง & คะแนนเก็บ)',
+                isSchoolOrg ? 'ระบบเฝ้าระวังเสี่ยงติด ร (งานค้าง & คะแนนเก็บ)' : `ระบบเฝ้าระวัง${orgTerms.task}ค้างส่ง & คะแนนสะสม`,
               ),
           },
           {
             id: 'homeroomDigestEnabled',
-            label: 'สรุปแจ้งเตือนประจำวันสำหรับครูประจำชั้น (Homeroom Daily Digest)',
-            desc: 'รวมรายการเด็กยังไม่เช็คอิน อยู่ห้องพยาบาล ยังไม่เช็คเอาท์ เสี่ยง มส. และเสี่ยง ร ของห้อง ส่งให้ครูประจำชั้นวันละ 1 รอบ',
+            label: `สรุปแจ้งเตือนประจำวันสำหรับ${orgTerms.homeroomLeader} (Daily Digest)`,
+            desc: `รวมรายการ${orgTerms.member}ยังไม่เช็คอิน อยู่${orgTerms.infirmaryTitle} ยังไม่เช็คเอาท์ และความเสี่ยงของ${orgTerms.groupSub} ส่งให้${orgTerms.homeroomLeader}วันละ 1 รอบ`,
             enabled: attendanceAlertPolicy.homeroomDigestEnabled,
             onToggle: () =>
               toggleCareFeatureWithAudit(
                 'homeroomDigestEnabled',
                 attendanceAlertPolicy.homeroomDigestEnabled,
-                'สรุปประจำวันครูประจำชั้น (Homeroom Digest)',
+                `สรุปประจำวัน${orgTerms.homeroomLeader} (Daily Digest)`,
               ),
           },
         ];
@@ -1751,7 +1758,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
               <div className="px-4 py-3 border-b border-[var(--color-border)] flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-sm font-bold text-[var(--color-text-title)]">
-                    สถานะการทำงานและควบคุมระบบโรงเรียน (6 ด้านหลัก)
+                    สถานะการทำงานและควบคุมระบบ{orgTerms.orgUnit} (ด้านหลัก)
                   </h2>
                   <p className="text-xs text-[var(--color-text-muted)]">
                     กดเลือกหัวข้อเพื่อเข้าปรับตั้งค่าเชิงลึกได้ทันที
@@ -1873,10 +1880,10 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   <div>
                     <h2 className="text-sm font-bold text-[var(--color-text-title)] flex items-center gap-2">
                       <Users className="w-4 h-4 text-[var(--tone)] shrink-0" />
-                      <span>ครูที่ได้รับสิทธิ์ Admin ({adminTeachers.length})</span>
+                      <span>{orgTerms.leader}ที่ได้รับสิทธิ์ Admin ({adminTeachers.length})</span>
                     </h2>
                     <p className="text-xs text-[var(--color-text-muted)]">
-                      สามารถสลับใช้งานทั้งโหมดครูและโหมด Admin ได้
+                      สามารถสลับใช้งานทั้งโหมด{orgTerms.roleLabels.teacher}และโหมด {orgTerms.roleLabels.admin} ได้
                     </p>
                   </div>
                   {onNavigateModule && (
@@ -1885,7 +1892,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                       onClick={() => onNavigateModule('teachers')}
                       className="text-xs font-semibold text-[var(--color-primary-text)] hover:underline cursor-pointer shrink-0"
                     >
-                      จัดการสิทธิ์ครู →
+                      จัดการสิทธิ์{orgTerms.leader} →
                     </button>
                   )}
                 </div>
@@ -1894,7 +1901,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   {adminTeachers.length === 0 ? (
                     <div className="py-6 text-center space-y-2">
                       <p className="text-xs text-[var(--color-text-muted)]">
-                        ยังไม่มีรายชื่อครูที่เปิดสิทธิ์เป็นผู้ดูแลโรงเรียน (isSchoolAdmin)
+                        ยังไม่มีรายชื่อ{orgTerms.leader}ที่เปิดสิทธิ์เป็นผู้ดูแล{orgTerms.orgUnit} (isSchoolAdmin)
                       </p>
                       {onNavigateModule && (
                         <button
@@ -1902,7 +1909,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                           onClick={() => onNavigateModule('teachers')}
                           className="btn-tool-neutral px-3 py-1.5 mx-auto"
                         >
-                          ไปที่ทะเบียนบุคลากรและครู
+                          ไปที่{orgTerms.leaderPlural}
                         </button>
                       )}
                     </div>
@@ -1915,7 +1922,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                               {t.fullNameTh || t.fullNameEn}
                             </div>
                             <div className="text-[11px] text-[var(--color-text-muted)] truncate">
-                              {t.positionTitle || t.department || 'ครูผู้สอน'} · {t.email || t.teacherIdNumber}
+                              {t.positionTitle || t.department || orgTerms.leader} · {t.email || t.teacherIdNumber}
                             </div>
                           </div>
                           <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 shrink-0">
@@ -2016,7 +2023,11 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-1">
               <div className="space-y-1">
                 <label className="text-[11px] font-semibold text-[var(--color-text-muted)]">
-                  {lang === 'th' ? 'เวลาเริ่มกิจกรรมหน้าเสาธง' : 'School Start Time'}
+                  {lang === 'th'
+                    ? isSchoolOrg
+                      ? 'เวลาเริ่มกิจกรรมหน้าเสาธง'
+                      : 'เวลาเริ่มงาน / เริ่มอบรม'
+                    : 'Start Time'}
                 </label>
                 <input
                   type="time"
@@ -2040,7 +2051,11 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
 
               <div className="space-y-1">
                 <label className="text-[11px] font-semibold text-[var(--color-text-muted)]">
-                  {lang === 'th' ? 'เวลาตัดขาดเรียน (Absence Cutoff)' : 'Absence Cutoff Time'}
+                  {lang === 'th'
+                    ? isSchoolOrg
+                      ? 'เวลาตัดขาดเรียน (Absence Cutoff)'
+                      : 'เวลาตัดขาดงาน/อบรม (Absence Cutoff)'
+                    : 'Absence Cutoff Time'}
                 </label>
                 <input
                   type="time"
@@ -2052,7 +2067,11 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
 
               <div className="space-y-1">
                 <label className="text-[11px] font-semibold text-[var(--color-text-muted)]">
-                  {lang === 'th' ? 'เวลาเริ่มเช็คเอาท์กลับบ้าน' : 'Checkout Start Time'}
+                  {lang === 'th'
+                    ? isSchoolOrg
+                      ? 'เวลาเริ่มเช็คเอาท์กลับบ้าน'
+                      : 'เวลาเริ่มเช็คเอาท์เลิกงาน/อบรม'
+                    : 'Checkout Start Time'}
                 </label>
                 <input
                   type="time"
@@ -2068,15 +2087,15 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                 <BellRing className="w-4 h-4 text-rose-600 dark:text-rose-400" />
                 <h4 className="font-bold text-xs sm:text-sm">
                   {lang === 'th'
-                    ? 'ระบบแจ้งเตือนขาดเรียนอัตโนมัติ & ช่วงผ่อนผัน (เว้นวันหยุดและผู้ที่ยื่นใบลา)'
-                    : 'Automated Absence Alerts & Grace Period (School-Day Aware)'}
+                    ? 'ระบบแจ้งเตือนขาดอัตโนมัติ & ช่วงผ่อนผัน (เว้นวันหยุดและผู้ที่ยื่นใบลา)'
+                    : 'Automated Absence Alerts & Grace Period (Workday Aware)'}
                 </h4>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <label className="text-[11px] font-semibold text-[var(--color-text-muted)]">
-                    {lang === 'th' ? 'ช่วงผ่อนผันหลังเวลาตัดขาดเรียน (Grace Period)' : 'Grace Period After Absence Cutoff'}
+                    {lang === 'th' ? 'ช่วงผ่อนผันหลังเวลาตัดขาด (Grace Period)' : 'Grace Period After Absence Cutoff'}
                   </label>
                   <select
                     value={attendanceAlertPolicy.absenceAlertGraceMinutes}
@@ -2090,7 +2109,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   >
                     {[0, 10, 15, 20, 30, 45, 60].map((min) => (
                       <option key={min} value={min}>
-                        {min === 0 ? '0 นาที (ตรวจทันทีเมื่อพ้นเวลาตัดขาดเรียน)' : `${min} นาที`}
+                        {min === 0 ? '0 นาที (ตรวจทันทีเมื่อพ้นเวลาตัดขาด)' : `${min} นาที`}
                       </option>
                     ))}
                   </select>
@@ -2098,21 +2117,21 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
 
                 <div className="space-y-1">
                   <label className="text-[11px] font-semibold text-[var(--color-text-muted)]">
-                    {lang === 'th' ? 'แจ้งเตือนเฝ้าระวังเมื่อขาดเรียนติดต่อกัน' : 'Consecutive Absence Early Warning'}
+                    {lang === 'th' ? 'แจ้งเตือนเฝ้าระวังเมื่อขาดติดต่อกัน' : 'Consecutive Absence Early Warning'}
                   </label>
                   <select
                     value={attendanceAlertPolicy.consecutiveAbsenceAlertDays}
                     onChange={(e) =>
                       updateAttendancePolicyFlags(
                         { consecutiveAbsenceAlertDays: normalizeConsecutiveAbsenceDays(Number(e.target.value)) },
-                        `ตั้งเกณฑ์แจ้งเตือนขาดเรียนต่อเนื่องเป็น ${normalizeConsecutiveAbsenceDays(Number(e.target.value))} วันเรียนแล้ว`,
+                        `ตั้งเกณฑ์แจ้งเตือนขาดต่อเนื่องเป็น ${normalizeConsecutiveAbsenceDays(Number(e.target.value))} วันแล้ว`,
                       )
                     }
                     className="w-full px-3 py-2 text-xs rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] focus:outline-none focus:ring-2 focus:ring-emerald-600 font-semibold"
                   >
                     {[2, 3, 4, 5].map((days) => (
                       <option key={days} value={days}>
-                        {days} วันเรียนติดต่อกัน
+                        {days} {isSchoolOrg ? 'วันเรียนติดต่อกัน' : 'วันทำการติดต่อกัน'}
                       </option>
                     ))}
                   </select>
@@ -2123,12 +2142,12 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                 <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
                   <div>
                     <p className="text-xs font-bold text-[var(--color-text-title)]">
-                      {lang === 'th' ? 'แจ้งเตือนผู้ปกครองทันทีเมื่อครูบันทึกขาดเรียน' : 'Notify parents immediately when teacher marks absent'}
+                      {lang === 'th' ? `แจ้งเตือน${orgTerms.guardian}ทันทีเมื่อ${orgTerms.leader}บันทึกขาด` : `Notify ${orgTerms.guardian} immediately when ${orgTerms.leader} marks absent`}
                     </p>
                     <p className="text-[11px] text-[var(--color-text-muted)]">
                       {lang === 'th'
-                        ? 'ส่งเข้าศูนย์แจ้งเตือนผู้ปกครอง + Web Push (ใช้ได้แม้ผู้ปกครองไม่มีอีเมล) และ Email สำรองเมื่อมีการเช็คชื่อโฮมรูมหรือรายคาบ'
-                        : 'Sends private parent notification + Web Push (works without email) on homeroom or period absence.'}
+                        ? `ส่งเข้าศูนย์แจ้งเตือน${orgTerms.guardian} + Web Push (ใช้ได้แม้ไม่มีอีเมล) และ Email สำรองเมื่อมีการเช็คชื่อ`
+                        : `Sends private notification + Web Push (works without email) on absence.`}
                     </p>
                   </div>
                   <button
@@ -2137,8 +2156,8 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                       updateAttendancePolicyFlags(
                         { autoNotifyParentOnAbsent: !attendanceAlertPolicy.autoNotifyParentOnAbsent },
                         !attendanceAlertPolicy.autoNotifyParentOnAbsent
-                          ? 'เปิดการแจ้งเตือนผู้ปกครองทันทีเมื่อครูบันทึกขาดเรียนแล้ว'
-                          : 'ปิดการแจ้งเตือนผู้ปกครองทันทีเมื่อครูบันทึกขาดเรียนแล้ว',
+                          ? `เปิดการแจ้งเตือน${orgTerms.guardian}ทันทีเมื่อบันทึกขาดแล้ว`
+                          : `ปิดการแจ้งเตือน${orgTerms.guardian}ทันทีเมื่อบันทึกขาดแล้ว`,
                       )
                     }
                     aria-pressed={attendanceAlertPolicy.autoNotifyParentOnAbsent}
@@ -2155,12 +2174,12 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                 <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
                   <div>
                     <p className="text-xs font-bold text-[var(--color-text-title)]">
-                      {lang === 'th' ? 'แจ้งเตือนครูและผู้บริหารอัตโนมัติหลังพ้นเวลาตัดขาดเรียน' : 'Auto-alert staff after cutoff + grace'}
+                      {lang === 'th' ? `แจ้งเตือน${orgTerms.leader}และผู้บริหารอัตโนมัติหลังพ้นเวลาตัดขาด` : 'Auto-alert staff after cutoff + grace'}
                     </p>
                     <p className="text-[11px] text-[var(--color-text-muted)]">
                       {lang === 'th'
-                        ? 'ระบบตรวจสอบอัตโนมัติวันเปิดเรียนปกติ (ข้ามวันเสาร์-อาทิตย์ วันหยุดราชการ และนักเรียนที่ยื่นใบลาอนุมัติแล้ว)'
-                        : 'Runs automatically on instructional days after cutoff + grace, excluding weekends, holidays, and approved leaves.'}
+                        ? `ระบบตรวจสอบอัตโนมัติในวันทำการปกติ (ข้ามวันเสาร์-อาทิตย์ วันหยุดราชการ และ${orgTerms.member}ที่ยื่นใบลาอนุมัติแล้ว)`
+                        : 'Runs automatically on workdays after cutoff + grace, excluding weekends, holidays, and approved leaves.'}
                     </p>
                   </div>
                   <button
@@ -2169,8 +2188,8 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                       updateAttendancePolicyFlags(
                         { autoNotifyMissingCheckinAfterCutoff: !attendanceAlertPolicy.autoNotifyMissingCheckinAfterCutoff },
                         !attendanceAlertPolicy.autoNotifyMissingCheckinAfterCutoff
-                          ? 'เปิดระบบแจ้งเตือนครูและผู้บริหารหลังพ้นเวลาตัดขาดเรียนแล้ว'
-                          : 'ปิดระบบแจ้งเตือนครูและผู้บริหารหลังพ้นเวลาตัดขาดเรียนแล้ว',
+                          ? `เปิดระบบแจ้งเตือน${orgTerms.leader}และผู้บริหารหลังพ้นเวลาตัดขาดแล้ว`
+                          : `ปิดระบบแจ้งเตือน${orgTerms.leader}และผู้บริหารหลังพ้นเวลาตัดขาดแล้ว`,
                       )
                     }
                     aria-pressed={attendanceAlertPolicy.autoNotifyMissingCheckinAfterCutoff}
@@ -2187,12 +2206,12 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                 <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
                   <div>
                     <p className="text-xs font-bold text-[var(--color-text-title)]">
-                      {lang === 'th' ? 'แจ้งเตือนผู้ปกครองอัตโนมัติเมื่อนักเรียนยังไม่สแกนเข้าเรียน' : 'Auto-notify parents for missing check-in after cutoff'}
+                      {lang === 'th' ? `แจ้งเตือน${orgTerms.guardian}อัตโนมัติเมื่อ${orgTerms.member}ยังไม่สแกนเข้า` : `Auto-notify ${orgTerms.guardian} for missing check-in after cutoff`}
                     </p>
                     <p className="text-[11px] text-[var(--color-text-muted)]">
                       {lang === 'th'
-                        ? 'ส่งข้อความเตือนผู้ปกครองพร้อมปุ่ม "แจ้งเหตุผล / ยื่นใบลา" ออนไลน์ทันที (ส่งไม่ซ้ำในวันเดียวกัน)'
-                        : 'Sends deduplicated private alerts with an inline excuse/leave reply button for parents.'}
+                        ? `ส่งข้อความเตือน${orgTerms.guardian}พร้อมปุ่ม "แจ้งเหตุผล / ยื่นใบลา" ออนไลน์ทันที (ส่งไม่ซ้ำในวันเดียวกัน)`
+                        : `Sends deduplicated private alerts with an inline excuse/leave reply button.`}
                     </p>
                   </div>
                   <button
@@ -2201,8 +2220,8 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                       updateAttendancePolicyFlags(
                         { autoNotifyParentsMissingCheckin: !attendanceAlertPolicy.autoNotifyParentsMissingCheckin },
                         !attendanceAlertPolicy.autoNotifyParentsMissingCheckin
-                          ? 'เปิดการแจ้งเตือนผู้ปกครองอัตโนมัติเมื่อเด็กยังไม่สแกนเข้าเรียนแล้ว'
-                          : 'ปิดการแจ้งเตือนผู้ปกครองอัตโนมัติเมื่อเด็กยังไม่สแกนเข้าเรียนแล้ว',
+                          ? `เปิดการแจ้งเตือน${orgTerms.guardian}อัตโนมัติเมื่อยังไม่สแกนเข้าแล้ว`
+                          : `ปิดการแจ้งเตือน${orgTerms.guardian}อัตโนมัติเมื่อยังไม่สแกนเข้าแล้ว`,
                       )
                     }
                     aria-pressed={attendanceAlertPolicy.autoNotifyParentsMissingCheckin}
@@ -2225,7 +2244,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                 <div className="flex items-center gap-2 text-[var(--color-text-title)]">
                   <ShieldAlert className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                   <h4 className="font-bold text-sm">
-                    {lang === 'th' ? 'ตรวจสอบนักเรียนยังไม่สแกนเข้าเรียนวันนี้' : 'Check Missing Student Check-Ins Today'}
+                    {lang === 'th' ? `ตรวจสอบ${orgTerms.member}ยังไม่สแกนเข้าวันนี้` : `Check Missing ${orgTerms.member} Check-Ins Today`}
                   </h4>
                 </div>
                 <p className="text-[11px] text-[var(--color-text-muted)]">
@@ -2284,11 +2303,11 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                     }`}
                   >
                     {absenceSweepPreview.isInstructionalDay
-                      ? 'วันเปิดเรียนปกติ'
-                      : absenceSweepPreview.holidayNameTh || 'วันหยุดเรียน'}
+                      ? (isSchoolOrg ? 'วันเปิดเรียนปกติ' : 'วันทำการปกติ')
+                      : absenceSweepPreview.holidayNameTh || (isSchoolOrg ? 'วันหยุดเรียน' : 'วันหยุดทำการ')}
                   </span>
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 font-semibold text-rose-800 dark:text-rose-200">
-                    ยังไม่สแกนเข้าเรียน {absenceSweepPreview.missingStudentsCount} คน
+                    ยังไม่สแกนเข้า {absenceSweepPreview.missingStudentsCount} คน
                   </span>
                 </div>
 
@@ -2308,7 +2327,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                 {absenceSweepPreview.consecutiveAbsentStudents.length > 0 && (
                   <div className="p-3 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 space-y-1.5">
                     <p className="text-xs font-bold text-amber-900 dark:text-amber-200">
-                      นักเรียนที่ขาดเรียนติดต่อกัน ≥ {absenceSweepPreview.consecutiveThresholdDays} วันเรียน ({absenceSweepPreview.consecutiveAbsentCount} คน)
+                      {orgTerms.member}ที่ขาดติดต่อกัน ≥ {absenceSweepPreview.consecutiveThresholdDays} วัน ({absenceSweepPreview.consecutiveAbsentCount} คน)
                     </p>
                     <div className="space-y-1">
                       {absenceSweepPreview.consecutiveAbsentStudents.slice(0, 10).map((item) => (
@@ -2331,13 +2350,13 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   <HeartPulse className="w-4 h-4 text-teal-600 dark:text-teal-400" />
                   <h4 className="font-bold text-sm">
                     {lang === 'th'
-                      ? 'แจ้งเตือนปลอดภัยช่วงเลิกเรียน (Safe Checkout Alert & ห้องพยาบาล)'
+                      ? `แจ้งเตือนปลอดภัยช่วงเช็คเอาท์ (Safe Checkout Alert & ${orgTerms.infirmaryTitle})`
                       : 'Safe Checkout Alert & Infirmary Monitoring'}
                   </h4>
                 </div>
                 <p className="text-[11px] text-[var(--color-text-muted)]">
                   {lang === 'th'
-                    ? `เตือนผู้ปกครองทันทีเมื่อเช็คเอาท์กลับบ้าน และแจ้งเตือนอัตโนมัติหลังเลิกเรียน ${generalConfig.checkoutStartTime} น. + ผ่อนผัน ${attendanceAlertPolicy.checkoutAlertGraceMinutes} นาที หากยังไม่สแกนออกหรือยังพักอยู่ห้องพยาบาล`
+                    ? `เตือน${orgTerms.guardian}ทันทีเมื่อเช็คเอาท์ และแจ้งเตือนอัตโนมัติหลังเวลา ${generalConfig.checkoutStartTime} น. + ผ่อนผัน ${attendanceAlertPolicy.checkoutAlertGraceMinutes} นาที หากยังไม่สแกนออกหรือยังพักอยู่${orgTerms.infirmaryTitle}`
                     : `Instant check-out alerts + automated sweep ${attendanceAlertPolicy.checkoutAlertGraceMinutes}m after ${generalConfig.checkoutStartTime}, including infirmary resting cases.`}
                 </p>
               </div>
@@ -2349,7 +2368,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   className="px-3.5 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:bg-[var(--color-border)]/40 text-xs font-semibold text-[var(--color-text-title)] flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isRunningSafeCheckout ? 'animate-spin' : ''}`} />
-                  <span>{lang === 'th' ? 'ตรวจยังไม่เช็คเอาท์ / ห้องพยาบาล' : 'Preview Missing Checkout'}</span>
+                  <span>{lang === 'th' ? `ตรวจยังไม่เช็คเอาท์ / ${orgTerms.infirmaryTitle}` : 'Preview Missing Checkout'}</span>
                 </button>
                 <button
                   type="button"
@@ -2358,7 +2377,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   className="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer disabled:opacity-60"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>{lang === 'th' ? 'ส่งแจ้งเตือนเลิกเรียนทันที' : 'Send Safe Checkout Alerts'}</span>
+                  <span>{lang === 'th' ? 'ส่งแจ้งเตือน Safe Checkout ทันที' : 'Send Safe Checkout Alerts'}</span>
                 </button>
               </div>
             </div>
@@ -2366,21 +2385,21 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1">
                 <label className="text-[11px] font-semibold text-[var(--color-text-muted)]">
-                  {lang === 'th' ? 'ช่วงผ่อนผันหลังเวลาเลิกเรียนก่อนแจ้งเตือนอัตโนมัติ' : 'Grace Period After Dismissal Cutoff'}
+                  {lang === 'th' ? 'ช่วงผ่อนผันหลังเวลาเช็คเอาท์ก่อนแจ้งเตือนอัตโนมัติ' : 'Grace Period After Checkout Cutoff'}
                 </label>
                 <select
                   value={attendanceAlertPolicy.checkoutAlertGraceMinutes}
                   onChange={(e) =>
                     updateAttendancePolicyFlags(
                       { checkoutAlertGraceMinutes: normalizeCheckoutGraceMinutes(Number(e.target.value)) },
-                      `ตั้งช่วงผ่อนผันหลังเวลาเลิกเรียนเป็น ${normalizeCheckoutGraceMinutes(Number(e.target.value))} นาทีแล้ว`,
+                      `ตั้งช่วงผ่อนผันหลังเวลาเช็คเอาท์เป็น ${normalizeCheckoutGraceMinutes(Number(e.target.value))} นาทีแล้ว`,
                     )
                   }
                   className="w-full px-3 py-2 text-xs rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] focus:outline-none focus:ring-2 focus:ring-emerald-600 font-semibold"
                 >
                   {[0, 10, 15, 20, 30, 45, 60].map((min) => (
                     <option key={min} value={min}>
-                      {min === 0 ? '0 นาที (ตรวจทันทีเมื่อถึงเวลาเลิกเรียน)' : `${min} นาที`}
+                      {min === 0 ? '0 นาที (ตรวจทันทีเมื่อถึงเวลาเช็คเอาท์)' : `${min} นาที`}
                     </option>
                   ))}
                 </select>
@@ -2389,10 +2408,10 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
               <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
                 <div>
                   <p className="text-xs font-bold text-[var(--color-text-title)]">
-                    {lang === 'th' ? 'แจ้งผู้ปกครองทันทีเมื่อลูกเช็คเอาท์กลับบ้าน' : 'Notify parents immediately on check-out'}
+                    {lang === 'th' ? `แจ้ง${orgTerms.guardian}ทันทีเมื่อ${orgTerms.member}เช็คเอาท์` : `Notify ${orgTerms.guardian} immediately on check-out`}
                   </p>
                   <p className="text-[11px] text-[var(--color-text-muted)]">
-                    {lang === 'th' ? 'รองรับทั้งการสแกนหน้าประตูและนักเรียนเช็คเอาท์ด้วยตนเอง' : 'Covers both gate scans and student self-checkouts'}
+                    {lang === 'th' ? `รองรับทั้งการสแกนหน้าจุดตรวจและ${orgTerms.member}เช็คเอาท์ด้วยตนเอง` : 'Covers both gate scans and self-checkouts'}
                   </p>
                 </div>
                 <button
@@ -2401,8 +2420,8 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                     updateAttendancePolicyFlags(
                       { autoNotifyParentOnCheckout: !attendanceAlertPolicy.autoNotifyParentOnCheckout },
                       !attendanceAlertPolicy.autoNotifyParentOnCheckout
-                        ? 'เปิดการแจ้งเตือนผู้ปกครองทันทีเมื่อเช็คเอาท์กลับบ้านแล้ว'
-                        : 'ปิดการแจ้งเตือนผู้ปกครองทันทีเมื่อเช็คเอาท์กลับบ้านแล้ว',
+                        ? `เปิดการแจ้งเตือน${orgTerms.guardian}ทันทีเมื่อเช็คเอาท์แล้ว`
+                        : `ปิดการแจ้งเตือน${orgTerms.guardian}ทันทีเมื่อเช็คเอาท์แล้ว`,
                     )
                   }
                   aria-pressed={attendanceAlertPolicy.autoNotifyParentOnCheckout}
@@ -2421,13 +2440,13 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
               <div>
                 <p className="text-xs font-bold text-[var(--color-text-title)]">
                   {lang === 'th'
-                    ? 'แจ้งเตือนครูและผู้ปกครองอัตโนมัติเมื่อพ้นเวลาเลิกเรียนแล้วยังไม่พบสแกนออก / อยู่ห้องพยาบาล'
-                    : 'Auto-alert staff & parents for missing check-out / resting in infirmary'}
+                    ? `แจ้งเตือน${orgTerms.leader}และ${orgTerms.guardian}อัตโนมัติเมื่อพ้นเวลาแล้วยังไม่พบสแกนออก / อยู่${orgTerms.infirmaryTitle}`
+                    : 'Auto-alert staff & coordinators for missing check-out / resting in infirmary'}
                 </p>
                 <p className="text-[11px] text-[var(--color-text-muted)]">
                   {lang === 'th'
-                    ? 'ตรวจจับเด็กที่สแกนเข้าเรียนแล้วแต่ยังไม่เช็คเอาท์ รวมถึงกรณีกำลังพักรักษาตัวอยู่ที่ห้องพยาบาลในวันนั้น'
-                    : 'Automatically sweeps checked-in students missing check-out and active infirmary cases after grace period.'}
+                    ? `ตรวจจับ${orgTerms.member}ที่สแกนเข้าแล้วแต่ยังไม่เช็คเอาท์ รวมถึงกรณีกำลังพักรักษาตัวอยู่ที่${orgTerms.infirmaryTitle}ในวันนั้น`
+                    : 'Automatically sweeps checked-in members missing check-out and active infirmary cases after grace period.'}
                 </p>
               </div>
               <button
@@ -2436,8 +2455,8 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   updateAttendancePolicyFlags(
                     { safeCheckoutAlertEnabled: !attendanceAlertPolicy.safeCheckoutAlertEnabled },
                     !attendanceAlertPolicy.safeCheckoutAlertEnabled
-                      ? 'เปิดระบบแจ้งเตือนปลอดภัยช่วงเลิกเรียนอัตโนมัติแล้ว'
-                      : 'ปิดระบบแจ้งเตือนปลอดภัยช่วงเลิกเรียนอัตโนมัติแล้ว',
+                      ? 'เปิดระบบแจ้งเตือนปลอดภัยช่วงเช็คเอาท์อัตโนมัติแล้ว'
+                      : 'ปิดระบบแจ้งเตือนปลอดภัยช่วงเช็คเอาท์อัตโนมัติแล้ว',
                   )
                 }
                 aria-pressed={attendanceAlertPolicy.safeCheckoutAlertEnabled}
@@ -2472,10 +2491,10 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                     {safeCheckoutPreview.dateStr} ({safeCheckoutPreview.nowTimeBangkok} น.)
                   </span>
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 font-semibold text-amber-800 dark:text-amber-200">
-                    ยังไม่สแกนกลับบ้าน {safeCheckoutPreview.missingCheckoutCount} คน
+                    ยังไม่สแกนออก {safeCheckoutPreview.missingCheckoutCount} คน
                   </span>
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 font-semibold text-rose-800 dark:text-rose-200">
-                    อยู่ห้องพยาบาล {safeCheckoutPreview.infirmaryRestingCount} คน
+                    อยู่{orgTerms.infirmaryTitle} {safeCheckoutPreview.infirmaryRestingCount} คน
                   </span>
                 </div>
 
@@ -2487,11 +2506,11 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                           <span className="font-semibold text-[var(--color-text-title)]">{student.fullName}</span>
                           {student.reason === 'resting_in_infirmary' ? (
                             <span className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200 text-[10px] font-bold">
-                              🏥 ห้องพยาบาล{student.bedNumber ? ` (${student.bedNumber})` : ''}{student.symptoms ? ` · ${student.symptoms}` : ''}
+                              🏥 {orgTerms.infirmaryTitle}{student.bedNumber ? ` (${student.bedNumber})` : ''}{student.symptoms ? ` · ${student.symptoms}` : ''}
                             </span>
                           ) : (
                             <span className="ml-2 text-[11px] text-[var(--color-text-muted)]">
-                              เข้าเรียน {student.checkInTime || '-'} น. · ยังไม่เช็คเอาท์
+                              สแกนเข้า {student.checkInTime || '-'} น. · ยังไม่เช็คเอาท์
                             </span>
                           )}
                         </div>
@@ -2511,8 +2530,10 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
               <GraduationCap className="w-4 h-4 text-amber-600 dark:text-amber-400" />
               <h4 className="font-bold text-sm">
                 {lang === 'th'
-                  ? 'ระบบเฝ้าระวังสิทธิ์สอบอัตโนมัติ (เตือนล่วงหน้าก่อนเวลาเรียนต่ำกว่า 80% / เสี่ยง มส.)'
-                  : 'Automated Exam Eligibility Early Warning (<80% Threshold)'}
+                  ? isSchoolOrg
+                    ? 'ระบบเฝ้าระวังสิทธิ์สอบอัตโนมัติ (เตือนล่วงหน้าก่อนเวลาเรียนต่ำกว่า 80% / เสี่ยง มส.)'
+                    : 'ระบบเฝ้าระวังเวลาเข้าร่วมอัตโนมัติ (เตือนล่วงหน้าก่อนต่ำกว่าเกณฑ์ 80%)'
+                  : 'Automated Attendance Eligibility Early Warning (<80% Threshold)'}
               </h4>
             </div>
 
@@ -2526,14 +2547,14 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   onChange={(e) =>
                     updateAttendancePolicyFlags(
                       { examEligibilityWarningThresholdPercent: normalizeExamWarningThresholdPercent(Number(e.target.value)) },
-                      `ตั้งเกณฑ์แจ้งเตือนล่วงหน้าก่อนเสี่ยง มส. เป็นต่ำกว่า ${normalizeExamWarningThresholdPercent(Number(e.target.value))}% แล้ว`,
+                      `ตั้งเกณฑ์แจ้งเตือนล่วงหน้าก่อนต่ำกว่า 80% เป็น ${normalizeExamWarningThresholdPercent(Number(e.target.value))}% แล้ว`,
                     )
                   }
                   className="w-full px-3 py-2 text-xs rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] focus:outline-none focus:ring-2 focus:ring-emerald-600 font-semibold"
                 >
                   {[82, 85, 88, 90].map((pct) => (
                     <option key={pct} value={pct}>
-                      ต่ำกว่า {pct}% (เตือนล่วงหน้าก่อนเกณฑ์ มส. 80%)
+                      ต่ำกว่า {pct}% ({isSchoolOrg ? 'เตือนล่วงหน้าก่อนเกณฑ์ มส. 80%' : 'เตือนล่วงหน้าก่อนเกณฑ์ 80%'})
                     </option>
                   ))}
                 </select>
@@ -2542,12 +2563,12 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
               <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
                 <div>
                   <p className="text-xs font-bold text-[var(--color-text-title)]">
-                    {lang === 'th' ? 'เตือนครูผู้สอน ครูประจำชั้น & ผู้ปกครองอัตโนมัติ' : 'Auto-notify subject & homeroom teachers + parents'}
+                    {lang === 'th' ? `เตือน${orgTerms.leader} ${orgTerms.homeroomLeader} & ${orgTerms.guardian}อัตโนมัติ` : `Auto-notify ${orgTerms.leader} & ${orgTerms.guardian}`}
                   </p>
                   <p className="text-[11px] text-[var(--color-text-muted)]">
                     {lang === 'th'
-                      ? 'คำนวณจากการเช็คชื่อรายคาบและใบลาที่อนุมัติแล้ว ส่งเตือนทันทีเมื่อเข้าใกล้เกณฑ์ มส.'
-                      : 'Evaluated from period attendance and approved leaves whenever logs update.'}
+                      ? `คำนวณจากการเช็คชื่อและใบลาที่อนุมัติแล้ว ส่งเตือนทันทีเมื่อเข้าใกล้เกณฑ์ขั้นต่ำ`
+                      : 'Evaluated from attendance and approved leaves whenever logs update.'}
                   </p>
                 </div>
                 <button
@@ -2556,7 +2577,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                     toggleCareFeatureWithAudit(
                       'autoNotifyExamEligibilityRisk',
                       attendanceAlertPolicy.autoNotifyExamEligibilityRisk,
-                      'ระบบเฝ้าระวังสิทธิ์สอบอัตโนมัติ (<80% / เสี่ยง มส.)',
+                      isSchoolOrg ? 'ระบบเฝ้าระวังสิทธิ์สอบอัตโนมัติ (<80% / เสี่ยง มส.)' : 'ระบบเฝ้าระวังเวลาเข้าร่วมอัตโนมัติ (<80%)',
                     )
                   }
                   aria-pressed={attendanceAlertPolicy.autoNotifyExamEligibilityRisk}
@@ -2575,12 +2596,16 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
               <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
                 <div>
                   <p className="text-xs font-bold text-[var(--color-text-title)]">
-                    {lang === 'th' ? 'เปิดระบบซ่อมเสริมและบันทึกชดเชยเวลาเรียนแก้ มส.' : 'Enable MS Remediation & Make-up Hour Log'}
+                    {lang === 'th'
+                      ? isSchoolOrg
+                        ? 'เปิดระบบซ่อมเสริมและบันทึกชดเชยเวลาเรียนแก้ มส.'
+                        : 'เปิดระบบบันทึกชั่วโมงชดเชยเวลาเข้าร่วม'
+                      : 'Enable Make-up Hour Log'}
                   </p>
                   <p className="text-[11px] text-[var(--color-text-muted)]">
                     {lang === 'th'
-                      ? 'อนุญาตให้ครูและผู้บริหารบันทึกชั่วโมงชดเชยเพื่อคืนสิทธิ์สอบให้นักเรียน'
-                      : 'Allow teachers/admins to credit approved make-up hours.'}
+                      ? `อนุญาตให้${orgTerms.leader}และผู้บริหารบันทึกชั่วโมงชดเชยให้${orgTerms.member}`
+                      : `Allow ${orgTerms.leader} / admins to credit approved make-up hours.`}
                   </p>
                 </div>
                 <button
@@ -2589,7 +2614,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                     toggleCareFeatureWithAudit(
                       'msRemediationEnabled',
                       attendanceAlertPolicy.msRemediationEnabled,
-                      'ระบบซ่อมเสริมและบันทึกชดเชยแก้ มส.',
+                      isSchoolOrg ? 'ระบบซ่อมเสริมและบันทึกชดเชยแก้ มส.' : 'ระบบบันทึกชั่วโมงชดเชย',
                     )
                   }
                   aria-pressed={attendanceAlertPolicy.msRemediationEnabled}
@@ -2606,12 +2631,12 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
               <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
                 <div>
                   <p className="text-xs font-bold text-[var(--color-text-title)]">
-                    {lang === 'th' ? 'แจ้งผู้ปกครองอัตโนมัติเมื่อบันทึกชั่วโมงซ่อมเสริม' : 'Auto-notify parent when remediation is logged'}
+                    {lang === 'th' ? `แจ้ง${orgTerms.guardian}อัตโนมัติเมื่อบันทึกชั่วโมงชดเชย` : `Auto-notify ${orgTerms.guardian} when make-up hour is logged`}
                   </p>
                   <p className="text-[11px] text-[var(--color-text-muted)]">
                     {lang === 'th'
-                      ? 'ส่งแจ้งเตือนผู้ปกครองทันทีเมื่อครูบันทึกการซ่อมเสริมหรือชดเชยเวลาเรียน'
-                      : 'Notifies parents immediately upon make-up hour entry.'}
+                      ? `ส่งแจ้งเตือน${orgTerms.guardian}ทันทีเมื่อ${orgTerms.leader}บันทึกการชดเชยเวลา`
+                      : 'Notifies immediately upon make-up hour entry.'}
                   </p>
                 </div>
                 <button
@@ -2620,8 +2645,8 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                     updateAttendancePolicyFlags(
                       { autoNotifyParentOnRemediation: !attendanceAlertPolicy.autoNotifyParentOnRemediation },
                       !attendanceAlertPolicy.autoNotifyParentOnRemediation
-                        ? 'เปิดการแจ้งผู้ปกครองเมื่อบันทึกซ่อมเสริม มส. แล้ว'
-                        : 'ปิดการแจ้งผู้ปกครองเมื่อบันทึกซ่อมเสริม มส. แล้ว',
+                        ? `เปิดการแจ้ง${orgTerms.guardian}เมื่อบันทึกชดเชยเวลาแล้ว`
+                        : `ปิดการแจ้ง${orgTerms.guardian}เมื่อบันทึกชดเชยเวลาแล้ว`,
                     )
                   }
                   aria-pressed={attendanceAlertPolicy.autoNotifyParentOnRemediation}
@@ -2644,8 +2669,8 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                 <QrCode className="w-4 h-4 text-sky-600 dark:text-sky-400" />
                 <h4 className="font-bold text-sm">
                   {lang === 'th'
-                    ? 'บัตรรับตัวนักเรียน & ผู้มารับแทน (Parent Pickup Pass QR / OTP)'
-                    : 'Parent Pickup Pass & Delegate Authorization'}
+                    ? `บัตรรับตัว${orgTerms.member} & ผู้ประสานงาน (Pickup Pass QR / OTP)`
+                    : 'Pickup Pass & Delegate Authorization'}
                 </h4>
               </div>
               <button
@@ -2654,7 +2679,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   toggleCareFeatureWithAudit(
                     'parentPickupPassEnabled',
                     attendanceAlertPolicy.parentPickupPassEnabled,
-                    'บัตรรับตัวนักเรียนและผู้มารับแทน (Pickup Pass)',
+                    `บัตรรับตัว${orgTerms.member} (Pickup Pass)`,
                   )
                 }
                 aria-pressed={attendanceAlertPolicy.parentPickupPassEnabled}
@@ -2669,18 +2694,18 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
             </div>
             <p className="text-xs text-[var(--color-text-muted)]">
               {lang === 'th'
-                ? 'ผู้ปกครองสามารถสร้าง QR / รหัส OTP 6 หลักชั่วคราวในพอร์ทัลผู้ปกครอง เพื่อระบุผู้มารับแทน รับกลับก่อนเวลา หรือรับจากห้องพยาบาล ให้ครูปกครองและพยาบาลสแกนยืนยันตัวตนก่อนส่งตัวเด็ก'
-                : 'Allows parents to issue temporary QR + 6-char OTP pickup passes verified at gate or infirmary.'}
+                ? `${orgTerms.guardian}สามารถสร้าง QR / รหัส OTP 6 หลักชั่วคราวใน${orgTerms.portalTitle} เพื่อยืนยันรับตัว ออกก่อนเวลา หรือรับจาก${orgTerms.infirmaryTitle}`
+                : 'Allows issuing temporary QR + 6-char OTP passes verified at gate or infirmary.'}
             </p>
             <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
               <div>
                 <p className="text-xs font-bold text-[var(--color-text-title)]">
-                  {lang === 'th' ? 'บังคับแสดงบัตรรับตัวเมื่อรับกลับก่อนเวลาเลิกเรียน' : 'Require Pickup Pass for early dismissal'}
+                  {lang === 'th' ? 'บังคับแสดงบัตรรับตัวเมื่อออกก่อนเวลา' : 'Require Pickup Pass for early exit'}
                 </p>
                 <p className="text-[11px] text-[var(--color-text-muted)]">
                   {lang === 'th'
-                    ? 'แนะนำให้จุดรับ-ส่งและห้องพยาบาลตรวจสอบบัตรรับตัวก่อนอนุญาตให้ออกนอกโรงเรียนก่อนเวลา'
-                    : 'Flags early dismissals at gate and infirmary to verify an active pass.'}
+                    ? `แนะนำให้จุดคัดกรองและ${orgTerms.infirmaryTitle}ตรวจสอบบัตรรับตัวก่อนอนุญาตให้ออกนอก${orgTerms.orgUnit}ก่อนเวลา`
+                    : 'Flags early exits at gate and infirmary to verify an active pass.'}
                 </p>
               </div>
               <button
@@ -2689,7 +2714,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   updateAttendancePolicyFlags(
                     { requirePickupPassForEarlyExit: !attendanceAlertPolicy.requirePickupPassForEarlyExit },
                     !attendanceAlertPolicy.requirePickupPassForEarlyExit
-                      ? 'เปิดข้อกำหนดตรวจสอบบัตรรับตัวสำหรับรับกลับก่อนเวลาแล้ว'
+                      ? 'เปิดข้อกำหนดตรวจสอบบัตรรับตัวสำหรับออกก่อนเวลาแล้ว'
                       : 'ปิดข้อกำหนดบังคับบัตรรับตัวก่อนเวลาแล้ว',
                   )
                 }
@@ -2705,15 +2730,17 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
             </div>
           </div>
 
-          {/* Card: Academic Risk Warning (เสี่ยงติด ร) */}
+          {/* Card: Academic Risk Warning */}
           <div className="bg-[var(--color-card)] rounded-2xl p-5 border border-[var(--color-border)] shadow-xs space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-[var(--color-text-title)]">
                 <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400" />
                 <h4 className="font-bold text-sm">
                   {lang === 'th'
-                    ? 'ระบบเฝ้าระวังเสี่ยงติด "ร" (งานค้างส่ง & คะแนนเก็บไม่ครบ)'
-                    : 'Academic Risk Early Warning (Missing Assignments & Low Coursework)'}
+                    ? isSchoolOrg
+                      ? 'ระบบเฝ้าระวังเสี่ยงติด "ร" (งานค้างส่ง & คะแนนเก็บไม่ครบ)'
+                      : `ระบบเฝ้าระวัง${orgTerms.task}ค้างส่ง & ผลประเมินต่ำกว่าเกณฑ์`
+                    : 'Performance Risk Early Warning (Missing Tasks & Low Scores)'}
                 </h4>
               </div>
               <button
@@ -2722,7 +2749,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   toggleCareFeatureWithAudit(
                     'academicRiskWarningEnabled',
                     attendanceAlertPolicy.academicRiskWarningEnabled,
-                    'ระบบเฝ้าระวังเสี่ยงติด ร (งานค้าง & คะแนนเก็บ)',
+                    isSchoolOrg ? 'ระบบเฝ้าระวังเสี่ยงติด ร (งานค้าง & คะแนนเก็บ)' : `ระบบเฝ้าระวัง${orgTerms.task}ค้างส่ง & คะแนนสะสม`,
                   )
                 }
                 aria-pressed={attendanceAlertPolicy.academicRiskWarningEnabled}
@@ -2739,7 +2766,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-1">
                 <label className="text-[11px] font-semibold text-[var(--color-text-muted)]">
-                  {lang === 'th' ? 'เกณฑ์งานค้างเลยกำหนด (ชิ้น)' : 'Missing Assignments Threshold'}
+                  {lang === 'th' ? `เกณฑ์${orgTerms.task}ค้างเลยกำหนด (ชิ้น)` : 'Missing Tasks Threshold'}
                 </label>
                 <select
                   value={attendanceAlertPolicy.academicRiskMissingAssignmentsThreshold}
@@ -2747,7 +2774,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                     const next = normalizeAcademicRiskMissingThreshold(Number(e.target.value));
                     updateAttendancePolicyFlags(
                       { academicRiskMissingAssignmentsThreshold: next },
-                      `ตั้งเกณฑ์แจ้งเตือนงานค้างเลยกำหนดเป็น ${next} ชิ้นแล้ว`,
+                      `ตั้งเกณฑ์แจ้งเตือน${orgTerms.task}ค้างเลยกำหนดเป็น ${next} ชิ้นแล้ว`,
                     );
                   }}
                   className="w-full px-3 py-2 text-xs rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] font-semibold"
@@ -2762,7 +2789,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
 
               <div className="space-y-1">
                 <label className="text-[11px] font-semibold text-[var(--color-text-muted)]">
-                  {lang === 'th' ? 'เกณฑ์คะแนนเก็บสะสมขั้นต่ำ (%)' : 'Min Coursework Score (%)'}
+                  {lang === 'th' ? 'เกณฑ์คะแนนสะสมขั้นต่ำ (%)' : 'Min Score Threshold (%)'}
                 </label>
                 <select
                   value={attendanceAlertPolicy.academicRiskMinScorePercent}
@@ -2770,7 +2797,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                     const next = normalizeAcademicRiskMinScorePercent(Number(e.target.value));
                     updateAttendancePolicyFlags(
                       { academicRiskMinScorePercent: next },
-                      `ตั้งเกณฑ์คะแนนเก็บขั้นต่ำก่อนเตือนเสี่ยงติด ร เป็น ${next}% แล้ว`,
+                      `ตั้งเกณฑ์คะแนนสะสมขั้นต่ำเป็น ${next}% แล้ว`,
                     );
                   }}
                   className="w-full px-3 py-2 text-xs rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] font-semibold"
@@ -2786,10 +2813,10 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
               <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
                 <div>
                   <p className="text-xs font-bold text-[var(--color-text-title)]">
-                    {lang === 'th' ? 'แจ้งเตือนครู & ผู้ปกครอง' : 'Auto Alert Teachers & Parents'}
+                    {lang === 'th' ? `แจ้งเตือน${orgTerms.leader} & ${orgTerms.guardian}` : `Auto Alert ${orgTerms.leader} & ${orgTerms.guardian}`}
                   </p>
                   <p className="text-[11px] text-[var(--color-text-muted)]">
-                    {lang === 'th' ? 'เปิดส่งแจ้งเตือนเสี่ยงติด ร' : 'Enable alert dispatch'}
+                    {lang === 'th' ? 'เปิดส่งแจ้งเตือนอัตโนมัติ' : 'Enable alert dispatch'}
                   </p>
                 </div>
                 <button
@@ -2798,8 +2825,8 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                     updateAttendancePolicyFlags(
                       { autoNotifyAcademicRisk: !attendanceAlertPolicy.autoNotifyAcademicRisk },
                       !attendanceAlertPolicy.autoNotifyAcademicRisk
-                        ? 'เปิดส่งแจ้งเตือนเสี่ยงติด ร แล้ว'
-                        : 'ปิดส่งแจ้งเตือนเสี่ยงติด ร แล้ว',
+                        ? 'เปิดส่งแจ้งเตือนความเสี่ยงอัตโนมัติแล้ว'
+                        : 'ปิดส่งแจ้งเตือนความเสี่ยงอัตโนมัติแล้ว',
                     )
                   }
                   aria-pressed={attendanceAlertPolicy.autoNotifyAcademicRisk}
@@ -2823,13 +2850,13 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                 <div>
                   <h4 className="font-bold text-sm">
                     {lang === 'th'
-                      ? 'สรุปแจ้งเตือนประจำวันสำหรับครูประจำชั้น (Homeroom Daily Digest)'
-                      : 'Homeroom Teacher Daily Digest'}
+                      ? `สรุปแจ้งเตือนประจำวันสำหรับ${orgTerms.homeroomLeader} (Daily Digest)`
+                      : `${orgTerms.homeroomLeader} Daily Digest`}
                   </h4>
                   <p className="text-[11px] text-[var(--color-text-muted)]">
                     {lang === 'th'
-                      ? 'รวมยอดเด็กยังไม่เข้าเรียน ห้องพยาบาล บัตรรับตัว เสี่ยง มส. และเสี่ยง ร ส่งให้ครูประจำชั้นรายห้องวันละ 1 ครั้ง'
-                      : 'Aggregates attendance, infirmary, pickup passes, MS & academic risks per room.'}
+                      ? `รวมยอด${orgTerms.member}ยังไม่สแกนเข้า ${orgTerms.infirmaryTitle} บัตรรับตัว และความเสี่ยง ส่งให้${orgTerms.homeroomLeader}ราย${orgTerms.groupSub}วันละ 1 ครั้ง`
+                      : `Aggregates attendance, infirmary, pickup passes & risks per ${orgTerms.groupSub}.`}
                   </p>
                 </div>
               </div>
@@ -2850,7 +2877,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>{lang === 'th' ? 'ส่งสรุปเข้าครูประจำชั้นทันที' : 'Send Digest Now'}</span>
+                  <span>{lang === 'th' ? `ส่งสรุปให้${orgTerms.homeroomLeader}ทันที` : 'Send Digest Now'}</span>
                 </button>
               </div>
             </div>
@@ -2859,10 +2886,10 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
               <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
                 <div>
                   <p className="text-xs font-bold text-[var(--color-text-title)]">
-                    {lang === 'th' ? 'เปิดใช้งานสรุปครูประจำชั้น' : 'Enable Homeroom Digest'}
+                    {lang === 'th' ? `เปิดใช้งานสรุป${orgTerms.homeroomLeader}` : `Enable ${orgTerms.homeroomLeader} Digest`}
                   </p>
                   <p className="text-[11px] text-[var(--color-text-muted)]">
-                    {lang === 'th' ? 'แสดงวิดเจ็ตและรองรับการส่งสรุปรายห้อง' : 'Enables widget and room digest dispatch'}
+                    {lang === 'th' ? `แสดงวิดเจ็ตและรองรับการส่งสรุปราย${orgTerms.groupSub}` : `Enables widget and ${orgTerms.groupSub} digest dispatch`}
                   </p>
                 </div>
                 <button
@@ -2871,7 +2898,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                     toggleCareFeatureWithAudit(
                       'homeroomDigestEnabled',
                       attendanceAlertPolicy.homeroomDigestEnabled,
-                      'สรุปประจำวันครูประจำชั้น (Homeroom Digest)',
+                      `สรุปประจำวัน${orgTerms.homeroomLeader} (Daily Digest)`,
                     )
                   }
                   aria-pressed={attendanceAlertPolicy.homeroomDigestEnabled}
@@ -2891,7 +2918,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                     {lang === 'th' ? 'ส่งอัตโนมัติตามเวลาที่กำหนด' : 'Auto-send daily on schedule'}
                   </p>
                   <p className="text-[11px] text-[var(--color-text-muted)]">
-                    {lang === 'th' ? 'ส่งเฉพาะวันเปิดเรียนในเวลาทำการ' : 'Sends once per instructional day'}
+                    {lang === 'th' ? 'ส่งเฉพาะวันทำการในเวลาทำการ' : 'Sends once per workday'}
                   </p>
                 </div>
                 <button
@@ -2900,8 +2927,8 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                     updateAttendancePolicyFlags(
                       { autoSendHomeroomDigest: !attendanceAlertPolicy.autoSendHomeroomDigest },
                       !attendanceAlertPolicy.autoSendHomeroomDigest
-                        ? 'เปิดส่งสรุปครูประจำชั้นอัตโนมัติตามเวลาที่กำหนดแล้ว'
-                        : 'ปิดการส่งสรุปครูประจำชั้นอัตโนมัติแล้ว',
+                        ? `เปิดส่งสรุป${orgTerms.homeroomLeader}อัตโนมัติตามเวลาที่กำหนดแล้ว`
+                        : `ปิดการส่งสรุป${orgTerms.homeroomLeader}อัตโนมัติแล้ว`,
                     )
                   }
                   aria-pressed={attendanceAlertPolicy.autoSendHomeroomDigest}
@@ -2925,7 +2952,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   onChange={(e) =>
                     updateAttendancePolicyFlags(
                       { homeroomDigestTime: e.target.value || '09:15' },
-                      `ตั้งเวลาส่งสรุปครูประจำชั้นเป็น ${e.target.value || '09:15'} น. แล้ว`,
+                      `ตั้งเวลาส่งสรุป${orgTerms.homeroomLeader}เป็น ${e.target.value || '09:15'} น. แล้ว`,
                     )
                   }
                   className="w-full px-3 py-2 text-xs rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] font-semibold"
@@ -2955,7 +2982,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                       <p className="text-[11px] text-[var(--color-text-muted)]">{digest.summaryBodyTh}</p>
                     </div>
                     <span className="text-[11px] text-[var(--color-text-muted)]">
-                      ครูประจำชั้น: {digest.homeroomTeacherNames.join(', ') || 'ยังไม่ระบุ'}
+                      {orgTerms.homeroomLeader}: {digest.homeroomTeacherNames.join(', ') || 'ยังไม่ระบุ'}
                     </span>
                   </div>
                 ))}
@@ -3043,6 +3070,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
                   {VALID_ORGANIZATION_TYPES.map((orgTypeKey: OrganizationType) => {
                     const meta = ORGANIZATION_TYPE_META[orgTypeKey];
+                    const oTerms = getOrgTerms(orgTypeKey, lang);
                     const selected = activeOrgType === orgTypeKey;
                     return (
                       <button
@@ -3068,12 +3096,17 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                             : 'border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:bg-[var(--color-card)]'
                         }`}
                       >
-                        <div className="space-y-1">
+                        <div className="space-y-1.5">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-xs font-bold text-[var(--color-text-title)]">{meta.shortTh}</span>
                             {selected && <CheckCircle2 className="w-4 h-4 text-[var(--color-primary-text)] shrink-0" />}
                           </div>
                           <p className="text-[10px] text-[var(--color-text-muted)] leading-relaxed">{meta.examplesTh}</p>
+                          <div className="pt-1 border-t border-[var(--color-border)]/70 space-y-0.5 text-[10px] text-[var(--color-text-body)]">
+                            <div className="truncate"><span className="text-[var(--color-text-muted)]">ผู้ดูแล:</span> <span className="font-semibold">{oTerms.roleLabels.admin}</span></div>
+                            <div className="truncate"><span className="text-[var(--color-text-muted)]">หัวหน้า/ผู้สอน:</span> <span className="font-semibold">{oTerms.roleLabels.teacher}</span></div>
+                            <div className="truncate"><span className="text-[var(--color-text-muted)]">สมาชิก:</span> <span className="font-semibold">{oTerms.roleLabels.student}</span> · <span className="font-semibold">{oTerms.roleLabels.parent}</span></div>
+                          </div>
                         </div>
                         <span className="text-[10px] font-semibold text-[var(--color-primary-text)]">
                           {orgTypeKey === 'school' ? 'แบรนด์ BaanPakKru' : 'แบรนด์ OrgVerse'}
@@ -3370,14 +3403,14 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
             <div className="flex items-center gap-2 border-b border-[var(--color-border)] pb-3">
               <Building2 className="w-5 h-5 text-emerald-700 dark:text-emerald-300" />
               <div>
-                <h3 className="font-bold text-sm text-[var(--color-text-title)]">ข้อมูลปีการศึกษา & อีเมลแจ้งเตือนสำรอง</h3>
-                <p className="text-[11px] text-[var(--color-text-muted)]">กำหนดค่าระบบภาพรวมของสถานศึกษา</p>
+                <h3 className="font-bold text-sm text-[var(--color-text-title)]">ข้อมูล{orgTerms.termYearLabel} &amp; อีเมลแจ้งเตือนสำรอง</h3>
+                <p className="text-[11px] text-[var(--color-text-muted)]">กำหนดค่าระบบภาพรวมของ{orgTerms.orgUnit}</p>
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-[var(--color-text-body)]">ปีการศึกษาปัจจุบัน (Academic Year)</label>
+                <label className="text-xs font-semibold text-[var(--color-text-body)]">{orgTerms.termYearLabel}ปัจจุบัน</label>
                 <input
                   type="text"
                   value={generalConfig.academicYear}
@@ -3388,7 +3421,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[var(--color-text-body)]">ภาคเรียนปัจจุบัน (Current Semester)</label>
+                <label className="text-xs font-semibold text-[var(--color-text-body)]">{orgTerms.termSemesterLabel}ปัจจุบัน</label>
                 <div className="flex flex-wrap gap-1.5 pb-1">
                   {generalConfig.semesterOptions.map((sem) => (
                     <button
@@ -3402,7 +3435,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                           : 'bg-[var(--color-card-subtle)] border-[var(--color-border)] text-[var(--color-text-body)] hover:text-[var(--color-text-title)]'
                       }`}
                     >
-                      ภาคเรียนที่ {sem}
+                      {orgTerms.termSemesterLabel} {sem}
                     </button>
                   ))}
                 </div>
@@ -3416,7 +3449,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-[var(--color-text-body)]">รูปแบบเกรด</label>
+                <label className="text-xs font-semibold text-[var(--color-text-body)]">{isSchoolOrg ? 'รูปแบบเกรด' : 'รูปแบบการประเมินผล'}</label>
                 <select
                   value={generalConfig.gradingSystem}
                   onChange={(e) => setGeneralConfig((prev) => ({
@@ -3435,7 +3468,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-[var(--color-text-body)]">รายการภาคเรียนที่ใช้ได้</label>
+                <label className="text-xs font-semibold text-[var(--color-text-body)]">รายการ{orgTerms.termSemesterLabel}ที่ใช้ได้</label>
                 <textarea
                   rows={4}
                   value={generalConfig.semesterOptions.join('\n')}
@@ -3444,10 +3477,10 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                     semesterOptions: e.target.value.split('\n'),
                   }))}
                   disabled={!['admin', 'super_admin'].includes(currentRole)}
-                  placeholder={'1\n2\nSummer'}
+                  placeholder={isSchoolOrg ? '1\n2\nSummer' : 'Q1\nQ2\nQ3\nQ4'}
                   className="w-full px-3 py-2 text-xs rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)]"
                 />
-                <p className="text-[10px] text-[var(--color-text-muted)]">ใส่หนึ่งรายการต่อบรรทัด ชื่อที่กำหนดจะแสดงในฟอร์มรายวิชาและหัวตาราง</p>
+                <p className="text-[10px] text-[var(--color-text-muted)]">ใส่หนึ่งรายการต่อบรรทัด ชื่อที่กำหนดจะแสดงในฟอร์มและหัวตาราง</p>
               </div>
 
               <div className="space-y-1">
@@ -3463,7 +3496,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   placeholder={DEFAULT_STAFF_POSITION_OPTIONS.join('\n')}
                   className="w-full px-3 py-2 text-xs rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)]"
                 />
-                <p className="text-[10px] text-[var(--color-text-muted)]">ใส่หนึ่งตำแหน่งต่อบรรทัด รวมตำแหน่งที่โรงเรียนเพิ่มเอง</p>
+                <p className="text-[10px] text-[var(--color-text-muted)]">ใส่หนึ่งตำแหน่งต่อบรรทัด รวมตำแหน่งที่{orgTerms.orgUnit}เพิ่มเอง</p>
               </div>
 
               <div className="space-y-1">
@@ -3488,7 +3521,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   className="w-full px-3 py-2 text-xs rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] font-mono focus:outline-none focus:ring-2 focus:ring-blue-600"
                 />
                 <span className="text-[10px] text-[var(--color-text-muted)] block">
-                  อีเมลหลักสำหรับรับคำขอรีเซ็ตรหัสผ่าน, ยืนยันการลงทะเบียนโรงเรียน และแจ้งเตือนความปลอดภัยระบบ
+                  อีเมลหลักสำหรับรับคำขอรีเซ็ตรหัสผ่าน, ยืนยันการลงทะเบียน{orgTerms.orgUnit} และแจ้งเตือนความปลอดภัยระบบ
                 </span>
               </div>
 
@@ -3554,9 +3587,9 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                     </span>
                   </div>
                   <p className="text-[11px] text-blue-800/80 dark:text-blue-300/80 mt-1 leading-relaxed max-w-2xl">
-                    อีเมลนี้ได้รับสิทธิ์สูงสุดในการเป็นตัวแทนระบบสำหรับ: ตอบกลับยืนยันการลงทะเบียนโรงเรียนใหม่, 
+                    อีเมลนี้ได้รับสิทธิ์สูงสุดในการเป็นตัวแทนระบบสำหรับ: ตอบกลับยืนยันการลงทะเบียน{orgTerms.orgUnit}ใหม่, 
                     รับคำร้องขอเปลี่ยนรหัสผ่าน (Password Reset Authorization), แจ้งเตือนความปลอดภัยของระบบ Super Admin 
-                    และการสื่อสารทางราชการ/ทะเบียน
+                    และการสื่อสารทางทะเบียน
                   </p>
                 </div>
               </div>
@@ -3673,10 +3706,10 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   <Sliders className="w-5 h-5 text-[var(--color-primary-text)]" />
                   <div>
                     <h3 className="font-bold text-sm text-[var(--color-text-title)]">
-                      ตั้งค่ารายการตัวเลือกและพรีเซ็ตของโรงเรียน (Custom Presets)
+                      ตั้งค่ารายการตัวเลือกและพรีเซ็ตของ{orgTerms.orgUnit} (Custom Presets)
                     </h3>
                     <p className="text-[11px] text-[var(--color-text-muted)]">
-                      ปรับแต่งระดับชั้น ห้องเรียน กลุ่มสาระ วิทยฐานะ เตียงห้องพยาบาล รายการยา และหมวดหมู่ต่างๆ ได้อิสระ (แยกตามโรงเรียน)
+                      ปรับแต่ง{orgTerms.group} {orgTerms.groupSub} ฝ่ายงาน ระดับตำแหน่ง เตียงและรายการยา{orgTerms.infirmaryTitle}ได้อิสระ (แยกตาม{orgTerms.orgUnit})
                     </p>
                   </div>
                 </div>
@@ -3690,29 +3723,31 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
-                <div className="space-y-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-3">
-                  <label className="flex items-start gap-2 font-semibold text-[var(--color-text-body)]">
-                    <input
-                      type="checkbox"
-                      checked={activeSchool.showPrimaryCourseCredits ?? false}
-                      onChange={(event) => void handlePrimaryCourseCreditSettingChange(event.target.checked)}
-                      disabled={savingPrimaryCourseCreditSetting || !['admin', 'super_admin'].includes(currentRole)}
-                      className="mt-0.5 accent-[var(--color-primary)]"
-                    />
-                    <span>แสดงหน่วยกิตของวิชาที่รหัสขึ้นต้นด้วย 1</span>
-                  </label>
-                  <p className="text-[10px] text-[var(--color-text-muted)]">
-                    ค่าเริ่มต้นซ่อนหน่วยกิตสำหรับวิชาประถม มีผลกับทุกหน้าที่แสดงรายวิชา
-                  </p>
-                  {savingPrimaryCourseCreditSetting && (
-                    <p role="status" className="text-[10px] text-[var(--color-text-muted)]">กำลังบันทึกการตั้งค่า...</p>
-                  )}
-                  {primaryCourseCreditSettingError && (
-                    <p role="alert" className="text-[10px] text-rose-700 dark:text-rose-300">{primaryCourseCreditSettingError}</p>
-                  )}
-                </div>
+                {isSchoolOrg && (
+                  <div className="space-y-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-3">
+                    <label className="flex items-start gap-2 font-semibold text-[var(--color-text-body)]">
+                      <input
+                        type="checkbox"
+                        checked={activeSchool.showPrimaryCourseCredits ?? false}
+                        onChange={(event) => void handlePrimaryCourseCreditSettingChange(event.target.checked)}
+                        disabled={savingPrimaryCourseCreditSetting || !['admin', 'super_admin'].includes(currentRole)}
+                        className="mt-0.5 accent-[var(--color-primary)]"
+                      />
+                      <span>แสดงหน่วยกิตของวิชาที่รหัสขึ้นต้นด้วย 1</span>
+                    </label>
+                    <p className="text-[10px] text-[var(--color-text-muted)]">
+                      ค่าเริ่มต้นซ่อนหน่วยกิตสำหรับวิชาประถม มีผลกับทุกหน้าที่แสดงรายวิชา
+                    </p>
+                    {savingPrimaryCourseCreditSetting && (
+                      <p role="status" className="text-[10px] text-[var(--color-text-muted)]">กำลังบันทึกการตั้งค่า...</p>
+                    )}
+                    {primaryCourseCreditSettingError && (
+                      <p role="alert" className="text-[10px] text-rose-700 dark:text-rose-300">{primaryCourseCreditSettingError}</p>
+                    )}
+                  </div>
+                )}
                 <div className="space-y-1">
-                  <label className="font-semibold text-[var(--color-text-body)]">ระดับชั้น (1 รายการ/บรรทัด)</label>
+                  <label className="font-semibold text-[var(--color-text-body)]">{orgTerms.group} (1 รายการ/บรรทัด)</label>
                   <textarea
                     rows={4}
                     value={customPresets.gradeLevels.join('\n')}
@@ -3721,7 +3756,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-semibold text-[var(--color-text-body)]">ห้องเรียน / ห้องประจำ (1 ห้อง/บรรทัด)</label>
+                  <label className="font-semibold text-[var(--color-text-body)]">{orgTerms.groupSub} (1 รายการ/บรรทัด)</label>
                   <textarea
                     rows={4}
                     value={customPresets.roomOptions.join('\n')}
@@ -3735,14 +3770,14 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                     disabled={roomOptionsSaving || !['admin', 'super_admin'].includes(currentRole)}
                     className="px-3 py-1.5 rounded-lg bg-[var(--color-primary)] text-white text-[11px] font-bold disabled:opacity-50 cursor-pointer"
                   >
-                    {roomOptionsSaving ? 'กำลังบันทึก...' : 'บันทึกรายการห้องเรียนลงฐานข้อมูล'}
+                    {roomOptionsSaving ? 'กำลังบันทึก...' : `บันทึกรายการ${orgTerms.groupSub}ลงฐานข้อมูล`}
                   </button>
                   {roomOptionsSaveError && (
                     <p role="alert" className="text-[11px] text-rose-700 dark:text-rose-300">{roomOptionsSaveError}</p>
                   )}
                 </div>
                 <div className="space-y-1">
-                  <label className="font-semibold text-[var(--color-text-body)]">กลุ่มสาระ / ฝ่ายงาน (1 ฝ่าย/บรรทัด)</label>
+                  <label className="font-semibold text-[var(--color-text-body)]">{isSchoolOrg ? 'กลุ่มสาระ / ฝ่ายงาน' : 'สายงาน / กอง / ฝ่าย'} (1 รายการ/บรรทัด)</label>
                   <textarea
                     rows={4}
                     value={customPresets.departments.join('\n')}
@@ -3751,7 +3786,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-semibold text-[var(--color-text-body)]">วิทยฐานะ / ระดับตำแหน่งบุคลากร</label>
+                  <label className="font-semibold text-[var(--color-text-body)]">{isSchoolOrg ? 'วิทยฐานะ / ระดับตำแหน่งบุคลากร' : 'ระดับตำแหน่ง / ระดับงานบุคลากร'}</label>
                   <textarea
                     rows={4}
                     value={customPresets.academicStandings.join('\n')}
@@ -3760,7 +3795,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-semibold text-[var(--color-text-body)]">เตียงห้องพยาบาล</label>
+                  <label className="font-semibold text-[var(--color-text-body)]">เตียง{orgTerms.infirmaryTitle}</label>
                   <textarea
                     rows={4}
                     value={customPresets.infirmaryBeds.join('\n')}
@@ -3769,7 +3804,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-semibold text-[var(--color-text-body)]">รายการยาห้องพยาบาล</label>
+                  <label className="font-semibold text-[var(--color-text-body)]">รายการยา{orgTerms.infirmaryTitle}</label>
                   <textarea
                     rows={4}
                     value={customPresets.infirmaryMedications.join('\n')}
@@ -3843,8 +3878,8 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
             studentIdPolicy.defaultPasswordType === 'birthdate'
               ? 'วันเดือนปีเกิด พ.ศ. 8 หลัก (ววดดปปปป)'
               : studentIdPolicy.shortIdPasswordPrefix
-                ? `"${studentIdPolicy.shortIdPasswordPrefix}" + รหัสนักเรียน (เช่น ${studentIdPolicy.shortIdPasswordPrefix}${sampleShortId})`
-                : 'รหัสนักเรียนตามทะเบียน';
+                ? `"${studentIdPolicy.shortIdPasswordPrefix}" + ${orgTerms.memberIdLabel} (เช่น ${studentIdPolicy.shortIdPasswordPrefix}${sampleShortId})`
+                : `${orgTerms.memberIdLabel}ตามทะเบียน`;
 
           const isFilteredMissing =
             missingGradeFilter !== 'all' || missingRoomFilter !== 'all' || missingSearchQuery.trim() !== '';
@@ -3882,7 +3917,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
 
           return (
           <div className="space-y-4 animate-in fade-in duration-200">
-            {/* Sub-tab Role Switcher: Students vs Parents */}
+            {/* Sub-tab Role Switcher: Members vs Guardians/Coordinators */}
             <div className="rounded-2xl bg-[var(--color-card)] border border-[var(--color-border)] p-2 flex flex-wrap gap-2">
               <button
                 type="button"
@@ -3897,7 +3932,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                 }`}
               >
                 <GraduationCap className="w-4 h-4 shrink-0" />
-                <span>บัญชีนักเรียน ({studentAccounts.length})</span>
+                <span>บัญชี{orgTerms.memberPlural} ({studentAccounts.length})</span>
               </button>
               <button
                 type="button"
@@ -3912,7 +3947,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                 }`}
               >
                 <Users className="w-4 h-4 shrink-0" />
-                <span>บัญชีผู้ปกครอง (ไม่ต้องใช้อีเมล · {parentAccounts.length})</span>
+                <span>บัญชี{orgTerms.guardian} (ไม่ต้องใช้อีเมล · {parentAccounts.length})</span>
               </button>
             </div>
 
@@ -3922,14 +3957,14 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <h3 className="text-sm font-bold text-[var(--color-text-title)]">
-                        บัญชีผู้ปกครองเข้าจุดเดียวกับนักเรียน (ไม่ต้องใช้อีเมล)
+                        บัญชี{orgTerms.guardian}เข้าจุดเดียวกับ{orgTerms.member} (ไม่ต้องใช้อีเมล)
                       </h3>
                       <p className="mt-1 text-xs text-[var(--color-text-muted)] leading-relaxed">
-                        ผู้ปกครองเข้าสู่ระบบที่หน้าเดียวกับนักเรียน โดยเลือกรหัสโรงเรียน{' '}
+                        {orgTerms.guardian}เข้าสู่ระบบที่หน้าเดียวกับ{orgTerms.member} โดยเลือก{orgTerms.orgCodeLabel}{' '}
                         <strong className="font-mono text-[var(--color-text-title)]">{schoolShortCode.toUpperCase()}</strong> แล้วสลับเป็นโหมด{' '}
-                        <strong className="text-[var(--color-text-title)]">ผู้ปกครอง</strong> ใช้{' '}
-                        <strong className="text-[var(--color-text-title)]">เบอร์โทรศัพท์ผู้ปกครอง หรือ รหัสนักเรียนของบุตรหลาน</strong>{' '}
-                        (หากนักเรียนมีเบอร์ผู้ปกครองเหมือนกัน ระบบจะเชื่อมพี่น้องเข้าบัญชีเดียวกันให้อัตโนมัติ)
+                        <strong className="text-[var(--color-text-title)]">{orgTerms.roleLabels.parent}</strong> ใช้{' '}
+                        <strong className="text-[var(--color-text-title)]">เบอร์โทรศัพท์{orgTerms.guardian} หรือ {orgTerms.memberIdLabel}</strong>{' '}
+                        (หากใช้เบอร์เดียวกันระบบจะเชื่อมเข้าบัญชีเดียวกันให้อัตโนมัติ)
                       </p>
                     </div>
                     <button
@@ -3937,7 +3972,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                       onClick={() => setActiveTab('student_login_config')}
                       className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-1.5 text-xs font-bold text-[var(--color-text-title)] hover:bg-[var(--color-primary-light)] transition cursor-pointer shrink-0"
                     >
-                      ดูลิงก์ &amp; QR โรงเรียน
+                      ดูลิงก์ &amp; QR {orgTerms.orgUnit}
                     </button>
                   </div>
 
@@ -3952,12 +3987,12 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                     </p>
                   )}
 
-                  {/* Filters & Selection for Students Missing Parent Accounts */}
+                  {/* Filters & Selection for Members Missing Guardian Accounts */}
                   <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-3.5 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2 text-xs font-bold text-[var(--color-text-title)]">
                         <Filter className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>นักเรียนที่ยังไม่มีบัญชีผู้ปกครอง ({activeStudentsWithoutParentAccounts.length} คน)</span>
+                        <span>{orgTerms.memberPlural}ที่ยังไม่มีบัญชี{orgTerms.guardian} ({activeStudentsWithoutParentAccounts.length} คน)</span>
                       </div>
                       {isFilteredParentMissing && (
                         <button
@@ -3976,7 +4011,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       <label className="space-y-1 text-[11px] font-semibold text-[var(--color-text-body)]">
-                        <span>ระดับชั้น</span>
+                        <span>{orgTerms.group}</span>
                         <select
                           value={parentMissingGradeFilter}
                           onChange={(e) => {
@@ -3986,7 +4021,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                           disabled={studentAccountsLoading || studentAccountSaving}
                           className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2 text-xs text-[var(--color-text-title)]"
                         >
-                          <option value="all">ทุกระดับชั้น ({activeStudentsWithoutParentAccounts.length})</option>
+                          <option value="all">ทุก{orgTerms.group} ({activeStudentsWithoutParentAccounts.length})</option>
                           {parentMissingGradeOptions.map((g) => (
                             <option key={g} value={g}>{g}</option>
                           ))}
@@ -3994,14 +4029,14 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                       </label>
 
                       <label className="space-y-1 text-[11px] font-semibold text-[var(--color-text-body)]">
-                        <span>ห้องเรียน</span>
+                        <span>{orgTerms.groupSub}</span>
                         <select
                           value={parentMissingRoomFilter}
                           onChange={(e) => setParentMissingRoomFilter(e.target.value)}
                           disabled={studentAccountsLoading || studentAccountSaving}
                           className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2 text-xs text-[var(--color-text-title)]"
                         >
-                          <option value="all">ทุกห้องเรียน</option>
+                          <option value="all">ทุก{orgTerms.groupSub}</option>
                           {parentMissingRoomOptions.map((r) => (
                             <option key={r} value={r}>{r}</option>
                           ))}
@@ -4009,7 +4044,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                       </label>
 
                       <label className="space-y-1 text-[11px] font-semibold text-[var(--color-text-body)]">
-                        <span>ค้นหา (ชื่อ / รหัส / ชื่อ-เบอร์ผู้ปกครอง)</span>
+                        <span>ค้นหา (ชื่อ / รหัส / ชื่อ-เบอร์{orgTerms.guardian})</span>
                         <div className="relative">
                           <Search className="w-3.5 h-3.5 text-[var(--color-text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
                           <input
@@ -4067,7 +4102,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                           disabled={studentAccountsLoading || studentAccountSaving || selectedMissingParentStudentIds.size === 0}
                           className="rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                         >
-                          {studentAccountSaving ? 'กำลังดำเนินการ...' : `สร้างบัญชีผู้ปกครองที่เลือก (${selectedMissingParentStudentIds.size})`}
+                          {studentAccountSaving ? 'กำลังดำเนินการ...' : `สร้างบัญชี${orgTerms.guardian}ที่เลือก (${selectedMissingParentStudentIds.size})`}
                         </button>
 
                         <button
@@ -4087,7 +4122,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                     {filteredMissingParentStudents.length === 0 ? (
                       <div className="rounded-xl border border-dashed border-[var(--color-border)] bg-[var(--color-card)] py-6 text-center text-xs text-[var(--color-text-muted)]">
                         {activeStudentsWithoutParentAccounts.length === 0
-                          ? 'นักเรียนกำลังศึกษาทุกคนมีบัญชีผู้ปกครองครบแล้ว'
+                          ? `${orgTerms.memberPlural}ทุกคนมีบัญชี${orgTerms.guardian}ครบแล้ว`
                           : 'ไม่พบรายชื่อตามตัวกรองที่เลือก'}
                       </div>
                     ) : (
@@ -4096,8 +4131,8 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                           <thead className="sticky top-0 z-10 bg-[var(--color-card-subtle)] border-b border-[var(--color-border)] text-[var(--color-text-title)] font-bold">
                             <tr>
                               <th className="py-2 px-3 w-10 text-center">เลือก</th>
-                              <th className="py-2 px-3">นักเรียน (รหัส · ห้อง)</th>
-                              <th className="py-2 px-3">ผู้ปกครอง</th>
+                              <th className="py-2 px-3">{orgTerms.member} (รหัส · {orgTerms.groupSub})</th>
+                              <th className="py-2 px-3">{orgTerms.guardian}</th>
                               <th className="py-2 px-3">เบอร์โทร / ล็อกอิน</th>
                               <th className="py-2 px-3">รหัสผ่านเริ่มต้น</th>
                               <th className="py-2 px-3 text-right">รายคน</th>
@@ -4139,7 +4174,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                                     </p>
                                   </td>
                                   <td className="py-2 px-3 text-[var(--color-text-body)]">
-                                    {student.guardianName?.trim() || `ผู้ปกครองของ ${student.firstNameTh}`}
+                                    {student.guardianName?.trim() || `${orgTerms.guardian}ของ ${student.firstNameTh}`}
                                   </td>
                                   <td className="py-2 px-3 font-mono text-[11px]">
                                     {phoneDigits.length >= 8 ? (
@@ -4148,7 +4183,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                                       </span>
                                     ) : (
                                       <span className="text-[var(--color-text-muted)]">
-                                        ใช้รหัสนักเรียน: {student.studentIdNumber || '-'}
+                                        ใช้{orgTerms.memberIdLabel}: {student.studentIdNumber || '-'}
                                       </span>
                                     )}
                                   </td>
@@ -4162,7 +4197,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                                       onClick={() => void handleCreateParentLoginAccount(student)}
                                       className="rounded-lg border border-emerald-600 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-700 hover:text-white transition disabled:opacity-50 cursor-pointer whitespace-nowrap"
                                     >
-                                      สร้างผู้ปกครอง
+                                      สร้าง{orgTerms.guardian}
                                     </button>
                                   </td>
                                 </tr>
@@ -4178,7 +4213,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                     <div className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
-                          <p className="text-sm font-bold">ผลลัพธ์การสร้างบัญชีผู้ปกครอง (ไม่ต้องใช้อีเมล)</p>
+                          <p className="text-sm font-bold">ผลลัพธ์การสร้างบัญชี{orgTerms.guardian} (ไม่ต้องใช้อีเมล)</p>
                           <p className="mt-1 text-xs">
                             สำเร็จ {bulkParentCredentialResult.created.length} · ข้าม {bulkParentCredentialResult.skipped.length} · ล้มเหลว {bulkParentCredentialResult.failed.length}
                           </p>
@@ -4209,8 +4244,8 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                           <table className="table-comfortable w-full min-w-[620px] text-left text-xs">
                             <thead className="sticky top-0 bg-amber-100 text-amber-950 dark:bg-amber-900 dark:text-amber-100">
                               <tr>
-                                <th className="px-3 py-2">ผู้ปกครอง</th>
-                                <th className="px-3 py-2">ชื่อผู้ใช้ (เบอร์โทร หรือ รหัสนักเรียน)</th>
+                                <th className="px-3 py-2">{orgTerms.guardian}</th>
+                                <th className="px-3 py-2">ชื่อผู้ใช้ (เบอร์โทร หรือ {orgTerms.memberIdLabel})</th>
                                 <th className="px-3 py-2">รหัสผ่านเริ่มต้น</th>
                               </tr>
                             </thead>
@@ -4253,11 +4288,11 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                         <div>
                           <p className="text-sm font-bold">
                             {singleParentCredential.linkedToExistingParent
-                              ? `เชื่อมบุตรหลานเข้าบัญชีผู้ปกครองเรียบร้อย (${singleParentCredential.guardianName})`
-                              : `บัญชีผู้ปกครองพร้อมใช้งาน (${singleParentCredential.guardianName})`}
+                              ? `เชื่อม${orgTerms.member}เข้าบัญชี${orgTerms.guardian}เรียบร้อย (${singleParentCredential.guardianName})`
+                              : `บัญชี${orgTerms.guardian}พร้อมใช้งาน (${singleParentCredential.guardianName})`}
                           </p>
                           <p className="mt-1 text-xs">
-                            รหัสโรงเรียน: <span className="font-mono font-bold">{schoolShortCode.toUpperCase()}</span> · ชื่อผู้ใช้:{' '}
+                            {orgTerms.orgCodeLabel}: <span className="font-mono font-bold">{schoolShortCode.toUpperCase()}</span> · ชื่อผู้ใช้:{' '}
                             <span className="font-mono font-bold">{singleParentCredential.loginIdentifiers.join(' หรือ ')}</span>
                           </p>
                         </div>
@@ -4288,15 +4323,15 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   )}
                 </div>
 
-                {/* Existing Parent Accounts List */}
+                {/* Existing Guardian Accounts List */}
                 <div className="rounded-2xl bg-[var(--color-card)] border border-[var(--color-border)] p-5 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h3 className="text-sm font-bold text-[var(--color-text-title)]">
-                        รายชื่อบัญชีผู้ปกครองทั้งหมดในโรงเรียน ({parentAccounts.length})
+                        รายชื่อบัญชี{orgTerms.guardian}ทั้งหมดใน{orgTerms.orgUnit} ({parentAccounts.length})
                       </h3>
                       <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
-                        รีเซ็ตรหัสผ่านเริ่มต้นหรือจัดการบัญชีผู้ปกครองที่เชื่อมกับนักเรียนแล้ว
+                        รีเซ็ตรหัสผ่านเริ่มต้นหรือจัดการบัญชี{orgTerms.guardian}ที่เชื่อมกับ{orgTerms.member}แล้ว
                       </p>
                     </div>
                     <div className="relative w-full sm:w-64">
@@ -4305,25 +4340,25 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                         type="text"
                         value={existingParentSearch}
                         onChange={(e) => setExistingParentSearch(e.target.value)}
-                        placeholder="ค้นหาชื่อผู้ปกครอง เบอร์โทร บุตรหลาน..."
+                        placeholder={`ค้นหาชื่อ${orgTerms.guardian} เบอร์โทร ${orgTerms.member}...`}
                         className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] pl-8 pr-3 py-2 text-xs text-[var(--color-text-title)]"
                       />
                     </div>
                   </div>
 
                   {studentAccountsLoading ? (
-                    <p className="text-xs text-[var(--color-text-muted)]">กำลังโหลดบัญชีผู้ปกครอง...</p>
+                    <p className="text-xs text-[var(--color-text-muted)]">กำลังโหลดบัญชี{orgTerms.guardian}...</p>
                   ) : filteredParentAccounts.length === 0 ? (
                     <p className="py-6 text-center text-xs text-[var(--color-text-muted)]">
-                      {parentAccounts.length === 0 ? 'ยังไม่มีบัญชีผู้ปกครองในโรงเรียนนี้' : 'ไม่พบบัญชีผู้ปกครองที่ตรงกับคำค้นหา'}
+                      {parentAccounts.length === 0 ? `ยังไม่มีบัญชี${orgTerms.guardian}ใน${orgTerms.orgUnit}นี้` : `ไม่พบบัญชี${orgTerms.guardian}ที่ตรงกับคำค้นหา`}
                     </p>
                   ) : (
                     <div className="overflow-x-auto border border-[var(--color-border)] rounded-xl">
                       <table className="table-comfortable w-full text-left text-xs">
                         <thead className="bg-[var(--color-card-subtle)] border-b border-[var(--color-border)] text-[var(--color-text-title)] font-bold">
                           <tr>
-                            <th className="py-2.5 px-3 whitespace-nowrap">ผู้ปกครอง / ช่องทางล็อกอิน</th>
-                            <th className="py-2.5 px-3 whitespace-nowrap">บุตรหลานในปกครอง</th>
+                            <th className="py-2.5 px-3 whitespace-nowrap">{orgTerms.guardian} / ช่องทางล็อกอิน</th>
+                            <th className="py-2.5 px-3 whitespace-nowrap">{orgTerms.member}ที่เชื่อมโยง</th>
                             <th className="py-2.5 px-3 text-center whitespace-nowrap">สถานะ</th>
                             <th className="py-2.5 px-3 text-right w-16">{lang === 'th' ? 'จัดการ' : 'Actions'}</th>
                           </tr>
@@ -4352,7 +4387,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                                 },
                                 {
                                   id: 'delete_parent_account',
-                                  label: 'ลบบัญชีผู้ปกครอง',
+                                  label: `ลบบัญชี${orgTerms.guardian}`,
                                   icon: <Trash2 className="w-3.5 h-3.5" />,
                                   variant: 'danger',
                                   dividerBefore: true,
@@ -4364,7 +4399,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                                 <tr key={parent.id} className="hover:bg-[var(--color-card-subtle)] transition">
                                   <td className="py-2.5 px-3 whitespace-nowrap">
                                     <p className="font-semibold text-[var(--color-text-title)]">
-                                      {parent.full_name_th || parent.full_name_en || 'ผู้ปกครอง'}
+                                      {parent.full_name_th || parent.full_name_en || orgTerms.guardian}
                                     </p>
                                     <p className="font-mono text-[10px] text-[var(--color-text-muted)] flex items-center gap-1.5">
                                       {parent.phone && (
@@ -4374,7 +4409,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                                         </span>
                                       )}
                                       {parent.email && <span>{parent.email}</span>}
-                                      {!parent.phone && !parent.email && <span>ใช้รหัสนักเรียนของบุตรหลาน</span>}
+                                      {!parent.phone && !parent.email && <span>ใช้{orgTerms.memberIdLabel}</span>}
                                     </p>
                                   </td>
                                   <td className="py-2.5 px-3 text-[var(--color-text-body)]">
@@ -4390,7 +4425,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                                         ))}
                                       </div>
                                     ) : (
-                                      <span className="text-amber-700 dark:text-amber-300">ยังไม่มีบุตรหลานที่เชื่อม</span>
+                                      <span className="text-amber-700 dark:text-amber-300">ยังไม่มี{orgTerms.member}ที่เชื่อม</span>
                                     )}
                                   </td>
                                   <td className="py-2.5 px-3 text-center whitespace-nowrap">
@@ -4403,7 +4438,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                                   <td className="py-2.5 px-3 text-right">
                                     <TableActionMenu
                                       items={actionItems}
-                                      ariaLabel={`จัดการบัญชีผู้ปกครอง ${parent.full_name_th || parent.phone || ''}`}
+                                      ariaLabel={`จัดการบัญชี${orgTerms.guardian} ${parent.full_name_th || parent.phone || ''}`}
                                     />
                                   </td>
                                 </tr>
@@ -4422,15 +4457,15 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h3 className="text-sm font-bold text-[var(--color-text-title)]">
-                    บัญชีเข้าสู่ระบบสำหรับนักเรียน (รหัสผ่านเริ่มต้น: {initialPasswordDesc})
+                    บัญชีเข้าสู่ระบบสำหรับ{orgTerms.memberPlural} (รหัสผ่านเริ่มต้น: {initialPasswordDesc})
                   </h3>
                   <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-                    สร้างบัญชีจากรายชื่อนักเรียนที่นำเข้าแล้ว แยกกรองตามห้องเรียนหรือเลือกรายบุคคลได้ โดยระบบกำหนดรหัสผ่านเริ่มต้นเป็น{' '}
+                    สร้างบัญชีจากรายชื่อ{orgTerms.memberPlural}ที่นำเข้าแล้ว แยกกรองตาม{orgTerms.groupSub}หรือเลือกรายบุคคลได้ โดยระบบกำหนดรหัสผ่านเริ่มต้นเป็น{' '}
                     <strong className="text-[var(--color-text-title)]">{initialPasswordDesc}</strong>{' '}
-                    และเมื่อนักเรียนเข้าสู่ระบบครั้งแรก ระบบจะให้ตั้งรหัสผ่านใหม่ส่วนตัวอย่างน้อย 8 ตัวอักษร
+                    และเมื่อเข้าสู่ระบบครั้งแรก ระบบจะให้ตั้งรหัสผ่านใหม่ส่วนตัวอย่างน้อย 8 ตัวอักษร
                   </p>
                   <p className="mt-1.5 text-[11px] font-medium text-[var(--color-primary-text)]">
-                    เงื่อนไขรหัสนักเรียนของโรงเรียนนี้: {formatStudentIdPolicySummary(studentIdPolicy, lang)}
+                    เงื่อนไข{orgTerms.memberIdLabel}ของ{orgTerms.orgUnit}นี้: {formatStudentIdPolicySummary(studentIdPolicy, lang)}
                   </p>
                 </div>
                 <button
@@ -4438,13 +4473,13 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   onClick={() => setActiveTab('student_login_config')}
                   className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-1.5 text-xs font-bold text-[var(--color-text-title)] hover:bg-[var(--color-primary-light)] transition cursor-pointer shrink-0"
                 >
-                  ตั้งค่าเงื่อนไขรหัสนักเรียน
+                  ตั้งค่าเงื่อนไข{orgTerms.memberIdLabel}
                 </button>
               </div>
 
               {studentsViolatingSchoolRule.length > 0 && (
                 <p className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-900 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
-                  พบนักเรียน {studentsViolatingSchoolRule.length} คน ที่รหัสนักเรียนยังไม่ตรงตามเงื่อนไขโรงเรียน ({formatStudentIdPolicySummary(studentIdPolicy, lang)}) เช่น "{studentsViolatingSchoolRule[0]?.studentIdNumber || '(ว่าง)'}" — สามารถแก้ไขในทะเบียนนักเรียน หรือปรับเงื่อนไขโรงเรียนในปุ่ม "ตั้งค่าเงื่อนไขรหัสนักเรียน" ได้ทันที
+                  พบ{orgTerms.member} {studentsViolatingSchoolRule.length} คน ที่{orgTerms.memberIdLabel}ยังไม่ตรงตามเงื่อนไข{orgTerms.orgUnit} ({formatStudentIdPolicySummary(studentIdPolicy, lang)}) เช่น "{studentsViolatingSchoolRule[0]?.studentIdNumber || '(ว่าง)'}" — สามารถแก้ไขในทะเบียน{orgTerms.memberPlural} หรือปรับเงื่อนไขในปุ่ม "ตั้งค่าเงื่อนไข{orgTerms.memberIdLabel}" ได้ทันที
                 </p>
               )}
 
@@ -4461,7 +4496,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                     <div className="space-y-1">
                       <p className="font-bold">
                         {studentsWithShortIdsWithoutPrefix.length > 0
-                          ? `พบรหัสนักเรียน ${studentsWithShortIdsWithoutPrefix.length} คน ที่สั้นกว่า 6 ตัว (เช่น "${sampleShortId}") — ตั้งค่ารหัสผ่านเริ่มต้นได้ทันทีที่นี่:`
+                          ? `พบ${orgTerms.memberIdLabel} ${studentsWithShortIdsWithoutPrefix.length} คน ที่สั้นกว่า 6 ตัว (เช่น "${sampleShortId}") — ตั้งค่ารหัสผ่านเริ่มต้นได้ทันทีที่นี่:`
                           : `ตั้งค่ารหัสผ่านเริ่มต้นพร้อมใช้งาน (ตัวอย่างรหัส "${sampleShortId}" → รหัสผ่านเริ่มต้น "${buildInitialStudentPassword({
                               studentIdNumber: sampleShortId,
                               defaultPasswordType: inlinePasswordType,
@@ -4470,7 +4505,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                             }) || 'ววดดปปปป'}")`}
                       </p>
                       <p className="text-[11px] opacity-90">
-                        รหัสนักเรียนใช้เป็น <strong>ชื่อผู้ใช้ล็อกอินได้ตามปกติ</strong> แต่ระบบ Auth กำหนดรหัสผ่านขั้นต่ำ 6 ตัวอักษร หากเติมคำนำหน้าเช่น <code className="px-1 rounded bg-white/70 dark:bg-black/30 font-mono">00</code> นักเรียนจะใช้รหัสผ่านเริ่มต้นเป็น <code className="px-1 rounded bg-white/70 dark:bg-black/30 font-mono">00{sampleShortId}</code> (หรือใช้วันเดือนปีเกิด 8 หลัก)
+                        {orgTerms.memberIdLabel}ใช้เป็น <strong>ชื่อผู้ใช้ล็อกอินได้ตามปกติ</strong> แต่ระบบ Auth กำหนดรหัสผ่านขั้นต่ำ 6 ตัวอักษร หากเติมคำนำหน้าเช่น <code className="px-1 rounded bg-white/70 dark:bg-black/30 font-mono">00</code> จะใช้รหัสผ่านเริ่มต้นเป็น <code className="px-1 rounded bg-white/70 dark:bg-black/30 font-mono">00{sampleShortId}</code> (หรือใช้วันเดือนปีเกิด 8 หลัก)
                       </p>
                     </div>
                   </div>
@@ -4539,12 +4574,12 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                 </p>
               )}
 
-              {/* Filters & Selection for Students Without Accounts */}
+              {/* Filters & Selection for Members Without Accounts */}
               <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-3.5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-xs font-bold text-[var(--color-text-title)]">
                     <Filter className="w-3.5 h-3.5 text-[var(--color-primary)]" />
-                    <span>ตัวกรองและเลือกรายชื่อนักเรียนที่ยังไม่มีบัญชี (กำลังศึกษา {activeStudentsWithoutAccounts.length} คน)</span>
+                    <span>ตัวกรองและเลือกรายชื่อ{orgTerms.member}ที่ยังไม่มีบัญชี ({activeStudentsWithoutAccounts.length} คน)</span>
                   </div>
                   {isFilteredMissing && (
                     <button
@@ -4563,7 +4598,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <label className="space-y-1 text-[11px] font-semibold text-[var(--color-text-body)]">
-                    <span>ระดับชั้น</span>
+                    <span>{orgTerms.group}</span>
                     <select
                       value={missingGradeFilter}
                       onChange={(e) => {
@@ -4573,7 +4608,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                       disabled={studentAccountsLoading || studentAccountSaving}
                       className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2 text-xs text-[var(--color-text-title)]"
                     >
-                      <option value="all">ทุกระดับชั้น ({activeStudentsWithoutAccounts.length})</option>
+                      <option value="all">ทุก{orgTerms.group} ({activeStudentsWithoutAccounts.length})</option>
                       {missingGradeOptions.map((g) => (
                         <option key={g} value={g}>
                           {g}
@@ -4583,14 +4618,14 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   </label>
 
                   <label className="space-y-1 text-[11px] font-semibold text-[var(--color-text-body)]">
-                    <span>ห้องเรียน</span>
+                    <span>{orgTerms.groupSub}</span>
                     <select
                       value={missingRoomFilter}
                       onChange={(e) => setMissingRoomFilter(e.target.value)}
                       disabled={studentAccountsLoading || studentAccountSaving}
                       className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2 text-xs text-[var(--color-text-title)]"
                     >
-                      <option value="all">ทุกห้องเรียน</option>
+                      <option value="all">ทุก{orgTerms.groupSub}</option>
                       {missingRoomOptions.map((r) => (
                         <option key={r} value={r}>
                           {r}
@@ -4600,7 +4635,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   </label>
 
                   <label className="space-y-1 text-[11px] font-semibold text-[var(--color-text-body)]">
-                    <span>ค้นหารายคน (ชื่อ / รหัสนักเรียน)</span>
+                    <span>ค้นหารายคน (ชื่อ / {orgTerms.memberIdLabel})</span>
                     <div className="relative">
                       <Search className="w-3.5 h-3.5 text-[var(--color-text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
                       <input
@@ -4707,8 +4742,8 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                 {filteredMissingStudents.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-[var(--color-border)] bg-[var(--color-card)] py-6 text-center text-xs text-[var(--color-text-muted)]">
                     {activeStudentsWithoutAccounts.length === 0
-                      ? 'นักเรียนสถานะกำลังศึกษาทุกคนมีบัญชีเข้าสู่ระบบครบแล้ว'
-                      : 'ไม่พบรายชื่อนักเรียนตามตัวกรองที่เลือก'}
+                      ? `${orgTerms.memberPlural}ในสถานะปกติทุกคนมีบัญชีเข้าสู่ระบบครบแล้ว`
+                      : `ไม่พบรายชื่อ${orgTerms.member}ตามตัวกรองที่เลือก`}
                   </div>
                 ) : (
                   <div className="max-h-72 overflow-auto rounded-xl border border-[var(--color-border)] bg-[var(--color-card)]">
@@ -4717,8 +4752,8 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                         <tr>
                           <th className="py-2 px-3 w-10 text-center">เลือก</th>
                           <th className="py-2 px-3">ชื่อ-นามสกุล</th>
-                          <th className="py-2 px-3">รหัสนักเรียน</th>
-                          <th className="py-2 px-3">ห้องเรียน</th>
+                          <th className="py-2 px-3">{orgTerms.memberIdLabel}</th>
+                          <th className="py-2 px-3">{orgTerms.groupSub}</th>
                           <th className="py-2 px-3">รหัสผ่านเริ่มต้น</th>
                           <th className="py-2 px-3 text-right">รายคน</th>
                         </tr>
@@ -4837,13 +4872,13 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   {bulkCredentialResult.created.length > 0 && (
                     <>
                       <p className="text-[11px] leading-relaxed">
-                        นักเรียนเข้าสู่ระบบด้วย <strong>รหัสนักเรียน (ชื่อผู้ใช้)</strong> คู่กับ <strong>รหัสผ่านเริ่มต้น</strong> ด้านล่าง เมื่อเข้าสู่ระบบครั้งแรก ระบบจะบังคับให้ตั้งรหัสผ่านใหม่ส่วนตัวอย่างน้อย 8 ตัวอักษรทันที
+                        {orgTerms.member}เข้าสู่ระบบด้วย <strong>{orgTerms.memberIdLabel} (ชื่อผู้ใช้)</strong> คู่กับ <strong>รหัสผ่านเริ่มต้น</strong> ด้านล่าง เมื่อเข้าสู่ระบบครั้งแรก ระบบจะบังคับให้ตั้งรหัสผ่านใหม่ส่วนตัวอย่างน้อย 8 ตัวอักษรทันที
                       </p>
                       <div className="max-h-80 overflow-auto rounded-lg border border-amber-300 dark:border-amber-800">
             <table className="table-comfortable w-full min-w-[620px] text-left text-xs">
                           <thead className="sticky top-0 bg-amber-100 text-amber-950 dark:bg-amber-900 dark:text-amber-100">
                             <tr>
-                              <th className="px-3 py-2">รหัสนักเรียน (ชื่อผู้ใช้)</th>
+                              <th className="px-3 py-2">{orgTerms.memberIdLabel} (ชื่อผู้ใช้)</th>
                               <th className="px-3 py-2">รหัสผ่านเริ่มต้น</th>
                               <th className="px-3 py-2">เงื่อนไขเมื่อเข้าครั้งแรก</th>
                             </tr>
@@ -4891,8 +4926,8 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                 <div className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-sm font-bold">รหัสผ่านเริ่มต้นพร้อมใช้งาน (ใช้รหัสนักเรียน)</p>
-                      <p className="mt-1 text-xs">รหัสนักเรียน: <span className="font-mono font-bold">{temporaryCredential.studentIdNumber}</span> · ใช้เข้าสู่ระบบครั้งแรกแล้วเปลี่ยนรหัสทันที</p>
+                      <p className="text-sm font-bold">รหัสผ่านเริ่มต้นพร้อมใช้งาน (ใช้{orgTerms.memberIdLabel})</p>
+                      <p className="mt-1 text-xs">{orgTerms.memberIdLabel}: <span className="font-mono font-bold">{temporaryCredential.studentIdNumber}</span> · ใช้เข้าสู่ระบบครั้งแรกแล้วเปลี่ยนรหัสทันที</p>
                     </div>
                     <button
                       type="button"
@@ -4919,7 +4954,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                     {temporaryCredential.expiresAt
                       ? `หมดอายุ: ${new Date(temporaryCredential.expiresAt).toLocaleString(lang === 'th' ? 'th-TH' : 'en-US')} · `
                       : ''}
-                    แจ้งให้นักเรียนเข้าสู่ระบบด้วยรหัสนักเรียน จากนั้นระบบจะบังคับให้ตั้งรหัสผ่านใหม่ทันที
+                    แจ้งให้{orgTerms.member}เข้าสู่ระบบด้วย{orgTerms.memberIdLabel} จากนั้นระบบจะบังคับให้ตั้งรหัสผ่านใหม่ทันที
                   </p>
                 </div>
               )}
@@ -4927,9 +4962,9 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
 
             <div className="rounded-2xl bg-[var(--color-card)] border border-[var(--color-border)] p-5 space-y-4">
               <div>
-                <h3 className="text-sm font-bold text-[var(--color-text-title)]">อนุมัติคำขอสมัคร &amp; ผูกบัญชีล็อกอินกับรายชื่อนักเรียน</h3>
+                <h3 className="text-sm font-bold text-[var(--color-text-title)]">อนุมัติคำขอสมัคร &amp; ผูกบัญชีล็อกอินกับรายชื่อ{orgTerms.member}</h3>
                 <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-                  ตรวจสอบนักเรียนที่สมัครสมาชิกเข้าโรงเรียน กดอนุมัติเปิดใช้งาน และจับคู่กับระเบียนนักเรียน DMC เพื่อระบุตัวตนและสิทธิ์เช็คอิน
+                  ตรวจสอบ{orgTerms.member}ที่สมัครสมาชิกเข้า{orgTerms.orgUnit} กดอนุมัติเปิดใช้งาน และจับคู่กับทะเบียน{isSchoolOrg ? 'นักเรียน DMC' : orgTerms.memberPlural} เพื่อระบุตัวตนและสิทธิ์เช็คอิน
                 </p>
               </div>
 
@@ -4959,14 +4994,14 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                 </label>
 
                 <label className="space-y-1 text-xs font-semibold text-[var(--color-text-body)]">
-                  <span>ระเบียนนักเรียน</span>
+                  <span>ทะเบียน{orgTerms.member}</span>
                   <select
                     value={selectedStudentId}
                     onChange={(event) => setSelectedStudentId(event.target.value)}
                     disabled={studentAccountsLoading || !selectedAccountId}
                     className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-2 text-xs text-[var(--color-text-title)]"
                   >
-                    <option value="">เลือกรายชื่อนักเรียน</option>
+                    <option value="">เลือกรายชื่อ{orgTerms.member}</option>
                     {students.map((student) => {
                       const assignedElsewhere = studentAccounts.some(
                         (account) => account.id !== selectedAccountId && account.student_id === student.id
@@ -4987,14 +5022,14 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   disabled={studentAccountsLoading || studentAccountSaving || !selectedAccountId || !selectedStudentId}
                   className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                 >
-                  {studentAccountSaving ? 'กำลังบันทึก...' : 'อนุมัติ & ผูกระเบียน'}
+                  {studentAccountSaving ? 'กำลังบันทึก...' : 'อนุมัติ & ผูกทะเบียน'}
                 </button>
               </div>
 
               {studentAccountsLoading ? (
-                <p className="text-xs text-[var(--color-text-muted)]">กำลังโหลดบัญชีนักเรียน...</p>
+                <p className="text-xs text-[var(--color-text-muted)]">กำลังโหลดบัญชี{orgTerms.member}...</p>
               ) : studentAccounts.length === 0 ? (
-                <p className="text-xs text-[var(--color-text-muted)]">ไม่พบบัญชีนักเรียนของโรงเรียนนี้</p>
+                <p className="text-xs text-[var(--color-text-muted)]">ไม่พบบัญชี{orgTerms.member}ของ{orgTerms.orgUnit}นี้</p>
               ) : (() => {
                 const accountRoomOptions = Array.from(
                   new Set(
@@ -5026,13 +5061,13 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                     <select
                       value={existingAccountRoomFilter}
                       onChange={(e) => setExistingAccountRoomFilter(e.target.value)}
-                      aria-label="กรองบัญชีตามห้องเรียน"
+                      aria-label={`กรองบัญชีตาม${orgTerms.groupSub}`}
                       className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-2 text-xs text-[var(--color-text-title)]"
                     >
-                      <option value="all">ทุกห้องเรียน ({studentAccounts.length} บัญชี)</option>
+                      <option value="all">ทุก{orgTerms.groupSub} ({studentAccounts.length} บัญชี)</option>
                       {accountRoomOptions.map((room) => (
                         <option key={room} value={room}>
-                          ห้อง {room}
+                          {orgTerms.groupSub} {room}
                         </option>
                       ))}
                     </select>
@@ -5063,7 +5098,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
 
                   {filteredExistingAccounts.length === 0 ? (
                     <p className="py-4 text-center text-xs text-[var(--color-text-muted)]">
-                      ไม่พบบัญชีนักเรียนที่ตรงกับตัวกรอง
+                      ไม่พบบัญชี{orgTerms.member}ที่ตรงกับตัวกรอง
                     </p>
                   ) : (
                   <div className="overflow-x-auto border border-[var(--color-border)] rounded-xl">
@@ -5071,7 +5106,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                     <thead className="bg-[var(--color-card-subtle)] border-b border-[var(--color-border)] text-[var(--color-text-title)] font-bold">
                       <tr>
                         <th className="py-2.5 px-3 sticky left-0 z-10 bg-[var(--color-card-subtle)] whitespace-nowrap">บัญชีผู้สมัคร / อีเมล</th>
-                        <th className="py-2.5 px-3 whitespace-nowrap">ระเบียนนักเรียน DMC</th>
+                        <th className="py-2.5 px-3 whitespace-nowrap">{isSchoolOrg ? 'ระเบียนนักเรียน DMC' : `ทะเบียน${orgTerms.member}`}</th>
                         <th className="py-2.5 px-3 text-center whitespace-nowrap">สถานะ</th>
                         <th className="py-2.5 px-3 text-right w-16">{lang === 'th' ? 'จัดการ' : 'Actions'}</th>
                       </tr>
@@ -5086,7 +5121,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                           const actionItems: TableActionItem[] = [
                             {
                               id: 'select_for_link',
-                              label: 'เลือกเพื่อจับคู่ระเบียน DMC',
+                              label: `เลือกเพื่อจับคู่ทะเบียน${isSchoolOrg ? ' DMC' : ''}`,
                               icon: <Users className="w-3.5 h-3.5" />,
                               variant: 'primary',
                               disabled: studentAccountSaving,
@@ -5159,7 +5194,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                                     ) : null}
                                   </span>
                                 ) : (
-                                  <span className="text-amber-700 dark:text-amber-300">ยังไม่ผูกกับรายชื่อนักเรียน</span>
+                                  <span className="text-amber-700 dark:text-amber-300">ยังไม่ผูกกับรายชื่อ{orgTerms.member}</span>
                                 )}
                               </td>
                               <td className="py-2.5 px-3 text-center whitespace-nowrap">
@@ -5184,7 +5219,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                               <td className="py-2.5 px-3 text-right">
                                 <TableActionMenu
                                   items={actionItems}
-                                  ariaLabel={`จัดการบัญชี ${account.full_name_th || account.full_name_en || account.email || 'นักเรียน'}`}
+                                  ariaLabel={`จัดการบัญชี ${account.full_name_th || account.full_name_en || account.email || orgTerms.member}`}
                                 />
                               </td>
                             </tr>
@@ -5275,7 +5310,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                       ประวัติการเปลี่ยนแปลงข้อมูลสำคัญ (Audit Log · {filteredLogs.length})
                     </h3>
                     <p className="text-[11px] text-[var(--color-text-muted)]">
-                      บันทึกอัตโนมัติเมื่อมีการแก้เกรด อนุมัติสลิป เปลี่ยนภาคเรียน หรือลบรายวิชา
+                      บันทึกอัตโนมัติเมื่อมีการแก้คะแนน อนุมัติสลิป เปลี่ยน{orgTerms.termSemesterLabel} หรือลบ{orgTerms.course}
                     </p>
                   </div>
                   <select
@@ -5284,15 +5319,15 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                     className="px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs text-[var(--color-text-title)]"
                   >
                     <option value="all">ทุกประเภทเหตุการณ์ ({allLogs.length})</option>
-                    <option value="grade_update">แก้ไขคะแนน/เกรด</option>
-                    <option value="academic_period_update">เปลี่ยนปี/ภาคเรียน</option>
+                    <option value="grade_update">แก้ไขคะแนน/ผลประเมิน</option>
+                    <option value="academic_period_update">เปลี่ยน{orgTerms.termYearLabel}/{orgTerms.termSemesterLabel}</option>
                     <option value="invoice_slip_approved">อนุมัติสลิปการเงิน</option>
                     <option value="invoice_slip_rejected">ปฏิเสธสลิปการเงิน</option>
-                    <option value="feature_flags_update">ตั้งค่าโมดูลโรงเรียน</option>
+                    <option value="feature_flags_update">ตั้งค่าโมดูล{orgTerms.orgUnit}</option>
                     <option value="selfie_photo_cleanup">ลบรูปเซลฟี่เช็คชื่อ</option>
                     <option value="quiz_grade_sync">ส่ง Quiz เข้าสมุดคะแนน</option>
                     <option value="sensitive_data_view">เปิดดูข้อมูลอ่อนไหว (PDPA)</option>
-                    <option value="sensitive_data_export">ส่งออกข้อมูลอ่อนไหว / สพฐ.</option>
+                    <option value="sensitive_data_export">ส่งออกข้อมูลอ่อนไหว{isSchoolOrg ? ' / สพฐ.' : ''}</option>
                     <option value="pdpa_consent_updated">อัปเดตความยินยอม PDPA</option>
                     <option value="auto_backup_run">รัน Cloud Snapshot</option>
                     <option value="auto_backup_policy_update">ตั้งค่าสำรองอัตโนมัติ (Cloud)</option>
@@ -5348,20 +5383,20 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
         isOpen={showBulkCreateConfirm}
         title={
           bulkTargetStudentIds && bulkTargetStudentIds.length > 0
-            ? 'ยืนยันสร้างบัญชีนักเรียนตามรายการที่เลือก'
-            : 'ยืนยันสร้างบัญชีนักเรียนที่ยังไม่มีทั้งหมด'
+            ? `ยืนยันสร้างบัญชี${orgTerms.member}ตามรายการที่เลือก`
+            : `ยืนยันสร้างบัญชี${orgTerms.member}ที่ยังไม่มีทั้งหมด`
         }
-        description={`ระบบจะสร้างบัญชีให้กับนักเรียนสถานะกำลังศึกษาที่ยังไม่มีบัญชี จำนวน ${
+        description={`ระบบจะสร้างบัญชีให้กับ${orgTerms.member}ที่ยังไม่มีบัญชี จำนวน ${
           bulkTargetStudentIds && bulkTargetStudentIds.length > 0
             ? bulkTargetStudentIds.length
             : activeStudentsWithoutAccounts.length
         } คน โดยไม่สร้างซ้ำให้บัญชีที่มีอยู่แล้ว`}
         detailNote={
           inlinePasswordType === 'birthdate'
-            ? 'รหัสผ่านเริ่มต้นที่เลือกไว้: วันเดือนปีเกิด พ.ศ. 8 หลัก (ววดดปปปป) และบังคับให้นักเรียนเปลี่ยนรหัสใหม่เมื่อเข้าสู่ระบบครั้งแรก'
+            ? `รหัสผ่านเริ่มต้นที่เลือกไว้: วันเดือนปีเกิด พ.ศ. 8 หลัก (ววดดปปปป) และบังคับให้${orgTerms.member}เปลี่ยนรหัสใหม่เมื่อเข้าสู่ระบบครั้งแรก`
             : inlineShortIdPrefix
-              ? `รหัสผ่านเริ่มต้นที่เลือกไว้: คำนำหน้า "${inlineShortIdPrefix}" + รหัสนักเรียน (สำหรับรหัสสั้นกว่า 6 ตัว) และบังคับเปลี่ยนรหัสใหม่เมื่อเข้าครั้งแรก`
-              : 'ระบบจะตั้งรหัสผ่านเริ่มต้นเป็นรหัสนักเรียนของแต่ละคน และบังคับให้นักเรียนเปลี่ยนเป็นรหัสผ่านส่วนตัวทันทีเมื่อเข้าสู่ระบบครั้งแรก'
+              ? `รหัสผ่านเริ่มต้นที่เลือกไว้: คำนำหน้า "${inlineShortIdPrefix}" + ${orgTerms.memberIdLabel} (สำหรับรหัสสั้นกว่า 6 ตัว) และบังคับเปลี่ยนรหัสใหม่เมื่อเข้าครั้งแรก`
+              : `ระบบจะตั้งรหัสผ่านเริ่มต้นเป็น${orgTerms.memberIdLabel}ของแต่ละคน และบังคับให้เปลี่ยนเป็นรหัสผ่านส่วนตัวทันทีเมื่อเข้าสู่ระบบครั้งแรก`
         }
         confirmLabel={
           bulkTargetStudentIds && bulkTargetStudentIds.length > 0
@@ -5381,9 +5416,9 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
       />
       <ConfirmActionModal
         isOpen={Boolean(pendingStudentAccountConfirm)}
-        title="ยืนยันยกเลิก/ลบคำขอลงทะเบียนนักเรียน"
-        description={`ต้องการยกเลิกและลบบัญชีลงทะเบียนของ "${pendingStudentAccountConfirm?.full_name_th || pendingStudentAccountConfirm?.full_name_en || pendingStudentAccountConfirm?.email || ''}" ออกจากโรงเรียนหรือไม่?`}
-        detailNote="ระบบจะลบโปรไฟล์บัญชีนักเรียนในโรงเรียนนี้ออกจากฐานข้อมูล และล้างข้อมูลการผูกบัญชีที่เกี่ยวข้อง"
+        title={`ยืนยันยกเลิก/ลบคำขอลงทะเบียน${orgTerms.member}`}
+        description={`ต้องการยกเลิกและลบบัญชีลงทะเบียนของ "${pendingStudentAccountConfirm?.full_name_th || pendingStudentAccountConfirm?.full_name_en || pendingStudentAccountConfirm?.email || ''}" ออกจาก${orgTerms.orgUnit}หรือไม่?`}
+        detailNote={`ระบบจะลบโปรไฟล์บัญชี${orgTerms.member}ใน${orgTerms.orgUnit}นี้ออกจากฐานข้อมูล และล้างข้อมูลการผูกบัญชีที่เกี่ยวข้อง`}
         confirmLabel="ยืนยันยกเลิก/ลบคำขอ"
         isBusy={studentAccountSaving}
         onCancel={() => {
@@ -5393,9 +5428,9 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
       />
       <ConfirmActionModal
         isOpen={Boolean(pendingPasswordReset)}
-        title="ยืนยันรีเซ็ตรหัสผ่านเป็นรหัสนักเรียน"
-        description={`ต้องการรีเซ็ตรหัสผ่านของ "${pendingPasswordReset?.full_name_th || pendingPasswordReset?.full_name_en || pendingPasswordReset?.email || ''}" กลับเป็นรหัสนักเรียนหรือไม่? รหัสผ่านเดิมจะใช้เข้าสู่ระบบไม่ได้อีก`}
-        detailNote="หลังรีเซ็ตแล้ว นักเรียนสามารถเข้าสู่ระบบด้วยรหัสนักเรียน และระบบจะบังคับให้ตั้งรหัสผ่านใหม่ส่วนตัวอย่างน้อย 8 ตัวอักษรทันที"
+        title={`ยืนยันรีเซ็ตรหัสผ่านเป็น${orgTerms.memberIdLabel}`}
+        description={`ต้องการรีเซ็ตรหัสผ่านของ "${pendingPasswordReset?.full_name_th || pendingPasswordReset?.full_name_en || pendingPasswordReset?.email || ''}" กลับเป็น${orgTerms.memberIdLabel}หรือไม่? รหัสผ่านเดิมจะใช้เข้าสู่ระบบไม่ได้อีก`}
+        detailNote={`หลังรีเซ็ตแล้ว ${orgTerms.member}สามารถเข้าสู่ระบบด้วย${orgTerms.memberIdLabel} และระบบจะบังคับให้ตั้งรหัสผ่านใหม่ส่วนตัวอย่างน้อย 8 ตัวอักษรทันที`}
         confirmLabel="ยืนยันรีเซ็ตรหัสผ่าน"
         cancelLabel="ยกเลิก"
         tone="primary"
@@ -5409,18 +5444,18 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
         isOpen={showBulkCreateParentsConfirm}
         title={
           bulkTargetParentStudentIds && bulkTargetParentStudentIds.length > 0
-            ? 'ยืนยันสร้างบัญชีผู้ปกครองตามรายการที่เลือก'
-            : 'ยืนยันสร้างบัญชีผู้ปกครองทั้งหมด (ไม่ต้องใช้อีเมล)'
+            ? `ยืนยันสร้างบัญชี${orgTerms.guardian}ตามรายการที่เลือก`
+            : `ยืนยันสร้างบัญชี${orgTerms.guardian}ทั้งหมด (ไม่ต้องใช้อีเมล)`
         }
-        description={`ระบบจะสร้างบัญชีผู้ปกครองให้นักเรียนที่ยังไม่มีบัญชีผู้ปกครอง จำนวน ${
+        description={`ระบบจะสร้างบัญชี${orgTerms.guardian}ให้${orgTerms.member}ที่ยังไม่มีบัญชี${orgTerms.guardian} จำนวน ${
           bulkTargetParentStudentIds && bulkTargetParentStudentIds.length > 0
             ? bulkTargetParentStudentIds.length
             : activeStudentsWithoutParentAccounts.length
-        } คน (หากพี่น้องมีเบอร์ผู้ปกครองเดียวกันจะเชื่อมเข้าบัญชีเดียวกันอัตโนมัติ)`}
-        detailNote="ผู้ปกครองสามารถเข้าสู่ระบบที่จุดเดียวกับนักเรียน โดยเลือกรหัสโรงเรียนแล้วสลับเป็นโหมดผู้ปกครอง ใช้เบอร์โทรศัพท์หรือรหัสนักเรียนของบุตรหลาน พร้อมเปลี่ยนรหัสผ่านเมื่อเข้าครั้งแรก"
+        } ราย (หากมีเบอร์โทรเดียวกันจะเชื่อมเข้าบัญชีเดียวกันอัตโนมัติ)`}
+        detailNote={`${orgTerms.guardian}สามารถเข้าสู่ระบบที่จุดเดียวกับ${orgTerms.member} โดยเลือก${orgTerms.orgCodeLabel}แล้วสลับเป็นโหมด${orgTerms.roleLabels.parent} ใช้เบอร์โทรศัพท์หรือ${orgTerms.memberIdLabel} พร้อมเปลี่ยนรหัสผ่านเมื่อเข้าครั้งแรก`}
         confirmLabel={
           bulkTargetParentStudentIds && bulkTargetParentStudentIds.length > 0
-            ? `สร้างบัญชีผู้ปกครอง (${bulkTargetParentStudentIds.length})`
+            ? `สร้างบัญชี${orgTerms.guardian} (${bulkTargetParentStudentIds.length})`
             : `สร้างทั้งหมด (${activeStudentsWithoutParentAccounts.length})`
         }
         cancelLabel="ยกเลิก"
@@ -5436,9 +5471,9 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
       />
       <ConfirmActionModal
         isOpen={Boolean(pendingParentAccountDelete)}
-        title="ยืนยันลบบัญชีผู้ปกครอง"
-        description={`ต้องการลบบัญชีผู้ปกครอง "${pendingParentAccountDelete?.full_name_th || pendingParentAccountDelete?.full_name_en || pendingParentAccountDelete?.phone || ''}" ออกจากโรงเรียนหรือไม่?`}
-        detailNote="ระบบจะลบบัญชีผู้ปกครองและสิทธิ์เชื่อมบุตรหลานออก ข้อมูลนักเรียนยังคงอยู่ตามเดิม"
+        title={`ยืนยันลบบัญชี${orgTerms.guardian}`}
+        description={`ต้องการลบบัญชี${orgTerms.guardian} "${pendingParentAccountDelete?.full_name_th || pendingParentAccountDelete?.full_name_en || pendingParentAccountDelete?.phone || ''}" ออกจาก${orgTerms.orgUnit}หรือไม่?`}
+        detailNote={`ระบบจะลบบัญชี${orgTerms.guardian}และสิทธิ์เชื่อมโยงออก ข้อมูลทะเบียน${orgTerms.member}ยังคงอยู่ตามเดิม`}
         confirmLabel="ยืนยันลบบัญชี"
         isBusy={studentAccountSaving}
         onCancel={() => {
@@ -5448,9 +5483,9 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
       />
       <ConfirmActionModal
         isOpen={Boolean(pendingParentPasswordReset)}
-        title="ยืนยันรีเซ็ตรหัสผ่านเริ่มต้นผู้ปกครอง"
+        title={`ยืนยันรีเซ็ตรหัสผ่านเริ่มต้น${orgTerms.guardian}`}
         description={`ต้องการรีเซ็ตรหัสผ่านของ "${pendingParentPasswordReset?.full_name_th || pendingParentPasswordReset?.full_name_en || pendingParentPasswordReset?.phone || ''}" กลับเป็นรหัสผ่านเริ่มต้นหรือไม่?`}
-        detailNote="หลังรีเซ็ต ผู้ปกครองใช้เบอร์โทรศัพท์ (หรือรหัสนักเรียนบุตรหลาน) เป็นรหัสผ่านเริ่มต้น และระบบจะให้ตั้งรหัสผ่านใหม่เมื่อเข้าครั้งแรก"
+        detailNote={`หลังรีเซ็ต ${orgTerms.guardian}ใช้เบอร์โทรศัพท์ (หรือ${orgTerms.memberIdLabel}) เป็นรหัสผ่านเริ่มต้น และระบบจะให้ตั้งรหัสผ่านใหม่เมื่อเข้าครั้งแรก`}
         confirmLabel="ยืนยันรีเซ็ตรหัสผ่าน"
         cancelLabel="ยกเลิก"
         tone="primary"

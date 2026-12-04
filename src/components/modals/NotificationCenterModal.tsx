@@ -53,6 +53,7 @@ import {
 } from '../../lib/parentNotifications';
 import { BaseModal } from '../common/BaseModal';
 import { BaanPakKruLogo } from '../common/BaanPakKruLogo';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface NotificationCenterModalProps {
   isOpen: boolean;
@@ -79,6 +80,7 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
   onUnreadCountChange,
   lang = 'th',
 }) => {
+  const { isSchool, terms, brand } = useOrgTerminology(lang);
   const [notifications, setNotifications] = useState<EduVerseNotification[]>([]);
   const [settings, setSettings] = useState<NotificationSettings>(getNotificationSettings());
   const [parentPreferences, setParentPreferences] = useState<ParentNotificationPreferences>(DEFAULT_PARENT_NOTIFICATION_PREFERENCES);
@@ -148,7 +150,7 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
           const fallback = loadScopedNotifications();
           setNotifications(fallback);
           onUnreadCountChange?.(fallback.filter((i) => !i.read).length);
-          setParentError(error instanceof Error ? error.message : 'โหลดการแจ้งเตือนของนักเรียนไม่สำเร็จ');
+          setParentError(error instanceof Error ? error.message : `โหลดการแจ้งเตือนของ${terms.member}ไม่สำเร็จ`);
         });
     } else {
       const scoped = loadScopedNotifications();
@@ -179,7 +181,7 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
         onUnreadCountChange?.(merged.filter((item) => !item.read).length);
       } catch (error) {
         if (active && seqAtStart === actionSequenceRef.current) {
-          setParentError(error instanceof Error ? error.message : 'โหลดการแจ้งเตือนของนักเรียนไม่สำเร็จ');
+          setParentError(error instanceof Error ? error.message : `โหลดการแจ้งเตือนของ${terms.member}ไม่สำเร็จ`);
         }
       } finally {
         refreshing = false;
@@ -233,7 +235,7 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
           : `Device registered (${res.deviceLabel}) for background push alerts.`
       );
       await sendEduVerseNotification({
-        title: lang === 'th' ? 'เปิดรับแจ้งเตือน BaanPakKru สำเร็จ' : 'BaanPakKru Notifications Enabled',
+        title: lang === 'th' ? `เปิดรับแจ้งเตือน ${brand.brandName} สำเร็จ` : `${brand.brandName} Notifications Enabled`,
         body:
           lang === 'th'
             ? 'อุปกรณ์นี้พร้อมรับ Pop-up เสียง และสั่นเตือนแม้ปิดหน้าจอหรือไม่ได้เปิดแอป'
@@ -308,16 +310,20 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
     if (type === 'period_start') {
       await sendEduVerseNotification({
         ...scopePayload,
-        title: '[ทดสอบ] ใกล้เริ่มคาบเรียนที่ 2 (09:20 - 10:10)',
-        body: 'วิชา ว21101 วิทยาศาสตร์กายภาพ (ห้อง 402) อย่าลืมเช็คอินเข้าเรียน (Check-in)',
+        title: isSchool ? '[ทดสอบ] ใกล้เริ่มคาบเรียนที่ 2 (09:20 - 10:10)' : `[ทดสอบ] ใกล้เริ่ม${terms.periodUnit}ถัดไป (09:20 - 10:10)`,
+        body: isSchool
+          ? 'วิชา ว21101 วิทยาศาสตร์กายภาพ (ห้อง 402) อย่าลืมเช็คอินเข้าเรียน (Check-in)'
+          : `${terms.course}ประจำ${terms.periodUnit} (${terms.groupSub} 402) อย่าลืมเช็คอิน (Check-in)`,
         category: 'attendance',
         priority: 'urgent',
       });
     } else if (type === 'period_end') {
       await sendEduVerseNotification({
         ...scopePayload,
-        title: '[ทดสอบ] สิ้นสุดคาบเรียนที่ 2 (10:10 น.)',
-        body: 'หมดเวลาคาบเรียนวิชา ว21101 กรุณาเช็คชื่อออก (Check-out)',
+        title: isSchool ? '[ทดสอบ] สิ้นสุดคาบเรียนที่ 2 (10:10 น.)' : `[ทดสอบ] สิ้นสุด${terms.periodUnit} (10:10 น.)`,
+        body: isSchool
+          ? 'หมดเวลาคาบเรียนวิชา ว21101 กรุณาเช็คชื่อออก (Check-out)'
+          : `หมดเวลา${terms.periodUnit} กรุณาเช็คเอาท์ออกระบบ (Check-out)`,
         category: 'attendance',
         priority: 'normal',
       });
@@ -325,25 +331,29 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
       await sendEduVerseNotification({
         ...scopePayload,
         title: '[ทดสอบ] แจ้งเตือนลืมเช็คชื่อ / มาสาย',
-        body: 'คาบเรียนที่ 2 เริ่มไปแล้ว 10 นาที ยังไม่พบการเช็คชื่อ กรุณาตรวจสอบ',
+        body: isSchool
+          ? 'คาบเรียนที่ 2 เริ่มไปแล้ว 10 นาที ยังไม่พบการเช็คชื่อ กรุณาตรวจสอบ'
+          : `${terms.periodUnit}เริ่มไปแล้ว 10 นาที ยังไม่พบการลงเวลา กรุณาตรวจสอบ`,
         category: 'attendance',
         priority: 'urgent',
       });
     } else if (type === 'teacher_leave') {
       await sendEduVerseNotification({
         ...scopePayload,
-        title: '[ทดสอบ] แจ้งเตือนครูยื่นลาสอนรายคาบ (CC ผู้เกี่ยวข้อง)',
-        body: 'ครูสมศรี ลาสอนคาบที่ 3 (ค21101) มอบหมาย ครูประเสริฐ สอนแทน | CC: หัวหน้าหมวด, รอง ผอ.วิชาการ',
+        title: isSchool ? '[ทดสอบ] แจ้งเตือนครูยื่นลาสอนรายคาบ (CC ผู้เกี่ยวข้อง)' : `[ทดสอบ] แจ้งเตือน${terms.leader}ยื่นลา (CC ผู้เกี่ยวข้อง)`,
+        body: isSchool
+          ? 'ครูสมศรี ลาสอนคาบที่ 3 (ค21101) มอบหมาย ครูประเสริฐ สอนแทน | CC: หัวหน้าหมวด, รอง ผอ.วิชาการ'
+          : `${terms.leader}สมศรี แจ้งลาช่วงที่ 3 มอบหมายผู้ปฏิบัติหน้าที่แทน | CC: หัวหน้าฝ่าย, ผู้บริหาร`,
         category: 'announcement',
         priority: 'urgent',
       });
     } else {
       await sendEduVerseNotification({
         ...scopePayload,
-        title: lang === 'th' ? '[ทดสอบ] เช็คชื่อเข้าโรงเรียนสำเร็จ' : '[Test] School Check-In Verified',
+        title: lang === 'th' ? `[ทดสอบ] เช็คชื่อเข้า${terms.orgUnit}สำเร็จ` : `[Test] ${terms.orgUnit} Check-In Verified`,
         body:
           lang === 'th'
-            ? 'สแกนผ่านประตูหลักโรงเรียน เวลา 07:42 น. (ตรงเวลาปกติ)'
+            ? `สแกนผ่านประตูหลัก${terms.orgUnit} เวลา 07:42 น. (ตรงเวลาปกติ)`
             : 'Scanned at Main Gate 07:42 AM.',
         category: 'attendance',
         priority: 'urgent',
@@ -570,7 +580,7 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
       maxWidthClass="max-w-lg"
       heightClass="max-h-[85dvh]"
       bodyClassName="flex-1 min-h-0 flex flex-col overflow-hidden"
-      icon={<BaanPakKruLogo size={24} />}
+      icon={<BaanPakKruLogo size={24} brandVariant={brand.brandKey} />}
       title={
         <span className="inline-flex items-center gap-2">
           <span>{lang === 'th' ? 'การแจ้งเตือนของคุณ' : 'Your Notifications'}</span>
@@ -584,15 +594,17 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
       subtitle={
         currentUser.role === 'parent'
           ? lang === 'th'
-            ? 'แสดงเฉพาะข้อมูลบุตรหลานและประกาศจากโรงเรียน'
-            : 'Only notifications for linked children and school announcements'
+            ? isSchool
+              ? 'แสดงเฉพาะข้อมูลบุตรหลานและประกาศจากโรงเรียน'
+              : `แสดงเฉพาะข้อมูล${terms.member}ที่ดูแลและประกาศจาก${terms.orgUnit}`
+            : `Only notifications for linked ${terms.memberPlural.toLowerCase()} and ${terms.orgUnit.toLowerCase()} announcements`
           : currentUser.role === 'student'
             ? lang === 'th'
-              ? 'แสดงเฉพาะแจ้งเตือนส่วนตัวของนักเรียน วันหยุด และประกาศจากโรงเรียน'
-              : 'Personal student alerts, school holidays, and bulletins'
+              ? `แสดงเฉพาะแจ้งเตือนส่วนตัวของ${terms.member} วันหยุด และประกาศจาก${terms.orgUnit}`
+              : `Personal ${terms.member.toLowerCase()} alerts, holidays, and bulletins`
             : lang === 'th'
-              ? 'แจ้งเตือนเฉพาะบัญชีของคุณและประกาศภายในโรงเรียน'
-              : 'Scoped real-time alerts for your school account'
+              ? `แจ้งเตือนเฉพาะบัญชีของคุณและประกาศภายใน${terms.orgUnit}`
+              : `Scoped real-time alerts for your ${terms.orgUnit.toLowerCase()} account`
       }
       headerActions={
         <button
@@ -722,7 +734,7 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
               <div className="px-3 py-2 bg-[var(--color-card-subtle)] border-b border-[var(--color-border)] space-y-1.5 shrink-0 text-xs">
                 <span className="text-[10px] font-bold text-[var(--color-text-muted)] flex items-center gap-1">
                   <Sparkles className="w-3 h-3 text-amber-500" />
-                  <span>ทดสอบส่งการแจ้งเตือน (เฉพาะบัญชีครู/แอดมิน):</span>
+                  <span>{isSchool ? 'ทดสอบส่งการแจ้งเตือน (เฉพาะบัญชีครู/แอดมิน):' : `ทดสอบส่งการแจ้งเตือน (เฉพาะบัญชี${terms.leader}/${terms.adminLabel}):`}</span>
                 </span>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <button
@@ -730,14 +742,14 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                     onClick={() => handleTestNotification('period_start')}
                     className="px-2 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 text-[10px] font-bold hover:opacity-90 cursor-pointer"
                   >
-                    เริ่มคาบ &amp; เช็คอิน
+                    เริ่ม{terms.periodUnit} &amp; เช็คอิน
                   </button>
                   <button
                     type="button"
                     onClick={() => handleTestNotification('period_end')}
                     className="px-2 py-1 rounded-lg bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-700 text-[10px] font-bold hover:opacity-90 cursor-pointer"
                   >
-                    หมดคาบ &amp; เช็คเอาท์
+                    หมด{terms.periodUnit} &amp; เช็คเอาท์
                   </button>
                   <button
                     type="button"
@@ -751,14 +763,14 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                     onClick={() => handleTestNotification('teacher_leave')}
                     className="px-2 py-1 rounded-lg bg-purple-100 dark:bg-purple-950 text-purple-900 dark:text-purple-200 border border-purple-300 dark:border-purple-700 text-[10px] font-bold hover:opacity-90 cursor-pointer"
                   >
-                    ครูลาสอน (CC)
+                    {isSchool ? 'ครูลาสอน (CC)' : `${terms.leader}ลา (CC)`}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleTestNotification('gate_checkin')}
                     className="px-2 py-1 rounded-lg bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300 border border-blue-300 dark:border-blue-700 text-[10px] font-bold hover:opacity-90 cursor-pointer"
                   >
-                    เช็คชื่อเข้า รร.
+                    {isSchool ? 'เช็คชื่อเข้า รร.' : `เช็คชื่อเข้า${terms.orgUnit}`}
                   </button>
                 </div>
               </div>
@@ -776,8 +788,10 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                   </p>
                   <p className="text-xs max-w-xs mx-auto leading-relaxed">
                     {lang === 'th'
-                      ? 'รายการเช็คชื่อเข้า-ออก การบ้าน ผลการเรียน วันหยุดราชการ และประกาศจากโรงเรียนจะแสดงที่นี่'
-                      : 'Your personal check-ins, homework, school holidays, and bulletins will appear here.'}
+                      ? isSchool
+                        ? 'รายการเช็คชื่อเข้า-ออก การบ้าน ผลการเรียน วันหยุดราชการ และประกาศจากโรงเรียนจะแสดงที่นี่'
+                        : `รายการเช็คอิน-เอาท์ ${terms.task} ${terms.evaluation} วันหยุด และประกาศจาก${terms.orgUnit}จะแสดงที่นี่`
+                      : `Your personal check-ins, ${terms.task.toLowerCase()}, holidays, and bulletins will appear here.`}
                   </p>
                 </div>
               ) : (
@@ -788,19 +802,19 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
 
                   const categoryLabel = isHoliday
                     ? lang === 'th'
-                      ? 'วันหยุดราชการ/โรงเรียน'
+                      ? `วันหยุดราชการ/${terms.orgUnit}`
                       : 'Holiday'
                     : isAnnouncement
                       ? lang === 'th'
-                        ? 'ประกาศโรงเรียน'
-                        : 'School Notice'
+                        ? `ประกาศ${terms.orgUnit}`
+                        : `${terms.orgUnit} Notice`
                       : isGradeAlert
                         ? lang === 'th'
-                          ? 'ผลการเรียน'
-                          : 'Grade Alert'
+                          ? terms.evaluation
+                          : `${terms.evaluation} Alert`
                         : {
                             attendance: lang === 'th' ? 'เช็คชื่อ' : 'Attendance',
-                            homework: lang === 'th' ? 'การบ้าน' : 'Homework',
+                            homework: lang === 'th' ? terms.task : terms.task,
                             announcement: lang === 'th' ? 'ประกาศ' : 'Bulletin',
                             system: lang === 'th' ? 'ระบบ' : 'System',
                           }[notif.category as 'attendance' | 'homework' | 'announcement' | 'system'];
@@ -868,8 +882,8 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                                 <span>
                                   {lang === 'th'
-                                    ? 'ส่งคำชี้แจง/ใบลาถึงครูประจำชั้นแล้ว'
-                                    : 'Excuse / leave request sent to teacher'}
+                                    ? `ส่งคำชี้แจง/ใบลาถึง${terms.homeroomLeader}แล้ว`
+                                    : `Excuse / leave request sent to ${terms.leader.toLowerCase()}`}
                                 </span>
                               </p>
                             ) : excuseOpenNotifId === notif.id ? (
@@ -883,11 +897,11 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                                     linkedStudents[0]?.id ||
                                     '';
                                   if (!targetStudentId) {
-                                    setExcuseError('ไม่พบข้อมูลนักเรียนที่เชื่อมโยง');
+                                    setExcuseError(`ไม่พบข้อมูล${terms.member}ที่เชื่อมโยง`);
                                     return;
                                   }
                                   if (!excuseReason.trim()) {
-                                    setExcuseError('กรุณาระบุสาเหตุหรือข้อความชี้แจงถึงครู');
+                                    setExcuseError(`กรุณาระบุสาเหตุหรือข้อความชี้แจงถึง${terms.leader}`);
                                     return;
                                   }
                                   setExcuseSubmitting(true);
@@ -932,7 +946,7 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                                 {linkedStudents.length > 1 && (
                                   <div>
                                     <label className="block text-[10px] font-semibold text-[var(--color-text-muted)] mb-0.5">
-                                      {lang === 'th' ? 'เลือกนักเรียน' : 'Student'}
+                                      {lang === 'th' ? `เลือก${terms.member}` : terms.member}
                                     </label>
                                     <select
                                       value={excuseStudentId}
@@ -1011,8 +1025,8 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                                           ? 'กำลังส่ง...'
                                           : 'Submitting...'
                                         : lang === 'th'
-                                          ? 'ส่งคำชี้แจงให้ครู'
-                                          : 'Send to Teacher'}
+                                          ? `ส่งคำชี้แจงให้${terms.leader}`
+                                          : `Send to ${terms.leader}`}
                                     </span>
                                   </button>
                                 </div>
@@ -1065,7 +1079,11 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                   </h4>
                   <p className="mt-1 text-[11px] leading-relaxed text-[var(--color-text-muted)]">
                     {lang === 'th'
-                      ? 'รับแจ้งเตือนทันทีเมื่อบุตรหลานเช็คชื่อเข้า-ออก ผลคะแนน หรือประกาศโรงเรียนโดยไม่ต้องเปิด LINE (ลงทะเบียนแล้ว ' + (pushStatus?.serverDeviceCount ?? 0) + ' เครื่อง)'
+                      ? (isSchool
+                          ? 'รับแจ้งเตือนทันทีเมื่อบุตรหลานเช็คชื่อเข้า-ออก ผลคะแนน หรือประกาศโรงเรียนโดยไม่ต้องเปิด LINE (ลงทะเบียนแล้ว '
+                          : `รับแจ้งเตือนทันทีเมื่อ${terms.member}เช็คอิน-เอาท์ ${terms.evaluation} หรือประกาศ${terms.orgUnit} (ลงทะเบียนแล้ว `) +
+                        (pushStatus?.serverDeviceCount ?? 0) +
+                        ' เครื่อง)'
                       : 'Receive pop-up, sound, and vibration alerts even when the app is closed.'}
                   </p>
                 </div>
@@ -1122,9 +1140,9 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                 {lang === 'th' ? 'เลือกหมวดแจ้งเตือนในแอป' : 'Choose in-app notification categories'}
               </h4>
               {[
-                { key: 'attendanceEnabled', labelTh: 'การเข้าเรียน มาสาย และการลา', labelEn: 'Attendance, late arrivals, and leave' },
-                { key: 'homeworkEnabled', labelTh: 'การบ้านและผลการเรียน', labelEn: 'Homework and grades' },
-                { key: 'announcementEnabled', labelTh: 'ประกาศจากโรงเรียน', labelEn: 'School announcements' },
+                { key: 'attendanceEnabled', labelTh: isSchool ? 'การเข้าเรียน มาสาย และการลา' : 'การเข้างาน มาสาย และการลา', labelEn: 'Attendance, late arrivals, and leave' },
+                { key: 'homeworkEnabled', labelTh: isSchool ? 'การบ้านและผลการเรียน' : `${terms.task}และ${terms.evaluation}`, labelEn: `${terms.task} and ${terms.evaluation}` },
+                { key: 'announcementEnabled', labelTh: `ประกาศจาก${terms.orgUnit}`, labelEn: `${terms.orgUnit} announcements` },
               ].map((item) => {
                 const key = item.key as keyof Omit<ParentNotificationPreferences, 'pushEnabled'>;
                 return (
@@ -1277,8 +1295,8 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
               </h4>
               {[
                 { key: 'attendance', labelTh: 'เช็คชื่อเข้า-ออก & ขาด ลา มาสาย', labelEn: 'Attendance & Late Alerts' },
-                { key: 'homework', labelTh: 'การบ้านใหม่ & ผลการเรียน', labelEn: 'New Homework & Grades' },
-                { key: 'announcement', labelTh: 'ประกาศจากโรงเรียน & วันหยุดราชการ', labelEn: 'School Bulletins & Holidays' },
+                { key: 'homework', labelTh: isSchool ? 'การบ้านใหม่ & ผลการเรียน' : `${terms.task}ใหม่ & ${terms.evaluation}`, labelEn: `New ${terms.task} & ${terms.evaluation}` },
+                { key: 'announcement', labelTh: `ประกาศจาก${terms.orgUnit} & วันหยุดราชการ`, labelEn: `${terms.orgUnit} Bulletins & Holidays` },
               ].map((item) => (
                 <div key={item.key} className="p-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] flex items-center justify-between">
                   <span>{lang === 'th' ? item.labelTh : item.labelEn}</span>

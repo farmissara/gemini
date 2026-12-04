@@ -2,6 +2,7 @@ import React from 'react';
 import { ArrowDown, UserRound } from 'lucide-react';
 import { Teacher } from '../types';
 import { getModuleTone } from '../lib/moduleTheme';
+import { useOrgTerminology } from '../hooks/useOrgTerminology';
 
 interface StaffOrganizationViewProps {
   teachers: Teacher[];
@@ -14,6 +15,7 @@ export const StaffOrganizationView: React.FC<StaffOrganizationViewProps> = ({
   canManage,
   onEditTeacher,
 }) => {
+  const { terms: orgTerms } = useOrgTerminology('th');
   const teacherById = new Map(teachers.map((teacher) => [teacher.id, teacher]));
   const childrenByManagerId = new Map<string, Teacher[]>();
 
@@ -68,7 +70,7 @@ export const StaffOrganizationView: React.FC<StaffOrganizationViewProps> = ({
             </p>
             {(teacher.homeroomClasses || []).filter((c) => Boolean(c?.trim())).length > 0 && (
               <p className="mt-1 truncate text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
-                ครูประจำชั้น: {(teacher.homeroomClasses || []).filter((c) => Boolean(c?.trim())).join(', ')}
+                {orgTerms.homeroomLeader}: {(teacher.homeroomClasses || []).filter((c) => Boolean(c?.trim())).join(', ')}
               </p>
             )}
             {missingManager && (
@@ -110,21 +112,21 @@ export const StaffOrganizationView: React.FC<StaffOrganizationViewProps> = ({
     <section className={`${getModuleTone('teachers')} min-h-0 flex-1 overflow-y-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-4 sm:p-5`}>
       <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h2 className="text-base font-bold text-[var(--color-text-title)]">โครงสร้างบุคลากรและครู</h2>
+          <h2 className="text-base font-bold text-[var(--color-text-title)]">โครงสร้าง{orgTerms.leaderPlural}</h2>
           <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-            แสดงตามผู้บังคับบัญชาที่กำหนดในทะเบียนบุคลากร · เชื่อมโยงแล้ว {linkedCount}/{teachers.length} คน
+            แสดงตามผู้บังคับบัญชาที่กำหนดในทะเบียน{orgTerms.leaderPlural} · เชื่อมโยงแล้ว {linkedCount}/{teachers.length} คน
           </p>
         </div>
         {canManage && (
           <p className="text-[11px] text-[var(--color-text-muted)]">
-            กด “แก้ไข” ที่บุคลากรเพื่อกำหนดหัวหน้างาน
+            กด “แก้ไข” ที่รายการเพื่อกำหนดหัวหน้างาน
           </p>
         )}
       </div>
 
       {teachers.length === 0 ? (
         <div className="rounded-xl border border-dashed border-[var(--color-border)] bg-[var(--color-card)] px-6 py-10 text-center text-sm text-[var(--color-text-muted)]">
-          ยังไม่มีข้อมูลบุคลากรในโรงเรียนนี้
+          ยังไม่มีข้อมูล{orgTerms.leaderPlural}ใน{orgTerms.orgUnit}นี้
         </div>
       ) : (
         <div className="space-y-4">

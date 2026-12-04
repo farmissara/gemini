@@ -26,6 +26,7 @@ import {
   resolveRecordPhotoSource,
 } from '../../lib/personalAttendanceHistory';
 import type { NavTab } from '../../components/layout/Sidebar';
+import { getOrgTerms, normalizeOrganizationType } from '../../lib/orgTerminology';
 import type { ActiveGameView, ExecMetrics, MobileTab } from './types';
 
 interface MobileTeacherParentHomeProps {
@@ -106,13 +107,16 @@ export const MobileTeacherParentHome: React.FC<MobileTeacherParentHomeProps> = (
   const isTeacher = currentRole === 'teacher';
   const isParent = currentRole === 'parent';
   const isWeekend = isWeekendDate(todayBangkokStr);
+  const orgType = normalizeOrganizationType(activeSchool?.organizationType);
+  const orgTerms = getOrgTerms(orgType, lang);
+  const isSchoolOrg = orgType === 'school';
 
   const displayName =
     (lang === 'th' ? currentUser?.fullNameTh : currentUser?.fullNameEn) ||
     currentUser?.fullNameTh ||
     currentUser?.fullNameEn ||
     currentUser?.email ||
-    (isTeacher ? (lang === 'th' ? 'ครูผู้สอน' : 'Teacher') : lang === 'th' ? 'ผู้ปกครอง' : 'Parent');
+    (isTeacher ? orgTerms.roleLabels.teacher : orgTerms.roleLabels.parent);
 
   const activeNowSlot =
     isTeacher && !todayHoliday && !isWeekend && todayMySlots.length > 0
@@ -183,9 +187,9 @@ export const MobileTeacherParentHome: React.FC<MobileTeacherParentHomeProps> = (
                     ? lang === 'th'
                       ? 'วันหยุดสุดสัปดาห์'
                       : 'Weekend'
-                    : lang === 'th'
-                      ? 'ไม่มีคาบสอนวันนี้'
-                      : 'No classes today'}
+                    : isSchoolOrg
+                      ? (lang === 'th' ? 'ไม่มีคาบสอนวันนี้' : 'No classes today')
+                      : (lang === 'th' ? `ไม่มี${orgTerms.periodUnit}วันนี้` : `No ${orgTerms.periodUnit.toLowerCase()} today`)}
               </p>
               <p className="text-xs text-[var(--color-text-muted)] truncate mt-0.5">
                 {lang === 'th'
@@ -241,7 +245,7 @@ export const MobileTeacherParentHome: React.FC<MobileTeacherParentHomeProps> = (
               )}
               <div className="min-w-0">
                 <p className="text-xs font-bold text-[var(--color-text-title)] truncate">
-                  {lang === 'th' ? 'ลงเวลาเข้า-ออกวันนี้ของฉัน' : 'My School Check-in Today'}
+                  {lang === 'th' ? 'ลงเวลาเข้า-ออกวันนี้ของฉัน' : `My ${orgTerms.orgUnit} Check-in Today`}
                 </p>
                 <p className="text-[11px] text-[var(--color-text-muted)] tabular-nums truncate mt-0.5">
                   {checkInTimeText
@@ -278,7 +282,9 @@ export const MobileTeacherParentHome: React.FC<MobileTeacherParentHomeProps> = (
               )}
               <div className="min-w-0 space-y-0.5">
                 <p className="text-xs font-medium text-[var(--color-text-muted)]">
-                  {lang === 'th' ? 'เวลาเข้า-ออกโรงเรียนวันนี้' : "Child's Attendance Today"}
+                  {isSchoolOrg
+                    ? (lang === 'th' ? 'เวลาเข้า-ออกโรงเรียนวันนี้' : "Child's Attendance Today")
+                    : (lang === 'th' ? `เวลาเข้า-ออก${orgTerms.orgUnit}วันนี้` : `${orgTerms.member} Attendance Today`)}
                 </p>
                 <p className="text-sm font-bold text-[var(--color-text-title)] tabular-nums">
                   {todayCheckin
@@ -313,7 +319,9 @@ export const MobileTeacherParentHome: React.FC<MobileTeacherParentHomeProps> = (
               <span className="flex items-center gap-2.5 min-w-0">
                 <FileText className="w-4 h-4 text-amber-600 shrink-0" />
                 <span className="text-xs font-bold text-[var(--color-text-title)] truncate">
-                  {lang === 'th' ? 'ยื่นใบลาให้บุตรหลาน' : 'Submit Leave Request'}
+                  {isSchoolOrg
+                    ? (lang === 'th' ? 'ยื่นใบลาให้บุตรหลาน' : 'Submit Leave Request')
+                    : (lang === 'th' ? `ยื่นใบลาให้${orgTerms.member}` : `Submit Leave for ${orgTerms.member}`)}
                 </span>
               </span>
               <span className="flex items-center gap-1.5 text-xs text-[var(--color-text-muted)] tabular-nums shrink-0">

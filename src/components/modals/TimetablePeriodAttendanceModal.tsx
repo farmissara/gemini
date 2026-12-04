@@ -15,6 +15,7 @@ import {
 import { resolveMatchedCourseForSlot } from '../../lib/timetableAttendanceStatus';
 import { TimetablePeriodRosterTable } from '../TimetablePeriodRosterTable';
 import { BaseModal } from '../common/BaseModal';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface TimetablePeriodAttendanceModalProps {
   isOpen: boolean;
@@ -51,6 +52,7 @@ export const TimetablePeriodAttendanceModal: React.FC<TimetablePeriodAttendanceM
   lang,
   onRecordPeriodAttendance,
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang);
   const [selectedDate, setSelectedDate] = useState(initialDate);
 
   useEffect(() => {
@@ -87,8 +89,8 @@ export const TimetablePeriodAttendanceModal: React.FC<TimetablePeriodAttendanceM
       title={
         slot
           ? lang === 'th'
-            ? `รายชื่อและเช็คชื่อนักเรียน — ${slot.courseTitleTh}`
-            : `Period Roster & Attendance — ${slot.courseTitleEn || slot.courseTitleTh}`
+            ? `รายชื่อและเช็คชื่อ${terms.member} — ${slot.courseTitleTh}`
+            : `${terms.periodUnit} Roster & Attendance — ${slot.courseTitleEn || slot.courseTitleTh}`
           : ''
       }
       subtitle={
@@ -99,8 +101,8 @@ export const TimetablePeriodAttendanceModal: React.FC<TimetablePeriodAttendanceM
             </span>
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--color-primary-light)] text-[var(--color-primary-text)] text-[11px] font-bold">
               {lang === 'th'
-                ? `คาบที่ ${slot.periodNumber} (${timeSlotText})`
-                : `Period ${slot.periodNumber} (${timeSlotText})`}
+                ? `${terms.periodUnit}ที่ ${slot.periodNumber} (${timeSlotText})`
+                : `${terms.periodUnit} ${slot.periodNumber} (${timeSlotText})`}
             </span>
             <span className="text-[11px] font-semibold text-[var(--color-text-muted)]">
               · {slot.classRoom} · {resolvedRoomLabel}
@@ -113,7 +115,11 @@ export const TimetablePeriodAttendanceModal: React.FC<TimetablePeriodAttendanceM
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="text-[var(--color-text-muted)] flex items-center gap-1.5">
             <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-            <span>บันทึกข้อมูลรายคาบลงฐานข้อมูลทันที เพื่อใช้คำนวณ ปพ.5 / มส. และ Report / Monitor</span>
+            <span>
+              {isSchool
+                ? 'บันทึกข้อมูลรายคาบลงฐานข้อมูลทันที เพื่อใช้คำนวณ ปพ.5 / มส. และ Report / Monitor'
+                : `บันทึกข้อมูลราย${terms.periodUnit}ลงฐานข้อมูลทันที เพื่อใช้คำนวณ${terms.evaluation}และรายงานติดตามผล`}
+            </span>
           </span>
           <button
             type="button"

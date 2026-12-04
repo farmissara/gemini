@@ -5,6 +5,7 @@ import { AttendanceCheckinHeatmap } from '../../components/AttendanceCheckinHeat
 import { AttendanceMonthlyTrendLineChart } from '../../components/AttendanceMonthlyTrendLineChart';
 import { PaginatedTableRows } from '../../components/common/PaginatedTableRows';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 export interface MonthlySummaryItem {
   student: Student;
@@ -42,6 +43,8 @@ export const AttendanceExportReportsPanel: React.FC<AttendanceExportReportsPanel
   onExportMonthlySummaryCsv,
   lang,
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang);
+
   return (
     <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-4">
       <div className="saas-card text-[var(--color-text-body)]">
@@ -49,10 +52,12 @@ export const AttendanceExportReportsPanel: React.FC<AttendanceExportReportsPanel
           <div>
             <h2 className="type-section-title flex items-center gap-2">
               <FileSpreadsheet className="w-4 h-4 text-[var(--color-primary-text)] shrink-0" />
-              <span>ส่งออกรายงานสถิติการเข้าเรียน</span>
+              <span>{isSchool ? 'ส่งออกรายงานสถิติการเข้าเรียน' : 'ส่งออกรายงานสถิติการลงเวลา'}</span>
             </h2>
             <p className="type-meta mt-0.5">
-              ไฟล์ CSV (UTF-8) รองรับภาษาไทย พร้อมสรุปสิทธิ์สอบ (เกณฑ์ 80%)
+              {isSchool
+                ? 'ไฟล์ CSV (UTF-8) รองรับภาษาไทย พร้อมสรุปสิทธิ์สอบ (เกณฑ์ 80%)'
+                : `ไฟล์ CSV (UTF-8) รองรับภาษาไทย พร้อมสรุปเกณฑ์เวลา${terms.orgUnit} (80%)`}
             </p>
           </div>
 
@@ -63,8 +68,8 @@ export const AttendanceExportReportsPanel: React.FC<AttendanceExportReportsPanel
                   type="button"
                   onClick={onOpenImportModal}
                   className="btn-icon-tool"
-                  title="นำเข้าบันทึกการเข้าเรียนจากไฟล์ Excel / CSV"
-                  aria-label="นำเข้าบันทึกการเข้าเรียนจากไฟล์ Excel หรือ CSV"
+                  title={isSchool ? 'นำเข้าบันทึกการเข้าเรียนจากไฟล์ Excel / CSV' : 'นำเข้าบันทึกการลงเวลาจากไฟล์ Excel / CSV'}
+                  aria-label={isSchool ? 'นำเข้าบันทึกการเข้าเรียนจากไฟล์ Excel หรือ CSV' : 'นำเข้าบันทึกการลงเวลาจากไฟล์ Excel หรือ CSV'}
                 >
                   <Upload className="w-3.5 h-3.5 text-[var(--color-primary-text)]" />
                 </button>
@@ -83,7 +88,7 @@ export const AttendanceExportReportsPanel: React.FC<AttendanceExportReportsPanel
               type="button"
               onClick={onExportMonthlySummaryCsv}
               className="btn-action-success px-3 py-1.5"
-              title="ส่งออกสรุปสิทธิ์สอบ (มส.) รายเดือนเป็นไฟล์ CSV"
+              title={isSchool ? 'ส่งออกสรุปสิทธิ์สอบ (มส.) รายเดือนเป็นไฟล์ CSV' : 'ส่งออกสรุปสถิติเวลาปฏิบัติงานรายเดือนเป็นไฟล์ CSV'}
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
               <span>ส่งออก Excel รายเดือน</span>
@@ -106,21 +111,23 @@ export const AttendanceExportReportsPanel: React.FC<AttendanceExportReportsPanel
           />
 
           <div className="space-y-2.5">
-            <h3 className="type-card-title">ตารางสรุปการเข้าเรียนและสิทธิ์สอบประจำเดือน</h3>
+            <h3 className="type-card-title">
+              {isSchool ? 'ตารางสรุปการเข้าเรียนและสิทธิ์สอบประจำเดือน' : 'ตารางสรุปการลงเวลาและเกณฑ์เวลาประจำเดือน'}
+            </h3>
 
             <div className="border border-[var(--color-border)] rounded-xl overflow-x-auto">
               <table className="table-comfortable w-full text-left text-xs whitespace-nowrap">
                 <thead className="bg-[var(--color-card-subtle)] text-[var(--color-text-title)] border-b border-[var(--color-border)]">
                   <tr>
-                    <th className="p-3">รหัสนักเรียน</th>
+                    <th className="p-3">{terms.memberIdLabel}</th>
                     <th className="p-3">ชื่อ-นามสกุล</th>
-                    <th className="p-3">ชั้น / ห้อง</th>
-                    <th className="p-3 text-center">มาเรียน</th>
+                    <th className="p-3">{isSchool ? 'ชั้น / ห้อง' : `${terms.group} / ${terms.groupSub}`}</th>
+                    <th className="p-3 text-center">{isSchool ? 'มาเรียน' : 'เข้าตรงเวลา'}</th>
                     <th className="p-3 text-center">มาสาย</th>
                     <th className="p-3 text-center">ลา</th>
                     <th className="p-3 text-center">ขาด</th>
                     <th className="p-3 text-center">อัตรา</th>
-                    <th className="p-3 text-center">สิทธิ์สอบ</th>
+                    <th className="p-3 text-center">{isSchool ? 'สิทธิ์สอบ' : 'เกณฑ์เวลา'}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--color-border)]">
@@ -155,11 +162,13 @@ export const AttendanceExportReportsPanel: React.FC<AttendanceExportReportsPanel
                           <StatusBadge
                             size="xs"
                             status={m.isQualified ? 'complete' : 'delayed'}
-                            label={m.isQualified ? 'ผ่านเกณฑ์' : 'เสี่ยง มส.'}
+                            label={m.isQualified ? 'ผ่านเกณฑ์' : isSchool ? 'เสี่ยง มส.' : 'ต่ำกว่าเกณฑ์'}
                             title={
                               m.isQualified
-                                ? `อัตราเข้าเรียน ${m.rate}% (ผ่านเกณฑ์ 80%)`
-                                : `อัตราเข้าเรียน ${m.rate}% (ต่ำกว่า 80% เสี่ยง มส.)`
+                                ? `อัตราลงเวลา ${m.rate}% (ผ่านเกณฑ์ 80%)`
+                                : isSchool
+                                  ? `อัตราเข้าเรียน ${m.rate}% (ต่ำกว่า 80% เสี่ยง มส.)`
+                                  : `อัตราลงเวลา ${m.rate}% (ต่ำกว่าเกณฑ์ 80%)`
                             }
                           />
                         </td>

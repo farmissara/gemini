@@ -25,6 +25,7 @@ import {
 import { BaseModal } from '../common/BaseModal';
 import { StatusBadge } from '../common/StatusBadge';
 import { emitAppToast } from '../common/ToastProvider';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface TeacherHrAndDutyPanelProps {
   mode: 'hr_compliance' | 'duty_roster';
@@ -36,28 +37,70 @@ interface TeacherHrAndDutyPanelProps {
   onUpdateTeacher?: (teacher: Teacher) => void;
 }
 
-const EMPLOYMENT_LABEL_TH: Record<NonNullable<Teacher['employmentType']>, string> = {
-  civil_servant: 'ข้าราชการครู',
-  government_employee: 'พนักงานราชการ',
-  school_employee: 'ลูกจ้างโรงเรียน',
-  contract: 'ครูอัตราจ้าง',
-};
-
-const SHIFT_PRESETS = [
-  { name: 'เวรประตูหน้า (เช้า)', location: 'ประตูทางเข้าหลัก', role: 'gate' as const, time: '06:45 - 08:15' },
-  { name: 'เวรประตูหน้า (เย็น)', location: 'ประตูทางเข้าหลัก', role: 'gate' as const, time: '15:30 - 16:45' },
-  { name: 'เวรโรงอาหารและสวัสดิการ', location: 'โรงอาหารกลาง', role: 'canteen' as const, time: '11:15 - 12:45' },
-  { name: 'เวรรักษาการณ์ / วันหยุด', location: 'อาคารอำนวยการ', role: 'guard' as const, time: '08:00 - 16:00' },
-];
-
 export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
   mode,
   schoolId,
   teachers,
   leaveRequests,
   canManage,
+  lang,
   onUpdateTeacher,
 }) => {
+  const { terms: orgTerms, orgType, isSchool: isSchoolOrg } = useOrgTerminology(lang);
+  const employmentLabelTh: Record<NonNullable<Teacher['employmentType']>, string> = useMemo(
+    () =>
+      isSchoolOrg
+        ? {
+            civil_servant: 'ข้าราชการครู',
+            government_employee: 'พนักงานราชการ',
+            school_employee: 'ลูกจ้างโรงเรียน',
+            contract: 'ครูอัตราจ้าง',
+          }
+        : orgType === 'company'
+          ? {
+              civil_servant: 'พนักงานประจำ / ผู้บริหาร',
+              government_employee: 'พนักงานสัญญาจ้างรายปี',
+              school_employee: 'พนักงานปฏิบัติการ',
+              contract: 'ที่ปรึกษา / ฟรีแลนซ์',
+            }
+          : orgType === 'government'
+            ? {
+                civil_servant: 'ข้าราชการพลเรือน / เจ้าหน้าที่',
+                government_employee: 'พนักงานราชการ',
+                school_employee: 'ลูกจ้างประจำ / พนักงาน',
+                contract: 'ลูกจ้างชั่วคราว / จ้างเหมา',
+              }
+            : {
+                civil_servant: 'วิทยากรประจำ',
+                government_employee: 'ผู้ประสานงานหลักสูตร',
+                school_employee: 'เจ้าหน้าที่ศูนย์อบรม',
+                contract: 'วิทยากรพิเศษ / พาร์ทไทม์',
+              },
+    [isSchoolOrg, orgType]
+  );
+
+  const shiftPresets = useMemo(
+    () =>
+      isSchoolOrg
+        ? [
+            { name: 'เวรประตูหน้า (เช้า)', location: 'ประตูทางเข้าหลัก', role: 'gate' as const, time: '06:45 - 08:15' },
+            { name: 'เวรประตูหน้า (เย็น)', location: 'ประตูทางเข้าหลัก', role: 'gate' as const, time: '15:30 - 16:45' },
+            { name: 'เวรโรงอาหารและสวัสดิการ', location: 'โรงอาหารกลาง', role: 'canteen' as const, time: '11:15 - 12:45' },
+            { name: 'เวรรักษาการณ์ / วันหยุด', location: 'อาคารอำนวยการ', role: 'guard' as const, time: '08:00 - 16:00' },
+          ]
+        : [
+            { name: 'เวรเปิดจุดต้อนรับ / ประตูหลัก (เช้า)', location: 'ทางเข้าหลัก / เคาน์เตอร์', role: 'gate' as const, time: '07:30 - 09:00' },
+            { name: 'เวรปิดจุดปฏิบัติงาน (เย็น)', location: 'ทางเข้าหลัก / เคาน์เตอร์', role: 'gate' as const, time: '16:30 - 18:00' },
+            { name: 'เวรดูแลพื้นที่ส่วนกลาง', location: 'พื้นที่ส่วนกลาง / สวัสดิการ', role: 'canteen' as const, time: '11:30 - 13:00' },
+            { name: 'เวรปฏิบัติการ / วันหยุด', location: 'สำนักงานหลัก', role: 'guard' as const, time: '08:00 - 16:00' },
+          ],
+    [isSchoolOrg]
+  );
+
+  const licenseTitle = isSchoolOrg ? 'ใบประกอบวิชาชีพ' : 'ใบรับรอง / ใบอนุญาตปฏิบัติงาน';
+  const licenseShortTitle = isSchoolOrg ? 'ใบประกอบฯ' : 'ใบรับรองฯ';
+  const standingTitle = isSchoolOrg ? 'วิทยฐานะ' : 'ระดับตำแหน่ง / คุณวุฒิ';
+
   const mergedTeachers = useMemo(
     () => mergeTeachersWithHrCache(schoolId, teachers),
     [schoolId, teachers]
@@ -82,10 +125,10 @@ export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
   const [showAddDutyModal, setShowAddDutyModal] = useState(false);
   const [dutyTeacherId, setDutyTeacherId] = useState('');
   const [dutyDate, setDutyDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [dutyName, setDutyName] = useState(SHIFT_PRESETS[0].name);
-  const [dutyLocation, setDutyLocation] = useState(SHIFT_PRESETS[0].location);
+  const [dutyName, setDutyName] = useState(shiftPresets[0].name);
+  const [dutyLocation, setDutyLocation] = useState(shiftPresets[0].location);
   const [dutyRole, setDutyRole] = useState<TeacherDutyShift['roleInShift']>('gate');
-  const [dutyTime, setDutyTime] = useState(SHIFT_PRESETS[0].time);
+  const [dutyTime, setDutyTime] = useState(shiftPresets[0].time);
   const [dutyNotes, setDutyNotes] = useState('');
 
   useEffect(() => {
@@ -166,7 +209,7 @@ export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
   const handleAddDutyShift = async () => {
     const teacher = mergedTeachers.find((t) => t.id === dutyTeacherId) || mergedTeachers[0];
     if (!teacher) {
-      emitAppToast({ tone: 'error', message: 'กรุณาเลือกครูประจำเวร' });
+      emitAppToast({ tone: 'error', message: `กรุณาเลือก${orgTerms.leader}ประจำเวร` });
       return;
     }
     const shift: TeacherDutyShift = {
@@ -174,7 +217,7 @@ export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
       schoolId,
       date: dutyDate,
       shiftNameTh: dutyName.trim() || 'เวรประจำวัน',
-      locationTh: dutyLocation.trim() || 'หน้าโรงเรียน',
+      locationTh: dutyLocation.trim() || orgTerms.orgUnit,
       roleInShift: dutyRole,
       teacherId: teacher.id,
       teacherName: teacher.fullNameTh || teacher.fullNameEn,
@@ -213,7 +256,7 @@ export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
         {/* HR Summary Metrics */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="saas-card p-3.5">
-            <div className="text-xs text-[var(--color-text-muted)]">ใบประกอบวิชาชีพปกติ</div>
+            <div className="text-xs text-[var(--color-text-muted)]">{licenseTitle}ปกติ</div>
             <div className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">
               {licenseSummary.valid}
             </div>
@@ -241,7 +284,7 @@ export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
         <div className="app-filter-bar justify-between">
           <div className="flex items-center gap-2 text-xs font-semibold text-[var(--color-text-title)]">
             <ShieldCheck className="w-4 h-4 text-[var(--color-primary-text)]" />
-            <span>ทะเบียนใบประกอบวิชาชีพ วิทยฐานะ และโควตาวันลาสะสมรายปี</span>
+            <span>ทะเบียน{licenseTitle} {standingTitle} และโควตาวันลาสะสมรายปี</span>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -264,7 +307,7 @@ export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
                   : 'border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-muted)]'
               }`}
             >
-              ต้องติดตามใบประกอบฯ ({licenseSummary.expiring + licenseSummary.expired + licenseSummary.unspecified})
+              ต้องติดตาม{licenseShortTitle} ({licenseSummary.expiring + licenseSummary.expired + licenseSummary.unspecified})
             </button>
           </div>
         </div>
@@ -275,8 +318,8 @@ export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
               <thead className="bg-[var(--color-card-subtle)] text-[11px] font-bold text-[var(--color-text-muted)]">
                 <tr>
                   <th className="px-4 py-3">รหัส / ชื่อ-สกุล</th>
-                  <th className="px-3 py-3">ประเภทการจ้าง &amp; วิทยฐานะ</th>
-                  <th className="px-3 py-3">ใบประกอบวิชาชีพ &amp; วันหมดอายุ</th>
+                  <th className="px-3 py-3">ประเภทการจ้าง &amp; {standingTitle}</th>
+                  <th className="px-3 py-3">{licenseTitle} &amp; วันหมดอายุ</th>
                   <th className="px-3 py-3">ลาป่วย (ใช้/โควตา)</th>
                   <th className="px-3 py-3">ลากิจ (ใช้/โควตา)</th>
                   <th className="px-3 py-3">ลาอื่นๆ</th>
@@ -297,7 +340,7 @@ export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
                       </td>
                       <td className="px-3 py-3">
                         <div className="font-semibold text-[var(--color-text-body)]">
-                          {t.employmentType ? EMPLOYMENT_LABEL_TH[t.employmentType] : 'ข้าราชการครู'}
+                          {t.employmentType ? employmentLabelTh[t.employmentType] : employmentLabelTh.civil_servant}
                         </div>
                         <div className="text-[11px] text-[var(--color-text-muted)]">
                           {t.academicStanding || '-'}
@@ -365,7 +408,7 @@ export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
           isOpen={Boolean(editingHrTeacher)}
           onClose={() => setEditingHrTeacher(null)}
           title={`แก้ไขข้อมูล HR: ${editingHrTeacher?.fullNameTh || ''}`}
-          subtitle="อัปเดตใบประกอบวิชาชีพ วันหมดอายุ ประเภทการจ้าง และโควตาวันลารายปี"
+          subtitle={`อัปเดต${licenseTitle} วันหมดอายุ ประเภทการจ้าง และโควตาวันลารายปี`}
           maxWidthClass="max-w-lg"
           footer={
             <div className="flex justify-end gap-2">
@@ -389,7 +432,7 @@ export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
           <div className="p-5 space-y-3 text-xs">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="block font-semibold text-[var(--color-text-body)]">
-                เลขที่ใบประกอบวิชาชีพ
+                เลขที่{licenseTitle}
                 <input
                   type="text"
                   value={hrLicenseNo}
@@ -398,7 +441,7 @@ export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
                 />
               </label>
               <label className="block font-semibold text-[var(--color-text-body)]">
-                วันหมดอายุใบประกอบฯ
+                วันหมดอายุ{licenseShortTitle}
                 <input
                   type="date"
                   value={hrLicenseExpiry}
@@ -415,10 +458,10 @@ export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
                   onChange={(e) => setHrEmploymentType(e.target.value as NonNullable<Teacher['employmentType']>)}
                   className="mt-1 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-2 text-sm text-[var(--color-text-title)]"
                 >
-                  <option value="civil_servant">ข้าราชการครู</option>
-                  <option value="government_employee">พนักงานราชการ</option>
-                  <option value="school_employee">ลูกจ้างโรงเรียน</option>
-                  <option value="contract">ครูอัตราจ้าง</option>
+                  <option value="civil_servant">{employmentLabelTh.civil_servant}</option>
+                  <option value="government_employee">{employmentLabelTh.government_employee}</option>
+                  <option value="school_employee">{employmentLabelTh.school_employee}</option>
+                  <option value="contract">{employmentLabelTh.contract}</option>
                 </select>
               </label>
               <label className="block font-semibold text-[var(--color-text-body)]">
@@ -479,7 +522,7 @@ export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <Calendar className="w-4 h-4 text-[var(--color-primary-text)]" />
           <span className="text-xs font-bold text-[var(--color-text-title)]">
-            ตารางเวรประจำวัน / เวรรักษาการณ์ครู
+            {isSchoolOrg ? 'ตารางเวรประจำวัน / เวรรักษาการณ์ครู' : `ตารางเวรประจำวัน / กะปฏิบัติงาน${orgTerms.leaderPlural}`}
           </span>
           <label className="inline-flex items-center gap-1.5 text-xs text-[var(--color-text-muted)] ml-2">
             <input
@@ -518,7 +561,7 @@ export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
               className="btn-action-primary px-3 py-1.5 text-xs"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>จัดเวรครูเพิ่ม</span>
+              <span>จัดเวร{orgTerms.leader}เพิ่ม</span>
             </button>
           )}
         </div>
@@ -532,7 +575,7 @@ export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
                 <th className="px-4 py-3">วันที่</th>
                 <th className="px-3 py-3">เวร / จุดปฏิบัติงาน</th>
                 <th className="px-3 py-3">ช่วงเวลา</th>
-                <th className="px-3 py-3">ครูผู้ปฏิบัติหน้าที่</th>
+                <th className="px-3 py-3">{orgTerms.leader}ผู้ปฏิบัติหน้าที่</th>
                 <th className="px-3 py-3">สถานะการลงชื่อเวร</th>
                 {canManage && <th className="px-3 py-3 text-right">จัดการ</th>}
               </tr>
@@ -598,7 +641,7 @@ export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
               {!loadingDuties && filteredDuties.length === 0 && (
                 <tr>
                   <td colSpan={canManage ? 6 : 5} className="px-4 py-10 text-center text-[var(--color-text-muted)]">
-                    ยังไม่มีรายการเวรประจำวันในวันที่เลือก — กดปุ่ม &ldquo;จัดเวรครูเพิ่ม&rdquo; เพื่อเริ่มต้นจัดตารางเวร
+                    ยังไม่มีรายการเวรประจำวันในวันที่เลือก — กดปุ่ม &ldquo;จัดเวร{orgTerms.leader}เพิ่ม&rdquo; เพื่อเริ่มต้นจัดตารางเวร
                   </td>
                 </tr>
               )}
@@ -611,8 +654,8 @@ export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
       <BaseModal
         isOpen={showAddDutyModal}
         onClose={() => setShowAddDutyModal(false)}
-        title="จัดตารางเวรประจำวัน / เวรรักษาการณ์"
-        subtitle="กำหนดจุดปฏิบัติหน้าที่และมอบหมายครูผู้รับผิดชอบ"
+        title="จัดตารางเวรประจำวัน / กะปฏิบัติงาน"
+        subtitle={`กำหนดจุดปฏิบัติหน้าที่และมอบหมาย${orgTerms.leader}ผู้รับผิดชอบ`}
         maxWidthClass="max-w-lg"
         footer={
           <div className="flex justify-end gap-2">
@@ -636,7 +679,7 @@ export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
       >
         <div className="p-5 space-y-3 text-xs">
           <div className="flex flex-wrap gap-1.5">
-            {SHIFT_PRESETS.map((preset) => (
+            {shiftPresets.map((preset) => (
               <button
                 key={preset.name}
                 type="button"
@@ -664,7 +707,7 @@ export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
               />
             </label>
             <label className="block font-semibold text-[var(--color-text-body)]">
-              ครูผู้รับผิดชอบเวร
+              {orgTerms.leader}ผู้รับผิดชอบเวร
               <select
                 value={dutyTeacherId}
                 onChange={(e) => setDutyTeacherId(e.target.value)}
@@ -672,7 +715,7 @@ export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
               >
                 {mergedTeachers.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.fullNameTh} ({t.department || 'ครู'})
+                    {t.fullNameTh} ({t.department || orgTerms.leader})
                   </option>
                 ))}
               </select>

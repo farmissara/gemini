@@ -40,6 +40,7 @@ import {
   resolveStudentLeaveForSlotDate,
   resolveTeacherSchoolStatusesForSlotDate,
 } from '../lib/timetableAttendanceStatus';
+import { useOrgTerminology } from '../hooks/useOrgTerminology';
 
 export interface TimetablePeriodRosterTableProps {
   slot: TimetableSlot;
@@ -70,13 +71,6 @@ type RosterFilter =
   | 'proxy'
   | 'mobile';
 
-const LEAVE_TYPE_LABELS: Record<string, string> = {
-  sick: 'ลาป่วย',
-  personal: 'ลากิจ',
-  official: 'ไปราชการ',
-  vacation: 'ลาพักผ่อน',
-};
-
 export const TimetablePeriodRosterTable: React.FC<TimetablePeriodRosterTableProps> = ({
   slot,
   selectedDate,
@@ -96,6 +90,19 @@ export const TimetablePeriodRosterTable: React.FC<TimetablePeriodRosterTableProp
   showGpsEditorToggle = true,
   compactHeader = false,
 }) => {
+  const { orgType, isSchool, terms } = useOrgTerminology(lang);
+  const orgShort = isSchool ? 'รร.' : terms.orgUnit;
+  const leaderShort = isSchool ? 'ครู' : terms.leader;
+  const periodWord = isSchool ? 'คาบ' : terms.periodUnit;
+  const presentVerb = isSchool ? 'มาเรียน' : orgType === 'training_center' ? 'เข้าอบรม' : 'เข้างาน';
+  const absentVerb = isSchool ? 'ขาดเรียน' : 'ขาด';
+  const leaveTypeLabels: Record<string, string> = {
+    sick: 'ลาป่วย',
+    personal: 'ลากิจ',
+    official: isSchool || orgType === 'government' ? 'ไปราชการ' : 'ลานอกสถานที่',
+    vacation: 'ลาพักผ่อน',
+  };
+
   const [searchQuery, setSearchQuery] = useState('');
   const [rosterFilter, setRosterFilter] = useState<RosterFilter>('all');
   const [draftStatuses, setDraftStatuses] = useState<
@@ -121,7 +128,7 @@ export const TimetablePeriodRosterTable: React.FC<TimetablePeriodRosterTableProp
   );
 
   const resolvedCourseId = slot.courseId || matchedCourse?.id || slot.courseCode || 'course-slot';
-  const resolvedRoomLabel = (slot.room || slot.classRoom || matchedCourse?.room || 'ห้องเรียน').trim();
+  const resolvedRoomLabel = (slot.room || slot.classRoom || matchedCourse?.room || terms.groupSub).trim();
 
   const periodMeta = useMemo(() => {
     const found = schoolPeriods.find((p) => p.periodNumber === slot.periodNumber);
@@ -287,7 +294,7 @@ export const TimetablePeriodRosterTable: React.FC<TimetablePeriodRosterTableProp
   ]);
 
   const teacherDisplayName =
-    currentUser?.fullNameTh || currentUser?.fullNameEn || slot.teacherName || 'ครูผู้สอน';
+    currentUser?.fullNameTh || currentUser?.fullNameEn || slot.teacherName || terms.leader;
 
   const handleInstantTeacherAccept = (
     student: Student,
@@ -298,12 +305,12 @@ export const TimetablePeriodRosterTable: React.FC<TimetablePeriodRosterTableProp
     const existing = recordsByStudentId.get(student.id);
     const statusLabelTh =
       status === 'present'
-        ? 'มาเรียน'
+        ? presentVerb
         : status === 'late'
           ? 'มาสาย'
           : status === 'excused'
             ? 'ลา'
-            : 'ขาดเรียน';
+            : absentVerb;
     const record: PeriodAttendanceRecord = {
       id: existing?.id || `patt-tt-${Date.now()}-${student.id}`,
       schoolId,
@@ -319,14 +326,14 @@ export const TimetablePeriodRosterTable: React.FC<TimetablePeriodRosterTableProp
       verifiedByTeacherName: teacherDisplayName,
       checkMethod: 'teacher_proxy',
       remarks: isNoPhoneProxy
-        ? `ครูกดรับเช็คชื่อแทน (นักเรียนไม่มีมือถือ) · คาบ ${slot.periodNumber} ${slot.courseCode}`
-        : `ครูบันทึกสถานะ "${statusLabelTh}" จากตารางสอน (${slot.courseCode} คาบ ${slot.periodNumber})`,
+        ? `${leaderShort}กดรับเช็คชื่อแทน (${terms.member}ไม่มีมือถือ) · ${periodWord} ${slot.periodNumber} ${slot.courseCode}`
+        : `${leaderShort}บันทึกสถานะ "${statusLabelTh}" จาก${isSchool ? 'ตารางสอน' : 'ตาราง'} (${slot.courseCode} ${periodWord} ${slot.periodNumber})`,
     };
     onRecordPeriodAttendance([record]);
     setDraftStatuses((prev) => ({ ...prev, [student.id]: status }));
     setFeedbackMsg(
       isNoPhoneProxy
-        ? `ครูกดรับเช็คชื่อแทน "${student.firstNameTh} ${student.lastNameTh}" และบันทึกลงฐานข้อมูลแล้ว`
+        ? `${leaderShort}กดรับเช็คชื่อแทน "${student.firstNameTh} ${student.lastNameTh}" และบันทึกลงฐานข้อมูลแล้ว`
         : `บันทึกสถานะ "${statusLabelTh}" ของ ${student.firstNameTh} ${student.lastNameTh} ลงฐานข้อมูลแล้ว`
     );
     window.setTimeout(() => setFeedbackMsg(null), 3500);
@@ -362,13 +369,13 @@ export const TimetablePeriodRosterTable: React.FC<TimetablePeriodRosterTableProp
           nextStatus === 'excused' && leave
             ? `ลาตามใบลาอนุมัติ (${leave.reason})`
             : nextStatus === 'absent'
-              ? `ครูบันทึกขาดเรียนสำหรับนักเรียนที่ยังไม่เช็คชื่อ (${slot.courseCode} คาบ ${slot.periodNumber})`
-              : `ครูกดรับเช็คชื่อจากตารางสอน (${slot.courseCode} คาบ ${slot.periodNumber})`,
+              ? `${leaderShort}บันทึก${absentVerb}สำหรับ${terms.member}ที่เหลือ (${slot.courseCode} ${periodWord} ${slot.periodNumber})`
+              : `${leaderShort}กดรับเช็คชื่อจาก${isSchool ? 'ตารางสอน' : 'ตาราง'} (${slot.courseCode} ${periodWord} ${slot.periodNumber})`,
       });
     });
 
     if (recordsToSave.length === 0) {
-      setFeedbackMsg('นักเรียนทุกคนในคาบนี้ถูกเช็คชื่อเรียบร้อยแล้ว');
+      setFeedbackMsg(`${terms.member}ทุกคนใน${periodWord}นี้ถูกเช็คชื่อเรียบร้อยแล้ว`);
       window.setTimeout(() => setFeedbackMsg(null), 3000);
       return;
     }
@@ -377,8 +384,8 @@ export const TimetablePeriodRosterTable: React.FC<TimetablePeriodRosterTableProp
     setDraftStatuses(nextDrafts);
     setFeedbackMsg(
       defaultStatus === 'absent'
-        ? `บันทึกขาดเรียน/ลาสำหรับนักเรียนที่เหลือ ${recordsToSave.length} คนลงฐานข้อมูลแล้ว`
-        : `บันทึกมาเรียน/ลาสำหรับนักเรียนที่เหลือ ${recordsToSave.length} คนลงฐานข้อมูลแล้ว`
+        ? `บันทึก${absentVerb}/ลาสำหรับ${terms.member}ที่เหลือ ${recordsToSave.length} คนลงฐานข้อมูลแล้ว`
+        : `บันทึก${presentVerb}/ลาสำหรับ${terms.member}ที่เหลือ ${recordsToSave.length} คนลงฐานข้อมูลแล้ว`
     );
     window.setTimeout(() => setFeedbackMsg(null), 4000);
   };
@@ -415,7 +422,7 @@ export const TimetablePeriodRosterTable: React.FC<TimetablePeriodRosterTableProp
         setClassroomGps(fresh);
         setIsLocatingGps(false);
         setGpsStatusMsg({
-          message: `บันทึกพิกัดห้องเรียน ${resolvedRoomLabel} สำเร็จ (${lat}, ${lng} · รัศมี ${radiusInput} ม.)`,
+          message: `บันทึกพิกัด${terms.groupSub} ${resolvedRoomLabel} สำเร็จ (${lat}, ${lng} · รัศมี ${radiusInput} ม.)`,
           tone: 'success',
         });
       },
@@ -455,7 +462,7 @@ export const TimetablePeriodRosterTable: React.FC<TimetablePeriodRosterTableProp
     });
     setClassroomGps(fresh);
     setGpsStatusMsg({
-      message: `บันทึกพิกัดห้องเรียน ${resolvedRoomLabel} เรียบร้อยแล้ว`,
+      message: `บันทึกพิกัด${terms.groupSub} ${resolvedRoomLabel} เรียบร้อยแล้ว`,
       tone: 'success',
     });
   };
@@ -487,12 +494,12 @@ export const TimetablePeriodRosterTable: React.FC<TimetablePeriodRosterTableProp
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="ค้นหาชื่อ / รหัสนักเรียน..."
-                aria-label="ค้นหาชื่อหรือรหัสนักเรียน"
+                placeholder={`ค้นหาชื่อ / ${terms.memberIdLabel}...`}
+                aria-label={`ค้นหาชื่อหรือ${terms.memberIdLabel}`}
                 className="w-full h-9 pl-8 pr-2.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-xs text-[var(--color-text-title)]"
               />
             </div>
-            <label className="sr-only" htmlFor="period-roster-filter">ตัวกรองรายชื่อนักเรียน</label>
+            <label className="sr-only" htmlFor="period-roster-filter">{`ตัวกรองรายชื่อ${terms.member}`}</label>
             <select
               id="period-roster-filter"
               value={rosterFilter}
@@ -501,10 +508,10 @@ export const TimetablePeriodRosterTable: React.FC<TimetablePeriodRosterTableProp
             >
               <option value="all">ทุกสถานะ ({slotStudents.length})</option>
               <option value="unchecked">ยังไม่เช็คชื่อ ({stats.unchecked})</option>
-              <option value="gate_missing">ยังไม่เข้า รร. ({stats.gateNotChecked})</option>
-              <option value="absent">ขาดเรียน ({stats.absent})</option>
+              <option value="gate_missing">ยังไม่เข้า {orgShort} ({stats.gateNotChecked})</option>
+              <option value="absent">{absentVerb} ({stats.absent})</option>
               <option value="leave">มีใบลา ({leaveByStudentId.size})</option>
-              <option value="proxy">ครูกดรับแทน ({stats.proxyCount})</option>
+              <option value="proxy">{leaderShort}กดรับแทน ({stats.proxyCount})</option>
               <option value="mobile">สแกนมือถือ/QR ({stats.mobileCount})</option>
             </select>
           </div>
@@ -518,13 +525,13 @@ export const TimetablePeriodRosterTable: React.FC<TimetablePeriodRosterTableProp
                 className="h-9 inline-flex items-center gap-1.5 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-xs font-bold cursor-pointer transition"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>เช็คมาเรียนทั้งหมด ({stats.unchecked})</span>
+                <span>{isSchool ? 'เช็คมาเรียนทั้งหมด' : `เช็ค${presentVerb}ทั้งหมด`} ({stats.unchecked})</span>
               </button>
             )}
 
             {(onRecordPeriodAttendance || showGpsEditorToggle) && (
               <TableActionMenu
-                ariaLabel="เมนูเช็คชื่อรายคาบเพิ่มเติม"
+                ariaLabel={`เมนูเช็คชื่อราย${periodWord}เพิ่มเติม`}
                 size="md"
                 menuWidth={250}
                 items={[
@@ -545,7 +552,9 @@ export const TimetablePeriodRosterTable: React.FC<TimetablePeriodRosterTableProp
                         {
                           id: 'classroom_gps',
                           label: classroomGps
-                            ? `พิกัด GPS ห้อง ${resolvedRoomLabel} (${classroomGps.radiusMeters} ม.)`
+                            ? isSchool
+                              ? `พิกัด GPS ห้อง ${resolvedRoomLabel} (${classroomGps.radiusMeters} ม.)`
+                              : `พิกัด GPS ${resolvedRoomLabel} (${classroomGps.radiusMeters} ม.)`
                             : `ตั้งค่าพิกัด GPS (${resolvedRoomLabel})`,
                           icon: <MapPin className="w-3.5 h-3.5" />,
                           variant: 'primary' as const,
@@ -578,7 +587,7 @@ export const TimetablePeriodRosterTable: React.FC<TimetablePeriodRosterTableProp
                   <span className="font-bold text-[var(--color-text-title)]">{ts.teacherName}:</span>
                   {ts.status === 'checked_in' && (
                     <span className="text-emerald-700 dark:text-emerald-300 font-semibold tabular-nums">
-                      เข้า รร.{ts.checkInTime ? ` ${ts.checkInTime}` : ''}
+                      เข้า {orgShort}{ts.checkInTime ? ` ${ts.checkInTime}` : ''}
                     </span>
                   )}
                   {ts.status === 'late' && (
@@ -588,7 +597,7 @@ export const TimetablePeriodRosterTable: React.FC<TimetablePeriodRosterTableProp
                   )}
                   {(ts.status === 'on_leave_approved' || ts.status === 'on_leave_pending') && (
                     <span className="text-rose-700 dark:text-rose-300 font-semibold">
-                      {ts.leave ? LEAVE_TYPE_LABELS[ts.leave.leaveType] || 'ลา' : 'ลา'}
+                      {ts.leave ? leaveTypeLabels[ts.leave.leaveType] || 'ลา' : 'ลา'}
                       {ts.substituteTeacherName ? ` (แทน: ${ts.substituteTeacherName})` : ''}
                     </span>
                   )}
@@ -596,7 +605,7 @@ export const TimetablePeriodRosterTable: React.FC<TimetablePeriodRosterTableProp
                     <span className="text-rose-700 dark:text-rose-300 font-semibold">ขาด</span>
                   )}
                   {ts.status === 'not_checked_in' && (
-                    <span>ยังไม่เช็คเข้า รร.</span>
+                    <span>ยังไม่เช็คเข้า {orgShort}</span>
                   )}
                 </span>
               ))}
@@ -609,7 +618,7 @@ export const TimetablePeriodRosterTable: React.FC<TimetablePeriodRosterTableProp
           <BaseModal
             isOpen={showGpsEditor}
             onClose={() => setShowGpsEditor(false)}
-            title="ตั้งค่าพิกัดห้องเรียน"
+            title={`ตั้งค่าพิกัด${terms.groupSub}`}
             subtitle={`${resolvedRoomLabel} · ${classroomGps ? `ตั้งแล้ว รัศมี ${classroomGps.radiusMeters} ม.` : 'ยังไม่ได้ตั้งค่า'}`}
             icon={<MapPin className="h-4 w-4 text-[var(--color-primary-text)]" />}
             maxWidthClass="max-w-xl"
@@ -627,7 +636,7 @@ export const TimetablePeriodRosterTable: React.FC<TimetablePeriodRosterTableProp
                   onClick={handleSaveManualClassroomGps}
                   className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 cursor-pointer"
                 >
-                  บันทึกพิกัดห้อง
+                  {isSchool ? 'บันทึกพิกัดห้อง' : `บันทึกพิกัด${terms.groupSub}`}
                 </button>
               </>
             }
@@ -641,8 +650,8 @@ export const TimetablePeriodRosterTable: React.FC<TimetablePeriodRosterTableProp
                 }`}
               >
                 {classroomGps
-                  ? `ตั้งพิกัดห้องเรียนแล้ว · รัศมี ${classroomGps.radiusMeters} เมตร`
-                  : 'ยังไม่ตั้งพิกัดห้องเรียน กรุณาตั้งค่าก่อนเช็คชื่อรายคาบ'}
+                  ? `ตั้งพิกัด${terms.groupSub}แล้ว · รัศมี ${classroomGps.radiusMeters} เมตร`
+                  : `ยังไม่ตั้งพิกัด${terms.groupSub} กรุณาตั้งค่าก่อนเช็คชื่อราย${periodWord}`}
               </div>
 
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -667,7 +676,7 @@ export const TimetablePeriodRosterTable: React.FC<TimetablePeriodRosterTableProp
                 <select
                   value={radiusInput}
                   onChange={(e) => setRadiusInput(Number(e.target.value))}
-                  aria-label="รัศมีพิกัดห้องเรียน"
+                  aria-label={`รัศมีพิกัด${terms.groupSub}`}
                   className="rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-2.5 py-2 text-xs text-[var(--color-text-title)]"
                 >
                   {[20, 30, 50, 80, 100, 150, 200].map((r) => (
@@ -717,7 +726,7 @@ export const TimetablePeriodRosterTable: React.FC<TimetablePeriodRosterTableProp
         {visibleStudents.length === 0 ? (
           <div className="py-10 text-center space-y-2 text-xs text-[var(--color-text-muted)]">
             <Users className="w-8 h-8 mx-auto opacity-50" />
-            <p>ไม่พบรายชื่อนักเรียนในเงื่อนไขที่เลือก</p>
+            <p>ไม่พบรายชื่อ{terms.member}ในเงื่อนไขที่เลือก</p>
           </div>
         ) : (
           <div className="divide-y divide-[var(--color-border)] bg-[var(--color-card)]">
@@ -770,12 +779,12 @@ export const TimetablePeriodRosterTable: React.FC<TimetablePeriodRosterTableProp
                           }`}
                         >
                           {gate?.status === 'present'
-                            ? `เข้า รร. ${gate.time || ''}`
+                            ? `เข้า ${orgShort} ${gate.time || ''}`
                             : gate?.status === 'late'
-                              ? `สาย รร. ${gate.time || ''}`
+                              ? `สาย ${orgShort} ${gate.time || ''}`
                               : gate?.status === 'absent'
-                                ? 'ขาด รร.'
-                                : 'ยังไม่เข้า รร.'}
+                                ? `ขาด ${orgShort}`
+                                : `ยังไม่เข้า ${orgShort}`}
                         </span>
 
                         {leave && (
@@ -783,7 +792,7 @@ export const TimetablePeriodRosterTable: React.FC<TimetablePeriodRosterTableProp
                             title={leave.reason}
                             className="font-semibold text-sky-700 dark:text-sky-300"
                           >
-                            · {LEAVE_TYPE_LABELS[leave.leaveType] || 'ลา'} ({leave.status === 'approved' ? 'อนุมัติ' : 'รออนุมัติ'})
+                            · {leaveTypeLabels[leave.leaveType] || 'ลา'} ({leave.status === 'approved' ? 'อนุมัติ' : 'รออนุมัติ'})
                             {leave.reason ? ` "${leave.reason}"` : ''}
                           </span>
                         )}
@@ -797,7 +806,7 @@ export const TimetablePeriodRosterTable: React.FC<TimetablePeriodRosterTableProp
 
                         {isTeacherProxy && (
                           <span className="font-semibold text-[var(--color-primary-text)]">
-                            · ครูรับแทน
+                            · {leaderShort}รับแทน
                           </span>
                         )}
                       </div>
@@ -814,10 +823,10 @@ export const TimetablePeriodRosterTable: React.FC<TimetablePeriodRosterTableProp
                       >
                         {(
                           [
-                            { id: 'present', label: 'มา', fullLabel: 'มาเรียน' },
+                            { id: 'present', label: isSchool ? 'มา' : 'เข้า', fullLabel: presentVerb },
                             { id: 'late', label: 'สาย', fullLabel: 'มาสาย' },
                             { id: 'excused', label: 'ลา', fullLabel: 'ลา' },
-                            { id: 'absent', label: 'ขาด', fullLabel: 'ขาดเรียน' },
+                            { id: 'absent', label: 'ขาด', fullLabel: absentVerb },
                           ] as const
                         ).map((option) => {
                           const isActive = currentStatus === option.id;
@@ -857,7 +866,7 @@ export const TimetablePeriodRosterTable: React.FC<TimetablePeriodRosterTableProp
                               id: 'no_phone_proxy',
                               label: isTeacherProxy && currentStatus === 'present'
                                 ? 'รับแทนแล้ว (ไม่มีมือถือ)'
-                                : 'ไม่มีมือถือ · กดรับแทน (มาเรียน)',
+                                : `ไม่มีมือถือ · กดรับแทน (${presentVerb})`,
                               icon: <UserCheck className="w-3.5 h-3.5" />,
                               variant: 'primary',
                               onClick: () => handleInstantTeacherAccept(st, 'present', true),

@@ -36,6 +36,7 @@ import {
   type IdCardBackMode,
 } from '../../lib/idCardBackLayout';
 import { BaseModal } from '../common/BaseModal';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface BatchIdCardPrintModalProps {
   isOpen: boolean;
@@ -94,6 +95,7 @@ export const BatchIdCardPrintModal: React.FC<BatchIdCardPrintModalProps> = ({
   school,
   lang = 'th',
 }) => {
+  const { orgType, isSchool, terms } = useOrgTerminology(lang, school.organizationType);
   const [personType, setPersonType] = useState<'student' | 'staff'>(initialPersonType);
   const [selectedGrade, setSelectedGrade] = useState<string>('all');
   const [selectedRoom, setSelectedRoom] = useState<string>('all');
@@ -414,8 +416,16 @@ export const BatchIdCardPrintModal: React.FC<BatchIdCardPrintModalProps> = ({
       hideHeader
       title={
         personType === 'staff'
-          ? (lang === 'th' ? 'ระบบพิมพ์บัตรครูและบุคลากร CR80 (A4)' : 'Staff ID Card Print Sheet')
-          : (lang === 'th' ? 'ระบบพิมพ์บัตรนักเรียนมาตรฐาน CR80 (A4)' : 'Student ID Card Print Sheet')
+          ? lang === 'th'
+            ? isSchool
+              ? 'ระบบพิมพ์บัตรครูและบุคลากร CR80 (A4)'
+              : `ระบบพิมพ์บัตร${terms.leaderPlural} CR80 (A4)`
+            : 'Staff ID Card Print Sheet'
+          : lang === 'th'
+            ? isSchool
+              ? 'ระบบพิมพ์บัตรนักเรียนมาตรฐาน CR80 (A4)'
+              : `ระบบพิมพ์บัตร${terms.member}มาตรฐาน CR80 (A4)`
+            : 'Member ID Card Print Sheet'
       }
       maxWidthClass="max-w-6xl"
       heightClass="max-h-[95dvh]"
@@ -464,8 +474,16 @@ export const BatchIdCardPrintModal: React.FC<BatchIdCardPrintModalProps> = ({
             <div className="min-w-0">
               <h2 className="text-sm sm:text-base font-black text-[var(--color-text-title)] truncate">
                 {personType === 'staff'
-                  ? (lang === 'th' ? 'ระบบพิมพ์บัตรครูและบุคลากร CR80 (A4)' : 'Staff ID Card Print Sheet')
-                  : (lang === 'th' ? 'ระบบพิมพ์บัตรนักเรียนมาตรฐาน CR80 (A4)' : 'Student ID Card Print Sheet')}
+                  ? lang === 'th'
+                    ? isSchool
+                      ? 'ระบบพิมพ์บัตรครูและบุคลากร CR80 (A4)'
+                      : `ระบบพิมพ์บัตร${terms.leaderPlural} CR80 (A4)`
+                    : 'Staff ID Card Print Sheet'
+                  : lang === 'th'
+                    ? isSchool
+                      ? 'ระบบพิมพ์บัตรนักเรียนมาตรฐาน CR80 (A4)'
+                      : `ระบบพิมพ์บัตร${terms.member}มาตรฐาน CR80 (A4)`
+                    : 'Member ID Card Print Sheet'}
               </h2>
               <p className="text-xs text-[var(--color-text-muted)] truncate tabular-nums">
                 {lang === 'th'
@@ -488,7 +506,7 @@ export const BatchIdCardPrintModal: React.FC<BatchIdCardPrintModalProps> = ({
                   }}
                   className="seg-tab-btn"
                 >
-                  นักเรียน ({students.length})
+                  {terms.memberPlural} ({students.length})
                 </button>
                 <button
                   type="button"
@@ -500,7 +518,7 @@ export const BatchIdCardPrintModal: React.FC<BatchIdCardPrintModalProps> = ({
                   }}
                   className="seg-tab-btn"
                 >
-                  ครู/บุคลากร ({teachers.length})
+                  {isSchool ? 'ครู/บุคลากร' : terms.leaderPlural} ({teachers.length})
                 </button>
               </div>
             )}
@@ -617,9 +635,17 @@ export const BatchIdCardPrintModal: React.FC<BatchIdCardPrintModalProps> = ({
                       {ID_CARD_BACK_MODE_OPTIONS.map((opt) => (
                         <option key={opt.id} value={opt.id}>
                           {lang === 'th'
-                            ? personType === 'staff'
-                              ? opt.labelThStaff
-                              : opt.labelThStudent
+                            ? !isSchool && opt.id === 'timetable'
+                              ? orgType === 'training_center'
+                                ? 'ตารางอบรมประจำตัว (จ.-ศ.)'
+                                : 'ตารางปฏิบัติงานประจำตัว (จ.-ศ.)'
+                              : !isSchool && opt.id === 'rules_contact'
+                                ? 'ข้อกำหนดและข้อมูลติดต่อฉุกเฉิน'
+                                : !isSchool && opt.id === 'medical_emergency' && personType === 'staff'
+                                  ? 'ข้อมูลตำแหน่งและติดต่อฉุกเฉิน'
+                                  : personType === 'staff'
+                                    ? opt.labelThStaff
+                                    : opt.labelThStudent
                             : personType === 'staff'
                               ? opt.labelEnStaff
                               : opt.labelEnStudent}
@@ -693,10 +719,10 @@ export const BatchIdCardPrintModal: React.FC<BatchIdCardPrintModalProps> = ({
                       setSelectedRoom('all');
                       setPreviewPageIndex(0);
                     }}
-                    aria-label="กรองระดับชั้น"
+                    aria-label={isSchool ? 'กรองระดับชั้น' : `กรอง${terms.group}`}
                     className="px-2 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs font-medium cursor-pointer"
                   >
-                    <option value="all">ทุกระดับชั้น ({students.length})</option>
+                    <option value="all">{isSchool ? 'ทุกระดับชั้น' : `ทุก${terms.group}`} ({students.length})</option>
                     {gradeLevels.map((g) => (
                       <option key={g} value={g}>
                         {g}
@@ -709,10 +735,10 @@ export const BatchIdCardPrintModal: React.FC<BatchIdCardPrintModalProps> = ({
                       setSelectedRoom(e.target.value);
                       setPreviewPageIndex(0);
                     }}
-                    aria-label="กรองห้องเรียน"
+                    aria-label={isSchool ? 'กรองห้องเรียน' : `กรอง${terms.groupSub}`}
                     className="px-2 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs font-medium cursor-pointer"
                   >
-                    <option value="all">ทุกห้อง</option>
+                    <option value="all">{isSchool ? 'ทุกห้อง' : `ทุก${terms.groupSub}`}</option>
                     {rooms.map((r) => (
                       <option key={r} value={r}>
                         {r}
@@ -729,10 +755,10 @@ export const BatchIdCardPrintModal: React.FC<BatchIdCardPrintModalProps> = ({
                       setSelectedDept(e.target.value);
                       setPreviewPageIndex(0);
                     }}
-                    aria-label="กรองกลุ่มสาระ"
+                    aria-label={isSchool ? 'กรองกลุ่มสาระ' : `กรอง${terms.group}`}
                     className="w-full px-2 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs font-medium cursor-pointer"
                   >
-                    <option value="all">ทุกกลุ่มสาระฯ ({teachers.length})</option>
+                    <option value="all">{isSchool ? 'ทุกกลุ่มสาระฯ' : `ทุก${terms.group}`} ({teachers.length})</option>
                     {departments.map((d) => (
                       <option key={d} value={d}>
                         {d}
@@ -746,7 +772,11 @@ export const BatchIdCardPrintModal: React.FC<BatchIdCardPrintModalProps> = ({
                 <Search className="w-3.5 h-3.5 text-[var(--color-text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
-                  placeholder={personType === 'staff' ? 'ค้นหาชื่อหรือรหัสครู...' : 'ค้นหาชื่อ รหัส หรือห้อง...'}
+                  placeholder={
+                    personType === 'staff'
+                      ? `ค้นหาชื่อหรือรหัส${isSchool ? 'ครู' : terms.leader}...`
+                      : `ค้นหาชื่อ รหัส หรือ${isSchool ? 'ห้อง' : terms.groupSub}...`
+                  }
                   value={searchQuery}
                   onChange={(e) => {
                     setSearchQuery(e.target.value);
@@ -773,7 +803,7 @@ export const BatchIdCardPrintModal: React.FC<BatchIdCardPrintModalProps> = ({
                       onClick={handleSelectWholeSchool}
                       className="text-emerald-700 dark:text-emerald-300 font-bold hover:underline cursor-pointer"
                     >
-                      ทั้งโรงเรียน ({activeTotalCount})
+                      ทั้ง{terms.orgUnit} ({activeTotalCount})
                     </button>
                   )}
                 </div>
@@ -959,7 +989,7 @@ export const BatchIdCardPrintModal: React.FC<BatchIdCardPrintModalProps> = ({
                           </span>
                         </div>
                         <span className="font-mono shrink-0 text-slate-500 tabular-nums">
-                          แผ่น {pageIdx + 1}/{printPages.length} · ปีการศึกษา {school.academicYear || '2569'}
+                          แผ่น {pageIdx + 1}/{printPages.length} · {terms.termYearLabel} {school.academicYear || '2569'}
                         </span>
                       </div>
 
@@ -1025,7 +1055,7 @@ export const BatchIdCardPrintModal: React.FC<BatchIdCardPrintModalProps> = ({
                                     {teacher.fullNameTh}
                                   </p>
                                   <p className="text-[8.5px] font-mono text-emerald-800 truncate tabular-nums">
-                                    {teacher.teacherIdNumber} · ครู/บุคลากร
+                                    {teacher.teacherIdNumber} · {isSchool ? 'ครู/บุคลากร' : terms.leader}
                                   </p>
                                 </div>
                               </div>

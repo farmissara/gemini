@@ -1,12 +1,14 @@
 import React from 'react';
 import { Download, ShieldCheck, X } from 'lucide-react';
-import type { AppLanguage, AttendanceRecord, School } from '../../types';
+import type { AppLanguage, AttendanceRecord, OrganizationType, School } from '../../types';
 import type { NavTab } from '../../components/layout/Sidebar';
 import AttendancePhoto, { resolveAttendancePhotoUrl } from '../../components/AttendancePhoto';
+import { getOrgTerms, normalizeOrganizationType } from '../../lib/orgTerminology';
 
 interface DashboardPhotoDrawerProps {
   record: AttendanceRecord | null;
   lang: AppLanguage;
+  organizationType?: OrganizationType;
   fallbackAvatarSvg: (name?: string) => string;
   onClose: () => void;
 }
@@ -14,9 +16,13 @@ interface DashboardPhotoDrawerProps {
 export const DashboardPhotoDrawer: React.FC<DashboardPhotoDrawerProps> = ({
   record,
   lang,
+  organizationType,
   fallbackAvatarSvg,
   onClose,
 }) => {
+  const orgType = normalizeOrganizationType(organizationType);
+  const orgTerms = getOrgTerms(orgType, lang);
+  const isSchoolOrg = orgType === 'school';
   if (!record) return null;
 
   return (
@@ -59,7 +65,8 @@ export const DashboardPhotoDrawer: React.FC<DashboardPhotoDrawerProps> = ({
               <span className="font-semibold flex items-center gap-1 truncate">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 <span className="truncate">
-                  {record.location?.geofenceZoneName || (lang === 'th' ? 'ประตูโรงเรียน' : 'Main Gate')}
+                  {record.location?.geofenceZoneName ||
+                    (isSchoolOrg ? (lang === 'th' ? 'ประตูโรงเรียน' : 'Main Gate') : (lang === 'th' ? `จุดลงเวลา${orgTerms.orgUnit}` : 'Check-in Zone'))}
                 </span>
               </span>
               <span className="font-mono shrink-0">{record.location?.distanceMeters ?? 18} ม.</span>
@@ -68,7 +75,7 @@ export const DashboardPhotoDrawer: React.FC<DashboardPhotoDrawerProps> = ({
 
           <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] divide-y divide-[var(--color-border)]">
             <div className="p-3 flex items-center justify-between gap-2">
-              <span className="type-meta">{lang === 'th' ? 'บทบาท / ห้อง' : 'Role / Room'}</span>
+              <span className="type-meta">{lang === 'th' ? `บทบาท / ${orgTerms.groupSub}` : `Role / ${orgTerms.groupSub}`}</span>
               <span className="type-card-title text-right">{record.userDepartmentOrRoom || record.userRole}</span>
             </div>
             <div className="p-3 flex items-center justify-between gap-2">
@@ -170,6 +177,9 @@ export const DashboardOnboardingDrawer: React.FC<DashboardOnboardingDrawerProps>
   onNavigate,
   onClose,
 }) => {
+  const orgType = normalizeOrganizationType(school?.organizationType);
+  const orgTerms = getOrgTerms(orgType, lang);
+  const isSchoolOrg = orgType === 'school';
   if (!isOpen) return null;
 
   return (
@@ -183,12 +193,14 @@ export const DashboardOnboardingDrawer: React.FC<DashboardOnboardingDrawerProps>
         <div className="p-4 border-b border-[var(--color-border)] flex items-center justify-between gap-2 bg-[var(--color-card-subtle)]">
           <div className="min-w-0">
             <h3 className="type-section-title truncate">
-              {lang === 'th'
-                ? `ตั้งค่าโรงเรียน (${completedOnboardingCount}/3)`
-                : `School Setup (${completedOnboardingCount}/3)`}
+              {isSchoolOrg
+                ? (lang === 'th' ? `ตั้งค่าโรงเรียน (${completedOnboardingCount}/3)` : `School Setup (${completedOnboardingCount}/3)`)
+                : (lang === 'th' ? `ตั้งค่า${orgTerms.orgUnit} (${completedOnboardingCount}/3)` : `${orgTerms.orgUnit} Setup (${completedOnboardingCount}/3)`)}
             </h3>
             <p className="type-meta truncate">
-              {lang === 'th' ? 'เตรียมความพร้อมก่อนเปิดภาคเรียน' : 'Essential system configuration'}
+              {isSchoolOrg
+                ? (lang === 'th' ? 'เตรียมความพร้อมก่อนเปิดภาคเรียน' : 'Essential system configuration')
+                : (lang === 'th' ? `เตรียมความพร้อมก่อนเริ่มใช้งาน${orgTerms.orgUnit}` : 'Essential organization configuration')}
             </p>
           </div>
           <button
@@ -214,11 +226,11 @@ export const DashboardOnboardingDrawer: React.FC<DashboardOnboardingDrawerProps>
               >
                 <div className="min-w-0">
                   <div className="type-card-title">
-                    1. {lang === 'th' ? 'นำเข้าข้อมูลนักเรียน & รายวิชา' : 'Import Students & Courses'}
+                    1. {isSchoolOrg ? (lang === 'th' ? 'นำเข้าข้อมูลนักเรียน & รายวิชา' : 'Import Students & Courses') : (lang === 'th' ? `นำเข้าข้อมูล${orgTerms.memberPlural} & ${orgTerms.course}` : `Import ${orgTerms.memberPlural} & Programs`)}
                   </div>
                   <div className="type-meta mt-0.5">
-                    {studentsCount} {lang === 'th' ? 'นักเรียน' : 'students'} · {coursesCount}{' '}
-                    {lang === 'th' ? 'วิชา' : 'courses'}
+                    {studentsCount} {orgTerms.memberPlural} · {coursesCount}{' '}
+                    {isSchoolOrg ? (lang === 'th' ? 'วิชา' : 'courses') : (lang === 'th' ? 'รายการ' : 'programs')}
                   </div>
                 </div>
                 <span
@@ -240,7 +252,7 @@ export const DashboardOnboardingDrawer: React.FC<DashboardOnboardingDrawerProps>
             >
               <div className="min-w-0">
                 <div className="type-card-title">
-                  2. {lang === 'th' ? 'ตั้งค่าคาบเรียน & พิกัด GPS' : 'Periods & GPS Geofence'}
+                  2. {isSchoolOrg ? (lang === 'th' ? 'ตั้งค่าคาบเรียน & พิกัด GPS' : 'Periods & GPS Geofence') : (lang === 'th' ? `ตั้งค่า${orgTerms.periodUnit} & พิกัด GPS` : `${orgTerms.periodUnit} & GPS Geofence`)}
                 </div>
                 <div className="type-meta mt-0.5">
                   {school?.latitude
@@ -269,10 +281,10 @@ export const DashboardOnboardingDrawer: React.FC<DashboardOnboardingDrawerProps>
               >
                 <div className="min-w-0">
                   <div className="type-card-title">
-                    3. {lang === 'th' ? 'จัดตารางเรียน & ภาคเรียน' : 'Timetable & Semester'}
+                    3. {isSchoolOrg ? (lang === 'th' ? 'จัดตารางเรียน & ภาคเรียน' : 'Timetable & Semester') : (lang === 'th' ? `จัดตารางเวลา & ${orgTerms.termSemesterLabel}` : `Schedule & ${orgTerms.termSemesterLabel}`)}
                   </div>
                   <div className="type-meta mt-0.5">
-                    {timetableSlotsCount} {lang === 'th' ? 'คาบในระบบ' : 'slots'}
+                    {timetableSlotsCount} {isSchoolOrg ? (lang === 'th' ? 'คาบในระบบ' : 'slots') : (lang === 'th' ? 'รายการในระบบ' : 'slots')}
                   </div>
                 </div>
                 <span

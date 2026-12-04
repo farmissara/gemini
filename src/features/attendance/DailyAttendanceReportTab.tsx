@@ -13,6 +13,7 @@ import type {
   DailyPeriodReportSession,
   GateAttendanceReportRow,
 } from '../../lib/attendanceDailyReport';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface DailyAttendanceReportTabProps {
   embeddedMobile?: boolean;
@@ -34,9 +35,9 @@ function studentName(student: Student, lang: 'th' | 'en'): string {
     : `${student.firstNameEn} ${student.lastNameEn}`.trim();
 }
 
-function attendanceLabel(status: AttendanceRecord['status'], lang: 'th' | 'en'): string {
+function attendanceLabel(status: AttendanceRecord['status'], lang: 'th' | 'en', isSchool = true): string {
   const labels = {
-    present: ['มา', 'Present'],
+    present: [isSchool ? 'มา' : 'เข้า', 'Present'],
     late: ['สาย', 'Late'],
     absent: ['ขาด', 'Absent'],
     sick: ['ลาป่วย', 'Sick leave'],
@@ -69,10 +70,12 @@ function AttendanceBadge({
   record,
   lang,
   label,
+  isSchool = true,
 }: {
   record?: AttendanceRecord | PeriodAttendanceRecord;
   lang: 'th' | 'en';
   label?: string;
+  isSchool?: boolean;
 }) {
   if (!record) {
     return (
@@ -86,7 +89,7 @@ function AttendanceBadge({
 
   const statusLabel = record.status === 'excused'
     ? (lang === 'th' ? 'มีเหตุผล' : 'Excused')
-    : attendanceLabel(record.status, lang);
+    : attendanceLabel(record.status, lang, isSchool);
   const time = 'time' in record ? record.time : record.actualCheckInTime;
   const status: StatusBadgeStatus = record.status === 'present'
     ? 'complete'
@@ -116,6 +119,7 @@ export const DailyAttendanceReportTab: React.FC<DailyAttendanceReportTabProps> =
   onEditGateRecord,
   onEditPeriodRecord,
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang);
   const [gateSearch, setGateSearch] = useState('');
   const [gateRoom, setGateRoom] = useState('all');
   const [gateStatus, setGateStatus] = useState<AttendanceFilter>('all');
@@ -158,13 +162,15 @@ export const DailyAttendanceReportTab: React.FC<DailyAttendanceReportTabProps> =
           <p className="type-meta truncate">{student.studentIdNumber} · {student.gradeLevel} {student.room}</p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <AttendanceBadge record={record} lang={lang} />
+          <AttendanceBadge record={record} lang={lang} isSchool={isSchool} />
           <TableActionMenu
-            ariaLabel={lang === 'th' ? `แก้ไขการเข้าเรียน ${studentName(student, lang)}` : `Edit attendance for ${studentName(student, lang)}`}
+            ariaLabel={lang === 'th' ? `แก้ไขการเข้า${isSchool ? 'เรียน' : terms.periodUnit} ${studentName(student, lang)}` : `Edit attendance for ${studentName(student, lang)}`}
             items={[
               {
                 id: 'edit-period',
-                label: lang === 'th' ? (record ? 'แก้ไขรายการคาบนี้' : 'ลงชื่อคาบนี้ที่ตกหล่น') : (record ? 'Edit this period' : 'Record missing period'),
+                label: lang === 'th'
+                  ? (record ? `แก้ไขรายการ${isSchool ? 'คาบนี้' : `${terms.periodUnit}นี้`}` : `ลงชื่อ${isSchool ? 'คาบนี้' : `${terms.periodUnit}นี้`}ที่ตกหล่น`)
+                  : (record ? `Edit this ${isSchool ? 'period' : terms.periodUnit}` : `Record missing ${isSchool ? 'period' : terms.periodUnit}`),
                 variant: 'primary',
                 onClick: () => onEditPeriodRecord(student, session),
               },
@@ -189,8 +195,10 @@ export const DailyAttendanceReportTab: React.FC<DailyAttendanceReportTabProps> =
             </h2>
             <p className="type-meta mt-1">
               {lang === 'th'
-                ? 'ตรวจรายการเข้า-ออกโรงเรียนและคาบเรียนตามตารางสอนของวันที่เลือก'
-                : 'Review school arrival/departure and scheduled lessons for the selected date.'}
+                ? (isSchool
+                    ? 'ตรวจรายการเข้า-ออกโรงเรียนและคาบเรียนตามตารางสอนของวันที่เลือก'
+                    : `ตรวจรายการเข้า-ออก${terms.orgUnit}และ${terms.periodUnit}ตามตารางของวันที่เลือก`)
+                : `Review ${terms.orgUnit} arrival/departure and scheduled ${terms.periodUnit}s for the selected date.`}
             </p>
           </div>
           <label className="flex items-center gap-2 text-xs font-semibold text-[var(--color-text-body)]">
@@ -209,7 +217,7 @@ export const DailyAttendanceReportTab: React.FC<DailyAttendanceReportTabProps> =
       <section className="saas-card">
         <div className="saas-card-header">
           <div>
-            <h3 className="type-card-title">{lang === 'th' ? 'เช็คชื่อเข้า/ออกโรงเรียน' : 'School Check-in / Check-out'}</h3>
+            <h3 className="type-card-title">{lang === 'th' ? (isSchool ? 'เช็คชื่อเข้า/ออกโรงเรียน' : terms.attendanceTitle) : terms.attendanceTitle}</h3>
             <p className="type-meta mt-0.5">
               {lang === 'th'
                 ? `เช็คเข้า ${gateRows.filter((row) => row.checkIn).length}/${gateRows.length} · เช็คออก ${gateRows.filter((row) => row.checkOut).length}/${gateRows.length}`
@@ -230,18 +238,18 @@ export const DailyAttendanceReportTab: React.FC<DailyAttendanceReportTabProps> =
                 type="search"
                 value={gateSearch}
                 onChange={(event) => setGateSearch(event.target.value)}
-                placeholder={lang === 'th' ? 'ค้นหาชื่อหรือรหัสนักเรียน' : 'Search student or ID'}
-                aria-label={lang === 'th' ? 'ค้นหารายงานเข้าออกโรงเรียน' : 'Search school attendance'}
+                placeholder={lang === 'th' ? (isSchool ? 'ค้นหาชื่อหรือรหัสนักเรียน' : `ค้นหาชื่อหรือ${terms.memberIdLabel}`) : `Search ${terms.member} or ID`}
+                aria-label={lang === 'th' ? `ค้นหารายงานเข้าออก${terms.orgUnit}` : `Search ${terms.orgUnit} attendance`}
                 className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] py-2 pl-8 pr-2 text-xs"
               />
             </label>
             <select
               value={gateRoom}
               onChange={(event) => setGateRoom(event.target.value)}
-              aria-label={lang === 'th' ? 'กรองรายงานตามห้อง' : 'Filter report by room'}
+              aria-label={lang === 'th' ? `กรองรายงานตาม${terms.groupSub}` : `Filter report by ${terms.groupSub}`}
               className="rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-2 py-2 text-xs"
             >
-              <option value="all">{lang === 'th' ? 'ทุกห้องประจำชั้น' : 'All homerooms'}</option>
+              <option value="all">{lang === 'th' ? (isSchool ? 'ทุกห้องประจำชั้น' : `ทุก${terms.groupSub}`) : `All ${terms.groupSub}s`}</option>
               {gateRooms.map((room) => <option key={room} value={room}>{room}</option>)}
             </select>
             <select
@@ -258,24 +266,24 @@ export const DailyAttendanceReportTab: React.FC<DailyAttendanceReportTabProps> =
           <PagedList
             items={gateRowsFiltered}
             pageSize={10}
-            paginationLabel={lang === 'th' ? 'แบ่งหน้ารายชื่อเข้าออกโรงเรียน' : 'School attendance pagination'}
-            emptyState={<p className="type-meta py-4 text-center">{lang === 'th' ? 'ไม่พบรายชื่อตามตัวกรอง' : 'No students match these filters.'}</p>}
+            paginationLabel={lang === 'th' ? `แบ่งหน้ารายชื่อเข้าออก${terms.orgUnit}` : `${terms.orgUnit} attendance pagination`}
+            emptyState={<p className="type-meta py-4 text-center">{lang === 'th' ? 'ไม่พบรายชื่อตามตัวกรอง' : `No ${terms.memberPlural} match these filters.`}</p>}
             renderItem={({ student, checkIn, checkOut }) => (
               <div key={student.id} className="flex items-center justify-between gap-2 border-t border-[var(--color-border)] py-2 first:border-0">
                 <div className="min-w-0 flex-1">
                   <p className="type-card-title truncate">{studentName(student, lang)}</p>
                   <p className="type-meta truncate">{student.studentIdNumber} · {student.gradeLevel} {student.room}</p>
                   <div className="mt-1 flex flex-wrap gap-1.5">
-                    <AttendanceBadge record={checkIn} lang={lang} label={lang === 'th' ? 'เข้า' : 'In'} />
-                    <AttendanceBadge record={checkOut} lang={lang} label={lang === 'th' ? 'ออก' : 'Out'} />
+                    <AttendanceBadge record={checkIn} lang={lang} label={lang === 'th' ? 'เข้า' : 'In'} isSchool={isSchool} />
+                    <AttendanceBadge record={checkOut} lang={lang} label={lang === 'th' ? 'ออก' : 'Out'} isSchool={isSchool} />
                   </div>
                 </div>
                 <TableActionMenu
-                  ariaLabel={lang === 'th' ? `แก้ไขการเข้าออก ${studentName(student, lang)}` : `Edit school attendance for ${studentName(student, lang)}`}
+                  ariaLabel={lang === 'th' ? `แก้ไขการเข้าออก ${studentName(student, lang)}` : `Edit attendance for ${studentName(student, lang)}`}
                   items={(['check_in', 'check_out'] as AttendanceCheckType[]).map((checkType) => ({
                     id: checkType,
                     label: lang === 'th'
-                      ? `${checkType === 'check_in' ? 'แก้ไข/ลงชื่อเข้า' : 'แก้ไข/ลงชื่อออก'}โรงเรียน`
+                      ? `${checkType === 'check_in' ? 'แก้ไข/ลงชื่อเข้า' : 'แก้ไข/ลงชื่อออก'}${terms.orgUnit}`
                       : `Edit / record ${checkType === 'check_in' ? 'arrival' : 'departure'}`,
                     variant: checkType === 'check_in' ? 'success' : 'primary',
                     onClick: () => onEditGateRecord(student, checkType),
@@ -290,7 +298,11 @@ export const DailyAttendanceReportTab: React.FC<DailyAttendanceReportTabProps> =
       <section className="saas-card">
         <div className="saas-card-header">
           <div>
-            <h3 className="type-card-title">{lang === 'th' ? 'เช็คชื่อเข้า/ออกคาบเรียนตามตาราง' : 'Period Check-in / Check-out'}</h3>
+            <h3 className="type-card-title">
+              {lang === 'th'
+                ? (isSchool ? 'เช็คชื่อเข้า/ออกคาบเรียนตามตาราง' : `เช็คชื่อเข้า/ออก${terms.periodUnit}ตามตาราง`)
+                : `${terms.periodUnit} Check-in / Check-out`}
+            </h3>
             <p className="type-meta mt-0.5">
               {lang === 'th'
                 ? `บันทึกแล้ว ${periodRecordedCount}/${periodExpectedCount} รายการ`
@@ -311,18 +323,18 @@ export const DailyAttendanceReportTab: React.FC<DailyAttendanceReportTabProps> =
                 type="search"
                 value={periodSearch}
                 onChange={(event) => setPeriodSearch(event.target.value)}
-                placeholder={lang === 'th' ? 'ค้นหาชื่อนักเรียนหรือรหัส' : 'Search student or ID'}
-                aria-label={lang === 'th' ? 'ค้นหารายงานรายคาบ' : 'Search period attendance'}
+                placeholder={lang === 'th' ? (isSchool ? 'ค้นหาชื่อนักเรียนหรือรหัส' : `ค้นหาชื่อ${terms.member}หรือรหัส`) : `Search ${terms.member} or ID`}
+                aria-label={lang === 'th' ? `ค้นหารายงานราย${terms.periodUnit}` : `Search ${terms.periodUnit} attendance`}
                 className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] py-2 pl-8 pr-2 text-xs"
               />
             </label>
             <select
               value={periodCourse}
               onChange={(event) => setPeriodCourse(event.target.value)}
-              aria-label={lang === 'th' ? 'กรองตามรายวิชา' : 'Filter by course'}
+              aria-label={lang === 'th' ? `กรองตาม${terms.course}` : `Filter by ${terms.course}`}
               className="rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-2 py-2 text-xs"
             >
-              <option value="all">{lang === 'th' ? 'ทุกรายวิชา' : 'All courses'}</option>
+              <option value="all">{lang === 'th' ? (isSchool ? 'ทุกรายวิชา' : `ทุก${terms.course}`) : `All ${terms.course}`}</option>
               {Array.from(new Map(periodSessions.map((session) => [session.courseId, `${session.courseCode} · ${lang === 'th' ? session.courseTitleTh : session.courseTitleEn}`])).entries()).map(([courseId, label]) => (
                 <option key={courseId} value={courseId}>{label}</option>
               ))}
@@ -330,7 +342,7 @@ export const DailyAttendanceReportTab: React.FC<DailyAttendanceReportTabProps> =
             <select
               value={periodStatus}
               onChange={(event) => setPeriodStatus(event.target.value as AttendanceFilter)}
-              aria-label={lang === 'th' ? 'กรองสถานะรายคาบ' : 'Filter period status'}
+              aria-label={lang === 'th' ? `กรองสถานะราย${terms.periodUnit}` : `Filter ${terms.periodUnit} status`}
               className="rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-2 py-2 text-xs"
             >
               <option value="all">{lang === 'th' ? 'ทุกสถานะ' : 'All statuses'}</option>
@@ -340,14 +352,14 @@ export const DailyAttendanceReportTab: React.FC<DailyAttendanceReportTabProps> =
           </div>
           {holidayLabel && (
             <p className="rounded-lg bg-sky-50 dark:bg-sky-950/40 px-3 py-2 text-xs text-sky-800 dark:text-sky-200">
-              {lang === 'th' ? `วันหยุด: ${holidayLabel} (ไม่นับคาบที่ไม่มีการบันทึก)` : `Holiday: ${holidayLabel} (unscheduled records are not counted as missing)`}
+              {lang === 'th' ? `วันหยุด: ${holidayLabel} (ไม่นับ${isSchool ? 'คาบ' : terms.periodUnit}ที่ไม่มีการบันทึก)` : `Holiday: ${holidayLabel} (unscheduled records are not counted as missing)`}
             </p>
           )}
           {periodSessionsFiltered.length === 0 ? (
             <p className="type-meta py-4 text-center">
               {holidayLabel
-                ? (lang === 'th' ? 'วันนี้ไม่มีคาบเรียนที่ต้องตรวจ' : 'No scheduled lessons to review today.')
-                : (lang === 'th' ? 'ไม่พบคาบเรียนของครูตามตารางในวันที่เลือก' : 'No lessons found in the timetable for this date.')}
+                ? (lang === 'th' ? `วันนี้ไม่มี${isSchool ? 'คาบเรียน' : terms.periodUnit}ที่ต้องตรวจ` : `No scheduled ${terms.periodUnit}s to review today.`)
+                : (lang === 'th' ? `ไม่พบ${isSchool ? 'คาบเรียนของครู' : `${terms.periodUnit}ของ${terms.leader}`}ตามตารางในวันที่เลือก` : `No ${terms.periodUnit}s found in the timetable for this date.`)}
             </p>
           ) : (
             <div className="space-y-2">
@@ -363,7 +375,7 @@ export const DailyAttendanceReportTab: React.FC<DailyAttendanceReportTabProps> =
                     <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-3">
                       <div className="min-w-0">
                         <p className="type-card-title truncate">
-                          {lang === 'th' ? `คาบ ${session.periodNumber} · ${session.courseTitleTh}` : `Period ${session.periodNumber} · ${session.courseTitleEn}`}
+                          {lang === 'th' ? `${isSchool ? 'คาบ' : terms.periodUnit} ${session.periodNumber} · ${session.courseTitleTh}` : `${terms.periodUnit} ${session.periodNumber} · ${session.courseTitleEn}`}
                         </p>
                         <p className="type-meta truncate">
                           {session.courseCode} · {session.classRoom} · {session.startTime}–{session.endTime}
@@ -379,8 +391,8 @@ export const DailyAttendanceReportTab: React.FC<DailyAttendanceReportTabProps> =
                       <PagedList
                         items={visibleStudents}
                         pageSize={8}
-                        paginationLabel={lang === 'th' ? 'แบ่งหน้ารายชื่อนักเรียนรายคาบ' : 'Period attendance pagination'}
-                        emptyState={<p className="type-meta py-3 text-center">{lang === 'th' ? 'ไม่พบรายชื่อตามตัวกรอง' : 'No students match these filters.'}</p>}
+                        paginationLabel={lang === 'th' ? `แบ่งหน้ารายชื่อ${terms.member}ราย${terms.periodUnit}` : `${terms.periodUnit} attendance pagination`}
+                        emptyState={<p className="type-meta py-3 text-center">{lang === 'th' ? 'ไม่พบรายชื่อตามตัวกรอง' : `No ${terms.memberPlural} match these filters.`}</p>}
                         renderItem={(student) => renderPeriodStudent(student, session)}
                       />
                     </div>

@@ -60,6 +60,7 @@ import { ChacoAvatar, MeeAvatar } from '../../components/guide/MascotNavigator';
 import { PagedList } from '../../components/PagedList';
 import { PersonalTimeCardPanel } from '../../components/attendance/PersonalTimeCardPanel';
 import { type PersonalDailyAttendanceRow } from '../../lib/personalAttendanceHistory';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface SelfieAttendanceTabProps {
   embeddedMobile: boolean;
@@ -415,9 +416,10 @@ export const SelfieAttendanceTab: React.FC<SelfieAttendanceTabProps> = ({
     return () => window.clearInterval(timer);
   }, [embeddedMobile]);
 
+  const { isSchool, terms } = useOrgTerminology(lang);
   const activeFilter = getFilterOption(selfieFilterId);
   const activeEffect = getCameraEffectOption(selfieEffectId);
-  const checkTypeLabel = checkType === 'check_in' ? 'เข้าโรงเรียน' : 'ออกโรงเรียน';
+  const checkTypeLabel = checkType === 'check_in' ? `เข้า${terms.orgUnit}` : `ออก${terms.orgUnit}`;
   const liveTimeText = nowTick.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
   const liveDateTimeFull = `${nowTick.toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-US', {
     weekday: 'long',
@@ -527,7 +529,7 @@ export const SelfieAttendanceTab: React.FC<SelfieAttendanceTabProps> = ({
 
   const activeInGateLabel = selectedGate
     ? selectedGate.nameTh
-    : schoolName || (lang === 'th' ? 'จุดเช็คชื่อโรงเรียน' : 'Campus Gate');
+    : schoolName || (lang === 'th' ? `จุดเช็คชื่อ${terms.orgUnit}` : 'Campus Gate');
 
   if (embeddedMobile && !isCaptureOpen && !capturedPhotoUrl) {
     return (
@@ -567,8 +569,8 @@ export const SelfieAttendanceTab: React.FC<SelfieAttendanceTabProps> = ({
                     type="button"
                     onClick={() => setShowGpsAdminModal(true)}
                     className="min-h-[44px] min-w-[44px] rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:bg-[var(--color-card)] flex items-center justify-center cursor-pointer transition"
-                    title="ตั้งค่าพิกัดจุดเช็คชื่อโรงเรียน"
-                    aria-label="ตั้งค่าพิกัดจุดเช็คชื่อโรงเรียน"
+                    title={`ตั้งค่าพิกัดจุดเช็คชื่อ${terms.orgUnit}`}
+                    aria-label={`ตั้งค่าพิกัดจุดเช็คชื่อ${terms.orgUnit}`}
                   >
                     <Settings className="w-4 h-4 text-[var(--color-text-title)]" />
                   </button>
@@ -658,11 +660,11 @@ export const SelfieAttendanceTab: React.FC<SelfieAttendanceTabProps> = ({
             <span>
               {checkType === 'check_in'
                 ? lang === 'th'
-                  ? 'ลงเวลาเข้าโรงเรียน'
-                  : 'Check In to School'
+                  ? `ลงเวลาเข้า${terms.orgUnit}`
+                  : `Check In to ${terms.orgUnit}`
                 : lang === 'th'
-                  ? 'ลงเวลาออกโรงเรียน'
-                  : 'Check Out of School'}
+                  ? `ลงเวลาออก${terms.orgUnit}`
+                  : `Check Out of ${terms.orgUnit}`}
             </span>
           </button>
         </div>
@@ -1053,7 +1055,7 @@ export const SelfieAttendanceTab: React.FC<SelfieAttendanceTabProps> = ({
                     {checkTypeLabel} · {activePersonName}
                   </p>
                   <p className="text-[10px] text-slate-300 truncate tabular-nums">
-                    {liveTimeText} · {selectedGate?.nameTh || 'โรงเรียน'}
+                    {liveTimeText} · {selectedGate?.nameTh || terms.orgUnit}
                   </p>
                 </div>
                 <MeeAvatar size={28} />
@@ -1075,7 +1077,7 @@ export const SelfieAttendanceTab: React.FC<SelfieAttendanceTabProps> = ({
                     {checkTypeLabel} · {activePersonName}
                   </p>
                   <p className="text-[10px] text-slate-500 truncate tabular-nums">
-                    {liveTimeText} · {selectedGate?.nameTh || 'โรงเรียน'}
+                    {liveTimeText} · {selectedGate?.nameTh || terms.orgUnit}
                   </p>
                 </div>
                 <span className="text-[10px] font-semibold text-blue-600 shrink-0">BaanPakKru</span>
@@ -1365,7 +1367,7 @@ export const SelfieAttendanceTab: React.FC<SelfieAttendanceTabProps> = ({
                     <span>
                       {isSavingAttendance
                         ? 'กำลังบันทึก...'
-                        : `ยืนยัน${checkType === 'check_in' ? 'เข้าโรงเรียน' : 'ออกโรงเรียน'}`}
+                        : `ยืนยัน${checkType === 'check_in' ? `เข้า${terms.orgUnit}` : `ออก${terms.orgUnit}`}`}
                     </span>
                   </button>
                 </div>
@@ -1374,7 +1376,7 @@ export const SelfieAttendanceTab: React.FC<SelfieAttendanceTabProps> = ({
                   {!hasSchoolGpsConfigured ? (
                     <>
                       <AlertTriangle className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
-                      <span>โรงเรียนยังไม่ได้ตั้งค่าพิกัด GPS เช็คชื่อ</span>
+                      <span>{`${terms.orgUnit}ยังไม่ได้ตั้งค่าพิกัด GPS เช็คชื่อ`}</span>
                     </>
                   ) : isGpsLoading ? (
                     <>
@@ -1389,12 +1391,12 @@ export const SelfieAttendanceTab: React.FC<SelfieAttendanceTabProps> = ({
                   ) : isInGeofence ? (
                     <>
                       <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                      <span>พร้อมบันทึกและแจ้งเตือนผู้ปกครอง</span>
+                      <span>{isSchool ? 'พร้อมบันทึกและแจ้งเตือนผู้ปกครอง' : `พร้อมบันทึกเวลาในระบบ${terms.orgUnit}`}</span>
                     </>
                   ) : (
                     <>
                       <AlertTriangle className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
-                      <span>อยู่นอกพื้นที่โรงเรียน ({currentGpsDistance.toLocaleString()} ม.)</span>
+                      <span>{`อยู่นอกพื้นที่${terms.orgUnit} (${currentGpsDistance.toLocaleString()} ม.)`}</span>
                     </>
                   )}
                   </p>
@@ -1560,7 +1562,7 @@ export const SelfieAttendanceTab: React.FC<SelfieAttendanceTabProps> = ({
                     data-active={!isSelfCheckin}
                     onClick={() => setAttendanceMode('proxy')}
                     className="seg-tab-btn flex items-center gap-1"
-                    title="บันทึกเช็คชื่อแทนนักเรียนหรือบุคลากร"
+                    title={`บันทึกเช็คชื่อแทน${terms.member}หรือบุคลากร`}
                   >
                     <Users className="w-3.5 h-3.5 shrink-0" />
                     <span>สแกนแทน</span>
@@ -1568,7 +1570,7 @@ export const SelfieAttendanceTab: React.FC<SelfieAttendanceTabProps> = ({
                 </div>
               ) : (
                 <span className="type-meta text-emerald-700 dark:text-emerald-300 font-semibold shrink-0">
-                  {currentUser?.role === 'student' ? 'บัญชีนักเรียน' : 'บัญชีของฉัน'}
+                  {currentUser?.role === 'student' ? `บัญชี${terms.member}` : 'บัญชีของฉัน'}
                 </span>
               )}
             </div>
@@ -1583,7 +1585,7 @@ export const SelfieAttendanceTab: React.FC<SelfieAttendanceTabProps> = ({
                       onClick={() => setActiveUserType('student')}
                       className="seg-tab-btn flex-1 text-center"
                     >
-                      นักเรียน
+                      {isSchool ? 'นักเรียน' : terms.member}
                     </button>
                     <button
                       type="button"
@@ -1591,12 +1593,12 @@ export const SelfieAttendanceTab: React.FC<SelfieAttendanceTabProps> = ({
                       onClick={() => setActiveUserType('teacher')}
                       className="seg-tab-btn flex-1 text-center"
                     >
-                      ครู / บุคลากร
+                      {isSchool ? 'ครู / บุคลากร' : terms.leaderPlural}
                     </button>
                   </div>
                   {effectiveUserType === 'student' ? (
                     <div className="space-y-1">
-                      <label className="type-label block">รายชื่อนักเรียน</label>
+                      <label className="type-label block">{`รายชื่อ${terms.member}`}</label>
                       <select
                         value={selectedStudentId}
                         onChange={(e) => setSelectedStudentId(e.target.value)}
@@ -1611,7 +1613,7 @@ export const SelfieAttendanceTab: React.FC<SelfieAttendanceTabProps> = ({
                     </div>
                   ) : (
                     <div className="space-y-1">
-                      <label className="type-label block">รายชื่อครู</label>
+                      <label className="type-label block">{`รายชื่อ${terms.leader}`}</label>
                       <select
                         value={selectedTeacherId}
                         onChange={(e) => setSelectedTeacherId(e.target.value)}
@@ -1676,8 +1678,8 @@ export const SelfieAttendanceTab: React.FC<SelfieAttendanceTabProps> = ({
                     type="button"
                     onClick={() => setShowGpsAdminModal(true)}
                     className="h-8 w-8 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:bg-[var(--color-card)] flex items-center justify-center transition cursor-pointer"
-                    title="ตั้งค่าและแก้ไขพิกัดจุดเช็คชื่อโรงเรียน (Admin)"
-                    aria-label="แก้ไขพิกัดจุดเช็คชื่อโรงเรียน"
+                    title={`ตั้งค่าและแก้ไขพิกัดจุดเช็คชื่อ${terms.orgUnit} (Admin)`}
+                    aria-label={`แก้ไขพิกัดจุดเช็คชื่อ${terms.orgUnit}`}
                   >
                     <Settings className="w-3.5 h-3.5 text-[var(--color-text-title)]" />
                   </button>
@@ -1700,11 +1702,11 @@ export const SelfieAttendanceTab: React.FC<SelfieAttendanceTabProps> = ({
                   <div className="flex items-start gap-2.5">
                     <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                     <div className="space-y-0.5">
-                      <p className="type-card-title">ยังไม่ได้ตั้งค่าพิกัด GPS ของโรงเรียน</p>
+                      <p className="type-card-title">{`ยังไม่ได้ตั้งค่าพิกัด GPS ของ${terms.orgUnit}`}</p>
                       <p className="type-meta">
                         {isSchoolAdmin
-                          ? 'กรุณากดตั้งค่าพิกัด GPS จริงและจุดประตูเช็คชื่อของโรงเรียนก่อนใช้งาน'
-                          : 'กรุณาแจ้งผู้ดูแลระบบโรงเรียนให้กำหนดพิกัด GPS จริงของโรงเรียนก่อนเช็คชื่อ'}
+                          ? `กรุณากดตั้งค่าพิกัด GPS จริงและจุดประตูเช็คชื่อของ${terms.orgUnit}ก่อนใช้งาน`
+                          : `กรุณาแจ้งผู้ดูแลระบบ${terms.orgUnit}ให้กำหนดพิกัด GPS จริงของ${terms.orgUnit}ก่อนเช็คชื่อ`}
                       </p>
                     </div>
                   </div>
@@ -1714,7 +1716,7 @@ export const SelfieAttendanceTab: React.FC<SelfieAttendanceTabProps> = ({
                       onClick={() => setShowGpsAdminModal(true)}
                       className="h-9 px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-950 font-semibold text-xs cursor-pointer transition"
                     >
-                      ตั้งค่าพิกัด GPS โรงเรียน
+                      {`ตั้งค่าพิกัด GPS ${terms.orgUnit}`}
                     </button>
                   )}
                 </div>

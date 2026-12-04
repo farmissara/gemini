@@ -25,6 +25,7 @@ import { TableActionMenu } from '../../components/common/TableActionMenu';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { BaseModal } from '../../components/common/BaseModal';
 import { MobileSubPageHeader } from './MobileHeaderAndNav';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface MobileHomeworkTabProps {
   activeSchool: School;
@@ -63,6 +64,9 @@ export const MobileHomeworkTab: React.FC<MobileHomeworkTabProps> = ({
   onSubmitAssignment,
   onBackHome,
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang, activeSchool.organizationType);
+  const taskLabel = isSchool ? 'การบ้าน' : terms.task;
+  const courseLabel = isSchool ? 'รายวิชา' : terms.course;
   const isStaff = ['teacher', 'admin', 'super_admin'].includes(currentRole);
   const [teacherSection, setTeacherSection] = useState<'assignments' | 'submissions' | 'create'>('assignments');
   const [studentFilter, setStudentFilter] = useState<'all' | 'pending' | 'done'>('all');
@@ -172,7 +176,7 @@ export const MobileHomeworkTab: React.FC<MobileHomeworkTabProps> = ({
           courseCode: submittingAssignment.courseCode || course?.code || '',
           courseTitleTh: course?.titleTh || '',
           studentId: targetStudentId,
-          studentName: ownStudent ? `${ownStudent.firstNameTh} ${ownStudent.lastNameTh}`.trim() : 'นักเรียน',
+          studentName: ownStudent ? `${ownStudent.firstNameTh} ${ownStudent.lastNameTh}`.trim() : terms.member,
           studentRoom: ownStudent ? `${ownStudent.gradeLevel} ${ownStudent.room}`.trim() : '',
           dueDate: submittingAssignment.dueDate,
           submittedAt: new Date().toISOString(),
@@ -187,7 +191,7 @@ export const MobileHomeworkTab: React.FC<MobileHomeworkTabProps> = ({
       setSubmittingAssignment(null);
       setSubmitText('');
       setSubmitFileMeta(null);
-      showToast('ok', lang === 'th' ? 'ส่งการบ้านเรียบร้อยแล้ว' : 'Homework submitted.');
+      showToast('ok', lang === 'th' ? `ส่ง${taskLabel}เรียบร้อยแล้ว` : 'Submitted.');
     } catch (err) {
       showToast('err', err instanceof Error ? err.message : String(err));
     } finally {
@@ -200,7 +204,7 @@ export const MobileHomeworkTab: React.FC<MobileHomeworkTabProps> = ({
     const course = scopedCourses.find((c) => c.id === (newCourseId || scopedCourses[0]?.id));
     const pts = Number(newPoints);
     if (!course) {
-      showToast('err', lang === 'th' ? 'กรุณาเลือกรายวิชา' : 'Select a course');
+      showToast('err', lang === 'th' ? `กรุณาเลือก${courseLabel}` : 'Select a course');
       return;
     }
     if (!newTitleTh.trim() || !newDueDate || !Number.isFinite(pts) || pts <= 0) {
@@ -228,7 +232,7 @@ export const MobileHomeworkTab: React.FC<MobileHomeworkTabProps> = ({
       setNewDescription('');
       setNewPoints('10');
       setTeacherSection('assignments');
-      showToast('ok', lang === 'th' ? 'สั่งการบ้านเรียบร้อยแล้ว' : 'Assignment created.');
+      showToast('ok', lang === 'th' ? `สั่ง${taskLabel}เรียบร้อยแล้ว` : 'Assignment created.');
     } catch (err) {
       showToast('err', err instanceof Error ? err.message : String(err));
     } finally {
@@ -263,11 +267,11 @@ export const MobileHomeworkTab: React.FC<MobileHomeworkTabProps> = ({
         title={
           isStaff
             ? lang === 'th'
-              ? 'จัดการการบ้าน'
-              : 'Homework'
+              ? `จัดการ${taskLabel}`
+              : isSchool ? 'Homework' : terms.task
             : lang === 'th'
-              ? 'การบ้านของฉัน'
-              : 'My Homework'
+              ? `${taskLabel}ของฉัน`
+              : isSchool ? 'My Homework' : terms.task
         }
         iconTab="homework"
         backLabel={lang === 'th' ? 'กลับหน้าหลัก' : 'Back'}
@@ -359,12 +363,12 @@ export const MobileHomeworkTab: React.FC<MobileHomeworkTabProps> = ({
       {/* Course Filter */}
       {(!isStaff || teacherSection !== 'create') && scopedCourses.length > 1 && (
         <select
-          aria-label={lang === 'th' ? 'กรองตามรายวิชา' : 'Filter by course'}
+          aria-label={lang === 'th' ? `กรองตาม${courseLabel}` : 'Filter by course'}
           value={selectedCourseFilter}
           onChange={(e) => setSelectedCourseFilter(e.target.value)}
           className="w-full min-h-[44px] px-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] text-xs font-semibold text-[var(--color-text-title)]"
         >
-          <option value="all">{lang === 'th' ? 'ทุกรายวิชา' : 'All Courses'}</option>
+          <option value="all">{lang === 'th' ? `ทุก${courseLabel}` : 'All Courses'}</option>
           {scopedCourses.map((c) => (
             <option key={c.id} value={c.id}>
               {c.code} · {lang === 'th' ? c.titleTh : c.titleEn}
@@ -381,11 +385,11 @@ export const MobileHomeworkTab: React.FC<MobileHomeworkTabProps> = ({
         >
           <h3 className="text-sm font-bold text-[var(--color-text-title)] flex items-center gap-2">
             <BookOpen className="w-4 h-4 text-[var(--color-primary-text)]" />
-            <span>สั่งการบ้าน / ภาระงานใหม่</span>
+            <span>{isSchool ? 'สั่งการบ้าน / ภาระงานใหม่' : `สั่ง${terms.task}ใหม่`}</span>
           </h3>
 
           <div className="space-y-1">
-            <label className="text-xs font-semibold text-[var(--color-text-muted)]">รายวิชา</label>
+            <label className="text-xs font-semibold text-[var(--color-text-muted)]">{courseLabel}</label>
             <select
               value={newCourseId || scopedCourses[0]?.id || ''}
               onChange={(e) => setNewCourseId(e.target.value)}
@@ -400,12 +404,12 @@ export const MobileHomeworkTab: React.FC<MobileHomeworkTabProps> = ({
           </div>
 
           <div className="space-y-1">
-            <label className="text-xs font-semibold text-[var(--color-text-muted)]">หัวข้อการบ้าน</label>
+            <label className="text-xs font-semibold text-[var(--color-text-muted)]">หัวข้อ{taskLabel}</label>
             <input
               type="text"
               value={newTitleTh}
               onChange={(e) => setNewTitleTh(e.target.value)}
-              placeholder="เช่น แบบฝึกหัดบทที่ 3 ข้อ 1-10"
+              placeholder={isSchool ? 'เช่น แบบฝึกหัดบทที่ 3 ข้อ 1-10' : 'เช่น สรุปรายงาน / ภาระงานประจำรอบ...'}
               className="w-full min-h-[44px] px-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs text-[var(--color-text-title)]"
             />
           </div>
@@ -450,7 +454,7 @@ export const MobileHomeworkTab: React.FC<MobileHomeworkTabProps> = ({
             className="w-full min-h-[48px] rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] disabled:opacity-60 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
           >
             <Send className="w-4 h-4" />
-            <span>{createBusy ? 'กำลังบันทึก...' : 'ประกาศสั่งการบ้าน'}</span>
+            <span>{createBusy ? 'กำลังบันทึก...' : `ประกาศสั่ง${taskLabel}`}</span>
           </button>
         </form>
       )}
@@ -573,7 +577,7 @@ export const MobileHomeworkTab: React.FC<MobileHomeworkTabProps> = ({
 
                   {sub.teacherFeedback && !isGrading && (
                     <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
-                      ความเห็นครู: {sub.teacherFeedback}
+                      ความเห็น{isSchool ? 'ครู' : terms.leader}: {sub.teacherFeedback}
                     </p>
                   )}
 
@@ -641,10 +645,10 @@ export const MobileHomeworkTab: React.FC<MobileHomeworkTabProps> = ({
           pageSize={4}
           previousLabel={lang === 'th' ? 'ก่อนหน้า' : 'Previous'}
           nextLabel={lang === 'th' ? 'ถัดไป' : 'Next'}
-          paginationLabel={lang === 'th' ? 'เปลี่ยนหน้าการบ้าน' : 'Homework pages'}
+          paginationLabel={lang === 'th' ? `เปลี่ยนหน้า${taskLabel}` : 'Homework pages'}
           emptyState={
             <div className="text-center py-10 text-[var(--color-text-muted)] text-xs rounded-2xl border border-dashed border-[var(--color-border)]">
-              ไม่มีการบ้านในหมวดนี้
+              ไม่มี{taskLabel}ในหมวดนี้
             </div>
           }
           renderItem={(asg) => {
@@ -665,7 +669,7 @@ export const MobileHomeworkTab: React.FC<MobileHomeworkTabProps> = ({
               >
                 <div className="flex items-center justify-between gap-2 text-[11px]">
                   <span className="font-semibold text-[var(--color-text-muted)] truncate">
-                    {course?.code || asg.courseCode || ''} · {course?.titleTh || 'วิชาเรียน'}
+                    {course?.code || asg.courseCode || ''} · {course?.titleTh || (isSchool ? 'วิชาเรียน' : terms.course)}
                   </span>
                   {isStaff ? (
                     <span className="font-bold text-[var(--color-primary-text)] tabular-nums shrink-0">
@@ -715,7 +719,7 @@ export const MobileHomeworkTab: React.FC<MobileHomeworkTabProps> = ({
 
                 {stuSub?.teacherFeedback && (
                   <p className="p-2 rounded-xl bg-emerald-100/70 dark:bg-emerald-950/60 text-[11px] text-emerald-900 dark:text-emerald-200">
-                    ความเห็นครู: {stuSub.teacherFeedback}
+                    ความเห็น{isSchool ? 'ครู' : terms.leader}: {stuSub.teacherFeedback}
                   </p>
                 )}
 
@@ -743,7 +747,7 @@ export const MobileHomeworkTab: React.FC<MobileHomeworkTabProps> = ({
                     }`}
                   >
                     <FileCheck2 className="w-4 h-4" />
-                    <span>{isDone ? 'ดูงานที่ส่ง / ส่งเพิ่มเติม' : 'ส่งการบ้านชิ้นนี้'}</span>
+                    <span>{isDone ? 'ดูงานที่ส่ง / ส่งเพิ่มเติม' : `ส่ง${taskLabel}ชิ้นนี้`}</span>
                   </button>
                 )}
               </div>
@@ -756,10 +760,10 @@ export const MobileHomeworkTab: React.FC<MobileHomeworkTabProps> = ({
       <BaseModal
         isOpen={Boolean(submittingAssignment)}
         onClose={() => setSubmittingAssignment(null)}
-        title={submittingAssignment?.titleTh || 'ส่งการบ้านออนไลน์'}
+        title={submittingAssignment?.titleTh || `ส่ง${taskLabel}ออนไลน์`}
         subtitle={
           submittingAssignment
-            ? `ส่งการบ้านออนไลน์ · กำหนดส่ง ${submittingAssignment.dueDate} · เต็ม ${submittingAssignment.maxScore ?? submittingAssignment.points} คะแนน`
+            ? `ส่ง${taskLabel}ออนไลน์ · กำหนดส่ง ${submittingAssignment.dueDate} · เต็ม ${submittingAssignment.maxScore ?? submittingAssignment.points} คะแนน`
             : undefined
         }
         icon={<FileCheck2 className="w-4 h-4 text-[var(--color-primary-text)]" />}
@@ -775,7 +779,7 @@ export const MobileHomeworkTab: React.FC<MobileHomeworkTabProps> = ({
             className="w-full min-h-[48px] rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] disabled:opacity-60 text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
           >
             <Send className="w-4 h-4" />
-            <span>{submitBusy ? 'กำลังส่ง...' : 'ยืนยันส่งการบ้าน'}</span>
+            <span>{submitBusy ? 'กำลังส่ง...' : `ยืนยันส่ง${taskLabel}`}</span>
           </button>
         }
       >
@@ -790,7 +794,7 @@ export const MobileHomeworkTab: React.FC<MobileHomeworkTabProps> = ({
             <form id="mobile-homework-submit-form" onSubmit={handleStudentSubmit} className="space-y-3">
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-[var(--color-text-title)]">
-                  คำตอบ / ลิงก์งาน / หมายเหตุถึงครู
+                  คำตอบ / ลิงก์งาน / หมายเหตุถึง{isSchool ? 'ครู' : terms.leader}
                 </label>
                 <textarea
                   rows={4}

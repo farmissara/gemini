@@ -27,6 +27,7 @@ import { TableActionMenu, type TableActionItem } from '../../components/common/T
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { BaseModal } from '../../components/common/BaseModal';
 import { MobileSubPageHeader } from './MobileHeaderAndNav';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 import type {
   AppLanguage,
   Assignment,
@@ -281,6 +282,9 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
   onOpenPeriodRoster,
   onBackHome: _onBackHome,
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang, activeSchool.organizationType);
+  const periodShort = isSchool ? 'คาบ' : terms.periodUnit;
+  const orgShort = isSchool ? 'รร.' : terms.orgUnit;
   const [selectedTimetableDay, setSelectedTimetableDay] = useState<AnyDayKey>(todayDayKey);
   const [selectedClassRoom, setSelectedClassRoom] = useState<string>(ALL_ROOMS_VALUE);
   const [weeklyStartDate, setWeeklyStartDate] = useState<string>(() => getCalendarWeekStart(todayBangkokStr));
@@ -500,7 +504,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
     if (canOpenPeriodRoster) {
       items.push({
         id: 'period-roster',
-        label: 'รายชื่อ / เช็กชื่อนักเรียน',
+        label: isSchool ? 'รายชื่อ / เช็กชื่อนักเรียน' : `รายชื่อ / เช็กชื่อ${terms.member}`,
         icon: <UserCheck className="w-4 h-4" />,
         onClick: () => onOpenPeriodRoster({ slot, date: dateStr }),
         variant: 'success',
@@ -513,10 +517,10 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
           status.hasCheckIn && status.hasCheckOut
             ? 'เช็คอิน/เอาท์แล้ว · อัปเดต'
             : nextCheckType === 'check_out'
-              ? 'เช็คเอาท์คาบเรียน'
+              ? isSchool ? 'เช็คเอาท์คาบเรียน' : `เช็คเอาท์${terms.periodUnit}`
               : slotActivity.isActive
-                ? 'เช็คอินเข้าคาบตอนนี้'
-                : 'เช็คอินเข้าคาบเรียน',
+                ? isSchool ? 'เช็คอินเข้าคาบตอนนี้' : `เช็คอิน${terms.periodUnit}ตอนนี้`
+                : isSchool ? 'เช็คอินเข้าคาบเรียน' : `เช็คอินเข้า${terms.periodUnit}`,
         icon: nextCheckType === 'check_out' ? <LogOut className="w-4 h-4" /> : <LogIn className="w-4 h-4" />,
         onClick: () => openPeriodCheckinFromSlot(slot, dateStr, nextCheckType),
         variant: 'primary',
@@ -545,7 +549,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
           <thead>
             <tr className="bg-[var(--color-card-subtle)] border-b border-[var(--color-border)]">
               <th className="sticky left-0 z-20 w-18 bg-[var(--color-card-subtle)] p-1.5 text-center font-bold text-[var(--color-text-title)] border-r border-[var(--color-border)]">
-                {lang === 'th' ? 'วัน / คาบ' : 'Day / Period'}
+                {lang === 'th' ? `วัน / ${periodShort}` : 'Day / Period'}
               </th>
               {orderedPeriods.map((p) => (
                 <th
@@ -557,7 +561,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                   }`}
                 >
                   <div className="font-bold leading-tight truncate">
-                    {p.labelTh || (p.isBreak ? 'พัก' : `คาบ ${p.periodNumber}`)}
+                    {p.labelTh || (p.isBreak ? 'พัก' : `${periodShort} ${p.periodNumber}`)}
                   </div>
                   <div className="text-[9px] font-mono text-[var(--color-text-muted)] whitespace-nowrap tabular-nums">
                     {p.startTime}–{p.endTime}
@@ -666,7 +670,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                               </div>
                               {slotActivity.isActive && (
                                 <div className="text-[8px] font-bold text-rose-700 dark:text-rose-300 tabular-nums leading-tight">
-                                  ถึงคาบ · {slotActivity.remainingMinutes ?? ''} น.
+                                  {isSchool ? 'ถึงคาบ' : 'ถึงเวลา'} · {slotActivity.remainingMinutes ?? ''} น.
                                 </div>
                               )}
                             </button>
@@ -689,11 +693,13 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
       <MobileSubPageHeader
         title={
           lang === 'th'
-            ? currentRole === 'teacher'
-              ? 'ตารางสอน'
-              : currentRole === 'student' || currentRole === 'parent'
-                ? 'ตารางเรียน'
-                : 'ตารางเรียน/สอน'
+            ? isSchool
+              ? currentRole === 'teacher'
+                ? 'ตารางสอน'
+                : currentRole === 'student' || currentRole === 'parent'
+                  ? 'ตารางเรียน'
+                  : 'ตารางเรียน/สอน'
+              : 'ตารางเวร / แผนงาน'
             : 'Timetable'
         }
         iconTab="timetable"
@@ -706,11 +712,11 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                 className="h-8 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <LogIn className="w-3.5 h-3.5" />
-                <span>{lang === 'th' ? 'เช็คชื่อคาบ' : 'Check-in'}</span>
+                <span>{lang === 'th' ? (isSchool ? 'เช็คชื่อคาบ' : `เช็คชื่อ${periodShort}`) : 'Check-in'}</span>
               </button>
             )}
             <TableActionMenu
-              ariaLabel={lang === 'th' ? 'เครื่องมือตารางเรียน/สอน' : 'Timetable tools'}
+              ariaLabel={lang === 'th' ? (isSchool ? 'เครื่องมือตารางเรียน/สอน' : 'เครื่องมือตารางงาน/แผนงาน') : 'Timetable tools'}
               size="sm"
               menuWidth={236}
               items={[
@@ -726,7 +732,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                 },
                 {
                   id: 'print_a4',
-                  label: lang === 'th' ? 'พิมพ์ตารางเรียน A4 (แนวนอน)' : 'Print A4 Landscape',
+                  label: lang === 'th' ? (isSchool ? 'พิมพ์ตารางเรียน A4 (แนวนอน)' : 'พิมพ์ตารางงาน A4 (แนวนอน)') : 'Print A4 Landscape',
                   icon: <Printer className="w-3.5 h-3.5" />,
                   onClick: () => {
                     setMobileTimetableMode('grid');
@@ -798,7 +804,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
           {hasTeacherTimetableMatch && (
             <div
               role="group"
-              aria-label={lang === 'th' ? 'ขอบเขตตารางสอน' : 'Timetable scope'}
+              aria-label={lang === 'th' ? (isSchool ? 'ขอบเขตตารางสอน' : 'ขอบเขตตารางงาน') : 'Timetable scope'}
               className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--color-card-subtle)] shrink-0"
             >
               <button
@@ -811,7 +817,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                     : 'text-[var(--color-text-body)]'
                 }`}
               >
-                <span>{lang === 'th' ? 'คาบฉัน' : 'Mine'}</span>
+                <span>{lang === 'th' ? (isSchool ? 'คาบฉัน' : 'ของฉัน') : 'Mine'}</span>
               </button>
               <button
                 type="button"
@@ -823,20 +829,20 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                     : 'text-[var(--color-text-body)]'
                 }`}
               >
-                <span>{lang === 'th' ? 'ทั้ง รร.' : 'School'}</span>
+                <span>{lang === 'th' ? `ทั้ง ${orgShort}` : terms.orgUnit}</span>
               </button>
             </div>
           )}
 
           {availableRooms.length > 1 ? (
             <select
-              aria-label={lang === 'th' ? 'เลือกห้องเรียน' : 'Select classroom'}
+              aria-label={lang === 'th' ? `เลือก${terms.groupSub}` : `Select ${terms.groupSub}`}
               value={selectedClassRoom}
               onChange={(e) => setSelectedClassRoom(e.target.value)}
               className="h-7 flex-1 min-w-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-2 text-[11px] font-bold text-[var(--color-text-title)] truncate"
             >
               <option value={ALL_ROOMS_VALUE}>
-                {lang === 'th' ? `ทุกห้อง (${availableRooms.length} ห้อง)` : `All rooms (${availableRooms.length})`}
+                {lang === 'th' ? (isSchool ? `ทุกห้อง (${availableRooms.length} ห้อง)` : `ทุก${terms.groupSub} (${availableRooms.length})`) : `All (${availableRooms.length})`}
               </option>
               {availableRooms.map((room) => (
                 <option key={room} value={room}>
@@ -897,7 +903,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                       isSelected ? 'text-white/90' : 'text-[var(--color-text-muted)]'
                     }`}
                   >
-                    {isToday ? 'วันนี้' : countForDay > 0 ? `${countForDay} คาบ` : '-'}
+                    {isToday ? 'วันนี้' : countForDay > 0 ? `${countForDay} ${periodShort}` : '-'}
                   </span>
                 </button>
               );
@@ -911,7 +917,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                 <span>วันนี้หยุด: {todayHoliday.nameTh}</span>
               </p>
               <p className="text-[11px] text-rose-600 dark:text-rose-300">
-                งดการเรียนการสอนปกติตามปฏิทินวันหยุดราชการ/โรงเรียน
+                {isSchool ? 'งดการเรียนการสอนปกติตามปฏิทินวันหยุดราชการ/โรงเรียน' : `วันหยุดตามปฏิทิน${terms.orgUnit}`}
               </p>
             </div>
           )}
@@ -948,7 +954,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
               return (
                 <div className="p-8 text-center rounded-2xl border border-dashed border-[var(--color-border)] bg-[var(--color-card)] text-xs text-[var(--color-text-muted)] space-y-2">
                   <Calendar className="w-8 h-8 mx-auto opacity-60" />
-                  <p>{lang === 'th' ? 'ไม่มีคาบเรียนในวันที่เลือก' : 'No scheduled periods for this day'}</p>
+                  <p>{lang === 'th' ? (isSchool ? 'ไม่มีคาบเรียนในวันที่เลือก' : `ไม่มี${terms.periodUnit}ในวันที่เลือก`) : 'No scheduled periods for this day'}</p>
                 </div>
               );
             }
@@ -1026,14 +1032,14 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                               style={{ backgroundColor: slotColor.swatchHex }}
                               className="inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold text-white"
                             >
-                              {lang === 'th' ? `คาบที่ ${slot.periodNumber}` : `Period ${slot.periodNumber}`}
+                              {lang === 'th' ? (isSchool ? `คาบที่ ${slot.periodNumber}` : `${terms.periodUnit} ${slot.periodNumber}`) : `Period ${slot.periodNumber}`}
                             </span>
                             <span className="font-mono">
                               {slotActivity.startTime || '--:--'} – {slotActivity.endTime || '--:--'}
                             </span>
                             {slotActivity.isActive && (
                               <span className="rounded-md bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
-                                ถึงคาบเรียน
+                                {isSchool ? 'ถึงคาบเรียน' : 'ถึงเวลา'}
                                 {slotActivity.remainingMinutes !== null
                                   ? ` · เหลือ ${slotActivity.remainingMinutes} น.`
                                   : ''}
@@ -1044,15 +1050,15 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                             <span className="font-mono mr-1.5">{slot.courseCode}</span>
                             <span>
                               {lang === 'th'
-                                ? course?.titleTh || slot.courseTitleTh || slot.courseCode || 'รายวิชา'
+                                ? course?.titleTh || slot.courseTitleTh || slot.courseCode || (isSchool ? 'รายวิชา' : terms.course)
                                 : course?.titleEn || slot.courseTitleEn || slot.courseCode || 'Course'}
                             </span>
                           </h3>
                           <p className="text-xs opacity-90 truncate">
                             {slot.classRoom || ''}
-                            {slot.room ? ` · ห้อง ${slot.room}` : ''}
+                            {slot.room ? ` · ${isSchool ? 'ห้อง' : 'สถานที่'} ${slot.room}` : ''}
                             {slot.teacherName ? ` · ${formatSlotTeachersDisplay(slot)}` : ''}
-                            {hasCoTeacher ? ' (สอนคู่)' : ''}
+                            {hasCoTeacher ? (isSchool ? ' (สอนคู่)' : ' (ร่วม)') : ''}
                           </p>
                         </div>
                         <div
@@ -1099,19 +1105,19 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                                   <StatusBadge
                                     size="xs"
                                     status="info"
-                                    label={`ครูลา${leavingTeacher.substituteTeacherName ? ` · แทน ${leavingTeacher.substituteTeacherName}` : ''}`}
+                                    label={`${isSchool ? 'ครูลา' : `${terms.leader}ลา`}${leavingTeacher.substituteTeacherName ? ` · แทน ${leavingTeacher.substituteTeacherName}` : ''}`}
                                   />
                                 ) : selectedTimetableDay === todayDayKey && primaryTeacher ? (
                                   primaryTeacher.status === 'checked_in' ? (
                                     <StatusBadge
                                       size="xs"
                                       status="complete"
-                                      label={`ครูเข้า รร.${primaryTeacher.checkInTime ? ` ${primaryTeacher.checkInTime}` : ''}`}
+                                      label={`${isSchool ? 'ครูเข้า รร.' : `${terms.leader}เข้า${orgShort}`}${primaryTeacher.checkInTime ? ` ${primaryTeacher.checkInTime}` : ''}`}
                                     />
                                   ) : primaryTeacher.status === 'late' ? (
-                                    <StatusBadge size="xs" status="pending" label="ครูสาย รร." />
+                                    <StatusBadge size="xs" status="pending" label={isSchool ? 'ครูสาย รร.' : `${terms.leader}สาย`} />
                                   ) : (
-                                    <StatusBadge size="xs" status="pending" label="ครูยังไม่เช็คอิน รร." />
+                                    <StatusBadge size="xs" status="pending" label={isSchool ? 'ครูยังไม่เช็คอิน รร.' : `${terms.leader}ยังไม่เช็คอิน`} />
                                   )
                                 ) : null}
                                 {slotSummary.periodCheckedTotal > 0 ? (
@@ -1135,14 +1141,14 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                                   <>
                                     {slotSummary.studentLeaveCount > 0 && (
                                       <span className="font-bold text-amber-800 dark:text-amber-200 tabular-nums">
-                                        นร.ลา {slotSummary.studentLeaveCount}
+                                        {isSchool ? 'นร.ลา' : `${terms.member}ลา`} {slotSummary.studentLeaveCount}
                                       </span>
                                     )}
                                     {selectedTimetableDay === todayDayKey &&
                                       slotSummary.hasAnyGateRecordsForDate &&
                                       slotSummary.expectedTotal > 0 && (
                                         <span className="font-semibold opacity-80 tabular-nums">
-                                          เข้า รร. {slotSummary.gatePresentCount}/{slotSummary.expectedTotal}
+                                          เข้า {orgShort} {slotSummary.gatePresentCount}/{slotSummary.expectedTotal}
                                         </span>
                                       )}
                                   </>
@@ -1157,7 +1163,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                                 className="min-h-[32px] px-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
                               >
                                 <UserCheck className="w-3 h-3" />
-                                <span>เช็คชื่อเข้า/ออกคาบ</span>
+                                <span>{isSchool ? 'เช็คชื่อเข้า/ออกคาบ' : `เช็คชื่อเข้า/ออก${periodShort}`}</span>
                               </button>
                             </div>
                           );
@@ -1183,10 +1189,10 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                             )}
                             <span>
                               {status.hasCheckIn && status.hasCheckOut
-                                ? 'เช็คชื่อเข้า/ออกคาบแล้ว · อัปเดต'
+                                ? isSchool ? 'เช็คชื่อเข้า/ออกคาบแล้ว · อัปเดต' : `เช็คชื่อเข้า/ออก${periodShort}แล้ว · อัปเดต`
                                 : nextCheckType === 'check_out'
-                                  ? 'เช็คชื่อออกคาบเรียน'
-                                  : 'เช็คชื่อเข้าคาบเรียน'}
+                                  ? isSchool ? 'เช็คชื่อออกคาบเรียน' : `เช็คชื่อออก${periodShort}`
+                                  : isSchool ? 'เช็คชื่อเข้าคาบเรียน' : `เช็คชื่อเข้า${periodShort}`}
                             </span>
                           </button>
                         </div>
@@ -1222,7 +1228,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                 {weeklyRangeLabel}
               </div>
               <div className="text-[10px] text-[var(--color-primary-text)] font-semibold tabular-nums">
-                รวม {visibleSlots.length} คาบ/สัปดาห์ · แตะเพื่อกลับสัปดาห์นี้
+                รวม {visibleSlots.length} {periodShort}/สัปดาห์ · แตะเพื่อกลับสัปดาห์นี้
               </div>
             </button>
             <button
@@ -1293,7 +1299,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                       {primaryHoliday ? (
                         <span className="text-rose-700 dark:text-rose-300 font-bold">วันหยุด</span>
                       ) : (
-                        `${daySlots.length} คาบ`
+                        `${daySlots.length} ${periodShort}`
                       )}
                     </div>
                   </div>
@@ -1335,7 +1341,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                             โน้ต: {n.title}
                           </span>
                           <span className={`rounded px-1.5 py-0.5 text-[9px] font-bold shrink-0 ${cm.badgeClass}`}>
-                            {n.scope === 'school' ? 'โรงเรียน' : 'ส่วนตัว'}
+                            {n.scope === 'school' ? terms.orgUnit : 'ส่วนตัว'}
                           </span>
                         </button>
                       );
@@ -1343,7 +1349,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
 
                     {daySlots.length === 0 ? (
                       <p className="py-3 text-center text-[11px] text-[var(--color-text-muted)]">
-                        {lang === 'th' ? 'ไม่มีคาบเรียนในวันนี้' : 'No classes scheduled'}
+                        {lang === 'th' ? (isSchool ? 'ไม่มีคาบเรียนในวันนี้' : `ไม่มี${terms.periodUnit}ในวันนี้`) : 'No schedules'}
                       </p>
                     ) : (
                       daySlots.map((slot) => {
@@ -1364,7 +1370,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                                 style={{ backgroundColor: slotColor.swatchHex }}
                                 className="w-11 py-1 rounded-lg text-center text-[10px] font-bold text-white shrink-0 tabular-nums leading-tight"
                               >
-                                คาบ {slot.periodNumber}
+                                {periodShort} {slot.periodNumber}
                               </span>
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center gap-1.5 text-[11px] font-bold truncate">
@@ -1378,14 +1384,14 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                                 <div className="text-[10px] opacity-85 truncate tabular-nums">
                                   {slotActivity.startTime || '--:--'}–{slotActivity.endTime || '--:--'} ·{' '}
                                   {slot.classRoom}
-                                  {slot.room ? ` · ห้อง ${slot.room}` : ''}
+                                  {slot.room ? ` · ${isSchool ? 'ห้อง' : 'สถานที่'} ${slot.room}` : ''}
                                 </div>
                               </div>
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
                               {slotActivity.isActive && (
                                 <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[9px] font-bold text-white">
-                                  กำลังเรียน
+                                  {isSchool ? 'กำลังเรียน' : 'กำลังดำเนินการ'}
                                 </span>
                               )}
                               {(status.hasCheckIn || status.hasCheckOut) && isToday && (
@@ -1470,7 +1476,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
               </span>
               <span className="inline-flex items-center gap-1">
                 <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />
-                <span>โน้ตโรงเรียน</span>
+                <span>โน้ต{terms.orgUnit}</span>
               </span>
               <span className="inline-flex items-center gap-1">
                 <span className="w-2.5 h-2.5 rounded-sm bg-amber-500" />
@@ -1508,7 +1514,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                     className="min-h-[32px] px-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Plus className="w-3 h-3" />
-                    <span>เพิ่มวันหยุด รร.</span>
+                    <span>เพิ่มวันหยุด {orgShort}</span>
                   </button>
                 </div>
               </div>
@@ -1646,7 +1652,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                   {mobileSelectedCalendarDate}
                   {selectedDateHolidays.length > 0
                     ? ' · วันหยุด'
-                    : ` · ${selectedCalDaySlots.length} คาบ`}
+                    : ` · ${selectedCalDaySlots.length} ${periodShort}`}
                 </p>
               </div>
               {mobileSelectedCalendarDate === todayBangkokStr && (
@@ -1679,7 +1685,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                       onHolidayMutated?.();
                     }}
                     className="p-1.5 text-rose-600 hover:bg-rose-100 rounded-lg cursor-pointer shrink-0"
-                    title="ลบวันหยุดโรงเรียน"
+                    title={`ลบวันหยุด${terms.orgUnit}`}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -1810,7 +1816,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                             className="h-8 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-2 text-[11px] font-semibold"
                           >
                             <option value="personal">ส่วนตัว</option>
-                            <option value="school">โน้ตโรงเรียน</option>
+                            <option value="school">โน้ต{terms.orgUnit}</option>
                           </select>
                         )}
                         <button
@@ -1844,7 +1850,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                                 <span className={`w-2 h-2 rounded-full ${cm.dotClass} shrink-0`} />
                                 <p className="font-bold text-[var(--color-text-title)]">{note.title}</p>
                                 <span className={`rounded px-1.5 py-0.5 text-[9px] font-bold ${cm.badgeClass}`}>
-                                  {note.scope === 'school' ? 'โรงเรียน' : 'ส่วนตัว'}
+                                  {note.scope === 'school' ? terms.orgUnit : 'ส่วนตัว'}
                                 </span>
                               </div>
                               {note.content && (
@@ -1889,7 +1895,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
             {selectedCalDaySlots.length > 0 && (
               <div className="space-y-2">
                 <p className="text-[11px] font-bold text-[var(--color-text-muted)]">
-                  ตารางเรียน/สอนวันที่เลือก ({selectedCalDaySlots.length} คาบ)
+                  {isSchool ? 'ตารางเรียน/สอนวันที่เลือก' : 'ตารางวันที่เลือก'} ({selectedCalDaySlots.length} {periodShort})
                 </p>
                 {selectedCalDaySlots.map((slot) => {
                   const slotColor = getSlotColor(slot);
@@ -1911,14 +1917,14 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                               style={{ backgroundColor: slotColor.swatchHex }}
                               className="rounded px-1.5 py-0.5 text-[10px] font-bold text-white"
                             >
-                              คาบ {slot.periodNumber}
+                              {periodShort} {slot.periodNumber}
                             </span>
                             <span>
                               {slotActivity.startTime}–{slotActivity.endTime}
                             </span>
                             {slotActivity.isActive && (
                               <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[9px] font-bold text-white tabular-nums">
-                                ถึงคาบเรียน
+                                {isSchool ? 'ถึงคาบเรียน' : 'ถึงเวลา'}
                                 {slotActivity.remainingMinutes !== null
                                   ? ` · เหลือ ${slotActivity.remainingMinutes} น.`
                                   : ''}
@@ -1930,7 +1936,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                           </p>
                           <p className="text-[11px] opacity-85 truncate">
                             {slot.classRoom}
-                            {slot.room ? ` · ห้อง ${slot.room}` : ''}
+                            {slot.room ? ` · ${isSchool ? 'ห้อง' : 'สถานที่'} ${slot.room}` : ''}
                             {slot.teacherName ? ` · ${formatSlotTeachersDisplay(slot)}` : ''}
                           </p>
                         </div>
@@ -2019,7 +2025,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                           style={{ backgroundColor: slotColor.swatchHex }}
                           className="rounded-md px-2 py-0.5 text-[10px] text-white tabular-nums"
                         >
-                          คาบ {slot.periodNumber}
+                          {periodShort} {slot.periodNumber}
                         </span>
                         {dayInfo && <span>วัน{dayInfo.fullTh}</span>}
                         <span aria-hidden="true">·</span>
@@ -2036,7 +2042,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                     </div>
                     <button
                       type="button"
-                      aria-label="ปิดรายละเอียดคาบ"
+                      aria-label={`ปิดรายละเอียด${periodShort}`}
                       onClick={() => setInspectSlotTarget(null)}
                       className="min-h-[36px] min-w-[36px] rounded-xl bg-black/10 dark:bg-white/10 grid place-items-center cursor-pointer shrink-0"
                     >
@@ -2049,21 +2055,21 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                   <div className="grid grid-cols-2 gap-2.5 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-3">
                     <div className="space-y-0.5">
                       <span className="text-[10px] font-semibold text-[var(--color-text-muted)]">
-                        ชั้น / ห้องเรียน
+                        {isSchool ? 'ชั้น / ห้องเรียน' : `${terms.group} / ${terms.groupSub}`}
                       </span>
                       <p className="font-bold text-[var(--color-text-title)]">{slot.classRoom || '-'}</p>
                     </div>
                     <div className="space-y-0.5">
                       <span className="text-[10px] font-semibold text-[var(--color-text-muted)] flex items-center gap-1">
                         <MapPin className="w-3 h-3" />
-                        <span>ห้องสถานที่</span>
+                        <span>{isSchool ? 'ห้องสถานที่' : 'สถานที่'}</span>
                       </span>
                       <p className="font-bold text-[var(--color-text-title)]">{slot.room || 'ไม่ระบุ'}</p>
                     </div>
                     <div className="col-span-2 space-y-0.5 pt-1 border-t border-[var(--color-border)]">
                       <span className="text-[10px] font-semibold text-[var(--color-text-muted)] flex items-center gap-1">
                         {hasCoTeacher ? <Users className="w-3 h-3" /> : <User className="w-3 h-3" />}
-                        <span>ครูผู้สอน{hasCoTeacher ? ' (สอนคู่)' : ''}</span>
+                        <span>{terms.leader}{hasCoTeacher ? (isSchool ? ' (สอนคู่)' : ' (ร่วม)') : ''}</span>
                       </span>
                       <p className="font-bold text-[var(--color-text-title)]">
                         {formatSlotTeachersDisplay(slot) || '-'}
@@ -2082,7 +2088,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                         className="flex-1 min-h-[44px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <UserCheck className="w-4 h-4" />
-                        <span>รายชื่อ / เช็คชื่อเข้า/ออกคาบ</span>
+                        <span>{isSchool ? 'รายชื่อ / เช็คชื่อเข้า/ออกคาบ' : `รายชื่อ / เช็คชื่อเข้า/ออก${periodShort}`}</span>
                       </button>
                     )}
                     {canCheckinNow && (
@@ -2107,10 +2113,10 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                         )}
                         <span>
                           {status.hasCheckIn && status.hasCheckOut
-                            ? 'เช็คชื่อเข้า/ออกคาบแล้ว · อัปเดต'
+                            ? isSchool ? 'เช็คชื่อเข้า/ออกคาบแล้ว · อัปเดต' : `เช็คชื่อเข้า/ออก${periodShort}แล้ว · อัปเดต`
                             : nextCheckType === 'check_out'
-                              ? 'เช็คชื่อออกคาบเรียน'
-                              : 'เช็คชื่อเข้าคาบเรียน'}
+                              ? isSchool ? 'เช็คชื่อออกคาบเรียน' : `เช็คชื่อออก${periodShort}`
+                              : isSchool ? 'เช็คชื่อเข้าคาบเรียน' : `เช็คชื่อเข้า${periodShort}`}
                         </span>
                       </button>
                     )}
@@ -2131,15 +2137,15 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
             <div>
               <h2 className="text-sm font-bold text-slate-900">
                 {lang === 'th' ? activeSchool.nameTh : activeSchool.nameEn} ·{' '}
-                {lang === 'th' ? 'ตารางเรียน / ตารางสอนรายสัปดาห์' : 'Weekly Timetable'}
+                {lang === 'th' ? (isSchool ? 'ตารางเรียน / ตารางสอนรายสัปดาห์' : 'ตารางเวร / แผนงานรายสัปดาห์') : 'Weekly Timetable'}
               </h2>
               <p className="text-[11px] text-slate-700">
                 {currentRole === 'teacher' && timetableOnlyMine
                   ? lang === 'th'
-                    ? 'เฉพาะคาบสอนของฉัน'
-                    : 'My teaching periods'
+                    ? `เฉพาะ${periodShort}ของฉัน`
+                    : 'My periods'
                   : lang === 'th'
-                    ? 'ทุกคาบในความรับผิดชอบ'
+                    ? `ทุก${periodShort}ในความรับผิดชอบ`
                     : 'All visible periods'}
                 {selectedClassRoom !== ALL_ROOMS_VALUE ? ` · ${selectedClassRoom}` : ''}
               </p>

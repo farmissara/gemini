@@ -27,6 +27,7 @@ import type { BackupScheduleConfig, BackupSnapshotRecord, School } from '../../t
 import { ConfirmActionModal } from './ConfirmActionModal';
 import { emitAppToast } from '../common/ToastProvider';
 import { BaseModal } from '../common/BaseModal';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 type Props = { isSuperAdmin: boolean; schools: School[]; activeSchoolId: string; onClose: () => void };
 type BackupScopeChoice = 'school' | 'all';
@@ -108,6 +109,7 @@ export const BackupCenterModal: React.FC<Props> = ({
     () => schools.find((school) => school.id === schoolId),
     [schools, schoolId]
   );
+  const { terms, brand } = useOrgTerminology('th', selectedSchool?.organizationType);
   const schoolNameById = useMemo(
     () =>
       new Map(
@@ -248,7 +250,7 @@ export const BackupCenterModal: React.FC<Props> = ({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `baanpakkru-${effectiveScope === 'all' ? 'system' : 'school'}-backup-${new Date().toISOString().slice(0, 10)}.encrypted.json`;
+      a.download = `${brand.brandKey}-${effectiveScope === 'all' ? 'system' : 'org'}-backup-${new Date().toISOString().slice(0, 10)}.encrypted.json`;
       a.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setReport({ ok: true, message: 'เข้ารหัสและดาวน์โหลดไฟล์สำรองลงเครื่องเรียบร้อยแล้ว' });
@@ -349,7 +351,7 @@ export const BackupCenterModal: React.FC<Props> = ({
       if (res.policy) setSchedulePolicy(res.policy as BackupSnapshotRecord extends never ? never : BackupScheduleConfig);
       if (schoolId) {
         appendAuditLog(schoolId, {
-          actorName: isSuperAdmin ? 'Super Admin' : 'Admin โรงเรียน',
+          actorName: isSuperAdmin ? 'Super Admin' : `Admin ${terms.orgUnit}`,
           actorRole: isSuperAdmin ? 'super_admin' : 'admin',
           actionType: 'auto_backup_policy_update',
           targetLabel: `Auto Cloud Backup (${scopeChoice === 'all' ? 'system' : schoolId})`,
@@ -378,7 +380,7 @@ export const BackupCenterModal: React.FC<Props> = ({
       }
       if (schoolId) {
         appendAuditLog(schoolId, {
-          actorName: isSuperAdmin ? 'Super Admin' : 'Admin โรงเรียน',
+          actorName: isSuperAdmin ? 'Super Admin' : `Admin ${terms.orgUnit}`,
           actorRole: isSuperAdmin ? 'super_admin' : 'admin',
           actionType: 'auto_backup_run',
           targetLabel: `Cloud Snapshot (${scopeChoice === 'all' ? 'system' : schoolId})`,
@@ -403,7 +405,7 @@ export const BackupCenterModal: React.FC<Props> = ({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `baanpakkru-snapshot-${snapshot.createdAt.slice(0, 10)}-${snapshot.id.slice(-6)}.json`;
+      a.download = `${brand.brandKey}-snapshot-${snapshot.createdAt.slice(0, 10)}-${snapshot.id.slice(-6)}.json`;
       a.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
@@ -417,7 +419,7 @@ export const BackupCenterModal: React.FC<Props> = ({
   const restoreScopeLabel =
     pendingRestoreCheck?.scope?.type === 'system'
       ? 'ทั้งระบบ'
-      : `โรงเรียน ${
+      : `${terms.orgUnit} ${
           pendingRestoreCheck?.scope?.schoolId
             ? schoolNameById.get(pendingRestoreCheck.scope.schoolId) ||
               pendingRestoreCheck.scope.schoolId
@@ -498,7 +500,7 @@ export const BackupCenterModal: React.FC<Props> = ({
                 {isSuperAdmin && (
                   <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-4">
                     <label className="mb-2 block text-sm font-semibold text-[var(--color-text-title)]">
-                      รูปแบบการสำรองข้อมูล (แนะนำ: แยกเป็นรายโรงเรียน)
+                      รูปแบบการสำรองข้อมูล (แนะนำ: แยกเป็นราย{terms.orgUnit})
                     </label>
                     <div className="grid gap-2 sm:grid-cols-2">
                       <button
@@ -512,10 +514,10 @@ export const BackupCenterModal: React.FC<Props> = ({
                       >
                         <div className="font-bold flex items-center gap-1.5">
                           <FolderArchive className="h-3.5 w-3.5" />
-                          <span>เลือกเฉพาะ 1 โรงเรียน</span>
+                          <span>เลือกเฉพาะ 1 {terms.orgUnit}</span>
                         </div>
                         <p className="mt-1 opacity-85">
-                          สำรองฐานข้อมูลและไฟล์ Storage เฉพาะโรงเรียนที่เลือก
+                          สำรองฐานข้อมูลและไฟล์ Storage เฉพาะ{terms.orgUnit}ที่เลือก
                         </p>
                       </button>
 
@@ -533,7 +535,7 @@ export const BackupCenterModal: React.FC<Props> = ({
                           <span>ทั้งระบบรวมไฟล์เดียว</span>
                         </div>
                         <p className="mt-1 opacity-85">
-                          รวมทุกโรงเรียน + ตารางระบบกลาง (จำกัดขนาดรวม 50 MB)
+                          รวมทุก{terms.orgUnit} + ตารางระบบกลาง (จำกัดขนาดรวม 50 MB)
                         </p>
                       </button>
                     </div>
@@ -544,7 +546,7 @@ export const BackupCenterModal: React.FC<Props> = ({
                         onChange={(event) => setSchoolId(event.target.value)}
                         className="mt-3 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] p-2.5 text-sm"
                       >
-                        <option value="">เลือกโรงเรียน</option>
+                        <option value="">เลือก{terms.orgUnit}</option>
                         {schools.map((school) => (
                           <option key={school.id} value={school.id}>
                             {school.nameTh || school.nameEn || school.id}
@@ -563,7 +565,7 @@ export const BackupCenterModal: React.FC<Props> = ({
                     </h3>
                     <p className="mt-2 text-xs text-[var(--color-text-muted)] leading-relaxed">
                       {!isSuperAdmin || scopeChoice === 'school'
-                        ? `ดาวน์โหลดไฟล์ .json ของโรงเรียน ${selectedSchool?.nameTh || selectedSchool?.nameEn || ''}`
+                        ? `ดาวน์โหลดไฟล์ .json ของ${terms.orgUnit} ${selectedSchool?.nameTh || selectedSchool?.nameEn || ''}`
                         : 'ดาวน์โหลดไฟล์ .json ของระบบทั้งหมดเก็บสำรองบนอุปกรณ์นี้'}
                     </p>
                   </div>
@@ -1068,7 +1070,7 @@ export const BackupCenterModal: React.FC<Props> = ({
 
             <p className="flex items-start gap-2 text-xs text-[var(--color-text-muted)]">
               <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-              ไฟล์สำรองจะถูกดาวน์โหลดลงอุปกรณ์นี้ ส่วนการกู้คืนจะตรวจสอบสิทธิ์และขอบเขตโรงเรียนก่อนนำเข้าข้อมูล
+              ไฟล์สำรองจะถูกดาวน์โหลดลงอุปกรณ์นี้ ส่วนการกู้คืนจะตรวจสอบสิทธิ์และขอบเขต{terms.orgUnit}ก่อนนำเข้าข้อมูล
             </p>
         </div>
       </BaseModal>

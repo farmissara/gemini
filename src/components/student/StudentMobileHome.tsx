@@ -37,6 +37,7 @@ import {
   resolveRecordPhotoSource,
 } from '../../lib/personalAttendanceHistory';
 import { FutureIconBadge, FutureNavIcon } from '../common/FutureIcon';
+import { getOrgTerms, normalizeOrganizationType } from '../../lib/orgTerminology';
 
 interface StudentMobileHomeProps {
   currentUser: AuthUser | null;
@@ -154,6 +155,9 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
   onOpenLms,
 }) => {
   const [activeHomeTab, setActiveHomeTab] = useState<StudentHomeTab>('today');
+  const orgType = normalizeOrganizationType(activeSchool?.organizationType);
+  const orgTerms = getOrgTerms(orgType, lang);
+  const isSchoolOrg = orgType === 'school';
 
   const currentHour = Math.floor(bangkokClock.minutes / 60);
   const greetingText =
@@ -175,7 +179,7 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
       : currentUser?.fullNameEn || (ownStudent ? `${ownStudent.firstNameEn} ${ownStudent.lastNameEn}` : '')) ||
     currentUser?.fullNameTh ||
     currentUser?.email ||
-    (lang === 'th' ? 'นักเรียน' : 'Student');
+    orgTerms.member;
   const studentGrade = ownStudent?.gradeLevel.trim();
   const studentRoom = ownStudent?.room.trim();
   const studentGradeAndRoom = studentGrade
@@ -292,9 +296,11 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
     activeNowSlot || nextUpcomingSlot || (!todayHoliday && !isWeekend ? todayMySlots[0] : undefined);
   const featuredRoom = featuredSlot?.room?.trim();
   const featuredRoomLabel = featuredRoom
-    ? featuredRoom.startsWith('ห้อง')
-      ? featuredRoom
-      : `ห้อง ${featuredRoom}`
+    ? isSchoolOrg
+      ? featuredRoom.startsWith('ห้อง')
+        ? featuredRoom
+        : `ห้อง ${featuredRoom}`
+      : `${orgTerms.groupSub} ${featuredRoom}`
     : '';
   const featuredClassDetails = [featuredRoomLabel, featuredSlot?.teacherName?.trim()]
     .filter(Boolean)
@@ -335,7 +341,7 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
     },
     {
       id: 'academics',
-      label: lang === 'th' ? 'ผลการเรียน' : 'Progress',
+      label: isSchoolOrg ? (lang === 'th' ? 'ผลการเรียน' : 'Progress') : orgTerms.evaluation,
       icon: <GraduationCap className="w-3.5 h-3.5 shrink-0" />,
     },
   ];
@@ -348,7 +354,7 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
       <section className="relative rounded-2xl overflow-hidden shadow-md shadow-slate-900/15 bg-slate-900 flex flex-col justify-between">
         <img
           src={heroCampusImg}
-          alt={lang === 'th' ? 'ภาพบรรยากาศโรงเรียน' : 'Campus atmosphere'}
+          alt={lang === 'th' ? `ภาพบรรยากาศ${orgTerms.orgUnit}` : `${orgTerms.orgUnit} atmosphere`}
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
@@ -369,10 +375,8 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
           </h1>
           <p className="text-[11px] text-slate-200/90 tabular-nums truncate">
             {ownStudent
-              ? `${studentGradeAndRoom} · รหัส ${ownStudent.studentIdNumber}`
-              : lang === 'th'
-                ? 'นักเรียน'
-                : 'Student'}
+              ? `${studentGradeAndRoom} · ${orgTerms.memberIdLabel} ${ownStudent.studentIdNumber}`
+              : orgTerms.member}
             {playerProfile?.equippedTitle ? ` · ${playerProfile.equippedTitle}` : ''}
           </p>
         </div>
@@ -401,16 +405,12 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
                 <div className="text-left min-w-0">
                   <span className="block truncate leading-tight">
                     {!canSelfCheckin
-                      ? lang === 'th'
-                        ? 'ดูตารางเรียนวันนี้'
-                        : 'Today Timetable'
+                      ? (isSchoolOrg ? (lang === 'th' ? 'ดูตารางเรียนวันนี้' : 'Today Timetable') : (lang === 'th' ? 'ดูตารางงานวันนี้' : 'Today Schedule'))
                       : todayCheckin
                         ? lang === 'th'
                           ? 'เช็คชื่อแล้ว · เช็คชื่อออก'
                           : 'Checked in · Check out'
-                        : lang === 'th'
-                          ? 'เช็คชื่อเข้า-ออกโรงเรียน'
-                          : 'School Check-in & Out'}
+                        : orgTerms.attendanceTitle}
                   </span>
                   <span className="block text-[11px] font-medium text-slate-500 truncate tabular-nums">
                     {todayCheckin
@@ -422,8 +422,8 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
                           ? 'ถ่ายรูปเซลฟี่พร้อมพิกัด GPS'
                           : 'Selfie with GPS'
                         : lang === 'th'
-                          ? `${todayMySlots.length} คาบเรียนวันนี้`
-                          : `${todayMySlots.length} classes today`}
+                          ? `${todayMySlots.length} ${orgTerms.periodUnit}วันนี้`
+                          : `${todayMySlots.length} sessions today`}
                   </span>
                 </div>
               </div>
@@ -436,7 +436,7 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
       {/* 2. COMPACT SEGMENTED 2-TAB NAVIGATION */}
       <div
         role="tablist"
-        aria-label={lang === 'th' ? 'เมนูหน้านักเรียน' : 'Student sections'}
+        aria-label={lang === 'th' ? `เมนูหน้า${orgTerms.member}` : `${orgTerms.member} sections`}
         className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]"
       >
         {tabs.map((tab) => {
@@ -467,7 +467,7 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
           {/* Active/Next Class Card */}
           {featuredSlot && featuredActivity ? (
             <section
-              aria-label={lang === 'th' ? 'คาบเรียนปัจจุบัน' : 'Current class'}
+              aria-label={lang === 'th' ? `${orgTerms.periodUnit}ปัจจุบัน` : 'Current session'}
               className={`rounded-2xl border p-3.5 space-y-2.5 shadow-[0_1px_3px_rgba(15,23,42,0.06)] transition ${
                 featuredActivity.isActive
                   ? 'border-rose-400 dark:border-rose-600 bg-rose-50/60 dark:bg-rose-950/25'
@@ -490,11 +490,11 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
                   >
                     {featuredActivity.isActive
                       ? lang === 'th'
-                        ? `กำลังเรียน · คาบ ${featuredSlot.periodNumber}`
-                        : `In class · Period ${featuredSlot.periodNumber}`
+                        ? `${isSchoolOrg ? 'กำลังเรียน' : 'กำลังดำเนินการ'} · ${isSchoolOrg ? 'คาบ' : orgTerms.periodUnit} ${featuredSlot.periodNumber}`
+                        : `Active · ${orgTerms.periodUnit} ${featuredSlot.periodNumber}`
                       : lang === 'th'
-                        ? `คาบ ${featuredSlot.periodNumber} · ${featuredActivity.startTime}–${featuredActivity.endTime}`
-                        : `Period ${featuredSlot.periodNumber} · ${featuredActivity.startTime}–${featuredActivity.endTime}`}
+                        ? `${isSchoolOrg ? 'คาบ' : orgTerms.periodUnit} ${featuredSlot.periodNumber} · ${featuredActivity.startTime}–${featuredActivity.endTime}`
+                        : `${orgTerms.periodUnit} ${featuredSlot.periodNumber} · ${featuredActivity.startTime}–${featuredActivity.endTime}`}
                   </span>
                   {featuredActivity.isActive && featuredActivity.remainingMinutes !== null && (
                     <span className="text-rose-600 dark:text-rose-300 shrink-0">
@@ -504,7 +504,7 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
                 </div>
 
                 <span className="text-xs font-medium text-[var(--color-text-muted)] whitespace-nowrap shrink-0 tabular-nums">
-                  {lang === 'th' ? `${todayMySlots.length} คาบ` : `${todayMySlots.length} periods`}
+                  {lang === 'th' ? `${todayMySlots.length} ${isSchoolOrg ? 'คาบ' : 'รายการ'}` : `${todayMySlots.length} slots`}
                 </span>
               </div>
 
@@ -541,15 +541,15 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
                   <span>
                     {featuredCheckStatus?.hasCheckIn && featuredCheckStatus?.hasCheckOut
                       ? lang === 'th'
-                        ? 'เช็คชื่อเข้า/ออกคาบแล้ว · ดูรายละเอียด'
-                        : 'Period checked · View details'
+                        ? `เช็คชื่อเข้า/ออก${isSchoolOrg ? 'คาบ' : 'รอบ'}แล้ว · ดูรายละเอียด`
+                        : 'Checked · View details'
                       : featuredNextCheckType === 'check_out'
                         ? lang === 'th'
-                          ? 'เช็คชื่อออกคาบเรียน'
-                          : 'Check out of period'
+                          ? `เช็คชื่อออก${orgTerms.periodUnit}`
+                          : 'Check out'
                         : lang === 'th'
-                          ? 'เช็คชื่อเข้าคาบเรียน'
-                          : 'Check in to period'}
+                          ? `เช็คชื่อเข้า${orgTerms.periodUnit}`
+                          : 'Check in'}
                   </span>
                 </button>
               )}
@@ -571,11 +571,11 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
                         ? 'วันหยุดสุดสัปดาห์'
                         : 'Weekend'
                       : lang === 'th'
-                        ? 'ไม่มีคาบเรียนวันนี้'
-                        : 'No classes today'}
+                        ? `ไม่มี${orgTerms.periodUnit}วันนี้`
+                        : 'No sessions today'}
                   </p>
                   <p className="text-xs text-[var(--color-text-muted)] truncate">
-                    {lang === 'th' ? 'แตะเพื่อดูตารางเรียนหรือปฏิทิน' : 'Tap to view schedule or calendar'}
+                    {lang === 'th' ? 'แตะเพื่อดูตารางเวลาหรือปฏิทิน' : 'Tap to view schedule or calendar'}
                   </p>
                 </div>
               </div>
@@ -625,7 +625,7 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
                     )}
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-[var(--color-text-title)] truncate">
-                        {lang === 'th' ? 'เวลาเข้า-ออกโรงเรียนวันนี้' : "Today's School Check-in"}
+                        {isSchoolOrg ? (lang === 'th' ? 'เวลาเข้า-ออกโรงเรียนวันนี้' : "Today's School Check-in") : (lang === 'th' ? `เวลาเข้า-ออก${orgTerms.orgUnit}วันนี้` : "Today's Check-in")}
                       </p>
                       <p className="text-[11px] text-[var(--color-text-muted)] tabular-nums truncate mt-0.5">
                         {checkInTimeText
@@ -650,7 +650,7 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
                 className="w-full min-h-[54px] px-3.5 py-2.5 rounded-2xl bg-[var(--color-card)] border border-[var(--color-border)] hover:border-[var(--color-primary)] text-left flex items-center justify-between gap-2 transition active:scale-[0.99] cursor-pointer"
               >
                 <span className="text-xs font-bold text-[var(--color-text-title)] truncate">
-                  {lang === 'th' ? 'การบ้านและงานที่มอบหมาย' : 'Homework'}
+                  {orgTerms.task}
                 </span>
                 <span className="flex items-center gap-1.5 shrink-0">
                   <span
@@ -706,7 +706,7 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
             <div className="flex items-start justify-between gap-2">
               <div>
                 <p className="text-xs font-medium text-[var(--color-text-muted)]">
-                  {lang === 'th' ? 'สถิติการมาเรียน' : 'Attendance'}
+                  {isSchoolOrg ? (lang === 'th' ? 'สถิติการมาเรียน' : 'Attendance') : (lang === 'th' ? 'สถิติการลงเวลา' : 'Attendance')}
                 </p>
                 <div className="mt-0.5 flex items-baseline gap-2">
                   <span className="text-2xl font-bold text-[var(--color-text-title)] tabular-nums tracking-tight leading-none">
@@ -730,7 +730,7 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
                 aria-valuenow={attendanceRate ?? 0}
                 aria-valuemin={0}
                 aria-valuemax={100}
-                aria-label={lang === 'th' ? 'ร้อยละการมาเรียน' : 'Attendance percentage'}
+                aria-label={lang === 'th' ? 'ร้อยละการลงเวลา' : 'Attendance percentage'}
               >
                 {attendanceOnTimePct > 0 && (
                   <div
@@ -769,7 +769,7 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <p className="text-xs font-medium text-[var(--color-text-muted)]">
-                    {lang === 'th' ? 'ผลการเรียนเฉลี่ย (GPAX)' : 'Academic Standing (GPAX)'}
+                    {isSchoolOrg ? (lang === 'th' ? 'ผลการเรียนเฉลี่ย (GPAX)' : 'Academic Standing (GPAX)') : orgTerms.evaluation}
                   </p>
                   <div className="mt-0.5 flex items-baseline gap-1.5">
                     <span className="text-2xl font-bold text-[var(--color-text-title)] tabular-nums tracking-tight leading-none">
@@ -792,7 +792,7 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
                 aria-valuenow={gpaxPercent}
                 aria-valuemin={0}
                 aria-valuemax={100}
-                aria-label={lang === 'th' ? 'ระดับเกรดเฉลี่ย' : 'GPAX progress'}
+                aria-label={lang === 'th' ? 'ระดับผลประเมิน' : 'GPAX progress'}
               >
                 <div
                   className={`h-full rounded-full transition-all duration-500 ${
@@ -825,9 +825,9 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
                 </div>
               ) : (
                 <p className="text-xs text-[var(--color-text-muted)]">
-                  {lang === 'th'
-                    ? 'ยังไม่มีคะแนนรายวิชาที่ประกาศในภาคเรียนนี้'
-                    : 'No subject scores published for this semester yet'}
+                  {isSchoolOrg
+                    ? (lang === 'th' ? 'ยังไม่มีคะแนนรายวิชาที่ประกาศในภาคเรียนนี้' : 'No subject scores published for this semester yet')
+                    : (lang === 'th' ? `ยังไม่มีผลประเมินใน${orgTerms.termSemesterLabel}นี้` : 'No scores published for this cycle yet')}
                 </p>
               )}
             </button>
@@ -844,7 +844,7 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
                 <div className="flex items-center gap-2 min-w-0">
                   <BookOpen className="w-4 h-4 text-[var(--color-primary-text)] shrink-0" />
                   <span className="text-xs font-semibold text-[var(--color-text-title)] truncate">
-                    {lang === 'th' ? 'ความคืบหน้าการบ้าน' : 'Homework Progress'}
+                    {isSchoolOrg ? (lang === 'th' ? 'ความคืบหน้าการบ้าน' : 'Homework Progress') : (lang === 'th' ? `ความคืบหน้า${orgTerms.task}` : 'Task Progress')}
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">

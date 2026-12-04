@@ -3,6 +3,7 @@ import { School, CampusGateGeofence, AppLanguage, UserRole } from '../../types';
 import { SchoolGpsSettingsCard } from '../SchoolGpsSettingsCard';
 import { X, MapPin } from 'lucide-react';
 import { BaseModal } from '../common/BaseModal';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface SchoolGpsModalProps {
   isOpen: boolean;
@@ -27,6 +28,7 @@ export const SchoolGpsModal: React.FC<SchoolGpsModalProps> = ({
   onSaveCampusGates,
   onUpdateSchoolCoordinates,
 }) => {
+  const { terms } = useOrgTerminology(lang, activeSchool.organizationType);
   return (
     <BaseModal
       isOpen={isOpen}
@@ -45,15 +47,15 @@ export const SchoolGpsModal: React.FC<SchoolGpsModalProps> = ({
           </span>
           <div className="min-w-0">
             <h2 className="text-sm sm:text-base font-bold text-white flex items-center gap-2 flex-wrap">
-              <span>{lang === 'th' ? 'ตั้งค่าพิกัด GPS ประจำโรงเรียน' : 'Configure School GPS Coordinates'}</span>
+              <span>{lang === 'th' ? `ตั้งค่าพิกัด GPS ประจำ${terms.orgUnit}` : `Configure ${terms.orgUnit} GPS Coordinates`}</span>
               <span className="text-xs px-2 py-0.5 rounded-md bg-blue-500/25 text-blue-200 border border-blue-400/40 font-mono">
                 {activeSchool.nameTh}
               </span>
             </h2>
             <p className="text-[11px] text-slate-300 truncate">
               {lang === 'th'
-                ? 'กำหนดละติจูด, ลองจิจูด, รัศมี Geofence และจุดสแกนประตูสำหรับนักเรียนและบุคลากร'
-                : 'Define latitude, longitude, geofence radius, and gate check-in zones for students & faculty.'}
+                ? `กำหนดละติจูด, ลองจิจูด, รัศมี Geofence และจุดสแกนประตูสำหรับ${terms.memberPlural}และ${terms.leaderPlural}`
+                : `Define latitude, longitude, geofence radius, and gate check-in zones for ${terms.memberPlural} & ${terms.leaderPlural}.`}
             </p>
           </div>
         </div>

@@ -96,6 +96,9 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
   onAddStudent,
 }) => {
   const canManage = currentRole === 'super_admin' || currentRole === 'admin';
+  const resolvedOrgType = normalizeOrganizationType(organizationType);
+  const orgTerms = getOrgTerms(resolvedOrgType, lang);
+  const isSchoolOrg = resolvedOrgType === 'school';
   const [subTab, setSubTab] = useState<OpsSubTab>('library');
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -296,11 +299,11 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
       borrowerType === 'student'
         ? (() => {
             const st = students.find((s) => s.id === borrowerId) || students[0];
-            return st ? `${st.firstNameTh} ${st.lastNameTh}` : 'นักเรียน';
+            return st ? `${st.firstNameTh} ${st.lastNameTh}` : orgTerms.member;
           })()
         : (() => {
             const tc = teachers.find((t) => t.id === borrowerId) || teachers[0];
-            return tc ? tc.fullNameTh || tc.fullNameEn : 'ครู';
+            return tc ? tc.fullNameTh || tc.fullNameEn : orgTerms.leader;
           })();
 
     const loan: LibraryLoan = {
@@ -496,13 +499,13 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
     e.preventDefault();
     if (!enrollingApplicant || !onAddStudent) return;
     if (!enrollStudentCode.trim()) {
-      emitAppToast({ tone: 'error', message: 'กรุณากรอกรหัสประจำตัวนักเรียนใหม่' });
+      emitAppToast({ tone: 'error', message: `กรุณากรอก${orgTerms.memberIdLabel}ใหม่` });
       return;
     }
     const newStudent = buildStudentFromAdmission(
       enrollingApplicant,
       enrollStudentCode.trim(),
-      enrollRoom.trim() || 'ห้อง 1',
+      enrollRoom.trim() || (isSchoolOrg ? 'ห้อง 1' : orgTerms.groupSub),
     );
     const added = onAddStudent(newStudent);
     if (added === false) return;
@@ -518,13 +521,9 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
     setEnrollingApplicant(null);
     emitAppToast({
       tone: 'success',
-      message: `โอน ${newStudent.firstNameTh} ${newStudent.lastNameTh} เข้าทะเบียนนักเรียนแล้ว`,
+      message: `โอน ${newStudent.firstNameTh} ${newStudent.lastNameTh} เข้าทะเบียน${orgTerms.member}แล้ว`,
     });
   };
-
-  const resolvedOrgType = normalizeOrganizationType(organizationType);
-  const orgTerms = getOrgTerms(resolvedOrgType, lang);
-  const isSchoolOrg = resolvedOrgType === 'school';
 
   return (
     <div className={`${getModuleTone('school_operations')} h-full flex flex-col min-h-0 overflow-hidden space-y-4`}>
@@ -572,7 +571,7 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
               className="seg-tab-btn"
             >
               <GraduationCap className="w-3.5 h-3.5" />
-              <span>รับสมัครนักเรียน ({applicants.length})</span>
+              <span>{isSchoolOrg ? `รับสมัครนักเรียน (${applicants.length})` : `${orgTerms.admissionsTitle} (${applicants.length})`}</span>
             </button>
           </div>
         }
@@ -588,10 +587,10 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder={
               subTab === 'library'
-                ? 'ค้นหาชื่อหนังสือ ผู้แต่ง ISBN หรือเลขชั้นวาง...'
+                ? 'ค้นหาชื่อหนังสือ/เอกสาร ผู้แต่ง รหัส หรือชั้นวาง...'
                 : subTab === 'assets'
                   ? 'ค้นหารหัสครุภัณฑ์ ชื่อพัสดุ ห้องเก็บ หรือผู้รับผิดชอบ...'
-                  : 'ค้นหาเลขที่ใบสมัคร ชื่อนักเรียน หรือผู้ปกครอง...'
+                  : `ค้นหาเลขที่ใบสมัคร ชื่อผู้สมัคร หรือ${orgTerms.guardian}...`
             }
             className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs text-[var(--color-text-title)]"
           />
@@ -607,7 +606,7 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
                   onClick={() => setLibrarySection('books')}
                   className="seg-tab-btn"
                 >
-                  คลังหนังสือ ({books.length})
+                  {isSchoolOrg ? `คลังหนังสือ (${books.length})` : `คลังเอกสาร/สื่อ (${books.length})`}
                 </button>
                 <button
                   type="button"
@@ -625,7 +624,7 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
                   className="btn-action-primary px-3 py-1.5 text-xs"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>เพิ่มหนังสือเข้าห้องสมุด</span>
+                  <span>{isSchoolOrg ? 'เพิ่มหนังสือเข้าห้องสมุด' : 'เพิ่มเอกสาร/สื่อเข้าคลัง'}</span>
                 </button>
               )}
             </>
@@ -795,7 +794,7 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
                             <td className="px-3 py-3">
                               {loan.borrowerName}{' '}
                               <span className="text-[10px] text-[var(--color-text-muted)]">
-                                ({loan.borrowerType === 'student' ? 'นักเรียน' : 'ครู'})
+                                ({loan.borrowerType === 'student' ? orgTerms.member : orgTerms.leader})
                               </span>
                             </td>
                             <td className="px-3 py-3 font-mono text-[11px]">
@@ -953,32 +952,32 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
             <div className="overflow-x-auto">
               <table className="table-comfortable w-full text-xs text-left">
                 <thead className="bg-[var(--color-card-subtle)] text-[11px] font-bold text-[var(--color-text-muted)]">
-                  <tr>
-                    <th className="px-4 py-3">เลขใบสมัคร</th>
-                    <th className="px-3 py-3">ผู้สมัคร &amp; ระดับชั้นที่สมัคร</th>
-                    <th className="px-3 py-3">ผู้ปกครองติดต่อ</th>
-                    <th className="px-3 py-3">คะแนนสอบ &amp; เอกสาร</th>
-                    <th className="px-3 py-3">สถานะ</th>
-                    {canManage && <th className="px-3 py-3 text-right">ดำเนินการ</th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--color-border)]">
-                  {filteredApplicants.map((app) => {
-                    const meta = ADMISSION_STATUS_META[app.status];
-                    return (
-                      <tr key={app.id} className="hover:bg-[var(--color-card-subtle)]">
-                        <td className="px-4 py-3 font-mono font-semibold text-[var(--color-text-title)]">
-                          <div>{app.applicationNo}</div>
-                          <div className="text-[10px] text-[var(--color-text-muted)]">ปี {app.academicYear}</div>
-                        </td>
-                        <td className="px-3 py-3">
-                          <div className="font-bold text-[var(--color-text-title)]">
-                            {app.prefixTh}{app.firstNameTh} {app.lastNameTh}
-                          </div>
-                          <div className="text-[11px] text-[var(--color-text-muted)]">
-                            สมัครชั้น {app.applyingGradeLevel} {app.programTrack ? `• ${app.programTrack}` : ''}
-                          </div>
-                        </td>
+                    <tr>
+                      <th className="px-4 py-3">เลขใบสมัคร</th>
+                      <th className="px-3 py-3">{isSchoolOrg ? 'ผู้สมัคร & ระดับชั้นที่สมัคร' : `ผู้สมัคร & ${orgTerms.group}ที่สมัคร`}</th>
+                      <th className="px-3 py-3">{isSchoolOrg ? 'ผู้ปกครองติดต่อ' : `${orgTerms.guardian}ติดต่อ`}</th>
+                      <th className="px-3 py-3">คะแนนประเมิน &amp; เอกสาร</th>
+                      <th className="px-3 py-3">สถานะ</th>
+                      {canManage && <th className="px-3 py-3 text-right">ดำเนินการ</th>}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--color-border)]">
+                    {filteredApplicants.map((app) => {
+                      const meta = ADMISSION_STATUS_META[app.status];
+                      return (
+                        <tr key={app.id} className="hover:bg-[var(--color-card-subtle)]">
+                          <td className="px-4 py-3 font-mono font-semibold text-[var(--color-text-title)]">
+                            <div>{app.applicationNo}</div>
+                            <div className="text-[10px] text-[var(--color-text-muted)]">ปี {app.academicYear}</div>
+                          </td>
+                          <td className="px-3 py-3">
+                            <div className="font-bold text-[var(--color-text-title)]">
+                              {app.prefixTh}{app.firstNameTh} {app.lastNameTh}
+                            </div>
+                            <div className="text-[11px] text-[var(--color-text-muted)]">
+                              {isSchoolOrg ? `สมัครชั้น ${app.applyingGradeLevel}` : `สมัคร ${app.applyingGradeLevel}`} {app.programTrack ? `• ${app.programTrack}` : ''}
+                            </div>
+                          </td>
                         <td className="px-3 py-3">
                           <div className="font-semibold text-[var(--color-text-body)]">{app.guardianName}</div>
                           <div className="text-[11px] font-mono text-[var(--color-text-muted)]">{app.guardianPhone}</div>
@@ -1022,7 +1021,7 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
                   {filteredApplicants.length === 0 && (
                     <tr>
                       <td colSpan={canManage ? 6 : 5} className="px-4 py-10 text-center text-[var(--color-text-muted)]">
-                        ยังไม่มีรายชื่อผู้สมัครเรียน — กดปุ่ม &ldquo;รับใบสมัครใหม่&rdquo; เพื่อบันทึกผู้สมัคร
+                        {isSchoolOrg ? 'ยังไม่มีรายชื่อผู้สมัครเรียน — กดปุ่ม “รับใบสมัครใหม่” เพื่อบันทึกผู้สมัคร' : `ยังไม่มีรายชื่อผู้สมัคร${orgTerms.member} — กดปุ่ม “รับใบสมัครใหม่” เพื่อบันทึกข้อมูล`}
                       </td>
                     </tr>
                   )}
@@ -1037,7 +1036,7 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
       <BaseModal
         isOpen={showBookModal}
         onClose={() => setShowBookModal(false)}
-        title="เพิ่มหนังสือเข้าห้องสมุดโรงเรียน"
+        title={isSchoolOrg ? 'เพิ่มหนังสือเข้าห้องสมุดโรงเรียน' : `เพิ่มเอกสาร/สื่อเข้าคลัง${orgTerms.orgUnit}`}
         maxWidthClass="max-w-lg"
       >
         <form onSubmit={(e) => void handleSaveBook(e)} className="p-5 space-y-3 text-xs">
@@ -1132,8 +1131,8 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
                 }}
                 className="mt-1 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-2 text-sm text-[var(--color-text-title)]"
               >
-                <option value="student">นักเรียน</option>
-                <option value="teacher">ครู / บุคลากร</option>
+                <option value="student">{orgTerms.member}</option>
+                <option value="teacher">{orgTerms.leaderPlural}</option>
               </select>
             </label>
             <label className="block font-semibold text-[var(--color-text-body)]">
@@ -1300,7 +1299,7 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
       <BaseModal
         isOpen={showAdmissionModal}
         onClose={() => setShowAdmissionModal(false)}
-        title={editingApplicant ? `แก้ไขใบสมัคร: ${editingApplicant.applicationNo}` : 'บันทึกใบสมัครนักเรียนใหม่'}
+        title={editingApplicant ? `แก้ไขใบสมัคร: ${editingApplicant.applicationNo}` : (isSchoolOrg ? 'บันทึกใบสมัครนักเรียนใหม่' : `บันทึกใบสมัคร${orgTerms.member}ใหม่`)}
         maxWidthClass="max-w-xl"
       >
         <form onSubmit={(e) => void handleSaveApplicant(e)} className="p-5 space-y-3 text-xs">
@@ -1374,7 +1373,7 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <label className="block font-semibold text-[var(--color-text-body)]">
-              ระดับชั้นที่สมัคร
+              {isSchoolOrg ? 'ระดับชั้นที่สมัคร' : `${orgTerms.group} / ตำแหน่งที่สมัคร`}
               <input
                 type="text"
                 value={appGrade}
@@ -1383,7 +1382,7 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
               />
             </label>
             <label className="block font-semibold text-[var(--color-text-body)]">
-              แผนการเรียน / ห้องโครงการ
+              {isSchoolOrg ? 'แผนการเรียน / ห้องโครงการ' : `กลุ่มงาน / ${orgTerms.groupSub}`}
               <input
                 type="text"
                 value={appTrack}
@@ -1392,7 +1391,7 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
               />
             </label>
             <label className="block font-semibold text-[var(--color-text-body)]">
-              โรงเรียนเดิม
+              {isSchoolOrg ? 'โรงเรียนเดิม' : `${orgTerms.orgUnit} / สถานที่เดิม`}
               <input
                 type="text"
                 value={appPrevSchool}
@@ -1403,7 +1402,7 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="block font-semibold text-[var(--color-text-body)]">
-              ชื่อผู้ปกครอง
+              ชื่อ{orgTerms.guardian}
               <input
                 type="text"
                 value={appGuardianName}
@@ -1412,7 +1411,7 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
               />
             </label>
             <label className="block font-semibold text-[var(--color-text-body)]">
-              เบอร์โทรศัพท์ผู้ปกครอง
+              เบอร์โทรศัพท์{orgTerms.guardian}
               <input
                 type="text"
                 value={appGuardianPhone}
@@ -1423,7 +1422,7 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
             <label className="block font-semibold text-[var(--color-text-body)]">
-              คะแนนสอบคัดเลือก
+              คะแนนประเมินคัดเลือก
               <input
                 type="number"
                 step="0.5"
@@ -1471,17 +1470,17 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
       <BaseModal
         isOpen={Boolean(enrollingApplicant)}
         onClose={() => setEnrollingApplicant(null)}
-        title="โอนผู้สมัครเข้าทะเบียนนักเรียน"
+        title={`โอนผู้สมัครเข้าทะเบียน${orgTerms.member}`}
         subtitle={
           enrollingApplicant
-            ? `${enrollingApplicant.prefixTh}${enrollingApplicant.firstNameTh} ${enrollingApplicant.lastNameTh} • ชั้น ${enrollingApplicant.applyingGradeLevel}`
+            ? `${enrollingApplicant.prefixTh}${enrollingApplicant.firstNameTh} ${enrollingApplicant.lastNameTh} • ${enrollingApplicant.applyingGradeLevel}`
             : undefined
         }
         maxWidthClass="max-w-md"
       >
         <form onSubmit={(e) => void handleConfirmEnrollApplicant(e)} className="p-5 space-y-3 text-xs">
           <label className="block font-semibold text-[var(--color-text-body)]">
-            รหัสประจำตัวนักเรียนใหม่
+            {orgTerms.memberIdLabel}ใหม่
             <input
               type="text"
               required
@@ -1491,7 +1490,7 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
             />
           </label>
           <label className="block font-semibold text-[var(--color-text-body)]">
-            จัดเข้าห้องเรียน
+            {isSchoolOrg ? 'จัดเข้าห้องเรียน' : `จัดเข้า${orgTerms.groupSub}`}
             <input
               type="text"
               required
@@ -1506,7 +1505,7 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
             </button>
             <button type="submit" className="btn-action-primary px-4 py-2 text-xs">
               <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>ยืนยันสร้างทะเบียนนักเรียน</span>
+              <span>ยืนยันสร้างทะเบียน{orgTerms.member}</span>
             </button>
           </div>
         </form>

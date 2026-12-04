@@ -10,6 +10,7 @@ import {
 import type { AppLanguage, AttendanceCheckType, AttendanceRecord } from '../../types';
 import AttendancePhoto from '../AttendancePhoto';
 import { BaseModal } from '../common/BaseModal';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 import {
   formatShortAttendanceTime,
   getStatusLabel,
@@ -46,6 +47,9 @@ export const PersonalTimeCardPanel: React.FC<PersonalTimeCardPanelProps> = ({
   showHistoryTable = true,
   historyMaxHeightClass = 'max-h-[340px]',
 }) => {
+  const { orgType, isSchool, terms } = useOrgTerminology(lang);
+  const checkInThLabel = isSchool ? 'เข้าโรงเรียน' : `เข้า${terms.orgUnit}`;
+  const checkOutThLabel = isSchool ? 'ออกโรงเรียน' : `ออก${terms.orgUnit}`;
   const [historyFilter, setHistoryFilter] = useState<'all' | 'present' | 'late' | 'absent_leave'>('all');
   const [actionRowMenu, setActionRowMenu] = useState<PersonalDailyAttendanceRow | null>(null);
   const [photoPreviewTarget, setPhotoPreviewTarget] = useState<{
@@ -125,7 +129,7 @@ export const PersonalTimeCardPanel: React.FC<PersonalTimeCardPanelProps> = ({
                 <>
                   <AttendancePhoto
                     src={todayCheckInPhotoSrc}
-                    alt={lang === 'th' ? 'ภาพลงเวลาเข้าโรงเรียน' : 'Check-in photo'}
+                    alt={lang === 'th' ? `ภาพลงเวลา${checkInThLabel}` : 'Check-in photo'}
                     className="w-full h-full object-cover"
                   />
                   <span
@@ -150,7 +154,7 @@ export const PersonalTimeCardPanel: React.FC<PersonalTimeCardPanelProps> = ({
                     : 'text-[var(--color-text-muted)]'
                 }`}
               >
-                {lang === 'th' ? 'เข้าโรงเรียน' : 'Check In'}
+                {lang === 'th' ? checkInThLabel : 'Check In'}
               </p>
               <p className="text-[11px] text-[var(--color-text-muted)]">
                 {todayCheckInRecord
@@ -201,7 +205,7 @@ export const PersonalTimeCardPanel: React.FC<PersonalTimeCardPanelProps> = ({
                 <>
                   <AttendancePhoto
                     src={todayCheckOutPhotoSrc}
-                    alt={lang === 'th' ? 'ภาพลงเวลาออกโรงเรียน' : 'Check-out photo'}
+                    alt={lang === 'th' ? `ภาพลงเวลา${checkOutThLabel}` : 'Check-out photo'}
                     className="w-full h-full object-cover"
                   />
                   <span
@@ -226,7 +230,7 @@ export const PersonalTimeCardPanel: React.FC<PersonalTimeCardPanelProps> = ({
                     : 'text-[var(--color-text-muted)]'
                 }`}
               >
-                {lang === 'th' ? 'ออกโรงเรียน' : 'Check Out'}
+                {lang === 'th' ? checkOutThLabel : 'Check Out'}
               </p>
               <p className="text-[11px] text-[var(--color-text-muted)]">
                 {todayCheckOutDisplayTime
@@ -483,7 +487,11 @@ export const PersonalTimeCardPanel: React.FC<PersonalTimeCardPanelProps> = ({
                 <FileText className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-[var(--color-text-title)]">
-                    {lang === 'th' ? 'ยื่นใบลา (ป่วย / กิจ / ราชการ)' : 'Submit Leave Request'}
+                    {lang === 'th'
+                      ? isSchool || orgType === 'government'
+                        ? 'ยื่นใบลา (ป่วย / กิจ / ราชการ)'
+                        : 'ยื่นใบลา (ป่วย / กิจ / พักร้อน)'
+                      : 'Submit Leave Request'}
                   </p>
                   <p className="text-[11px] text-[var(--color-text-muted)]">
                     {lang === 'th'
@@ -543,12 +551,12 @@ export const PersonalTimeCardPanel: React.FC<PersonalTimeCardPanelProps> = ({
             <div className="grid grid-cols-2 gap-3">
               {[
                 {
-                  label: lang === 'th' ? 'เข้าโรงเรียน' : 'Check In',
+                  label: lang === 'th' ? checkInThLabel : 'Check In',
                   rec: photoPreviewTarget.checkInRecord,
                   fallbackTime: undefined,
                 },
                 {
-                  label: lang === 'th' ? 'ออกโรงเรียน' : 'Check Out',
+                  label: lang === 'th' ? checkOutThLabel : 'Check Out',
                   rec: photoPreviewTarget.checkOutRecord,
                   fallbackTime: photoPreviewTarget.checkInRecord?.checkOutTime,
                 },

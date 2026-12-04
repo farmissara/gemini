@@ -40,6 +40,7 @@ import { getStudentShortPrefixTh } from '../lib/moeGrading';
 import { formatSemesterLabel } from '../lib/schoolSettings';
 import { StatusBadge } from './common/StatusBadge';
 import { printHtmlElementInIsolatedFrame } from '../lib/moeReportPdf';
+import { useOrgTerminology } from '../hooks/useOrgTerminology';
 
 interface GradeLevelQualitativeSummaryViewProps {
   students: Student[];
@@ -82,6 +83,7 @@ export const GradeLevelQualitativeSummaryView: React.FC<GradeLevelQualitativeSum
   onOpenStudentDevBook,
   onOpenStudentPp6,
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang, school?.organizationType);
   const schoolId = school?.id || students[0]?.schoolId || 'default';
   const academicYear = systemConfig.academicYear || '2569';
   const semester = systemConfig.currentSemester || '1';
@@ -356,22 +358,24 @@ export const GradeLevelQualitativeSummaryView: React.FC<GradeLevelQualitativeSum
       return next;
     });
     setExportNotice(
-      `อัปเดตผลประเมิน${target === 'attributes' ? 'คุณลักษณะฯ 8 ประการ' : 'การอ่าน คิดวิเคราะห์ เขียน'} เป็น ${QUALITY_TEXT[level]} แล้ว (ซิงค์กับ ปพ.5/ปพ.6)`
+      isSchool
+        ? `อัปเดตผลประเมิน${target === 'attributes' ? 'คุณลักษณะฯ 8 ประการ' : 'การอ่าน คิดวิเคราะห์ เขียน'} เป็น ${QUALITY_TEXT[level]} แล้ว (ซิงค์กับ ปพ.5/ปพ.6)`
+        : `อัปเดตผลประเมิน${target === 'attributes' ? 'คุณลักษณะ & สมรรถนะ' : 'การวิเคราะห์และสื่อสาร'} เป็น ${QUALITY_TEXT[level]} แล้ว`
     );
   };
 
   const handleExportCsv = () => {
     const headers = [
-      'รหัสนักเรียน',
+      terms.memberIdLabel,
       'ชื่อ-นามสกุล',
-      'ระดับชั้น',
-      'ห้องเรียน',
-      'สรุปคุณลักษณะฯ 8 ประการ',
+      terms.group,
+      terms.groupSub,
+      isSchool ? 'สรุปคุณลักษณะฯ 8 ประการ' : 'สรุปคุณลักษณะ & จริยธรรมองค์กร',
       'ค่าเฉลี่ยคุณลักษณะฯ (0-3)',
-      'สรุปการอ่าน คิดวิเคราะห์ เขียน',
-      'คะแนนการอ่านฯ (%)',
+      isSchool ? 'สรุปการอ่าน คิดวิเคราะห์ เขียน' : 'สรุปทักษะวิเคราะห์และสื่อสาร',
+      isSchool ? 'คะแนนการอ่านฯ (%)' : 'คะแนนทักษะ (%)',
       'สมรรถนะ 5 ด้าน',
-      'กิจกรรมพัฒนาผู้เรียน',
+      isSchool ? 'กิจกรรมพัฒนาผู้เรียน' : 'กิจกรรมพัฒนาทักษะ',
       'หมายเหตุติดตาม',
     ];
     const rows = filteredTableRows.map((row) => [
@@ -411,7 +415,9 @@ export const GradeLevelQualitativeSummaryView: React.FC<GradeLevelQualitativeSum
     );
   };
 
-  const scopeLabel = `${gradeLevelFilter === 'all' ? 'ทุกระดับชั้น' : gradeLevelFilter} · ${roomFilter === 'all' ? 'ทุกห้องเรียน' : roomFilter}`;
+  const scopeLabel = isSchool
+    ? `${gradeLevelFilter === 'all' ? 'ทุกระดับชั้น' : gradeLevelFilter} · ${roomFilter === 'all' ? 'ทุกห้องเรียน' : roomFilter}`
+    : `${gradeLevelFilter === 'all' ? `ทุก${terms.group}` : gradeLevelFilter} · ${roomFilter === 'all' ? `ทุก${terms.groupSub}` : roomFilter}`;
   const activeItemChartData =
     dimensionLens === 'attributes' ? analytics.attributeItemMeans : analytics.readingItemMeans;
 
@@ -423,39 +429,45 @@ export const GradeLevelQualitativeSummaryView: React.FC<GradeLevelQualitativeSum
           <div className="flex items-center gap-2 text-xs text-[var(--color-text-muted)]">
             <span>{school?.nameTh || systemConfig.schoolNameTh}</span>
             <span aria-hidden="true">·</span>
-            <span>{formatSemesterLabel(semester)} ปีการศึกษา {academicYear}</span>
+            <span>
+              {formatSemesterLabel(semester)} {terms.termYearLabel} {academicYear}
+            </span>
             <span aria-hidden="true">·</span>
             <span className="tabular-nums">ขอบเขต: {scopeLabel}</span>
           </div>
           <h2 className="text-base sm:text-lg font-bold text-[var(--color-text-title)] text-balance">
             {lang === 'th'
-              ? 'สรุปผลการประเมินคุณลักษณะอันพึงประสงค์ และการอ่าน คิดวิเคราะห์ เขียน (รายชั้นปี / ห้องเรียน)'
-              : 'Grade-Level Qualitative & Reading Analytics'}
+              ? isSchool
+                ? 'สรุปผลการประเมินคุณลักษณะอันพึงประสงค์ และการอ่าน คิดวิเคราะห์ เขียน (รายชั้นปี / ห้องเรียน)'
+                : `สรุปผลการประเมินคุณลักษณะ สมรรถนะ และทักษะวิเคราะห์ (แยกตาม${terms.group} / ${terms.groupSub})`
+              : `${terms.group} Qualitative & Competency Analytics`}
           </h2>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <select
-            aria-label="เลือกระดับชั้น"
+            aria-label={isSchool ? 'เลือกระดับชั้น' : `เลือก${terms.group}`}
             value={gradeLevelFilter}
             onChange={(e) => setGradeLevelFilter(e.target.value)}
             className="rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-text-title)]"
           >
-            <option value="all">ทุกระดับชั้น ({students.length} คน)</option>
+            <option value="all">
+              {isSchool ? `ทุกระดับชั้น (${students.length} คน)` : `ทุก${terms.group} (${students.length} คน)`}
+            </option>
             {gradeLevelOptions.map((lvl) => (
               <option key={lvl} value={lvl}>
-                ระดับชั้น {lvl}
+                {isSchool ? `ระดับชั้น ${lvl}` : `${terms.group} ${lvl}`}
               </option>
             ))}
           </select>
 
           <select
-            aria-label="เลือกห้องเรียน"
+            aria-label={isSchool ? 'เลือกห้องเรียน' : `เลือก${terms.groupSub}`}
             value={roomFilter}
             onChange={(e) => setRoomFilter(e.target.value)}
             className="rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-text-title)]"
           >
-            <option value="all">ทุกห้องเรียน</option>
+            <option value="all">{isSchool ? 'ทุกห้องเรียน' : `ทุก${terms.groupSub}`}</option>
             {roomOptions.map((rm) => (
               <option key={rm} value={rm}>
                 {rm}
@@ -478,7 +490,7 @@ export const GradeLevelQualitativeSummaryView: React.FC<GradeLevelQualitativeSum
             className="btn-action-primary px-3 py-1.5 text-xs whitespace-nowrap shrink-0"
           >
             <Printer className="w-3.5 h-3.5" />
-            <span>พิมพ์สรุปรายห้อง (A4)</span>
+            <span>{isSchool ? 'พิมพ์สรุปรายห้อง (A4)' : `พิมพ์สรุป${terms.groupSub} (A4)`}</span>
           </button>
         </div>
       </div>
@@ -499,11 +511,15 @@ export const GradeLevelQualitativeSummaryView: React.FC<GradeLevelQualitativeSum
         {/* Print Header */}
         <div className="hidden print:block border-b-2 border-slate-900 pb-3 text-center">
           <p className="text-xs font-bold">
-            รายงานสรุปผลการประเมินคุณลักษณะอันพึงประสงค์ ๘ ประการ และการอ่าน คิดวิเคราะห์ และเขียน (สพฐ.)
+            {isSchool
+              ? 'รายงานสรุปผลการประเมินคุณลักษณะอันพึงประสงค์ ๘ ประการ และการอ่าน คิดวิเคราะห์ และเขียน (สพฐ.)'
+              : `รายงานสรุปผลการประเมินคุณลักษณะและสมรรถนะ${terms.memberPlural} (${terms.orgUnit})`}
           </p>
-          <h2 className="text-lg font-extrabold">โรงเรียน{school?.nameTh || systemConfig.schoolNameTh}</h2>
+          <h2 className="text-lg font-extrabold">
+            {isSchool ? `โรงเรียน${school?.nameTh || systemConfig.schoolNameTh}` : school?.nameTh || systemConfig.schoolNameTh}
+          </h2>
           <p className="text-xs">
-            ขอบเขต: {scopeLabel} · {formatSemesterLabel(semester)} ปีการศึกษา {academicYear} · จำนวน {analytics.total} คน
+            ขอบเขต: {scopeLabel} · {formatSemesterLabel(semester)} {terms.termYearLabel} {academicYear} · จำนวน {analytics.total} คน
           </p>
         </div>
 
@@ -511,14 +527,16 @@ export const GradeLevelQualitativeSummaryView: React.FC<GradeLevelQualitativeSum
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 tabular-nums">
           <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-4 space-y-1.5">
             <div className="flex items-center justify-between text-xs text-[var(--color-text-muted)]">
-              <span>ขอบเขตผู้เรียนที่ประเมิน</span>
+              <span>ขอบเขต{terms.member}ที่ประเมิน</span>
               <Users className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
             </div>
             <div className="text-2xl font-extrabold font-mono text-[var(--color-text-title)]">
               {analytics.total} คน
             </div>
             <div className="text-[11px] text-[var(--color-text-body)]">
-              บันทึกผลรายบุคคลแล้ว {analytics.savedCount} คน (ซิงค์ ปพ.๕/ปพ.๖)
+              {isSchool
+                ? `บันทึกผลรายบุคคลแล้ว ${analytics.savedCount} คน (ซิงค์ ปพ.๕/ปพ.๖)`
+                : `บันทึกผลรายบุคคลแล้ว ${analytics.savedCount} คน`}
             </div>
           </div>
 
@@ -588,10 +606,12 @@ export const GradeLevelQualitativeSummaryView: React.FC<GradeLevelQualitativeSum
           <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-4 space-y-3">
             <div>
               <h3 className="text-sm font-bold text-[var(--color-text-title)]">
-                ๑. การกระจายระดับคุณภาพของห้องเรียน (สัดส่วน % ตามเกณฑ์ สพฐ.)
+                {isSchool
+                  ? '๑. การกระจายระดับคุณภาพของห้องเรียน (สัดส่วน % ตามเกณฑ์ สพฐ.)'
+                  : `๑. การกระจายระดับคุณภาพของ${terms.groupSub} (สัดส่วน %)`}
               </h3>
               <p className="text-[11px] text-[var(--color-text-muted)]">
-                เปรียบเทียบจำนวนร้อยละผู้เรียนในแต่ละระดับคุณภาพ ระหว่างคุณลักษณะอันพึงประสงค์กับการอ่าน คิดวิเคราะห์ เขียน
+                เปรียบเทียบจำนวนร้อยละ{terms.member}ในแต่ละระดับคุณภาพ
               </p>
             </div>
             <div className="h-72 w-full">
@@ -645,7 +665,7 @@ export const GradeLevelQualitativeSummaryView: React.FC<GradeLevelQualitativeSum
                   ๒. คะแนนเฉลี่ยรายองค์ประกอบ (ระดับ ๐.๐๐–๓.๐๐)
                 </h3>
                 <p className="text-[11px] text-[var(--color-text-muted)]">
-                  ช่วยให้ครูเห็นรายข้อที่ควรจัดกิจกรรมส่งเสริมเพิ่มเติมในห้องเรียน
+                  ช่วยให้{terms.leader}เห็นรายข้อที่ควรจัดกิจกรรมส่งเสริมเพิ่มเติมใน{terms.groupSub}
                 </p>
               </div>
               <div className="seg-tab-group shrink-0 print:hidden">
@@ -727,10 +747,14 @@ export const GradeLevelQualitativeSummaryView: React.FC<GradeLevelQualitativeSum
           <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-4 space-y-3">
             <div>
               <h3 className="text-sm font-bold text-[var(--color-text-title)]">
-                ๓. เปรียบเทียบภาพรวมรายห้องเรียนในชั้นปี (% นักเรียนระดับดี–ดีเยี่ยม)
+                {isSchool
+                  ? '๓. เปรียบเทียบภาพรวมรายห้องเรียนในชั้นปี (% นักเรียนระดับดี–ดีเยี่ยม)'
+                  : `๓. เปรียบเทียบภาพรวมราย${terms.groupSub} (% ${terms.member}ระดับดี–ดีเยี่ยม)`}
               </h3>
               <p className="text-[11px] text-[var(--color-text-muted)]">
-                เปรียบเทียบสัดส่วนนักเรียนระดับดีขึ้นไป (ระดับ ๒–๓) แยกตามห้องเรียน
+                {isSchool
+                  ? 'เปรียบเทียบสัดส่วนนักเรียนระดับดีขึ้นไป (ระดับ ๒–๓) แยกตามห้องเรียน'
+                  : `เปรียบเทียบสัดส่วน${terms.member}ระดับดีขึ้นไป (ระดับ ๒–๓) แยกตาม${terms.groupSub}`}
               </p>
             </div>
             <div className="h-64 w-full">
@@ -793,7 +817,7 @@ export const GradeLevelQualitativeSummaryView: React.FC<GradeLevelQualitativeSum
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="ค้นหาชื่อ / รหัสนักเรียน..."
+                  placeholder={`ค้นหาชื่อ / ${terms.memberIdLabel}...`}
                   className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] py-1.5 pl-8 pr-6 text-xs text-[var(--color-text-title)] outline-none focus:border-[var(--color-primary)]"
                 />
                 {searchQuery && (
@@ -833,19 +857,19 @@ export const GradeLevelQualitativeSummaryView: React.FC<GradeLevelQualitativeSum
               <thead className="bg-[var(--color-card-subtle)] border-b border-[var(--color-border)] text-[var(--color-text-title)] font-semibold">
                 <tr>
                   <th className="py-2 px-3">รหัส</th>
-                  <th className="py-2 px-3">ชื่อ-นามสกุล / ห้อง</th>
+                  <th className="py-2 px-3">ชื่อ-นามสกุล / {terms.groupSub}</th>
                   <th className="py-2 px-2 text-center">คุณลักษณะฯ (ข้อ ๑–๘)</th>
                   <th className="py-2 px-2 text-center">ผลคุณลักษณะฯ</th>
                   <th className="py-2 px-2 text-center">อ่าน คิดฯ เขียน (๕ มิติ)</th>
                   <th className="py-2 px-2 text-center">ผลอ่าน คิดฯ (%)</th>
-                  <th className="py-2 px-3 text-right print:hidden">จัดการ / ซิงค์สมุดพัฒนาฯ</th>
+                  <th className="py-2 px-3 text-right print:hidden">จัดการ / ซิงค์บันทึกฯ</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--color-border)] tabular-nums">
                 {filteredTableRows.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-8 text-center text-[var(--color-text-muted)]">
-                      ไม่พบข้อมูลนักเรียนในเงื่อนไขที่เลือก
+                      ไม่พบข้อมูล{terms.member}ในเงื่อนไขที่เลือก
                     </td>
                   </tr>
                 ) : (
@@ -997,7 +1021,7 @@ export const GradeLevelQualitativeSummaryView: React.FC<GradeLevelQualitativeSum
                               สมุดพัฒนาฯ
                             </button>
                           )}
-                          {onOpenStudentPp6 && (
+                          {onOpenStudentPp6 && isSchool && (
                             <button
                               type="button"
                               onClick={() => onOpenStudentPp6(student.id)}

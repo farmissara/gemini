@@ -37,6 +37,7 @@ import { PagedList } from '../../components/PagedList';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { TableActionMenu, type TableActionItem } from '../../components/common/TableActionMenu';
 import { compressImageFileToDataUrl } from '../../lib/imageCompression';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface LeaveRequestTabProps {
   embeddedMobile: boolean;
@@ -152,6 +153,8 @@ export const LeaveRequestTab: React.FC<LeaveRequestTabProps> = ({
   scopedLeaveRequests,
   onUpdateLeaveStatus,
 }) => {
+  const { orgType, isSchool, terms } = useOrgTerminology('th');
+  const officialLeaveLabel = isSchool || orgType === 'government' ? 'ไปราชการ' : 'ลานอกสถานที่';
   return (
     <div
       data-guide-id="mobile-checkin-body"
@@ -165,7 +168,7 @@ export const LeaveRequestTab: React.FC<LeaveRequestTabProps> = ({
               <FileText className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <div className="min-w-0">
                 <h3 className="type-section-title truncate">ยื่นใบลาออนไลน์</h3>
-                <p className="type-meta">ขอลาป่วย ลากิจ หรือไปราชการ พร้อมแนบหลักฐาน</p>
+                <p className="type-meta">{`ขอลาป่วย ลากิจ หรือ${officialLeaveLabel} พร้อมแนบหลักฐาน`}</p>
               </div>
             </div>
             <div className="flex items-center gap-1.5 type-meta shrink-0">
@@ -216,7 +219,7 @@ export const LeaveRequestTab: React.FC<LeaveRequestTabProps> = ({
                               : 'bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-body)]'
                           }`}
                         >
-                          นักเรียน: {selectedStudent?.firstNameTh} ({selectedStudent?.room})
+                          {`${terms.member}: ${selectedStudent?.firstNameTh || ''} (${selectedStudent?.room || ''})`}
                         </button>
                         <button
                           type="button"
@@ -227,7 +230,7 @@ export const LeaveRequestTab: React.FC<LeaveRequestTabProps> = ({
                               : 'bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-body)]'
                           }`}
                         >
-                          ครู: {selectedTeacher?.fullNameTh}
+                          {`${terms.leader}: ${selectedTeacher?.fullNameTh || ''}`}
                         </button>
                       </div>
                     )}
@@ -259,7 +262,7 @@ export const LeaveRequestTab: React.FC<LeaveRequestTabProps> = ({
                         }`}
                       >
                         <Clock className="w-3.5 h-3.5 shrink-0" />
-                        <span>ลาเฉพาะคาบ / รายชม.</span>
+                        <span>{isSchool ? 'ลาเฉพาะคาบ / รายชม.' : `ลาเฉพาะ${terms.periodUnit} / รายชม.`}</span>
                       </button>
                     </div>
                   </div>
@@ -269,12 +272,12 @@ export const LeaveRequestTab: React.FC<LeaveRequestTabProps> = ({
                     <div className="p-3.5 rounded-xl bg-[var(--color-primary-light)] border border-[var(--color-border)] space-y-3">
                       <div className="flex items-center gap-2 text-[var(--color-primary-text)] type-card-title">
                         <Clock className="w-4 h-4 shrink-0" />
-                        <span>ระบุคาบสอนและครูสอนแทน</span>
+                        <span>{isSchool ? 'ระบุคาบสอนและครูสอนแทน' : `ระบุ${terms.periodUnit}และ${terms.leader}รับแทน`}</span>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         <div>
-                          <label className="type-meta font-semibold">คาบเรียนที่ลา</label>
+                          <label className="type-meta font-semibold">{isSchool ? 'คาบเรียนที่ลา' : `${terms.periodUnit}ที่ลา`}</label>
                           <select
                             value={leavePeriodNum}
                             onChange={(e) => setLeavePeriodNum(Number(e.target.value))}
@@ -289,10 +292,10 @@ export const LeaveRequestTab: React.FC<LeaveRequestTabProps> = ({
                         </div>
 
                         <div className="space-y-1.5">
-                          <label className="type-meta font-semibold">วิชาที่ติดสอน</label>
+                          <label className="type-meta font-semibold">{isSchool ? 'วิชาที่ติดสอน' : `${terms.course}ที่ติดภารกิจ`}</label>
                           {courseTeacherOptions.length > 0 && (
                             <select
-                              aria-label="กรองวิชาตามรายชื่อครู"
+                              aria-label={`กรองตามรายชื่อ${terms.leader}`}
                               value={leaveTeacherFilter}
                               onChange={(e) => {
                                 const nextTeacher = e.target.value;
@@ -306,10 +309,10 @@ export const LeaveRequestTab: React.FC<LeaveRequestTabProps> = ({
                               }}
                               className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-title)] text-xs"
                             >
-                              <option value="all">ครูผู้สอนทุกคน ({courseTeacherOptions.length})</option>
+                              <option value="all">{`${terms.leader}ทุกคน (${courseTeacherOptions.length})`}</option>
                               {courseTeacherOptions.map((opt) => (
                                 <option key={opt.key} value={opt.key}>
-                                  {opt.label} ({opt.count} วิชา)
+                                  {opt.label} ({opt.count} {isSchool ? 'วิชา' : 'รายการ'})
                                 </option>
                               ))}
                             </select>
@@ -321,7 +324,7 @@ export const LeaveRequestTab: React.FC<LeaveRequestTabProps> = ({
                           >
                             {leaveFilteredCourses.map((c) => (
                               <option key={c.id} value={c.id}>
-                                {c.code} {c.titleTh} {c.room ? `(ห้อง ${c.room})` : ''}
+                                {c.code} {c.titleTh} {c.room ? `(${terms.groupSub} ${c.room})` : ''}
                               </option>
                             ))}
                           </select>
@@ -329,13 +332,13 @@ export const LeaveRequestTab: React.FC<LeaveRequestTabProps> = ({
                       </div>
 
                       <div>
-                        <label className="type-meta font-semibold">ครูสอนแทน</label>
+                        <label className="type-meta font-semibold">{isSchool ? 'ครูสอนแทน' : `${terms.leader}รับแทน`}</label>
                         <select
                           value={leaveSubstituteTeacherId}
                           onChange={(e) => setLeaveSubstituteTeacherId(e.target.value)}
                           className="w-full mt-1 px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-title)] text-xs"
                         >
-                          <option value="">-- เลือกครูสอนแทน หรือเวรประจำวัน --</option>
+                          <option value="">{isSchool ? '-- เลือกครูสอนแทน หรือเวรประจำวัน --' : `-- เลือก${terms.leader}รับแทน หรือเวรประจำวัน --`}</option>
                           {teachers.map((t) => (
                             <option key={t.id} value={t.id}>
                               {t.fullNameTh} ({t.department} · {t.academicStanding})
@@ -350,7 +353,7 @@ export const LeaveRequestTab: React.FC<LeaveRequestTabProps> = ({
                           type="text"
                           value={leaveCcRoles}
                           onChange={(e) => setLeaveCcRoles(e.target.value)}
-                          placeholder="เช่น หัวหน้ากลุ่มสาระฯ, รอง ผอ.วิชาการ"
+                          placeholder={isSchool ? 'เช่น หัวหน้ากลุ่มสาระฯ, รอง ผอ.วิชาการ' : `เช่น หัวหน้าแผนก, ${terms.adminLabel}`}
                           className="w-full mt-1 px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-title)] placeholder-[var(--color-text-muted)] text-xs"
                         />
                       </div>
@@ -361,7 +364,7 @@ export const LeaveRequestTab: React.FC<LeaveRequestTabProps> = ({
                           type="text"
                           value={leaveMissionNumber}
                           onChange={(e) => setLeaveMissionNumber(e.target.value)}
-                          placeholder="เช่น ศธ 04225/ว1234"
+                          placeholder={isSchool ? 'เช่น ศธ 04225/ว1234' : 'เช่น บค. 012/2569'}
                           className="w-full mt-1 px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-title)] placeholder-[var(--color-text-muted)] text-xs"
                         />
                       </div>
@@ -406,7 +409,7 @@ export const LeaveRequestTab: React.FC<LeaveRequestTabProps> = ({
                         }`}
                       >
                         <Building2 className="w-3.5 h-3.5 shrink-0" />
-                        <span>ไปราชการ</span>
+                        <span>{officialLeaveLabel}</span>
                       </button>
                     </div>
                   </div>
@@ -454,14 +457,16 @@ export const LeaveRequestTab: React.FC<LeaveRequestTabProps> = ({
                       return (
                         <div className="p-3 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 space-y-1.5">
                           <p className="text-[11px] font-bold text-sky-900 dark:text-sky-200">
-                            เส้นทางการอนุมัติใบลานักเรียน (ส่งอนุมัติทั้ง 2 ฝ่ายอัตโนมัติ)
+                            {isSchool
+                              ? 'เส้นทางการอนุมัติใบลานักเรียน (ส่งอนุมัติทั้ง 2 ฝ่ายอัตโนมัติ)'
+                              : `เส้นทางการอนุมัติใบลา${terms.member} (ส่งอนุมัติทั้ง 2 ฝ่ายอัตโนมัติ)`}
                           </p>
                           <div className="text-[11px] text-sky-800 dark:text-sky-300 space-y-0.5">
                             <p>
-                              • <strong>ครูประจำชั้น:</strong> {previewApprovers.homeroomTeacherName}
+                              • <strong>{terms.homeroomLeader}:</strong> {previewApprovers.homeroomTeacherName}
                             </p>
                             <p>
-                              • <strong>ครูประจำวิชา ({previewApprovers.subjectTeacherNames.length} ท่าน):</strong>{' '}
+                              • <strong>{isSchool ? 'ครูประจำวิชา' : `${terms.leader}ประจำ${terms.course}`} ({previewApprovers.subjectTeacherNames.length} ท่าน):</strong>{' '}
                               {previewApprovers.subjectTeacherNames.join(', ')}
                             </p>
                           </div>
@@ -487,7 +492,9 @@ export const LeaveRequestTab: React.FC<LeaveRequestTabProps> = ({
                   {/* Reason */}
                   <div className="space-y-1">
                     <label className="type-label block">
-                      {leaveScope === 'period_hourly' ? 'เหตุผลและภารกิจประกอบการลาสอน' : 'เหตุผลประกอบการลา'}
+                      {leaveScope === 'period_hourly'
+                        ? (isSchool ? 'เหตุผลและภารกิจประกอบการลาสอน' : `เหตุผลและภารกิจประกอบการลา${terms.periodUnit}`)
+                        : 'เหตุผลประกอบการลา'}
                     </label>
                     <textarea
                       rows={3}
@@ -495,7 +502,9 @@ export const LeaveRequestTab: React.FC<LeaveRequestTabProps> = ({
                       onChange={(e) => setLeaveReason(e.target.value)}
                       placeholder={
                         leaveScope === 'period_hourly'
-                          ? 'ระบุภารกิจราชการ หรืออาการป่วยกะทันหัน...'
+                          ? (isSchool || orgType === 'government'
+                              ? 'ระบุภารกิจราชการ หรืออาการป่วยกะทันหัน...'
+                              : 'ระบุภารกิจนอกสถานที่ หรืออาการป่วยกะทันหัน...')
                           : 'ระบุอาการเจ็บป่วย หรือภารกิจจำเป็น...'
                       }
                       className="w-full px-3 py-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] placeholder-[var(--color-text-muted)] focus:outline-hidden focus:ring-2 focus:ring-emerald-600"
@@ -506,7 +515,9 @@ export const LeaveRequestTab: React.FC<LeaveRequestTabProps> = ({
                   {/* Medical certificate / Document attachment */}
                   <div className="space-y-2">
                     <label className="type-label block">
-                      {leaveScope === 'period_hourly' ? 'แนบคำสั่ง / ใบมอบหมายสอนแทน (ถ้ามี)' : 'แนบใบรับรองแพทย์ / เอกสาร (ถ้ามี)'}
+                      {leaveScope === 'period_hourly'
+                        ? (isSchool ? 'แนบคำสั่ง / ใบมอบหมายสอนแทน (ถ้ามี)' : 'แนบคำสั่ง / ใบมอบหมายงานแทน (ถ้ามี)')
+                        : 'แนบใบรับรองแพทย์ / เอกสาร (ถ้ามี)'}
                     </label>
                     <div className="flex flex-wrap items-center gap-2">
                       <label className="px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:bg-[var(--color-primary-light)] text-[var(--color-primary-text)] font-semibold inline-flex items-center gap-1.5 cursor-pointer text-xs transition">
@@ -563,7 +574,9 @@ export const LeaveRequestTab: React.FC<LeaveRequestTabProps> = ({
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>
-                      {leaveScope === 'period_hourly' ? 'ยื่นขอลาสอนคาบนี้ (แจ้งเตือน CC)' : 'ส่งคำขอใบลา'}
+                      {leaveScope === 'period_hourly'
+                        ? (isSchool ? 'ยื่นขอลาสอนคาบนี้ (แจ้งเตือน CC)' : `ยื่นขอลา${terms.periodUnit}นี้ (แจ้งเตือน CC)`)
+                        : 'ส่งคำขอใบลา'}
                     </span>
                   </button>
                   <button
@@ -622,21 +635,26 @@ export const LeaveRequestTab: React.FC<LeaveRequestTabProps> = ({
                       if (req.homeroomApprovalStatus !== 'approved') {
                         approvalMenuItems.push({
                           id: 'approve-homeroom',
-                          label: 'อนุมัติ (ครูประจำชั้น)',
+                          label: `อนุมัติ (${terms.homeroomLeader})`,
                           icon: <Check className="w-3.5 h-3.5" />,
                           variant: 'success',
                           onClick: () =>
-                            onUpdateLeaveStatus(req.id, 'approved', 'ครูประจำชั้นอนุมัติผ่านระบบ', 'homeroom'),
+                            onUpdateLeaveStatus(req.id, 'approved', `${terms.homeroomLeader}อนุมัติผ่านระบบ`, 'homeroom'),
                         });
                       }
                       if (!(subjectList.length > 0 && approvedSubjects === subjectList.length)) {
                         approvalMenuItems.push({
                           id: 'approve-subject',
-                          label: 'อนุมัติ (ครูประจำวิชา)',
+                          label: isSchool ? 'อนุมัติ (ครูประจำวิชา)' : `อนุมัติ (${terms.leader}ผู้รับผิดชอบ)`,
                           icon: <Check className="w-3.5 h-3.5" />,
                           variant: 'primary',
                           onClick: () =>
-                            onUpdateLeaveStatus(req.id, 'approved', 'ครูประจำวิชาอนุมัติผ่านระบบ', 'subject'),
+                            onUpdateLeaveStatus(
+                              req.id,
+                              'approved',
+                              isSchool ? 'ครูประจำวิชาอนุมัติผ่านระบบ' : `${terms.leader}ผู้รับผิดชอบอนุมัติผ่านระบบ`,
+                              'subject'
+                            ),
                         });
                       }
                       if (isSchoolAdmin || (teacherRoleInfo.isHomeroomApprover && teacherRoleInfo.isSubjectApprover)) {
@@ -675,10 +693,10 @@ export const LeaveRequestTab: React.FC<LeaveRequestTabProps> = ({
                         <div className="min-w-0">
                           <p className="type-card-title truncate">{req.userName}</p>
                           <p className="type-meta truncate">
-                            {req.leaveType === 'sick' ? 'ลาป่วย' : req.leaveType === 'personal' ? 'ลากิจ' : 'ไปราชการ'}
+                            {req.leaveType === 'sick' ? 'ลาป่วย' : req.leaveType === 'personal' ? 'ลากิจ' : officialLeaveLabel}
                             {' · '}
                             {req.leaveScope === 'period_hourly'
-                              ? `คาบที่ ${req.periodNumber || 1}${req.courseCode ? ` (${req.courseCode})` : ''} · ${req.startDate}`
+                              ? `${isSchool ? 'คาบที่' : terms.periodUnit} ${req.periodNumber || 1}${req.courseCode ? ` (${req.courseCode})` : ''} · ${req.startDate}`
                               : `${req.startDate} – ${req.endDate}`}
                           </p>
                         </div>
@@ -703,8 +721,8 @@ export const LeaveRequestTab: React.FC<LeaveRequestTabProps> = ({
                         <div className="p-2 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] space-y-1 text-[11px]">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-[var(--color-text-muted)] truncate">
-                              ครูประจำชั้น:{' '}
-                              <strong className="text-[var(--color-text-title)]">{req.homeroomTeacherName || 'ครูประจำชั้น'}</strong>
+                              {terms.homeroomLeader}:{' '}
+                              <strong className="text-[var(--color-text-title)]">{req.homeroomTeacherName || terms.homeroomLeader}</strong>
                             </span>
                             <StatusBadge
                               size="xs"
@@ -726,9 +744,9 @@ export const LeaveRequestTab: React.FC<LeaveRequestTabProps> = ({
                           </div>
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-[var(--color-text-muted)] truncate">
-                              ครูประจำวิชา ({approvedSubjects}/{subjectList.length || 1}):{' '}
+                              {isSchool ? 'ครูประจำวิชา' : `${terms.leader}ประจำ${terms.course}`} ({approvedSubjects}/{subjectList.length || 1}):{' '}
                               <strong className="text-[var(--color-text-title)]">
-                                {(req.subjectTeacherNames || []).slice(0, 2).join(', ') || 'ครูผู้สอนรายวิชา'}
+                                {(req.subjectTeacherNames || []).slice(0, 2).join(', ') || (isSchool ? 'ครูผู้สอนรายวิชา' : terms.leader)}
                               </strong>
                             </span>
                             <StatusBadge
@@ -756,7 +774,7 @@ export const LeaveRequestTab: React.FC<LeaveRequestTabProps> = ({
 
                       {req.leaveScope === 'period_hourly' && (
                         <p className="type-meta text-[var(--color-primary-text)]">
-                          สอนแทน: {req.substituteTeacherName || 'ยังไม่ระบุ'}
+                          {isSchool ? 'สอนแทน' : `${terms.leader}รับแทน`}: {req.substituteTeacherName || 'ยังไม่ระบุ'}
                           {req.ccEmailsOrRoles ? ` · CC: ${req.ccEmailsOrRoles}` : ''}
                         </p>
                       )}

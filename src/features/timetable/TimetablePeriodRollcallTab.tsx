@@ -17,6 +17,7 @@ import { getHolidayForDate } from '../../lib/thaiHolidays';
 import { BangkokClockSnapshot, getTimetableSlotActivityStatus } from '../../lib/timetableCalendar';
 import { getSlotAttendanceAndLeaveSummary } from '../../lib/timetableAttendanceStatus';
 import { TimetablePeriodRosterTable } from '../../components/TimetablePeriodRosterTable';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface TimetablePeriodRollcallTabProps {
   rollcallDate: string;
@@ -61,6 +62,7 @@ export const TimetablePeriodRollcallTab: React.FC<TimetablePeriodRollcallTabProp
   onRecordPeriodAttendance,
   renderRoomAndTermControls,
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang);
   const parsedRollcallDate = new Date(`${rollcallDate}T12:00:00`);
   const rollcallJsDay = Number.isNaN(parsedRollcallDate.getTime()) ? 1 : parsedRollcallDate.getDay();
   const rollcallWeekdayMap: Record<number, DayOfWeek> = {
@@ -98,7 +100,7 @@ export const TimetablePeriodRollcallTab: React.FC<TimetablePeriodRollcallTabProp
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-1.5 text-sm font-bold text-[var(--color-text-title)]">
             <UserCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span>เช็กชื่อรายคาบ</span>
+            <span>{isSchool ? 'เช็กชื่อรายคาบ' : `เช็กชื่อราย${terms.periodUnit}`}</span>
           </h2>
           <div className="flex flex-wrap items-center gap-2">
             <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--color-text-body)]">
@@ -146,7 +148,7 @@ export const TimetablePeriodRollcallTab: React.FC<TimetablePeriodRollcallTabProp
                       : 'bg-[var(--color-card-subtle)] text-[var(--color-text-title)] border-[var(--color-border)] hover:border-[var(--color-primary)]'
                   }`}
                 >
-                  <span className="font-mono text-[11px] opacity-90">คาบ {slot.periodNumber}</span>
+                  <span className="font-mono text-[11px] opacity-90">{terms.periodUnit} {slot.periodNumber}</span>
                   <span className="truncate max-w-[150px]">
                     {slot.courseCode} {slot.courseTitleTh}
                   </span>
@@ -170,12 +172,12 @@ export const TimetablePeriodRollcallTab: React.FC<TimetablePeriodRollcallTabProp
       {!rollcallDayKey ? (
         <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-xs text-[var(--color-text-muted)] space-y-2">
           <Calendar className="w-9 h-9 opacity-50" />
-          <p>วันที่เลือกตรงกับวันหยุดสุดสัปดาห์ (ไม่มีตารางเรียนปกติ)</p>
+          <p>วันที่เลือกตรงกับวันหยุดสุดสัปดาห์ ({isSchool ? 'ไม่มีตารางเรียนปกติ' : `ไม่มี${terms.operationsTitle}ปกติ`})</p>
         </div>
       ) : !activeRollcallSlot ? (
         <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-xs text-[var(--color-text-muted)] space-y-2">
           <BookOpen className="w-9 h-9 opacity-50" />
-          <p>ไม่พบคาบเรียนในวันและตัวกรองที่เลือก กรุณาเปลี่ยนวันที่หรือเลือกห้องเรียนอื่น</p>
+          <p>ไม่พบ{terms.periodUnit}ในวันและตัวกรองที่เลือก กรุณาเปลี่ยนวันที่หรือเลือก{terms.group}อื่น</p>
         </div>
       ) : (
         <TimetablePeriodRosterTable

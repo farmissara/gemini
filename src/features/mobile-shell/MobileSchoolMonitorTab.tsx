@@ -36,6 +36,7 @@ import {
 import AttendancePhoto from '../../components/AttendancePhoto';
 import { BaseModal } from '../../components/common/BaseModal';
 import type { NavTab } from '../../components/layout/Sidebar';
+import { getOrgTerms, normalizeOrganizationType } from '../../lib/orgTerminology';
 import { MobileSubPageHeader } from './MobileHeaderAndNav';
 import type { MobileTab } from './types';
 
@@ -96,6 +97,9 @@ export const MobileSchoolMonitorTab: React.FC<MobileSchoolMonitorTabProps> = ({
   leaveRequests,
   onJumpToDesktopTab,
 }) => {
+  const orgType = normalizeOrganizationType(activeSchool?.organizationType);
+  const orgTerms = getOrgTerms(orgType, lang);
+  const isSchoolOrg = orgType === 'school';
   const todayStr = getLocalDateString();
   const yesterdayStr = useMemo(
     () => getLocalDateString(new Date(Date.now() - 86_400_000)),
@@ -292,18 +296,14 @@ export const MobileSchoolMonitorTab: React.FC<MobileSchoolMonitorTabProps> = ({
           >
             <option value="all">
               {lang === 'th'
-                ? `ทั้งโรงเรียน (${snapshot.counts.all.total})`
+                ? `ทั้ง${orgTerms.orgUnit} (${snapshot.counts.all.total})`
                 : `All (${snapshot.counts.all.total})`}
             </option>
             <option value="students">
-              {lang === 'th'
-                ? `นักเรียน (${snapshot.counts.students.total})`
-                : `Students (${snapshot.counts.students.total})`}
+              {`${orgTerms.memberPlural} (${snapshot.counts.students.total})`}
             </option>
             <option value="teachers">
-              {lang === 'th'
-                ? `ครู/บุคลากร (${snapshot.counts.teachers.total})`
-                : `Staff (${snapshot.counts.teachers.total})`}
+              {`${orgTerms.leaderPlural} (${snapshot.counts.teachers.total})`}
             </option>
           </select>
         </div>
@@ -471,7 +471,7 @@ export const MobileSchoolMonitorTab: React.FC<MobileSchoolMonitorTabProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={lang === 'th' ? 'ค้นหาชื่อ, ห้องเรียน...' : 'Search name, room...'}
+              placeholder={lang === 'th' ? `ค้นหาชื่อ, ${orgTerms.groupSub}...` : `Search name, ${orgTerms.groupSub.toLowerCase()}...`}
               className="w-full h-9 pl-8 pr-8 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] text-xs text-[var(--color-text-title)] placeholder:text-[var(--color-text-muted)] focus:outline-hidden focus:ring-2 focus:ring-[var(--color-primary)]"
             />
             {searchQuery && (
@@ -509,8 +509,8 @@ export const MobileSchoolMonitorTab: React.FC<MobileSchoolMonitorTabProps> = ({
             {viewTab === 'checkins'
               ? ([
                   { id: 'all', th: 'ทั้งหมด', en: 'All' },
-                  { id: 'check_in', th: 'เข้าโรงเรียน', en: 'Check-in' },
-                  { id: 'check_out', th: 'ออกโรงเรียน', en: 'Check-out' },
+                  { id: 'check_in', th: isSchoolOrg ? 'เข้าโรงเรียน' : `เข้า${orgTerms.orgUnit}`, en: 'Check-in' },
+                  { id: 'check_out', th: isSchoolOrg ? 'ออกโรงเรียน' : `ออก${orgTerms.orgUnit}`, en: 'Check-out' },
                   { id: 'present', th: 'ตรงเวลา', en: 'On-time' },
                   { id: 'late', th: 'มาสาย', en: 'Late' },
                   { id: 'with_photo', th: 'มีรูป', en: 'Photo' },
@@ -570,7 +570,7 @@ export const MobileSchoolMonitorTab: React.FC<MobileSchoolMonitorTabProps> = ({
               </p>
               <p className="text-[11px] text-[var(--color-text-muted)]">
                 {lang === 'th'
-                  ? 'เมื่อนักเรียนหรือครูสแกนเข้า-ออก รายการจะปรากฏที่นี่ทันที'
+                  ? `เมื่อ${orgTerms.memberPlural}หรือ${orgTerms.leader}สแกนเข้า-ออก รายการจะปรากฏที่นี่ทันที`
                   : 'Records appear here automatically as people check in or out.'}
               </p>
             </div>
@@ -605,7 +605,7 @@ export const MobileSchoolMonitorTab: React.FC<MobileSchoolMonitorTabProps> = ({
                           )}
                           <span className="truncate">
                             {ev.personType === 'teacher'
-                              ? (lang === 'th' ? 'ครู/บุคลากร' : 'Staff')
+                              ? orgTerms.leaderPlural
                               : ev.departmentOrRoom}{' '}
                             · {isCheckout ? (lang === 'th' ? 'ออก' : 'Out') : (lang === 'th' ? 'เข้า' : 'In')}{' '}
                             {ev.timeLabel} {lang === 'th' ? 'น.' : ''}
@@ -704,8 +704,10 @@ export const MobileSchoolMonitorTab: React.FC<MobileSchoolMonitorTabProps> = ({
                             }`}
                           >
                             {person.personType === 'teacher'
-                              ? (lang === 'th' ? 'ครู' : 'Staff')
-                              : (lang === 'th' ? 'นร.' : 'Stu')}
+                              ? orgTerms.roleLabels.teacher
+                              : isSchoolOrg
+                                ? (lang === 'th' ? 'นร.' : 'Stu')
+                                : orgTerms.member}
                           </span>
                         </div>
                         <p className="text-[11px] text-[var(--color-text-muted)] truncate tabular-nums mt-0.5">
@@ -720,7 +722,7 @@ export const MobileSchoolMonitorTab: React.FC<MobileSchoolMonitorTabProps> = ({
                           {person.category === 'absent' && person.hasPendingLeave
                             ? ` · ${lang === 'th' ? 'มีใบลารออนุมัติ' : 'Pending leave'}`
                             : person.category === 'absent' && person.isExplicitAbsent
-                              ? ` · ${lang === 'th' ? 'บันทึกขาดเรียน' : 'Marked absent'}`
+                              ? ` · ${lang === 'th' ? (isSchoolOrg ? 'บันทึกขาดเรียน' : 'บันทึกขาด') : 'Marked absent'}`
                               : ''}
                         </p>
                       </div>
@@ -793,7 +795,7 @@ export const MobileSchoolMonitorTab: React.FC<MobileSchoolMonitorTabProps> = ({
                     <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                     <span className="truncate">
                       {selectedProofRecord.location.geofenceZoneName ||
-                        (lang === 'th' ? 'จุดสแกนโรงเรียน' : 'Campus Gate')}
+                        (isSchoolOrg ? (lang === 'th' ? 'จุดสแกนโรงเรียน' : 'Campus Gate') : (lang === 'th' ? `จุดสแกน${orgTerms.orgUnit}` : 'Check-in Zone'))}
                     </span>
                   </span>
                   {selectedProofRecord.location.distanceMeters !== undefined && (
@@ -818,8 +820,8 @@ export const MobileSchoolMonitorTab: React.FC<MobileSchoolMonitorTabProps> = ({
                   )}
                   <span>
                     {selectedProofRecord.recordType === 'check_out'
-                      ? (lang === 'th' ? 'ออกโรงเรียน' : 'Check-out')
-                      : (lang === 'th' ? 'เข้าโรงเรียน' : 'Check-in')}
+                      ? (isSchoolOrg ? (lang === 'th' ? 'ออกโรงเรียน' : 'Check-out') : (lang === 'th' ? `ออก${orgTerms.orgUnit}` : 'Check-out'))
+                      : (isSchoolOrg ? (lang === 'th' ? 'เข้าโรงเรียน' : 'Check-in') : (lang === 'th' ? `เข้า${orgTerms.orgUnit}` : 'Check-in'))}
                     {' · '}
                     {selectedProofRecord.status === 'present'
                       ? (lang === 'th' ? 'ตรงเวลา' : 'On-time')

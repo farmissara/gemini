@@ -60,6 +60,7 @@ import { getCourseType } from '../lib/courseClassification';
 import { calculateGrade } from '../lib/schoolSettings';
 import { getRawScoreFeedback, getStudentShortPrefixTh, isSpecialMoeGrade } from '../lib/moeGrading';
 import { printHtmlElementInIsolatedFrame } from '../lib/moeReportPdf';
+import { useOrgTerminology } from '../hooks/useOrgTerminology';
 
 interface Props {
   course: Course;
@@ -97,15 +98,17 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
   onUpdateGrade,
   onAddGrade,
 }) => {
+  const { isSchool, terms } = useOrgTerminology('th', school?.organizationType);
   const schoolId = school?.id || course.schoolId || '';
   const learningArea = useMemo(() => resolveMoeLearningArea(course), [course]);
   const courseType = getCourseType(course);
-  const courseTypeLabel =
-    courseType === 'core'
+  const courseTypeLabel = isSchool
+    ? courseType === 'core'
       ? 'รายวิชาพื้นฐาน'
       : courseType === 'activities'
-      ? 'กิจกรรมพัฒนาผู้เรียน'
-      : 'รายวิชาเพิ่มเติม';
+        ? 'กิจกรรมพัฒนาผู้เรียน'
+        : 'รายวิชาเพิ่มเติม'
+    : terms.course;
 
   const [sets, setSets] = useState<LearningIndicatorSet[]>([]);
   const [selectedSetId, setSelectedSetId] = useState('');
@@ -1024,7 +1027,9 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
 
     setShowRatioSyncBox(false);
     setSaveSuccess(
-      `ซิงค์คะแนนตัวชี้วัด (สัดส่วน ${formativeWeight}:${summativeWeight}) เข้าสมุดพกคะแนน ปพ.5 สำเร็จ ${updatedCount} คน`
+      isSchool
+        ? `ซิงค์คะแนนตัวชี้วัด (สัดส่วน ${formativeWeight}:${summativeWeight}) เข้าสมุดพกคะแนน ปพ.5 สำเร็จ ${updatedCount} คน`
+        : `ซิงค์คะแนนตัวชี้วัด (สัดส่วน ${formativeWeight}:${summativeWeight}) เข้า${terms.evaluationDoc} สำเร็จ ${updatedCount} คน`
     );
   };
 
@@ -1032,17 +1037,17 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
     if (sets.length === 0) return;
     const XLSX = await loadXlsx();
     const headers = [
-      'รหัสนักเรียน',
+      terms.memberIdLabel,
       'ชื่อ-นามสกุล',
-      'ห้องเรียน',
+      terms.groupSub,
       ...sets.map((s) => `${s.unitTitle || s.title} (เต็ม ${s.indicators.reduce((a, b) => a + b.maxScore, 0)})`),
-      'ระหว่างทาง',
-      'ปลายทาง',
+      isSchool ? 'ระหว่างทาง' : 'ระหว่างรอบ',
+      isSchool ? 'ปลายทาง' : 'ประเมินสรุปผล',
       'คะแนนรวมตัวชี้วัด',
       'คะแนนเต็มรวม',
       'ร้อยละ (%)',
       'ตัวชี้วัดที่ผ่าน',
-      'สถานะเกณฑ์ สพฐ.',
+      isSchool ? 'สถานะเกณฑ์ สพฐ.' : 'สถานะเกณฑ์ประเมิน',
     ];
     const rows = unitSummaryRows.map((row) => [
       row.student.studentIdNumber,
@@ -1055,7 +1060,7 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
       row.grandMax,
       `${row.grandPct}%`,
       `${row.passedIndicators}/${row.totalIndicators}`,
-      row.meetsObecSummativeRule ? `ผ่านเกณฑ์ (${row.feedback.labelTh})` : 'รอซ่อมเสริม/ปลายทางไม่ครบ',
+      row.meetsObecSummativeRule ? `ผ่านเกณฑ์ (${row.feedback.labelTh})` : 'รอประเมินซ้ำ/ข้อมูลไม่ครบ',
     ]);
     const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
     const wb = XLSX.utils.book_new();
@@ -1094,10 +1099,13 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
       <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-3 flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-0.5">
           <div className="text-xs text-[var(--color-text-muted)]">
-            {learningArea.nameTh} · {courseTypeLabel} · รหัสวิชา <span className="font-mono font-semibold">{course.code}</span>
+            {isSchool ? `${learningArea.nameTh} · ` : `${terms.orgUnit} · `}
+            {courseTypeLabel} · รหัส <span className="font-mono font-semibold">{course.code}</span>
           </div>
           <h3 className="text-sm font-bold text-[var(--color-text-title)]">
-            คะแนนตัวชี้วัดรายวิชามาตรฐาน สพฐ./ศธ. (ระหว่างทาง–ปลายทาง) · {course.titleTh}
+            {isSchool
+              ? `คะแนนตัวชี้วัดรายวิชามาตรฐาน สพฐ./ศธ. (ระหว่างทาง–ปลายทาง) · ${course.titleTh}`
+              : `บันทึกคะแนนและตัวชี้วัดสมรรถนะ (${terms.evaluation}) · ${course.titleTh}`}
           </h3>
         </div>
 
@@ -1117,7 +1125,9 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
               onClick={() => setViewMode('unit_summary')}
               className="seg-tab-btn px-3 py-1 text-xs"
             >
-              ประเมินผล &amp; เกณฑ์ สพฐ. ({Math.max(1, sets.length)} หน่วย)
+              {isSchool
+                ? `ประเมินผล & เกณฑ์ สพฐ. (${Math.max(1, sets.length)} หน่วย)`
+                : `ประเมินผล & สรุปเกณฑ์ (${Math.max(1, sets.length)} หน่วย)`}
             </button>
           </div>
 
@@ -1128,7 +1138,9 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
               className="btn-tool-tone px-2.5 py-1.5 text-xs whitespace-nowrap"
             >
               <BookOpen className="w-3.5 h-3.5" />
-              <span>จัดการคลังมาตรฐาน สพฐ./โรงเรียน</span>
+              <span>
+                {isSchool ? 'จัดการคลังมาตรฐาน สพฐ./โรงเรียน' : `จัดการคลังตัวชี้วัด${terms.orgUnit}`}
+              </span>
             </button>
           )}
 
@@ -1141,7 +1153,7 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
                   className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-semibold whitespace-nowrap cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
-                  <span>ส่งคะแนนเข้า ปพ.5</span>
+                  <span>{isSchool ? 'ส่งคะแนนเข้า ปพ.5' : `ส่งคะแนนเข้า${terms.evaluationDoc}`}</span>
                 </button>
               )}
               <button type="button" onClick={exportUnitIndicatorsExcel} className="btn-tool-tone px-2.5 py-1.5 text-xs">
@@ -1162,10 +1174,20 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
         <div className="rounded-xl border border-indigo-300 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/30 p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="space-y-0.5">
             <div className="font-bold text-indigo-950 dark:text-indigo-100">
-              คำนวณคะแนนตัวชี้วัดเข้าสมุดพกคะแนน / ปพ.5 ตามสัดส่วน สพฐ.
+              {isSchool
+                ? 'คำนวณคะแนนตัวชี้วัดเข้าสมุดพกคะแนน / ปพ.5 ตามสัดส่วน สพฐ.'
+                : `คำนวณคะแนนตัวชี้วัดเข้า${terms.evaluationDoc}ตามสัดส่วน`}
             </div>
             <div className="text-[11px] text-indigo-800 dark:text-indigo-300">
-              ระบบจะคิดร้อยละจากตัวชี้วัด<strong>ระหว่างทาง</strong>เป็นคะแนนเก็บ/กลางภาค และตัวชี้วัด<strong>ปลายทาง</strong>เป็นคะแนนสอบปลายภาคให้อัตโนมัติ
+              {isSchool ? (
+                <>
+                  ระบบจะคิดร้อยละจากตัวชี้วัด<strong>ระหว่างทาง</strong>เป็นคะแนนเก็บ/กลางภาค และตัวชี้วัด<strong>ปลายทาง</strong>เป็นคะแนนสอบปลายภาคให้อัตโนมัติ
+                </>
+              ) : (
+                <>
+                  ระบบจะคิดร้อยละจากตัวชี้วัด<strong>ระหว่างรอบ</strong>เป็นคะแนนปฏิบัติ และตัวชี้วัด<strong>สรุปผล</strong>เป็นคะแนนประเมินรอบให้อัตโนมัติ
+                </>
+              )}
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1174,9 +1196,15 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
               onChange={(e) => setObecRatioPreset(e.target.value as '70_30' | '80_20' | '60_40')}
               className="rounded-lg border border-indigo-300 dark:border-indigo-700 bg-[var(--color-card)] px-2.5 py-1.5 text-xs font-semibold"
             >
-              <option value="70_30">สัดส่วน 70 : 30 (ระหว่างทาง 70 / ปลายทาง 30)</option>
-              <option value="80_20">สัดส่วน 80 : 20 (ระหว่างทาง 80 / ปลายทาง 20)</option>
-              <option value="60_40">สัดส่วน 60 : 40 (ระหว่างทาง 60 / ปลายทาง 40)</option>
+              <option value="70_30">
+                {isSchool ? 'สัดส่วน 70 : 30 (ระหว่างทาง 70 / ปลายทาง 30)' : 'สัดส่วน 70 : 30 (ระหว่างรอบ 70 / สรุปผล 30)'}
+              </option>
+              <option value="80_20">
+                {isSchool ? 'สัดส่วน 80 : 20 (ระหว่างทาง 80 / ปลายทาง 20)' : 'สัดส่วน 80 : 20 (ระหว่างรอบ 80 / สรุปผล 20)'}
+              </option>
+              <option value="60_40">
+                {isSchool ? 'สัดส่วน 60 : 40 (ระหว่างทาง 60 / ปลายทาง 40)' : 'สัดส่วน 60 : 40 (ระหว่างรอบ 60 / สรุปผล 40)'}
+              </option>
             </select>
             <button
               type="button"
@@ -1184,7 +1212,7 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white font-semibold cursor-pointer"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>ยืนยันส่งเข้าเกรดรายวิชา</span>
+              <span>{isSchool ? 'ยืนยันส่งเข้าเกรดรายวิชา' : `ยืนยันส่งเข้า${terms.evaluation}`}</span>
             </button>
             <button
               type="button"
@@ -1223,15 +1251,17 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
         <div className="flex flex-wrap items-center gap-1.5">
           {canEdit && (
             <>
-              <button
-                type="button"
-                onClick={importObecUnits1To3}
-                disabled={saving}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer transition disabled:opacity-60"
-              >
-                <Layers className="w-3.5 h-3.5" />
-                <span>นำเข้ามาตรฐาน หน่วย 1–3 ({learningArea.shortTh})</span>
-              </button>
+              {isSchool && (
+                <button
+                  type="button"
+                  onClick={importObecUnits1To3}
+                  disabled={saving}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer transition disabled:opacity-60"
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  <span>นำเข้ามาตรฐาน หน่วย 1–3 ({learningArea.shortTh})</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={openCreateSetForm}
@@ -1322,8 +1352,12 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
               <SlidersHorizontal className="w-4 h-4 text-[var(--color-primary)]" />
               <span>
                 {editingSetId
-                  ? 'แก้ไขหน่วยการเรียนรู้และตัวชี้วัดมาตรฐาน (เพิ่ม / แก้ไข / ลบ / ตั้งเกณฑ์ผ่าน สพฐ.)'
-                  : 'สร้างหน่วยการเรียนรู้และตัวชี้วัดมาตรฐานใหม่'}
+                  ? isSchool
+                    ? 'แก้ไขหน่วยการเรียนรู้และตัวชี้วัดมาตรฐาน (เพิ่ม / แก้ไข / ลบ / ตั้งเกณฑ์ผ่าน สพฐ.)'
+                    : 'แก้ไขหน่วยประเมินและตัวชี้วัด (เพิ่ม / แก้ไข / ลบ / ตั้งเกณฑ์ผ่าน)'
+                  : isSchool
+                    ? 'สร้างหน่วยการเรียนรู้และตัวชี้วัดมาตรฐานใหม่'
+                    : 'สร้างหน่วยประเมินและตัวชี้วัดใหม่'}
               </span>
             </h4>
             <button
@@ -1348,25 +1382,25 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
             <input
               value={standardCode}
               onChange={(event) => setStandardCode(event.target.value)}
-              placeholder="รหัสมาตรฐาน เช่น ว 1.1 / ค 1.3"
+              placeholder={isSchool ? 'รหัสมาตรฐาน เช่น ว 1.1 / ค 1.3' : 'รหัสมาตรฐาน / KPI เช่น KPI-01'}
               className="px-3 py-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)]"
             />
             <input
               value={subjectArea}
               onChange={(event) => setSubjectArea(event.target.value)}
-              placeholder="กลุ่มสาระการเรียนรู้"
+              placeholder={isSchool ? 'กลุ่มสาระการเรียนรู้' : `หมวด${terms.course}`}
               className="px-3 py-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)]"
             />
             <input
               value={gradeLevel}
               onChange={(event) => setGradeLevel(event.target.value)}
-              placeholder="ระดับชั้น เช่น ป.6 / ม.3"
+              placeholder={isSchool ? 'ระดับชั้น เช่น ป.6 / ม.3' : `${terms.group} / ระดับ`}
               className="px-3 py-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)]"
             />
             <input
               value={unitTitle}
               onChange={(event) => setUnitTitle(event.target.value)}
-              placeholder="ชื่อหน่วยการเรียนรู้ (เช่น หน่วยที่ 1 ...)"
+              placeholder={isSchool ? 'ชื่อหน่วยการเรียนรู้ (เช่น หน่วยที่ 1 ...)' : 'ชื่อหน่วยประเมิน / รอบตัวชี้วัด'}
               className="px-3 py-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)]"
             />
             <label className="flex items-center gap-2 px-3 py-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-xs">
@@ -1382,8 +1416,10 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
           <div className="space-y-2">
             <div className="hidden md:grid md:grid-cols-[110px_1fr_135px_85px_95px_36px] gap-2 px-1 text-[11px] font-bold text-[var(--color-text-muted)]">
               <span>รหัสตัวชี้วัด</span>
-              <span>คำอธิบายตัวชี้วัด (ตามมาตรฐาน สพฐ. / สถานศึกษา)</span>
-              <span>ประเภทตามเกณฑ์ สพฐ.</span>
+              <span>
+                {isSchool ? 'คำอธิบายตัวชี้วัด (ตามมาตรฐาน สพฐ. / สถานศึกษา)' : `คำอธิบายตัวชี้วัด (${terms.orgUnit})`}
+              </span>
+              <span>{isSchool ? 'ประเภทตามเกณฑ์ สพฐ.' : 'ประเภทตัวชี้วัด'}</span>
               <span>คะแนนเต็ม</span>
               <span>เกณฑ์ผ่าน (%)</span>
               <span />
@@ -1520,7 +1556,7 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
       )}
 
       {/* Optional catalog quick import when empty or from Supabase catalog */}
-      {canEdit && (sets.length === 0 || catalogItems.length > 0) && (
+      {isSchool && canEdit && (sets.length === 0 || catalogItems.length > 0) && (
         <div className="rounded-xl border border-dashed border-[var(--color-border)] bg-[var(--color-card)] p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div>
             <div className="font-semibold text-[var(--color-text-title)]">
@@ -1553,8 +1589,12 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
       <BaseModal
         isOpen={showCatalogManager}
         onClose={() => setShowCatalogManager(false)}
-        title="คลังมาตรฐานตัวชี้วัด สพฐ. / หลักสูตรสถานศึกษา (ครู & Admin เพิ่ม ลบ แก้ไข ได้)"
-        subtitle="กำหนดตัวชี้วัดระหว่างทาง–ปลายทาง คะแนนเต็ม และเกณฑ์ผ่านขั้นต่ำ (%) แล้วดึงใช้กับรายวิชาได้ทันที"
+        title={
+          isSchool
+            ? 'คลังมาตรฐานตัวชี้วัด สพฐ. / หลักสูตรสถานศึกษา (ครู & Admin เพิ่ม ลบ แก้ไข ได้)'
+            : `คลังตัวชี้วัดสมรรถนะ / มาตรฐาน${terms.orgUnit} (${terms.leader} & Admin จัดการได้)`
+        }
+        subtitle="กำหนดตัวชี้วัด คะแนนเต็ม และเกณฑ์ผ่านขั้นต่ำ (%) แล้วดึงใช้กับรายการได้ทันที"
         icon={<BookOpen className="w-4 h-4 text-[var(--color-primary-text)]" />}
         maxWidthClass="max-w-4xl"
         bodyClassName="flex-1 min-h-0 flex flex-col overflow-hidden p-0"
@@ -1577,7 +1617,9 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
                   onChange={(e) => setCatalogAreaFilter(e.target.value)}
                   className="px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] font-semibold"
                 >
-                  <option value="all">ทุกกลุ่มสาระการเรียนรู้ ({schoolCatalog.length})</option>
+                  <option value="all">
+                    {isSchool ? `ทุกกลุ่มสาระการเรียนรู้ (${schoolCatalog.length})` : `ทุกหมวดตัวชี้วัด (${schoolCatalog.length})`}
+                  </option>
                   {MOE_LEARNING_AREAS.filter((a) => a.id !== 'activities').map((area) => (
                     <option key={area.id} value={area.nameTh}>
                       {area.nameTh}
@@ -1591,7 +1633,7 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
                   onClick={handleResetCatalogDefaults}
                   className="seg-tab-btn px-2.5 py-1.5 text-xs"
                 >
-                  คืนค่ามาตรฐาน สพฐ. เดิม
+                  {isSchool ? 'คืนค่ามาตรฐาน สพฐ. เดิม' : 'คืนค่าคลังตัวชี้วัดเริ่มต้น'}
                 </button>
                 <button
                   type="button"
@@ -1754,17 +1796,26 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
       <div ref={printAreaRef} className="space-y-3">
         {/* Print-only formal header */}
         <div className="hidden print:block border-b-2 border-slate-900 pb-3 mb-3 text-center">
-          <p className="text-xs font-bold">แบบบันทึกคะแนนตามตัวชี้วัดและการประเมินหน่วยการเรียนรู้ (สพฐ.)</p>
-          <h2 className="text-lg font-extrabold">โรงเรียน{school?.nameTh || systemConfig.schoolNameTh}</h2>
+          <p className="text-xs font-bold">
+            {isSchool
+              ? 'แบบบันทึกคะแนนตามตัวชี้วัดและการประเมินหน่วยการเรียนรู้ (สพฐ.)'
+              : `แบบบันทึกคะแนนตามตัวชี้วัดและผลการประเมิน (${terms.evaluationDoc})`}
+          </p>
+          <h2 className="text-lg font-extrabold">
+            {isSchool ? `โรงเรียน${school?.nameTh || systemConfig.schoolNameTh}` : school?.nameTh || systemConfig.schoolNameTh}
+          </h2>
           <p className="text-xs">
-            รายวิชา {course.code} {course.titleTh} ({courseTypeLabel}) · {learningArea.nameTh} · ปีการศึกษา {systemConfig.academicYear}
+            {course.code} {course.titleTh} ({courseTypeLabel})
+            {isSchool ? ` · ${learningArea.nameTh}` : ''} · {terms.termYearLabel} {systemConfig.academicYear}
           </p>
         </div>
 
         {viewMode === 'unit_summary' ? (
           sets.length === 0 ? (
             <div className="rounded-xl border border-dashed border-[var(--color-border)] p-8 text-center text-sm text-[var(--color-text-muted)]">
-              ยังไม่มีหน่วยการเรียนรู้ กรุณากดปุ่ม &quot;นำเข้ามาตรฐาน หน่วย 1–3&quot; ด้านบนเพื่อเริ่มต้น
+              {isSchool
+                ? 'ยังไม่มีหน่วยการเรียนรู้ กรุณากดปุ่ม "นำเข้ามาตรฐาน หน่วย 1–3" ด้านบนเพื่อเริ่มต้น'
+                : 'ยังไม่มีหน่วยตัวชี้วัด กรุณากดปุ่ม "เพิ่มหน่วย/ตัวชี้วัดใหม่" ด้านบนเพื่อเริ่มต้น'}
             </div>
           ) : (
             <div className="space-y-3">
@@ -1803,7 +1854,7 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
                     <tr>
                       <th className="px-3 py-2.5 text-center w-12 sticky left-0 z-10 bg-[var(--color-card-subtle)] print:static">ที่</th>
                       <th className="px-3 py-2.5 text-left min-w-[200px] sticky left-12 z-10 bg-[var(--color-card-subtle)] print:static">รหัส / ชื่อ-สกุล</th>
-                      <th className="px-2 py-2.5 text-center">ห้อง</th>
+                      <th className="px-2 py-2.5 text-center">{isSchool ? 'ห้อง' : terms.groupSub}</th>
                       {sets.map((s, idx) => {
                         const unitMax = s.indicators.reduce((sum, i) => sum + i.maxScore, 0);
                         return (
@@ -1815,11 +1866,11 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
                           </th>
                         );
                       })}
-                      <th className="px-2.5 py-2.5 text-center">ระหว่างทาง</th>
-                      <th className="px-2.5 py-2.5 text-center">ปลายทาง</th>
+                      <th className="px-2.5 py-2.5 text-center">{isSchool ? 'ระหว่างทาง' : 'ระหว่างรอบ'}</th>
+                      <th className="px-2.5 py-2.5 text-center">{isSchool ? 'ปลายทาง' : 'สรุปผล'}</th>
                       <th className="px-2.5 py-2.5 text-center bg-amber-50/70 dark:bg-amber-950/30">รวมทั้งหมด</th>
                       <th className="px-2.5 py-2.5 text-center">ผ่านตัวชี้วัด</th>
-                      <th className="px-2.5 py-2.5 text-center">เกณฑ์ สพฐ.</th>
+                      <th className="px-2.5 py-2.5 text-center">{isSchool ? 'เกณฑ์ สพฐ.' : 'เกณฑ์ประเมิน'}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--color-border)]">
@@ -1830,7 +1881,7 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
                       keepAllInDomForPrint
                       emptyState={
                         <p className="py-2 text-center text-[var(--color-text-muted)]">
-                          ไม่พบรายชื่อนักเรียนที่ลงทะเบียนในรายวิชานี้
+                          ไม่พบรายชื่อ{terms.member}ใน{terms.course}นี้
                         </p>
                       }
                       renderRow={(row, idx, hiddenClass) => (
@@ -1928,7 +1979,7 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
                 <thead className="bg-[var(--color-card-subtle)] border-b border-[var(--color-border)]">
                   <tr>
                     <th className="px-3 py-2 text-left sticky left-0 z-10 bg-[var(--color-card-subtle)] min-w-[210px] print:static">
-                      นักเรียน
+                      {terms.member}
                     </th>
                     {selectedSet.indicators.map((indicator) => {
                       const nature = inferIndicatorNature(indicator);
@@ -1944,7 +1995,7 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
                                   : 'text-emerald-700 dark:text-emerald-300'
                               }`}
                             >
-                              ({nature === 'summative' ? 'ปลายทาง' : 'ระหว่างทาง'})
+                              ({nature === 'summative' ? (isSchool ? 'ปลายทาง' : 'สรุปผล') : isSchool ? 'ระหว่างทาง' : 'ระหว่างรอบ'})
                             </span>
                           </div>
                           <div className="text-[11px] font-normal text-[var(--color-text-body)] line-clamp-2 mt-0.5">
@@ -1959,7 +2010,9 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
                     <th className="px-3 py-2 text-center min-w-[90px] bg-amber-50/70 dark:bg-amber-950/30">
                       รวมหน่วย
                     </th>
-                    <th className="px-3 py-2 text-center min-w-[100px]">ผลเกณฑ์ สพฐ.</th>
+                    <th className="px-3 py-2 text-center min-w-[100px]">
+                      {isSchool ? 'ผลเกณฑ์ สพฐ.' : 'ผลเกณฑ์ประเมิน'}
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--color-border)]">
@@ -2028,7 +2081,7 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
                             <StatusBadge
                               size="xs"
                               status="delayed"
-                              label={failedAnySummative ? `ซ่อมปลายทาง (${pct}%)` : `ไม่ผ่าน (${pct}%)`}
+                              label={failedAnySummative ? `ประเมินซ้ำ (${pct}%)` : `ไม่ผ่าน (${pct}%)`}
                             />
                           )}
                         </td>
@@ -2038,13 +2091,17 @@ export const LearningIndicatorAssessmentPanel: React.FC<Props> = ({
                 </tbody>
               </table>
               {roster.length === 0 && (
-                <div className="p-4 text-sm text-[var(--color-text-muted)]">ไม่พบนักเรียนในรายวิชานี้</div>
+                <div className="p-4 text-sm text-[var(--color-text-muted)]">
+                  ไม่พบ{terms.member}ใน{terms.course}นี้
+                </div>
               )}
             </div>
           </div>
         ) : (
           <div className="rounded-xl border border-dashed border-[var(--color-border)] p-8 text-center text-sm text-[var(--color-text-muted)]">
-            ยังไม่มีชุดตัวชี้วัดสำหรับรายวิชาและภาคเรียนนี้ กดปุ่ม &quot;นำเข้ามาตรฐาน หน่วย 1–3&quot; หรือ &quot;เพิ่มหน่วย/ตัวชี้วัดใหม่&quot; เพื่อเริ่มต้น
+            {isSchool
+              ? 'ยังไม่มีชุดตัวชี้วัดสำหรับรายวิชาและภาคเรียนนี้ กดปุ่ม "นำเข้ามาตรฐาน หน่วย 1–3" หรือ "เพิ่มหน่วย/ตัวชี้วัดใหม่" เพื่อเริ่มต้น'
+              : `ยังไม่มีชุดตัวชี้วัดสำหรับ${terms.course}และ${terms.termSemesterLabel}นี้ กดปุ่ม "เพิ่มหน่วย/ตัวชี้วัดใหม่" เพื่อเริ่มต้น`}
           </div>
         )}
       </div>

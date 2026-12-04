@@ -37,6 +37,7 @@ import {
   saveSchoolRegistrySigners,
   saveStudentRegistryAndQualitativeToDb,
 } from '../../lib/studentRegistryStore';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface ReportCardModalProps {
   student: Student;
@@ -55,6 +56,7 @@ export const ReportCardModal: React.FC<ReportCardModalProps> = ({
   school,
   onClose,
 }) => {
+  const { isSchool, terms, brand } = useOrgTerminology('th', school?.organizationType);
   const schoolId = school?.id || student.schoolId || 'default';
   const academicYear = systemConfig.academicYear || '2569';
   const semester = systemConfig.currentSemester || '1';
@@ -144,7 +146,9 @@ export const ReportCardModal: React.FC<ReportCardModalProps> = ({
       });
       setPdfNotice({
         type: 'success',
-        message: 'บันทึกรายชื่อผู้ลงนามและความเห็นครูที่ปรึกษาลงฐานข้อมูลทะเบียนนักเรียนแล้ว',
+        message: isSchool
+          ? 'บันทึกรายชื่อผู้ลงนามและความเห็นครูที่ปรึกษาลงฐานข้อมูลทะเบียนนักเรียนแล้ว'
+          : `บันทึกรายชื่อผู้ลงนามและความเห็น${terms.homeroomLeader}ลงฐานข้อมูล${terms.member}แล้ว`,
       });
     } catch {
       setPdfNotice({
@@ -165,7 +169,9 @@ export const ReportCardModal: React.FC<ReportCardModalProps> = ({
     setHomeroomRemark(synced.homeroomRemark);
     setPdfNotice({
       type: 'success',
-      message: 'ซิงค์ผลประเมินคุณลักษณะฯ การอ่านคิดวิเคราะห์เขียน สมรรถนะ และกิจกรรมจาก ปพ.๕/ปพ.๖ แล้ว',
+      message: isSchool
+        ? 'ซิงค์ผลประเมินคุณลักษณะฯ การอ่านคิดวิเคราะห์เขียน สมรรถนะ และกิจกรรมจาก ปพ.๕/ปพ.๖ แล้ว'
+        : `ซิงค์ผล${terms.evaluation}และความเห็นล่าสุดเรียบร้อยแล้ว`,
     });
   };
 
@@ -232,7 +238,9 @@ export const ReportCardModal: React.FC<ReportCardModalProps> = ({
       });
       setPdfNotice({
         type: 'success',
-        message: `สร้างและดาวน์โหลดไฟล์ PDF มาตรฐาน ศธ. เรียบร้อยแล้ว (${fileName})`,
+        message: isSchool
+          ? `สร้างและดาวน์โหลดไฟล์ PDF มาตรฐาน ศธ. เรียบร้อยแล้ว (${fileName})`
+          : `สร้างและดาวน์โหลดไฟล์ PDF (${terms.evaluationDoc}) เรียบร้อยแล้ว (${fileName})`,
       });
     } catch (err) {
       setPdfNotice({
@@ -252,7 +260,13 @@ export const ReportCardModal: React.FC<ReportCardModalProps> = ({
       isOpen={true}
       onClose={onClose}
       hideHeader
-      title={summary.isPrimary ? 'แบบรายงานผลการพัฒนาคุณภาพผู้เรียน' : 'Official Bilingual Transcript (ปพ.1)'}
+      title={
+        isSchool
+          ? summary.isPrimary
+            ? 'แบบรายงานผลการพัฒนาคุณภาพผู้เรียน'
+            : 'Official Bilingual Transcript (ปพ.1)'
+          : `${terms.evaluationDoc} (${terms.evaluation})`
+      }
       maxWidthClass="max-w-4xl"
       heightClass="max-h-[95dvh]"
       zIndexClass="z-[105]"
@@ -264,12 +278,15 @@ export const ReportCardModal: React.FC<ReportCardModalProps> = ({
             <Award className="w-5 h-5 text-indigo-400 shrink-0" />
             <div>
               <h3 className="text-sm font-bold">
-                {summary.isPrimary
-                  ? 'แบบรายงานผลการพัฒนาคุณภาพผู้เรียน (รายปี ป.1–ป.6)'
-                  : 'Official Bilingual Transcript (ใบแสดงผลการเรียน ปพ.1)'}
+                {isSchool
+                  ? summary.isPrimary
+                    ? 'แบบรายงานผลการพัฒนาคุณภาพผู้เรียน (รายปี ป.1–ป.6)'
+                    : 'Official Bilingual Transcript (ใบแสดงผลการเรียน ปพ.1)'
+                  : `${terms.evaluationDoc} — ${terms.evaluation}`}
               </h3>
               <p className="text-[11px] text-slate-300">
-                {getStudentShortPrefixTh(student)} {student.firstNameTh} {student.lastNameTh} • {student.studentIdNumber}
+                {isSchool ? `${getStudentShortPrefixTh(student)} ` : ''}
+                {student.firstNameTh} {student.lastNameTh} • {student.studentIdNumber}
               </p>
             </div>
           </div>
@@ -285,7 +302,7 @@ export const ReportCardModal: React.FC<ReportCardModalProps> = ({
               }`}
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>เกณฑ์ ศธ. &amp; ลงนาม</span>
+              <span>{isSchool ? 'เกณฑ์ ศธ. & ลงนาม' : 'ตั้งค่า & ผู้ลงนาม'}</span>
             </button>
             <button
               type="button"
@@ -294,7 +311,7 @@ export const ReportCardModal: React.FC<ReportCardModalProps> = ({
               className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1.5 shadow-md shadow-emerald-700/30 transition-all cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>{isGeneratingPdf ? 'กำลังสร้าง PDF...' : 'ดาวน์โหลด PDF (ศธ.)'}</span>
+              <span>{isGeneratingPdf ? 'กำลังสร้าง PDF...' : isSchool ? 'ดาวน์โหลด PDF (ศธ.)' : `ดาวน์โหลด PDF`}</span>
             </button>
             <button
               type="button"
@@ -342,7 +359,9 @@ export const ReportCardModal: React.FC<ReportCardModalProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-bold flex items-center gap-1.5 text-sky-300">
                 <FileCheck2 className="w-4 h-4" />
-                กำหนดผลประเมินองค์ประกอบหลักสูตรแกนกลางฯ (ศธ.) และผู้ลงนาม (ดึงค่าจาก ปพ.๕ / ปพ.๖ อัตโนมัติ)
+                {isSchool
+                  ? 'กำหนดผลประเมินองค์ประกอบหลักสูตรแกนกลางฯ (ศธ.) และผู้ลงนาม (ดึงค่าจาก ปพ.๕ / ปพ.๖ อัตโนมัติ)'
+                  : `กำหนดผล${terms.evaluation}และผู้ลงนามเอกสาร (${terms.evaluationDoc})`}
               </span>
               <div className="flex items-center gap-3">
                 <button
@@ -352,7 +371,7 @@ export const ReportCardModal: React.FC<ReportCardModalProps> = ({
                   className="inline-flex items-center gap-1 rounded-md bg-indigo-600 hover:bg-indigo-500 px-2.5 py-1 text-[11px] font-semibold text-white whitespace-nowrap cursor-pointer disabled:opacity-60"
                 >
                   <Save className="w-3 h-3" />
-                  <span>{isSavingSigners ? 'กำลังบันทึก...' : 'บันทึกลงฐานข้อมูลเด็ก'}</span>
+                  <span>{isSavingSigners ? 'กำลังบันทึก...' : isSchool ? 'บันทึกลงฐานข้อมูลเด็ก' : `บันทึกลงฐานข้อมูล${terms.member}`}</span>
                 </button>
                 <button
                   type="button"
@@ -360,7 +379,7 @@ export const ReportCardModal: React.FC<ReportCardModalProps> = ({
                   className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-300 hover:text-emerald-200 whitespace-nowrap cursor-pointer"
                 >
                   <RefreshCw className="w-3 h-3" />
-                  <span>ซิงค์จาก ปพ.๕/ปพ.๖</span>
+                  <span>{isSchool ? 'ซิงค์จาก ปพ.๕/ปพ.๖' : 'ซิงค์ข้อมูลล่าสุด'}</span>
                 </button>
                 <button
                   type="button"
@@ -423,22 +442,26 @@ export const ReportCardModal: React.FC<ReportCardModalProps> = ({
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <label className="space-y-1">
-                <span className="block text-[11px] text-slate-300">ชื่อนายทะเบียน / งานวัดผล (ไม่บังคับ)</span>
+                <span className="block text-[11px] text-slate-300">
+                  {isSchool ? 'ชื่อนายทะเบียน / งานวัดผล (ไม่บังคับ)' : 'ชื่อผู้ตรวจสอบ / นายทะเบียน (ไม่บังคับ)'}
+                </span>
                 <input
                   type="text"
                   value={registrarName}
                   onChange={(e) => setRegistrarName(e.target.value)}
-                  placeholder="เช่น นางสาวสุชาดา งานวัดผลและทะเบียน"
+                  placeholder={isSchool ? 'เช่น นางสาวสุชาดา งานวัดผลและทะเบียน' : 'ระบุชื่อผู้ตรวจสอบเอกสาร'}
                   className="w-full rounded-lg bg-slate-800 border border-slate-700 px-2.5 py-1.5 text-xs text-white placeholder-slate-500"
                 />
               </label>
               <label className="space-y-1">
-                <span className="block text-[11px] text-slate-300">ความเห็น / ข้อเสนอแนะครูที่ปรึกษา</span>
+                <span className="block text-[11px] text-slate-300">
+                  {isSchool ? 'ความเห็น / ข้อเสนอแนะครูที่ปรึกษา' : `ความเห็น / ข้อเสนอแนะ${terms.homeroomLeader}`}
+                </span>
                 <input
                   type="text"
                   value={homeroomRemark}
                   onChange={(e) => setHomeroomRemark(e.target.value)}
-                  placeholder="เช่น มีความตั้งใจเรียนและรับผิดชอบงานดีเยี่ยม"
+                  placeholder={isSchool ? 'เช่น มีความตั้งใจเรียนและรับผิดชอบงานดีเยี่ยม' : 'ระบุความเห็นและข้อเสนอแนะเพิ่มเติม'}
                   className="w-full rounded-lg bg-slate-800 border border-slate-700 px-2.5 py-1.5 text-xs text-white placeholder-slate-500"
                 />
               </label>
@@ -472,20 +495,26 @@ export const ReportCardModal: React.FC<ReportCardModalProps> = ({
                   </h2>
                   <p className="text-xs text-slate-600 mt-0.5">
                     {school?.province ? `${school.province} • ` : ''}
-                    {school?.code ? `รหัสสถานศึกษา ${school.code} • ` : ''}
-                    หลักสูตรแกนกลางการศึกษาขั้นพื้นฐาน พ.ศ. 2551 (ฉบับปรับปรุง 2560)
+                    {school?.code ? `${terms.orgCodeLabel} ${school.code} • ` : ''}
+                    {isSchool
+                      ? 'หลักสูตรแกนกลางการศึกษาขั้นพื้นฐาน พ.ศ. 2551 (ฉบับปรับปรุง 2560)'
+                      : `${brand.brandNameTh} · ${terms.evaluationDoc}`}
                   </p>
                 </div>
               </div>
 
               <div className="text-right">
                 <span className="inline-block px-3 py-1 bg-slate-100 text-slate-800 border border-slate-300 font-mono text-xs font-bold rounded">
-                  {summary.isPrimary ? 'ปพ.1 (ประเมินรายปี)' : 'ปพ.1 / TRANSCRIPT'}
+                  {isSchool
+                    ? summary.isPrimary
+                      ? 'ปพ.1 (ประเมินรายปี)'
+                      : 'ปพ.1 / TRANSCRIPT'
+                    : terms.evaluationDoc}
                 </span>
                 <p className="text-[11px] text-slate-600 mt-1 font-mono">
-                  {summary.isPrimary
+                  {isSchool && summary.isPrimary
                     ? `ปีการศึกษา ${systemConfig.academicYear} (รายปี)`
-                    : `AY ${systemConfig.academicYear} | ${formatSemesterLabel(systemConfig.currentSemester)}`}
+                    : `${terms.termYearLabel} ${systemConfig.academicYear} | ${isSchool ? formatSemesterLabel(systemConfig.currentSemester) : `${terms.termSemesterLabel} ${systemConfig.currentSemester}`}`}
                 </p>
                 <p className="text-[10px] text-slate-600 font-mono">
                   Ref: TR-{student.studentIdNumber}-{currentYear}
@@ -493,27 +522,35 @@ export const ReportCardModal: React.FC<ReportCardModalProps> = ({
               </div>
             </div>
 
-            {/* Student Info Box */}
+            {/* Student / Member Info Box */}
             <div className="mt-4 p-3 bg-slate-50 rounded-lg border border-slate-200 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
               <div>
-                <span className="text-slate-600 block text-[10px] uppercase font-bold">Student Name</span>
+                <span className="text-slate-600 block text-[10px] uppercase font-bold">
+                  {isSchool ? 'Student Name' : `${terms.member} Name`}
+                </span>
                 <span className="font-bold text-slate-900">
-                  {getStudentShortPrefixTh(student)} {student.firstNameTh} {student.lastNameTh}
+                  {isSchool ? `${getStudentShortPrefixTh(student)} ` : ''}
+                  {student.firstNameTh} {student.lastNameTh}
                 </span>
                 <span className="text-[11px] text-slate-700 block">
                   {student.firstNameEn} {student.lastNameEn}
                 </span>
               </div>
               <div>
-                <span className="text-slate-600 block text-[10px] uppercase font-bold">Student ID / National ID</span>
+                <span className="text-slate-600 block text-[10px] uppercase font-bold">
+                  {isSchool ? 'Student ID / National ID' : `${terms.memberIdLabel}`}
+                </span>
                 <span className="font-mono font-bold text-indigo-700">{student.studentIdNumber}</span>
                 <span className="text-[11px] text-slate-600 block font-mono">{student.nationalId || '-'}</span>
               </div>
               <div>
-                <span className="text-slate-600 block text-[10px] uppercase font-bold">Grade Level &amp; Room</span>
+                <span className="text-slate-600 block text-[10px] uppercase font-bold">
+                  {isSchool ? 'Grade Level & Room' : `${terms.group} & ${terms.groupSub}`}
+                </span>
                 <span className="font-semibold text-slate-900">{student.gradeLevel}</span>
                 <span className="text-[11px] text-slate-600 block">
-                  {student.room} • {getEducationStageLabelTh(summary.stage)}
+                  {student.room}
+                  {isSchool ? ` • ${getEducationStageLabelTh(summary.stage)}` : ''}
                 </span>
               </div>
               <div>
@@ -528,11 +565,13 @@ export const ReportCardModal: React.FC<ReportCardModalProps> = ({
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 border-l-4 border-indigo-700 pl-2">
-                {summary.isPrimary
-                  ? 'ผลการประเมินพัฒนาการและรายวิชา (รอบการประเมินรายปี • คะแนนดิบและร้อยละ)'
-                  : 'Academic Performance Record (ผลการเรียนรายภาคเรียน)'}
+                {isSchool
+                  ? summary.isPrimary
+                    ? 'ผลการประเมินพัฒนาการและรายวิชา (รอบการประเมินรายปี • คะแนนดิบและร้อยละ)'
+                    : 'Academic Performance Record (ผลการเรียนรายภาคเรียน)'
+                  : `บันทึก${terms.evaluation} (${terms.evaluationDoc})`}
               </h4>
-              {summary.isPrimary && (
+              {isSchool && summary.isPrimary && (
                 <span className="text-[11px] font-semibold text-sky-900 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded">
                   {summary.isEarlyPrimary
                     ? 'ป.1–ป.3: รายงานผลด้วยคะแนนดิบ (เต็ม 100) / ร้อยละ (%) และระดับพัฒนาการรายปี (ไม่คำนวณ GPA)'
@@ -727,33 +766,37 @@ export const ReportCardModal: React.FC<ReportCardModalProps> = ({
             {/* Section 2: MOE Core Curriculum Qualitative Assessment */}
             <div className="mt-4 space-y-2">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 border-l-4 border-emerald-700 pl-2">
-                ๒. สรุปผลการประเมินตามเกณฑ์มาตรฐานหลักสูตรแกนกลางฯ (ศธ.)
+                {isSchool
+                  ? '๒. สรุปผลการประเมินตามเกณฑ์มาตรฐานหลักสูตรแกนกลางฯ (ศธ.)'
+                  : `๒. สรุปผล${terms.evaluation}ภาพรวมและข้อเสนอแนะ`}
               </h4>
-              <div className="overflow-x-auto print:overflow-visible">
-              <table className="w-full text-left text-xs border-collapse border border-slate-300">
-                <tbody>
-                  <tr className="bg-slate-50 border-b border-slate-200">
-                    <td className="py-1.5 px-2.5 font-semibold text-slate-800">1. การอ่าน คิดวิเคราะห์ และเขียน</td>
-                    <td className="py-1.5 px-2.5 text-center font-bold text-emerald-700 w-36">{readingRating}</td>
-                  </tr>
-                  <tr className="border-b border-slate-200">
-                    <td className="py-1.5 px-2.5 font-semibold text-slate-800">2. คุณลักษณะอันพึงประสงค์ ๘ ประการ</td>
-                    <td className="py-1.5 px-2.5 text-center font-bold text-emerald-700 w-36">{attributeRating}</td>
-                  </tr>
-                  <tr className="bg-slate-50 border-b border-slate-200">
-                    <td className="py-1.5 px-2.5 font-semibold text-slate-800">3. สมรรถนะสำคัญของผู้เรียน ๕ ประการ</td>
-                    <td className="py-1.5 px-2.5 text-center font-bold text-emerald-700 w-36">{competencyRating}</td>
-                  </tr>
-                  <tr>
-                    <td className="py-1.5 px-2.5 font-semibold text-slate-800">4. กิจกรรมพัฒนาผู้เรียน (แนะแนว / ลูกเสือ-เนตรนารี / ชุมนุม / เพื่อสังคม)</td>
-                    <td className="py-1.5 px-2.5 text-center font-bold text-emerald-700 w-36">{activityResult}</td>
-                  </tr>
-                </tbody>
-              </table>
-              </div>
+              {isSchool && (
+                <div className="overflow-x-auto print:overflow-visible">
+                <table className="w-full text-left text-xs border-collapse border border-slate-300">
+                  <tbody>
+                    <tr className="bg-slate-50 border-b border-slate-200">
+                      <td className="py-1.5 px-2.5 font-semibold text-slate-800">1. การอ่าน คิดวิเคราะห์ และเขียน</td>
+                      <td className="py-1.5 px-2.5 text-center font-bold text-emerald-700 w-36">{readingRating}</td>
+                    </tr>
+                    <tr className="border-b border-slate-200">
+                      <td className="py-1.5 px-2.5 font-semibold text-slate-800">2. คุณลักษณะอันพึงประสงค์ ๘ ประการ</td>
+                      <td className="py-1.5 px-2.5 text-center font-bold text-emerald-700 w-36">{attributeRating}</td>
+                    </tr>
+                    <tr className="bg-slate-50 border-b border-slate-200">
+                      <td className="py-1.5 px-2.5 font-semibold text-slate-800">3. สมรรถนะสำคัญของผู้เรียน ๕ ประการ</td>
+                      <td className="py-1.5 px-2.5 text-center font-bold text-emerald-700 w-36">{competencyRating}</td>
+                    </tr>
+                    <tr>
+                      <td className="py-1.5 px-2.5 font-semibold text-slate-800">4. กิจกรรมพัฒนาผู้เรียน (แนะแนว / ลูกเสือ-เนตรนารี / ชุมนุม / เพื่อสังคม)</td>
+                      <td className="py-1.5 px-2.5 text-center font-bold text-emerald-700 w-36">{activityResult}</td>
+                    </tr>
+                  </tbody>
+                </table>
+                </div>
+              )}
               {homeroomRemark.trim() && (
                 <p className="text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
-                  <span className="font-bold">ความเห็นครูที่ปรึกษา:</span> {homeroomRemark.trim()}
+                  <span className="font-bold">{isSchool ? 'ความเห็นครูที่ปรึกษา:' : `ความเห็น${terms.homeroomLeader}:`}</span> {homeroomRemark.trim()}
                 </p>
               )}
             </div>
@@ -772,7 +815,7 @@ export const ReportCardModal: React.FC<ReportCardModalProps> = ({
                 <p className="hidden print:block font-bold text-slate-800 mt-2">
                   ({advisorName.trim() || '........................................'})
                 </p>
-                <p className="text-[11px] text-slate-600">ครูประจำชั้น / ครูที่ปรึกษา</p>
+                <p className="text-[11px] text-slate-600">{isSchool ? 'ครูประจำชั้น / ครูที่ปรึกษา' : terms.homeroomLeader}</p>
               </div>
 
               <div className="space-y-1">
@@ -781,13 +824,13 @@ export const ReportCardModal: React.FC<ReportCardModalProps> = ({
                   type="text"
                   value={registrarName}
                   onChange={(e) => setRegistrarName(e.target.value)}
-                  placeholder="(งานวัดผลและทะเบียน...)"
+                  placeholder={isSchool ? '(งานวัดผลและทะเบียน...)' : '(ผู้ตรวจสอบ / ฝ่ายทะเบียน...)'}
                   className="print:hidden w-full text-center font-bold text-slate-800 bg-transparent border-b border-slate-200 focus:outline-none focus:border-indigo-500 mt-1 text-xs"
                 />
                 <p className="hidden print:block font-bold text-slate-800 mt-2">
-                  ({registrarName.trim() || 'งานวัดผลและทะเบียน'})
+                  ({registrarName.trim() || (isSchool ? 'งานวัดผลและทะเบียน' : 'ฝ่ายทะเบียน / ประเมินผล')})
                 </p>
-                <p className="text-[11px] text-slate-600">นายทะเบียน • {issuedDateTh}</p>
+                <p className="text-[11px] text-slate-600">{isSchool ? 'นายทะเบียน' : 'ผู้ตรวจสอบ'} • {issuedDateTh}</p>
               </div>
 
               <div className="space-y-1">
@@ -796,13 +839,13 @@ export const ReportCardModal: React.FC<ReportCardModalProps> = ({
                   type="text"
                   value={principalName}
                   onChange={(e) => setPrincipalName(e.target.value)}
-                  placeholder="(ระบุชื่อผู้อำนวยการ...)"
+                  placeholder={isSchool ? '(ระบุชื่อผู้อำนวยการ...)' : `(ระบุชื่อผู้บริหาร${terms.orgUnit}...)`}
                   className="print:hidden w-full text-center font-bold text-slate-800 bg-transparent border-b border-slate-200 focus:outline-none focus:border-indigo-500 mt-1 text-xs"
                 />
                 <p className="hidden print:block font-bold text-slate-800 mt-2">
                   ({principalName.trim() || '........................................'})
                 </p>
-                <p className="text-[11px] text-slate-600">ผู้อำนวยการสถานศึกษา</p>
+                <p className="text-[11px] text-slate-600">{isSchool ? 'ผู้อำนวยการสถานศึกษา' : `ผู้บริหาร${terms.orgUnit}`}</p>
               </div>
             </div>
           </div>

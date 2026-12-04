@@ -54,6 +54,7 @@ import {
   TimetableViewMode,
 } from './types';
 import { SlotStaffStatusBadges } from './SlotStaffStatusBadges';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface TimetableClassroomGridTabProps {
   schoolId: string;
@@ -192,6 +193,7 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
   onClearTeacherScope,
   onClearScheduleFilters,
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang);
   const [isLandscapeExpanded, setIsLandscapeExpanded] = useState(false);
   const gridContainerRef = useRef<HTMLDivElement>(null);
 
@@ -223,9 +225,9 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
   };
 
   const scheduleTargetTitle = activeScheduleFilters
-    ? `${activeScheduleFilters.gradeLevel || 'ทุกระดับชั้น'} · ${activeScheduleFilters.classRoom || 'ทุกห้อง'} · ${activeScheduleFilters.teacherName || 'ครูทุกคน'}`
+    ? `${activeScheduleFilters.gradeLevel || (isSchool ? 'ทุกระดับชั้น' : `ทุก${terms.groupSub}`)} · ${activeScheduleFilters.classRoom || (isSchool ? 'ทุกห้อง' : `ทุก${terms.group}`)} · ${activeScheduleFilters.teacherName || (isSchool ? 'ครูทุกคน' : `${terms.leader}ทุกคน`)}`
     : selectedClassRoom === ALL_CLASSROOMS
-      ? `ตารางรวมทุกห้อง (${uniqueClassRooms.length})`
+      ? `${isSchool ? 'ตารางรวมทุกห้อง' : `ตารางรวมทุก${terms.group}`} (${uniqueClassRooms.length})`
       : selectedClassRoom;
 
   const homeroomTeachersForSelectedRoom =
@@ -249,19 +251,19 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
       <div className="hidden print:flex items-center justify-between gap-4 pb-2 mb-2 border-b-2 border-slate-700">
         <div>
           <h2 className="text-sm font-bold text-slate-900">
-            {schoolName ? `${schoolName} · ` : ''}ตารางเรียนและตารางสอน ({scheduleTargetTitle})
+            {schoolName ? `${schoolName} · ` : ''}{isSchool ? 'ตารางเรียนและตารางสอน' : terms.operationsTitle} ({scheduleTargetTitle})
           </h2>
           <p className="text-[11px] text-slate-700">
-            {formatSemesterLabel(viewSemester)} ปีการศึกษา {viewAcademicYear}
+            {formatSemesterLabel(viewSemester)} {terms.termYearLabel} {viewAcademicYear}
             {homeroomTeachersForSelectedRoom.length > 0
-              ? ` · ครูประจำชั้น: ${homeroomTeachersForSelectedRoom.map((t) => t.fullNameTh).join(', ')}`
+              ? ` · ${terms.homeroomLeader}: ${homeroomTeachersForSelectedRoom.map((t) => t.fullNameTh).join(', ')}`
               : ''}
-            {myCoursesOnly ? ' · เฉพาะรายวิชาที่รับผิดชอบสอน' : ''}
+            {myCoursesOnly ? (isSchool ? ' · เฉพาะรายวิชาที่รับผิดชอบสอน' : ` · เฉพาะ${terms.course}ที่รับผิดชอบ`) : ''}
           </p>
         </div>
         <div className="text-right text-[10px] text-slate-600 tabular-nums">
           <div>พิมพ์เมื่อ {formatShortThaiDate(todayBangkokDate)}</div>
-          <div>A4 แนวนอน · รวม {activeSlots.length} คาบ/สัปดาห์</div>
+          <div>A4 แนวนอน · รวม {activeSlots.length} {terms.periodUnit}/สัปดาห์</div>
         </div>
       </div>
 
@@ -270,20 +272,20 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
           <div className="flex flex-wrap items-center gap-2">
             {renderRoomAndTermControls()}
             <span className="print:hidden text-xs text-[var(--color-text-muted)] tabular-nums">
-              แสดง <strong className="tone-text">{activeSlots.length}</strong> คาบ/สัปดาห์
+              แสดง <strong className="tone-text">{activeSlots.length}</strong> {terms.periodUnit}/สัปดาห์
               {myCoursesOnly && (
-                <span className="ml-1 text-[11px] font-semibold tone-text">· เฉพาะวิชาที่สอน</span>
+                <span className="ml-1 text-[11px] font-semibold tone-text">· {isSchool ? 'เฉพาะวิชาที่สอน' : `เฉพาะ${terms.course}ที่ดูแล`}</span>
               )}
             </span>
             {selectedClassRoom && selectedClassRoom !== ALL_CLASSROOMS && !activeScheduleFilters && (
               homeroomTeachersForSelectedRoom.length > 0 ? (
                 <span className="print:hidden inline-flex items-center gap-1 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-200">
                   <UserCheck className="h-3 w-3 shrink-0" />
-                  <span>ครูประจำชั้น: {homeroomTeachersForSelectedRoom.map((t) => t.fullNameTh).join(', ')}</span>
+                  <span>{terms.homeroomLeader}: {homeroomTeachersForSelectedRoom.map((t) => t.fullNameTh).join(', ')}</span>
                 </span>
               ) : isAdmin ? (
                 <span className="print:hidden text-[11px] text-[var(--color-text-muted)]">
-                  · ยังไม่ระบุครูประจำชั้น
+                  · ยังไม่ระบุ{terms.homeroomLeader}
                 </span>
               ) : null
             )}
@@ -330,7 +332,7 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                     className="btn-action-primary px-3 py-1.5"
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    <span>เพิ่มคาบ</span>
+                    <span>เพิ่ม{terms.periodUnit}</span>
                   </button>
                 ) : showCheckinBtn && targetSlot ? (
                   <button
@@ -349,14 +351,14 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                     )}
                     <span>
                       {activeSlotToday
-                        ? `เช็คอินคาบ ${activeSlotToday.periodNumber} (ถึงเวลา)`
-                        : 'เช็คอิน/เอาท์รายคาบ'}
+                        ? `เช็คอิน${terms.periodUnit} ${activeSlotToday.periodNumber} (ถึงเวลา)`
+                        : `เช็คอิน/เอาท์ราย${terms.periodUnit}`}
                     </span>
                   </button>
                 ) : null}
 
                 <TableActionMenu
-                  ariaLabel="เครื่องมือ & ส่งออกตารางสอน"
+                  ariaLabel={`เครื่องมือ & ส่งออก${terms.operationsTitle}`}
                   size="md"
                   menuWidth={260}
                   items={[
@@ -365,8 +367,8 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                           {
                             id: 'period_checkin_menu',
                             label: activeSlotToday
-                              ? `เช็คอินคาบ ${activeSlotToday.periodNumber} (ถึงเวลา)`
-                              : 'เช็คอิน/เอาท์รายคาบ',
+                              ? `เช็คอิน${terms.periodUnit} ${activeSlotToday.periodNumber} (ถึงเวลา)`
+                              : `เช็คอิน/เอาท์ราย${terms.periodUnit}`,
                             icon: nextType === 'check_out' ? <LogOut className="h-3.5 w-3.5" /> : <LogIn className="h-3.5 w-3.5" />,
                             variant: 'primary' as const,
                             onClick: () => triggerSlotCheckin(targetSlot, todayBangkokDate, nextType),
@@ -390,7 +392,7 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                     },
                     {
                       id: 'print_a4',
-                      label: lang === 'th' ? 'พิมพ์ตารางเรียน A4 (แนวนอน)' : 'Print A4 Landscape',
+                      label: lang === 'th' ? (isSchool ? 'พิมพ์ตารางเรียน A4 (แนวนอน)' : `พิมพ์${terms.operationsTitle} A4 (แนวนอน)`) : 'Print A4 Landscape',
                       icon: <Printer className="h-3.5 w-3.5" />,
                       onClick: () => printTimetableLandscape(),
                     },
@@ -398,7 +400,7 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                       ? [
                           {
                             id: 'period_settings',
-                            label: 'ตั้งเวลาคาบเรียนมาตรฐาน',
+                            label: isSchool ? 'ตั้งเวลาคาบเรียนมาตรฐาน' : `ตั้งเวลา${terms.periodUnit}มาตรฐาน`,
                             icon: <Clock className="h-3.5 w-3.5" />,
                             dividerBefore: true,
                             onClick: () => openPeriodSettingsModal(),
@@ -407,7 +409,7 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                             ? [
                                 {
                                   id: 'add_room',
-                                  label: 'เพิ่มห้องเรียนใหม่',
+                                  label: isSchool ? 'เพิ่มห้องเรียนใหม่' : `เพิ่ม${terms.group}ใหม่`,
                                   icon: <Plus className="h-3.5 w-3.5" />,
                                   onClick: onTriggerAddRoom,
                                 },
@@ -417,7 +419,7 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                             ? [
                                 {
                                   id: 'edit_academic_period',
-                                  label: 'ตั้งค่าปีการศึกษา / เทอม',
+                                  label: isSchool ? 'ตั้งค่าปีการศึกษา / เทอม' : `ตั้งค่า${terms.termYearLabel} / ${terms.termSemesterLabel}`,
                                   icon: <Calendar className="h-3.5 w-3.5" />,
                                   onClick: onOpenAcademicPeriodEditor,
                                 },
@@ -431,7 +433,7 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                             ? [
                                 {
                                   id: 'auto_timetable_solver',
-                                  label: 'จัดตารางสอนอัตโนมัติ (Auto-Solver)',
+                                  label: isSchool ? 'จัดตารางสอนอัตโนมัติ (Auto-Solver)' : `จัด${terms.operationsTitle}อัตโนมัติ (Auto-Solver)`,
                                   icon: <Wand2 className="h-3.5 w-3.5" />,
                                   variant: 'primary' as const,
                                   dividerBefore: true,
@@ -526,12 +528,12 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
                 <span>
                   {myCoursesOnly && unfilteredRoomSlotCount > 0
-                    ? `ตัวกรอง "เฉพาะวิชาที่ฉันสอน" กำลังซ่อนตารางอยู่ (พบ ${unfilteredRoomSlotCount} คาบในมุมมองนี้)`
+                    ? `ตัวกรอง "${isSchool ? 'เฉพาะวิชาที่ฉันสอน' : `เฉพาะ${terms.course}ที่ฉันดูแล`}" กำลังซ่อนตารางอยู่ (พบ ${unfilteredRoomSlotCount} ${terms.periodUnit}ในมุมมองนี้)`
                     : slots.length > 0
-                      ? `ไม่พบคาบเรียนสำหรับ "${scheduleTargetTitle}" ใน${formatSemesterLabel(viewSemester)} ปีการศึกษา ${viewAcademicYear} (แต่มีข้อมูลในห้องอื่น ${slots.length} คาบ)`
+                      ? `ไม่พบ${terms.periodUnit}สำหรับ "${scheduleTargetTitle}" ใน${formatSemesterLabel(viewSemester)} ${terms.termYearLabel} ${viewAcademicYear} (แต่มีข้อมูลใน${isSchool ? 'ห้องอื่น' : `${terms.group}อื่น`} ${slots.length} ${terms.periodUnit})`
                       : otherTermSlotSummaries.length > 0
-                        ? `ยังไม่มีตารางสอนใน${formatSemesterLabel(viewSemester)} ปีการศึกษา ${viewAcademicYear} แต่พบข้อมูลตารางสอนในภาคเรียนอื่น`
-                        : `ยังไม่มีข้อมูลตารางสอนใน${formatSemesterLabel(viewSemester)} ปีการศึกษา ${viewAcademicYear}`}
+                        ? `ยังไม่มี${terms.operationsTitle}ใน${formatSemesterLabel(viewSemester)} ${terms.termYearLabel} ${viewAcademicYear} แต่พบข้อมูลใน${terms.termSemesterLabel}อื่น`
+                        : `ยังไม่มีข้อมูล${terms.operationsTitle}ใน${formatSemesterLabel(viewSemester)} ${terms.termYearLabel} ${viewAcademicYear}`}
                 </span>
               </div>
               {(roomsWithSlotsInTerm.length > 0 || otherTermSlotSummaries.length > 0) && (
@@ -539,7 +541,7 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                   {roomsWithSlotsInTerm.length > 0 && onSelectClassRoom && (
                     <>
                       <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-300">
-                        ห้องที่มีตารางในเทอมนี้:
+                        {isSchool ? 'ห้องที่มีตารางในเทอมนี้:' : `${terms.group}ที่มีตารางใน${terms.termSemesterLabel}นี้:`}
                       </span>
                       {(!isPersonalViewer || uniqueClassRooms.length > 1) && selectedClassRoom !== ALL_CLASSROOMS && (
                         <button
@@ -547,7 +549,7 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                           onClick={() => onSelectClassRoom(ALL_CLASSROOMS)}
                           className="rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 px-2 py-0.5 text-[11px] font-bold text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50 cursor-pointer"
                         >
-                          ทุกห้อง ({slots.length} คาบ)
+                          {isSchool ? 'ทุกห้อง' : `ทุก${terms.group}`} ({slots.length} {terms.periodUnit})
                         </button>
                       )}
                       {roomsWithSlotsInTerm.slice(0, 8).map((item) => (
@@ -557,7 +559,7 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                           onClick={() => onSelectClassRoom(item.room)}
                           className="rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50 cursor-pointer"
                         >
-                          {item.room} ({item.count} คาบ)
+                          {item.room} ({item.count} {terms.periodUnit})
                         </button>
                       ))}
                     </>
@@ -565,7 +567,7 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                   {slots.length === 0 && otherTermSlotSummaries.length > 0 && onSelectAcademicPeriod && (
                     <>
                       <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-300">
-                        เปิดดูเทอมที่มีข้อมูล:
+                        เปิดดู{terms.termSemesterLabel}ที่มีข้อมูล:
                       </span>
                       {otherTermSlotSummaries.map((period) => (
                         <button
@@ -574,7 +576,7 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                           onClick={() => onSelectAcademicPeriod(period.key)}
                           className="rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 px-2 py-0.5 text-[11px] font-bold text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50 cursor-pointer"
                         >
-                          {formatSemesterLabel(period.semester)} · {period.academicYear} ({period.count} คาบ)
+                          {formatSemesterLabel(period.semester)} · {period.academicYear} ({period.count} {terms.periodUnit})
                         </button>
                       ))}
                     </>
@@ -589,7 +591,7 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                   onClick={onClearTeacherScope}
                   className="rounded-lg bg-amber-600 hover:bg-amber-700 px-2.5 py-1 text-[11px] font-bold text-white cursor-pointer"
                 >
-                  {isAdmin ? 'แสดงทั้งโรงเรียน' : 'แสดงทุกวิชาที่เข้าถึงได้'}
+                  {isAdmin ? `แสดงทั้ง${terms.orgUnit}` : `แสดงทุก${terms.course}ที่เข้าถึงได้`}
                 </button>
               )}
               {activeScheduleFilters && onClearScheduleFilters && (
@@ -611,11 +613,11 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
           >
             <thead className="sticky top-0 z-10 bg-[var(--color-card-subtle)] shadow-[0_1px_0_var(--color-border)]">
               <tr className="border-b border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[11px] text-[var(--color-text-body)] uppercase">
-                <th className="p-1.5 w-24 text-center font-bold text-[var(--color-text-title)]">วัน / คาบ</th>
+                <th className="p-1.5 w-24 text-center font-bold text-[var(--color-text-title)]">วัน / {terms.periodUnit}</th>
                 {orderedSchoolPeriods.map((period) => (
                   <th key={period.periodNumber} className={`p-1.5 text-center font-medium ${period.isBreak ? 'bg-amber-100 dark:bg-amber-950 text-amber-950 dark:text-amber-200 w-20' : ''}`}>
                     <div className={`font-bold leading-tight ${period.isBreak ? 'text-amber-950 dark:text-amber-200 text-[10px]' : 'text-[var(--color-text-title)]'}`}>
-                      {period.labelTh || (period.isBreak ? 'พักกลางวัน' : `คาบ ${period.periodNumber}`)}
+                      {period.labelTh || (period.isBreak ? 'พักกลางวัน' : `${terms.periodUnit} ${period.periodNumber}`)}
                     </div>
                     <div className={`text-[10px] font-mono mt-0.5 whitespace-nowrap ${period.isBreak ? 'text-amber-900 dark:text-amber-300 text-[9px]' : 'text-[var(--color-text-muted)]'}`}>
                       {`${period.startTime} - ${period.endTime}`}
@@ -624,7 +626,7 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                 ))}
                 {!isPersonalViewer && (
                   <th className="p-1.5 w-32 text-center font-bold text-[var(--color-text-title)] print:hidden">
-                    สถานะการเข้าเรียน
+                    {isSchool ? 'สถานะการเข้าเรียน' : 'สถานะการเข้าเวลา'}
                   </th>
                 )}
               </tr>
@@ -730,7 +732,7 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                                         <span className="shrink-0 font-mono text-[10px] font-bold tracking-wider px-1.5 py-0.5 rounded bg-slate-900 text-white">
                                           {slot.courseCode}
                                         </span>
-                                        <span title="ชั้น/ห้องเรียน" className="truncate rounded bg-white/70 px-1 py-0.5 text-[9px] font-bold text-slate-800 dark:bg-slate-900/70 dark:text-white">
+                                        <span title={terms.group} className="truncate rounded bg-white/70 px-1 py-0.5 text-[9px] font-bold text-slate-800 dark:bg-slate-900/70 dark:text-white">
                                           {slot.classRoom}
                                         </span>
                                       </div>
@@ -742,7 +744,7 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                                               event.stopPropagation();
                                               setSelectedConflictSlotId(slot.id);
                                             }}
-                                            aria-label={`ดูข้อขัดแย้งของคาบ ${slot.courseTitleTh}`}
+                                            aria-label={`ดูข้อขัดแย้งของ${terms.periodUnit} ${slot.courseTitleTh}`}
                                             title="ดูรายละเอียดข้อขัดแย้ง"
                                             className="relative z-10 shrink-0 rounded p-0.5 text-amber-700 hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-amber-900 cursor-pointer"
                                           >
@@ -755,18 +757,18 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                                             onClick={(e) => {
                                               e.stopPropagation();
                                               setPendingSlotConfirm({
-                                                title: 'ยืนยันการลบคาบเรียน',
-                                                description: `ต้องการลบคาบเรียน ${slot.courseCode} (${slot.courseTitleTh}) ออกจากตารางสอนหรือไม่?`,
-                                                confirmLabel: 'ลบคาบเรียน',
+                                                title: `ยืนยันการลบ${terms.periodUnit}`,
+                                                description: `ต้องการลบ ${slot.courseCode} (${slot.courseTitleTh}) ออกจาก${terms.operationsTitle}หรือไม่?`,
+                                                confirmLabel: `ลบ${terms.periodUnit}`,
                                                 tone: 'danger',
                                                 onConfirm: async () => {
                                                   await onDeleteSlot(slot.id);
                                                 },
                                               });
                                             }}
-                                            aria-label={`ลบคาบ ${slot.courseTitleTh}`}
+                                            aria-label={`ลบ${terms.periodUnit} ${slot.courseTitleTh}`}
                                             className="p-1 rounded-md bg-rose-700 hover:bg-rose-800 text-white opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition shadow-sm cursor-pointer shrink-0"
-                                            title="ลบคาบนี้"
+                                            title={`ลบ${terms.periodUnit}นี้`}
                                           >
                                             <Trash2 className="w-2.5 h-2.5" />
                                           </button>
@@ -775,7 +777,7 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                                     </div>
                                     {slotActivity.isActive && (
                                       <div className="mt-1 inline-flex items-center gap-1 rounded bg-rose-600 px-1.5 py-0.5 text-[9px] font-bold text-white tabular-nums">
-                                        <span>ถึงคาบเรียน{slotActivity.remainingMinutes !== null ? ` · เหลือ ${slotActivity.remainingMinutes} น.` : ''}</span>
+                                        <span>{isSchool ? 'ถึงคาบเรียน' : `ถึง${terms.periodUnit}`}{slotActivity.remainingMinutes !== null ? ` · เหลือ ${slotActivity.remainingMinutes} น.` : ''}</span>
                                       </div>
                                     )}
                                     <h4 className={`${isAllClassroomsView ? 'text-[10px]' : 'text-[11px]'} font-bold mt-1 line-clamp-1 leading-tight`}>
@@ -793,13 +795,13 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                                       <span className="truncate">{formatSlotTeachersDisplay(slot)}</span>
                                       {getSlotTeachers(slot).length > 1 && (
                                         <span className="shrink-0 rounded bg-white/75 px-1 text-[8px] font-bold text-emerald-800 dark:bg-slate-900/70 dark:text-emerald-300">
-                                          สอนคู่
+                                          {isSchool ? 'สอนคู่' : 'ดูแลร่วม'}
                                         </span>
                                       )}
                                     </div>
-                                    <div className="flex items-center gap-1 truncate" title={`ห้องสถานที่: ${slot.room || 'ไม่ระบุ'}`}>
+                                    <div className="flex items-center gap-1 truncate" title={`สถานที่: ${slot.room || 'ไม่ระบุ'}`}>
                                       <MapPin className="w-2.5 h-2.5 shrink-0" />
-                                      <span className="truncate">{slot.room || 'ไม่ระบุห้องสถานที่'}</span>
+                                      <span className="truncate">{slot.room || 'ไม่ระบุสถานที่'}</span>
                                     </div>
                                     <SlotStaffStatusBadges
                                       slot={slot}
@@ -825,7 +827,7 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                                           setPeriodRosterTarget({ slot, date: day.date });
                                         }}
                                         className="w-full min-h-[28px] inline-flex items-center justify-center gap-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 px-2 py-1 text-[10px] font-bold text-white shadow-xs cursor-pointer transition"
-                                        title="ดูรายชื่อนักเรียนและเช็กชื่อรายคาบนี้ได้ทันที"
+                                        title={`ดูรายชื่อ${terms.member}และเช็กชื่อราย${terms.periodUnit}นี้ได้ทันที`}
                                       >
                                         <UserCheck className="w-3 h-3 shrink-0" />
                                         <span>รายชื่อ / เช็กชื่อ</span>
@@ -858,8 +860,8 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                                           {slotCheckStatus.hasCheckIn && slotCheckStatus.hasCheckOut
                                             ? 'เช็คอิน/เอาท์แล้ว'
                                             : nextCheckType === 'check_out'
-                                              ? 'เช็คเอาท์คาบ'
-                                              : 'เช็คอินเข้าคาบ'}
+                                              ? `เช็คเอาท์${terms.periodUnit}`
+                                              : `เช็คอินเข้า${terms.periodUnit}`}
                                         </span>
                                       </button>
                                     </div>
@@ -905,9 +907,9 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                       return (
                         <td className="p-2 border-l border-[var(--color-border)] align-middle text-[10px] print:hidden">
                           {rowHoliday ? (
-                            <StatusBadge size="xs" status="delayed" label="งดสอน (วันหยุด)" />
+                            <StatusBadge size="xs" status="delayed" label={isSchool ? 'งดสอน (วันหยุด)' : 'หยุด (วันหยุด)'} />
                           ) : dayAllSlots.length === 0 ? (
-                            <StatusBadge size="xs" status="neutral" label="ไม่มีคาบสอน" />
+                            <StatusBadge size="xs" status="neutral" label={isSchool ? 'ไม่มีคาบสอน' : `ไม่มี${terms.periodUnit}`} />
                           ) : (
                             <div className="space-y-1.5">
                               <div className="flex flex-wrap gap-1 tabular-nums">
@@ -918,7 +920,7 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                                       status={checkedSlotsCount >= dayAllSlots.length ? 'complete' : 'pending'}
                                       label={`เช็กแล้ว ${checkedSlotsCount}/${dayAllSlots.length}`}
                                     />
-                                    <StatusBadge size="xs" status="complete" label={`มา ${totalPresentMarks}`} />
+                                    <StatusBadge size="xs" status="complete" label={`${isSchool ? 'มา' : 'เข้า'} ${totalPresentMarks}`} />
                                     {totalLeaveMarks > 0 && (
                                       <StatusBadge size="xs" status="info" label={`ลา ${totalLeaveMarks}`} />
                                     )}
@@ -927,20 +929,20 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                                     )}
                                   </>
                                 ) : (
-                                  <StatusBadge size="xs" status="pending" label={`รอเช็ก ${dayAllSlots.length} คาบ`} />
+                                  <StatusBadge size="xs" status="pending" label={`รอเช็ก ${dayAllSlots.length} ${terms.periodUnit}`} />
                                 )}
                                 {teacherLeaveSlots > 0 && (
-                                  <StatusBadge size="xs" status="delayed" label={`ครูลา ${teacherLeaveSlots}`} />
+                                  <StatusBadge size="xs" status="delayed" label={`${isSchool ? 'ครูลา' : `${terms.leader}ลา`} ${teacherLeaveSlots}`} />
                                 )}
                                 {teacherCheckedSlots > 0 && day.date <= todayBangkokDate && (
                                   <StatusBadge
                                     size="xs"
                                     status="complete"
-                                    label={`ครูเข้า ${teacherCheckedSlots}/${dayAllSlots.length}`}
+                                    label={`${isSchool ? 'ครูเข้า' : `${terms.leader}เข้า`} ${teacherCheckedSlots}/${dayAllSlots.length}`}
                                   />
                                 )}
                                 {maxStudentLeavesOnDay > 0 && checkedSlotsCount === 0 && (
-                                  <StatusBadge size="xs" status="pending" label={`นร.ลา ${maxStudentLeavesOnDay}`} />
+                                  <StatusBadge size="xs" status="pending" label={`${isSchool ? 'นร.ลา' : `${terms.member}ลา`} ${maxStudentLeavesOnDay}`} />
                                 )}
                               </div>
                               <button

@@ -60,6 +60,7 @@ import type {
 import type { SchoolPermissionsState } from '../../lib/schoolPermissions';
 import type { CityDistrictId } from '../../lib/lifeCityEngine';
 import { getPackageLevelLabel, isProgramModeEnabledByFeatureFlags, isTabEnabledByFeatureFlags } from '../../lib/schoolFeatureFlags';
+import { getOrgTerms } from '../../lib/orgTerminology';
 import { saveSuperAdminSetting, saveSuperAdminSettings } from '../../lib/superAdminSettings';
 import { appendAuditLog } from '../../lib/auditLog';
 import { ViewErrorBoundary } from '../../components/common/ViewErrorBoundary';
@@ -465,6 +466,7 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
   } = props;
 
   const isDeveloperPlatformMode = currentRole === 'super_admin' && !isSuperAdminSchoolView;
+  const orgTerms = getOrgTerms(activeSchool?.organizationType, lang);
   const [schoolFarmLaunchTarget, setSchoolFarmLaunchTarget] = React.useState<{
     mode: 'farm' | 'city';
     district?: CityDistrictId;
@@ -886,7 +888,7 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                 <StudyStreakQuestPassView
                   lang={lang}
                   currentRole={currentRole}
-                  currentUserName={currentUser?.fullNameTh || currentUser?.fullNameEn || 'นักเรียน'}
+                  currentUserName={currentUser?.fullNameTh || currentUser?.fullNameEn || orgTerms.member}
                   schoolId={activeSchool.id}
                   currentUser={currentUser}
                   playerScores={viewPlayerScores}
@@ -931,7 +933,7 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                   questions={schoolQuestions}
                   lang={lang}
                   currentRole={currentRole}
-                  currentUserName={currentUser?.fullNameTh || currentUser?.fullNameEn || 'นักเรียน'}
+                  currentUserName={currentUser?.fullNameTh || currentUser?.fullNameEn || orgTerms.member}
                   onExit={() => setCurrentTab('dashboard')}
                   schoolId={activeSchool.id}
                   currentUser={currentUser}
@@ -947,7 +949,7 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                 <SocraticTutorView
                   lang={lang}
                   currentRole={currentRole}
-                  currentUserName={currentUser?.fullNameTh || currentUser?.fullNameEn || 'นักเรียน'}
+                  currentUserName={currentUser?.fullNameTh || currentUser?.fullNameEn || orgTerms.member}
                   initialFocusTopic={adaptivePracticeTopic}
                   onClearFocusTopic={() => setAdaptivePracticeTopic(null)}
                 />
@@ -1384,8 +1386,8 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                   currentUserName={currentUser?.fullNameTh || currentUser?.fullNameEn || currentUser?.email}
                   currentUserRoleLabel={
                     currentRole === 'admin' || currentRole === 'super_admin'
-                      ? 'ผู้บริหาร / ผู้ดูแลโรงเรียน'
-                      : 'ครูผู้สอน'
+                      ? orgTerms.roleLabels.admin
+                      : orgTerms.roleLabels.teacher
                   }
                   onConsentPublished={(title) => {
                     if (currentUser) {
@@ -1394,7 +1396,7 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                         actorRole: currentUser.role,
                         actionType: 'consent_created',
                         targetLabel: title,
-                        details: 'เผยแพร่หนังสือขออนุญาตผู้ปกครอง',
+                        details: `เผยแพร่${orgTerms.consentDocTitle}`,
                       });
                     }
                   }}
@@ -1431,7 +1433,7 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                   mode="staff"
                   students={viewStudents}
                   teachers={viewTeachers}
-                  currentUserName={currentUser?.fullNameTh || currentUser?.fullNameEn || currentUser?.email || 'คุณครู'}
+                  currentUserName={currentUser?.fullNameTh || currentUser?.fullNameEn || currentUser?.email || orgTerms.leader}
                   currentRole={currentRole === 'teacher' ? 'teacher' : currentRole === 'super_admin' ? 'super_admin' : 'admin'}
                 />
               )}
@@ -1485,18 +1487,20 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                 onCreatePickupPass={props.onCreatePickupPass}
                 onCancelPickupPass={props.onCancelPickupPass}
                 teachers={viewTeachers}
-                currentGuardianName={currentUser?.fullNameTh || currentUser?.fullNameEn || 'ผู้ปกครอง'}
+                currentGuardianName={currentUser?.fullNameTh || currentUser?.fullNameEn || orgTerms.guardian}
               />
             ) : (
               <div className="saas-card saas-card-body max-w-lg mx-auto my-8 text-center space-y-3">
                 <Lock className="w-8 h-8 text-amber-500 mx-auto" />
                 <h3 className="type-section-title">
-                  {lang === 'th' ? 'พอร์ทัลผู้ปกครองยังไม่เปิดใช้งานในแพ็กเกจของโรงเรียน' : 'Parent Portal is not included in the current school package'}
+                  {lang === 'th'
+                    ? `${orgTerms.portalTitle}ยังไม่เปิดใช้งานในแพ็กเกจของ${orgTerms.orgUnit}`
+                    : `${orgTerms.portalTitle} is not included in the current package`}
                 </h3>
                 <p className="type-meta">
                   {lang === 'th'
-                    ? `กรุณาติดต่อผู้ดูแลโรงเรียนเพื่ออัปเกรดเป็น ${getPackageLevelLabel('level_2', lang)} ขึ้นไป`
-                    : `Please contact your school admin to upgrade to ${getPackageLevelLabel('level_2', lang)}.`}
+                    ? `กรุณาติดต่อผู้ดูแล${orgTerms.orgUnit}เพื่ออัปเกรดเป็น ${getPackageLevelLabel('level_2', lang)} ขึ้นไป`
+                    : `Please contact your administrator to upgrade to ${getPackageLevelLabel('level_2', lang)}.`}
                 </p>
               </div>
             )

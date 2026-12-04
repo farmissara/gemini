@@ -13,6 +13,7 @@ import { AppLanguage, School, Student } from '../../types';
 import { QrCodeMatrix } from '../QrCodeMatrix';
 import { downloadBatchStudentQrCodesPdf } from '../../lib/moeReportPdf';
 import { BaseModal } from '../common/BaseModal';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface BatchQrPrintModalProps {
   isOpen: boolean;
@@ -31,6 +32,7 @@ export const BatchQrPrintModal: React.FC<BatchQrPrintModalProps> = ({
   school,
   lang = 'th',
 }) => {
+  const { isSchool, terms, brand } = useOrgTerminology(lang, school?.organizationType);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => {
     if (initialSelectedIds.length > 0) return new Set(initialSelectedIds);
     return new Set(students.map((s) => s.id));
@@ -41,7 +43,7 @@ export const BatchQrPrintModal: React.FC<BatchQrPrintModalProps> = ({
   const [pdfNotice, setPdfNotice] = useState<string | null>(null);
 
   const schoolCode = school?.code || 'EDU';
-  const schoolNameTh = school?.nameTh || 'สถานศึกษา BaanPakKru';
+  const schoolNameTh = school?.nameTh || `${terms.orgUnit} ${brand.brandName}`;
 
   const gradeLevels = useMemo(
     () => Array.from(new Set(students.map((s) => s.gradeLevel).filter(Boolean))),
@@ -99,11 +101,11 @@ export const BatchQrPrintModal: React.FC<BatchQrPrintModalProps> = ({
     setPdfNotice(
       lang === 'th'
         ? fileCount > 1
-          ? `แบ่งดาวน์โหลด PDF อัตโนมัติ ${fileCount} ไฟล์สำหรับนักเรียน ${printableStudents.length} คนสำเร็จ (ลดการใช้หน่วยความจำ)`
+          ? `แบ่งดาวน์โหลด PDF อัตโนมัติ ${fileCount} ไฟล์สำหรับ${terms.member} ${printableStudents.length} คนสำเร็จ (ลดการใช้หน่วยความจำ)`
           : `ดาวน์โหลดไฟล์ PDF รวม ${printableStudents.length} คนสำเร็จ (${fileName})`
         : fileCount > 1
-        ? `Downloaded ${fileCount} split PDF files for ${printableStudents.length} students.`
-        : `Downloaded combined PDF for ${printableStudents.length} students (${fileName})`
+        ? `Downloaded ${fileCount} split PDF files for ${printableStudents.length} ${terms.memberPlural}.`
+        : `Downloaded combined PDF for ${printableStudents.length} ${terms.memberPlural} (${fileName})`
     );
     setTimeout(() => setPdfNotice(null), 5000);
   };
@@ -117,7 +119,7 @@ export const BatchQrPrintModal: React.FC<BatchQrPrintModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       hideHeader
-      title={lang === 'th' ? 'พิมพ์รหัส QR นักเรียนชุดรวม (Batch Print QR Codes)' : 'Batch Print Student QR Codes'}
+      title={lang === 'th' ? `พิมพ์รหัส QR ${terms.member}ชุดรวม (Batch Print QR Codes)` : `Batch Print ${terms.member} QR Codes`}
       maxWidthClass="max-w-5xl"
       heightClass="max-h-[94dvh]"
       bodyClassName="flex-1 min-h-0 flex flex-col overflow-hidden p-0 text-[var(--color-text-body)]"
@@ -131,13 +133,13 @@ export const BatchQrPrintModal: React.FC<BatchQrPrintModalProps> = ({
             <div className="min-w-0">
               <h2 className="text-base sm:text-lg font-black text-[var(--color-text-title)] truncate">
                 {lang === 'th'
-                  ? 'พิมพ์รหัส QR นักเรียนชุดรวม (Batch Print QR Codes)'
-                  : 'Batch Print Student QR Codes (Single PDF)'}
+                  ? `พิมพ์รหัส QR ${terms.member}ชุดรวม (Batch Print QR Codes)`
+                  : `Batch Print ${terms.member} QR Codes (Single PDF)`}
               </h2>
               <p className="text-xs text-[var(--color-text-muted)]">
                 {lang === 'th'
-                  ? `เลือกนักเรียนแล้วสร้างเป็นไฟล์ PDF แผ่นพับ/บัตรสแกน QR ชุดเดียว (เลือกแล้ว ${printableStudents.length} คน)`
-                  : `Combine selected student QR codes into a single printable A4 PDF (${printableStudents.length} selected)`}
+                  ? `เลือก${terms.member}แล้วสร้างเป็นไฟล์ PDF แผ่นพับ/บัตรสแกน QR ชุดเดียว (เลือกแล้ว ${printableStudents.length} คน)`
+                  : `Combine selected QR codes into a single printable A4 PDF (${printableStudents.length} selected)`}
               </p>
             </div>
           </div>
@@ -185,7 +187,7 @@ export const BatchQrPrintModal: React.FC<BatchQrPrintModalProps> = ({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="ค้นหาชื่อ รหัส หรือห้อง..."
+                placeholder={`ค้นหาชื่อ รหัส หรือ${terms.groupSub}...`}
                 className="pl-8 pr-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs text-[var(--color-text-title)]"
               />
             </div>
@@ -197,7 +199,7 @@ export const BatchQrPrintModal: React.FC<BatchQrPrintModalProps> = ({
                 onChange={(e) => setGradeFilter(e.target.value)}
                 className="px-2 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs font-medium cursor-pointer"
               >
-                <option value="all">ทุกระดับชั้น ({students.length})</option>
+                <option value="all">{isSchool ? `ทุกระดับชั้น (${students.length})` : `ทุก${terms.group} (${students.length})`}</option>
                 {gradeLevels.map((g) => (
                   <option key={g} value={g}>
                     {g}
@@ -259,7 +261,7 @@ export const BatchQrPrintModal: React.FC<BatchQrPrintModalProps> = ({
           {/* Left Checklist */}
           <div className="lg:w-72 shrink-0 border-b lg:border-b-0 lg:border-r border-[var(--color-border)] bg-[var(--color-card)] overflow-y-auto max-h-48 lg:max-h-none p-3 space-y-1.5 no-print">
             <div className="text-[11px] font-bold text-[var(--color-text-muted)] px-1 pb-1">
-              เลือกรายชื่อนักเรียน ({selectedIds.size}/{students.length})
+              เลือกรายชื่อ{terms.member} ({selectedIds.size}/{students.length})
             </div>
             {filteredStudents.map((stu) => {
               const checked = selectedIds.has(stu.id);
@@ -298,10 +300,10 @@ export const BatchQrPrintModal: React.FC<BatchQrPrintModalProps> = ({
               <div className="text-center py-16 space-y-2 text-[var(--color-text-muted)]">
                 <QrCode className="w-10 h-10 mx-auto text-slate-400" />
                 <p className="text-sm font-bold text-[var(--color-text-title)]">
-                  ยังไม่ได้เลือกนักเรียนสำหรับพิมพ์ QR Code
+                  ยังไม่ได้เลือก{terms.member}สำหรับพิมพ์ QR Code
                 </p>
                 <p className="text-xs">
-                  กรุณาเลือกนักเรียนจากรายการด้านซ้ายหรือกด "เลือกทั้งหมด"
+                  กรุณาเลือก{terms.member}จากรายการด้านซ้ายหรือกด &quot;เลือกทั้งหมด&quot;
                 </p>
               </div>
             ) : (

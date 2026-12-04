@@ -50,6 +50,7 @@ import {
 } from '../../lib/schoolFeatureFlags';
 import { saveSchoolFeatureFlagsToDb } from '../../lib/schoolPackageStore';
 import { BaseModal } from '../common/BaseModal';
+import { getNavLabelOverride, getOrgTerms, normalizeOrganizationType } from '../../lib/orgTerminology';
 import { MobileAnnouncementsTab } from '../../features/mobile-shell/MobileContentTabs';
 
 // Reusable Mobile Bottom Sheet (Thumb-zone friendly)
@@ -118,6 +119,9 @@ export const MobileAdminQuickHub: React.FC<MobileAdminQuickHubProps> = ({
   onOpenCheckin: _onOpenCheckin,
   currentUser,
 }) => {
+  const resolvedOrgType = normalizeOrganizationType(activeSchool.organizationType);
+  const orgTerms = getOrgTerms(resolvedOrgType, lang);
+  const isSchoolOrg = resolvedOrgType === 'school';
   const [section, setSection] = useState<'announcements' | 'students' | 'school'>('announcements');
   const [selectedAnnouncement, setSelectedAnnouncement] = useState<Announcement | null>(null);
   const [studentQuery, setStudentQuery] = useState('');
@@ -190,7 +194,7 @@ export const MobileAdminQuickHub: React.FC<MobileAdminQuickHubProps> = ({
         phone: schoolPhoneInput.trim(),
       });
       setShowSchoolEditSheet(false);
-      notify(lang === 'th' ? 'บันทึกข้อมูลโรงเรียนเรียบร้อย' : 'School settings updated');
+      notify(lang === 'th' ? `บันทึกข้อมูล${orgTerms.orgUnit}เรียบร้อย` : `${orgTerms.orgUnit} settings updated`);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'บันทึกไม่สำเร็จ');
     } finally {
@@ -217,7 +221,7 @@ export const MobileAdminQuickHub: React.FC<MobileAdminQuickHubProps> = ({
             {lang === 'th' ? 'จัดการด่วน' : 'Quick Manage'}
           </h2>
           <p className="text-xs text-[var(--color-text-muted)] mt-0.5 truncate">
-            {activeSchool.nameTh} · {lang === 'th' ? 'ปีการศึกษา' : 'Year'} {activeSchool.academicYear || '-'} / {activeSchool.currentSemester || '-'}
+            {activeSchool.nameTh} · {orgTerms.termYearLabel} {activeSchool.academicYear || '-'} / {activeSchool.currentSemester || '-'}
           </p>
         </div>
 
@@ -243,7 +247,7 @@ export const MobileAdminQuickHub: React.FC<MobileAdminQuickHubProps> = ({
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
             }`}
           >
-            {lang === 'th' ? `แก้นักเรียน (${students.length})` : `Students (${students.length})`}
+            {lang === 'th' ? `แก้${orgTerms.member} (${students.length})` : `${orgTerms.memberPlural} (${students.length})`}
           </button>
           <button
             type="button"
@@ -254,16 +258,17 @@ export const MobileAdminQuickHub: React.FC<MobileAdminQuickHubProps> = ({
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
             }`}
           >
-            {lang === 'th' ? 'โรงเรียน' : 'School'}
+            {orgTerms.orgUnit}
           </button>
         </div>
       </div>
 
-      {/* SECTION 1: SCHOOL ANNOUNCEMENTS (READ, SEARCH & CREATE IN ONE PLACE) */}
+      {/* SECTION 1: ORG ANNOUNCEMENTS (READ, SEARCH & CREATE IN ONE PLACE) */}
       {section === 'announcements' && (
         <MobileAnnouncementsTab
           embedded
           lang={lang}
+          organizationType={activeSchool.organizationType}
           currentRole={currentUser?.role || 'admin'}
           currentUser={currentUser}
           scopedAnnouncements={announcements}
@@ -274,7 +279,7 @@ export const MobileAdminQuickHub: React.FC<MobileAdminQuickHubProps> = ({
         />
       )}
 
-      {/* SECTION 2: QUICK STUDENT SEARCH & EDIT */}
+      {/* SECTION 2: QUICK MEMBER SEARCH & EDIT */}
       {section === 'students' && (
         <div className="p-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] space-y-3">
           <div className="relative">
@@ -283,7 +288,7 @@ export const MobileAdminQuickHub: React.FC<MobileAdminQuickHubProps> = ({
               type="text"
               value={studentQuery}
               onChange={(e) => setStudentQuery(e.target.value)}
-              placeholder={lang === 'th' ? 'ค้นหาชื่อ, รหัสนักเรียน, หรือห้อง (เช่น 6/1)...' : 'Search name, ID, or room...'}
+              placeholder={lang === 'th' ? `ค้นหาชื่อ, ${orgTerms.memberIdLabel}, หรือ${orgTerms.groupSub}...` : `Search name, ${orgTerms.memberIdLabel}, or ${orgTerms.groupSub}...`}
               className="w-full min-h-[44px] pl-9 pr-8 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs text-[var(--color-text-title)] placeholder:text-[var(--color-text-muted)] focus:outline-hidden focus:ring-2 focus:ring-[var(--color-primary)]"
             />
             {studentQuery && (
@@ -300,7 +305,7 @@ export const MobileAdminQuickHub: React.FC<MobileAdminQuickHubProps> = ({
           <div className="divide-y divide-[var(--color-border)]">
             {filteredStudents.length === 0 ? (
               <p className="text-xs text-[var(--color-text-muted)] py-6 text-center">
-                {lang === 'th' ? 'ไม่พบข้อมูลนักเรียน' : 'No matching students'}
+                {lang === 'th' ? `ไม่พบข้อมูล${orgTerms.memberPlural}` : `No matching ${orgTerms.memberPlural.toLowerCase()}`}
               </p>
             ) : (
               filteredStudents.map((stu) => (
@@ -338,12 +343,12 @@ export const MobileAdminQuickHub: React.FC<MobileAdminQuickHubProps> = ({
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h3 className="text-xs font-bold text-[var(--color-text-title)]">
-                  {lang === 'th' ? 'ข้อมูลปีการศึกษา & โรงเรียน' : 'Academic Period & School Info'}
+                  {lang === 'th' ? `ข้อมูล${orgTerms.termYearLabel} & ${orgTerms.orgUnit}` : `${orgTerms.termYearLabel} & ${orgTerms.orgUnit} Info`}
                 </h3>
                 <p className="text-[11px] text-[var(--color-text-muted)] mt-0.5">
                   {lang === 'th'
-                    ? `ปีการศึกษา ${activeSchool.academicYear || '-'} · เทอม ${activeSchool.currentSemester || '-'} · โทร ${activeSchool.phone || '-'}`
-                    : `Year ${activeSchool.academicYear || '-'} · Term ${activeSchool.currentSemester || '-'}`}
+                    ? `${orgTerms.termYearLabel} ${activeSchool.academicYear || '-'} · ${orgTerms.termSemesterLabel} ${activeSchool.currentSemester || '-'} · โทร ${activeSchool.phone || '-'}`
+                    : `${orgTerms.termYearLabel} ${activeSchool.academicYear || '-'} · ${orgTerms.termSemesterLabel} ${activeSchool.currentSemester || '-'}`}
                 </p>
               </div>
               {onUpdateSchool && (
@@ -364,15 +369,15 @@ export const MobileAdminQuickHub: React.FC<MobileAdminQuickHubProps> = ({
 
             <div className="grid grid-cols-3 gap-2 pt-1 text-center">
               <div className="p-2.5 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
-                <div className="text-[10px] text-[var(--color-text-muted)]">{lang === 'th' ? 'นักเรียน' : 'Students'}</div>
+                <div className="text-[10px] text-[var(--color-text-muted)] truncate">{orgTerms.memberPlural}</div>
                 <div className="text-sm font-bold tabular-nums text-[var(--color-text-title)]">{students.length}</div>
               </div>
               <div className="p-2.5 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
-                <div className="text-[10px] text-[var(--color-text-muted)]">{lang === 'th' ? 'ครู/บุคลากร' : 'Staff'}</div>
+                <div className="text-[10px] text-[var(--color-text-muted)] truncate">{orgTerms.leaderPlural}</div>
                 <div className="text-sm font-bold tabular-nums text-[var(--color-text-title)]">{teachers.length}</div>
               </div>
               <div className="p-2.5 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
-                <div className="text-[10px] text-[var(--color-text-muted)]">{lang === 'th' ? 'รายวิชา' : 'Courses'}</div>
+                <div className="text-[10px] text-[var(--color-text-muted)] truncate">{orgTerms.course}</div>
                 <div className="text-sm font-bold tabular-nums text-[var(--color-text-title)]">{courses.length}</div>
               </div>
             </div>
@@ -388,18 +393,20 @@ export const MobileAdminQuickHub: React.FC<MobileAdminQuickHubProps> = ({
               </div>
               <p className="text-[11px] text-[var(--color-text-muted)]">
                 {lang === 'th'
-                  ? 'งานตารางใหญ่ ปพ.5/6 หรือนำเข้า Excel จะเปิดข้ามไปมุมมองคอมให้อัตโนมัติ'
-                  : 'Complex tables, transcripts, and batch imports switch directly to Desktop mode.'}
+                  ? isSchoolOrg
+                    ? 'งานตารางใหญ่ ปพ.5/6 หรือนำเข้า Excel จะเปิดข้ามไปมุมมองคอมให้อัตโนมัติ'
+                    : 'งานตารางใหญ่ รายงานประเมินผล หรือนำเข้า Excel จะเปิดข้ามไปมุมมองคอมให้อัตโนมัติ'
+                  : 'Complex tables, evaluations, and batch imports switch directly to Desktop mode.'}
               </p>
               <div className="grid grid-cols-2 gap-2">
                 {[
-                  { tab: 'students' as NavTab, th: 'ทะเบียนนักเรียน', en: 'Students', icon: Users },
-                  { tab: 'teachers' as NavTab, th: 'บุคลากร & ครู', en: 'Staff', icon: GraduationCap },
-                  { tab: 'gradebook' as NavTab, th: 'คะแนน & ปพ.5/6', en: 'Gradebook', icon: Award },
-                  { tab: 'timetable' as NavTab, th: 'ตารางสอน', en: 'Timetable', icon: Calendar },
-                  { tab: 'school_gps' as NavTab, th: 'พิกัด GPS ประตู', en: 'Campus GPS', icon: MapPin },
-                  { tab: 'system_settings' as NavTab, th: 'ตั้งค่าระบบโรงเรียน', en: 'Settings', icon: Settings },
-                  { tab: 'school_permissions' as NavTab, th: 'สิทธิ์ในโรงเรียน', en: 'Permissions', icon: SlidersHorizontal },
+                  { tab: 'students' as NavTab, th: getNavLabelOverride('students', activeSchool.organizationType, 'th', 'ทะเบียนนักเรียน', 'admin'), en: getNavLabelOverride('students', activeSchool.organizationType, 'en', 'Students', 'admin'), icon: Users },
+                  { tab: 'teachers' as NavTab, th: getNavLabelOverride('teachers', activeSchool.organizationType, 'th', 'บุคลากร & ครู', 'admin'), en: getNavLabelOverride('teachers', activeSchool.organizationType, 'en', 'Staff', 'admin'), icon: GraduationCap },
+                  { tab: 'gradebook' as NavTab, th: getNavLabelOverride('gradebook', activeSchool.organizationType, 'th', 'คะแนน & ปพ.5/6', 'admin'), en: getNavLabelOverride('gradebook', activeSchool.organizationType, 'en', 'Gradebook', 'admin'), icon: Award },
+                  { tab: 'timetable' as NavTab, th: getNavLabelOverride('timetable', activeSchool.organizationType, 'th', 'ตารางสอน', 'admin'), en: getNavLabelOverride('timetable', activeSchool.organizationType, 'en', 'Timetable', 'admin'), icon: Calendar },
+                  { tab: 'school_gps' as NavTab, th: getNavLabelOverride('school_gps', activeSchool.organizationType, 'th', 'พิกัด GPS ประตู', 'admin'), en: getNavLabelOverride('school_gps', activeSchool.organizationType, 'en', 'Campus GPS', 'admin'), icon: MapPin },
+                  { tab: 'system_settings' as NavTab, th: getNavLabelOverride('system_settings', activeSchool.organizationType, 'th', 'ตั้งค่าระบบโรงเรียน', 'admin'), en: getNavLabelOverride('system_settings', activeSchool.organizationType, 'en', 'Settings', 'admin'), icon: Settings },
+                  { tab: 'school_permissions' as NavTab, th: getNavLabelOverride('school_permissions', activeSchool.organizationType, 'th', 'สิทธิ์ในโรงเรียน', 'admin'), en: getNavLabelOverride('school_permissions', activeSchool.organizationType, 'en', 'Permissions', 'admin'), icon: SlidersHorizontal },
                 ].map((item) => {
                   const Icon = item.icon;
                   return (
@@ -441,7 +448,7 @@ export const MobileAdminQuickHub: React.FC<MobileAdminQuickHubProps> = ({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-semibold text-[var(--color-text-muted)] mb-1">
-                  {lang === 'th' ? 'ระดับชั้น' : 'Grade Level'}
+                  {orgTerms.group}
                 </label>
                 <input
                   type="text"
@@ -452,7 +459,7 @@ export const MobileAdminQuickHub: React.FC<MobileAdminQuickHubProps> = ({
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-[var(--color-text-muted)] mb-1">
-                  {lang === 'th' ? 'ห้องเรียน' : 'Room'}
+                  {orgTerms.groupSub}
                 </label>
                 <input
                   type="text"
@@ -465,23 +472,23 @@ export const MobileAdminQuickHub: React.FC<MobileAdminQuickHubProps> = ({
 
             <div>
               <label className="block text-[11px] font-semibold text-[var(--color-text-muted)] mb-1">
-                {lang === 'th' ? 'สถานะนักเรียน' : 'Student Status'}
+                {lang === 'th' ? `สถานะ${orgTerms.member}` : `${orgTerms.member} Status`}
               </label>
               <select
                 value={stuStatus}
                 onChange={(e) => setStuStatus(e.target.value as Student['status'])}
                 className="w-full min-h-[44px] px-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-sm text-[var(--color-text-title)]"
               >
-                <option value="active">{lang === 'th' ? 'กำลังศึกษา' : 'Active'}</option>
-                <option value="leave">{lang === 'th' ? 'พักการเรียน' : 'On Leave'}</option>
-                <option value="graduated">{lang === 'th' ? 'สำเร็จการศึกษา' : 'Graduated'}</option>
-                <option value="transferred">{lang === 'th' ? 'ย้ายสถานศึกษา' : 'Transferred'}</option>
+                <option value="active">{lang === 'th' ? (isSchoolOrg ? 'กำลังศึกษา' : 'ปฏิบัติงาน / ใช้งานอยู่') : 'Active'}</option>
+                <option value="leave">{lang === 'th' ? (isSchoolOrg ? 'พักการเรียน' : 'พักงาน / ลา') : 'On Leave'}</option>
+                <option value="graduated">{lang === 'th' ? (isSchoolOrg ? 'สำเร็จการศึกษา' : 'จบหลักสูตร / ครบวาระ') : 'Completed'}</option>
+                <option value="transferred">{lang === 'th' ? (isSchoolOrg ? 'ย้ายสถานศึกษา' : 'ย้ายสังกัด / พ้นสภาพ') : 'Transferred'}</option>
               </select>
             </div>
 
             <div>
               <label className="block text-[11px] font-semibold text-[var(--color-text-muted)] mb-1">
-                {lang === 'th' ? 'เบอร์โทรผู้ปกครอง' : 'Guardian Phone'}
+                {lang === 'th' ? `เบอร์โทร${orgTerms.guardian}` : `${orgTerms.guardian} Phone`}
               </label>
               <input
                 type="tel"
@@ -515,14 +522,14 @@ export const MobileAdminQuickHub: React.FC<MobileAdminQuickHubProps> = ({
       <MobileBottomSheet
         isOpen={showSchoolEditSheet}
         onClose={() => setShowSchoolEditSheet(false)}
-        title={lang === 'th' ? 'แก้ไขข้อมูลโรงเรียนด่วน' : 'Quick Edit School Info'}
+        title={lang === 'th' ? `แก้ไขข้อมูล${orgTerms.orgUnit}ด่วน` : `Quick Edit ${orgTerms.orgUnit}`}
         subtitle={activeSchool.nameTh}
       >
         <form onSubmit={handleSaveSchoolQuick} className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] font-semibold text-[var(--color-text-muted)] mb-1">
-                {lang === 'th' ? 'ปีการศึกษา' : 'Academic Year'}
+                {orgTerms.termYearLabel}
               </label>
               <input
                 type="text"
@@ -533,7 +540,7 @@ export const MobileAdminQuickHub: React.FC<MobileAdminQuickHubProps> = ({
             </div>
             <div>
               <label className="block text-[11px] font-semibold text-[var(--color-text-muted)] mb-1">
-                {lang === 'th' ? 'ภาคเรียนปัจจุบัน' : 'Current Term'}
+                {orgTerms.termSemesterLabel}
               </label>
               <input
                 type="text"
@@ -546,7 +553,7 @@ export const MobileAdminQuickHub: React.FC<MobileAdminQuickHubProps> = ({
 
           <div>
             <label className="block text-[11px] font-semibold text-[var(--color-text-muted)] mb-1">
-              {lang === 'th' ? 'เบอร์โทรศัพท์โรงเรียน' : 'School Phone'}
+              {lang === 'th' ? `เบอร์โทรศัพท์${orgTerms.orgUnit}` : `${orgTerms.orgUnit} Phone`}
             </label>
             <input
               type="tel"
@@ -563,7 +570,7 @@ export const MobileAdminQuickHub: React.FC<MobileAdminQuickHubProps> = ({
           >
             {isSavingSchool
               ? (lang === 'th' ? 'กำลังบันทึก...' : 'Saving...')
-              : (lang === 'th' ? 'บันทึกข้อมูลโรงเรียน' : 'Save School Settings')}
+              : (lang === 'th' ? `บันทึกข้อมูล${orgTerms.orgUnit}` : `Save ${orgTerms.orgUnit} Settings`)}
           </button>
         </form>
       </MobileBottomSheet>
@@ -649,7 +656,8 @@ export const MobileSuperAdminHub: React.FC<MobileSuperAdminHubProps> = ({
     try {
       await approvePendingSchoolRegistration(reg.user_id);
       setPendingRegs((prev) => prev.filter((item) => item.user_id !== reg.user_id));
-      notify(`อนุมัติโรงเรียน ${reg.school_name_th} สำเร็จ`);
+      const regTerms = getOrgTerms(reg.organization_type, lang);
+      notify(`อนุมัติ${regTerms.orgUnit} ${reg.school_name_th} สำเร็จ`);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'อนุมัติไม่สำเร็จ');
     } finally {
@@ -708,8 +716,8 @@ export const MobileSuperAdminHub: React.FC<MobileSuperAdminHubProps> = ({
             </div>
             <p className="text-[11px] text-[var(--color-text-muted)] mt-0.5">
               {lang === 'th'
-                ? `กำกับดูแล ${schools.length} โรงเรียน · รออนุมัติ ${metrics.pendingCount} รายการ`
-                : `Managing ${schools.length} schools · ${metrics.pendingCount} pending`}
+                ? `กำกับดูแล ${schools.length} องค์กร · รออนุมัติ ${metrics.pendingCount} รายการ`
+                : `Managing ${schools.length} organizations · ${metrics.pendingCount} pending`}
             </p>
           </div>
           {onJumpToDesktopTab && (
@@ -762,7 +770,7 @@ export const MobileSuperAdminHub: React.FC<MobileSuperAdminHubProps> = ({
                 : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
             }`}
           >
-            {lang === 'th' ? `โรงเรียน (${schools.length})` : `Schools (${schools.length})`}
+            {lang === 'th' ? `องค์กร (${schools.length})` : `Orgs (${schools.length})`}
           </button>
         </div>
       </div>
@@ -773,7 +781,7 @@ export const MobileSuperAdminHub: React.FC<MobileSuperAdminHubProps> = ({
           <div className="grid grid-cols-2 gap-2.5">
             <div className="p-3.5 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)]">
               <p className="text-[11px] font-semibold text-[var(--color-text-muted)]">
-                {lang === 'th' ? 'โรงเรียนที่เปิดใช้งาน' : 'Active Schools'}
+                {lang === 'th' ? 'องค์กร / สถานศึกษาที่เปิดใช้' : 'Active Organizations'}
               </p>
               <p className="text-2xl font-bold tabular-nums text-emerald-700 dark:text-emerald-400 mt-1">
                 {metrics.activeCount}
@@ -805,7 +813,9 @@ export const MobileSuperAdminHub: React.FC<MobileSuperAdminHubProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <p className="text-[11px] text-[var(--color-text-muted)]">
-                    {lang === 'th' ? 'โรงเรียนที่กำลังตรวจสอบ' : 'Currently Inspecting'}
+                    {lang === 'th'
+                      ? `${getOrgTerms(activeSchool.organizationType, lang).orgUnit}ที่กำลังตรวจสอบ`
+                      : 'Currently Inspecting'}
                   </p>
                   <p className="text-sm font-bold text-[var(--color-text-title)] truncate">
                     {activeSchool.nameTh}
@@ -857,7 +867,7 @@ export const MobileSuperAdminHub: React.FC<MobileSuperAdminHubProps> = ({
         <div className="p-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold text-[var(--color-text-title)]">
-              {lang === 'th' ? 'คำขอเปิดใช้งานโรงเรียนใหม่' : 'Pending School Registrations'}
+              {lang === 'th' ? 'คำขอเปิดใช้งานองค์กรใหม่' : 'Pending Organization Registrations'}
             </h3>
             <button
               type="button"
@@ -877,7 +887,7 @@ export const MobileSuperAdminHub: React.FC<MobileSuperAdminHubProps> = ({
             <p className="text-xs text-[var(--color-text-muted)] py-6 text-center">
               {loadingRegs
                 ? (lang === 'th' ? 'กำลังโหลดรายการ...' : 'Loading...')
-                : (lang === 'th' ? 'ไม่มีคำขอสมัครโรงเรียนรออนุมัติ' : 'No pending school registrations.')}
+                : (lang === 'th' ? 'ไม่มีคำขอสมัครองค์กรรออนุมัติ' : 'No pending registrations.')}
             </p>
           ) : (
             <div className="space-y-2.5">
@@ -928,7 +938,7 @@ export const MobileSuperAdminHub: React.FC<MobileSuperAdminHubProps> = ({
               type="text"
               value={schoolSearch}
               onChange={(e) => setSchoolSearch(e.target.value)}
-              placeholder={lang === 'th' ? 'ค้นหาชื่อโรงเรียน รหัส หรือจังหวัด...' : 'Search school, code, province...'}
+              placeholder={lang === 'th' ? 'ค้นหาชื่อองค์กร รหัส หรือจังหวัด...' : 'Search organization, code, province...'}
               className="w-full min-h-[44px] pl-9 pr-8 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs text-[var(--color-text-title)]"
             />
             {schoolSearch && (
@@ -998,12 +1008,17 @@ export const MobileSuperAdminHub: React.FC<MobileSuperAdminHubProps> = ({
                 onClick={() => {
                   onViewSchool(selectedSchoolSheet);
                   setSelectedSchoolSheet(null);
-                  notify(`สลับเข้าดูโรงเรียน ${selectedSchoolSheet.nameTh}`);
+                  const sheetOrgTerms = getOrgTerms(selectedSchoolSheet.organizationType, lang);
+                  notify(`สลับเข้าดู${sheetOrgTerms.orgUnit} ${selectedSchoolSheet.nameTh}`);
                 }}
                 className="w-full min-h-[48px] rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Building2 className="w-4 h-4" />
-                <span>{lang === 'th' ? 'เข้าตรวจสอบข้อมูลโรงเรียนนี้' : 'Inspect This School'}</span>
+                <span>
+                  {lang === 'th'
+                    ? `เข้าตรวจสอบข้อมูล${getOrgTerms(selectedSchoolSheet.organizationType, lang).orgUnit}นี้`
+                    : `Inspect ${getOrgTerms(selectedSchoolSheet.organizationType, lang).orgUnit}`}
+                </span>
               </button>
             )}
 
@@ -1061,7 +1076,9 @@ export const MobileSuperAdminHub: React.FC<MobileSuperAdminHubProps> = ({
             {flagDraft && (
               <div className="space-y-2">
                 <p className="text-xs font-bold text-[var(--color-text-title)]">
-                  {lang === 'th' ? 'ระดับแพ็กเกจโมดูลโรงเรียน (Level 1–4)' : 'School Package Level (1–4)'}
+                  {lang === 'th'
+                    ? `ระดับแพ็กเกจโมดูล${getOrgTerms(selectedSchoolSheet.organizationType, lang).orgUnit} (Level 1–4)`
+                    : `${getOrgTerms(selectedSchoolSheet.organizationType, lang).orgUnit} Package Level (1–4)`}
                 </p>
                 <div className="grid grid-cols-2 gap-2">
                   {(['level_1', 'level_2', 'level_3', 'level_4'] as PackageLevelId[]).map((tier) => (

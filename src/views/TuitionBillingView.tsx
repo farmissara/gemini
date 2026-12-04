@@ -25,6 +25,7 @@ import {
   saveTuitionFeeStructure,
   verifyPromptPayPayment,
 } from '../lib/tuitionStore';
+import { useOrgTerminology } from '../hooks/useOrgTerminology';
 import type {
   AppLanguage,
   PromptPayTargetType,
@@ -51,10 +52,12 @@ export const TuitionBillingView: React.FC<TuitionBillingViewProps> = ({
   schoolId,
   students,
   systemConfig,
+  lang = 'th',
   mode = 'admin',
   scopedStudentId,
   currentUserName = 'ผู้ใช้งาน',
 }) => {
+  const { terms: orgTerms, isSchool: isSchoolOrg } = useOrgTerminology(lang);
   const toast = useToast();
   const [loading, setLoading] = useState(true);
   const [feeStructures, setFeeStructures] = useState<TuitionFeeStructure[]>([]);
@@ -67,7 +70,11 @@ export const TuitionBillingView: React.FC<TuitionBillingViewProps> = ({
 
   // Create Fee Structure Modal
   const [showStructureModal, setShowStructureModal] = useState(false);
-  const [structTitle, setStructTitle] = useState(`ค่าบำรุงการศึกษา ภาคเรียนที่ ${systemConfig.currentSemester}/${systemConfig.academicYear}`);
+  const [structTitle, setStructTitle] = useState(
+    isSchoolOrg
+      ? `ค่าบำรุงการศึกษา ภาคเรียนที่ ${systemConfig.currentSemester}/${systemConfig.academicYear}`
+      : `ค่าธรรมเนียม/ค่าบริการ ${orgTerms.termSemesterLabel} ${systemConfig.currentSemester}/${systemConfig.academicYear}`
+  );
   const [structGrade, setStructGrade] = useState('all');
   const [structDueDate, setStructDueDate] = useState(() => {
     const d = new Date();
@@ -76,10 +83,18 @@ export const TuitionBillingView: React.FC<TuitionBillingViewProps> = ({
   });
   const [structTargetType, setStructTargetType] = useState<PromptPayTargetType>('tax_id');
   const [structTarget, setStructTarget] = useState('0994000123456');
-  const [structAccountName, setStructAccountName] = useState(systemConfig.schoolNameTh || 'โรงเรียน');
+  const [structAccountName, setStructAccountName] = useState(systemConfig.schoolNameTh || orgTerms.orgUnit);
   const [structItems, setStructItems] = useState<TuitionFeeLineItem[]>([
-    { id: 'li_1', labelTh: 'ค่าเล่าเรียน / ค่าบำรุงการศึกษา', amount: 3500 },
-    { id: 'li_2', labelTh: 'ค่ากิจกรรมพัฒนาผู้เรียน & ประกันอุบัติเหตุ', amount: 650 },
+    {
+      id: 'li_1',
+      labelTh: isSchoolOrg ? 'ค่าเล่าเรียน / ค่าบำรุงการศึกษา' : 'ค่าธรรมเนียมหลัก / ค่าบริการ',
+      amount: 3500,
+    },
+    {
+      id: 'li_2',
+      labelTh: isSchoolOrg ? 'ค่ากิจกรรมพัฒนาผู้เรียน & ประกันอุบัติเหตุ' : 'ค่ากิจกรรม / สวัสดิการเพิ่มเติม',
+      amount: 650,
+    },
   ]);
 
   // Batch Invoice Modal
@@ -216,7 +231,11 @@ export const TuitionBillingView: React.FC<TuitionBillingViewProps> = ({
     await saveTuitionFeeStructure(record);
     setFeeStructures((prev) => [record, ...prev]);
     setShowStructureModal(false);
-    toast.success('บันทึกโครงสร้างค่าเทอม & บัญชี PromptPay เรียบร้อยแล้ว');
+    toast.success(
+      isSchoolOrg
+        ? 'บันทึกโครงสร้างค่าเทอม & บัญชี PromptPay เรียบร้อยแล้ว'
+        : 'บันทึกรูปแบบใบแจ้งหนี้ & บัญชี PromptPay เรียบร้อยแล้ว'
+    );
   };
 
   const handleCreateBatchInvoices = async () => {
@@ -226,7 +245,7 @@ export const TuitionBillingView: React.FC<TuitionBillingViewProps> = ({
       targetGrade === 'all' ? true : s.gradeLevel === targetGrade
     );
     if (targetStudents.length === 0) {
-      toast.error('ไม่พบนักเรียนในระดับชั้นที่เลือก');
+      toast.error(`ไม่พบ${orgTerms.member}ใน${orgTerms.group}ที่เลือก`);
       return;
     }
     setCreatingBatch(true);
@@ -239,10 +258,10 @@ export const TuitionBillingView: React.FC<TuitionBillingViewProps> = ({
         discountPerStudent: Number(batchDiscount) || 0,
       });
       if (created.length === 0) {
-        toast.info('นักเรียนกลุ่มนี้ออกใบแจ้งหนี้สำหรับโครงสร้างนี้ครบแล้ว');
+        toast.info(`${orgTerms.member}กลุ่มนี้ออกใบแจ้งหนี้สำหรับโครงสร้างนี้ครบแล้ว`);
       } else {
         setInvoices((prev) => [...created, ...prev]);
-        toast.success(`ออกใบแจ้งหนี้ค่าเทอมสำเร็จ ${created.length} ฉบับ`);
+        toast.success(`ออกใบแจ้งหนี้สำเร็จ ${created.length} ฉบับ`);
       }
       setBatchStructure(null);
       setSubTab('invoices');
@@ -295,7 +314,7 @@ export const TuitionBillingView: React.FC<TuitionBillingViewProps> = ({
         invoice: manualInvoice,
         channel: manualChannel,
         paymentRef: manualRef,
-        payerName: 'ผู้ปกครอง (ชำระหน้าเคาน์เตอร์ / โอนธนาคาร)',
+        payerName: `${orgTerms.guardian} (ชำระหน้าเคาน์เตอร์ / โอนธนาคาร)`,
         issuedByName: currentUserName,
         existingReceipts: receipts,
       });
@@ -315,7 +334,11 @@ export const TuitionBillingView: React.FC<TuitionBillingViewProps> = ({
     <div className="space-y-4">
       {mode === 'admin' && (
         <PageHeader
-          title="ระบบจัดเก็บค่าเทอม & ใบเสร็จรับเงินอิเล็กทรอนิกส์ (e-Receipt)"
+          title={
+            isSchoolOrg
+              ? 'ระบบจัดเก็บค่าเทอม & ใบเสร็จรับเงินอิเล็กทรอนิกส์ (e-Receipt)'
+              : `${orgTerms.billingTitle} · ระบบเรียกเก็บเงิน`
+          }
           description="ออกใบแจ้งหนี้ PromptPay QR แบบระบุยอดอัตโนมัติ ตรวจสลิปและออกใบเสร็จรับเงินเลขที่ REC-YYYYMM-XXXX"
           actions={
             <button
@@ -324,7 +347,7 @@ export const TuitionBillingView: React.FC<TuitionBillingViewProps> = ({
               className="px-4 py-2 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold flex items-center gap-2 cursor-pointer shadow-xs"
             >
               <Plus className="w-4 h-4" />
-              <span>สร้างอัตราค่าเทอม &amp; PromptPay</span>
+              <span>{isSchoolOrg ? 'สร้างอัตราค่าเทอม & PromptPay' : 'สร้างรายการเรียกเก็บ & PromptPay'}</span>
             </button>
           }
         />
@@ -368,7 +391,7 @@ export const TuitionBillingView: React.FC<TuitionBillingViewProps> = ({
             className="seg-tab-btn px-3.5 py-1.5 text-xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <CreditCard className="w-3.5 h-3.5" />
-            <span>ใบแจ้งหนี้ค่าเทอม ({filteredInvoices.length})</span>
+            <span>{isSchoolOrg ? 'ใบแจ้งหนี้ค่าเทอม' : 'ใบแจ้งหนี้'} ({filteredInvoices.length})</span>
           </button>
           <button
             type="button"
@@ -387,7 +410,7 @@ export const TuitionBillingView: React.FC<TuitionBillingViewProps> = ({
               className="seg-tab-btn px-3.5 py-1.5 text-xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <Wallet className="w-3.5 h-3.5" />
-              <span>โครงสร้างค่าเทอม ({feeStructures.length})</span>
+              <span>{isSchoolOrg ? 'โครงสร้างค่าเทอม' : 'รูปแบบรายการเรียกเก็บ'} ({feeStructures.length})</span>
             </button>
           )}
         </div>
@@ -411,7 +434,7 @@ export const TuitionBillingView: React.FC<TuitionBillingViewProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="ค้นหาเลขที่เอกสาร / ชื่อนักเรียน..."
+              placeholder={`ค้นหาเลขที่เอกสาร / ชื่อ${orgTerms.member}...`}
               className="pl-8 pr-3 py-2 rounded-xl bg-[var(--color-card)] border border-[var(--color-border)] text-xs text-[var(--color-text-title)] w-56"
             />
           </div>
@@ -430,11 +453,13 @@ export const TuitionBillingView: React.FC<TuitionBillingViewProps> = ({
           {filteredInvoices.length === 0 ? (
             <div className="p-8 rounded-2xl bg-[var(--color-card)] border border-[var(--color-border)] text-center space-y-2">
               <FileText className="w-8 h-8 text-[var(--color-text-muted)] mx-auto" />
-              <div className="text-sm font-bold text-[var(--color-text-title)]">ยังไม่มีใบแจ้งหนี้ค่าเทอม</div>
+              <div className="text-sm font-bold text-[var(--color-text-title)]">
+                {isSchoolOrg ? 'ยังไม่มีใบแจ้งหนี้ค่าเทอม' : 'ยังไม่มีใบแจ้งหนี้'}
+              </div>
               <p className="text-xs text-[var(--color-text-muted)]">
                 {mode === 'admin'
-                  ? 'กด "สร้างอัตราค่าเทอม & PromptPay" เพื่อกำหนดรายการค่าธรรมเนียมและออกบิลให้นักเรียนเป็นชุด'
-                  : 'ไม่พบใบแจ้งหนี้ค่าเทอมค้างชำระสำหรับบุตรหลานของคุณ'}
+                  ? `กด "${isSchoolOrg ? 'สร้างอัตราค่าเทอม & PromptPay' : 'สร้างรายการเรียกเก็บ & PromptPay'}" เพื่อกำหนดรายการและออกบิลให้${orgTerms.member}เป็นชุด`
+                  : `ไม่พบใบแจ้งหนี้ค้างชำระสำหรับ${isSchoolOrg ? 'บุตรหลานของคุณ' : orgTerms.member}`}
               </p>
             </div>
           ) : (
@@ -590,7 +615,7 @@ export const TuitionBillingView: React.FC<TuitionBillingViewProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {feeStructures.length === 0 ? (
             <div className="md:col-span-2 p-8 rounded-2xl bg-[var(--color-card)] border border-[var(--color-border)] text-center text-xs text-[var(--color-text-muted)]">
-              ยังไม่มีโครงสร้างค่าเทอม กดปุ่ม &ldquo;สร้างอัตราค่าเทอม &amp; PromptPay&rdquo; ด้านบนเพื่อเริ่มต้น
+              ยังไม่มี{isSchoolOrg ? 'โครงสร้างค่าเทอม' : 'รูปแบบรายการเรียกเก็บ'} กดปุ่ม &ldquo;{isSchoolOrg ? 'สร้างอัตราค่าเทอม & PromptPay' : 'สร้างรายการเรียกเก็บ & PromptPay'}&rdquo; ด้านบนเพื่อเริ่มต้น
             </div>
           ) : (
             feeStructures.map((st) => (
@@ -602,8 +627,8 @@ export const TuitionBillingView: React.FC<TuitionBillingViewProps> = ({
                   <div>
                     <div className="text-sm font-bold text-[var(--color-text-title)]">{st.titleTh}</div>
                     <div className="text-[11px] text-[var(--color-text-muted)]">
-                      ปีการศึกษา {st.academicYear} เทอม {st.semester} • ระดับชั้น:{' '}
-                      {st.gradeLevel === 'all' ? 'ทุกระดับชั้น' : st.gradeLevel}
+                      {orgTerms.termYearLabel} {st.academicYear} {orgTerms.termSemesterLabel} {st.semester} • {orgTerms.group}:{' '}
+                      {st.gradeLevel === 'all' ? `ทุก${orgTerms.group}` : st.gradeLevel}
                     </div>
                   </div>
                   <div className="text-base font-bold text-[var(--color-primary)] tabular-nums">
@@ -631,7 +656,7 @@ export const TuitionBillingView: React.FC<TuitionBillingViewProps> = ({
                     }}
                     className="px-3 py-1.5 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold cursor-pointer"
                   >
-                    ออกใบแจ้งหนี้นักเรียน
+                    ออกใบแจ้งหนี้{orgTerms.member}
                   </button>
                 </div>
               </div>
@@ -645,7 +670,7 @@ export const TuitionBillingView: React.FC<TuitionBillingViewProps> = ({
         isOpen={showStructureModal}
         onClose={() => setShowStructureModal(false)}
         maxWidthClass="max-w-lg"
-        title="สร้างโครงสร้างค่าเทอม & บัญชี PromptPay"
+        title={isSchoolOrg ? 'สร้างโครงสร้างค่าเทอม & บัญชี PromptPay' : 'สร้างรายการเรียกเก็บ & บัญชี PromptPay'}
         subtitle="กำหนดรายการค่าธรรมเนียมและบัญชีพร้อมเพย์สำหรับสร้าง QR Code อัตโนมัติ"
         footer={
           <div className="flex justify-end gap-2">
@@ -679,13 +704,13 @@ export const TuitionBillingView: React.FC<TuitionBillingViewProps> = ({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block font-semibold mb-1">ระดับชั้นเป้าหมาย</label>
+              <label className="block font-semibold mb-1">{orgTerms.group}เป้าหมาย</label>
               <select
                 value={structGrade}
                 onChange={(e) => setStructGrade(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]"
               >
-                <option value="all">ทุกระดับชั้น</option>
+                <option value="all">ทุก{orgTerms.group}</option>
                 {gradeOptions.map((g) => (
                   <option key={g} value={g}>
                     {g}
@@ -719,7 +744,7 @@ export const TuitionBillingView: React.FC<TuitionBillingViewProps> = ({
               </select>
             </div>
             <div>
-              <label className="block font-semibold mb-1">หมายเลข PromptPay โรงเรียน</label>
+              <label className="block font-semibold mb-1">หมายเลข PromptPay {orgTerms.orgUnit}</label>
               <input
                 type="text"
                 value={structTarget}
@@ -789,7 +814,7 @@ export const TuitionBillingView: React.FC<TuitionBillingViewProps> = ({
         isOpen={Boolean(batchStructure)}
         onClose={() => setBatchStructure(null)}
         maxWidthClass="max-w-md"
-        title="ออกใบแจ้งหนี้ให้นักเรียนเป็นชุด"
+        title={`ออกใบแจ้งหนี้ให้${orgTerms.member}เป็นชุด`}
         subtitle={batchStructure?.titleTh}
         footer={
           <div className="flex justify-end gap-2">
@@ -814,22 +839,22 @@ export const TuitionBillingView: React.FC<TuitionBillingViewProps> = ({
         {batchStructure && (
           <div className="space-y-3 text-xs">
             <div>
-              <label className="block font-semibold mb-1">เลือกกลุ่มนักเรียน</label>
+              <label className="block font-semibold mb-1">เลือกกลุ่ม{orgTerms.member}</label>
               <select
                 value={batchGradeFilter}
                 onChange={(e) => setBatchGradeFilter(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]"
               >
-                <option value="all">นักเรียนทั้งหมด ({students.length} คน)</option>
+                <option value="all">{orgTerms.memberPlural}ทั้งหมด ({students.length} คน)</option>
                 {gradeOptions.map((g) => (
                   <option key={g} value={g}>
-                    ชั้น {g} ({students.filter((s) => s.gradeLevel === g).length} คน)
+                    {orgTerms.group} {g} ({students.filter((s) => s.gradeLevel === g).length} คน)
                   </option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="block font-semibold mb-1">ส่วนลด / ทุนสนับสนุนต่อคน (บาท)</label>
+              <label className="block font-semibold mb-1">ส่วนลด / สนับสนุนต่อคน (บาท)</label>
               <input
                 type="number"
                 value={batchDiscount}
@@ -852,7 +877,7 @@ export const TuitionBillingView: React.FC<TuitionBillingViewProps> = ({
         isOpen={Boolean(payingInvoice)}
         onClose={() => setPayingInvoice(null)}
         maxWidthClass="max-w-lg"
-        title="ชำระค่าเทอมด้วย PromptPay QR & ตรวจสลิปอัตโนมัติ"
+        title="ชำระด้วย PromptPay QR & ตรวจสลิปอัตโนมัติ"
         subtitle={payingInvoice ? `${payingInvoice.invoiceNo} • ${payingInvoice.studentName}` : undefined}
         footer={
           <div className="flex justify-end gap-2">
@@ -932,7 +957,7 @@ export const TuitionBillingView: React.FC<TuitionBillingViewProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold mb-1">ชื่อผู้โอน / ผู้ปกครอง</label>
+                  <label className="block font-semibold mb-1">ชื่อผู้โอน / {orgTerms.guardian}</label>
                   <input
                     type="text"
                     value={verifyPayerName}
@@ -994,7 +1019,7 @@ export const TuitionBillingView: React.FC<TuitionBillingViewProps> = ({
                 onChange={(e) => setManualChannel(e.target.value as TuitionPaymentChannel)}
                 className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]"
               >
-                <option value="bank_transfer">โอนเข้าบัญชีธนาคารโรงเรียน</option>
+                <option value="bank_transfer">โอนเข้าบัญชีธนาคาร{orgTerms.orgUnit}</option>
                 <option value="cash">เงินสดหน้าห้องการเงิน</option>
                 <option value="promptpay_qr">PromptPay QR</option>
               </select>
@@ -1045,7 +1070,9 @@ export const TuitionBillingView: React.FC<TuitionBillingViewProps> = ({
             <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-3">
               <div>
                 <div className="text-base font-bold text-slate-900">{systemConfig.schoolNameTh}</div>
-                <div className="text-[11px] text-slate-500">ใบเสร็จรับเงินค่าบำรุงการศึกษา (e-Receipt)</div>
+                <div className="text-[11px] text-slate-500">
+                  {isSchoolOrg ? 'ใบเสร็จรับเงินค่าบำรุงการศึกษา (e-Receipt)' : 'ใบเสร็จรับเงินอิเล็กทรอนิกส์ (e-Receipt)'}
+                </div>
               </div>
               <div className="text-right">
                 <div className="text-sm font-mono font-bold text-emerald-700">{activeReceipt.receiptNo}</div>
@@ -1061,7 +1088,7 @@ export const TuitionBillingView: React.FC<TuitionBillingViewProps> = ({
                 <span className="font-semibold">{activeReceipt.payerName}</span>
               </div>
               <div>
-                <span className="text-slate-500">นักเรียน: </span>
+                <span className="text-slate-500">{orgTerms.member}: </span>
                 <span className="font-semibold">
                   {activeReceipt.studentName} ({activeReceipt.gradeRoom || '-'})
                 </span>

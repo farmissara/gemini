@@ -17,6 +17,7 @@ import {
   getTeacherTimetableSlots,
   type IdCardBackMode,
 } from '../../lib/idCardBackLayout';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface IdCardBackContentProps {
   mode: IdCardBackMode;
@@ -79,8 +80,10 @@ export const IdCardBackContent: React.FC<IdCardBackContentProps> = React.memo(({
   issueTermLabel,
   expiryTermLabel,
 }) => {
+  const { orgType, isSchool, terms } = useOrgTerminology(lang, school.organizationType);
   const isStaff = personType === 'staff';
   const isDigital = variant === 'digital';
+  const termShortEn = isSchool ? 'AY' : 'YR';
 
   const personCode = isStaff
     ? teacher?.teacherIdNumber || teacher?.id || 'TCH-0001'
@@ -133,15 +136,27 @@ export const IdCardBackContent: React.FC<IdCardBackContentProps> = React.memo(({
   if (mode === 'timetable') {
     const headerTitle = isStaff
       ? lang === 'th'
-        ? 'ตารางสอนประจำตัว'
-        : 'Teaching Schedule'
+        ? isSchool
+          ? 'ตารางสอนประจำตัว'
+          : orgType === 'training_center'
+            ? 'ตารางอบรมผู้สอน'
+            : 'ตารางปฏิบัติงาน'
+        : isSchool
+          ? 'Teaching Schedule'
+          : 'Work Schedule'
       : lang === 'th'
-        ? 'ตารางเรียนประจำตัว'
-        : 'Class Timetable';
+        ? isSchool
+          ? 'ตารางเรียนประจำตัว'
+          : orgType === 'training_center'
+            ? 'ตารางอบรมประจำตัว'
+            : 'ตารางงานประจำตัว'
+        : isSchool
+          ? 'Class Timetable'
+          : 'Schedule';
 
     const headerSub = isStaff
       ? teacher?.homeroomClasses?.length
-        ? `${lang === 'th' ? 'ประจำชั้น' : 'Homeroom'} ${teacher.homeroomClasses.join(', ')}`
+        ? `${lang === 'th' ? (isSchool ? 'ประจำชั้น' : terms.homeroomLeader) : 'Lead'} ${teacher.homeroomClasses.join(', ')}`
         : teacher?.department || '-'
       : personSubLabel;
 
@@ -181,7 +196,7 @@ export const IdCardBackContent: React.FC<IdCardBackContentProps> = React.memo(({
                   : 'bg-blue-50 text-blue-800 border border-blue-200'
             }`}
           >
-            {timetableMatrix.totalWeeklyPeriods} {lang === 'th' ? 'คาบ/สัปดาห์' : 'periods'}
+            {timetableMatrix.totalWeeklyPeriods} {lang === 'th' ? (isSchool ? 'คาบ/สัปดาห์' : `${terms.periodUnit}/สัปดาห์`) : 'sessions'}
           </span>
         </div>
 
@@ -197,16 +212,22 @@ export const IdCardBackContent: React.FC<IdCardBackContentProps> = React.memo(({
               <p className="text-[9.5px] font-bold">
                 {isStaff
                   ? lang === 'th'
-                    ? 'ยังไม่มีข้อมูลคาบสอนในภาคเรียนนี้'
-                    : 'No teaching periods assigned yet'
+                    ? isSchool
+                      ? 'ยังไม่มีข้อมูลคาบสอนในภาคเรียนนี้'
+                      : `ยังไม่มีข้อมูลตารางงานใน${terms.termSemesterLabel}นี้`
+                    : 'No sessions assigned yet'
                   : lang === 'th'
-                    ? 'ยังไม่มีข้อมูลตารางเรียนสำหรับห้องนี้'
-                    : 'No class timetable slots found'}
+                    ? isSchool
+                      ? 'ยังไม่มีข้อมูลตารางเรียนสำหรับห้องนี้'
+                      : `ยังไม่มีข้อมูลตารางสำหรับ${terms.groupSub}นี้`
+                    : 'No schedule slots found'}
               </p>
               <p className="text-[7.5px] opacity-80">
                 {lang === 'th'
-                  ? 'เมื่อจัดตารางในเมนูตารางเรียน/สอน ข้อมูลจะขึ้นบนหลังบัตรอัตโนมัติ'
-                  : 'Slots appear automatically once configured in Timetable.'}
+                  ? isSchool
+                    ? 'เมื่อจัดตารางในเมนูตารางเรียน/สอน ข้อมูลจะขึ้นบนหลังบัตรอัตโนมัติ'
+                    : 'เมื่อจัดตารางในระบบ ข้อมูลจะขึ้นบนหลังบัตรอัตโนมัติ'
+                  : 'Slots appear automatically once configured in Schedule.'}
               </p>
             </div>
           ) : (
@@ -302,7 +323,7 @@ export const IdCardBackContent: React.FC<IdCardBackContentProps> = React.memo(({
           }`}
         >
           <span className="truncate">
-            {school.nameTh} · {lang === 'th' ? `ปีการศึกษา ${school.academicYear || '2569'}` : `AY ${school.academicYear || '2569'}`}
+            {school.nameTh} · {lang === 'th' ? `${terms.termYearLabel} ${school.academicYear || '2569'}` : `${termShortEn} ${school.academicYear || '2569'}`}
           </span>
           <span className={`font-mono shrink-0 tabular-nums ${isDigital ? 'text-cyan-200' : 'text-slate-700'}`}>
             {isStaff ? `STF:${personCode}` : `STU:${personCode}`}
@@ -363,7 +384,7 @@ export const IdCardBackContent: React.FC<IdCardBackContentProps> = React.memo(({
               }`}
             >
               <span className={`text-[7px] truncate ${isDigital ? 'text-slate-400' : 'text-slate-500'}`}>
-                เลขใบอนุญาตประกอบวิชาชีพ
+                {isSchool ? 'เลขใบอนุญาตประกอบวิชาชีพ' : 'เลขใบรับรอง / ใบอนุญาต'}
               </span>
               <strong className={`font-mono truncate tabular-nums ${isDigital ? 'text-amber-200' : 'text-slate-900'}`}>
                 {teacher.teacherLicenseNo || '-'}
@@ -376,7 +397,7 @@ export const IdCardBackContent: React.FC<IdCardBackContentProps> = React.memo(({
               }`}
             >
               <span className={`text-[7px] truncate ${isDigital ? 'text-slate-400' : 'text-slate-500'}`}>
-                วุฒิการศึกษา / วิชาเอก
+                {isSchool ? 'วุฒิการศึกษา / วิชาเอก' : 'คุณวุฒิ / ความเชี่ยวชาญ'}
               </span>
               <strong className="truncate">
                 {[teacher.academicDegree, teacher.major].filter(Boolean).join(' · ') || '-'}
@@ -389,7 +410,7 @@ export const IdCardBackContent: React.FC<IdCardBackContentProps> = React.memo(({
               }`}
             >
               <span className={`text-[7px] truncate ${isDigital ? 'text-slate-400' : 'text-slate-500'}`}>
-                ห้องประจำชั้น / ที่ปรึกษา
+                {isSchool ? 'ห้องประจำชั้น / ที่ปรึกษา' : `${terms.groupSub}ที่ดูแล`}
               </span>
               <strong className={`truncate ${isDigital ? 'text-emerald-300' : 'text-emerald-800'}`}>
                 {teacher.homeroomClasses?.length ? teacher.homeroomClasses.join(', ') : '-'}
@@ -402,7 +423,7 @@ export const IdCardBackContent: React.FC<IdCardBackContentProps> = React.memo(({
               }`}
             >
               <span className={`text-[7px] truncate ${isDigital ? 'text-slate-400' : 'text-slate-500'}`}>
-                ติดต่อฉุกเฉิน / โทร.โรงเรียน
+                ติดต่อฉุกเฉิน / โทร.{isSchool ? 'โรงเรียน' : terms.orgUnit}
               </span>
               <strong className="font-mono truncate tabular-nums">
                 {teacher.phone || school.phone || '-'}
@@ -455,13 +476,13 @@ export const IdCardBackContent: React.FC<IdCardBackContentProps> = React.memo(({
               }`}
             >
               <span className={`text-[7px] truncate ${isDigital ? 'text-slate-400' : 'text-slate-500'}`}>
-                ครูประจำชั้น / ที่ปรึกษา
+                {isSchool ? 'ครูประจำชั้น / ที่ปรึกษา' : terms.homeroomLeader}
               </span>
               <strong className={`truncate leading-tight ${isDigital ? 'text-cyan-200' : 'text-blue-900'}`}>
                 {resolvedAdvisor}
               </strong>
               <span className="font-mono text-[7px] truncate tabular-nums">
-                โทร.รร. {school.phone || '-'}
+                โทร.{isSchool ? 'รร.' : terms.orgUnit} {school.phone || '-'}
               </span>
             </div>
           </div>
@@ -494,7 +515,13 @@ export const IdCardBackContent: React.FC<IdCardBackContentProps> = React.memo(({
               isDigital ? 'text-cyan-200' : isStaff ? 'text-emerald-900' : 'text-blue-900'
             }`}
           >
-            {isStaff ? 'STAFF GATE & LIBRARY PASS' : 'STUDENT GATE & LIBRARY PASS'}
+            {isStaff
+              ? isSchool
+                ? 'STAFF GATE & LIBRARY PASS'
+                : 'SUPERVISOR ACCESS PASS'
+              : isSchool
+                ? 'STUDENT GATE & LIBRARY PASS'
+                : 'MEMBER ACCESS PASS'}
           </span>
           <span className={`text-[7.5px] font-mono shrink-0 ${isDigital ? 'text-slate-300' : 'text-slate-500'}`}>
             {school.code}
@@ -534,8 +561,12 @@ export const IdCardBackContent: React.FC<IdCardBackContentProps> = React.memo(({
             </div>
             <p className={`text-[7px] leading-tight truncate ${isDigital ? 'text-slate-300' : 'text-slate-500'}`}>
               {lang === 'th'
-                ? 'ใช้สแกนเข้า-ออกประตู เช็คชื่อ และห้องสมุด'
-                : 'Scan for gate, attendance & library'}
+                ? isSchool
+                  ? 'ใช้สแกนเข้า-ออกประตู เช็คชื่อ และห้องสมุด'
+                  : 'ใช้สแกนเข้า-ออกจุดลงเวลา และยืนยันตัวตน'
+                : isSchool
+                  ? 'Scan for gate, attendance & library'
+                  : 'Scan for gate check-in & ID verification'}
             </p>
           </div>
         </div>
@@ -547,7 +578,7 @@ export const IdCardBackContent: React.FC<IdCardBackContentProps> = React.memo(({
         >
           <span className="truncate">{school.nameTh}</span>
           <span className="font-mono shrink-0 tabular-nums">
-            {lang === 'th' ? `ปีการศึกษา ${school.academicYear || '2569'}` : `AY ${school.academicYear || '2569'}`}
+            {lang === 'th' ? `${terms.termYearLabel} ${school.academicYear || '2569'}` : `${termShortEn} ${school.academicYear || '2569'}`}
           </span>
         </div>
       </div>
@@ -560,7 +591,7 @@ export const IdCardBackContent: React.FC<IdCardBackContentProps> = React.memo(({
       <div className={cardContainerClass}>
         <div className="rounded-lg bg-slate-950/90 border border-slate-700 flex items-center justify-between px-3 py-1.5 shrink-0">
           <span className="text-[8.5px] font-mono tracking-wider text-slate-200 truncate">
-            {isStaff ? 'OFFICIAL PERSONNEL PASS' : 'OFFICIAL STUDENT PASS'}
+            {isStaff ? 'OFFICIAL PERSONNEL PASS' : isSchool ? 'OFFICIAL STUDENT PASS' : 'OFFICIAL MEMBER PASS'}
           </span>
           <span className="text-[8.5px] font-mono text-cyan-300 shrink-0">{school.code}</span>
         </div>
@@ -568,17 +599,27 @@ export const IdCardBackContent: React.FC<IdCardBackContentProps> = React.memo(({
         <div className="space-y-1 text-[8.5px] text-slate-100 min-h-0 overflow-hidden my-1">
           <p className="font-bold text-cyan-200 truncate">
             {isStaff
-              ? 'ข้อกำหนดการใช้บัตรประจำตัวครูและบุคลากร:'
-              : 'ข้อกำหนดการใช้บัตรประจำตัวนักเรียน:'}
+              ? isSchool
+                ? 'ข้อกำหนดการใช้บัตรประจำตัวครูและบุคลากร:'
+                : `ข้อกำหนดการใช้บัตรประจำตัว${terms.leaderPlural}:`
+              : isSchool
+                ? 'ข้อกำหนดการใช้บัตรประจำตัวนักเรียน:'
+                : `ข้อกำหนดการใช้บัตรประจำตัว${terms.member}:`}
           </p>
           <ul className="list-disc list-inside space-y-0.5 text-slate-200 text-[8px] leading-snug">
             <li className="truncate">บัตรนี้เป็นเอกสารยืนยันตัวตนของ {school.nameTh}</li>
             <li className="line-clamp-2">
               {isStaff
-                ? 'ใช้ลงเวลาปฏิบัติงานเข้า-ออกโรงเรียน เบิกจ่ายห้องสมุด และแสดงตัวตนราชการ'
-                : 'ใช้สแกนบาร์โค้ด/QR เข้า-ออกโรงเรียน เช็คชื่อรายคาบ และยืม-คืนหนังสือห้องสมุด'}
+                ? isSchool
+                  ? 'ใช้ลงเวลาปฏิบัติงานเข้า-ออกโรงเรียน เบิกจ่ายห้องสมุด และแสดงตัวตนราชการ'
+                  : `ใช้ลงเวลาปฏิบัติงานเข้า-ออก${terms.orgUnit} และแสดงตัวตนภายในองค์กร`
+                : isSchool
+                  ? 'ใช้สแกนบาร์โค้ด/QR เข้า-ออกโรงเรียน เช็คชื่อรายคาบ และยืม-คืนหนังสือห้องสมุด'
+                  : `ใช้สแกนบาร์โค้ด/QR ลงเวลาเข้า-ออก${terms.orgUnit} และยืนยันตัวตน`}
             </li>
-            <li className="truncate">หากเก็บบัตรนี้ได้ กรุณาส่งคืนห้องธุรการ โทร. {school.phone || '-'}</li>
+            <li className="truncate">
+              หากเก็บบัตรนี้ได้ กรุณาส่งคืน{isSchool ? 'ห้องธุรการ' : 'ฝ่ายบุคคล / ธุรการ'} โทร. {school.phone || '-'}
+            </li>
           </ul>
         </div>
 
@@ -591,7 +632,7 @@ export const IdCardBackContent: React.FC<IdCardBackContentProps> = React.memo(({
               </p>
             </div>
             <div className="text-right shrink-0 max-w-[44%]">
-              <span className="text-[7.5px] text-slate-300 block">ใบอนุญาตฯ:</span>
+              <span className="text-[7.5px] text-slate-300 block">{isSchool ? 'ใบอนุญาตฯ' : `รหัส${terms.leader}`}:</span>
               <p className="text-[9.5px] font-mono font-bold text-amber-200 truncate tabular-nums">
                 {teacher.teacherLicenseNo || teacher.teacherIdNumber || '-'}
               </p>
@@ -600,14 +641,14 @@ export const IdCardBackContent: React.FC<IdCardBackContentProps> = React.memo(({
         ) : student ? (
           <div className="px-2.5 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 flex items-center justify-between gap-2 shrink-0">
             <div className="min-w-0">
-              <span className="text-[7.5px] text-slate-300 block">ผู้ปกครอง / เบอร์ติดต่อฉุกเฉิน:</span>
+              <span className="text-[7.5px] text-slate-300 block">{terms.guardian} / เบอร์ติดต่อฉุกเฉิน:</span>
               <p className="text-[9.5px] font-mono font-bold text-emerald-300 truncate tabular-nums">
                 {student.guardianName ? `${student.guardianName} · ` : ''}
                 {student.guardianPhone || '-'}
               </p>
             </div>
             <div className="text-right shrink-0 max-w-[42%]">
-              <span className="text-[7.5px] text-slate-300 block">ที่ปรึกษาประจำชั้น:</span>
+              <span className="text-[7.5px] text-slate-300 block">{isSchool ? 'ที่ปรึกษาประจำชั้น' : terms.homeroomLeader}:</span>
               <p className="text-[9.5px] font-bold text-cyan-200 truncate">
                 {resolvedAdvisor}
               </p>
@@ -617,7 +658,7 @@ export const IdCardBackContent: React.FC<IdCardBackContentProps> = React.memo(({
 
         <div className="flex items-center justify-between text-[7.5px] text-slate-200 border-t border-slate-700 pt-1.5 gap-2 shrink-0">
           <span className="truncate">
-            {school.nameTh} · ปีการศึกษา {school.academicYear || '2569'}
+            {school.nameTh} · {terms.termYearLabel} {school.academicYear || '2569'}
           </span>
           <span className="font-mono text-cyan-200 shrink-0 tabular-nums">CODE: {personCode}</span>
         </div>
@@ -633,16 +674,20 @@ export const IdCardBackContent: React.FC<IdCardBackContentProps> = React.memo(({
           isStaff ? 'bg-emerald-950' : 'bg-slate-900'
         }`}
       >
-        <span className="truncate">{isStaff ? 'OFFICIAL STAFF PASS' : 'OFFICIAL STUDENT PASS'}</span>
+        <span className="truncate">{isStaff ? 'OFFICIAL STAFF PASS' : isSchool ? 'OFFICIAL STUDENT PASS' : 'OFFICIAL MEMBER PASS'}</span>
         <span className="shrink-0">{school.code}</span>
       </div>
 
       {isStaff && teacher ? (
         <div className="text-[7.5px] space-y-0.5 text-slate-700 flex-1 min-h-0 flex flex-col justify-center overflow-hidden leading-[1.28] py-0.5">
           <p className="font-bold text-slate-900 truncate">
-            บัตรประจำตัวข้าราชการครูและบุคลากรทางการศึกษา:
+            {isSchool ? 'บัตรประจำตัวข้าราชการครูและบุคลากรทางการศึกษา:' : `บัตรประจำตัว${terms.leaderPlural}:`}
           </p>
-          <p className="line-clamp-2">1. ใช้สแกนลงเวลาปฏิบัติงาน เข้า-ออกสถานศึกษา และยืนยันสิทธิ์วิชาการ</p>
+          <p className="line-clamp-2">
+            {isSchool
+              ? '1. ใช้สแกนลงเวลาปฏิบัติงาน เข้า-ออกสถานศึกษา และยืนยันสิทธิ์วิชาการ'
+              : `1. ใช้สแกนลงเวลาปฏิบัติงาน เข้า-ออก${terms.orgUnit} และยืนยันตัวตน`}
+          </p>
           <p className="truncate">2. กรณีเก็บบัตรได้ โปรดนำส่งฝ่ายบริหารงานบุคคล {school.nameTh}</p>
           <div className="mt-0.5 px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[7px] font-semibold text-emerald-900 truncate">
             โทร. {teacher.phone || school.phone || '-'} · {teacher.email || '-'}
@@ -651,12 +696,16 @@ export const IdCardBackContent: React.FC<IdCardBackContentProps> = React.memo(({
       ) : (
         <div className="text-[7.5px] space-y-0.5 text-slate-700 flex-1 min-h-0 flex flex-col justify-center overflow-hidden leading-[1.28] py-0.5">
           <p className="font-bold text-slate-900 truncate">
-            เงื่อนไขและข้อปฏิบัติการใช้บัตรประจำตัวนักเรียน:
+            {isSchool ? 'เงื่อนไขและข้อปฏิบัติการใช้บัตรประจำตัวนักเรียน:' : `เงื่อนไขและข้อปฏิบัติการใช้บัตรประจำตัว${terms.member}:`}
           </p>
-          <p className="truncate">1. บัตรนี้เป็นกรรมสิทธิ์ของ {school.nameTh} นักเรียนต้องพกติดตัวตลอดเวลา</p>
-          <p className="line-clamp-2">2. ใช้สแกนบาร์โค้ด/QR เข้า-ออกโรงเรียน เช็คชื่อรายคาบ และห้องสมุด</p>
+          <p className="truncate">1. บัตรนี้เป็นกรรมสิทธิ์ของ {school.nameTh} {terms.member}ต้องพกติดตัวตลอดเวลา</p>
+          <p className="line-clamp-2">
+            {isSchool
+              ? '2. ใช้สแกนบาร์โค้ด/QR เข้า-ออกโรงเรียน เช็คชื่อรายคาบ และห้องสมุด'
+              : `2. ใช้สแกนบาร์โค้ด/QR ลงเวลาเข้า-ออก${terms.orgUnit} และยืนยันตัวตน`}
+          </p>
           <div className="mt-0.5 px-1.5 py-0.5 rounded bg-slate-50 border border-slate-200 text-[7px] font-semibold text-blue-900 truncate">
-            ผู้ปกครอง: {student?.guardianName || '-'} ({student?.guardianPhone || '-'}) · ที่ปรึกษา: {resolvedAdvisor}
+            {terms.guardian}: {student?.guardianName || '-'} ({student?.guardianPhone || '-'}) · {isSchool ? 'ที่ปรึกษา' : terms.homeroomLeader}: {resolvedAdvisor}
           </div>
         </div>
       )}
@@ -672,7 +721,15 @@ export const IdCardBackContent: React.FC<IdCardBackContentProps> = React.memo(({
         </div>
         <div className="text-center shrink-0">
           <div className="w-16 border-b border-slate-400 mb-0.5" />
-          <span className="text-[6.5px] text-slate-600 block leading-none">ผู้อำนวยการสถานศึกษา</span>
+          <span className="text-[6.5px] text-slate-600 block leading-none">
+            {isSchool
+              ? 'ผู้อำนวยการสถานศึกษา'
+              : orgType === 'government'
+                ? 'หัวหน้าส่วนราชการ'
+                : orgType === 'company'
+                  ? 'ผู้บริหาร / HR'
+                  : 'ผู้อำนวยการสถาบัน'}
+          </span>
         </div>
       </div>
     </div>

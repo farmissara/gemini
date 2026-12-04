@@ -8,8 +8,9 @@ import {
   Sparkles,
   Zap,
 } from 'lucide-react';
-import type { AppLanguage, AuthUser, PlayerScore, Student } from '../../types';
+import type { AppLanguage, AuthUser, OrganizationType, PlayerScore, Student } from '../../types';
 import { CAMPUS_DATA_UPDATED_EVENT } from '../../lib/campusDataStore';
+import { normalizeOrganizationType } from '../../lib/orgTerminology';
 
 export type QuickWarpTarget = 'dashboard' | 'classroom' | 'school_farm' | 'island';
 
@@ -97,6 +98,7 @@ export function useLiveIslandTelemetry(params: {
 interface QuickWarpMenuProps {
   activeTarget: QuickWarpTarget | null;
   lang: AppLanguage;
+  organizationType?: OrganizationType;
   canWarpDashboard?: boolean;
   canWarpClassroom: boolean;
   canWarpSchoolFarm?: boolean;
@@ -109,6 +111,7 @@ interface QuickWarpMenuProps {
 export const QuickWarpMenu: React.FC<QuickWarpMenuProps> = ({
   activeTarget,
   lang,
+  organizationType = 'school',
   canWarpDashboard = true,
   canWarpClassroom,
   canWarpSchoolFarm = false,
@@ -117,6 +120,15 @@ export const QuickWarpMenu: React.FC<QuickWarpMenuProps> = ({
   variant = 'default',
   className = '',
 }) => {
+  const resolvedOrg = normalizeOrganizationType(organizationType);
+  const classroomLabelTh =
+    resolvedOrg === 'school'
+      ? 'ห้องเรียน'
+      : resolvedOrg === 'training_center'
+        ? 'ห้องอบรม'
+        : 'ศูนย์อบรม';
+  const classroomLabelEn = resolvedOrg === 'school' ? 'Classroom' : 'Training';
+
   const items: {
     id: QuickWarpTarget;
     labelTh: string;
@@ -137,10 +149,10 @@ export const QuickWarpMenu: React.FC<QuickWarpMenuProps> = ({
     },
     {
       id: 'classroom',
-      labelTh: 'ห้องเรียน',
-      labelEn: 'Classroom',
-      shortTh: 'ห้องเรียน',
-      shortEn: 'Class',
+      labelTh: classroomLabelTh,
+      labelEn: classroomLabelEn,
+      shortTh: classroomLabelTh,
+      shortEn: resolvedOrg === 'school' ? 'Class' : 'LMS',
       icon: MonitorPlay,
       visible: canWarpClassroom,
     },

@@ -36,6 +36,7 @@ import { SchoolGpsSettingsCard } from '../../components/SchoolGpsSettingsCard';
 import { MobileBottomSheet } from '../../components/layout/MobileRoleWorkspace';
 import { BaseModal } from '../../components/common/BaseModal';
 import type { AttendanceSubTab, CheckinSuccessFeedback } from './types';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface AttendanceModalsAndSheetsProps {
   embeddedMobile: boolean;
@@ -210,6 +211,7 @@ export const AttendanceModalsAndSheets: React.FC<AttendanceModalsAndSheetsProps>
   handleBiometricVerify,
   handleCancelBiometricModal,
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang, school?.organizationType);
   return (
     <>
       {/* CHECK-IN RESULT FEEDBACK MODAL (SUCCESS OR FAILURE) */}
@@ -221,11 +223,11 @@ export const AttendanceModalsAndSheets: React.FC<AttendanceModalsAndSheetsProps>
           checkinSuccessFeedback?.title ||
           (checkinSuccessFeedback?.outcome === 'error'
             ? checkinSuccessFeedback?.checkType === 'check_in'
-              ? 'ลงเวลาเข้าโรงเรียนไม่สำเร็จ'
-              : 'ลงเวลาออกโรงเรียนไม่สำเร็จ'
+              ? `ลงเวลาเข้า${terms.orgUnit}ไม่สำเร็จ`
+              : `ลงเวลาออก${terms.orgUnit}ไม่สำเร็จ`
             : checkinSuccessFeedback?.checkType === 'check_in'
-              ? 'เช็คชื่อเข้าโรงเรียนสำเร็จ'
-              : 'เช็คชื่อออกจากโรงเรียนสำเร็จ')
+              ? `เช็คชื่อเข้า${terms.orgUnit}สำเร็จ`
+              : `เช็คชื่อออกจาก${terms.orgUnit}สำเร็จ`)
         }
         maxWidthClass="max-w-md"
         showMobileHandle
@@ -239,17 +241,17 @@ export const AttendanceModalsAndSheets: React.FC<AttendanceModalsAndSheetsProps>
             (isError
               ? isCheckIn
                 ? lang === 'th'
-                  ? 'ลงเวลาเข้าโรงเรียนไม่สำเร็จ'
+                  ? `ลงเวลาเข้า${terms.orgUnit}ไม่สำเร็จ`
                   : 'Check-in Failed'
                 : lang === 'th'
-                  ? 'ลงเวลาออกโรงเรียนไม่สำเร็จ'
+                  ? `ลงเวลาออก${terms.orgUnit}ไม่สำเร็จ`
                   : 'Check-out Failed'
               : isCheckIn
                 ? lang === 'th'
-                  ? 'เช็คชื่อเข้าโรงเรียนสำเร็จ'
+                  ? `เช็คชื่อเข้า${terms.orgUnit}สำเร็จ`
                   : 'Check-in Successful'
                 : lang === 'th'
-                  ? 'เช็คชื่อออกจากโรงเรียนสำเร็จ'
+                  ? `เช็คชื่อออกจาก${terms.orgUnit}สำเร็จ`
                   : 'Check-out Successful');
 
           const attendanceStatusLabel =
@@ -377,7 +379,7 @@ export const AttendanceModalsAndSheets: React.FC<AttendanceModalsAndSheetsProps>
       <BaseModal
         isOpen={Boolean(isSchoolAdmin && showGpsAdminModal && school)}
         onClose={() => setShowGpsAdminModal(false)}
-        title="ตั้งค่าและแก้ไขพิกัดจุดเช็คชื่อโรงเรียน (School GPS & Gates Management)"
+        title={`ตั้งค่าและแก้ไขพิกัดจุดเช็คชื่อ${terms.orgUnit} (${isSchool ? 'School' : terms.orgUnit} GPS & Gates Management)`}
         icon={<MapPin className="w-5 h-5 text-[var(--color-primary)]" />}
         maxWidthClass="max-w-4xl"
         heightClass="max-h-[92dvh]"
@@ -409,12 +411,12 @@ export const AttendanceModalsAndSheets: React.FC<AttendanceModalsAndSheetsProps>
               ? 'รายชื่อและสถานะเช็คชื่อของคุณ'
               : 'Your Attendance Status'
             : lang === 'th'
-              ? 'รายชื่อนักเรียน & เช็คชื่อ'
-              : 'Student Roster & Check-in'
+              ? `รายชื่อ${terms.member} & เช็คชื่อ`
+              : `${terms.member} Roster & Check-in`
         }
         subtitle={
           lang === 'th'
-            ? `มา ${rosterTodayStats.checkedIn} · สาย ${rosterTodayStats.late} · ยังไม่เช็ค ${rosterTodayStats.pending} (จาก ${scopedStudents.length} คน)`
+            ? `${isSchool ? 'มา' : 'เข้า'} ${rosterTodayStats.checkedIn} · สาย ${rosterTodayStats.late} · ยังไม่เช็ค ${rosterTodayStats.pending} (จาก ${scopedStudents.length} คน)`
             : `${rosterTodayStats.checkedIn} present · ${rosterTodayStats.late} late · ${rosterTodayStats.pending} pending`
         }
       >
@@ -463,7 +465,7 @@ export const AttendanceModalsAndSheets: React.FC<AttendanceModalsAndSheetsProps>
                         : 'bg-[var(--color-card-subtle)] text-[var(--color-text-body)] border-[var(--color-border)]'
                     }`}
                   >
-                    {lang === 'th' ? 'ทุกชั้น' : 'All'}
+                    {lang === 'th' ? (isSchool ? 'ทุกชั้น' : `ทุก${terms.group}`) : 'All'}
                   </button>
                   {rosterGradeOptions.map((g) => (
                     <button
@@ -486,7 +488,7 @@ export const AttendanceModalsAndSheets: React.FC<AttendanceModalsAndSheetsProps>
 
           {filteredRosterStudents.length === 0 ? (
             <p className="text-xs text-[var(--color-text-muted)] py-6 text-center">
-              {lang === 'th' ? 'ไม่พบรายชื่อนักเรียนที่ค้นหา' : 'No matching students found.'}
+              {lang === 'th' ? `ไม่พบรายชื่อ${terms.member}ที่ค้นหา` : `No matching ${terms.memberPlural} found.`}
             </p>
           ) : (
             <div className="divide-y divide-[var(--color-border)]">
@@ -498,7 +500,7 @@ export const AttendanceModalsAndSheets: React.FC<AttendanceModalsAndSheetsProps>
                     : 'Pending'
                   : todayRec.status === 'present'
                     ? lang === 'th'
-                      ? `มาเรียน · ${todayRec.time}`
+                      ? `${isSchool ? 'มาเรียน' : 'เข้าเวลา'} · ${todayRec.time}`
                       : `Present · ${todayRec.time}`
                     : todayRec.status === 'late'
                       ? lang === 'th'
@@ -556,7 +558,7 @@ export const AttendanceModalsAndSheets: React.FC<AttendanceModalsAndSheetsProps>
                           >
                             {subTab === 'period_checkin'
                               ? lang === 'th'
-                                ? 'สลับคาบ'
+                                ? (isSchool ? 'สลับคาบ' : `สลับ${terms.periodUnit}`)
                                 : 'Toggle'
                               : lang === 'th'
                                 ? 'เลือก'
@@ -627,7 +629,7 @@ export const AttendanceModalsAndSheets: React.FC<AttendanceModalsAndSheetsProps>
                   onClick={() => setActiveUserType('student')}
                   className="seg-tab-btn flex-1 text-center"
                 >
-                  {lang === 'th' ? 'นักเรียน' : 'Student'}
+                  {isSchool ? (lang === 'th' ? 'นักเรียน' : 'Student') : terms.member}
                 </button>
                 <button
                   type="button"
@@ -635,12 +637,12 @@ export const AttendanceModalsAndSheets: React.FC<AttendanceModalsAndSheetsProps>
                   onClick={() => setActiveUserType('teacher')}
                   className="seg-tab-btn flex-1 text-center"
                 >
-                  {lang === 'th' ? 'ครู / บุคลากร' : 'Teacher / Staff'}
+                  {isSchool ? (lang === 'th' ? 'ครู / บุคลากร' : 'Teacher / Staff') : terms.leaderPlural}
                 </button>
               </div>
               {effectiveUserType === 'student' ? (
                 <select
-                  aria-label="เลือกนักเรียน"
+                  aria-label={`เลือก${terms.member}`}
                   value={selectedStudentId}
                   onChange={(e) => setSelectedStudentId(e.target.value)}
                   className="w-full min-h-[44px] px-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs text-[var(--color-text-title)]"
@@ -653,7 +655,7 @@ export const AttendanceModalsAndSheets: React.FC<AttendanceModalsAndSheetsProps>
                 </select>
               ) : (
                 <select
-                  aria-label="เลือกครู"
+                  aria-label={`เลือก${terms.leader}`}
                   value={selectedTeacherId}
                   onChange={(e) => setSelectedTeacherId(e.target.value)}
                   className="w-full min-h-[44px] px-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs text-[var(--color-text-title)]"
@@ -736,24 +738,24 @@ export const AttendanceModalsAndSheets: React.FC<AttendanceModalsAndSheetsProps>
           {!isSchoolAdmin && (
             <p className="text-xs text-[var(--color-text-muted)]">
               {lang === 'th'
-                ? 'พิกัด GPS รัศมี และจุดประตูเช็คชื่อทั้งหมดกำหนดโดยผู้ดูแลระบบของโรงเรียน'
-                : 'GPS coordinates, radius, and check-in gates are managed by your school administrator.'}
+                ? `พิกัด GPS รัศมี และจุดประตูเช็คชื่อทั้งหมดกำหนดโดย${terms.adminLabel}`
+                : `GPS coordinates, radius, and check-in gates are managed by your ${terms.adminLabel}.`}
             </p>
           )}
 
           {normalizedGates.length === 0 ? (
             <div className="p-4 rounded-xl border border-dashed border-[var(--color-border)] bg-[var(--color-card-subtle)] text-center space-y-2">
               <p className="text-xs font-semibold text-[var(--color-text-title)]">
-                {lang === 'th' ? 'โรงเรียนยังไม่ได้ตั้งค่าพิกัด GPS เช็คชื่อ' : 'School GPS coordinates not configured'}
+                {lang === 'th' ? `${terms.orgUnit}ยังไม่ได้ตั้งค่าพิกัด GPS เช็คชื่อ` : `${terms.orgUnit} GPS coordinates not configured`}
               </p>
               <p className="text-[11px] text-[var(--color-text-muted)]">
                 {isSchoolAdmin
                   ? lang === 'th'
-                    ? 'กดปุ่ม "ตั้งค่าจุดประตู" ด้านบนเพื่อกำหนดพิกัดจริงของโรงเรียน'
-                    : 'Tap "Manage Gates" above to configure real school coordinates.'
+                    ? `กดปุ่ม "ตั้งค่าจุดประตู" ด้านบนเพื่อกำหนดพิกัดจริงของ${terms.orgUnit}`
+                    : `Tap "Manage Gates" above to configure real ${terms.orgUnit} coordinates.`
                   : lang === 'th'
-                    ? 'กรุณาแจ้งผู้ดูแลระบบโรงเรียนให้กำหนดพิกัดโรงเรียนก่อนเช็คชื่อ'
-                    : 'Please ask your school administrator to configure campus GPS coordinates.'}
+                    ? `กรุณาแจ้งผู้ดูแลระบบ${terms.orgUnit}ให้กำหนดพิกัด${terms.orgUnit}ก่อนเช็คชื่อ`
+                    : `Please ask your ${terms.orgUnit} administrator to configure campus GPS coordinates.`}
               </p>
             </div>
           ) : (
@@ -786,7 +788,7 @@ export const AttendanceModalsAndSheets: React.FC<AttendanceModalsAndSheetsProps>
                     <div className="min-w-0">
                       <p className="type-card-title truncate">{gate.nameTh}</p>
                       <p className="type-meta tabular-nums truncate">
-                        รัศมีเช็คชื่อที่โรงเรียนกำหนด {gate.radiusMeters} ม.
+                        {`รัศมีเช็คชื่อที่${terms.orgUnit}กำหนด ${gate.radiusMeters} ม.`}
                       </p>
                     </div>
                     <CheckCircle2 className="w-4 h-4 text-[var(--color-primary-text)] shrink-0" />
@@ -901,6 +903,7 @@ export const AttendanceQuickActionBar: React.FC<AttendanceQuickActionBarProps> =
   matchedProxyStudent,
   primaryFabLabel,
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang);
   const opensUp = direction === 'up';
 
   const quickToolsDrawer = fabMenuOpen ? (
@@ -928,7 +931,11 @@ export const AttendanceQuickActionBar: React.FC<AttendanceQuickActionBarProps> =
         className="min-h-[36px] px-3 rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-title)] shadow-2xs text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap hover:bg-[var(--color-card-subtle)]"
       >
         <QrCode className="w-3.5 h-3.5 text-[var(--color-primary-text)] shrink-0" />
-        <span>{lang === 'th' ? 'เช็คชื่อเข้า/ออกคาบเรียน (QR)' : 'Period Check-in / Out'}</span>
+        <span>
+          {lang === 'th'
+            ? (isSchool ? 'เช็คชื่อเข้า/ออกคาบเรียน (QR)' : `เช็คชื่อเข้า/ออก${terms.periodUnit} (QR)`)
+            : `${terms.periodUnit} Check-in / Out`}
+        </span>
       </button>
 
       <button
@@ -963,7 +970,7 @@ export const AttendanceQuickActionBar: React.FC<AttendanceQuickActionBarProps> =
             setFabMenuOpen(false);
             setShowQuickRosterSheet(true);
           }}
-          aria-label={lang === 'th' ? 'ดูรายชื่อนักเรียน' : 'Open Student Roster'}
+          aria-label={lang === 'th' ? `ดูรายชื่อ${terms.member}` : `Open ${terms.member} Roster`}
           className="min-h-[34px] px-2.5 rounded-lg hover:bg-[var(--color-card-subtle)] text-[var(--color-text-title)] text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap active:scale-95 transition-transform"
         >
           <Users className="w-3.5 h-3.5 text-[var(--color-primary-text)] shrink-0" />

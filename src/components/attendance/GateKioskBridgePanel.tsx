@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { StatusBadge } from '../common/StatusBadge';
 import { useToast } from '../common/ToastProvider';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 import { getSupabaseClient } from '../../services/supabase/client';
 import type {
   AttendanceCheckType,
@@ -59,13 +60,14 @@ export const GateKioskBridgePanel: React.FC<GateKioskBridgePanelProps> = ({
   onRecordAttendance,
 }) => {
   const toast = useToast();
+  const { isSchool, terms } = useOrgTerminology('th');
   const [devices, setDevices] = useState<SchoolGateDevice[]>([]);
   const [events, setEvents] = useState<KioskScanEvent[]>([]);
   const [loading, setLoading] = useState(true);
 
   // New Device Form
   const [newName, setNewName] = useState('');
-  const [newZone, setNewZone] = useState('ประตู 1 (หน้าโรงเรียน)');
+  const [newZone, setNewZone] = useState(() => `ประตู 1 (หน้า${terms.orgUnit})`);
   const [newType, setNewType] = useState<GateDeviceType>('rfid');
   const [newVendor, setNewVendor] = useState('Raspberry Pi / ZKTeco / USB-HID');
   const [creating, setCreating] = useState(false);
@@ -234,10 +236,18 @@ export const GateKioskBridgePanel: React.FC<GateKioskBridgePanelProps> = ({
         }
       );
       toast.success(
-        `บันทึก${hidDirection === 'check_in' ? 'เข้าเรียน' : 'กลับบ้าน'}: ${fullName} (${timeStr} น.)`
+        `บันทึก${
+          hidDirection === 'check_in'
+            ? isSchool
+              ? 'เข้าเรียน'
+              : `เข้า${terms.orgUnit}`
+            : isSchool
+              ? 'กลับบ้าน'
+              : `ออก${terms.orgUnit}`
+        }: ${fullName} (${timeStr} น.)`
       );
     } else {
-      toast.error(`ไม่พบรหัสนักเรียน/บัตร "${code}" ในระบบ`);
+      toast.error(`ไม่พบ${terms.memberIdLabel}/บัตร "${code}" ในระบบ`);
     }
 
     const evt: KioskScanEvent = {
@@ -287,7 +297,7 @@ export const GateKioskBridgePanel: React.FC<GateKioskBridgePanelProps> = ({
                 จุดรับสัญญาณเครื่องอ่านบัตร RFID (USB-HID) / Face Scan Kiosk
               </div>
               <div className="text-[11px] text-[var(--color-text-muted)]">
-                เสียบเครื่องอ่านบัตร USB RFID หรือสแกนรหัสนักเรียนแล้วกด Enter ระบบจะบันทึกเข้า/ออกทันที
+                เสียบเครื่องอ่านบัตร USB RFID หรือสแกน{terms.memberIdLabel}แล้วกด Enter ระบบจะบันทึกเข้า/ออกทันที
               </div>
             </div>
           </div>
@@ -298,7 +308,7 @@ export const GateKioskBridgePanel: React.FC<GateKioskBridgePanelProps> = ({
               onChange={(e) => setHidMethod(e.target.value as 'rfid' | 'face_scan')}
               className="px-2.5 py-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]"
             >
-              <option value="rfid">RFID / บัตรนักเรียน</option>
+              <option value="rfid">RFID / บัตร{terms.member}</option>
               <option value="face_scan">Face Scan Bridge</option>
             </select>
             <select
@@ -306,8 +316,8 @@ export const GateKioskBridgePanel: React.FC<GateKioskBridgePanelProps> = ({
               onChange={(e) => setHidDirection(e.target.value as AttendanceCheckType)}
               className="px-2.5 py-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]"
             >
-              <option value="check_in">สแกนเข้าโรงเรียน</option>
-              <option value="check_out">สแกนออกกลับบ้าน</option>
+              <option value="check_in">{isSchool ? 'สแกนเข้าโรงเรียน' : `สแกนเข้า${terms.orgUnit}`}</option>
+              <option value="check_out">{isSchool ? 'สแกนออกกลับบ้าน' : `สแกนออก${terms.orgUnit}`}</option>
             </select>
           </div>
         </div>

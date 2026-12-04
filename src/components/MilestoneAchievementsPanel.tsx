@@ -34,6 +34,7 @@ import {
 } from '../lib/milestoneAchievements';
 import { playPowerupChimeSound } from '../lib/labSoundEffects';
 import { BaseModal } from './common/BaseModal';
+import { useOrgTerminology } from '../hooks/useOrgTerminology';
 
 interface MilestoneAchievementsPanelProps {
   playerScores: PlayerScore[];
@@ -133,6 +134,7 @@ export const MilestoneAchievementsPanel: React.FC<MilestoneAchievementsPanelProp
   onLogLibraryVisit,
   onQuickAttendanceForMilestone,
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang);
   const studentScores = useMemo(
     () => playerScores.filter((p) => p.role === 'student'),
     [playerScores]
@@ -220,9 +222,9 @@ export const MilestoneAchievementsPanel: React.FC<MilestoneAchievementsPanelProp
   const totalCount = milestones.length;
 
   const categoryLabel = (cat: MilestoneCategory) => {
-    if (cat === 'attendance') return lang === 'th' ? 'การเข้าเรียน' : 'Attendance';
-    if (cat === 'library') return lang === 'th' ? 'ห้องสมุดดิจิทัล' : 'Library Usage';
-    return lang === 'th' ? 'วิชาการ & EXP' : 'Academic & EXP';
+    if (cat === 'attendance') return lang === 'th' ? (isSchool ? 'การเข้าเรียน' : terms.attendanceTitle) : 'Attendance';
+    if (cat === 'library') return lang === 'th' ? (isSchool ? 'ห้องสมุดดิจิทัล' : 'คลังความรู้ดิจิทัล') : 'Library Usage';
+    return lang === 'th' ? (isSchool ? 'วิชาการ & EXP' : `${terms.evaluation} & EXP`) : 'Performance & EXP';
   };
 
   const canSwitchStudent = currentUser?.role !== 'student' && studentScores.length > 1;
@@ -244,7 +246,7 @@ export const MilestoneAchievementsPanel: React.FC<MilestoneAchievementsPanelProp
             <h2 className="text-sm sm:text-base font-bold text-[var(--color-text-title)] tracking-tight">
               {lang === 'th'
                 ? 'ความสำเร็จตามเป้าหมายและเหรียญเกียรติยศ'
-                : 'Student Milestone Achievements'}
+                : `${terms.member} Milestone Achievements`}
             </h2>
             <p className="text-xs text-[var(--color-text-muted)] flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <span className="font-mono tabular-nums font-semibold text-[var(--color-text-body)]">
@@ -261,7 +263,7 @@ export const MilestoneAchievementsPanel: React.FC<MilestoneAchievementsPanelProp
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0 max-w-full">
           {canSwitchStudent && (
             <select
-              aria-label={lang === 'th' ? 'เลือกนักเรียน' : 'Select Student'}
+              aria-label={lang === 'th' ? `เลือก${terms.member}` : `Select ${terms.member}`}
               value={activeScore.userId}
               onChange={(e) => {
                 setNewlyUnlockedBanner(null);
@@ -286,7 +288,7 @@ export const MilestoneAchievementsPanel: React.FC<MilestoneAchievementsPanelProp
               className="px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:bg-[var(--color-primary-light)] text-[var(--color-text-title)] text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>{lang === 'th' ? 'เช็คชื่อเข้าเรียน (+1 วัน)' : 'Log Attendance (+1)'}</span>
+              <span>{lang === 'th' ? (isSchool ? 'เช็คชื่อเข้าเรียน (+1 วัน)' : 'บันทึกเข้างาน/กิจกรรม (+1 วัน)') : 'Log Attendance (+1)'}</span>
             </button>
           )}
 
@@ -297,7 +299,7 @@ export const MilestoneAchievementsPanel: React.FC<MilestoneAchievementsPanelProp
               className="px-3 py-1.5 rounded-lg bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>{lang === 'th' ? 'เข้าใช้ห้องสมุด (+1)' : 'Log Library Visit (+1)'}</span>
+              <span>{lang === 'th' ? (isSchool ? 'เข้าใช้ห้องสมุด (+1)' : 'เข้าใช้คลังความรู้ (+1)') : 'Log Resource Visit (+1)'}</span>
             </button>
           )}
         </div>
@@ -367,7 +369,7 @@ export const MilestoneAchievementsPanel: React.FC<MilestoneAchievementsPanelProp
         <div className="p-3 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] space-y-0.5">
           <div className="text-[11px] font-medium text-[var(--color-text-muted)] flex items-center gap-1.5">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span>{lang === 'th' ? 'เข้าเรียนสะสม' : 'Attendance'}</span>
+            <span>{lang === 'th' ? (isSchool ? 'เข้าเรียนสะสม' : 'เข้าใช้งาน/เข้าร่วมสะสม') : 'Attendance'}</span>
           </div>
           <div className="text-base font-bold text-[var(--color-text-title)] font-mono tabular-nums">
             {metrics.attendanceDays} {lang === 'th' ? 'วัน' : 'days'}
@@ -382,7 +384,7 @@ export const MilestoneAchievementsPanel: React.FC<MilestoneAchievementsPanelProp
         <div className="p-3 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] space-y-0.5">
           <div className="text-[11px] font-medium text-[var(--color-text-muted)] flex items-center gap-1.5">
             <BookOpen className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
-            <span>{lang === 'th' ? 'ห้องสมุดดิจิทัล' : 'Library Usage'}</span>
+            <span>{lang === 'th' ? (isSchool ? 'ห้องสมุดดิจิทัล' : 'คลังความรู้ดิจิทัล') : 'Resource Usage'}</span>
           </div>
           <div className="text-base font-bold text-[var(--color-text-title)] font-mono tabular-nums">
             {metrics.libraryVisits} {lang === 'th' ? 'ครั้ง' : 'visits'}
@@ -395,7 +397,7 @@ export const MilestoneAchievementsPanel: React.FC<MilestoneAchievementsPanelProp
         <div className="p-3 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] space-y-0.5">
           <div className="text-[11px] font-medium text-[var(--color-text-muted)] flex items-center gap-1.5">
             <GraduationCap className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
-            <span>{lang === 'th' ? 'ผลการเรียน (GPA)' : 'Academic GPA'}</span>
+            <span>{lang === 'th' ? (isSchool ? 'ผลการเรียน (GPA)' : terms.evaluation) : isSchool ? 'Academic GPA' : terms.evaluation}</span>
           </div>
           <div className="text-base font-bold text-[var(--color-text-title)] font-mono tabular-nums">
             {metrics.academicGpa.toFixed(2)}
@@ -426,9 +428,9 @@ export const MilestoneAchievementsPanel: React.FC<MilestoneAchievementsPanelProp
         {(
           [
             { id: 'all', labelTh: `ทั้งหมด (${totalCount})`, labelEn: `All (${totalCount})` },
-            { id: 'attendance', labelTh: 'การเข้าเรียน (3)', labelEn: 'Attendance (3)' },
-            { id: 'library', labelTh: 'ห้องสมุดดิจิทัล (3)', labelEn: 'Library Usage (3)' },
-            { id: 'academic', labelTh: 'วิชาการ & EXP (3)', labelEn: 'Academic & EXP (3)' },
+            { id: 'attendance', labelTh: isSchool ? 'การเข้าเรียน (3)' : `${terms.attendanceTitle} (3)`, labelEn: 'Attendance (3)' },
+            { id: 'library', labelTh: isSchool ? 'ห้องสมุดดิจิทัล (3)' : 'คลังความรู้ดิจิทัล (3)', labelEn: 'Resources (3)' },
+            { id: 'academic', labelTh: isSchool ? 'วิชาการ & EXP (3)' : `${terms.evaluation} & EXP (3)`, labelEn: 'Performance & EXP (3)' },
           ] as const
         ).map((tab) => {
           const active = categoryFilter === tab.id;

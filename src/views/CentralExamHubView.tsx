@@ -49,6 +49,7 @@ import { StatusBadge } from '../components/common/StatusBadge';
 import { TableActionMenu } from '../components/common/TableActionMenu';
 import { FutureNavIcon } from '../components/common/FutureIcon';
 import { BaseModal } from '../components/common/BaseModal';
+import { useOrgTerminology } from '../hooks/useOrgTerminology';
 
 interface CentralExamPurchaseModalProps {
   pack: CentralExamPack;
@@ -140,6 +141,7 @@ const CentralExamPurchaseModal: React.FC<CentralExamPurchaseModalProps> = ({
   onConfirmPurchase,
   onClose,
 }) => {
+  const { isSchool, terms } = useOrgTerminology('th');
   const [method, setMethod] = useState<'promptpay' | 'invoice'>('promptpay');
   const [copiedNumber, setCopiedNumber] = useState(false);
   const [slipFilePreview, setSlipFilePreview] = useState<string | null>(null);
@@ -272,7 +274,7 @@ const CentralExamPurchaseModal: React.FC<CentralExamPurchaseModalProps> = ({
       isOpen
       onClose={onClose}
       closeDisabled={isProcessing}
-      title="สั่งซื้อลิขสิทธิ์ข้อสอบกลางสำหรับโรงเรียน"
+      title={isSchool ? 'สั่งซื้อลิขสิทธิ์ข้อสอบกลางสำหรับโรงเรียน' : `สั่งซื้อลิขสิทธิ์ชุดข้อสอบสำหรับ${terms.orgUnit}`}
       icon={<ShoppingBag className="w-4 h-4 text-amber-600" />}
       maxWidthClass="max-w-md"
       zIndexClass="z-[70]"
@@ -310,7 +312,7 @@ const CentralExamPurchaseModal: React.FC<CentralExamPurchaseModalProps> = ({
           </div>
           <div className="text-sm font-extrabold text-[var(--color-text-title)]">{pack.titleTh}</div>
           <div className="flex items-center justify-between pt-2 border-t border-[var(--color-border)] text-xs">
-            <span className="text-[var(--color-text-body)]">จำนวน {getPackQuestionCount(pack)} ข้อ (ใช้ได้ทั้งโรงเรียน)</span>
+            <span className="text-[var(--color-text-body)]">จำนวน {getPackQuestionCount(pack)} ข้อ (ใช้ได้ทั้ง{terms.orgUnit})</span>
             <span className="text-base font-extrabold text-amber-700 dark:text-amber-300 tabular-nums">
               ฿{pack.priceThb.toLocaleString()}
             </span>
@@ -346,9 +348,9 @@ const CentralExamPurchaseModal: React.FC<CentralExamPurchaseModalProps> = ({
             >
               <div className="flex items-center gap-1.5">
                 <FileText className="w-3.5 h-3.5" />
-                <span>ใบแจ้งหนี้โรงเรียน</span>
+                <span>ใบแจ้งหนี้{terms.orgUnit}</span>
               </div>
-              <div className="text-[11px] opacity-80 mt-0.5">เบิกงบวิชาการโรงเรียน</div>
+              <div className="text-[11px] opacity-80 mt-0.5">{isSchool ? 'เบิกงบวิชาการโรงเรียน' : `เบิกงบ${terms.orgUnit}`}</div>
             </button>
           </div>
         </div>
@@ -361,7 +363,7 @@ const CentralExamPurchaseModal: React.FC<CentralExamPurchaseModalProps> = ({
           <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 space-y-1.5">
             <div className="font-bold">ยังไม่ได้เปิดใช้ QR PromptPay อัตโนมัติ</div>
             <p className="text-[11px] opacity-90">
-              ผู้ดูแลระบบกลางยังไม่ได้ตั้งค่าบัญชีพร้อมเพย์รับชำระเงินจริง กรุณาเลือกวิธีชำระแบบ &ldquo;ใบแจ้งหนี้โรงเรียน&rdquo; หรือติดต่อผู้ดูแลระบบกลาง
+              ผู้ดูแลระบบกลางยังไม่ได้ตั้งค่าบัญชีพร้อมเพย์รับชำระเงินจริง กรุณาเลือกวิธีชำระแบบ &ldquo;ใบแจ้งหนี้{terms.orgUnit}&rdquo; หรือติดต่อผู้ดูแลระบบกลาง
             </p>
           </div>
         ) : (
@@ -455,7 +457,7 @@ const CentralExamPurchaseModal: React.FC<CentralExamPurchaseModalProps> = ({
             <div className="p-3.5 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-xs space-y-1 text-[var(--color-text-body)]">
               <div className="font-bold text-[var(--color-text-title)]">ออกใบแจ้งหนี้ในนาม: {schoolName}</div>
               <p>
-                ระบบจะเปิดสิทธิ์ข้อสอบเข้าคลังโรงเรียนทันทีเมื่อแนบสลิป และบันทึกยอด ฿{pack.priceThb.toLocaleString()} เพื่อดำเนินการตรวจสอบย้อนหลัง
+                ระบบจะเปิดสิทธิ์ข้อสอบเข้าคลัง{terms.orgUnit}ทันทีเมื่อแนบสลิป และบันทึกยอด ฿{pack.priceThb.toLocaleString()} เพื่อดำเนินการตรวจสอบย้อนหลัง
               </p>
             </div>
             {renderSlipUpload()}
@@ -467,7 +469,7 @@ const CentralExamPurchaseModal: React.FC<CentralExamPurchaseModalProps> = ({
           <span className="font-bold">⚡ โมเดลที่ 2 (Instant Access with Audit): </span>
           <span>
             {method === 'promptpay'
-              ? 'เมื่อแนบสลิปครบ 100% ระบบจะปลดล็อกข้อสอบให้โรงเรียนทันที Super Admin สามารถตรวจสอบสลิปย้อนหลังและเพิกถอนสิทธิ์ได้หากสลิปไม่ถูกต้อง'
+              ? `เมื่อแนบสลิปครบ 100% ระบบจะปลดล็อกข้อสอบให้${terms.orgUnit}ทันที Super Admin สามารถตรวจสอบสลิปย้อนหลังและเพิกถอนสิทธิ์ได้หากสลิปไม่ถูกต้อง`
               : 'ระบบจะปลดล็อกข้อสอบทันทีและออกใบแจ้งหนี้เพื่อดำเนินการเบิกจ่าย'}
           </span>
         </div>
@@ -496,6 +498,7 @@ export const CentralExamNotificationPopup: React.FC<CentralExamNotificationPopup
   onOpenHub,
   onDismiss,
 }) => {
+  const { isSchool, terms } = useOrgTerminology('th');
   const [processingPackId, setProcessingPackId] = useState<string | null>(null);
   const [previewPackId, setPreviewPackId] = useState<string | null>(null);
   const [checkoutPack, setCheckoutPack] = useState<CentralExamPack | null>(null);
@@ -557,7 +560,7 @@ export const CentralExamNotificationPopup: React.FC<CentralExamNotificationPopup
         isOpen={isOpen}
         onClose={onDismiss}
         title={`มี ${unclaimedPacks.length} ชุดข้อสอบใหม่ (รวม ${totalNewQuestions.toLocaleString()} ข้อ) พร้อมใช้ใน ${schoolName}`}
-        subtitle="แจ้งเตือนข้อสอบกลางชุดใหม่ · ครอบคลุมคลังข้อสอบ 8 กลุ่มสาระการเรียนรู้"
+        subtitle={isSchool ? 'แจ้งเตือนข้อสอบกลางชุดใหม่ · ครอบคลุมคลังข้อสอบ 8 กลุ่มสาระการเรียนรู้' : `แจ้งเตือนแบบทดสอบชุดใหม่ · ${terms.examHubTitle}`}
         icon={<BellRing className="w-4 h-4 text-[var(--color-primary-text)]" />}
         maxWidthClass="max-w-2xl"
         heightClass="max-h-[88vh]"
@@ -571,7 +574,7 @@ export const CentralExamNotificationPopup: React.FC<CentralExamNotificationPopup
               onClick={onOpenHub}
               className="px-3.5 py-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-xs font-bold text-[var(--color-primary-text)] hover:bg-[var(--color-primary-light)] cursor-pointer"
             >
-              เปิดหน้าคลังข้อสอบกลางทั้งหมด (8 สาระ)
+              {isSchool ? 'เปิดหน้าคลังข้อสอบกลางทั้งหมด (8 สาระ)' : `เปิดหน้า${terms.examHubTitle}ทั้งหมด`}
             </button>
             <button
               type="button"
@@ -606,7 +609,7 @@ export const CentralExamNotificationPopup: React.FC<CentralExamNotificationPopup
                   <Gift className="w-3.5 h-3.5" />
                   <span>
                     {processingPackId === 'all_free'
-                      ? 'กำลังเพิ่มเข้าโรงเรียน...'
+                      ? `กำลังเพิ่มเข้า${terms.orgUnit}...`
                       : `กดรับชุดฟรีทั้งหมด (${freePacks.length} ชุด)`}
                   </span>
                 </button>
@@ -815,6 +818,9 @@ export const CentralExamHubView: React.FC<CentralExamHubViewProps> = ({
   onOpenQuestionBankInEduBattle,
   onOpenCoordinationDesk,
 }) => {
+  const { isSchool, terms } = useOrgTerminology('th');
+  const orgShort = isSchool ? 'รร.' : terms.orgUnit;
+  const evalTargetLabel = isSchool ? 'สมุดคะแนน' : terms.evaluation;
   const [selectedStrand, setSelectedStrand] = useState<LearningStrandId | 'all'>('all');
   const [gradeFilter, setGradeFilter] = useState<ExamGradeFilter>('all');
   const [pricingFilter, setPricingFilter] = useState<'all' | 'free' | 'paid'>('all');
@@ -967,7 +973,7 @@ export const CentralExamHubView: React.FC<CentralExamHubViewProps> = ({
     setProcessingPackId(pack.id);
     try {
       await onClaimFreePack(pack);
-      setToastMessage(`รับชุดข้อสอบ "${pack.titleTh}" (+${getPackQuestionCount(pack)} ข้อ) เข้าคลังโรงเรียนแล้ว`);
+      setToastMessage(`รับชุดข้อสอบ "${pack.titleTh}" (+${getPackQuestionCount(pack)} ข้อ) เข้าคลัง${terms.orgUnit}แล้ว`);
     } finally {
       setProcessingPackId(null);
     }
@@ -982,7 +988,7 @@ export const CentralExamHubView: React.FC<CentralExamHubViewProps> = ({
         await onClaimFreePack(pack);
         claimed += 1;
       }
-      setToastMessage(`รับชุดข้อสอบฟรีเข้าคลังโรงเรียนสำเร็จ ${claimed} ชุด`);
+      setToastMessage(`รับชุดข้อสอบฟรีเข้าคลัง${terms.orgUnit}สำเร็จ ${claimed} ชุด`);
     } finally {
       setProcessingPackId(null);
     }
@@ -992,9 +998,9 @@ export const CentralExamHubView: React.FC<CentralExamHubViewProps> = ({
     <div className={`space-y-5 ${getModuleTone('central_exam_hub')}`}>
       {/* Clean SaaS Header */}
       <PageHeader
-        kicker={`คลังข้อสอบกลาง 8 กลุ่มสาระการเรียนรู้ · ${schoolName}`}
-        title="ศูนย์รับและสั่งซื้อชุดข้อสอบกลางเข้าโรงเรียน"
-        description={`ชุดข้อสอบที่กดรับฟรีหรือสั่งซื้อแล้ว จะถูกเพิ่มเข้าคลังข้อสอบของโรงเรียนทันที (ปัจจุบันมี ${schoolQuestions.length} ข้อ)`}
+        kicker={`${terms.examHubTitle} · ${schoolName}`}
+        title={isSchool ? 'ศูนย์รับและสั่งซื้อชุดข้อสอบกลางเข้าโรงเรียน' : `ศูนย์รับและสั่งซื้อชุดแบบทดสอบเข้า${terms.orgUnit}`}
+        description={`ชุดข้อสอบที่กดรับฟรีหรือสั่งซื้อแล้ว จะถูกเพิ่มเข้าคลังข้อสอบของ${terms.orgUnit}ทันที (ปัจจุบันมี ${schoolQuestions.length} ข้อ)`}
         icon={<FutureNavIcon tab="central_exam_hub" size={20} active />}
         actions={
           onOpenQuestionBankInEduBattle ? (
@@ -1065,14 +1071,14 @@ export const CentralExamHubView: React.FC<CentralExamHubViewProps> = ({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="ค้นหาชื่อชุดข้อสอบ วิชา หรือระดับชั้น..."
+            placeholder={isSchool ? 'ค้นหาชื่อชุดข้อสอบ วิชา หรือระดับชั้น...' : `ค้นหาชื่อชุดข้อสอบ หมวดวิชา หรือ${terms.group}...`}
             className="w-full pl-9 pr-3 py-2 rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] text-xs text-[var(--color-text-title)]"
           />
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <select
-            aria-label="กรองตามระดับชั้น"
+            aria-label={isSchool ? 'กรองตามระดับชั้น' : `กรองตาม${terms.group}`}
             value={gradeFilter}
             onChange={(e) => setGradeFilter(e.target.value as ExamGradeFilter)}
             className="px-3 py-2 rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-title)]"
@@ -1106,7 +1112,7 @@ export const CentralExamHubView: React.FC<CentralExamHubViewProps> = ({
               ยังไม่ได้รับ/ซื้อ ({publishedPacks.filter((p) => !entitlementByPackId.has(p.id)).length})
             </option>
             <option value="claimed">
-              รับ/ซื้อเข้าโรงเรียนแล้ว ({publishedPacks.filter((p) => entitlementByPackId.has(p.id)).length})
+              รับ/ซื้อเข้า{terms.orgUnit}แล้ว ({publishedPacks.filter((p) => entitlementByPackId.has(p.id)).length})
             </option>
           </select>
 
@@ -1128,12 +1134,12 @@ export const CentralExamHubView: React.FC<CentralExamHubViewProps> = ({
         <div className="tabular-nums">
           {selectedStrand !== 'all' ? (
             <span>
-              กลุ่มสาระฯ <strong className="text-[var(--color-text-title)]">{getStrandMeta(selectedStrand).nameTh}</strong> · พบ {filteredPacks.length} ชุด
+              {isSchool ? 'กลุ่มสาระฯ' : 'หมวด'} <strong className="text-[var(--color-text-title)]">{getStrandMeta(selectedStrand).nameTh}</strong> · พบ {filteredPacks.length} ชุด
             </span>
           ) : (
             <span>
               แสดง {(safePage - 1) * PACKS_PER_PAGE + (filteredPacks.length > 0 ? 1 : 0)}–
-              {Math.min(safePage * PACKS_PER_PAGE, filteredPacks.length)} จาก {filteredPacks.length} ชุด (8 สาระ × 10 ชุด)
+              {Math.min(safePage * PACKS_PER_PAGE, filteredPacks.length)} จาก {filteredPacks.length} ชุด ({isSchool ? '8 สาระ × 10 ชุด' : '8 หมวด × 10 ชุด'})
             </span>
           )}
         </div>
@@ -1189,11 +1195,11 @@ export const CentralExamHubView: React.FC<CentralExamHubViewProps> = ({
                       {strandMeta.code} · {strandMeta.nameTh}
                     </span>
                     {entitlement ? (
-                      <StatusBadge size="xs" status="complete" label="รับเข้าโรงเรียนแล้ว" />
+                      <StatusBadge size="xs" status="complete" label={`รับเข้า${terms.orgUnit}แล้ว`} />
                     ) : isFree ? (
                       <StatusBadge size="xs" status="complete" label="ฟรี" />
                     ) : (
-                      <StatusBadge size="xs" status="pending" label={`฿${pack.priceThb.toLocaleString()} / รร.`} />
+                      <StatusBadge size="xs" status="pending" label={`฿${pack.priceThb.toLocaleString()} / ${orgShort}`} />
                     )}
                   </div>
 
@@ -1280,7 +1286,7 @@ export const CentralExamHubView: React.FC<CentralExamHubViewProps> = ({
                         ? [
                             {
                               id: 'sync-quiz',
-                              label: 'ส่ง Quiz เข้าสมุดคะแนน',
+                              label: `ส่ง Quiz เข้า${evalTargetLabel}`,
                               icon: <CheckCircle2 className="w-3.5 h-3.5" />,
                               variant: 'primary' as const,
                               onClick: () => openQuizSyncModal(pack),
@@ -1391,7 +1397,7 @@ export const CentralExamHubView: React.FC<CentralExamHubViewProps> = ({
               await onPurchasePack(pack, method, slipUrl);
               setCheckoutPack(null);
               setToastMessage(
-                `⚡ ปลดล็อก "${pack.titleTh}" (+${getPackQuestionCount(pack)} ข้อ) เข้าคลังโรงเรียนทันที (รอ Super Admin ตรวจสอบสลิปย้อนหลัง)`
+                `⚡ ปลดล็อก "${pack.titleTh}" (+${getPackQuestionCount(pack)} ข้อ) เข้าคลัง${terms.orgUnit}ทันที (รอ Super Admin ตรวจสอบสลิปย้อนหลัง)`
               );
             } finally {
               setProcessingPackId(null);
@@ -1404,7 +1410,7 @@ export const CentralExamHubView: React.FC<CentralExamHubViewProps> = ({
         isOpen={Boolean(quizSyncPack)}
         onClose={() => setQuizSyncPack(null)}
         title={quizSyncPack?.titleTh ?? ''}
-        subtitle="ส่งคะแนนทดสอบย่อย (Quiz /10) เข้าสมุดคะแนน"
+        subtitle={`ส่งคะแนนทดสอบย่อย (Quiz /10) เข้า${evalTargetLabel}`}
         icon={<CheckCircle2 className="w-4 h-4 text-[var(--color-primary-text)]" />}
         maxWidthClass="max-w-xl"
         heightClass="max-h-[88vh]"
@@ -1430,13 +1436,13 @@ export const CentralExamHubView: React.FC<CentralExamHubViewProps> = ({
                 }));
                 onSyncQuizScoresToGradebook(quizSyncCourseId, quizSyncPack.titleTh, entries);
                 setToastMessage(
-                  `บันทึกคะแนน Quiz จาก "${quizSyncPack.titleTh}" เข้าสมุดคะแนนจำนวน ${entries.length} คนเรียบร้อยแล้ว`
+                  `บันทึกคะแนน Quiz จาก "${quizSyncPack.titleTh}" เข้า${evalTargetLabel}จำนวน ${entries.length} คนเรียบร้อยแล้ว`
                 );
                 setQuizSyncPack(null);
               }}
               className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
             >
-              บันทึกคะแนนเก็บเข้าสมุดคะแนน
+              บันทึกคะแนนเก็บเข้า{evalTargetLabel}
             </button>
           </>
         }
@@ -1447,10 +1453,10 @@ export const CentralExamHubView: React.FC<CentralExamHubViewProps> = ({
               {quizSyncTeacherOptions.length > 0 && (
                 <div>
                   <label className="block font-bold text-[var(--color-text-title)] mb-1">
-                    กรองวิชาตามรายชื่อครู
+                    {isSchool ? 'กรองวิชาตามรายชื่อครู' : `กรองหลักสูตรตามรายชื่อ${terms.leader}`}
                   </label>
                   <select
-                    aria-label="กรองวิชาตามรายชื่อครู"
+                    aria-label={isSchool ? 'กรองวิชาตามรายชื่อครู' : `กรองหลักสูตรตามรายชื่อ${terms.leader}`}
                     value={quizSyncTeacherFilter}
                     onChange={(e) => {
                       const nextTeacher = e.target.value;
@@ -1464,10 +1470,10 @@ export const CentralExamHubView: React.FC<CentralExamHubViewProps> = ({
                     }}
                     className="w-full px-3 py-2 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)]"
                   >
-                    <option value="all">ครูผู้สอนทุกคน ({quizSyncTeacherOptions.length})</option>
+                    <option value="all">{terms.leader}ทุกคน ({quizSyncTeacherOptions.length})</option>
                     {quizSyncTeacherOptions.map((opt) => (
                       <option key={opt.key} value={opt.key}>
-                        {opt.label} ({opt.count} วิชา)
+                        {opt.label} ({opt.count} {isSchool ? 'วิชา' : 'รายการ'})
                       </option>
                     ))}
                   </select>
@@ -1476,7 +1482,7 @@ export const CentralExamHubView: React.FC<CentralExamHubViewProps> = ({
 
               <div className={quizSyncTeacherOptions.length > 0 ? '' : 'sm:col-span-2'}>
                 <label className="block font-bold text-[var(--color-text-title)] mb-1">
-                  เลือกรายวิชาปลายทางในสมุดคะแนน
+                  {isSchool ? 'เลือกรายวิชาปลายทางในสมุดคะแนน' : `เลือก${terms.course}ปลายทาง`}
                 </label>
                 <select
                   value={quizSyncCourseId}

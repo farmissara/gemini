@@ -42,6 +42,7 @@ import {
 import { resolveOwnStudent, resolveOwnTeacher } from '../../lib/attendanceScope';
 import { sendEduVerseNotification } from '../../lib/pushNotifications';
 import { PagedList } from '../PagedList';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 export interface CorrectionPrefillSeed {
   targetScope?: AttendanceCorrectionRequest['targetScope'];
@@ -111,6 +112,7 @@ export const AttendanceCorrectionHub: React.FC<AttendanceCorrectionHubProps> = (
   showHomeroomMissingConfirm = true,
   embeddedMobile = false,
 }) => {
+  const { orgType, isSchool, terms } = useOrgTerminology('th');
   const isAdmin = currentRole === 'admin' || currentRole === 'super_admin';
   const isTeacher = currentRole === 'teacher';
   const isStaff = isAdmin || isTeacher;
@@ -217,18 +219,25 @@ export const AttendanceCorrectionHub: React.FC<AttendanceCorrectionHubProps> = (
 
   const handleHomeroomQuickConfirm = (student: Student, checkType: AttendanceCheckType) => {
     const teacherName =
-      ownTeacher?.fullNameTh || currentUser?.fullNameTh || currentUser?.fullNameEn || 'ครูประจำชั้น';
-    const actionLabel = checkType === 'check_in' ? 'เข้าโรงเรียน' : 'ออกโรงเรียน';
+      ownTeacher?.fullNameTh || currentUser?.fullNameTh || currentUser?.fullNameEn || terms.homeroomLeader;
+    const actionLabel =
+      checkType === 'check_in'
+        ? isSchool
+          ? 'เข้าโรงเรียน'
+          : `เข้า${terms.orgUnit}`
+        : isSchool
+          ? 'ออกโรงเรียน'
+          : `ออก${terms.orgUnit}`;
     onRecordAttendance(
       student.id,
       'present',
-      `ครูประจำชั้นยืนยัน${actionLabel} (กรณีลืมสแกน) โดย ${teacherName}`,
+      `${terms.homeroomLeader}ยืนยัน${actionLabel} (กรณีลืมสแกน) โดย ${teacherName}`,
       'teacher_proxy',
       {
         recordType: checkType,
         userType: 'student',
         userName: `${student.firstNameTh} ${student.lastNameTh}`,
-        userRole: `นักเรียน (${student.gradeLevel} ${student.room})`,
+        userRole: `${terms.member} (${student.gradeLevel} ${student.room})`,
         userAvatar: student.avatarUrl,
         userDepartmentOrRoom: student.room,
         date: confirmDate,
@@ -240,8 +249,8 @@ export const AttendanceCorrectionHub: React.FC<AttendanceCorrectionHubProps> = (
     );
 
     sendEduVerseNotification({
-      title: `ครูประจำชั้นยืนยัน${actionLabel}: ${student.firstNameTh} ${student.lastNameTh}`,
-      body: `${teacherName} ยืนยันการ${actionLabel}วันที่ ${confirmDate} (ห้อง ${student.room || '-'}) เรียบร้อยแล้ว`,
+      title: `${terms.homeroomLeader}ยืนยัน${actionLabel}: ${student.firstNameTh} ${student.lastNameTh}`,
+      body: `${teacherName} ยืนยันการ${actionLabel}วันที่ ${confirmDate} (${isSchool ? 'ห้อง' : terms.groupSub} ${student.room || '-'}) เรียบร้อยแล้ว`,
       category: 'attendance',
       priority: 'normal',
       schoolId,
@@ -327,10 +336,14 @@ export const AttendanceCorrectionHub: React.FC<AttendanceCorrectionHubProps> = (
       homeroomTeacherId: requesterRole === 'student' ? homeroomApprover?.id : undefined,
       homeroomTeacherName:
         requesterRole === 'teacher'
-          ? 'หัวหน้ากลุ่มสาระฯ / ฝ่ายบุคคล'
+          ? orgType === 'company'
+            ? 'หัวหน้าแผนก / ฝ่ายบุคคล (HR)'
+            : orgType === 'government'
+              ? 'หัวหน้าฝ่าย / งานการเจ้าหน้าที่'
+              : 'หัวหน้ากลุ่มสาระฯ / ฝ่ายบุคคล'
           : homeroomApprover?.fullNameTh ||
             resolvedRequesterStudent?.advisorName ||
-            'ครูประจำชั้น / หัวหน้าสายชั้น',
+            (isSchool ? 'ครูประจำชั้น / หัวหน้าสายชั้น' : terms.homeroomLeader),
     });
 
     setRequests((prev) => [created, ...prev]);
@@ -376,7 +389,7 @@ export const AttendanceCorrectionHub: React.FC<AttendanceCorrectionHubProps> = (
             teacherId: updated.requesterRole === 'teacher' ? updated.requesterId : undefined,
             userName: updated.requesterName,
             userRole: stu
-              ? `นักเรียน (${stu.gradeLevel} ${stu.room})`
+              ? `${terms.member} (${stu.gradeLevel} ${stu.room})`
               : updated.departmentOrRoom || 'บุคลากร',
             userAvatar: stu?.avatarUrl,
             userDepartmentOrRoom: stu?.room || updated.departmentOrRoom,
@@ -407,7 +420,9 @@ export const AttendanceCorrectionHub: React.FC<AttendanceCorrectionHubProps> = (
     } else if (result.updated.stage === 'pending_admin') {
       setNotice({
         type: 'ok',
-        text: `รับรองขั้นที่ 1 (ครูประจำชั้น) แล้ว ส่งต่อผู้บริหาร/ฝ่ายวิชาการอนุมัติขั้นสุดท้าย`,
+        text: isSchool
+          ? 'รับรองขั้นที่ 1 (ครูประจำชั้น) แล้ว ส่งต่อผู้บริหาร/ฝ่ายวิชาการอนุมัติขั้นสุดท้าย'
+          : `รับรองขั้นที่ 1 (${terms.homeroomLeader}) แล้ว ส่งต่อผู้บริหาร/หัวหน้างานอนุมัติขั้นสุดท้าย`,
       });
     } else {
       setNotice({
@@ -486,23 +501,31 @@ export const AttendanceCorrectionHub: React.FC<AttendanceCorrectionHubProps> = (
             <div className="min-w-0">
               <h3 className="type-section-title flex items-center gap-1.5">
                 <UserCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span>ครูประจำชั้นยืนยันเข้า-ออกโรงเรียน (กรณีนักเรียนลืมสแกน)</span>
+                <span>
+                  {isSchool
+                    ? 'ครูประจำชั้นยืนยันเข้า-ออกโรงเรียน (กรณีนักเรียนลืมสแกน)'
+                    : `${terms.homeroomLeader}ยืนยันเข้า-ออก${terms.orgUnit} (กรณี${terms.member}ลืมสแกน)`}
+                </span>
               </h3>
               <p className="type-meta mt-0.5">
-                ตรวจรายชื่อนักเรียนที่ยังไม่สแกนเข้าหรือลืมสแกนออก แล้วกดยืนยันพร้อมส่งแจ้งเตือนผู้ปกครองทันที
+                {isSchool
+                  ? 'ตรวจรายชื่อนักเรียนที่ยังไม่สแกนเข้าหรือลืมสแกนออก แล้วกดยืนยันพร้อมส่งแจ้งเตือนผู้ปกครองทันที'
+                  : `ตรวจรายชื่อ${terms.member}ที่ยังไม่สแกนเข้าหรือลืมสแกนออก แล้วกดยืนยันพร้อมส่งแจ้งเตือนทันที`}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               <select
-                aria-label="เลือกห้องเรียน"
+                aria-label={isSchool ? 'เลือกห้องเรียน' : `เลือก${terms.groupSub}`}
                 value={homeroomRoomFilter}
                 onChange={(e) => setHomeroomRoomFilter(e.target.value)}
                 className="px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs font-semibold text-[var(--color-text-title)]"
               >
-                <option value="all">ทุกห้อง ({students.length})</option>
+                <option value="all">
+                  {isSchool ? 'ทุกห้อง' : `ทุก${terms.groupSub}`} ({students.length})
+                </option>
                 {availableRooms.map((rm) => (
                   <option key={rm} value={rm}>
-                    ห้อง {rm}
+                    {isSchool ? `ห้อง ${rm}` : `${terms.groupSub} ${rm}`}
                   </option>
                 ))}
               </select>
@@ -541,8 +564,12 @@ export const AttendanceCorrectionHub: React.FC<AttendanceCorrectionHubProps> = (
             {missingGateStudents.length === 0 ? (
               <p className="type-meta py-4 text-center text-emerald-700 dark:text-emerald-300 font-semibold">
                 {missingTab === 'missing_in'
-                  ? 'นักเรียนในกลุ่มที่เลือกสแกนเข้าโรงเรียนครบทุกคนแล้ว ✓'
-                  : 'ไม่พบนักเรียนที่ค้างการสแกนออกโรงเรียนในวันที่เลือก ✓'}
+                  ? isSchool
+                    ? 'นักเรียนในกลุ่มที่เลือกสแกนเข้าโรงเรียนครบทุกคนแล้ว ✓'
+                    : `${terms.member}ในกลุ่มที่เลือกสแกนเข้า${terms.orgUnit}ครบทุกคนแล้ว ✓`
+                  : isSchool
+                    ? 'ไม่พบนักเรียนที่ค้างการสแกนออกโรงเรียนในวันที่เลือก ✓'
+                    : `ไม่พบ${terms.member}ที่ค้างการสแกนออก${terms.orgUnit}ในวันที่เลือก ✓`}
               </p>
             ) : (
               <div className="divide-y divide-[var(--color-border)]">
@@ -581,7 +608,13 @@ export const AttendanceCorrectionHub: React.FC<AttendanceCorrectionHubProps> = (
                       >
                         <Bell className="w-3.5 h-3.5" />
                         <span>
-                          {missingTab === 'missing_in' ? 'ครูยืนยันเข้า' : 'ครูยืนยันออก'}
+                          {missingTab === 'missing_in'
+                            ? isSchool
+                              ? 'ครูยืนยันเข้า'
+                              : 'ยืนยันเข้า'
+                            : isSchool
+                              ? 'ครูยืนยันออก'
+                              : 'ยืนยันออก'}
                         </span>
                       </button>
                     </div>
@@ -602,7 +635,9 @@ export const AttendanceCorrectionHub: React.FC<AttendanceCorrectionHubProps> = (
               <span>คำขอแก้ไขปรับปรุงเวลา (อนุมัติตามลำดับชั้น)</span>
             </h3>
             <p className="type-meta mt-0.5">
-              สำหรับผู้มาสาย ลืมสแกนเข้า-ออกโรงเรียน หรือคาบเรียน · ขั้น 1 ครูประจำชั้น → ขั้น 2 ผู้บริหาร/วิชาการ
+              {isSchool
+                ? 'สำหรับผู้มาสาย ลืมสแกนเข้า-ออกโรงเรียน หรือคาบเรียน · ขั้น 1 ครูประจำชั้น → ขั้น 2 ผู้บริหาร/วิชาการ'
+                : `สำหรับผู้มาสาย ลืมสแกนเข้า-ออก${terms.orgUnit} หรือ${terms.periodUnit} · ขั้น 1 ${terms.homeroomLeader} → ขั้น 2 ผู้บริหาร/หัวหน้างาน`}
             </p>
           </div>
           <button
@@ -627,7 +662,7 @@ export const AttendanceCorrectionHub: React.FC<AttendanceCorrectionHubProps> = (
                   <span>ยื่นคำขอแก้ไขเวลาเข้า-ออก</span>
                 </span>
                 <span className="text-[11px] font-semibold text-[var(--color-primary-text)]">
-                  ผู้อนุมัติขั้นที่ 1: {homeroomApprover?.fullNameTh || resolvedRequesterStudent?.advisorName || 'ครูประจำชั้น'}
+                  ผู้อนุมัติขั้นที่ 1: {homeroomApprover?.fullNameTh || resolvedRequesterStudent?.advisorName || terms.homeroomLeader}
                 </span>
               </div>
 
@@ -642,7 +677,7 @@ export const AttendanceCorrectionHub: React.FC<AttendanceCorrectionHubProps> = (
                     >
                       {(ownTeacher || currentUser) && (
                         <option value={ownTeacher?.id || currentUser?.id || ''}>
-                          บัญชีฉัน · {ownTeacher?.fullNameTh || currentUser?.fullNameTh || 'ครู/บุคลากร'}
+                          บัญชีฉัน · {ownTeacher?.fullNameTh || currentUser?.fullNameTh || (isSchool ? 'ครู/บุคลากร' : terms.leader)}
                         </option>
                       )}
                       {students.map((st) => (
@@ -663,10 +698,10 @@ export const AttendanceCorrectionHub: React.FC<AttendanceCorrectionHubProps> = (
                     }
                     className="w-full mt-1 px-2.5 py-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-title)]"
                   >
-                    <option value="gate_checkin">เข้าโรงเรียน (ประตู)</option>
-                    <option value="gate_checkout">ออกโรงเรียน (ประตู)</option>
-                    <option value="period_checkin">เข้าคาบเรียน (รายวิชา)</option>
-                    <option value="period_checkout">ออกคาบเรียน (รายวิชา)</option>
+                    <option value="gate_checkin">{isSchool ? 'เข้าโรงเรียน (ประตู)' : `เข้า${terms.orgUnit} (จุดสแกน)`}</option>
+                    <option value="gate_checkout">{isSchool ? 'ออกโรงเรียน (ประตู)' : `ออก${terms.orgUnit} (จุดสแกน)`}</option>
+                    <option value="period_checkin">{isSchool ? 'เข้าคาบเรียน (รายวิชา)' : `เข้า${terms.periodUnit}`}</option>
+                    <option value="period_checkout">{isSchool ? 'ออกคาบเรียน (รายวิชา)' : `ออก${terms.periodUnit}`}</option>
                   </select>
                 </div>
 
@@ -716,7 +751,7 @@ export const AttendanceCorrectionHub: React.FC<AttendanceCorrectionHubProps> = (
                     }
                     className="w-full mt-1 px-2.5 py-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-title)]"
                   >
-                    <option value="present">เข้าเรียนตรงเวลา / ปกติ</option>
+                    <option value="present">{isSchool ? 'เข้าเรียนตรงเวลา / ปกติ' : 'เข้าตรงเวลา / ปกติ'}</option>
                     <option value="late">มาสาย (รับรองเหตุผล)</option>
                     <option value="excused">มีเหตุจำเป็น / ลา</option>
                   </select>
@@ -725,7 +760,7 @@ export const AttendanceCorrectionHub: React.FC<AttendanceCorrectionHubProps> = (
                 {(targetScope === 'period_checkin' || targetScope === 'period_checkout') && (
                   <>
                     <div>
-                      <label className="type-meta font-semibold">รายวิชา</label>
+                      <label className="type-meta font-semibold">{isSchool ? 'รายวิชา' : terms.course}</label>
                       <select
                         value={reqCourseId}
                         onChange={(e) => setReqCourseId(e.target.value)}
@@ -739,7 +774,7 @@ export const AttendanceCorrectionHub: React.FC<AttendanceCorrectionHubProps> = (
                       </select>
                     </div>
                     <div>
-                      <label className="type-meta font-semibold">คาบที่</label>
+                      <label className="type-meta font-semibold">{isSchool ? 'คาบที่' : `${terms.periodUnit}ที่`}</label>
                       <select
                         value={reqPeriodNum}
                         onChange={(e) => setReqPeriodNum(Number(e.target.value))}
@@ -747,7 +782,7 @@ export const AttendanceCorrectionHub: React.FC<AttendanceCorrectionHubProps> = (
                       >
                         {[1, 2, 3, 4, 5, 6, 7, 8].map((p) => (
                           <option key={p} value={p}>
-                            คาบที่ {p}
+                            {isSchool ? `คาบที่ ${p}` : `${terms.periodUnit}ที่ ${p}`}
                           </option>
                         ))}
                       </select>
@@ -764,7 +799,11 @@ export const AttendanceCorrectionHub: React.FC<AttendanceCorrectionHubProps> = (
                   rows={2}
                   value={reqReason}
                   onChange={(e) => setReqReason(e.target.value)}
-                  placeholder="เช่น รถประจำทางเสียถึงโรงเรียน 08:12 น. / โทรศัพท์แบตหมดจึงลืมสแกนออกคาบที่ 3"
+                  placeholder={
+                    isSchool
+                      ? 'เช่น รถประจำทางเสียถึงโรงเรียน 08:12 น. / โทรศัพท์แบตหมดจึงลืมสแกนออกคาบที่ 3'
+                      : `เช่น ติดภารกิจนอกสถานที่ถึง${terms.orgUnit} 08:12 น. / ลืมสแกนออก${terms.periodUnit}ที่ 3`
+                  }
                   className="w-full mt-1 px-3 py-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-xs text-[var(--color-text-title)]"
                   required
                 />
@@ -799,7 +838,7 @@ export const AttendanceCorrectionHub: React.FC<AttendanceCorrectionHubProps> = (
                   ['all', `ทั้งหมด (${scopedRequests.length})`],
                   [
                     'pending_homeroom',
-                    `ขั้น 1 รอครู (${scopedRequests.filter((r) => r.stage === 'pending_homeroom').length})`,
+                    `${isSchool ? 'ขั้น 1 รอครู' : `ขั้น 1 รอ${terms.homeroomLeader}`} (${scopedRequests.filter((r) => r.stage === 'pending_homeroom').length})`,
                   ],
                   [
                     'pending_admin',
@@ -914,7 +953,7 @@ export const AttendanceCorrectionHub: React.FC<AttendanceCorrectionHubProps> = (
                           }`}
                         >
                           <span>
-                            1. {req.homeroomVerifiedBy || req.homeroomTeacherName || 'ครูประจำชั้น'}
+                            1. {req.homeroomVerifiedBy || req.homeroomTeacherName || terms.homeroomLeader}
                           </span>
                         </span>
                         <ChevronRight className="w-3.5 h-3.5 text-[var(--color-text-muted)]" />
@@ -930,7 +969,7 @@ export const AttendanceCorrectionHub: React.FC<AttendanceCorrectionHubProps> = (
                           }`}
                         >
                           <span>
-                            2. {req.adminApprovedBy || 'ผู้บริหาร / ฝ่ายวิชาการ'}
+                            2. {req.adminApprovedBy || (isSchool ? 'ผู้บริหาร / ฝ่ายวิชาการ' : 'ผู้บริหาร / หัวหน้างาน')}
                           </span>
                         </span>
                       </div>

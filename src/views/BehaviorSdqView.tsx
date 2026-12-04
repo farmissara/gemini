@@ -45,6 +45,7 @@ import { StatusBadge, type StatusBadgeStatus } from '../components/common/Status
 import { FutureNavIcon } from '../components/common/FutureIcon';
 import { BaseModal } from '../components/common/BaseModal';
 import { PageHeader } from '../components/common/PageShell';
+import { useOrgTerminology } from '../hooks/useOrgTerminology';
 
 interface BehaviorSdqViewProps {
   schoolId?: string;
@@ -73,6 +74,7 @@ export const BehaviorSdqView: React.FC<BehaviorSdqViewProps> = ({
   academicYear,
   currentSemester
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang);
   const isAdmin = currentRole === 'admin' || currentRole === 'super_admin';
   const { presets, updatePresets } = useSchoolCustomPresets(schoolId);
   const meritPresets = presets.behaviorMeritPresets;
@@ -81,18 +83,32 @@ export const BehaviorSdqView: React.FC<BehaviorSdqViewProps> = ({
   const [activeTab, setActiveTab] = useState<'merit' | 'sdq' | 'cct_poverty' | 'obec_care_steps'>('merit');
 
   useEffect(() => {
+    if (!isSchool && (activeTab === 'cct_poverty' || activeTab === 'obec_care_steps')) {
+      setActiveTab('merit');
+    }
+  }, [isSchool, activeTab]);
+
+  useEffect(() => {
     if (activeTab === 'sdq' || activeTab === 'cct_poverty') {
       logSensitiveDataAccess({
         schoolId,
-        actorName: currentUserName?.trim() || (currentRole === 'teacher' ? 'ครูผู้สอน / ครูที่ปรึกษา' : 'ฝ่ายกิจการนักเรียน'),
+        actorName:
+          currentUserName?.trim() ||
+          (currentRole === 'teacher'
+            ? isSchool
+              ? 'ครูผู้สอน / ครูที่ปรึกษา'
+              : terms.homeroomLeader
+            : isSchool
+              ? 'ฝ่ายกิจการนักเรียน'
+              : `ฝ่ายดูแล${terms.member}`),
         actorRole: currentRole,
         action: 'sensitive_data_view',
         targetLabel: activeTab === 'sdq' ? 'ผลคัดกรองสุขภาพจิต SDQ' : 'ข้อมูลครัวเรือนทุนเสมอภาค (กสศ.)',
-        details: `เปิดดูข้อมูลอ่อนไหวนักเรียน (${activeTab}) จำนวน ${students.length} คน`,
+        details: `เปิดดูข้อมูลอ่อนไหว${terms.member} (${activeTab}) จำนวน ${students.length} คน`,
         throttleKey: `behavior:${schoolId}:${activeTab}:${currentUserName || currentRole}`,
       });
     }
-  }, [activeTab, schoolId, currentRole, currentUserName, students.length]);
+  }, [activeTab, schoolId, currentRole, currentUserName, students.length, isSchool, terms.homeroomLeader, terms.member]);
   const [searchTerm, setSearchTerm] = useState('');
   const [sdqStatusFilter, setSdqStatusFilter] = useState<'all' | 'normal' | 'risk' | 'problem'>('all');
   const [showAddRecordModal, setShowAddRecordModal] = useState(false);
@@ -169,7 +185,15 @@ export const BehaviorSdqView: React.FC<BehaviorSdqViewProps> = ({
       points: recordType === 'merit' ? Math.abs(recordPoints) : -Math.abs(recordPoints),
       category: recordCategory,
       notes: recordNotes || (recordType === 'merit' ? 'บันทึกคะแนนความประพฤติเชิงบวก' : 'ตัดคะแนนความประพฤติ'),
-      recordedBy: currentUserName?.trim() || (currentRole === 'teacher' ? 'ครูผู้สอน / ครูที่ปรึกษา' : 'ฝ่ายกิจการนักเรียน'),
+      recordedBy:
+        currentUserName?.trim() ||
+        (currentRole === 'teacher'
+          ? isSchool
+            ? 'ครูผู้สอน / ครูที่ปรึกษา'
+            : terms.homeroomLeader
+          : isSchool
+            ? 'ฝ่ายกิจการนักเรียน'
+            : `ฝ่ายดูแล${terms.member}`),
     };
 
     onAddBehaviorRecord(newRecord);
@@ -206,8 +230,10 @@ export const BehaviorSdqView: React.FC<BehaviorSdqViewProps> = ({
       studentRoom: student.room,
       assessorType: 'teacher',
       assessorName: currentUserName?.trim()
-        ? `${currentUserName.trim()} (${currentRole === 'teacher' ? 'ครูที่ปรึกษา' : 'ฝ่ายกิจการนักเรียน'})`
-        : 'ครูที่ปรึกษา / ฝ่ายกิจการนักเรียน',
+        ? `${currentUserName.trim()} (${currentRole === 'teacher' ? (isSchool ? 'ครูที่ปรึกษา' : terms.homeroomLeader) : isSchool ? 'ฝ่ายกิจการนักเรียน' : `ฝ่ายดูแล${terms.member}`})`
+        : isSchool
+          ? 'ครูที่ปรึกษา / ฝ่ายกิจการนักเรียน'
+          : `${terms.homeroomLeader} / ฝ่ายดูแล${terms.member}`,
       academicYear,
       semester: currentSemester,
       emotionalScore: sdqEmotional,
@@ -218,7 +244,7 @@ export const BehaviorSdqView: React.FC<BehaviorSdqViewProps> = ({
       totalDifficultiesScore: totalDifficulties,
       overallStatus: status,
       date: todayStr,
-      notes: sdqNotes || 'ประเมินตามเกณฑ์มาตรฐาน สพฐ.'
+      notes: sdqNotes || (isSchool ? 'ประเมินตามเกณฑ์มาตรฐาน สพฐ.' : `ประเมินตามเกณฑ์มาตรฐาน${terms.orgUnit}`)
     };
 
     onAddSdqAssessment(newSdq);
@@ -283,10 +309,14 @@ export const BehaviorSdqView: React.FC<BehaviorSdqViewProps> = ({
 
     const recommendedAction =
       sdq.overallStatus === 'problem'
-        ? 'ขั้นที่ 4 แก้ไข/ส่งต่อ: นัดพูดคุยผู้ปกครองและครูแนะแนว พร้อมจัดทำแผนช่วยเหลือรายบุคคล'
+        ? isSchool
+          ? 'ขั้นที่ 4 แก้ไข/ส่งต่อ: นัดพูดคุยผู้ปกครองและครูแนะแนว พร้อมจัดทำแผนช่วยเหลือรายบุคคล'
+          : `ขั้นที่ 4 แก้ไข/ส่งต่อ: ประสาน${terms.guardian}และที่ปรึกษา/ฝ่ายดูแลบุคลากร พร้อมจัดทำแผนดูแลรายบุคคล`
         : sdq.overallStatus === 'risk'
           ? 'ขั้นที่ 3 ป้องกัน: ให้คำปรึกษาเชิงบวกและติดตามพฤติกรรมใกล้ชิดทุก 2 สัปดาห์'
-          : 'ขั้นที่ 2 ส่งเสริม: ชมเชยจุดแข็งและจัดกิจกรรมโฮมรูมเชิงบวกต่อเนื่อง';
+          : isSchool
+            ? 'ขั้นที่ 2 ส่งเสริม: ชมเชยจุดแข็งและจัดกิจกรรมโฮมรูมเชิงบวกต่อเนื่อง'
+            : 'ขั้นที่ 2 ส่งเสริม: ชมเชยจุดแข็งและจัดกิจกรรมเสริมสร้างกำลังใจต่อเนื่อง';
 
     return {
       elevatedDomains,
@@ -315,10 +345,10 @@ export const BehaviorSdqView: React.FC<BehaviorSdqViewProps> = ({
       return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
     };
     const headers = [
-      'ชื่อ-สกุลนักเรียน',
-      'ห้องเรียน',
-      'ปีการศึกษา',
-      'ภาคเรียน',
+      `ชื่อ-สกุล${terms.member}`,
+      terms.groupSub,
+      terms.termYearLabel,
+      terms.termSemesterLabel,
       'ด้านอารมณ์ (/10)',
       'ความประพฤติ (/10)',
       'อยู่ไม่นิ่ง (/10)',
@@ -327,7 +357,7 @@ export const BehaviorSdqView: React.FC<BehaviorSdqViewProps> = ({
       'รวมความยากลำบาก (/40)',
       'สรุปผล',
       'ประเด็นที่พบอัตโนมัติ',
-      'แนวทางดูแล สพฐ. 5 ขั้น',
+      isSchool ? 'แนวทางดูแล สพฐ. 5 ขั้น' : 'แนวทางดูแลแนะนำ',
       'ผู้ประเมิน',
       'วันที่ประเมิน',
     ];
@@ -375,7 +405,7 @@ export const BehaviorSdqView: React.FC<BehaviorSdqViewProps> = ({
       <PageHeader
         compact
         icon={<FutureNavIcon tab="behavior_sdq" size={20} active />}
-        title={lang === 'th' ? 'ระบบดูแลช่วยเหลือนักเรียน & SDQ' : 'Student Care & Behavior (SDQ)'}
+        title={terms.careTitle}
         actions={
           <>
             <ModuleTourTrigger moduleId="behavior_sdq" lang={lang} />
@@ -386,7 +416,7 @@ export const BehaviorSdqView: React.FC<BehaviorSdqViewProps> = ({
                 onClick={() => setActiveTab('merit')}
                 className="seg-tab-btn"
               >
-                {lang === 'th' ? '1. ความประพฤติ' : 'Merit & Demerit'}
+                {lang === 'th' ? (isSchool ? '1. ความประพฤติ' : '1. วินัย & พฤติกรรม') : 'Merit & Conduct'}
               </button>
               <button
                 type="button"
@@ -396,22 +426,26 @@ export const BehaviorSdqView: React.FC<BehaviorSdqViewProps> = ({
               >
                 {lang === 'th' ? '2. SDQ (5 ด้าน)' : 'SDQ Screening'}
               </button>
-              <button
-                type="button"
-                data-active={activeTab === 'cct_poverty'}
-                onClick={() => setActiveTab('cct_poverty')}
-                className="seg-tab-btn"
-              >
-                {lang === 'th' ? '3. ทุน CCT' : 'CCT Poverty'}
-              </button>
-              <button
-                type="button"
-                data-active={activeTab === 'obec_care_steps'}
-                onClick={() => setActiveTab('obec_care_steps')}
-                className="seg-tab-btn"
-              >
-                {lang === 'th' ? '4. ดูแล 5 ขั้น' : 'OBEC 5 Steps'}
-              </button>
+              {isSchool && (
+                <>
+                  <button
+                    type="button"
+                    data-active={activeTab === 'cct_poverty'}
+                    onClick={() => setActiveTab('cct_poverty')}
+                    className="seg-tab-btn"
+                  >
+                    {lang === 'th' ? '3. ทุน CCT' : 'CCT Poverty'}
+                  </button>
+                  <button
+                    type="button"
+                    data-active={activeTab === 'obec_care_steps'}
+                    onClick={() => setActiveTab('obec_care_steps')}
+                    className="seg-tab-btn"
+                  >
+                    {lang === 'th' ? '4. ดูแล 5 ขั้น' : 'OBEC 5 Steps'}
+                  </button>
+                </>
+              )}
             </div>
 
             {activeTab === 'merit' && (
@@ -470,7 +504,7 @@ export const BehaviorSdqView: React.FC<BehaviorSdqViewProps> = ({
           <div className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-2.5">
             <div className="bg-[var(--color-card)] p-3 rounded-xl border border-[var(--color-border)] shadow-2xs">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] text-[var(--color-text-muted)]">{lang === 'th' ? 'คะแนนเฉลี่ยทั้งโรงเรียน' : 'Avg Score'}</span>
+                <span className="text-[11px] text-[var(--color-text-muted)]">{lang === 'th' ? `คะแนนเฉลี่ยทั้ง${terms.orgUnit}` : 'Avg Score'}</span>
                 <span className="p-1.5 rounded-lg bg-[var(--color-primary-light)] text-[var(--color-primary-text)]">
                   <ShieldCheck className="w-3.5 h-3.5" />
                 </span>
@@ -522,7 +556,7 @@ export const BehaviorSdqView: React.FC<BehaviorSdqViewProps> = ({
               <div className="shrink-0 p-3 border-b border-[var(--color-border)] flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <h3 className="text-xs font-bold text-[var(--color-text-title)] flex items-center gap-1.5">
                   <User className="w-3.5 h-3.5 text-[var(--color-primary-text)]" />
-                  <span>{lang === 'th' ? 'บัญชีคะแนนความประพฤตินักเรียน' : 'Student Behavior Ledger'}</span>
+                  <span>{lang === 'th' ? (isSchool ? 'บัญชีคะแนนความประพฤตินักเรียน' : `บัญชีคะแนนพฤติกรรม${terms.memberPlural}`) : `${terms.member} Conduct Ledger`}</span>
                 </h3>
                 <div className="relative">
                   <Search className="w-3.5 h-3.5 absolute left-2.5 top-2 text-[var(--color-text-muted)]" />
@@ -530,7 +564,7 @@ export const BehaviorSdqView: React.FC<BehaviorSdqViewProps> = ({
                     type="text"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder={lang === 'th' ? 'ค้นหาชื่อ / รหัสนักเรียน...' : 'Search student...'}
+                    placeholder={lang === 'th' ? `ค้นหาชื่อ / ${terms.memberIdLabel}...` : `Search ${terms.member.toLowerCase()}...`}
                     className="bg-[var(--color-card-subtle)] text-[var(--color-text-title)] text-xs pl-7 pr-2.5 py-1 rounded-lg border border-[var(--color-border)] focus:outline-none focus:border-[var(--color-primary)] w-full sm:w-44"
                   />
                 </div>
@@ -540,8 +574,8 @@ export const BehaviorSdqView: React.FC<BehaviorSdqViewProps> = ({
                 <table className="table-comfortable w-full text-left text-xs">
                   <thead className="sticky top-0 z-10">
                     <tr className="border-b border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[11px] text-[var(--color-text-title)] uppercase">
-                      <th className="p-2.5">{lang === 'th' ? 'นักเรียน' : 'Student'}</th>
-                      <th className="p-2.5">{lang === 'th' ? 'ห้องเรียน' : 'Room'}</th>
+                      <th className="p-2.5">{terms.member}</th>
+                      <th className="p-2.5">{terms.groupSub}</th>
                       <th className="p-2.5 text-center">{lang === 'th' ? 'คะแนนคงเหลือ' : 'Score'}</th>
                       <th className="p-2.5 text-center">{lang === 'th' ? 'สถานะ' : 'Status'}</th>
                       <th className="p-2.5 text-right w-16">{lang === 'th' ? 'จัดการ' : 'Actions'}</th>
@@ -555,7 +589,7 @@ export const BehaviorSdqView: React.FC<BehaviorSdqViewProps> = ({
                         <EmptyState
                           compact
                           icon={HeartHandshake}
-                          title="ไม่พบรายชื่อนักเรียนที่ค้นหา"
+                          title={`ไม่พบรายชื่อ${terms.member}ที่ค้นหา`}
                           action={searchTerm ? { label: 'ล้างคำค้นหา', onClick: () => setSearchTerm(''), variant: 'neutral' } : undefined}
                         />
                       )}
@@ -615,7 +649,7 @@ export const BehaviorSdqView: React.FC<BehaviorSdqViewProps> = ({
                                 },
                                 {
                                   id: 'filter_student',
-                                  label: lang === 'th' ? 'กรองชื่อนักเรียนนี้' : 'Filter Student',
+                                  label: lang === 'th' ? `กรองชื่อ${terms.member}นี้` : `Filter ${terms.member}`,
                                   icon: <Search className="w-3.5 h-3.5" />,
                                   onClick: () => setSearchTerm(`${student.firstNameTh} ${student.lastNameTh}`),
                                 },
@@ -766,10 +800,14 @@ export const BehaviorSdqView: React.FC<BehaviorSdqViewProps> = ({
               <Info className="w-4 h-4 text-[var(--color-primary-text)] shrink-0 mt-0.5" />
               <div className="text-xs space-y-0.5">
                 <h4 className="font-bold text-[var(--color-text-title)] text-[11px]">
-                  {lang === 'th' ? 'แปลผลและแนะนำขั้นดูแล สพฐ. อัตโนมัติ (Auto-Interpreted SDQ)' : 'SDQ Assessment Benchmark'}
+                  {lang === 'th'
+                    ? isSchool
+                      ? 'แปลผลและแนะนำขั้นดูแล สพฐ. อัตโนมัติ (Auto-Interpreted SDQ)'
+                      : `แปลผลและแนะนำแนวทางดูแลอัตโนมัติ (${terms.orgUnit})`
+                    : 'SDQ Assessment Benchmark'}
                 </h4>
                 <p className="text-[var(--color-text-body)] leading-relaxed text-[11px]">
-                  ระบบช่วยสรุปจุดที่ต้องเฝ้าระวังทั้ง 5 ด้านพร้อมแนวทางดูแล 5 ขั้นให้ทันที:
+                  ระบบช่วยสรุปจุดที่ต้องเฝ้าระวังทั้ง 5 ด้านพร้อมแนวทางดูแลให้ทันที:
                   <span className="text-emerald-800 dark:text-emerald-300 font-bold ml-1">ปกติ (0-15)</span>,
                   <span className="text-amber-800 dark:text-amber-300 font-bold ml-1">เสี่ยง (16-19)</span>,
                   <span className="text-rose-800 dark:text-rose-300 font-bold ml-1">มีปัญหา (20-40)</span>
@@ -831,7 +869,7 @@ export const BehaviorSdqView: React.FC<BehaviorSdqViewProps> = ({
               <table className="table-comfortable w-full text-left text-xs">
                 <thead className="sticky top-0 z-10">
                   <tr className="border-b border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[11px] text-[var(--color-text-title)] uppercase">
-                    <th className="p-2.5">{lang === 'th' ? 'นักเรียน' : 'Student'}</th>
+                    <th className="p-2.5">{terms.member}</th>
                     <th className="p-2 text-center">{lang === 'th' ? 'อารมณ์' : 'Emotional'}</th>
                     <th className="p-2 text-center">{lang === 'th' ? 'ประพฤติ' : 'Conduct'}</th>
                     <th className="p-2 text-center">{lang === 'th' ? 'อยู่ไม่นิ่ง' : 'Hyperactivity'}</th>
@@ -905,7 +943,7 @@ export const BehaviorSdqView: React.FC<BehaviorSdqViewProps> = ({
       {/* ========================================================
           Tab 3: ระบบคัดกรองนักเรียนยากจน (CCT กสศ. / สพฐ.)
          ======================================================== */}
-      {activeTab === 'cct_poverty' && (
+      {isSchool && activeTab === 'cct_poverty' && (
         <div className="flex-1 min-h-0 flex flex-col bg-[var(--color-card)] rounded-2xl border border-[var(--color-border)] p-4 sm:p-5 shadow-xs overflow-y-auto space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--color-border)] pb-3">
             <div>
@@ -1020,7 +1058,7 @@ export const BehaviorSdqView: React.FC<BehaviorSdqViewProps> = ({
       {/* ========================================================
           Tab 4: ระบบดูแลช่วยเหลือนักเรียน 5 ขั้นตอน (OBEC Care)
          ======================================================== */}
-      {activeTab === 'obec_care_steps' && (
+      {isSchool && activeTab === 'obec_care_steps' && (
         <div className="flex-1 min-h-0 flex flex-col bg-[var(--color-card)] rounded-2xl border border-[var(--color-border)] p-4 sm:p-5 shadow-xs overflow-y-auto space-y-4">
           <div className="border-b border-[var(--color-border)] pb-3">
             <div className="flex items-center gap-2">
@@ -1113,7 +1151,7 @@ export const BehaviorSdqView: React.FC<BehaviorSdqViewProps> = ({
       >
         <form onSubmit={handleCreateRecord} className="space-y-4 text-xs">
               <div>
-                <label className="block text-[var(--color-text-body)] mb-1 font-semibold">{lang === 'th' ? 'เลือกนักเรียน' : 'Select Student'}</label>
+                <label className="block text-[var(--color-text-body)] mb-1 font-semibold">{lang === 'th' ? `เลือก${terms.member}` : `Select ${terms.member}`}</label>
                 <select
                   value={selectedStudentId}
                   onChange={(e) => setSelectedStudentId(e.target.value)}
@@ -1271,14 +1309,14 @@ export const BehaviorSdqView: React.FC<BehaviorSdqViewProps> = ({
       >
         <form onSubmit={handleCreateSdq} className="space-y-4 text-xs">
               <div className="flex items-center justify-center gap-2 text-[11px] text-[var(--color-text-muted)]">
-                <span className={sdqFormStep === 1 ? 'font-bold text-emerald-700 dark:text-emerald-300' : ''}>1. Student & scores</span>
+                <span className={sdqFormStep === 1 ? 'font-bold text-emerald-700 dark:text-emerald-300' : ''}>1. {isSchool ? 'Student' : terms.member} &amp; scores</span>
                 <span>→</span>
-                <span className={sdqFormStep === 2 ? 'font-bold text-emerald-700 dark:text-emerald-300' : ''}>2. Review & recommendations</span>
+                <span className={sdqFormStep === 2 ? 'font-bold text-emerald-700 dark:text-emerald-300' : ''}>2. Review &amp; recommendations</span>
               </div>
               {sdqFormStep === 1 && (
                 <div className="space-y-4">
               <div>
-                <label className="block text-[var(--color-text-body)] mb-1 font-semibold">{lang === 'th' ? 'นักเรียนที่รับการประเมิน' : 'Student'}</label>
+                <label className="block text-[var(--color-text-body)] mb-1 font-semibold">{lang === 'th' ? `${terms.member}ที่รับการประเมิน` : terms.member}</label>
                 <select
                   value={sdqStudentId}
                   onChange={(e) => setSdqStudentId(e.target.value)}
@@ -1397,12 +1435,12 @@ export const BehaviorSdqView: React.FC<BehaviorSdqViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-[var(--color-text-body)] mb-1 font-semibold">{lang === 'th' ? 'ข้อสังเกตและแนวทางช่วยเหลือ' : 'Teacher Recommendations'}</label>
+                <label className="block text-[var(--color-text-body)] mb-1 font-semibold">{lang === 'th' ? 'ข้อสังเกตและแนวทางช่วยเหลือ' : `${terms.leader} Recommendations`}</label>
                 <textarea
                   rows={2}
                   value={sdqNotes}
                   onChange={(e) => setSdqNotes(e.target.value)}
-                  placeholder="ระบุคำแนะนำหรือแผนการดูแลช่วยเหลือนักเรียน..."
+                  placeholder={`ระบุคำแนะนำหรือแผนการดูแลช่วยเหลือ${terms.member}...`}
                   className="w-full bg-[var(--color-card-subtle)] border border-[var(--color-border)] rounded-xl p-2.5 text-[var(--color-text-title)]"
                 />
               </div>

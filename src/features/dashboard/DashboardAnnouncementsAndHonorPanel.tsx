@@ -1,13 +1,15 @@
 import React from 'react';
 import { ArrowUpRight, Award, BellRing } from 'lucide-react';
-import type { Announcement, AppLanguage, Course, GradeRecord, GradingSystem, Student, UserRole } from '../../types';
+import type { Announcement, AppLanguage, Course, GradeRecord, GradingSystem, OrganizationType, Student, UserRole } from '../../types';
 import type { NavTab } from '../../components/layout/Sidebar';
 import { PagedList } from '../../components/PagedList';
 import { calculateStudentAcademicSummary, getRawScoreFeedback } from '../../lib/moeGrading';
+import { getOrgTerms, normalizeOrganizationType } from '../../lib/orgTerminology';
 
 interface DashboardAnnouncementsAndHonorPanelProps {
   lang: AppLanguage;
   currentRole: UserRole;
+  organizationType?: OrganizationType;
   scopedAnnouncements: Announcement[];
   topStudents: Student[];
   scopedCourses: Course[];
@@ -19,6 +21,7 @@ interface DashboardAnnouncementsAndHonorPanelProps {
 export const DashboardAnnouncementsAndHonorPanel: React.FC<DashboardAnnouncementsAndHonorPanelProps> = ({
   lang,
   currentRole,
+  organizationType,
   scopedAnnouncements,
   topStudents,
   scopedCourses,
@@ -26,6 +29,10 @@ export const DashboardAnnouncementsAndHonorPanel: React.FC<DashboardAnnouncement
   gradingSystem,
   onNavigate,
 }) => {
+  const orgType = normalizeOrganizationType(organizationType);
+  const orgTerms = getOrgTerms(orgType, lang);
+  const isSchoolOrg = orgType === 'school';
+
   return (
     <div className="space-y-4 animate-in fade-in duration-150">
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -34,7 +41,9 @@ export const DashboardAnnouncementsAndHonorPanel: React.FC<DashboardAnnouncement
             <div className="flex items-center gap-2 min-w-0">
               <BellRing className="w-4 h-4 text-[var(--color-primary)] shrink-0" />
               <h2 className="type-section-title">
-                {lang === 'th' ? 'ข่าวสารและประกาศโรงเรียน' : 'Official School Announcements'}
+                {isSchoolOrg
+                  ? (lang === 'th' ? 'ข่าวสารและประกาศโรงเรียน' : 'Official School Announcements')
+                  : (lang === 'th' ? `ข่าวสารและประกาศ${orgTerms.orgUnit}` : `${orgTerms.orgUnit} Announcements`)}
               </h2>
             </div>
             <button
@@ -74,14 +83,18 @@ export const DashboardAnnouncementsAndHonorPanel: React.FC<DashboardAnnouncement
             <div className="saas-card-header">
               <div className="flex items-center gap-2 min-w-0">
                 <Award className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                <h2 className="type-section-title">{lang === 'th' ? 'ผลการเรียนดีเด่น' : 'Honor Roll'}</h2>
+                <h2 className="type-section-title">
+                  {isSchoolOrg
+                    ? (lang === 'th' ? 'ผลการเรียนดีเด่น' : 'Honor Roll')
+                    : (lang === 'th' ? `${orgTerms.memberPlural}ผลงานดีเด่น` : 'Top Performers')}
+                </h2>
               </div>
               <button
                 type="button"
                 onClick={() => onNavigate('gradebook')}
                 className="type-meta font-semibold text-[var(--color-primary-text)] hover:underline inline-flex items-center gap-0.5 cursor-pointer shrink-0"
               >
-                <span>{lang === 'th' ? 'สมุดคะแนน' : 'Gradebook'}</span>
+                <span>{isSchoolOrg ? (lang === 'th' ? 'สมุดคะแนน' : 'Gradebook') : orgTerms.evaluation}</span>
                 <ArrowUpRight className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -104,7 +117,9 @@ export const DashboardAnnouncementsAndHonorPanel: React.FC<DashboardAnnouncement
                           {lang === 'th' ? `${st.firstNameTh} ${st.lastNameTh}` : `${st.firstNameEn} ${st.lastNameEn}`}
                         </div>
                         <div className="type-meta truncate">
-                          {lang === 'th' ? `ชั้น ${st.gradeLevel} ${st.room}` : `Grade ${st.gradeLevel} / ${st.room}`}
+                          {isSchoolOrg
+                            ? (lang === 'th' ? `ชั้น ${st.gradeLevel} ${st.room}` : `Grade ${st.gradeLevel} / ${st.room}`)
+                            : `${st.gradeLevel} · ${st.room}`}
                         </div>
                       </div>
                     </div>
@@ -137,7 +152,11 @@ export const DashboardAnnouncementsAndHonorPanel: React.FC<DashboardAnnouncement
                             <div className="type-label font-bold text-[var(--color-primary-text)] font-mono tabular-nums">
                               {hasRealGpa ? effectiveGpa.toFixed(2) : '—'}
                             </div>
-                            <div className="type-meta">{hasRealGpa ? 'GPAX ปพ.5' : 'ยังไม่ตัดเกรด'}</div>
+                            <div className="type-meta">
+                              {hasRealGpa
+                                ? (isSchoolOrg ? 'GPAX ปพ.5' : orgTerms.evaluation)
+                                : (lang === 'th' ? 'ยังไม่มีผลประเมิน' : 'Pending')}
+                            </div>
                           </>
                         );
                       })()}

@@ -5,6 +5,9 @@ import {
   getCategoryLabelOverride,
   getNavLabelOverride,
   getOrgTerms,
+  getPlatformRoleMeta,
+  getRoleDetailMeta,
+  getRoleDisplayLabel,
   isNonSchoolOrganization,
   normalizeOrganizationType,
   resolveBrandIdentity,
@@ -96,7 +99,7 @@ describe('orgTerminology — normalization & terminology mapping', () => {
     assert.equal(getNavLabelOverride('students', 'company', 'th', 'รายชื่อนักเรียน'), 'ทะเบียนพนักงาน');
     assert.equal(getNavLabelOverride('teachers', 'company', 'th', 'รายชื่อครู'), 'หัวหน้างาน & HR');
     assert.equal(getNavLabelOverride('gradebook', 'company', 'th', 'บันทึกคะแนน'), 'ประเมินผล KPI & ผลงาน');
-    assert.equal(getNavLabelOverride('central_exam_hub', 'government', 'th', 'คลังข้อสอบ'), 'คลังข้อสอบวัดความรู้พนักงาน');
+    assert.equal(getNavLabelOverride('central_exam_hub', 'government', 'th', 'คลังข้อสอบ'), 'คลังข้อสอบวัดความรู้บุคลากร');
     assert.equal(getNavLabelOverride('dashboard', 'company', 'th', 'ภาพรวม', 'teacher'), 'โต๊ะทำงานหัวหน้างาน / HR');
 
     assert.equal(getCategoryLabelOverride('academic_setup', 'school', 'th', 'ข้อมูลพื้นฐาน'), 'ข้อมูลพื้นฐาน');
@@ -108,8 +111,21 @@ describe('orgTerminology — normalization & terminology mapping', () => {
       getCategoryLabelOverride('academic_setup', 'training_center', 'th', 'ข้อมูลพื้นฐาน'),
       'ทะเบียนผู้เรียน วิทยากร & หลักสูตร'
     );
-    assert.equal(getNavLabelOverride('infirmary', 'company', 'th', 'ห้องพยาบาล'), 'ห้องพยาบาล & สวัสดิการบริษัท / องค์กร');
+    assert.equal(getNavLabelOverride('infirmary', 'company', 'th', 'ห้องพยาบาล'), 'ห้องพยาบาล & สวัสดิการพนักงาน');
     assert.equal(getNavLabelOverride('obec_executive_dashboard', 'government', 'th', 'แดชบอร์ด สพฐ.'), 'แดชบอร์ดผู้บริหารองค์กร');
+  });
+
+  it('provides org-specific role labels, descriptions, and multi-org platform role metadata', () => {
+    assert.equal(getRoleDisplayLabel('student', 'company', 'th'), 'พนักงาน');
+    assert.equal(getRoleDisplayLabel('parent', 'company', 'th'), 'ผู้ติดต่อประสานงาน');
+    assert.equal(getRoleDisplayLabel('teacher', 'training_center', 'th'), 'วิทยากร / ผู้สอน');
+    assert.equal(getRoleDisplayLabel('admin', 'government', 'th'), 'ผู้บริหาร / ปลัด / ผอ.');
+    assert.equal(getRoleDetailMeta('student', 'school', 'th').label, 'นักเรียน');
+    assert.ok(getRoleDetailMeta('teacher', 'company', 'th').description.includes('KPI'));
+
+    const platformTeacher = getPlatformRoleMeta('teacher', 'th');
+    assert.ok(platformTeacher.label.includes('หัวหน้างาน'));
+    assert.ok(platformTeacher.label.includes('วิทยากร'));
   });
 
   it('applies admin customMenuLabels overrides across all organization types including school', () => {

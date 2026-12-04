@@ -51,15 +51,21 @@ import { fetchAuditLogsFromSupabase, getAuditLogs } from '../lib/auditLog';
 import {
   ORGANIZATION_TYPE_META,
   VALID_ORGANIZATION_TYPES,
+  getOrgTerms,
+  getPlatformRoleMeta,
+  getRoleDetailMeta,
+  getRoleDisplayLabel,
   normalizeOrganizationType,
 } from '../lib/orgTerminology';
 import {
   DEFAULT_PACKAGE_CATALOG,
   FEATURE_FLAG_LABELS,
-  PACKAGE_CATEGORY_META,
   applyOrganizationPresetToFlags,
   buildFlagsFromLevel,
   countEnabledFeatures,
+  getOrgAwareFeatureFlagLabel,
+  getOrgAwarePackageCategoryMeta,
+  getOrgAwarePackageLevelMeta,
   getPackageLevelLabel,
   getSchoolFeatureFlags,
   getStoredPackageCatalog,
@@ -181,6 +187,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
   const [subscriptionPage, setSubscriptionPage] = useState(0);
   const [schoolPage, setSchoolPage] = useState(0);
   const [permissionSection, setPermissionSection] = useState<'policies' | 'accounts'>('policies');
+  const [permissionOrgPreview, setPermissionOrgPreview] = useState<'all' | OrganizationType>('all');
   const [promotionSection, setPromotionSection] = useState<'campaigns' | 'assignments'>('campaigns');
 
   useEffect(() => {
@@ -222,7 +229,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
         setLiveSchoolCounts(counts);
       })
       .catch((error: unknown) => {
-        setSchoolCountError(error instanceof Error ? error.message : 'โหลดจำนวนสมาชิกโรงเรียนไม่สำเร็จ');
+        setSchoolCountError(error instanceof Error ? error.message : 'โหลดจำนวนสมาชิกองค์กรไม่สำเร็จ');
       })
       .finally(() => {
         setIsCountingSchools(false);
@@ -337,7 +344,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
       showToast(`ยกเลิกและลบคำขอสมัครของ ${registration.school_name_th} เรียบร้อยแล้ว`);
       setRegistrationRefreshKey((current) => current + 1);
     } catch (error) {
-      setRegistrationError(error instanceof Error ? error.message : 'ยกเลิก/ลบคำขอสมัครโรงเรียนไม่สำเร็จ');
+      setRegistrationError(error instanceof Error ? error.message : 'ยกเลิก/ลบคำขอสมัครองค์กรไม่สำเร็จ');
     } finally {
       setCancellingUserId(null);
       setPendingRegConfirm(null);
@@ -490,7 +497,8 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
       school.id === targetSchool.id ? { ...school, appliedPromoCode: targetPromo.code } : school
     )));
 
-    showToast(`ผูกโปรโมชั่น ${targetPromo.code} กับโรงเรียน ${targetSchool.nameTh} สำเร็จแล้ว`);
+    const targetTerms = getOrgTerms(targetSchool.organizationType, lang);
+    showToast(`ผูกโปรโมชั่น ${targetPromo.code} กับ ${targetTerms.orgUnit} ${targetSchool.nameTh} สำเร็จแล้ว`);
   };
 
   // Toggle school active/suspended status
@@ -503,9 +511,9 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
     setSchoolStatusError(null);
     try {
       await onToggleSchoolStatus(schoolId, nextStatus);
-      showToast('อัปเดตสถานะการใช้งานของสถาบันการศึกษาเรียบร้อยแล้ว');
+      showToast('อัปเดตสถานะการใช้งานขององค์กรเรียบร้อยแล้ว');
     } catch (error) {
-      setSchoolStatusError(error instanceof Error ? error.message : 'อัปเดตสถานะโรงเรียนไม่สำเร็จ');
+      setSchoolStatusError(error instanceof Error ? error.message : 'อัปเดตสถานะองค์กรไม่สำเร็จ');
     } finally {
       setUpdatingSchoolId(null);
     }
@@ -530,38 +538,119 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
       setPendingSchoolDeletion(null);
       setRegistrationRefreshKey((current) => current + 1);
       if (cleanupWarning) setSchoolStatusError(cleanupWarning);
+      const delTerms = getOrgTerms(school.organizationType, lang);
       showToast(cleanupWarning
-        ? `ลบโรงเรียน "${school.nameTh}" จากฐานข้อมูลแล้ว`
-        : `ลบโรงเรียน "${school.nameTh}" และข้อมูลที่เกี่ยวข้องถาวรแล้ว`);
+        ? `ลบ${delTerms.orgUnit} "${school.nameTh}" จากฐานข้อมูลแล้ว`
+        : `ลบ${delTerms.orgUnit} "${school.nameTh}" และข้อมูลที่เกี่ยวข้องถาวรแล้ว`);
     } catch (error) {
-      setSchoolStatusError(error instanceof Error ? error.message : 'ลบโรงเรียนไม่สำเร็จ');
+      setSchoolStatusError(error instanceof Error ? error.message : 'ลบองค์กรไม่สำเร็จ');
       setPendingSchoolDeletion(null);
     } finally {
       setDeletingSchoolId(null);
     }
   };
 
-  const permissionLabels: Record<string, { title: string; desc: string }> = {
-    manageStudents: { title: 'จัดการทะเบียนนักเรียน / สมาชิก', desc: 'เพิ่ม ลบ แก้ไข ข้อมูลประวัติสมาชิกและผู้ติดต่อ' },
-    manageCourses: { title: 'จัดการรายวิชาและหลักสูตร', desc: 'สร้างรายวิชา/หลักสูตร กำหนดหน่วยกิต และลงทะเบียนผู้เรียน' },
-    editGrades: { title: 'บันทึกคะแนน / ผลประเมิน', desc: 'กรอกคะแนน เกรดเฉลี่ย หรือผลประเมิน KPI' },
-    recordAttendance: { title: 'บันทึกเวลาเข้า-ออกและเช็คชื่อ', desc: 'สแกน QR / GPS ผ่านประตู และเช็คชื่อรายคาบ/รอบงาน' },
-    manageTimetable: { title: 'จัดตารางเรียน / ตารางสอน / ตารางเวร', desc: 'สร้างและแก้ไขคาบเรียน จัดห้อง/พื้นที่ และตรวจจับเวลาซ้ำซ้อน' },
-    manageSdq: { title: 'ประเมินพฤติกรรม & SDQ', desc: 'บันทึกแบบประเมินจุดเด่นจุดพัฒนาและแบบประเมินวินัย' },
-    viewInfirmary: { title: 'บันทึกสุขภาพและห้องพยาบาล', desc: 'ดูประวัติการเข้าห้องพยาบาล จ่ายยา และประวัติการแพ้ยา' },
-    approveTranscripts: { title: 'อนุมัติเอกสาร ปพ.1 / เกียรติบัตร', desc: 'ลงนามและออกใบรับรองผลการเรียน/วุฒิบัตรอย่างเป็นทางการ' },
-    viewReports: { title: 'ดูรายงานและสถิติภาพรวม', desc: 'เข้าถึงแดชบอร์ดสรุปผลและรายงานวิเคราะห์ข้อมูล' },
-    viewAnalytics: { title: 'ดูรายงานวิเคราะห์เชิงลึก', desc: 'เข้าถึงรายงานและตัวชี้วัดระดับองค์กร' },
-    manageAnnouncements: { title: 'จัดการประกาศและข่าวสาร', desc: 'สร้าง แก้ไข และเผยแพร่ประกาศภายในองค์กร' },
-    manageSettings: { title: 'ตั้งค่าระบบองค์กร', desc: 'แก้ไขค่าพื้นฐาน เวลาเข้า-ออก และนโยบายการใช้งาน' },
-    manageUsers: { title: 'จัดการบัญชีผู้ใช้งาน', desc: 'อนุมัติ ระงับ หรือกำหนดสิทธิ์บัญชีผู้ใช้งานในองค์กร' },
-    manageBilling: { title: 'จัดการการเงินและใบเสร็จ', desc: 'ออกใบแจ้งหนี้ ตรวจสอบการชำระเงิน และใบเสร็จ e-Receipt' },
-    manageOperations: { title: 'จัดการงานปฏิบัติการองค์กร', desc: 'ดูแลคลังสื่อ พัสดุ-ครุภัณฑ์ และการรับสมัคร' },
-    viewGrades: { title: 'ดูผลการเรียน / ผลประเมิน', desc: 'ตรวจสอบคะแนน เกรด และรายงานประเมินผล' },
+  const getPermissionLabelsForOrg = (
+    orgScope: 'all' | OrganizationType
+  ): Record<string, { title: string; desc: string }> => {
+    if (orgScope === 'all') {
+      return {
+        manageStudents: { title: 'จัดการทะเบียนสมาชิกหลัก / บุคลากร / ผู้เรียน', desc: 'เพิ่ม ลบ แก้ไข ข้อมูลประวัติสมาชิกและผู้ติดต่อประสานงานในสังกัด' },
+        manageCourses: { title: 'จัดการหลักสูตร / โครงการ / รายวิชา', desc: 'สร้างหลักสูตรอบรม รายวิชา หรือโครงการ พร้อมกำหนดผู้รับผิดชอบ' },
+        editGrades: { title: 'บันทึกคะแนน / ผลประเมิน KPI', desc: 'กรอกคะแนนสอบ เกรดเฉลี่ย หรือผลประเมินสมรรถนะและ KPI' },
+        recordAttendance: { title: 'บันทึกเวลาเข้า-ออกงานและเช็คชื่อ', desc: 'สแกน QR / GPS ผ่านประตู และลงเวลาปฏิบัติงานหรือเข้าเรียน' },
+        manageTimetable: { title: 'จัดตารางงาน / ตารางสอน / ตารางเวร', desc: 'สร้างและแก้ไขรอบเวลา จัดห้อง/พื้นที่ และตรวจจับเวลาซ้ำซ้อน' },
+        manageSdq: { title: 'ประเมินพฤติกรรม & วินัย / SDQ', desc: 'บันทึกแบบประเมินจุดเด่น จุดพัฒนา วินัย และดูแลช่วยเหลือสมาชิก' },
+        viewInfirmary: { title: 'บันทึกสุขภาพและสวัสดิการห้องพยาบาล', desc: 'ดูประวัติการเข้าห้องพยาบาล จ่ายยา และประวัติการแพ้ยา' },
+        approveTranscripts: { title: 'อนุมัติเอกสารสำคัญ / เกียรติบัตร / ปพ.1', desc: 'ลงนามและออกใบรับรองผล วุฒิบัตร หรือเอกสารรับรองอย่างเป็นทางการ' },
+        viewReports: { title: 'ดูรายงานและสถิติภาพรวม', desc: 'เข้าถึงแดชบอร์ดสรุปผลและรายงานวิเคราะห์ข้อมูลองค์กร' },
+        viewAnalytics: { title: 'ดูรายงานวิเคราะห์เชิงลึก', desc: 'เข้าถึงรายงานแนวโน้มและตัวชี้วัดระดับองค์กร' },
+        manageAnnouncements: { title: 'จัดการประกาศและหนังสือเวียน', desc: 'สร้าง แก้ไข และเผยแพร่ประกาศหรือหนังสือเวียนภายในองค์กร' },
+        manageSettings: { title: 'ตั้งค่าระบบองค์กร', desc: 'แก้ไขค่าพื้นฐาน เวลาเข้า-ออก และนโยบายการใช้งาน' },
+        manageUsers: { title: 'จัดการบัญชีผู้ใช้งาน', desc: 'อนุมัติ ระงับ หรือกำหนดสิทธิ์บัญชีผู้ใช้งานในองค์กร' },
+        manageBilling: { title: 'จัดการการเงินและใบเสร็จ', desc: 'ออกใบแจ้งหนี้ ตรวจสอบการชำระเงิน และใบเสร็จ e-Receipt' },
+        manageOperations: { title: 'จัดการงานปฏิบัติการองค์กร', desc: 'ดูแลคลังเอกสาร พัสดุ-ครุภัณฑ์ และการรับสมัครบุคลากร/สมาชิก' },
+        viewGrades: { title: 'ดูผลประเมิน / ผลการเรียน', desc: 'ตรวจสอบคะแนน เกรด ผลประเมิน KPI และรายงานสรุปผล' },
+      };
+    }
+
+    const t = getOrgTerms(orgScope, lang);
+    return {
+      manageStudents: {
+        title: `จัดการทะเบียน${t.memberPlural}`,
+        desc: `เพิ่ม ลบ แก้ไข ข้อมูลประวัติ${t.member} และ${t.guardian}`,
+      },
+      manageCourses: {
+        title: `จัดการ${t.course}`,
+        desc: `สร้าง${t.course} กำหนดผู้รับผิดชอบ และลงทะเบียน${t.memberPlural}`,
+      },
+      editGrades: {
+        title: `บันทึก${t.evaluation}`,
+        desc: orgScope === 'school'
+          ? 'กรอกคะแนนเก็บ กลางภาค ปลายภาค และตัดเกรด ปพ.5'
+          : `กรอกคะแนนและผล${t.evaluation}ของ${t.memberPlural}`,
+      },
+      recordAttendance: {
+        title: t.attendanceTitle,
+        desc: `สแกน QR / GPS ผ่านประตู และลงเวลาประจำ${t.periodUnit}`,
+      },
+      manageTimetable: {
+        title: orgScope === 'company' || orgScope === 'government' ? 'จัดตารางเวร / แผนปฏิบัติงาน' : 'จัดตารางสอน / ตารางอบรม',
+        desc: `สร้างและแก้ไข${t.periodUnit} จัดพื้นที่/ห้อง และตรวจจับเวลาซ้ำซ้อน`,
+      },
+      manageSdq: {
+        title: t.careTitle,
+        desc: `บันทึกพฤติกรรม จุดเด่นจุดพัฒนา และดูแล${t.memberPlural}`,
+      },
+      viewInfirmary: {
+        title: t.infirmaryTitle,
+        desc: `ดูประวัติการเข้าห้องพยาบาล จ่ายยา และประวัติการแพ้ยาของ${t.memberPlural}`,
+      },
+      approveTranscripts: {
+        title: orgScope === 'school' ? 'อนุมัติเอกสาร ปพ.1 / ใบรับรอง' : `อนุมัติ${t.evaluationDoc} / วุฒิบัตร`,
+        desc: `ลงนามและออก${t.evaluationDoc}อย่างเป็นทางการในนาม${t.orgUnit}`,
+      },
+      viewReports: {
+        title: `ดูรายงานและสถิติภาพรวม${t.orgUnit}`,
+        desc: `เข้าถึงแดชบอร์ดสรุปผลและรายงานวิเคราะห์ข้อมูล${t.orgUnit}`,
+      },
+      viewAnalytics: {
+        title: 'ดูรายงานวิเคราะห์เชิงลึก',
+        desc: `เข้าถึงรายงานและตัวชี้วัดระดับผู้บริหาร${t.orgUnit}`,
+      },
+      manageAnnouncements: {
+        title: `จัดการประกาศและ${t.consentDocTitle}`,
+        desc: `สร้าง แก้ไข และเผยแพร่ประกาศภายใน${t.orgUnit}`,
+      },
+      manageSettings: {
+        title: `ตั้งค่าระบบ${t.orgUnit}`,
+        desc: `แก้ไขค่าพื้นฐาน เวลาเข้า-ออก และนโยบายการใช้งานของ${t.orgUnit}`,
+      },
+      manageUsers: {
+        title: `จัดการบัญชีผู้ใช้งานใน${t.orgUnit}`,
+        desc: `อนุมัติ ระงับ หรือกำหนดสิทธิ์บัญชี${t.leader}และ${t.member}`,
+      },
+      manageBilling: {
+        title: `จัดการ${t.billingTitle}`,
+        desc: 'ออกใบแจ้งหนี้ ตรวจสอบการชำระเงิน และใบเสร็จ e-Receipt',
+      },
+      manageOperations: {
+        title: `จัดการ${t.operationsTitle}`,
+        desc: `ดูแลระบบงานคลัง พัสดุ-ครุภัณฑ์ และ${t.admissionsTitle}`,
+      },
+      viewGrades: {
+        title: `ดู${t.evaluation}`,
+        desc: `ตรวจสอบคะแนนและรายงาน${t.evaluationDoc}`,
+      },
+    };
   };
 
-  const getPermissionMeta = (permKey: string): { title: string; desc: string } => {
-    const hit = permissionLabels[permKey];
+  const getPermissionMeta = (
+    permKey: string,
+    orgScope: 'all' | OrganizationType = permissionOrgPreview
+  ): { title: string; desc: string } => {
+    const labels = getPermissionLabelsForOrg(orgScope);
+    const hit = labels[permKey];
     if (hit) return hit;
     const readable = permKey
       .replace(/([A-Z])/g, ' $1')
@@ -627,7 +716,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
                 className="btn-action-primary"
               >
                 <Mail className="w-3.5 h-3.5" />
-                <span>จดหมายโรงเรียน</span>
+                <span>กล่องประสานงานองค์กร</span>
                 {coordinationUnreadCount > 0 && (
                   <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[10px] font-bold tabular-nums">
                     {coordinationUnreadCount}
@@ -649,7 +738,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
           >
             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--tone)]">
               <Building2 className="w-3.5 h-3.5 shrink-0" />
-              <span>สถานศึกษาในระบบ</span>
+              <span>องค์กร / สถานศึกษาในระบบ</span>
             </span>
             <div className="flex items-baseline gap-2">
               <span className="type-kpi tabular-nums">{schools.length}</span>
@@ -717,7 +806,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
           className="tone-3 seg-tab-btn"
         >
           <MailCheck className="w-3.5 h-3.5 shrink-0 text-[var(--tone)]" />
-          <span>อนุมัติโรงเรียน</span>
+          <span>อนุมัติเปิดองค์กร</span>
           {pendingRegistrations.length > 0 && (
             <span className="text-[11px] font-bold text-amber-700 dark:text-amber-300 tabular-nums">
               ({pendingRegistrations.length})
@@ -731,7 +820,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
           className="tone-1 seg-tab-btn"
         >
           <Building2 className="w-3.5 h-3.5 shrink-0 text-[var(--tone)]" />
-          <span>สถานศึกษา ({schools.length})</span>
+          <span>องค์กรในระบบ ({schools.length})</span>
         </button>
         <button
           type="button"
@@ -804,9 +893,9 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
         <div className="saas-card p-5 sm:p-6 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h3 className="text-base font-bold text-[var(--color-text-title)]">รายการสมัครโรงเรียนที่รอเปิดใช้งาน</h3>
+              <h3 className="text-base font-bold text-[var(--color-text-title)]">รายการสมัครองค์กร / สถานศึกษาที่รอเปิดใช้งาน</h3>
               <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
-                อนุมัติเฉพาะผู้ดูแลโรงเรียนใหม่ที่ตรวจสอบตัวตนแล้ว การอนุมัติรายการที่ยังไม่ยืนยันอีเมลจะยืนยันอีเมลและเปิดใช้บัญชี/โรงเรียนด้วย
+                อนุมัติเฉพาะผู้ดูแลองค์กรใหม่ที่ตรวจสอบตัวตนแล้ว การอนุมัติรายการที่ยังไม่ยืนยันอีเมลจะยืนยันอีเมลและเปิดใช้บัญชี/องค์กรด้วย
               </p>
             </div>
             {!isDemoMode && (
@@ -841,13 +930,13 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
               {registrationsLoading ? (
                 <p className="text-sm text-[var(--color-text-muted)] py-6 text-center">กำลังโหลดรายการสมัคร...</p>
               ) : pendingRegistrations.length === 0 && !registrationError ? (
-                <p className="text-sm text-[var(--color-text-muted)] py-6 text-center">ไม่มีรายการสมัครโรงเรียนที่รออนุมัติ</p>
+                <p className="text-sm text-[var(--color-text-muted)] py-6 text-center">ไม่มีรายการสมัครองค์กรที่รออนุมัติ</p>
               ) : pendingRegistrations.length > 0 ? (
                 <div className="overflow-x-auto">
                   <table className="table-comfortable w-full text-left text-xs">
                     <thead className="bg-[var(--color-card-subtle)] border-y border-[var(--color-border)] text-[var(--color-text-body)] font-semibold">
                       <tr>
-                        <th className="py-2.5 px-3">สถานศึกษา</th>
+                        <th className="py-2.5 px-3">ชื่อองค์กร / สถานศึกษา</th>
                         <th className="py-2.5 px-3">ผู้สมัคร / อีเมล</th>
                         <th className="py-2.5 px-3">วันที่สมัคร</th>
                         <th className="py-2.5 px-3">สถานะอีเมล</th>
@@ -894,7 +983,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
                                     approvingUserId === registration.user_id
                                       ? 'กำลังอนุมัติ...'
                                       : registration.email_confirmed
-                                      ? 'อนุมัติบัญชีโรงเรียน'
+                                      ? `อนุมัติบัญชี${getOrgTerms(regOrgType, 'th').orgUnit}`
                                       : 'ยืนยันอีเมลและอนุมัติ',
                                   icon: <Check className="w-3.5 h-3.5" />,
                                   variant: 'success',
@@ -943,51 +1032,92 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
           <>
           {/* Role selector tabs */}
           <div className="saas-card p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-bold text-[var(--color-text-title)]">เลือกบทบาทเพื่อกำหนดสิทธิ์</h3>
-                <p className="text-xs text-[var(--color-text-body)] mt-0.5">
-                  สิทธิ์ที่เปิดใช้งานจะถูกบังคับใช้กับผู้ใช้งานทุกคนที่มีบทบาทนี้ในระบบ
-                </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--color-border)]">
+              <div className="text-xs font-semibold text-[var(--color-text-body)]">
+                ดูบริบทชื่อบทบาทและคำอธิบายสิทธิ์ตามประเภทองค์กร:
               </div>
-
-              <div className="flex items-center gap-1.5 p-1 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] flex-wrap">
-                {normalizedRolePermissions.map((rp) => (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setPermissionOrgPreview('all')}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer transition ${
+                    permissionOrgPreview === 'all'
+                      ? 'bg-[var(--color-primary)] text-white border-[var(--color-primary)]'
+                      : 'bg-[var(--color-card-subtle)] text-[var(--color-text-body)] border-[var(--color-border)]'
+                  }`}
+                >
+                  รวมทุกองค์กร (Platform)
+                </button>
+                {VALID_ORGANIZATION_TYPES.map((oType) => (
                   <button
-                    key={rp.role}
+                    key={oType}
                     type="button"
-                    onClick={() => {
-                      setSelectedRole(rp.role);
-                      setPermissionPage(0);
-                    }}
-                    className={`px-3 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
-                      currentRoleConfig.role === rp.role
-                        ? 'bg-[var(--color-card)] text-[var(--color-primary-text)] shadow-xs'
-                        : 'text-[var(--color-text-body)] hover:text-[var(--color-text-title)]'
+                    onClick={() => setPermissionOrgPreview(oType)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer transition ${
+                      permissionOrgPreview === oType
+                        ? 'bg-[var(--color-primary)] text-white border-[var(--color-primary)]'
+                        : 'bg-[var(--color-card-subtle)] text-[var(--color-text-body)] border-[var(--color-border)]'
                     }`}
                   >
-                    {rp.role === 'admin'
-                      ? 'ผู้ดูแลองค์กร / ผู้อำนวยการ (Admin)'
-                      : rp.role === 'teacher'
-                      ? 'อาจารย์ / หัวหน้างาน (Teacher / Staff)'
-                      : rp.role === 'student'
-                      ? 'นักเรียน / สมาชิก (Student / Member)'
-                      : 'ผู้ปกครอง / ผู้ติดต่อ (Parent / Contact)'}
+                    {ORGANIZATION_TYPE_META[oType].shortTh}
                   </button>
                 ))}
               </div>
             </div>
 
-            {/* Current Role Description */}
-            <div className="p-3.5 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] flex items-center justify-between text-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <span className="font-bold text-[var(--color-text-title)] block">{currentRoleConfig.roleNameTh}</span>
-                <span className="text-[var(--color-text-body)]">{currentRoleConfig.descriptionTh}</span>
+                <h3 className="text-sm font-bold text-[var(--color-text-title)]">เลือกบทบาทเพื่อกำหนดสิทธิ์</h3>
+                <p className="text-xs text-[var(--color-text-body)] mt-0.5">
+                  สิทธิ์ที่เปิดใช้งานจะถูกบังคับใช้กับผู้ใช้งานทุกคนที่มีบทบาทนี้ในระบบ ({permissionOrgPreview === 'all' ? 'ชื่อกลางทุกองค์กร' : `ตัวอย่างบริบท ${ORGANIZATION_TYPE_META[permissionOrgPreview].labelTh}`})
+                </p>
               </div>
-              <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[var(--color-primary-light)] text-[var(--color-primary-text)] border border-[var(--color-border)] font-bold">
-                Role: {currentRoleConfig.role}
-              </span>
+
+              <div className="flex items-center gap-1.5 p-1 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] flex-wrap">
+                {normalizedRolePermissions.map((rp) => {
+                  const roleMeta =
+                    permissionOrgPreview === 'all'
+                      ? getPlatformRoleMeta(rp.role, lang)
+                      : getRoleDetailMeta(rp.role, permissionOrgPreview, lang);
+                  return (
+                    <button
+                      key={rp.role}
+                      type="button"
+                      onClick={() => {
+                        setSelectedRole(rp.role);
+                        setPermissionPage(0);
+                      }}
+                      className={`px-3 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
+                        currentRoleConfig.role === rp.role
+                          ? 'bg-[var(--color-card)] text-[var(--color-primary-text)] shadow-xs'
+                          : 'text-[var(--color-text-body)] hover:text-[var(--color-text-title)]'
+                      }`}
+                    >
+                      {roleMeta.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
+
+            {/* Current Role Description */}
+            {(() => {
+              const activeRoleMeta =
+                permissionOrgPreview === 'all'
+                  ? getPlatformRoleMeta(currentRoleConfig.role, lang)
+                  : getRoleDetailMeta(currentRoleConfig.role, permissionOrgPreview, lang);
+              return (
+                <div className="p-3.5 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] flex items-center justify-between gap-3 text-xs">
+                  <div>
+                    <span className="font-bold text-[var(--color-text-title)] block">{activeRoleMeta.label}</span>
+                    <span className="text-[var(--color-text-body)]">{activeRoleMeta.description}</span>
+                  </div>
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[var(--color-primary-light)] text-[var(--color-primary-text)] border border-[var(--color-border)] font-bold shrink-0">
+                    Role: {currentRoleConfig.role}
+                  </span>
+                </div>
+              );
+            })()}
 
             {/* Permission Switches Grid */}
             {(() => {
@@ -999,7 +1129,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
                     {allPermKeys.slice(safePermPage * 4, (safePermPage + 1) * 4).map((permKey) => {
                       const isEnabled = Boolean(currentRoleConfig.permissions[permKey]);
-                      const meta = getPermissionMeta(String(permKey));
+                      const meta = getPermissionMeta(String(permKey), permissionOrgPreview);
 
                       return (
                         <div
@@ -1066,14 +1196,16 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
                   <tr>
                     <th className="py-2.5 px-3">ชื่อ-นามสกุล</th>
                     <th className="py-2.5 px-3">อีเมล / บัญชี</th>
-                    <th className="py-2.5 px-3">บทบาท (Role)</th>
-                    <th className="py-2.5 px-3">โรงเรียนที่สังกัด</th>
+                    <th className="py-2.5 px-3">บทบาทตามประเภทองค์กร</th>
+                    <th className="py-2.5 px-3">องค์กร / หน่วยงานที่สังกัด</th>
                     <th className="py-2.5 px-3 text-right">สถานะบัญชี</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--color-border)]">
                   {accounts.slice(accountPage * 5, (accountPage + 1) * 5).map((u) => {
                     const sch = schools.find((s) => s.id === u.school_id);
+                    const orgRoleLabel = getRoleDisplayLabel(u.role, sch?.organizationType, lang);
+                    const schOrgMeta = sch ? ORGANIZATION_TYPE_META[normalizeOrganizationType(sch.organizationType)] : null;
                     return (
                       <tr key={u.id} className="hover:bg-[var(--color-card-subtle)]">
                         <td className="py-2.5 px-3 flex items-center gap-2 font-medium text-[var(--color-text-title)]">
@@ -1082,7 +1214,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
                         </td>
                         <td className="py-2.5 px-3 text-[var(--color-text-muted)] font-mono text-[11px]">{u.email}</td>
                         <td className="py-2.5 px-3">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border ${
                             u.role === 'super_admin'
                               ? 'bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-700'
                               : u.role === 'admin'
@@ -1091,10 +1223,17 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
                               ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-900 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700'
                               : 'bg-[var(--color-card-subtle)] text-[var(--color-text-title)] border-[var(--color-border)]'
                           }`}>
-                            {u.role.toUpperCase()}
+                            <span>{orgRoleLabel}</span>
                           </span>
                         </td>
-                        <td className="py-2.5 px-3 text-[var(--color-text-body)]">{sch?.nameTh || u.school_id || '—'}</td>
+                        <td className="py-2.5 px-3 text-[var(--color-text-body)]">
+                          <div className="font-medium">{sch?.nameTh || u.school_id || 'ส่วนกลางระบบ'}</div>
+                          {schOrgMeta && (
+                            <span className={`inline-flex items-center px-1.5 py-0.5 mt-0.5 rounded border text-[9px] font-semibold ${schOrgMeta.badgeClass}`}>
+                              {schOrgMeta.shortTh}
+                            </span>
+                          )}
+                        </td>
                         <td className="py-2.5 px-3 text-right whitespace-nowrap">
                           <StatusBadge
                             size="xs"
@@ -1140,7 +1279,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
         <div className="space-y-5">
           <div className="seg-tab-group w-fit">
             <button type="button" data-active={promotionSection === 'campaigns'} onClick={() => setPromotionSection('campaigns')} className="seg-tab-btn">แคมเปญ ({promotions.length})</button>
-            <button type="button" data-active={promotionSection === 'assignments'} onClick={() => setPromotionSection('assignments')} className="seg-tab-btn">ผูกแพ็กเกจโรงเรียน</button>
+            <button type="button" data-active={promotionSection === 'assignments'} onClick={() => setPromotionSection('assignments')} className="seg-tab-btn">ผูกแพ็กเกจองค์กร</button>
           </div>
           {promotionSection === 'campaigns' && (
           <>
@@ -1150,7 +1289,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
               <div>
                 <h3 className="text-sm font-bold text-[var(--color-text-title)]">แคมเปญโปรโมชั่นที่เปิดใช้งาน</h3>
                 <p className="text-xs text-[var(--color-text-body)] mt-0.5">
-                  กำหนดโค้ดส่วนลด อัตราค่าบริการรายปี หรือสิทธิ์ทดลองใช้ฟรีสำหรับสถานศึกษา
+                  กำหนดโค้ดส่วนลด อัตราค่าบริการรายปี หรือสิทธิ์ทดลองใช้ฟรีสำหรับองค์กรและสถานศึกษา
                 </p>
               </div>
 
@@ -1250,12 +1389,12 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
           {promotionSection === 'assignments' && <div className="saas-card p-5 space-y-4">
             <h3 className="text-sm font-bold text-[var(--color-text-title)] flex items-center gap-2">
               <CreditCard className="w-4 h-4 text-[var(--color-primary-text)]" />
-              <span>ผูกโปรโมชั่นและแพ็กเกจให้สถานศึกษา</span>
+              <span>ผูกโปรโมชั่นและแพ็กเกจให้องค์กร / สถานศึกษา</span>
             </h3>
 
             <form onSubmit={handleApplyPromoToSchool} className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs items-end">
               <div>
-                <label className="block text-[var(--color-text-title)] font-medium mb-1">เลือกโรงเรียน</label>
+                <label className="block text-[var(--color-text-title)] font-medium mb-1">เลือกองค์กร / หน่วยงาน</label>
                 <select
                   value={selectedSchoolForPromo}
                   onChange={(e) => setSelectedSchoolForPromo(e.target.value)}
@@ -1296,10 +1435,11 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
 
             {/* School Subscriptions Status Overview */}
             <div className="pt-3 border-t border-[var(--color-border)]">
-              <h4 className="text-xs font-bold text-[var(--color-text-title)] mb-2">สถานะแพ็กเกจปัจจุบันของสถานศึกษา</h4>
+              <h4 className="text-xs font-bold text-[var(--color-text-title)] mb-2">สถานะแพ็กเกจปัจจุบันขององค์กร</h4>
               <div className="space-y-2">
                 {schools.slice(subscriptionPage * 4, (subscriptionPage + 1) * 4).map((sch) => {
                   const plan = subscriptionPlans.find((p) => p.schoolId === sch.id);
+                  const schTerms = getOrgTerms(sch.organizationType, lang);
                   return (
                     <div
                       key={sch.id}
@@ -1308,7 +1448,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
                       <div>
                         <span className="font-bold text-[var(--color-text-title)]">{sch.nameTh}</span>
                         <div className="text-[11px] text-[var(--color-text-body)]">
-                          แพ็กเกจ: <strong className="text-[var(--color-text-title)]">{plan?.planName || 'Enterprise'}</strong> · รองรับนักเรียนสูงสุด {plan?.maxStudents || 3000} คน
+                          แพ็กเกจ: <strong className="text-[var(--color-text-title)]">{plan?.planName || 'Enterprise'}</strong> · รองรับ{schTerms.member}สูงสุด {plan?.maxStudents || 3000} คน
                         </div>
                       </div>
 
@@ -1327,7 +1467,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
               {schools.length > 4 && (
                 <div className="flex items-center justify-between text-xs pt-3 text-[var(--color-text-muted)]">
                   <button type="button" onClick={() => setSubscriptionPage(page => Math.max(0, page - 1))} disabled={subscriptionPage === 0} className="btn-tool-neutral h-8 px-3 disabled:opacity-40">ก่อนหน้า</button>
-                  <span className="tabular-nums">หน้า {subscriptionPage + 1} / {Math.ceil(schools.length / 4)} · {schools.length} โรงเรียน</span>
+                  <span className="tabular-nums">หน้า {subscriptionPage + 1} / {Math.ceil(schools.length / 4)} · {schools.length} องค์กร</span>
                   <button type="button" onClick={() => setSubscriptionPage(page => Math.min(Math.ceil(schools.length / 4) - 1, page + 1))} disabled={subscriptionPage >= Math.ceil(schools.length / 4) - 1} className="btn-tool-neutral h-8 px-3 disabled:opacity-40">ถัดไป</button>
                 </div>
               )}
@@ -1336,7 +1476,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
         </div>
       )}
 
-      {/* View 3: All Schools Directory & Tenant Governance */}
+      {/* View 3: All Schools / Organizations Directory & Tenant Governance */}
       {activeSubTab === 'schools' && (
         <div className="saas-card p-5 space-y-4">
           {schoolStatusError && (
@@ -1346,9 +1486,9 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
           )}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-bold text-[var(--color-text-title)]">ทะเบียนสถาบันการศึกษาทั้งหมด</h3>
+              <h3 className="text-sm font-bold text-[var(--color-text-title)]">ทะเบียนองค์กร / สถานศึกษาทั้งหมด</h3>
               <p className="text-xs text-[var(--color-text-body)] mt-0.5">
-                กำกับดูแลสถานะการใช้งาน ตรวจสอบจำนวนนักเรียน และระงับ/เปิดใช้งานสถานศึกษา
+                กำกับดูแลสถานะการใช้งาน ตรวจสอบจำนวนสมาชิก/บุคลากร ตั้งค่าประเภทองค์กร และเปิดปิดโมดูลรายแห่ง
               </p>
             </div>
             <button
@@ -1358,7 +1498,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
               className="btn-tool-neutral h-9 px-3 self-start sm:self-auto"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isCountingSchools ? 'animate-spin' : ''}`} />
-              <span>{isCountingSchools ? 'กำลังอัปเดตยอด...' : 'รีเฟรชยอดนักเรียน/ครูจริง'}</span>
+              <span>{isCountingSchools ? 'กำลังอัปเดตยอด...' : 'รีเฟรชยอดสมาชิก/บุคลากรจริง'}</span>
             </button>
           </div>
 
@@ -1366,11 +1506,11 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
             <table className="table-comfortable w-full text-left text-xs">
               <thead className="bg-[var(--color-card-subtle)] border-y border-[var(--color-border)] text-[var(--color-text-body)] font-semibold">
                 <tr>
-                  <th className="py-2.5 px-3">รหัสโรงเรียน</th>
-                  <th className="py-2.5 px-3">ชื่อสถานศึกษา</th>
-                  <th className="py-2.5 px-3">ประเภท</th>
+                  <th className="py-2.5 px-3">รหัสองค์กร</th>
+                  <th className="py-2.5 px-3">ชื่อองค์กร / สถานศึกษา</th>
+                  <th className="py-2.5 px-3">ประเภทองค์กร</th>
                   <th className="py-2.5 px-3">จังหวัด</th>
-                  <th className="py-2.5 px-3">นักเรียน / ครู (จริง)</th>
+                  <th className="py-2.5 px-3">สมาชิก / ผู้ดูแลทีม (จริง)</th>
                   <th className="py-2.5 px-3">โปรโมชั่นที่ใช้</th>
                   <th className="py-2.5 px-3 text-right">สถานะ</th>
                   <th className="py-2.5 px-3 text-right w-16">จัดการ</th>
@@ -1382,6 +1522,9 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
                   const plan = subscriptionPlans.find((item) => item.schoolId === s.id);
                   const actualStudents = live ? live.studentsCount : (s.studentsCount || 0);
                   const actualTeachers = live ? live.teachersCount : (s.teachersCount || 0);
+                  const sOrgType = normalizeOrganizationType(s.organizationType);
+                  const sOrgMeta = ORGANIZATION_TYPE_META[sOrgType];
+                  const sTerms = getOrgTerms(sOrgType, lang);
                   return (
                     <tr key={s.id} className="hover:bg-[var(--color-card-subtle)]">
                       <td className="py-3 px-3 font-mono font-bold text-[var(--color-primary-text)]">{s.code}</td>
@@ -1390,22 +1533,16 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
                         <div className="text-[11px] text-[var(--color-text-muted)]">{s.nameEn}</div>
                       </td>
                       <td className="py-3 px-3">
-                        {(() => {
-                          const sOrgType = normalizeOrganizationType(s.organizationType);
-                          const sOrgMeta = ORGANIZATION_TYPE_META[sOrgType];
-                          return (
-                            <div className="space-y-1">
-                              <span className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-bold ${sOrgMeta.badgeClass}`}>
-                                {sOrgMeta.shortTh}
-                              </span>
-                              <div className="text-[10px] capitalize text-[var(--color-text-muted)]">{s.type}</div>
-                            </div>
-                          );
-                        })()}
+                        <div className="space-y-1">
+                          <span className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-bold ${sOrgMeta.badgeClass}`}>
+                            {sOrgMeta.shortTh}
+                          </span>
+                          <div className="text-[10px] capitalize text-[var(--color-text-muted)]">{s.type}</div>
+                        </div>
                       </td>
                       <td className="py-3 px-3 text-[var(--color-text-muted)]">{s.province}</td>
                       <td className="py-3 px-3">
-                        <span className="font-bold text-emerald-800 dark:text-emerald-300">{actualStudents}</span> คน / <span className="font-semibold text-[var(--color-text-title)]">{actualTeachers}</span> ครู
+                        <span className="font-bold text-emerald-800 dark:text-emerald-300">{actualStudents}</span> {sTerms.member} / <span className="font-semibold text-[var(--color-text-title)]">{actualTeachers}</span> {sTerms.leader}
                       </td>
                     <td className="py-3 px-3">
                       <span className="text-xs font-mono font-medium text-[var(--color-text-body)]">
@@ -1436,7 +1573,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
                         const actionItems: TableActionItem[] = [
                           {
                             id: 'view_school',
-                            label: 'ดูข้อมูล / เข้าดูโรงเรียนนี้',
+                            label: `ดูข้อมูล / เข้าดู${sTerms.orgUnit}นี้`,
                             icon: <Building2 className="w-3.5 h-3.5" />,
                             variant: 'primary',
                             onClick: () => onViewSchool(s),
@@ -1464,7 +1601,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
                                       ? 'กำลังบันทึก...'
                                       : s.status === 'active'
                                       ? 'ระงับสิทธิ์การใช้งานชั่วคราว'
-                                      : 'เปิดใช้งานโรงเรียน',
+                                      : `เปิดใช้งาน${sTerms.orgUnit}`,
                                   icon: s.status === 'active' ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />,
                                   variant: (s.status === 'active' ? 'danger' : 'success') as 'danger' | 'success',
                                   dividerBefore: true,
@@ -1477,7 +1614,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
                             ? [
                                 {
                                   id: 'delete_school',
-                                  label: 'ลบโรงเรียนและข้อมูลทั้งหมดถาวร',
+                                  label: `ลบ${sTerms.orgUnit}และข้อมูลทั้งหมดถาวร`,
                                   icon: <Trash2 className="w-3.5 h-3.5" />,
                                   variant: 'danger' as const,
                                   dividerBefore: true,
@@ -1490,7 +1627,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
                         return (
                           <TableActionMenu
                             items={actionItems}
-                            ariaLabel={`จัดการโรงเรียน ${s.nameTh}`}
+                            ariaLabel={`จัดการ${sTerms.orgUnit} ${s.nameTh}`}
                           />
                         );
                       })()}
@@ -1504,7 +1641,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
           {schools.length > 4 && (
             <div className="flex items-center justify-between text-xs text-[var(--color-text-body)]">
               <button type="button" onClick={() => setSchoolPage(page => Math.max(0, page - 1))} disabled={schoolPage === 0} className="px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] hover:bg-[var(--color-primary-light)] disabled:opacity-40 cursor-pointer">ก่อนหน้า</button>
-              <span>หน้า {schoolPage + 1} / {Math.ceil(schools.length / 4)} · {schools.length} โรงเรียน</span>
+              <span>หน้า {schoolPage + 1} / {Math.ceil(schools.length / 4)} · {schools.length} องค์กร</span>
               <button type="button" onClick={() => setSchoolPage(page => Math.min(Math.ceil(schools.length / 4) - 1, page + 1))} disabled={schoolPage >= Math.ceil(schools.length / 4) - 1} className="px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] hover:bg-[var(--color-primary-light)] disabled:opacity-40 cursor-pointer">ถัดไป</button>
             </div>
           )}
@@ -1533,10 +1670,10 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-bold text-[var(--color-text-title)]">
-                  ประวัติการเปลี่ยนแปลงข้อมูลสำคัญระดับโรงเรียน (Audit Log · {entries.length})
+                  ประวัติการเปลี่ยนแปลงข้อมูลสำคัญระดับองค์กร (Audit Log · {entries.length})
                 </h3>
                 <p className="text-xs text-[var(--color-text-muted)]">
-                  ตรวจสอบย้อนหลังการแก้เกรด เปลี่ยนภาคเรียน อนุมัติสลิป และเปิดปิดโมดูลทุกสถานศึกษา
+                  ตรวจสอบย้อนหลังการแก้ผลประเมิน เปลี่ยนรอบงาน/ภาคเรียน อนุมัติสลิป และเปิดปิดโมดูลทุกองค์กร
                 </p>
               </div>
               <select
@@ -1544,7 +1681,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
                 onChange={(e) => setAuditSchoolFilter(e.target.value)}
                 className="px-3 py-1.5 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-xs"
               >
-                <option value="all">ทุกโรงเรียน ({schools.length})</option>
+                <option value="all">ทุกองค์กร ({schools.length})</option>
                 {schools.map((s) => (
                   <option key={s.id} value={s.id}>{s.nameTh}</option>
                 ))}
@@ -1562,7 +1699,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
                   <thead className="bg-[var(--color-card-subtle)] border-y border-[var(--color-border)] text-[var(--color-text-body)]">
                     <tr>
                       <th className="py-2 px-3">เวลา</th>
-                      <th className="py-2 px-3">โรงเรียน</th>
+                      <th className="py-2 px-3">องค์กร / สถานศึกษา</th>
                       <th className="py-2 px-3">ผู้ดำเนินการ</th>
                       <th className="py-2 px-3">เป้าหมาย</th>
                       <th className="py-2 px-3">รายละเอียด</th>
@@ -1586,185 +1723,211 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
         );
       })()}
 
-      {/* Modal: School Feature Flags & Leveled Package Editor */}
-      <BaseModal
-        isOpen={Boolean(flagEditorSchool && flagDraft)}
-        onClose={() => setFlagEditorSchool(null)}
-        title={
-          flagEditorSchool
-            ? `แพ็กเกจ & โมดูลใช้งานทั้ง ${FEATURE_FLAG_LABELS.length} ฟังก์ชัน: ${flagEditorSchool.nameTh}`
-            : ''
-        }
-        subtitle="เลือกระดับแพ็กเกจ (Level 1–4) กำหนดสิทธิ์ AI นักเรียน หรือเปิด/ปิดแต่ละโมดูลเฉพาะแห่ง"
-        icon={<Package className="w-4 h-4 text-[var(--color-primary-text)]" />}
-        maxWidthClass="max-w-3xl"
-        heightClass="max-h-[90vh]"
-        zIndexClass="z-50"
-        bodyClassName="flex-1 min-h-0 overflow-y-auto p-5 space-y-4 text-xs"
-        footer={
-          flagEditorSchool && flagDraft ? (
-            <>
-              <button type="button" onClick={() => setFlagEditorSchool(null)} className="px-3.5 py-2 rounded-lg border border-[var(--color-border)] text-xs cursor-pointer">
-                ปิด
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  const prevOrgType = normalizeOrganizationType(flagEditorSchool.organizationType);
-                  if (orgTypeDraft !== prevOrgType) {
-                    if (!isDemoMode) {
-                      await updateSchoolSettingsInSupabase(flagEditorSchool.id, { organizationType: orgTypeDraft });
-                    }
-                    onUpdateSchools((prev) =>
-                      prev.map((item) =>
-                        item.id === flagEditorSchool.id ? { ...item, organizationType: orgTypeDraft } : item
-                      )
-                    );
-                  }
-                  await saveSchoolFeatureFlagsToDb(flagEditorSchool.id, flagDraft);
-                  onUpdateSchoolFeatureFlags?.(flagEditorSchool.id, flagDraft);
-                  showToast(`อัปเดตประเภทองค์กรและโมดูลของ ${flagEditorSchool.nameTh} สำเร็จแล้ว`);
-                  setFlagEditorSchool(null);
-                }}
-                className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer"
-              >
-                บันทึกแพ็กเกจโมดูล
-              </button>
-            </>
-          ) : undefined
-        }
-      >
-        {flagEditorSchool && flagDraft && (
-          <>
-            <div className="p-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="font-bold text-[var(--color-text-title)]">
-                  ประเภทองค์กร &amp; Preset โมดูล (Organization Type)
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setFlagDraft((prev) =>
-                      prev ? applyOrganizationPresetToFlags(orgTypeDraft, prev, packageCatalog) : prev
-                    )
-                  }
-                  className="px-2.5 py-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-[11px] font-semibold text-[var(--color-primary-text)] hover:opacity-90 cursor-pointer"
-                >
-                  ใช้ Preset ของประเภทนี้
-                </button>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {VALID_ORGANIZATION_TYPES.map((orgTypeKey) => {
-                  const meta = ORGANIZATION_TYPE_META[orgTypeKey];
-                  const active = orgTypeDraft === orgTypeKey;
-                  return (
-                    <button
-                      key={orgTypeKey}
-                      type="button"
-                      onClick={() => {
-                        setOrgTypeDraft(orgTypeKey);
-                        setFlagDraft((prev) =>
-                          prev ? applyOrganizationPresetToFlags(orgTypeKey, prev, packageCatalog) : prev
-                        );
-                      }}
-                      className={`p-2 rounded-xl border text-left cursor-pointer transition ${
-                        active
-                          ? 'border-[var(--color-primary)] bg-[var(--color-primary-light)]/55 text-[var(--color-text-title)] font-bold'
-                          : 'border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-body)]'
-                      }`}
-                    >
-                      <div className="text-[11px] font-bold truncate">{meta.shortTh}</div>
-                      <div className="text-[10px] text-[var(--color-text-muted)] truncate">
-                        {orgTypeKey === 'school' ? 'BaanPakKru' : 'OrgVerse'}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {packageCatalog.map((pkg) => {
-                const isSelected = normalizeSchoolTier(flagDraft.tier) === pkg.id;
-                return (
+      {/* Modal: Organization Feature Flags & Leveled Package Editor */}
+      {(() => {
+        const draftTerms = getOrgTerms(orgTypeDraft, lang);
+        const draftCategories = getOrgAwarePackageCategoryMeta(orgTypeDraft, lang);
+        return (
+          <BaseModal
+            isOpen={Boolean(flagEditorSchool && flagDraft)}
+            onClose={() => setFlagEditorSchool(null)}
+            title={
+              flagEditorSchool
+                ? `แพ็กเกจ & โมดูลทั้ง ${FEATURE_FLAG_LABELS.length} ฟังก์ชัน (${draftTerms.orgUnit}): ${flagEditorSchool.nameTh}`
+                : ''
+            }
+            subtitle={`เลือกระดับแพ็กเกจ (Level 1–4) กำหนดสิทธิ์ AI ${draftTerms.member} หรือเปิด/ปิดแต่ละโมดูลเฉพาะ${draftTerms.orgUnit}`}
+            icon={<Package className="w-4 h-4 text-[var(--color-primary-text)]" />}
+            maxWidthClass="max-w-3xl"
+            heightClass="max-h-[90vh]"
+            zIndexClass="z-50"
+            bodyClassName="flex-1 min-h-0 overflow-y-auto p-5 space-y-4 text-xs"
+            footer={
+              flagEditorSchool && flagDraft ? (
+                <>
+                  <button type="button" onClick={() => setFlagEditorSchool(null)} className="px-3.5 py-2 rounded-lg border border-[var(--color-border)] text-xs cursor-pointer">
+                    ปิด
+                  </button>
                   <button
-                    key={pkg.id}
                     type="button"
-                    onClick={() =>
-                      setFlagDraft(buildFlagsFromLevel(pkg.id, packageCatalog, flagDraft.allowStudentsAi))
-                    }
-                    className={`p-2.5 rounded-xl font-bold border text-left cursor-pointer transition ${
-                      isSelected
-                        ? 'bg-[var(--color-primary)] border-[var(--color-primary)] text-white'
-                        : 'bg-[var(--color-card-subtle)] border-[var(--color-border)] text-[var(--color-text-title)]'
+                    onClick={async () => {
+                      const prevOrgType = normalizeOrganizationType(flagEditorSchool.organizationType);
+                      if (orgTypeDraft !== prevOrgType) {
+                        if (!isDemoMode) {
+                          await updateSchoolSettingsInSupabase(flagEditorSchool.id, { organizationType: orgTypeDraft });
+                        }
+                        onUpdateSchools((prev) =>
+                          prev.map((item) =>
+                            item.id === flagEditorSchool.id ? { ...item, organizationType: orgTypeDraft } : item
+                          )
+                        );
+                      }
+                      await saveSchoolFeatureFlagsToDb(flagEditorSchool.id, flagDraft);
+                      onUpdateSchoolFeatureFlags?.(flagEditorSchool.id, flagDraft);
+                      showToast(`อัปเดตประเภทองค์กร (${ORGANIZATION_TYPE_META[orgTypeDraft].shortTh}) และโมดูลของ ${flagEditorSchool.nameTh} สำเร็จแล้ว`);
+                      setFlagEditorSchool(null);
+                    }}
+                    className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer"
+                  >
+                    บันทึกแพ็กเกจโมดูล
+                  </button>
+                </>
+              ) : undefined
+            }
+          >
+            {flagEditorSchool && flagDraft && (
+              <>
+                <div className="p-3.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-bold text-[var(--color-text-title)]">
+                      ประเภทองค์กร &amp; Preset โมดูลอัตโนมัติ (Organization Type)
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFlagDraft((prev) =>
+                          prev ? applyOrganizationPresetToFlags(orgTypeDraft, prev, packageCatalog) : prev
+                        )
+                      }
+                      className="px-2.5 py-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-[11px] font-semibold text-[var(--color-primary-text)] hover:opacity-90 cursor-pointer"
+                    >
+                      ใช้ Preset ของ {ORGANIZATION_TYPE_META[orgTypeDraft].shortTh}
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {VALID_ORGANIZATION_TYPES.map((orgTypeKey) => {
+                      const meta = ORGANIZATION_TYPE_META[orgTypeKey];
+                      const active = orgTypeDraft === orgTypeKey;
+                      const oTerms = getOrgTerms(orgTypeKey, lang);
+                      return (
+                        <button
+                          key={orgTypeKey}
+                          type="button"
+                          onClick={() => {
+                            setOrgTypeDraft(orgTypeKey);
+                            setFlagDraft((prev) =>
+                              prev ? applyOrganizationPresetToFlags(orgTypeKey, prev, packageCatalog) : prev
+                            );
+                          }}
+                          className={`p-2 rounded-xl border text-left cursor-pointer transition ${
+                            active
+                              ? 'border-[var(--color-primary)] bg-[var(--color-primary-light)]/55 text-[var(--color-text-title)] font-bold'
+                              : 'border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-body)]'
+                          }`}
+                        >
+                          <div className="text-[11px] font-bold truncate">{meta.shortTh}</div>
+                          <div className="text-[10px] text-[var(--color-text-muted)] truncate">
+                            {oTerms.leader} · {oTerms.member}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="px-2.5 py-2 rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] text-[11px] flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="font-bold text-[var(--color-text-title)]">ชื่อบทบาทในบริบทนี้:</span>
+                    <span>ผู้ดูแล: <strong>{draftTerms.roleLabels.admin}</strong></span>
+                    <span>หัวหน้า/ผู้สอน: <strong>{draftTerms.roleLabels.teacher}</strong></span>
+                    <span>สมาชิกหลัก: <strong>{draftTerms.roleLabels.student}</strong></span>
+                    <span>ผู้ติดต่อ: <strong>{draftTerms.roleLabels.parent}</strong></span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {packageCatalog.map((pkg) => {
+                    const isSelected = normalizeSchoolTier(flagDraft.tier) === pkg.id;
+                    const pkgMeta = getOrgAwarePackageLevelMeta(pkg, orgTypeDraft, lang);
+                    return (
+                      <button
+                        key={pkg.id}
+                        type="button"
+                        onClick={() =>
+                          setFlagDraft(
+                            applyOrganizationPresetToFlags(
+                              orgTypeDraft,
+                              buildFlagsFromLevel(pkg.id, packageCatalog, flagDraft.allowStudentsAi),
+                              packageCatalog
+                            )
+                          )
+                        }
+                        className={`p-2.5 rounded-xl font-bold border text-left cursor-pointer transition ${
+                          isSelected
+                            ? 'bg-[var(--color-primary)] border-[var(--color-primary)] text-white'
+                            : 'bg-[var(--color-card-subtle)] border-[var(--color-border)] text-[var(--color-text-title)]'
+                        }`}
+                      >
+                        <div className="text-[10px] opacity-85">LEVEL {pkg.levelNumber}</div>
+                        <div className="truncate">{pkgMeta.name.replace(/^Level \d+\s*·\s*/, '')}</div>
+                        <div className="text-[10px] font-mono tabular-nums opacity-90">
+                          ฿{pkg.yearlyPriceThb.toLocaleString()}/ปี · {countEnabledFeatures(pkg.features)} โมดูล
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="p-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] flex items-center justify-between gap-3">
+                  <div>
+                    <div className="font-bold text-[var(--color-text-title)] flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                      <span>อนุญาตให้{draftTerms.member}ใช้งานฟังก์ชัน AI ของ{draftTerms.orgUnit} (allowStudentsAi)</span>
+                    </div>
+                    <p className="text-[11px] text-[var(--color-text-muted)]">
+                      เปิด/ปิดสิทธิ์ฝั่ง{draftTerms.member}ในการเข้า {draftTerms.roleLabels.student ? `โมดูล AI สำหรับ${draftTerms.memberPlural}` : 'AI Suite'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setFlagDraft((prev) => prev ? { ...prev, allowStudentsAi: !prev.allowStudentsAi } : prev)}
+                    className={`px-3 py-1.5 rounded-lg font-bold whitespace-nowrap cursor-pointer ${
+                      flagDraft.allowStudentsAi
+                        ? 'bg-emerald-700 text-white'
+                        : 'border border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-title)]'
                     }`}
                   >
-                    <div className="text-[10px] opacity-85">LEVEL {pkg.levelNumber}</div>
-                    <div className="truncate">{pkg.nameTh.replace(/^Level \d+\s*·\s*/, '')}</div>
-                    <div className="text-[10px] font-mono tabular-nums opacity-90">
-                      ฿{pkg.yearlyPriceThb.toLocaleString()}/ปี · {countEnabledFeatures(pkg.features)} โมดูล
-                    </div>
+                    {flagDraft.allowStudentsAi ? `เปิด AI ${draftTerms.member}` : `ปิด AI ${draftTerms.member}`}
                   </button>
-                );
-              })}
-            </div>
-
-            <div className="p-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] flex items-center justify-between gap-3">
-              <div>
-                <div className="font-bold text-[var(--color-text-title)] flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                  <span>อนุญาตให้นักเรียนใช้งานฟังก์ชัน AI ของโรงเรียน (allowStudentsAi)</span>
                 </div>
-                <p className="text-[11px] text-[var(--color-text-muted)]">
-                  เปิด/ปิดสิทธิ์ฝั่งนักเรียนในการเข้า Career Quest AI, Socratic Tutor และ Snap &amp; Solve
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setFlagDraft((prev) => prev ? { ...prev, allowStudentsAi: !prev.allowStudentsAi } : prev)}
-                className={`px-3 py-1.5 rounded-lg font-bold whitespace-nowrap cursor-pointer ${
-                  flagDraft.allowStudentsAi
-                    ? 'bg-emerald-700 text-white'
-                    : 'border border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-title)]'
-                }`}
-              >
-                {flagDraft.allowStudentsAi ? 'เปิด AI นักเรียน' : 'ปิด AI นักเรียน'}
-              </button>
-            </div>
 
-            <div className="space-y-3">
-              {PACKAGE_CATEGORY_META.map((cat) => {
-                const items = FEATURE_FLAG_LABELS.filter((item) => item.category === cat.id);
-                return (
-                  <div key={cat.id} className="space-y-1.5">
-                    <div className="font-bold text-[var(--color-text-title)]">{cat.labelTh}</div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                      {items.map((item) => {
-                        const enabled = flagDraft[item.key];
-                        return (
-                          <button
-                            key={item.key}
-                            type="button"
-                            onClick={() => setFlagDraft((prev) => prev ? { ...prev, [item.key]: !prev[item.key] } : prev)}
-                            className={`p-2.5 rounded-xl border text-left flex items-center justify-between gap-2 cursor-pointer ${
-                              enabled ? 'border-[var(--color-primary)] bg-[var(--color-card)]' : 'border-[var(--color-border)] bg-[var(--color-card-subtle)] opacity-75'
-                            }`}
-                          >
-                            <span className="font-semibold text-[var(--color-text-title)] truncate">{item.labelTh}</span>
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${enabled ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200' : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>
-                              {enabled ? 'เปิด' : 'ปิด'}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </>
-        )}
-      </BaseModal>
+                <div className="space-y-3">
+                  {draftCategories.map((cat) => {
+                    const items = FEATURE_FLAG_LABELS.filter((item) => item.category === cat.id);
+                    return (
+                      <div key={cat.id} className="space-y-1.5">
+                        <div className="font-bold text-[var(--color-text-title)]">{cat.label}</div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                          {items.map((item) => {
+                            const enabled = flagDraft[item.key];
+                            const itemMeta = getOrgAwareFeatureFlagLabel(item, orgTypeDraft, lang);
+                            return (
+                              <button
+                                key={item.key}
+                                type="button"
+                                title={itemMeta.desc}
+                                onClick={() => setFlagDraft((prev) => prev ? { ...prev, [item.key]: !prev[item.key] } : prev)}
+                                className={`p-2.5 rounded-xl border text-left flex items-center justify-between gap-2 cursor-pointer ${
+                                  enabled ? 'border-[var(--color-primary)] bg-[var(--color-card)]' : 'border-[var(--color-border)] bg-[var(--color-card-subtle)] opacity-75'
+                                }`}
+                              >
+                                <div className="min-w-0">
+                                  <div className="font-semibold text-[var(--color-text-title)] truncate">{itemMeta.label}</div>
+                                  <div className="text-[10px] text-[var(--color-text-muted)] truncate">{itemMeta.desc}</div>
+                                </div>
+                                <span className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${enabled ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200' : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>
+                                  {enabled ? 'เปิด' : 'ปิด'}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </BaseModal>
+        );
+      })()}
 
       {/* Modal: Create New Promotion */}
       <BaseModal
@@ -1840,7 +2003,7 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
                 <input
                   type="text"
                   required
-                  placeholder="เช่น ส่วนลดพิเศษสำหรับโรงเรียนเอกชนเปิดใหม่"
+                  placeholder="เช่น ส่วนลดพิเศษสำหรับองค์กรหรือสถานศึกษาเปิดใหม่"
                   value={newPromoForm.titleTh}
                   onChange={(e) => setNewPromoForm({ ...newPromoForm, titleTh: e.target.value })}
                   className="w-full px-3 py-2 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] focus:outline-none focus:border-[var(--color-primary)]"
@@ -1849,17 +2012,17 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[var(--color-text-title)] font-medium mb-1">ใช้ได้กับประเภทโรงเรียน</label>
+                  <label className="block text-[var(--color-text-title)] font-medium mb-1">ใช้ได้กับประเภทองค์กร / หน่วยงาน</label>
                   <select
                     value={newPromoForm.applicableSchoolType}
                     onChange={(e) => setNewPromoForm({ ...newPromoForm, applicableSchoolType: e.target.value as any })}
                     className="w-full px-3 py-2 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] focus:outline-none focus:border-[var(--color-primary)]"
                   >
-                    <option value="all">ทุกประเภทสถานศึกษา (All)</option>
-                    <option value="public">เฉพาะโรงเรียนรัฐบาล (Public)</option>
-                    <option value="private">เฉพาะโรงเรียนเอกชน (Private)</option>
-                    <option value="demonstration">เฉพาะโรงเรียนสาธิต</option>
-                    <option value="international">เฉพาะโรงเรียนนานาชาติ</option>
+                    <option value="all">ทุกประเภทองค์กร &amp; สถานศึกษา (All)</option>
+                    <option value="public">เฉพาะภาครัฐ / โรงเรียนรัฐบาล (Public)</option>
+                    <option value="private">เฉพาะเอกชน / องค์กรธุรกิจ (Private)</option>
+                    <option value="demonstration">เฉพาะสาธิต / ศูนย์อบรมเฉพาะทาง</option>
+                    <option value="international">เฉพาะองค์กร / สถานศึกษานานาชาติ</option>
                   </select>
                 </div>
 
@@ -1910,19 +2073,19 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
         tone={pendingRegConfirm?.mode === 'approve' ? 'primary' : 'danger'}
         title={
           pendingRegConfirm?.mode === 'approve'
-            ? 'ยืนยันอนุมัติคำขอลงทะเบียนโรงเรียน'
-            : 'ยืนยันยกเลิก/ลบคำขอลงทะเบียนโรงเรียน'
+            ? 'ยืนยันอนุมัติคำขอลงทะเบียนองค์กร'
+            : 'ยืนยันยกเลิก/ลบคำขอลงทะเบียนองค์กร'
         }
         description={
           pendingRegConfirm?.mode === 'approve'
             ? pendingRegConfirm.registration.email_confirmed
-              ? `อนุมัติบัญชีผู้ดูแล ${pendingRegConfirm.registration.email} และเปิดใช้งานโรงเรียน "${pendingRegConfirm.registration.school_name_th}" หรือไม่?`
-              : `อีเมล ${pendingRegConfirm.registration.email} ยังไม่ยืนยันจากลิงก์ กรุณาตรวจสอบตัวตนผู้สมัครผ่านช่องทางอื่นก่อน ยืนยันเปิดใช้งานโรงเรียน "${pendingRegConfirm.registration.school_name_th}" หรือไม่?`
-            : `ต้องการยกเลิกและลบคำขอลงทะเบียนโรงเรียน "${pendingRegConfirm?.registration.school_name_th || ''}" (${pendingRegConfirm?.registration.email || ''}) ออกจากระบบหรือไม่?`
+              ? `อนุมัติบัญชีผู้ดูแล ${pendingRegConfirm.registration.email} และเปิดใช้งาน "${pendingRegConfirm.registration.school_name_th}" หรือไม่?`
+              : `อีเมล ${pendingRegConfirm.registration.email} ยังไม่ยืนยันจากลิงก์ กรุณาตรวจสอบตัวตนผู้สมัครผ่านช่องทางอื่นก่อน ยืนยันเปิดใช้งาน "${pendingRegConfirm.registration.school_name_th}" หรือไม่?`
+            : `ต้องการยกเลิกและลบคำขอลงทะเบียน "${pendingRegConfirm?.registration.school_name_th || ''}" (${pendingRegConfirm?.registration.email || ''}) ออกจากระบบหรือไม่?`
         }
         detailNote={
           pendingRegConfirm?.mode === 'cancel'
-            ? 'ระบบจะลบคำขอผู้ดูแลโรงเรียนและข้อมูลโรงเรียนที่รออนุมัติออกจากฐานข้อมูลและแคชของระบบ'
+            ? 'ระบบจะลบคำขอผู้ดูแลและข้อมูลองค์กรที่รออนุมัติออกจากฐานข้อมูลและแคชของระบบ'
             : undefined
         }
         confirmLabel={pendingRegConfirm?.mode === 'approve' ? 'ยืนยันอนุมัติบัญชี' : 'ยืนยันยกเลิก/ลบคำขอ'}
@@ -1936,10 +2099,10 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
       />
       <ConfirmActionModal
         isOpen={Boolean(pendingSchoolDeletion)}
-        title="ยืนยันลบโรงเรียนถาวร"
-        description={`ต้องการลบโรงเรียน "${pendingSchoolDeletion?.nameTh || ''}" (${pendingSchoolDeletion?.code || ''}) อย่างถาวรหรือไม่?`}
-        detailNote="การดำเนินการนี้ย้อนกลับไม่ได้ ระบบจะลบข้อมูลโรงเรียน ข้อมูลที่เกี่ยวข้อง และบัญชีผู้ใช้ในโรงเรียนออกจากฐานข้อมูลทั้งหมด"
-        confirmLabel="ลบโรงเรียนถาวร"
+        title={`ยืนยันลบ${pendingSchoolDeletion ? getOrgTerms(pendingSchoolDeletion.organizationType, lang).orgUnit : 'องค์กร'}ถาวร`}
+        description={`ต้องการลบ "${pendingSchoolDeletion?.nameTh || ''}" (${pendingSchoolDeletion?.code || ''}) อย่างถาวรหรือไม่?`}
+        detailNote="การดำเนินการนี้ย้อนกลับไม่ได้ ระบบจะลบข้อมูลองค์กร ข้อมูลที่เกี่ยวข้อง และบัญชีผู้ใช้ในสังกัดออกจากฐานข้อมูลทั้งหมด"
+        confirmLabel="ยืนยันลบถาวร"
         isBusy={deletingSchoolId !== null}
         onCancel={() => {
           if (deletingSchoolId === null) setPendingSchoolDeletion(null);

@@ -35,6 +35,7 @@ import { StatusBadge } from '../../components/common/StatusBadge';
 import { TableActionMenu } from '../../components/common/TableActionMenu';
 import { BaseModal } from '../../components/common/BaseModal';
 import type { PeriodRosterFilter } from './types';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface PeriodCheckinTabProps {
   embeddedMobile: boolean;
@@ -198,6 +199,7 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
   teacherPeriodCheckStatus,
   onTeacherPeriodCheck,
 }) => {
+  const { isSchool, terms } = useOrgTerminology('th');
   const [editingTimeStudentId, setEditingTimeStudentId] = React.useState<string | null>(null);
   const [showGpsConfigPanel, setShowGpsConfigPanel] = React.useState(false);
   const [showFlexConfigPanel, setShowFlexConfigPanel] = React.useState(false);
@@ -222,14 +224,18 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
           <div className="min-w-0">
             <h3 className={`${embeddedMobile ? 'text-sm font-bold text-[var(--color-text-title)]' : 'type-section-title'} flex items-center gap-1.5`}>
               <QrCode className="w-4 h-4 text-[var(--color-primary-text)] shrink-0" />
-              <span className="truncate">{embeddedMobile ? 'เข้า/ออกคาบเรียน' : 'เช็คชื่อเข้า/ออกคาบเรียน'}</span>
+              <span className="truncate">
+                {embeddedMobile
+                  ? (isSchool ? 'เข้า/ออกคาบเรียน' : `เข้า/ออก${terms.periodUnit}`)
+                  : (isSchool ? 'เช็คชื่อเข้า/ออกคาบเรียน' : `เช็คชื่อเข้า/ออก${terms.periodUnit}`)}
+              </span>
             </h3>
             <p className="text-[11px] text-[var(--color-text-muted)] mt-0.5 truncate tabular-nums">
               {isRestrictedViewer
-                ? `${selectedCourse.code} · คาบที่ ${selectedPeriod} · ${periodDate}`
-                : `${selectedCourse.code} · คาบที่ ${selectedPeriod} · ${periodStudentIds.length} คน${
+                ? `${selectedCourse.code} · ${isSchool ? 'คาบที่' : terms.periodUnit} ${selectedPeriod} · ${periodDate}`
+                : `${selectedCourse.code} · ${isSchool ? 'คาบที่' : terms.periodUnit} ${selectedPeriod} · ${periodStudentIds.length} คน${
                     embeddedMobile && isTeacherPeriodCheckedIn && teacherPeriodCheckStatus?.checkInTime
-                      ? ` · เข้าสอน ${teacherPeriodCheckStatus.checkInTime} น.`
+                      ? ` · ${isSchool ? 'เข้าสอน' : 'เช็คเข้า'} ${teacherPeriodCheckStatus.checkInTime} น.`
                       : ''
                   }`}
             </p>
@@ -242,19 +248,21 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
                   onClick={() => runWithBiometricGuard(() => handleSavePeriodAttendance())}
                   className={`btn-action-primary whitespace-nowrap ${embeddedMobile ? 'min-h-[36px] px-3 py-1 text-xs' : 'px-3.5 py-1.5'}`}
                 >
-                  {embeddedMobile ? 'บันทึกคาบ' : 'บันทึกเช็คชื่อทั้งคาบ'}
+                  {embeddedMobile
+                    ? (isSchool ? 'บันทึกคาบ' : `บันทึก${terms.periodUnit}`)
+                    : (isSchool ? 'บันทึกเช็คชื่อทั้งคาบ' : `บันทึกเช็คชื่อทั้ง${terms.periodUnit}`)}
                 </button>
               )}
               <TableActionMenu
-                ariaLabel="ตั้งค่าเพิ่มเติมสำหรับการเช็คชื่อเข้า/ออกคาบเรียน"
+                ariaLabel={`ตั้งค่าเพิ่มเติมสำหรับการเช็คชื่อเข้า/ออก${terms.periodUnit}`}
                 size="md"
                 menuWidth={260}
                 items={[
                   {
                     id: 'toggle_gps_panel',
                     label: classroomGps
-                      ? `พิกัด GPS ห้อง (${classroomGps.radiusMeters} ม.)`
-                      : 'ตั้งค่าพิกัด GPS ห้องเรียน',
+                      ? `พิกัด GPS ${terms.groupSub} (${classroomGps.radiusMeters} ม.)`
+                      : `ตั้งค่าพิกัด GPS ${terms.groupSub}`,
                     icon: <MapPin className="w-3.5 h-3.5" />,
                     variant: classroomGps ? 'success' : 'warning',
                     onClick: () => setShowGpsConfigPanel((v) => !v),
@@ -263,7 +271,7 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
                     id: 'toggle_flex_panel',
                     label:
                       periodFlexConfig.graceMinutes >= 999
-                        ? 'เวลายืดหยุ่น (ตลอดคาบ)'
+                        ? `เวลายืดหยุ่น (ตลอด${terms.periodUnit})`
                         : `เวลายืดหยุ่น (ผ่อนผัน ${periodFlexConfig.graceMinutes} น.)`,
                     icon: <Clock className="w-3.5 h-3.5" />,
                     onClick: () => setShowFlexConfigPanel((v) => !v),
@@ -278,7 +286,7 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
                   },
                   {
                     id: 'copy_qr_link',
-                    label: periodQrCopied ? 'คัดลอกลิงก์เช็คชื่อแล้ว ✓' : 'คัดลอกลิงก์เช็คชื่อเข้า/ออกคาบเรียน',
+                    label: periodQrCopied ? 'คัดลอกลิงก์เช็คชื่อแล้ว ✓' : `คัดลอกลิงก์เช็คชื่อเข้า/ออก${terms.periodUnit}`,
                     icon: periodQrCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />,
                     onClick: () => void handleCopyPeriodLink(),
                   },
@@ -307,17 +315,17 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
                   }}
                   className="w-full h-9 px-2.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] text-xs font-medium"
                 >
-                  <option value="all">ครูผู้สอน: ทุกคน ({courseTeacherOptions.length})</option>
+                  <option value="all">{`${terms.leader}: ทุกคน (${courseTeacherOptions.length})`}</option>
                   {courseTeacherOptions.map((opt) => (
                     <option key={opt.key} value={opt.key}>
-                      {opt.label} ({opt.count} วิชา)
+                      {opt.label} ({opt.count} {isSchool ? 'วิชา' : 'รายการ'})
                     </option>
                   ))}
                 </select>
               )}
 
               <select
-                aria-label="เลือกรายวิชา"
+                aria-label={`เลือก${terms.course}`}
                 value={selectedCourse.id}
                 onChange={(e) => setSelectedCourseId(e.target.value)}
                 className="w-full h-9 px-2.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] text-xs font-semibold"
@@ -331,7 +339,7 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
 
               <div className="flex items-center gap-1.5">
                 <select
-                  aria-label="เลือกคาบเรียน"
+                  aria-label={`เลือก${terms.periodUnit}`}
                   value={selectedPeriod}
                   onChange={(e) => setSelectedPeriod(Number(e.target.value))}
                   className="flex-1 min-w-0 h-9 px-2.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] text-xs font-medium"
@@ -358,9 +366,9 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
               {!isRestrictedViewer && !isTeacher && courseTeacherOptions.length > 0 && (
                 <div>
-                  <label className="type-meta font-semibold">ครูผู้สอน</label>
+                  <label className="type-meta font-semibold">{terms.leader}</label>
                   <select
-                    aria-label="กรองวิชาตามรายชื่อครู"
+                    aria-label={`กรองตามรายชื่อ${terms.leader}`}
                     value={periodTeacherFilter}
                     onChange={(e) => {
                       const nextTeacher = e.target.value;
@@ -377,7 +385,7 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
                     <option value="all">ทุกคน ({courseTeacherOptions.length})</option>
                     {courseTeacherOptions.map((opt) => (
                       <option key={opt.key} value={opt.key}>
-                        {opt.label} ({opt.count} วิชา)
+                        {opt.label} ({opt.count} {isSchool ? 'วิชา' : 'รายการ'})
                       </option>
                     ))}
                   </select>
@@ -385,7 +393,7 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
               )}
 
               <div className={!isRestrictedViewer && !isTeacher && courseTeacherOptions.length > 0 ? '' : 'sm:col-span-2 lg:col-span-2'}>
-                <label className="type-meta font-semibold">รายวิชา</label>
+                <label className="type-meta font-semibold">{terms.course}</label>
                 <select
                   value={selectedCourse.id}
                   onChange={(e) => setSelectedCourseId(e.target.value)}
@@ -400,7 +408,9 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
               </div>
 
               <div>
-                <label className="type-meta font-semibold">คาบเรียน (ตามตารางโรงเรียน)</label>
+                <label className="type-meta font-semibold">
+                  {isSchool ? 'คาบเรียน (ตามตารางโรงเรียน)' : `${terms.periodUnit} (ตามตาราง${terms.orgUnit})`}
+                </label>
                 <select
                   value={selectedPeriod}
                   onChange={(e) => setSelectedPeriod(Number(e.target.value))}
@@ -444,7 +454,7 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
                       className="seg-tab-btn flex items-center gap-1 whitespace-nowrap"
                     >
                       <LogIn className="w-3 h-3" />
-                      <span>เข้าคาบ</span>
+                      <span>{isSchool ? 'เข้าคาบ' : `เข้า${terms.periodUnit}`}</span>
                     </button>
                     <button
                       type="button"
@@ -453,7 +463,7 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
                       className="seg-tab-btn flex items-center gap-1 whitespace-nowrap"
                     >
                       <LogOut className="w-3 h-3" />
-                      <span>ออกคาบ</span>
+                      <span>{isSchool ? 'ออกคาบ' : `ออก${terms.periodUnit}`}</span>
                     </button>
                   </div>
                   <button
@@ -464,10 +474,10 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
                     <LogOut className="w-3.5 h-3.5 shrink-0" />
                     <span>
                       {!isTeacherPeriodCheckedIn
-                        ? 'ครูเข้าคาบ'
+                        ? (isSchool ? 'ครูเข้าคาบ' : `${terms.leader}เข้า${terms.periodUnit}`)
                         : teacherPeriodCheckStatus?.hasCheckOut
                           ? `ออกแล้ว ${teacherPeriodCheckStatus.checkOutTime || ''}`
-                          : 'ครูออกคาบ'}
+                          : (isSchool ? 'ครูออกคาบ' : `${terms.leader}ออก${terms.periodUnit}`)}
                     </span>
                   </button>
                 </div>
@@ -480,15 +490,15 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
                     <span>
                       {isTeacherPeriodCheckedIn
                         ? teacherPeriodCheckStatus?.hasCheckOut
-                          ? `เช็คชื่อเข้าคาบ ${teacherPeriodCheckStatus.checkInTime || ''} น. · ออกคาบ ${teacherPeriodCheckStatus.checkOutTime || ''} น.`
-                          : `ครูเช็คอินเข้าคาบแล้ว${teacherPeriodCheckStatus?.checkInTime ? ` (${teacherPeriodCheckStatus.checkInTime} น.)` : ''} — แสดงนักเรียนในคาบ ${periodStudentIds.length} คน`
-                        : `ยังไม่ได้เช็คอินเข้าสอนคาบที่ ${selectedPeriod}`}
+                          ? `เช็คชื่อเข้า${isSchool ? 'คาบ' : terms.periodUnit} ${teacherPeriodCheckStatus.checkInTime || ''} น. · ออก${isSchool ? 'คาบ' : terms.periodUnit} ${teacherPeriodCheckStatus.checkOutTime || ''} น.`
+                          : `${terms.leader}เช็คอินเข้า${isSchool ? 'คาบ' : terms.periodUnit}แล้ว${teacherPeriodCheckStatus?.checkInTime ? ` (${teacherPeriodCheckStatus.checkInTime} น.)` : ''} — แสดง${terms.member} ${periodStudentIds.length} คน`
+                        : `ยังไม่ได้เช็คอินเข้า${isSchool ? 'สอนคาบที่' : terms.periodUnit} ${selectedPeriod}`}
                     </span>
                   </p>
                   <p className="text-[11px] text-[var(--color-text-muted)]">
                     {isTeacherPeriodCheckedIn
-                      ? 'เลือกโหมดเข้าคาบ/ออกคาบ หรือกดปุ่มเช็คชื่อออกคาบเมื่อสอนเสร็จ'
-                      : 'กดเช็คชื่อเข้าคาบเรียนเพื่อแสดงรายชื่อนักเรียนในคาบนี้'}
+                      ? `เลือกโหมดเข้า${terms.periodUnit}/ออก${terms.periodUnit} หรือกดปุ่มเช็คชื่อออกเมื่อเสร็จสิ้น`
+                      : `กดเช็คชื่อเข้า${terms.periodUnit}เพื่อแสดงรายชื่อ${terms.member}`}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -500,7 +510,7 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
                       className="seg-tab-btn flex items-center gap-1"
                     >
                       <LogIn className="w-3.5 h-3.5" />
-                      <span>เข้าคาบเรียน</span>
+                      <span>{`เข้า${terms.periodUnit}`}</span>
                     </button>
                     <button
                       type="button"
@@ -509,7 +519,7 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
                       className="seg-tab-btn flex items-center gap-1"
                     >
                       <LogOut className="w-3.5 h-3.5" />
-                      <span>ออกคาบเรียน</span>
+                      <span>{`ออก${terms.periodUnit}`}</span>
                     </button>
                   </div>
                   {!isTeacherPeriodCheckedIn ? (
@@ -519,7 +529,7 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
                       className="min-h-[44px] px-3.5 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
                     >
                       <LogIn className="w-4 h-4 shrink-0" />
-                      <span>เช็คชื่อเข้าคาบเรียน</span>
+                      <span>{`เช็คชื่อเข้า${terms.periodUnit}`}</span>
                     </button>
                   ) : (
                     <button
@@ -529,7 +539,7 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
                     >
                       <LogOut className="w-4 h-4 shrink-0" />
                       <span>
-                        {teacherPeriodCheckStatus?.hasCheckOut ? 'อัปเดตออกคาบเรียน' : 'เช็คชื่อออกคาบเรียน'}
+                        {teacherPeriodCheckStatus?.hasCheckOut ? `อัปเดตออก${terms.periodUnit}` : `เช็คชื่อออก${terms.periodUnit}`}
                       </span>
                     </button>
                   )}
@@ -558,7 +568,7 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
                 <div className="flex items-center gap-1.5">
                   <MapPin className={`w-4 h-4 shrink-0 ${classroomGps ? 'text-emerald-600' : 'text-amber-600'}`} />
                   <span className="text-xs font-bold text-[var(--color-text-title)]">
-                    พิกัด GPS ห้องเรียน ({selectedCourse.room || selectedCourse.code})
+                    {`พิกัด GPS ${terms.groupSub} (${selectedCourse.room || selectedCourse.code})`}
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
@@ -604,7 +614,7 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="text-[10px] font-semibold text-[var(--color-text-muted)]">รัศมีห้อง (ม.)</label>
+                  <label className="text-[10px] font-semibold text-[var(--color-text-muted)]">{`รัศมี${terms.groupSub} (ม.)`}</label>
                   <select
                     value={roomRadiusInput}
                     onChange={(e) => setRoomRadiusInput(Number(e.target.value))}
@@ -626,7 +636,7 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
                     className="flex-1 px-2.5 py-1.5 rounded-lg bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60"
                   >
                     <LocateFixed className={`w-3.5 h-3.5 ${isLocatingRoom ? 'animate-spin' : ''}`} />
-                    <span>{isLocatingRoom ? 'กำลังดึง...' : 'ดึงพิกัดห้องเรียนนี้'}</span>
+                    <span>{isLocatingRoom ? 'กำลังดึง...' : `ดึงพิกัด${terms.groupSub}นี้`}</span>
                   </button>
                   <button
                     type="button"
@@ -736,9 +746,9 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
               <LogIn className="w-5 h-5" />
             </div>
             <div className="space-y-1">
-              <h4 className="type-section-title">เช็คชื่อเข้าคาบเรียนเพื่อแสดงรายชื่อนักเรียน</h4>
+              <h4 className="type-section-title">{`เช็คชื่อเข้า${terms.periodUnit}เพื่อแสดงรายชื่อ${terms.member}`}</h4>
               <p className="type-meta">
-                {selectedCourse.code} {selectedCourse.titleTh} · คาบที่ {selectedPeriod} · นักเรียนในคาบ{' '}
+                {`${selectedCourse.code} ${selectedCourse.titleTh} · ${isSchool ? 'คาบที่' : terms.periodUnit} ${selectedPeriod} · ${terms.member}ใน${isSchool ? 'คาบ' : terms.periodUnit}`}{' '}
                 <span className="font-bold text-[var(--color-text-title)] tabular-nums">
                   {periodStudentIds.length} คน
                 </span>
@@ -750,7 +760,7 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
               className="min-h-[44px] px-5 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer shadow-sm"
             >
               <LogIn className="w-4 h-4 shrink-0" />
-              <span>เช็คชื่อเข้าคาบเรียนและแสดงนักเรียน</span>
+              <span>{`เช็คชื่อเข้า${terms.periodUnit}และแสดง${terms.member}`}</span>
             </button>
           </div>
         </div>
@@ -759,7 +769,9 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
       {canShowStaffRoster && (
         periodStudentIds.length === 0 ? (
           <div className="saas-card p-6 text-center type-meta">
-            {isTeacher ? 'ไม่พบรายชื่อนักเรียนในวิชาหรือคาบเรียนนี้' : 'ยังไม่มีรายชื่อนักเรียนในโรงเรียนนี้'}
+            {isTeacher
+              ? `ไม่พบรายชื่อ${terms.member}ใน${terms.course}หรือ${terms.periodUnit}นี้`
+              : `ยังไม่มีรายชื่อ${terms.member}ใน${terms.orgUnit}นี้`}
           </div>
         ) : (
           <div className="saas-card overflow-hidden">
@@ -840,8 +852,8 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
                             type="search"
                             value={periodRosterSearch}
                             onChange={(e) => setPeriodRosterSearch(e.target.value)}
-                            placeholder="ค้นหาชื่อหรือรหัสนักเรียน..."
-                            aria-label="ค้นหานักเรียนในรายวิชา"
+                            placeholder={`ค้นหาชื่อหรือ${terms.memberIdLabel}...`}
+                            aria-label={`ค้นหา${terms.member}ใน${terms.course}`}
                             className="w-full h-9 pl-8 pr-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-xs text-[var(--color-text-title)]"
                           />
                         </div>
@@ -853,16 +865,16 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
                         >
                           <option value="all">ทุกสถานะ ({periodStudentIds.length})</option>
                           <option value="unchecked">ยังไม่เช็ค ({uncheckedCount})</option>
-                          <option value="proxy">ครูรับแทน ({proxyCount})</option>
+                          <option value="proxy">{`${terms.leader}รับแทน (${proxyCount})`}</option>
                           <option value="mobile">สแกนมือถือ ({mobileCount})</option>
                         </select>
                         <select
-                          aria-label="กรองตามห้องเรียนในรายวิชา"
+                          aria-label={`กรองตาม${terms.groupSub}`}
                           value={periodRosterRoomFilter}
                           onChange={(e) => setPeriodRosterRoomFilter(e.target.value)}
                           className="w-full h-9 px-2.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-xs font-semibold text-[var(--color-text-title)]"
                         >
-                          <option value="all">ทุกห้องในรายวิชา</option>
+                          <option value="all">{isSchool ? 'ทุกห้องในรายวิชา' : `ทุก${terms.groupSub}`}</option>
                           {periodRoomOptions.map((room) => (
                             <option key={room} value={room}>{room}</option>
                           ))}
@@ -876,7 +888,7 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
                       items={filteredIds}
                       pageSize={10}
                       navClassName="px-3 pb-3 pt-2.5"
-                      emptyState={<p className="type-meta text-center py-4">ไม่พบรายชื่อนักเรียนตามตัวกรอง</p>}
+                      emptyState={<p className="type-meta text-center py-4">{`ไม่พบรายชื่อ${terms.member}ตามตัวกรอง`}</p>}
                       renderItem={(stuId) => {
                         const st = students.find((s) => s.id === stuId);
                         if (!st) return null;
@@ -916,7 +928,7 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
                                     )}
                                     {savedRecord?.checkMethod === 'teacher_proxy' && (
                                       <span className="font-semibold text-[var(--color-primary-text)]">
-                                        ครูเช็คให้
+                                        {`${terms.leader}เช็คให้`}
                                       </span>
                                     )}
                                     {!recordedStatus && (
@@ -939,15 +951,15 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
                               <div className={`flex items-center gap-1.5 shrink-0 ${embeddedMobile ? 'w-full' : 'justify-end pl-12 sm:pl-0'}`}>
                                 <div
                                   role="group"
-                                  aria-label={`สถานะคาบ ${st.firstNameTh} ${st.lastNameTh}`}
+                                  aria-label={`สถานะ ${st.firstNameTh} ${st.lastNameTh}`}
                                   className={`${embeddedMobile ? 'flex-1 grid grid-cols-4' : 'inline-flex items-center'} rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-0.5 gap-0.5`}
                                 >
                                   {(
                                     [
-                                      { id: 'present', label: 'มา', fullLabel: 'มาเรียน' },
+                                      { id: 'present', label: isSchool ? 'มา' : 'เข้า', fullLabel: isSchool ? 'มาเรียน' : 'เข้าตรงเวลา' },
                                       { id: 'late', label: 'สาย', fullLabel: 'มาสาย' },
                                       { id: 'excused', label: 'ลา', fullLabel: 'ลา / มีเหตุผล' },
-                                      { id: 'absent', label: 'ขาด', fullLabel: 'ขาดเรียน' },
+                                      { id: 'absent', label: 'ขาด', fullLabel: isSchool ? 'ขาดเรียน' : 'ขาด/ไม่เข้า' },
                                     ] as const
                                   ).map((opt) => {
                                     const isActive = recordedStatus === opt.id;
@@ -1084,7 +1096,7 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <h4 className="type-section-title flex items-center gap-1.5">
                   <Link2 className="w-4 h-4 text-[var(--color-primary-text)] shrink-0" />
-                  <span>QR &amp; ลิงก์เช็คชื่อเข้า/ออกคาบเรียน</span>
+                  <span>{`QR & ลิงก์เช็คชื่อเข้า/ออก${terms.periodUnit}`}</span>
                 </h4>
                 <button
                   type="button"
@@ -1101,7 +1113,7 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
                 <strong className="text-[var(--color-text-title)]">
                   {selectedCourse.code} {selectedCourse.titleTh}
                 </strong>{' '}
-                · คาบที่ {selectedPeriod} · {periodDate}
+                · {isSchool ? 'คาบที่' : terms.periodUnit} {selectedPeriod} · {periodDate}
               </p>
 
               <div className="p-2 rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] flex items-center gap-2">
@@ -1179,7 +1191,7 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
                   className="seg-tab-btn flex-1 sm:flex-initial flex items-center gap-1"
                 >
                   <LogIn className="w-3.5 h-3.5 shrink-0" />
-                  <span>เข้าคาบเรียน</span>
+                  <span>{`เข้า${terms.periodUnit}`}</span>
                 </button>
                 <button
                   type="button"
@@ -1188,7 +1200,7 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
                   className="seg-tab-btn flex-1 sm:flex-initial flex items-center gap-1"
                 >
                   <LogOut className="w-3.5 h-3.5 shrink-0" />
-                  <span>ออกคาบเรียน</span>
+                  <span>{`ออก${terms.periodUnit}`}</span>
                 </button>
               </div>
             </div>
@@ -1199,7 +1211,7 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
                   <span className="flex items-center gap-1.5">
                     <Clock className="w-4 h-4 shrink-0" />
                     <span>
-                      ถึงเวลาคาบเรียนที่ {selectedPeriod} ({selectedPeriodMeta?.time})
+                      {`ถึงเวลา${terms.periodUnit}ที่ ${selectedPeriod} (${selectedPeriodMeta?.time})`}
                     </span>
                   </span>
                   {selectedPeriodTimeActivity.remainingMinutes !== null && (
@@ -1226,7 +1238,7 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
                       <MapPin className="w-3.5 h-3.5 shrink-0" />
                       <span className="font-semibold">
                         {!classroomGps
-                          ? `ยังไม่ได้ตั้งพิกัดห้องเรียน (${selectedCourse.room || selectedCourse.code}) กรุณาแจ้งครูผู้สอน`
+                          ? `ยังไม่ได้ตั้งพิกัด${terms.groupSub} (${selectedCourse.room || selectedCourse.code}) กรุณาแจ้ง${terms.leader}`
                           : !realGpsCoords
                             ? `ห้อง ${classroomGps.roomLabel} (รัศมี ${classroomGps.radiusMeters} ม.) · รออ่านพิกัด GPS ของคุณ`
                             : roomCheck?.inRange
@@ -1279,14 +1291,14 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
               </div>
 
               <div className="space-y-1.5 pt-1 border-t border-[var(--color-border)]">
-                <label className="type-label block">หรือกรอกลิงก์/รหัส QR จากครูผู้สอน (ไม่บังคับ)</label>
+                <label className="type-label block">{`หรือกรอกลิงก์/รหัส QR จาก${terms.leader} (ไม่บังคับ)`}</label>
                 <div className="relative flex-1">
                   <ScanLine className="w-3.5 h-3.5 text-[var(--color-text-muted)] absolute left-3 top-2.5" />
                   <input
                     type="text"
                     value={studentPeriodCodeInput}
                     onChange={(e) => setStudentPeriodCodeInput(e.target.value)}
-                    placeholder={`วางลิงก์หรือรหัสคาบ เช่น ${expectedPeriodCode}`}
+                    placeholder={`วางลิงก์หรือรหัส เช่น ${expectedPeriodCode}`}
                     className="w-full pl-8 pr-3 py-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] placeholder-[var(--color-text-muted)] text-xs font-mono"
                   />
                 </div>
@@ -1295,8 +1307,8 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
               <div className="pt-1.5 border-t border-[var(--color-border)] text-[11px]">
                 <span className="text-[var(--color-text-muted)] font-medium">
                   {periodFlexConfig.graceMinutes >= 999
-                    ? 'วิชานี้เปิดเช็คชื่อเข้า-ออกแบบยืดหยุ่นตลอดคาบ'
-                    : `เกณฑ์ยืดหยุ่นวิชานี้: ผ่อนผันเข้าเรียน ${periodFlexConfig.graceMinutes} นาที`}
+                    ? `เปิดเช็คชื่อเข้า-ออกแบบยืดหยุ่นตลอด${terms.periodUnit}`
+                    : `เกณฑ์ยืดหยุ่น: ผ่อนผันเข้า${isSchool ? 'เรียน' : terms.periodUnit} ${periodFlexConfig.graceMinutes} นาที`}
                 </span>
               </div>
 
@@ -1319,11 +1331,11 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
           {/* Only this student's own period check-in history */}
           <div className="saas-card">
             <div className="saas-card-header">
-              <h4 className="type-card-title">ประวัติเช็คชื่อเข้า/ออกคาบเรียน ({scopedPeriodAttendance.length})</h4>
+              <h4 className="type-card-title">{`ประวัติเช็คชื่อเข้า/ออก${terms.periodUnit} (${scopedPeriodAttendance.length})`}</h4>
             </div>
             <div className="saas-card-body">
               {scopedPeriodAttendance.length === 0 ? (
-                <p className="type-meta text-center py-4">ยังไม่มีบันทึกเช็คชื่อเข้า/ออกคาบเรียนของคุณ</p>
+                <p className="type-meta text-center py-4">{`ยังไม่มีบันทึกเช็คชื่อเข้า/ออก${terms.periodUnit}ของคุณ`}</p>
               ) : (
                 <div className="divide-y divide-[var(--color-border)]">
                   <PagedList
@@ -1333,10 +1345,10 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
                       <div key={rec.id} className="py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-2">
                         <div className="min-w-0">
                           <p className="type-card-title truncate">
-                            {rec.courseCode} · คาบที่ {rec.periodNumber}
+                            {rec.courseCode} · {isSchool ? 'คาบที่' : terms.periodUnit} {rec.periodNumber}
                           </p>
                           <p className="type-meta truncate">
-                            {rec.date} ({rec.timeSlot}) · {rec.checkMethod === 'qr_code' ? 'QR/ลิงก์' : 'อาจารย์เช็คชื่อ'}
+                            {rec.date} ({rec.timeSlot}) · {rec.checkMethod === 'qr_code' ? 'QR/ลิงก์' : `${terms.leader}เช็คชื่อ`}
                           </p>
                         </div>
                         <StatusBadge
@@ -1352,7 +1364,7 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
                           }
                           label={
                             rec.status === 'present'
-                              ? 'เข้าเรียน'
+                              ? (isSchool ? 'เข้าเรียน' : 'เข้าร่วม')
                               : rec.status === 'late'
                                 ? 'สาย'
                                 : rec.status === 'excused'
@@ -1374,7 +1386,7 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
       <BaseModal
         isOpen={!isRestrictedViewer && showPeriodQrModal}
         onClose={() => setShowPeriodQrModal(false)}
-        title="QR Code เช็คชื่อเข้า/ออกคาบเรียน"
+        title={`QR Code เช็คชื่อเข้า/ออก${terms.periodUnit}`}
         icon={<QrCode className="w-4 h-4 text-[var(--color-primary-text)]" />}
         maxWidthClass="max-w-sm"
         zIndexClass="z-50"
@@ -1385,7 +1397,7 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
           <QrCodeMatrix
             value={periodCheckinUrl}
             size={240}
-            label={`QR Code ${selectedCourse.code} คาบที่ ${selectedPeriod}`}
+            label={`QR Code ${selectedCourse.code} ${isSchool ? 'คาบที่' : terms.periodUnit} ${selectedPeriod}`}
           />
         </div>
         <div className="space-y-1 text-xs">
@@ -1393,9 +1405,9 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
             {selectedCourse.code} {selectedCourse.titleTh}
           </p>
           <p className="text-[var(--color-text-muted)]">
-            คาบที่ {selectedPeriod} • วันที่ {periodDate}
+            {isSchool ? 'คาบที่' : terms.periodUnit} {selectedPeriod} • วันที่ {periodDate}
           </p>
-          <p className="font-mono font-bold text-[var(--color-primary-text)]">รหัสคาบ: {expectedPeriodCode}</p>
+          <p className="font-mono font-bold text-[var(--color-primary-text)]">รหัส: {expectedPeriodCode}</p>
         </div>
         <button
           type="button"
@@ -1403,7 +1415,7 @@ export const PeriodCheckinTab: React.FC<PeriodCheckinTabProps> = ({
           className="w-full py-2.5 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
         >
           {periodQrCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-          <span>{periodQrCopied ? 'คัดลอกลิงก์เช็คชื่อแล้ว ✓' : 'คัดลอกลิงก์ส่งให้นักเรียน'}</span>
+          <span>{periodQrCopied ? 'คัดลอกลิงก์เช็คชื่อแล้ว ✓' : `คัดลอกลิงก์ส่งให้${terms.member}`}</span>
         </button>
       </BaseModal>
     </div>

@@ -63,6 +63,7 @@ import { calculateStudentAcademicSummary } from '../lib/moeGrading';
 import { getModuleTone } from '../lib/moduleTheme';
 import { getBangkokClockSnapshot } from '../lib/timetableCalendar';
 import AttendancePhoto from '../components/AttendancePhoto';
+import { getOrgTerms, normalizeOrganizationType } from '../lib/orgTerminology';
 
 type MonitorLens = 'overview' | 'rooms' | 'academics' | 'tv';
 type TimeframeScope = 'today' | '7d' | '30d' | 'term';
@@ -152,6 +153,9 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
   const todayStr = getLocalDateString();
   const bangkokNow = useMemo(() => getBangkokClockSnapshot(now), [now]);
   const isTvMode = lens === 'tv';
+  const orgType = normalizeOrganizationType(activeSchool?.organizationType);
+  const orgTerms = getOrgTerms(orgType, lang);
+  const isSchoolOrg = orgType === 'school';
 
   const resolvedSystemConfig = useMemo<SystemConfig>(() => {
     if (systemConfig) return systemConfig;
@@ -788,9 +792,13 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
       list.push({
         id: 'pending-periods',
         severity: 'warning',
-        title: `คาบเรียนวันนี้ยังไม่มีการเช็กชื่อ ${pendingPeriodCount} จาก ${metrics.scheduledTodayCount} คาบ`,
-        detail: 'ติดตามรายวิชาที่ครูยังไม่ได้กดรับเช็กชื่อเข้าห้องเรียน',
-        actionLabel: 'ตรวจสอบรายคาบ',
+        title: isSchoolOrg
+          ? `คาบเรียนวันนี้ยังไม่มีการเช็กชื่อ ${pendingPeriodCount} จาก ${metrics.scheduledTodayCount} คาบ`
+          : `${orgTerms.periodUnit}วันนี้ยังไม่มีการเช็กชื่อ ${pendingPeriodCount} จาก ${metrics.scheduledTodayCount} ${orgTerms.periodUnit}`,
+        detail: isSchoolOrg
+          ? 'ติดตามรายวิชาที่ครูยังไม่ได้กดรับเช็กชื่อเข้าห้องเรียน'
+          : `ติดตาม${orgTerms.course}ที่${orgTerms.leader}ยังไม่ได้กดรับเช็กชื่อ`,
+        actionLabel: isSchoolOrg ? 'ตรวจสอบรายคาบ' : `ตรวจสอบราย${orgTerms.periodUnit}`,
         onAction: () => {
           setLens('academics');
           setPeriodAuditFilter('pending');
@@ -803,14 +811,16 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
         id: 'pending-leaves',
         severity: 'warning',
         title: `ใบลาออนไลน์รออนุมัติ ${metrics.pendingLeaves} รายการ`,
-        detail: 'รอครูประจำชั้น / ผู้บริหารอนุมัติเพื่ออัปเดตสถิติการมาเรียน',
+        detail: isSchoolOrg
+          ? 'รอครูประจำชั้น / ผู้บริหารอนุมัติเพื่ออัปเดตสถิติการมาเรียน'
+          : `รอ${orgTerms.homeroomLeader} / ผู้บริหารอนุมัติเพื่ออัปเดตสถิติการเข้างาน`,
         actionLabel: 'เปิดกล่องอนุมัติใบลา',
         onAction: () => onNavigate('mobile_checkin'),
       });
     }
 
     return list;
-  }, [metrics, onNavigate]);
+  }, [isSchoolOrg, metrics, onNavigate, orgTerms]);
 
   // Filtered + Sorted Room Matrix
   const displayedRooms = useMemo(() => {
@@ -852,12 +862,12 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
   const handleCopyExecutiveBrief = async () => {
     const lines = [
       `📊 สรุปรายงานผู้บริหาร — ${activeSchool.nameTh}`,
-      `ช่วงข้อมูล: ${timeframeLabel}${selectedGradeLevel === 'all' ? ' · ทุกระดับชั้น' : ` · ระดับ ${selectedGradeLevel}`}`,
+      `ช่วงข้อมูล: ${timeframeLabel}${selectedGradeLevel === 'all' ? (isSchoolOrg ? ' · ทุกระดับชั้น' : ` · ทุก${orgTerms.group}`) : ` · ${orgTerms.group} ${selectedGradeLevel}`}`,
       `เวลาอัปเดต: ${lastRefreshedAt.toLocaleTimeString('th-TH')} น.`,
-      `• นักเรียน: ${metrics.totalStudents} คน (เช็กชื่อ ${metrics.studentCheckinRate}% · ตรงเวลา ${metrics.presentStudents} / สาย ${metrics.lateStudents} / ขาด-ลา ${metrics.absentOrLeaveStudents})`,
-      `• วินัยคาบสอนวันนี้: เช็กแล้ว ${metrics.submittedTodayPeriodsCount}/${metrics.scheduledTodayCount} คาบ (${metrics.periodComplianceRate}%)`,
-      `• วิชาการ: GPAX เฉลี่ย ${metrics.avgGpa.toFixed(2)} · ส่งการบ้าน ${metrics.hwCompletionRate}% (รอตรวจ ${metrics.hwUngraded} ชิ้น)`,
-      `• กิจการ & สุขภาพ: พักห้องพยาบาล ${metrics.currentlyResting} คน · SDQ เสี่ยง/ปัญหา ${metrics.sdqRisk + metrics.sdqProblem} คน · ใบลารออนุมัติ ${metrics.pendingLeaves} ใบ`,
+      `• ${orgTerms.member}: ${metrics.totalStudents} คน (เช็กชื่อ ${metrics.studentCheckinRate}% · ตรงเวลา ${metrics.presentStudents} / สาย ${metrics.lateStudents} / ขาด-ลา ${metrics.absentOrLeaveStudents})`,
+      `• วินัย${orgTerms.periodUnit}วันนี้: เช็กแล้ว ${metrics.submittedTodayPeriodsCount}/${metrics.scheduledTodayCount} ${orgTerms.periodUnit} (${metrics.periodComplianceRate}%)`,
+      `• ${isSchoolOrg ? 'วิชาการ' : orgTerms.evaluation}: GPAX เฉลี่ย ${metrics.avgGpa.toFixed(2)} · ส่ง${orgTerms.task} ${metrics.hwCompletionRate}% (รอตรวจ ${metrics.hwUngraded} ชิ้น)`,
+      `• ${isSchoolOrg ? 'กิจการ & สุขภาพ' : orgTerms.careTitle}: พัก${orgTerms.infirmaryTitle} ${metrics.currentlyResting} คน · ${isSchoolOrg ? 'SDQ เสี่ยง/ปัญหา' : 'เฝ้าระวัง'} ${metrics.sdqRisk + metrics.sdqProblem} คน · ใบลารออนุมัติ ${metrics.pendingLeaves} ใบ`,
     ]
       .filter(Boolean)
       .join('\n');
@@ -880,18 +890,18 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
       filename = `executive_room_matrix_${activeSchool.code || activeSchool.id}_${todayStr}.csv`;
       rows = [
         [
-          'ห้องเรียน',
-          'จำนวนนักเรียน',
+          isSchoolOrg ? 'ห้องเรียน' : orgTerms.groupSub,
+          `จำนวน${orgTerms.member}`,
           'มาตรงเวลา',
           'มาสาย',
           'ขาด/ลา',
-          'อัตราเข้าเรียน (%)',
-          'เช็กชื่อรายคาบวันนี้ (คน)',
-          'GPA เฉลี่ย',
-          'ส่งการบ้าน (%)',
-          'งานค้างส่ง',
-          'ห้องพยาบาล',
-          'SDQ เฝ้าระวัง',
+          isSchoolOrg ? 'อัตราเข้าเรียน (%)' : 'อัตราเช็กชื่อ (%)',
+          `เช็กชื่อราย${orgTerms.periodUnit}วันนี้ (คน)`,
+          isSchoolOrg ? 'GPA เฉลี่ย' : 'คะแนนเฉลี่ย',
+          isSchoolOrg ? 'ส่งการบ้าน (%)' : `ส่ง${orgTerms.task} (%)`,
+          isSchoolOrg ? 'งานค้างส่ง' : 'งานค้าง',
+          orgTerms.infirmaryTitle,
+          isSchoolOrg ? 'SDQ เฝ้าระวัง' : 'เฝ้าระวังพฤติกรรม',
           'สถานะ',
         ],
         ...displayedRooms.map((r) => [
@@ -914,15 +924,15 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
       filename = `executive_academic_audit_${activeSchool.code || activeSchool.id}_${todayStr}.csv`;
       rows = [
         [
-          'รหัสวิชา',
-          'ชื่อวิชา',
-          'ครูผู้สอน',
-          'นักเรียนลงทะเบียน',
-          'บันทึกเกรดแล้ว (%)',
+          `รหัส${orgTerms.course}`,
+          `ชื่อ${orgTerms.course}`,
+          orgTerms.leader,
+          `${orgTerms.member}ลงทะเบียน`,
+          isSchoolOrg ? 'บันทึกเกรดแล้ว (%)' : 'ประเมินผลแล้ว (%)',
           'คะแนนเฉลี่ย',
           'อัตราผ่าน (%)',
           'งานรอตรวจ (ชิ้น)',
-          'เช็กชื่อรายคาบวันนี้',
+          `เช็กชื่อราย${orgTerms.periodUnit}วันนี้`,
         ],
         ...courseAuditRows.map((c) => [
           c.course.code,
@@ -939,14 +949,14 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
     } else {
       rows = [
         ['หมวดรายงาน', 'ตัวชี้วัด', 'ค่าที่วัดได้', 'รายละเอียด'],
-        ['ขอบเขต', 'ช่วงเวลา / ระดับชั้น', timeframeLabel, selectedGradeLevel === 'all' ? 'ทุกระดับชั้น' : selectedGradeLevel],
-        ['พื้นฐาน', 'จำนวนนักเรียน / ครู', `${metrics.totalStudents} คน / ${metrics.totalTeachers} ท่าน`, `เปิดสอน ${metrics.coursesCount} วิชา`],
-        ['การมาเรียน', 'อัตราเช็กชื่อนักเรียน', `${metrics.studentCheckinRate}%`, `ตรงเวลา ${metrics.presentStudents} · สาย ${metrics.lateStudents} · ขาด/ลา ${metrics.absentOrLeaveStudents}`],
-        ['การมาเรียน', 'วินัยเช็กชื่อรายคาบวันนี้', `${metrics.periodComplianceRate}%`, `บันทึกแล้ว ${metrics.submittedTodayPeriodsCount}/${metrics.scheduledTodayCount} คาบ`],
-        ['การมาเรียน', 'อัตราลงเวลาครู / ใบลารออนุมัติ', `${metrics.teacherCheckinRate}%`, `${metrics.teacherAttCount} ท่าน · ใบลารออนุมัติ ${metrics.pendingLeaves} ใบ`],
-        ['วิชาการ', 'GPAX เฉลี่ย', metrics.avgGpa.toFixed(2), `คิดจาก ${metrics.gradedCount} คน (${metrics.gradesCount} รายการคะแนน)`],
-        ['วิชาการ', 'การส่งการบ้าน', `${metrics.hwCompletionRate}%`, `ส่งแล้ว ${metrics.hwCompleted}/${metrics.hwTotal} · รอครูตรวจ ${metrics.hwUngraded}`],
-        ['กิจการนักเรียน', 'ห้องพยาบาล / SDQ เสี่ยง', `${metrics.currentlyResting} พักอยู่`, `ใช้บริการ ${metrics.infirmaryCount} ครั้ง · SDQ เสี่ยง/ปัญหา ${metrics.sdqRisk + metrics.sdqProblem} คน`],
+        ['ขอบเขต', `ช่วงเวลา / ${orgTerms.group}`, timeframeLabel, selectedGradeLevel === 'all' ? (isSchoolOrg ? 'ทุกระดับชั้น' : `ทุก${orgTerms.group}`) : selectedGradeLevel],
+        ['พื้นฐาน', `จำนวน${orgTerms.member} / ${orgTerms.leader}`, `${metrics.totalStudents} คน / ${metrics.totalTeachers} ท่าน`, `เปิด${metrics.coursesCount} ${orgTerms.course}`],
+        [isSchoolOrg ? 'การมาเรียน' : 'การลงเวลา', `อัตราเช็กชื่อ${orgTerms.member}`, `${metrics.studentCheckinRate}%`, `ตรงเวลา ${metrics.presentStudents} · สาย ${metrics.lateStudents} · ขาด/ลา ${metrics.absentOrLeaveStudents}`],
+        [isSchoolOrg ? 'การมาเรียน' : 'การลงเวลา', `วินัยเช็กชื่อราย${orgTerms.periodUnit}วันนี้`, `${metrics.periodComplianceRate}%`, `บันทึกแล้ว ${metrics.submittedTodayPeriodsCount}/${metrics.scheduledTodayCount} ${orgTerms.periodUnit}`],
+        [isSchoolOrg ? 'การมาเรียน' : 'การลงเวลา', `อัตราลงเวลา${orgTerms.leader} / ใบลารออนุมัติ`, `${metrics.teacherCheckinRate}%`, `${metrics.teacherAttCount} ท่าน · ใบลารออนุมัติ ${metrics.pendingLeaves} ใบ`],
+        [isSchoolOrg ? 'วิชาการ' : orgTerms.evaluation, 'GPAX เฉลี่ย', metrics.avgGpa.toFixed(2), `คิดจาก ${metrics.gradedCount} คน (${metrics.gradesCount} รายการคะแนน)`],
+        [isSchoolOrg ? 'วิชาการ' : orgTerms.evaluation, isSchoolOrg ? 'การส่งการบ้าน' : `การส่ง${orgTerms.task}`, `${metrics.hwCompletionRate}%`, `ส่งแล้ว ${metrics.hwCompleted}/${metrics.hwTotal} · รอ${orgTerms.leader}ตรวจ ${metrics.hwUngraded}`],
+        [isSchoolOrg ? 'กิจการนักเรียน' : orgTerms.careTitle, isSchoolOrg ? 'ห้องพยาบาล / SDQ เสี่ยง' : `${orgTerms.infirmaryTitle} / เฝ้าระวัง`, `${metrics.currentlyResting} พักอยู่`, `ใช้บริการ ${metrics.infirmaryCount} ครั้ง · เฝ้าระวัง ${metrics.sdqRisk + metrics.sdqProblem} คน`],
       ];
     }
 
@@ -975,9 +985,9 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
   });
 
   const tvSlidesMeta = [
-    { id: 0, title: '1. การมาเรียน & วินัยคาบสอน', icon: QrCode },
-    { id: 1, title: '2. ผลสัมฤทธิ์ทางวิชาการ & หลักสูตร', icon: GraduationCap },
-    { id: 2, title: '3. กิจการนักเรียน ห้องพยาบาล & SDQ', icon: HeartPulse },
+    { id: 0, title: isSchoolOrg ? '1. การมาเรียน & วินัยคาบสอน' : `1. การมาปฏิบัติงาน & วินัย${orgTerms.periodUnit}`, icon: QrCode },
+    { id: 1, title: isSchoolOrg ? '2. ผลสัมฤทธิ์ทางวิชาการ & หลักสูตร' : `2. ผลประเมิน & ${orgTerms.course}`, icon: GraduationCap },
+    { id: 2, title: isSchoolOrg ? '3. กิจการนักเรียน ห้องพยาบาล & SDQ' : `3. ${orgTerms.careTitle} & ${orgTerms.infirmaryTitle}`, icon: HeartPulse },
     { id: 3, title: '4. ประกาศผู้บริหาร', icon: BellRing },
   ];
 
@@ -1007,10 +1017,10 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
           <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
             <div className="min-w-0">
               <h2 className={`text-base sm:text-lg font-bold tracking-tight truncate ${titleText}`}>
-                ศูนย์แสดงผลรายงานภาพรวมโรงเรียนแบบเรียลไทม์
+                ศูนย์แสดงผลรายงานภาพรวม{orgTerms.orgUnit}แบบเรียลไทม์
               </h2>
               <p className={`text-xs truncate tabular-nums ${mutedText}`}>
-                {activeSchool.nameTh} · ปีการศึกษา {activeSchool.academicYear || '2569'}/{activeSchool.currentSemester || '1'}
+                {activeSchool.nameTh} · {orgTerms.termYearLabel} {activeSchool.academicYear || '2569'}/{activeSchool.currentSemester || '1'}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -1056,8 +1066,8 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
             <div className="seg-tab-group inline-flex overflow-x-auto max-w-full">
               {[
                 { id: 'overview' as const, label: 'ภาพรวม', icon: ActivityIcon },
-                { id: 'rooms' as const, label: `รายห้อง (${roomMatrix.length})`, icon: FileSpreadsheet },
-                { id: 'academics' as const, label: 'คาบสอน & รายวิชา', icon: BookOpen },
+                { id: 'rooms' as const, label: `ราย${orgTerms.groupSub} (${roomMatrix.length})`, icon: FileSpreadsheet },
+                { id: 'academics' as const, label: isSchoolOrg ? 'คาบสอน & รายวิชา' : `${orgTerms.periodUnit} & ${orgTerms.course}`, icon: BookOpen },
                 { id: 'tv' as const, label: 'โหมด TV', icon: Monitor },
               ].map((tab) => {
                 const Icon = tab.icon;
@@ -1090,7 +1100,7 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
                   { id: 'today', label: 'วันนี้' },
                   { id: '7d', label: '7 วัน' },
                   { id: '30d', label: '30 วัน' },
-                  { id: 'term', label: 'ภาคเรียน' },
+                  { id: 'term', label: isSchoolOrg ? 'ภาคเรียน' : orgTerms.termSemesterLabel },
                 ] as const
               ).map((tf) => (
                 <button
@@ -1109,15 +1119,15 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
             </div>
 
             <select
-              aria-label="กรองตามระดับชั้น"
+              aria-label={`กรองตาม${orgTerms.group}`}
               value={selectedGradeLevel}
               onChange={(e) => setSelectedGradeLevel(e.target.value)}
               className="h-8 px-2 rounded-lg border text-xs font-medium bg-[var(--color-card)] border-[var(--color-border)] text-[var(--color-text-title)]"
             >
-              <option value="all">ทุกระดับชั้น ({students.length})</option>
+              <option value="all">{isSchoolOrg ? 'ทุกระดับชั้น' : `ทุก${orgTerms.group}`} ({students.length})</option>
               {gradeLevelOptions.map((g) => (
                 <option key={g} value={g}>
-                  ชั้น {g}
+                  {isSchoolOrg ? `ชั้น ${g}` : `${orgTerms.group} ${g}`}
                 </option>
               ))}
             </select>
@@ -1195,7 +1205,7 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
         >
           {[
             {
-              label: `เช็กชื่อมาเรียน (${timeframe === 'today' ? 'วันนี้' : timeframeLabel})`,
+              label: `เช็กชื่อเข้า${isSchoolOrg ? 'เรียน' : 'งาน'} (${timeframe === 'today' ? 'วันนี้' : timeframeLabel})`,
               value: `${metrics.studentCheckinRate}%`,
               sub: `ตรงเวลา ${metrics.presentStudents} · สาย ${metrics.lateStudents} · ขาด ${metrics.absentOrLeaveStudents}`,
               icon: UserCheck,
@@ -1203,28 +1213,28 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
               onClick: () => onNavigate('realtime_daily'),
             },
             {
-              label: 'เช็กชื่อรายคาบ & ครูเข้าสอน',
+              label: isSchoolOrg ? 'เช็กชื่อรายคาบ & ครูเข้าสอน' : `เช็กชื่อราย${orgTerms.periodUnit} & ${orgTerms.leader}`,
               value: metrics.scheduledTodayCount > 0 ? `${metrics.periodComplianceRate}%` : `${metrics.periodLogsCount}`,
               sub:
                 metrics.scheduledTodayCount > 0
-                  ? `บันทึก ${metrics.submittedTodayPeriodsCount}/${metrics.scheduledTodayCount} คาบ · ครูมา ${metrics.teacherAttCount}/${metrics.totalTeachers}`
-                  : `บันทึกแล้ว ${metrics.periodLogsCount} ครั้ง · ครูมา ${metrics.teacherAttCount}/${metrics.totalTeachers}`,
+                  ? `บันทึก ${metrics.submittedTodayPeriodsCount}/${metrics.scheduledTodayCount} ${orgTerms.periodUnit} · ${orgTerms.leader}มา ${metrics.teacherAttCount}/${metrics.totalTeachers}`
+                  : `บันทึกแล้ว ${metrics.periodLogsCount} ครั้ง · ${orgTerms.leader}มา ${metrics.teacherAttCount}/${metrics.totalTeachers}`,
               icon: Calendar,
               accent: isTvMode ? 'text-sky-400' : 'text-blue-600 dark:text-blue-400',
               onClick: () => setLens('academics'),
             },
             {
-              label: 'GPAX เฉลี่ย & ส่งงาน',
+              label: isSchoolOrg ? 'GPAX เฉลี่ย & ส่งงาน' : `${orgTerms.evaluation} & ส่งงาน`,
               value: metrics.avgGpa.toFixed(2),
-              sub: `เฝ้าระวัง ${metrics.watchRoomsCount} ห้อง · ส่งงาน ${metrics.hwCompletionRate}% (รอตรวจ ${metrics.hwUngraded})`,
+              sub: `เฝ้าระวัง ${metrics.watchRoomsCount} ${orgTerms.groupSub} · ส่งงาน ${metrics.hwCompletionRate}% (รอตรวจ ${metrics.hwUngraded})`,
               icon: Award,
               accent: isTvMode ? 'text-amber-400' : 'text-amber-600 dark:text-amber-400',
               onClick: () => setLens('rooms'),
             },
             {
-              label: 'คิวอนุมัติ & ดูแลผู้เรียน',
+              label: `คิวอนุมัติ & ดูแล${orgTerms.member}`,
               value: `${metrics.pendingLeaves}`,
-              sub: `ใบลา ${metrics.pendingLeaves} · พยาบาล ${metrics.currentlyResting} · SDQ เสี่ยง ${metrics.sdqRisk + metrics.sdqProblem}`,
+              sub: `ใบลา ${metrics.pendingLeaves} · พยาบาล ${metrics.currentlyResting} · ${isSchoolOrg ? 'SDQ เสี่ยง' : 'เฝ้าระวัง'} ${metrics.sdqRisk + metrics.sdqProblem}`,
               icon: HeartPulse,
               accent: isTvMode ? 'text-rose-400' : 'text-rose-600 dark:text-rose-400',
               onClick: () => onNavigate('executive_warning'),
@@ -1268,7 +1278,9 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
                   <span>เรดาร์ติดตามประเด็นสำคัญผู้บริหาร (Action &amp; Exception Radar)</span>
                 </h2>
                 <p className={`text-[11px] ${mutedText}`}>
-                  สรุปเฉพาะรายการที่รอการตัดสินใจ คาบเรียนที่ยังไม่เช็กชื่อ และห้องเรียนต่ำกว่าเกณฑ์
+                  {isSchoolOrg
+                    ? 'สรุปเฉพาะรายการที่รอการตัดสินใจ คาบเรียนที่ยังไม่เช็กชื่อ และห้องเรียนต่ำกว่าเกณฑ์'
+                    : `สรุปเฉพาะรายการที่รอการตัดสินใจ ${orgTerms.periodUnit}ที่ยังไม่เช็กชื่อ และ${orgTerms.groupSub}ต่ำกว่าเกณฑ์`}
                 </p>
               </div>
               <button
@@ -1328,7 +1340,7 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
                 <div>
                   <h2 className={`text-sm sm:text-base font-extrabold flex items-center gap-2 ${titleText}`}>
                     <BarChart3 className="w-4 h-4 text-blue-500" />
-                    <span>แนวโน้มการมาเรียน 7 วันล่าสุด</span>
+                    <span>{isSchoolOrg ? 'แนวโน้มการมาเรียน 7 วันล่าสุด' : 'แนวโน้มการเช็กอิน 7 วันล่าสุด'}</span>
                   </h2>
                   <p className={`text-[11px] ${mutedText}`}>
                     เปรียบเทียบจำนวนมาตรงเวลา · มาสาย · ขาด/ลา รายวัน
@@ -1409,7 +1421,7 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
                     <span>รายการสแกนเข้า-ออกล่าสุด</span>
                   </h2>
                   <p className={`text-[11px] ${mutedText}`}>
-                    {timeframeLabel} · ครูลงเวลา {metrics.teacherAttCount}/{metrics.totalTeachers} ท่าน
+                    {timeframeLabel} · {orgTerms.leader}ลงเวลา {metrics.teacherAttCount}/{metrics.totalTeachers} ท่าน
                   </p>
                 </div>
               </div>
@@ -1430,7 +1442,7 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
                         />
                         <div className="min-w-0">
                           <div className={`font-bold truncate ${titleText}`}>
-                            {rec.userName || 'นักเรียน/บุคลากร'}
+                            {rec.userName || `${orgTerms.member}/บุคลากร`}
                           </div>
                           <div className={`text-[11px] truncate ${mutedText}`}>
                             {rec.userDepartmentOrRoom || '-'} · {rec.remarks || rec.checkinMethod}
@@ -1465,14 +1477,14 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-current/10">
                 <h2 className={`text-sm font-extrabold flex items-center gap-2 ${titleText}`}>
                   <TrendingUp className="w-4 h-4 text-blue-500" />
-                  <span>การกระจายผลการเรียน (GPAX)</span>
+                  <span>{isSchoolOrg ? 'การกระจายผลการเรียน (GPAX)' : `การกระจายผลประเมิน (${orgTerms.evaluation})`}</span>
                 </h2>
                 <button
                   type="button"
                   onClick={() => onNavigate('gradebook')}
                   className="text-xs font-bold text-[var(--color-primary-text)] hover:underline cursor-pointer print:hidden"
                 >
-                  เปิด ปพ.5 →
+                  {isSchoolOrg ? 'เปิด ปพ.5 →' : `เปิด${orgTerms.evaluation} →`}
                 </button>
               </div>
               <div className="space-y-2.5">
@@ -1512,7 +1524,7 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-current/10">
                 <h2 className={`text-sm font-extrabold flex items-center gap-2 ${titleText}`}>
                   <HeartPulse className="w-4 h-4 text-rose-500" />
-                  <span>กิจการนักเรียน ห้องพยาบาล &amp; SDQ</span>
+                  <span>{isSchoolOrg ? 'กิจการนักเรียน ห้องพยาบาล & SDQ' : `${orgTerms.careTitle} & ${orgTerms.infirmaryTitle}`}</span>
                 </h2>
                 <button
                   type="button"
@@ -1524,7 +1536,7 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
               </div>
               <div className="grid grid-cols-2 gap-2.5 tabular-nums">
                 <div className={`rounded-lg p-2.5 ${subtleSurface}`}>
-                  <div className={`text-[11px] ${mutedText}`}>ห้องพยาบาล</div>
+                  <div className={`text-[11px] ${mutedText}`}>{orgTerms.infirmaryTitle}</div>
                   <div className={`text-lg font-extrabold ${titleText}`}>{metrics.infirmaryCount} ครั้ง</div>
                   <div className={`text-[10px] ${mutedText}`}>พักอยู่ขณะนี้ {metrics.currentlyResting} คน</div>
                 </div>
@@ -1538,7 +1550,7 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
               </div>
               <div className={`rounded-lg p-3 space-y-1.5 ${subtleSurface}`}>
                 <div className="text-xs font-bold flex items-center justify-between">
-                  <span className={titleText}>ผลคัดกรอง SDQ</span>
+                  <span className={titleText}>{isSchoolOrg ? 'ผลคัดกรอง SDQ' : 'ผลประเมินเฝ้าระวัง'}</span>
                   <span className={`tabular-nums text-[11px] ${mutedText}`}>
                     รวม {metrics.sdqNormal + metrics.sdqRisk + metrics.sdqProblem} คน
                   </span>
@@ -1565,7 +1577,7 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-current/10">
                 <h2 className={`text-sm font-extrabold flex items-center gap-2 ${titleText}`}>
                   <Building2 className="w-4 h-4 text-teal-500" />
-                  <span>ประกาศสำคัญโรงเรียน</span>
+                  <span>ประกาศสำคัญ{orgTerms.orgUnit}</span>
                 </h2>
               </div>
 
@@ -1604,10 +1616,10 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
             <div>
               <h2 className={`text-base font-extrabold flex items-center gap-2 ${titleText}`}>
                 <FileSpreadsheet className="w-4 h-4 text-blue-600" />
-                <span>ตารางเปรียบเทียบสถานะรายระดับชั้น &amp; ห้องเรียน</span>
+                <span>ตารางเปรียบเทียบสถานะราย{orgTerms.group} &amp; {orgTerms.groupSub}</span>
               </h2>
               <p className={`text-xs ${mutedText}`}>
-                ช่วงข้อมูล {timeframeLabel} · แสดงครบทุกมิติ (มาเรียน รายคาบ เกรด การบ้าน สุขภาพ) เพื่อเรียงลำดับห้องที่ต้องเข้าดูแล
+                ช่วงข้อมูล {timeframeLabel} · แสดงครบทุกมิติ (เวลาเข้างาน ราย{orgTerms.periodUnit} ผลประเมิน ภาระงาน สุขภาพ) เพื่อเรียงลำดับ{orgTerms.groupSub}ที่ต้องเข้าดูแล
               </p>
             </div>
 
@@ -1618,7 +1630,7 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
                   type="text"
                   value={roomSearch}
                   onChange={(e) => setRoomSearch(e.target.value)}
-                  placeholder="ค้นหาห้องเรียน..."
+                  placeholder={`ค้นหา${orgTerms.groupSub}...`}
                   className="pl-8 pr-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs text-[var(--color-text-title)] w-44"
                 />
               </div>
@@ -1626,7 +1638,7 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
               <div className="inline-flex p-0.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs">
                 {(
                   [
-                    { id: 'all', label: `ทุกห้อง (${roomMatrix.length})` },
+                    { id: 'all', label: `ทุก${orgTerms.groupSub} (${roomMatrix.length})` },
                     { id: 'watch', label: `เฝ้าระวัง (${metrics.watchRoomsCount})` },
                     { id: 'normal', label: 'ปกติ' },
                   ] as const
@@ -1647,22 +1659,22 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
               </div>
 
               <select
-                aria-label="เรียงลำดับตารางห้องเรียน"
+                aria-label={`เรียงลำดับตาราง${orgTerms.groupSub}`}
                 value={roomSort}
                 onChange={(e) => setRoomSort(e.target.value as RoomSortKey)}
                 className="px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-xs font-semibold text-[var(--color-text-title)]"
               >
-                <option value="attendance_asc">เรียง: เข้าเรียนต่ำสุดขึ้นก่อน</option>
-                <option value="gpa_asc">เรียง: GPA เฉลี่ยต่ำสุดขึ้นก่อน</option>
-                <option value="homework_desc">เรียง: ค้างการบ้านมากสุด</option>
-                <option value="room">เรียง: ชื่อห้องเรียน (ก-ฮ)</option>
+                <option value="attendance_asc">เรียง: {isSchoolOrg ? 'เข้าเรียน' : 'เช็กชื่อ'}ต่ำสุดขึ้นก่อน</option>
+                <option value="gpa_asc">เรียง: {isSchoolOrg ? 'GPA เฉลี่ย' : 'คะแนนเฉลี่ย'}ต่ำสุดขึ้นก่อน</option>
+                <option value="homework_desc">เรียง: ค้าง{orgTerms.task}มากสุด</option>
+                <option value="room">เรียง: ชื่อ{orgTerms.groupSub} (ก-ฮ)</option>
               </select>
             </div>
           </div>
 
           {displayedRooms.length === 0 ? (
             <div className="py-10 text-center space-y-2">
-              <p className={`text-sm font-bold ${titleText}`}>ไม่พบข้อมูลห้องเรียนที่ตรงกับตัวกรอง</p>
+              <p className={`text-sm font-bold ${titleText}`}>ไม่พบข้อมูล{orgTerms.groupSub}ที่ตรงกับตัวกรอง</p>
               <button
                 type="button"
                 onClick={() => {
@@ -1679,14 +1691,14 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
             <table className="table-comfortable w-full text-left border-collapse text-xs tabular-nums">
                 <thead>
                   <tr className={`border-b border-current/15 text-[11px] font-bold ${mutedText}`}>
-                    <th className="py-2.5 px-3 whitespace-nowrap sticky left-0 z-10 bg-[var(--color-card)] print:static">ห้องเรียน</th>
-                    <th className="py-2.5 px-3 text-right whitespace-nowrap">นักเรียน</th>
-                    <th className="py-2.5 px-3 text-right whitespace-nowrap">เข้าเรียน (%)</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap sticky left-0 z-10 bg-[var(--color-card)] print:static">{orgTerms.groupSub}</th>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap">{orgTerms.member}</th>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap">{isSchoolOrg ? 'เข้าเรียน (%)' : 'เช็กชื่อ (%)'}</th>
                     <th className="py-2.5 px-3 text-right whitespace-nowrap">มา / สาย / ขาด</th>
-                    <th className="py-2.5 px-3 text-right whitespace-nowrap">เช็กรายคาบวันนี้</th>
-                    <th className="py-2.5 px-3 text-right whitespace-nowrap">GPA เฉลี่ย</th>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap">เช็กราย{orgTerms.periodUnit}วันนี้</th>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap">{isSchoolOrg ? 'GPA เฉลี่ย' : 'คะแนนเฉลี่ย'}</th>
                     <th className="py-2.5 px-3 text-right whitespace-nowrap">ส่งงาน (%)</th>
-                    <th className="py-2.5 px-3 text-right whitespace-nowrap">พยาบาล / SDQ เสี่ยง</th>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap">{isSchoolOrg ? 'พยาบาล / SDQ เสี่ยง' : `${orgTerms.infirmaryTitle} / เฝ้าระวัง`}</th>
                     <th className="py-2.5 px-3 text-right whitespace-nowrap">ประเมินสถานะ</th>
                   </tr>
                 </thead>
@@ -1786,18 +1798,20 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
                 <h2 className={`text-base font-extrabold flex items-center gap-2 ${titleText}`}>
                   <Calendar className="w-4 h-4 text-blue-600" />
                   <span>
-                    ติดตามการเช็กชื่อเข้าสอนรายคาบวันนี้ (วัน{DAY_KEY_LABELS_TH[bangkokNow.dayKey] || bangkokNow.dayKey})
+                    {isSchoolOrg
+                      ? `ติดตามการเช็กชื่อเข้าสอนรายคาบวันนี้ (วัน${DAY_KEY_LABELS_TH[bangkokNow.dayKey] || bangkokNow.dayKey})`
+                      : `ติดตามการเช็กชื่อราย${orgTerms.periodUnit}วันนี้ (วัน${DAY_KEY_LABELS_TH[bangkokNow.dayKey] || bangkokNow.dayKey})`}
                   </span>
                 </h2>
                 <p className={`text-xs ${mutedText}`}>
-                  บันทึกเช็กชื่อแล้ว {metrics.submittedTodayPeriodsCount} จาก {metrics.scheduledTodayCount} คาบ ({metrics.periodComplianceRate}%)
+                  บันทึกเช็กชื่อแล้ว {metrics.submittedTodayPeriodsCount} จาก {metrics.scheduledTodayCount} {orgTerms.periodUnit} ({metrics.periodComplianceRate}%)
                 </p>
               </div>
 
               <div className="inline-flex p-0.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs print:hidden">
                 {(
                   [
-                    { id: 'all', label: `ทุกคาบ (${todayPeriodAudit.length})` },
+                    { id: 'all', label: `ทุก${orgTerms.periodUnit} (${todayPeriodAudit.length})` },
                     {
                       id: 'pending',
                       label: `ยังไม่เช็ก (${todayPeriodAudit.filter((p) => !p.isSubmitted).length})`,
@@ -1827,20 +1841,20 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
             {displayedPeriodAudit.length === 0 ? (
               <div className={`py-8 text-center text-xs ${mutedText}`}>
                 {todayPeriodAudit.length === 0
-                  ? 'ไม่มีคาบสอนในตารางเรียนสำหรับวันนี้ (หรือตรงกับวันหยุดเสาร์-อาทิตย์)'
-                  : 'ไม่พบคาบเรียนตามตัวกรองที่เลือก'}
+                  ? `ไม่มี${orgTerms.periodUnit}ในตารางสำหรับวันนี้ (หรือตรงกับวันหยุดเสาร์-อาทิตย์)`
+                  : `ไม่พบ${orgTerms.periodUnit}ตามตัวกรองที่เลือก`}
               </div>
             ) : (
               <div className="overflow-x-auto">
             <table className="table-comfortable w-full text-left border-collapse text-xs tabular-nums">
                   <thead>
                     <tr className={`border-b border-current/15 text-[11px] font-bold ${mutedText}`}>
-                      <th className="py-2 px-3 whitespace-nowrap sticky left-0 z-10 bg-[var(--color-card)] print:static">คาบ / เวลา</th>
-                      <th className="py-2 px-3 whitespace-nowrap">รหัสวิชา &amp; รายวิชา</th>
-                      <th className="py-2 px-3 whitespace-nowrap">ห้องเรียน</th>
-                      <th className="py-2 px-3 whitespace-nowrap">ครูผู้สอน</th>
+                      <th className="py-2 px-3 whitespace-nowrap sticky left-0 z-10 bg-[var(--color-card)] print:static">{orgTerms.periodUnit} / เวลา</th>
+                      <th className="py-2 px-3 whitespace-nowrap">รหัส &amp; {orgTerms.course}</th>
+                      <th className="py-2 px-3 whitespace-nowrap">{orgTerms.groupSub}</th>
+                      <th className="py-2 px-3 whitespace-nowrap">{orgTerms.leader}</th>
                       <th className="py-2 px-3 text-right whitespace-nowrap">จำนวนเช็กชื่อ</th>
-                      <th className="py-2 px-3 text-right whitespace-nowrap">สถานะคาบ</th>
+                      <th className="py-2 px-3 text-right whitespace-nowrap">สถานะ{orgTerms.periodUnit}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-current/10">
@@ -1852,7 +1866,7 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
                       renderRow={(row, _idx, hiddenClass) => (
                       <tr key={row.slot.id} className={`${hiddenClass} group h-10 hover:bg-[var(--color-card-subtle)]`}>
                         <td className="py-2 px-3 font-mono whitespace-nowrap sticky left-0 z-10 bg-[var(--color-card)] group-hover:bg-[var(--color-card-subtle)] print:static">
-                          คาบ {row.slot.periodNumber} · {row.timeLabel}
+                          {orgTerms.periodUnit} {row.slot.periodNumber} · {row.timeLabel}
                         </td>
                         <td className={`py-2 px-3 font-bold ${titleText}`}>
                           {row.slot.courseCode} — {row.slot.courseTitleTh}
@@ -1867,7 +1881,7 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
                             size="xs"
                             status={row.isSubmitted ? 'complete' : 'pending'}
                             label={row.isSubmitted ? 'เช็กแล้ว' : 'รอเช็ก'}
-                            title={row.isSubmitted ? 'บันทึกเช็กชื่อเข้าสอนคาบนี้แล้ว' : 'ยังไม่เช็กชื่อเข้าสอนคาบนี้'}
+                            title={row.isSubmitted ? `บันทึกเช็กชื่อเข้า${orgTerms.periodUnit}นี้แล้ว` : `ยังไม่เช็กชื่อเข้า${orgTerms.periodUnit}นี้`}
                           />
                         </td>
                       </tr>
@@ -1884,10 +1898,10 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
               <div>
                 <h2 className={`text-base font-extrabold flex items-center gap-2 ${titleText}`}>
                   <BookOpen className="w-4 h-4 text-emerald-600" />
-                  <span>ติดตามความคืบหน้าการกรอกคะแนน ปพ.5 &amp; ตรวจการบ้านรายวิชา</span>
+                  <span>ติดตามความคืบหน้าการกรอกคะแนน {isSchoolOrg ? 'ปพ.5' : orgTerms.evaluation} &amp; ตรวจ{orgTerms.task}</span>
                 </h2>
                 <p className={`text-xs ${mutedText}`}>
-                  แสดงครบ {courseAuditRows.length} รายวิชา — กดเปิดสมุดคะแนนเพื่อตรวจรายละเอียดได้ทันที
+                  แสดงครบ {courseAuditRows.length} {orgTerms.course} — กดเปิดเพื่อตรวจรายละเอียดได้ทันที
                 </p>
               </div>
               <div className="relative print:hidden">
@@ -1896,22 +1910,22 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
                   type="text"
                   value={courseSearch}
                   onChange={(e) => setCourseSearch(e.target.value)}
-                  placeholder="ค้นหารายวิชาหรือครู..."
+                  placeholder={`ค้นหา${orgTerms.course}หรือ${orgTerms.leader}...`}
                   className="pl-8 pr-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs text-[var(--color-text-title)] w-56"
                 />
               </div>
             </div>
 
             {courseAuditRows.length === 0 ? (
-              <p className={`py-8 text-center text-xs ${mutedText}`}>ไม่พบรายวิชาที่ตรงกับการค้นหา</p>
+              <p className={`py-8 text-center text-xs ${mutedText}`}>ไม่พบ{orgTerms.course}ที่ตรงกับการค้นหา</p>
             ) : (
               <div className="overflow-x-auto">
             <table className="table-comfortable w-full text-left border-collapse text-xs tabular-nums">
                   <thead>
                     <tr className={`border-b border-current/15 text-[11px] font-bold ${mutedText}`}>
-                      <th className="py-2 px-3 whitespace-nowrap sticky left-0 z-10 bg-[var(--color-card)] print:static">รายวิชา</th>
-                      <th className="py-2 px-3 whitespace-nowrap">ครูผู้สอน</th>
-                      <th className="py-2 px-3 text-right whitespace-nowrap">ผู้เรียน</th>
+                      <th className="py-2 px-3 whitespace-nowrap sticky left-0 z-10 bg-[var(--color-card)] print:static">{orgTerms.course}</th>
+                      <th className="py-2 px-3 whitespace-nowrap">{orgTerms.leader}</th>
+                      <th className="py-2 px-3 text-right whitespace-nowrap">{orgTerms.member}</th>
                       <th className="py-2 px-3 text-right whitespace-nowrap">กรอกคะแนน (%)</th>
                       <th className="py-2 px-3 text-right whitespace-nowrap">คะแนนเฉลี่ย</th>
                       <th className="py-2 px-3 text-right whitespace-nowrap">อัตราผ่าน</th>
@@ -1968,7 +1982,7 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
                             }}
                             className="inline-flex items-center gap-1 text-xs font-bold text-[var(--color-primary-text)] hover:underline cursor-pointer whitespace-nowrap"
                           >
-                            <span>เปิด ปพ.5</span>
+                            <span>{isSchoolOrg ? 'เปิด ปพ.5' : `เปิด${orgTerms.evaluation}`}</span>
                             <ExternalLink className="w-3 h-3" />
                           </button>
                         </td>
@@ -2031,7 +2045,7 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
             <section className="rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-4">
               <h2 className="text-base font-extrabold text-white flex items-center gap-2">
                 <QrCode className="w-5 h-5 text-emerald-400" />
-                <span>สไลด์ 1: สถานะการมาเรียน &amp; วินัยเช็กชื่อรายคาบ ({timeframeLabel})</span>
+                <span>สไลด์ 1: {isSchoolOrg ? 'สถานะการมาเรียน & วินัยเช็กชื่อรายคาบ' : `สถานะลงเวลา & วินัยเช็กชื่อราย${orgTerms.periodUnit}`} ({timeframeLabel})</span>
               </h2>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">
                 <div className="rounded-lg border border-emerald-800 bg-emerald-950/60 p-3 text-emerald-200">
@@ -2047,9 +2061,9 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
                   <div className="text-2xl font-extrabold">{metrics.absentOrLeaveStudents} คน</div>
                 </div>
                 <div className="rounded-lg border border-sky-800 bg-sky-950/60 p-3 text-sky-200">
-                  <div className="text-xs">เช็กชื่อรายคาบวันนี้</div>
+                  <div className="text-xs">เช็กชื่อราย{orgTerms.periodUnit}วันนี้</div>
                   <div className="text-2xl font-extrabold">
-                    {metrics.submittedTodayPeriodsCount}/{metrics.scheduledTodayCount} คาบ
+                    {metrics.submittedTodayPeriodsCount}/{metrics.scheduledTodayCount} {orgTerms.periodUnit}
                   </div>
                 </div>
               </div>
@@ -2057,7 +2071,7 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
                 {metrics.recentScans.map((rec) => (
                   <div key={rec.id} className="py-2 flex items-center justify-between text-xs tabular-nums">
                     <div>
-                      <span className="font-bold text-white">{rec.userName || 'นักเรียน'}</span>
+                      <span className="font-bold text-white">{rec.userName || orgTerms.member}</span>
                       <span className="ml-2 text-slate-400">{rec.userDepartmentOrRoom || '-'}</span>
                     </div>
                     <span className="font-mono text-slate-300">{rec.time}</span>
@@ -2071,7 +2085,7 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
             <section className="rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-4">
               <h2 className="text-base font-extrabold text-white flex items-center gap-2">
                 <TrendingUp className="w-5 h-5 text-sky-400" />
-                <span>สไลด์ 2: ผลสัมฤทธิ์ทางวิชาการ (GPAX เฉลี่ย {metrics.avgGpa.toFixed(2)})</span>
+                <span>สไลด์ 2: {isSchoolOrg ? 'ผลสัมฤทธิ์ทางวิชาการ' : orgTerms.evaluation} (GPAX เฉลี่ย {metrics.avgGpa.toFixed(2)})</span>
               </h2>
               <div className="space-y-3">
                 {metrics.gpaBands.map((band) => {
@@ -2098,11 +2112,11 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
             <section className="rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-4">
               <h2 className="text-base font-extrabold text-white flex items-center gap-2">
                 <HeartPulse className="w-5 h-5 text-rose-400" />
-                <span>สไลด์ 3: ห้องพยาบาล พฤติกรรม และคัดกรอง SDQ</span>
+                <span>สไลด์ 3: {orgTerms.infirmaryTitle} · {orgTerms.careTitle}</span>
               </h2>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">
                 <div className="rounded-lg border border-slate-800 bg-slate-950 p-3">
-                  <div className="text-xs text-slate-400">ห้องพยาบาลสะสม</div>
+                  <div className="text-xs text-slate-400">{orgTerms.infirmaryTitle}สะสม</div>
                   <div className="text-2xl font-extrabold text-white">{metrics.infirmaryCount} ครั้ง</div>
                 </div>
                 <div className="rounded-lg border border-rose-800 bg-rose-950/60 p-3 text-rose-200">
@@ -2110,11 +2124,11 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
                   <div className="text-2xl font-extrabold">{metrics.currentlyResting} คน</div>
                 </div>
                 <div className="rounded-lg border border-amber-800 bg-amber-950/60 p-3 text-amber-200">
-                  <div className="text-xs">SDQ กลุ่มเสี่ยง</div>
+                  <div className="text-xs">{isSchoolOrg ? 'SDQ กลุ่มเสี่ยง' : 'กลุ่มเฝ้าระวัง'}</div>
                   <div className="text-2xl font-extrabold">{metrics.sdqRisk} คน</div>
                 </div>
                 <div className="rounded-lg border border-rose-800 bg-rose-950/60 p-3 text-rose-200">
-                  <div className="text-xs">SDQ มีปัญหาเร่งดูแล</div>
+                  <div className="text-xs">{isSchoolOrg ? 'SDQ มีปัญหาเร่งดูแล' : 'เร่งดูแลพิเศษ'}</div>
                   <div className="text-2xl font-extrabold">{metrics.sdqProblem} คน</div>
                 </div>
               </div>
@@ -2125,7 +2139,7 @@ export const ExecutiveMonitorView: React.FC<ExecutiveMonitorViewProps> = ({
             <section className="rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-4">
               <h2 className="text-base font-extrabold text-white flex items-center gap-2">
                 <BellRing className="w-5 h-5 text-amber-400" />
-                <span>สไลด์ 4: ประกาศสำคัญโรงเรียน</span>
+                <span>สไลด์ 4: ประกาศสำคัญ{orgTerms.orgUnit}</span>
               </h2>
               <div className="divide-y divide-slate-800">
                 {metrics.displayAnnouncements.map((ann) => (

@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Course, ExamRemediationType, Student } from '../../types';
 import { BaseModal } from '../../components/common/BaseModal';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface GradebookRemediationModalProps {
   target: { student: Student; course: Course } | null;
@@ -31,6 +32,7 @@ export const GradebookRemediationModal: React.FC<GradebookRemediationModalProps>
   onClose,
   onSubmit,
 }) => {
+  const { isSchool, terms } = useOrgTerminology('th');
   if (!target) return null;
 
   return (
@@ -39,7 +41,7 @@ export const GradebookRemediationModal: React.FC<GradebookRemediationModalProps>
       onClose={() => !isSaving && onClose()}
       zIndexClass="z-50"
       maxWidthClass="max-w-md"
-      title="บันทึกซ่อมเสริมเวลาเรียนแก้ มส."
+      title={isSchool ? 'บันทึกซ่อมเสริมเวลาเรียนแก้ มส.' : `บันทึกชดเชยเวลา${terms.course}`}
       subtitle={`${target.student.firstNameTh} ${target.student.lastNameTh} • ${target.course.code} ${target.course.titleTh}`}
     >
       <form
@@ -51,15 +53,23 @@ export const GradebookRemediationModal: React.FC<GradebookRemediationModalProps>
         className="space-y-3 text-xs"
       >
         <label className="block space-y-1">
-          <span className="font-semibold text-[var(--color-text-title)]">รูปแบบการซ่อมเสริม</span>
+          <span className="font-semibold text-[var(--color-text-title)]">
+            {isSchool ? 'รูปแบบการซ่อมเสริม' : 'รูปแบบการชดเชยเวลา'}
+          </span>
           <select
             value={remediationType}
             onChange={(e) => onChangeRemediationType(e.target.value as ExamRemediationType)}
             className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2 text-[var(--color-text-title)]"
           >
-            <option value="makeup_class">เข้าเรียนชดเชย / สอนเสริมเพิ่มเติม</option>
-            <option value="assignment_credit">ส่งชิ้นงาน/โครงงานเทียบเวลาเรียน</option>
-            <option value="medical_waiver">ใบรับรองแพทย์/ยกเว้นเวลาเรียนตามระเบียบ</option>
+            <option value="makeup_class">
+              {isSchool ? 'เข้าเรียนชดเชย / สอนเสริมเพิ่มเติม' : 'เข้าร่วมกิจกรรม/อบรมชดเชย'}
+            </option>
+            <option value="assignment_credit">
+              {isSchool ? 'ส่งชิ้นงาน/โครงงานเทียบเวลาเรียน' : 'ส่งมอบงานเทียบเวลา'}
+            </option>
+            <option value="medical_waiver">
+              {isSchool ? 'ใบรับรองแพทย์/ยกเว้นเวลาเรียนตามระเบียบ' : 'ใบรับรองแพทย์/ยกเว้นตามระเบียบ'}
+            </option>
           </select>
         </label>
         <label className="block space-y-1">
@@ -76,13 +86,19 @@ export const GradebookRemediationModal: React.FC<GradebookRemediationModalProps>
           />
         </label>
         <label className="block space-y-1">
-          <span className="font-semibold text-[var(--color-text-title)]">ชื่อกิจกรรม/หัวข้อซ่อมเสริม</span>
+          <span className="font-semibold text-[var(--color-text-title)]">
+            {isSchool ? 'ชื่อกิจกรรม/หัวข้อซ่อมเสริม' : 'ชื่อกิจกรรม/หัวข้อชดเชย'}
+          </span>
           <input
             type="text"
             required
             value={remediationTitle}
             onChange={(e) => onChangeRemediationTitle(e.target.value)}
-            placeholder="เช่น เรียนชดเชยหลังเลิกเรียน / แบบฝึกหัดชุดที่ 1-3"
+            placeholder={
+              isSchool
+                ? 'เช่น เรียนชดเชยหลังเลิกเรียน / แบบฝึกหัดชุดที่ 1-3'
+                : 'เช่น เข้าอบรมชดเชยรอบเพิ่มเติม / ส่งมอบงานชดเชย'
+            }
             className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2 text-[var(--color-text-title)]"
           />
         </label>
@@ -92,7 +108,11 @@ export const GradebookRemediationModal: React.FC<GradebookRemediationModalProps>
             rows={2}
             value={remediationNotes}
             onChange={(e) => onChangeRemediationNotes(e.target.value)}
-            placeholder="รายละเอียดเพิ่มเติมสำหรับแจ้งผู้ปกครองและบันทึก ปพ.5"
+            placeholder={
+              isSchool
+                ? 'รายละเอียดเพิ่มเติมสำหรับแจ้งผู้ปกครองและบันทึก ปพ.5'
+                : `รายละเอียดเพิ่มเติมสำหรับแจ้ง${terms.guardian}และบันทึก${terms.evaluationDoc}`
+            }
             className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2 text-[var(--color-text-title)]"
           />
         </label>
@@ -110,7 +130,7 @@ export const GradebookRemediationModal: React.FC<GradebookRemediationModalProps>
             disabled={isSaving || !remediationTitle.trim()}
             className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold cursor-pointer"
           >
-            {isSaving ? 'กำลังบันทึก...' : 'บันทึกชดเชยเวลาเรียน'}
+            {isSaving ? 'กำลังบันทึก...' : isSchool ? 'บันทึกชดเชยเวลาเรียน' : 'บันทึกชดเชยเวลา'}
           </button>
         </div>
       </form>

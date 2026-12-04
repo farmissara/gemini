@@ -2,6 +2,7 @@ import React from 'react';
 import { GraduationCap, X } from 'lucide-react';
 import type { Student } from '../../types';
 import { BaseModal } from '../../components/common/BaseModal';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface RoomPresetModalProps {
   isOpen: boolean;
@@ -53,11 +54,12 @@ export const RoomPresetModal: React.FC<RoomPresetModalProps> = ({
   onBatchUpdateStudents,
   onRequestConfirm,
 }) => {
+  const { isSchool, terms } = useOrgTerminology('th');
   return (
     <BaseModal
       isOpen={isOpen}
       onClose={onClose}
-      title="ตั้งค่าระดับชั้นและห้องเรียนของโรงเรียน"
+      title={`ตั้งค่า${terms.group}และ${terms.groupSub}ของ${terms.orgUnit}`}
       icon={<GraduationCap className="w-4 h-4 text-[var(--color-primary-text)]" />}
       maxWidthClass="max-w-xl"
       heightClass="max-h-[90vh]"
@@ -65,13 +67,17 @@ export const RoomPresetModal: React.FC<RoomPresetModalProps> = ({
       bodyClassName="flex-1 min-h-0 overflow-y-auto p-5 space-y-4 text-xs"
     >
       <div className="space-y-2">
-        <div className="font-bold text-[var(--color-text-title)]">ระดับชั้น ({gradeLevels.length})</div>
+        <div className="font-bold text-[var(--color-text-title)]">{terms.group} ({gradeLevels.length})</div>
         <div className="flex gap-2">
           <input
             type="text"
             value={newPresetGradeInput}
             onChange={(e) => onChangeNewPresetGradeInput(e.target.value)}
-            placeholder="เพิ่มระดับชั้น เช่น เตรียมอนุบาล หรือ ปวช.1"
+            placeholder={
+              isSchool
+                ? 'เพิ่มระดับชั้น เช่น เตรียมอนุบาล หรือ ปวช.1'
+                : `เพิ่ม${terms.group} เช่น กลุ่ม/สายงานใหม่`
+            }
             className="flex-1 px-3 py-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)]"
           />
           <button
@@ -99,7 +105,7 @@ export const RoomPresetModal: React.FC<RoomPresetModalProps> = ({
                   type="button"
                   onClick={() => onUpdateGradePresets(gradeLevels.filter((x) => x !== lvl))}
                   className="text-rose-600 font-bold cursor-pointer inline-flex items-center"
-                  aria-label={`ลบระดับชั้น ${lvl}`}
+                  aria-label={`ลบ${terms.group} ${lvl}`}
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -110,13 +116,17 @@ export const RoomPresetModal: React.FC<RoomPresetModalProps> = ({
       </div>
 
       <div className="space-y-2 border-t border-[var(--color-border)] pt-3">
-        <div className="font-bold text-[var(--color-text-title)]">ห้องเรียน ({roomOptions.length})</div>
+        <div className="font-bold text-[var(--color-text-title)]">{terms.groupSub} ({roomOptions.length})</div>
         <div className="flex gap-2">
           <input
             type="text"
             value={newPresetRoomInput}
             onChange={(e) => onChangeNewPresetRoomInput(e.target.value)}
-            placeholder="เพิ่มห้องเรียน เช่น ม.4/3 หรือ EP-1"
+            placeholder={
+              isSchool
+                ? 'เพิ่มห้องเรียน เช่น ม.4/3 หรือ EP-1'
+                : `เพิ่ม${terms.groupSub} เช่น ทีม A หรือ แผนกปฏิบัติการ`
+            }
             className="flex-1 px-3 py-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)]"
           />
           <button
@@ -125,7 +135,7 @@ export const RoomPresetModal: React.FC<RoomPresetModalProps> = ({
               const val = newPresetRoomInput.trim();
               if (!val) return;
               if (roomOptions.some((room) => room.toLocaleLowerCase() === val.toLocaleLowerCase())) {
-                onChangeRoomPresetError('มีชื่อห้องนี้อยู่แล้ว');
+                onChangeRoomPresetError(`มีชื่อ${terms.groupSub}นี้อยู่แล้ว`);
                 return;
               }
               void onSaveRoomOptions([...roomOptions, val]).then((saved) => {
@@ -135,7 +145,7 @@ export const RoomPresetModal: React.FC<RoomPresetModalProps> = ({
             disabled={isSavingRoomOptions}
             className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer"
           >
-            + เพิ่มห้อง
+            + เพิ่ม{isSchool ? 'ห้อง' : terms.groupSub}
           </button>
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -158,7 +168,7 @@ export const RoomPresetModal: React.FC<RoomPresetModalProps> = ({
                     onClick={() => {
                       const nextName = roomOptionDraft.trim();
                       if (!nextName) {
-                        onChangeRoomPresetError('ชื่อห้องต้องไม่ว่าง');
+                        onChangeRoomPresetError(`ชื่อ${terms.groupSub}ต้องไม่ว่าง`);
                         return;
                       }
                       if (
@@ -166,7 +176,7 @@ export const RoomPresetModal: React.FC<RoomPresetModalProps> = ({
                           (item) => item !== room && item.toLocaleLowerCase() === nextName.toLocaleLowerCase()
                         )
                       ) {
-                        onChangeRoomPresetError('มีชื่อห้องนี้อยู่แล้ว');
+                        onChangeRoomPresetError(`มีชื่อ${terms.groupSub}นี้อยู่แล้ว`);
                         return;
                       }
                       const assignedStudents = students.filter((student) => student.room === room);
@@ -186,9 +196,9 @@ export const RoomPresetModal: React.FC<RoomPresetModalProps> = ({
                       };
                       if (assignedStudents.length > 0) {
                         onRequestConfirm({
-                          title: 'ยืนยันเปลี่ยนชื่อห้องเรียน',
-                          description: `เปลี่ยนชื่อห้องและแก้ข้อมูลนักเรียน ${assignedStudents.length} คนจาก "${room}" เป็น "${nextName}" หรือไม่?`,
-                          confirmLabel: 'ยืนยันเปลี่ยนชื่อห้อง',
+                          title: `ยืนยันเปลี่ยนชื่อ${terms.groupSub}`,
+                          description: `เปลี่ยนชื่อ${terms.groupSub}และแก้ข้อมูล${terms.member} ${assignedStudents.length} คนจาก "${room}" เป็น "${nextName}" หรือไม่?`,
+                          confirmLabel: `ยืนยันเปลี่ยนชื่อ${isSchool ? 'ห้อง' : terms.groupSub}`,
                           action: applyRenameRoom,
                         });
                         return;
@@ -218,7 +228,7 @@ export const RoomPresetModal: React.FC<RoomPresetModalProps> = ({
                       onChangeRoomPresetError(null);
                     }}
                     className="text-blue-700 font-bold cursor-pointer"
-                    aria-label={`แก้ไขห้อง ${room}`}
+                    aria-label={`แก้ไข${isSchool ? 'ห้อง' : terms.groupSub} ${room}`}
                   >
                     แก้ไข
                   </button>
@@ -230,19 +240,19 @@ export const RoomPresetModal: React.FC<RoomPresetModalProps> = ({
                         const assigned = students.filter((student) => student.room === room).length;
                         const note =
                           assigned > 0
-                            ? ` มีนักเรียน ${assigned} คนที่ยังใช้ชื่อนี้ในทะเบียน (จะไม่ลบข้อมูลนักเรียน)`
+                            ? ` มี${terms.member} ${assigned} คนที่ยังใช้ชื่อนี้ในทะเบียน (จะไม่ลบข้อมูล${terms.member})`
                             : '';
                         onRequestConfirm({
-                          title: 'ยืนยันลบห้องเรียนจากตัวเลือก',
-                          description: `ลบ "${room}" ออกจากรายการห้องที่เลือกได้หรือไม่?${note}`,
-                          confirmLabel: 'ยืนยันลบห้อง',
+                          title: `ยืนยันลบ${terms.groupSub}จากตัวเลือก`,
+                          description: `ลบ "${room}" ออกจากรายการ${isSchool ? 'ห้อง' : terms.groupSub}ที่เลือกได้หรือไม่?${note}`,
+                          confirmLabel: `ยืนยันลบ${isSchool ? 'ห้อง' : terms.groupSub}`,
                           action: async () => {
                             await onSaveRoomOptions(roomOptions.filter((item) => item !== room));
                           },
                         });
                       }}
                       className="text-rose-600 font-bold cursor-pointer disabled:opacity-50"
-                      aria-label={`ลบห้อง ${room}`}
+                      aria-label={`ลบ${isSchool ? 'ห้อง' : terms.groupSub} ${room}`}
                     >
                       ลบ
                     </button>
@@ -259,7 +269,7 @@ export const RoomPresetModal: React.FC<RoomPresetModalProps> = ({
         )}
         {isSavingRoomOptions && (
           <p role="status" className="text-xs text-[var(--color-text-muted)]">
-            กำลังบันทึกรายการห้องเรียน...
+            กำลังบันทึกรายการ{terms.groupSub}...
           </p>
         )}
       </div>

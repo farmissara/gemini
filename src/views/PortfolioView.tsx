@@ -32,6 +32,7 @@ import { getModuleTone } from '../lib/moduleTheme';
 import { ImageCaptureUploadModal } from '../components/modals/ImageCaptureUploadModal';
 import { BaseModal } from '../components/common/BaseModal';
 import { ModuleTourTrigger } from '../components/guide/GuideTourContext';
+import { useOrgTerminology } from '../hooks/useOrgTerminology';
 
 interface PortfolioViewProps {
   portfolioItems: PortfolioItem[];
@@ -86,6 +87,7 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({
   academicYear = '2569',
   embeddedMobile = false,
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang, school?.organizationType);
   const isStudentUser = currentUser?.role === 'student';
   const isParentUser = currentUser?.role === 'parent';
   const isTeacherOrStaff =
@@ -259,18 +261,28 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({
       ? [
           { id: 'all', label: lang === 'th' ? 'ทั้งหมด' : 'All' },
           { id: 'competition', label: lang === 'th' ? 'การแข่งขันและรางวัล' : 'Awards' },
-          { id: 'academic', label: lang === 'th' ? 'วิชาการและโครงงาน' : 'Academic' },
+          { id: 'academic', label: lang === 'th' ? (isSchool ? 'วิชาการและโครงงาน' : 'ผลงานและโครงการ') : 'Projects' },
           { id: 'activity', label: lang === 'th' ? 'กิจกรรมและจิตอาสา' : 'Activities' },
         ]
       : [
           { id: 'all', label: lang === 'th' ? 'ทั้งหมด' : 'All' },
-          { id: 'pa_research', label: lang === 'th' ? 'วิจัยในชั้นเรียน' : 'PA Research' },
-          { id: 'teaching_media', label: lang === 'th' ? 'สื่อนวัตกรรม' : 'Teaching Media' },
+          { id: 'pa_research', label: lang === 'th' ? (isSchool ? 'วิจัยในชั้นเรียน' : 'ผลงานพัฒนาองค์กร/วิจัย') : (isSchool ? 'PA Research' : 'R&D / Improvement') },
+          { id: 'teaching_media', label: lang === 'th' ? (isSchool ? 'สื่อนวัตกรรม' : 'สื่อ/คู่มือปฏิบัติงาน') : (isSchool ? 'Teaching Media' : 'Guides & Media') },
           { id: 'certificate', label: lang === 'th' ? 'การอบรมและเกียรติบัตร' : 'Certificates' },
         ];
 
-  const getCategoryLabel = (cat: PortfolioItem['category']) =>
-    lang === 'th' ? CATEGORY_LABELS_TH[cat] || cat : CATEGORY_LABELS_EN[cat] || cat;
+  const getCategoryLabel = (cat: PortfolioItem['category']) => {
+    if (!isSchool && lang === 'th') {
+      if (cat === 'academic') return 'ผลงานและโครงการ';
+      if (cat === 'pa_research') return 'ผลงานพัฒนาองค์กร / งานวิจัย';
+      if (cat === 'teaching_media') return 'สื่อการสอน / คู่มือปฏิบัติงาน';
+    }
+    if (!isSchool && lang !== 'th') {
+      if (cat === 'pa_research') return 'Research & Improvement';
+      if (cat === 'teaching_media') return 'Training Media & Guides';
+    }
+    return lang === 'th' ? CATEGORY_LABELS_TH[cat] || cat : CATEGORY_LABELS_EN[cat] || cat;
+  };
 
   const activeAvatar =
     effectiveRoleTab === 'student'
@@ -290,7 +302,7 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({
               <p className="text-xs font-bold text-[var(--color-text-title)] truncate tabular-nums">
                 {effectiveRoleTab === 'student'
                   ? studentDisplayName || (lang === 'th' ? 'แฟ้มสะสมผลงาน' : 'Portfolio')
-                  : teacherDisplayName || (lang === 'th' ? 'ผลงาน ว.PA' : 'Teacher Portfolio')}
+                  : teacherDisplayName || (lang === 'th' ? (isSchool ? 'ผลงาน ว.PA' : `ผลงาน${terms.leader}`) : `${terms.leader} Portfolio`)}
               </p>
               <p className="text-[11px] text-[var(--color-text-muted)] tabular-nums truncate">
                 {lang === 'th'
@@ -354,18 +366,24 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({
               <div className="min-w-0 space-y-1.5">
                 <p className="text-xs font-medium text-sky-200/95">
                   {effectiveRoleTab === 'student'
-                    ? lang === 'th'
-                      ? 'แฟ้มสะสมผลงานนักเรียน'
-                      : 'Student Digital Portfolio'
-                    : lang === 'th'
-                      ? 'แฟ้มผลงานและวิทยฐานะครู (ว.PA)'
-                      : 'Teacher Portfolio (PA)'}
+                    ? isSchool
+                      ? lang === 'th'
+                        ? 'แฟ้มสะสมผลงานนักเรียน'
+                        : 'Student Digital Portfolio'
+                      : terms.portfolioTitle
+                    : isSchool
+                      ? lang === 'th'
+                        ? 'แฟ้มผลงานและวิทยฐานะครู (ว.PA)'
+                        : 'Teacher Portfolio (PA)'
+                      : lang === 'th'
+                        ? `แฟ้มผลงาน${terms.leader}`
+                        : `${terms.leader} Portfolio`}
                 </p>
 
                 <h1 className="text-lg sm:text-2xl font-extrabold text-white tracking-tight truncate">
                   {effectiveRoleTab === 'student'
-                    ? studentDisplayName || (lang === 'th' ? 'ยังไม่มีข้อมูลนักเรียน' : 'No student selected')
-                    : teacherDisplayName || (lang === 'th' ? 'ข้อมูลบุคลากร' : 'Staff Portfolio')}
+                    ? studentDisplayName || (lang === 'th' ? `ยังไม่มีข้อมูล${terms.member}` : `No ${terms.member.toLowerCase()} selected`)
+                    : teacherDisplayName || (lang === 'th' ? `ข้อมูล${terms.leader}` : `${terms.leader} Portfolio`)}
                 </h1>
 
                 {/* Clean unboxed real metadata with dot separators */}
@@ -379,12 +397,12 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({
                         {activeStudent.gradeLevel} {activeStudent.room}
                       </span>
                       <span aria-hidden="true">·</span>
-                      <span>รหัส {activeStudent.studentIdNumber}</span>
+                      <span>{isSchool ? 'รหัส' : terms.memberIdLabel} {activeStudent.studentIdNumber}</span>
                       {studentGpax !== null && (
                         <>
                           <span aria-hidden="true">·</span>
                           <span className="text-emerald-300 font-semibold">
-                            GPAX {studentGpax.toFixed(2)}
+                            {isSchool ? 'GPAX' : terms.evaluation} {studentGpax.toFixed(2)}
                           </span>
                         </>
                       )}
@@ -397,7 +415,7 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({
                       <span>
                         {ownTeacher?.academicStanding ||
                           currentUser?.academicStanding ||
-                          (lang === 'th' ? 'ครูผู้สอน' : 'Teacher')}
+                          terms.leader}
                       </span>
                       {(ownTeacher?.department || currentUser?.department) && (
                         <>
@@ -413,7 +431,7 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({
                 {effectiveRoleTab === 'student' &&
                   (currentUser?.targetUniversity || currentUser?.targetFaculty) && (
                     <p className="text-xs text-amber-200/95 pt-0.5 truncate">
-                      {lang === 'th' ? 'เป้าหมายศึกษาต่อ: ' : 'Target: '}
+                      {lang === 'th' ? (isSchool ? 'เป้าหมายศึกษาต่อ: ' : 'เป้าหมายพัฒนา: ') : 'Target: '}
                       {[currentUser.targetFaculty, currentUser.targetUniversity]
                         .filter(Boolean)
                         .join(' · ')}
@@ -495,7 +513,7 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({
                   }`}
                 >
                   <GraduationCap className="w-3.5 h-3.5" />
-                  <span>{lang === 'th' ? 'ผลงานนักเรียน' : 'Students'}</span>
+                  <span>{lang === 'th' ? `ผลงาน${terms.memberPlural}` : terms.memberPlural}</span>
                 </button>
                 <button
                   type="button"
@@ -510,7 +528,7 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({
                   }`}
                 >
                   <Briefcase className="w-3.5 h-3.5" />
-                  <span>{lang === 'th' ? 'ผลงานครู (ว.PA)' : 'Teachers'}</span>
+                  <span>{lang === 'th' ? (isSchool ? 'ผลงานครู (ว.PA)' : `ผลงาน${terms.leader}`) : terms.leaderPlural}</span>
                 </button>
               </div>
             )}
@@ -520,17 +538,19 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({
               <select
                 value={selectedStudentId}
                 onChange={(e) => setSelectedStudentId(e.target.value)}
-                aria-label={lang === 'th' ? 'เลือกนักเรียน' : 'Select student'}
+                aria-label={lang === 'th' ? `เลือก${terms.member}` : `Select ${terms.member.toLowerCase()}`}
                 className="min-h-[40px] px-3 rounded-xl bg-[var(--color-card)] border border-[var(--color-border)] text-xs font-medium text-[var(--color-text-title)]"
               >
                 <option value="">
                   {isParentUser
                     ? lang === 'th'
-                      ? `บุตรหลานทั้งหมด (${visibleStudents.length})`
-                      : `All children (${visibleStudents.length})`
+                      ? isSchool
+                        ? `บุตรหลานทั้งหมด (${visibleStudents.length})`
+                        : `${terms.memberPlural}ในความดูแลทั้งหมด (${visibleStudents.length})`
+                      : `All linked (${visibleStudents.length})`
                     : lang === 'th'
-                      ? `นักเรียนทุกคน (${visibleStudents.length})`
-                      : `All students (${visibleStudents.length})`}
+                      ? `${terms.memberPlural}ทุกคน (${visibleStudents.length})`
+                      : `All ${terms.memberPlural} (${visibleStudents.length})`}
                 </option>
                 {visibleStudents.map((stu) => (
                   <option key={stu.id} value={stu.id}>
@@ -693,10 +713,12 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({
           effectiveRoleTab === 'student'
             ? lang === 'th'
               ? 'เพิ่มผลงานลงแฟ้มสะสมผลงาน'
-              : 'Add Student Portfolio Item'
+              : 'Add Portfolio Item'
             : lang === 'th'
-              ? 'เพิ่มผลงานแฟ้ม ว.PA'
-              : 'Add Teacher Portfolio Item'
+              ? isSchool
+                ? 'เพิ่มผลงานแฟ้ม ว.PA'
+                : `เพิ่มผลงาน${terms.leader}`
+              : `Add ${terms.leader} Portfolio Item`
         }
         bodyClassName="flex-1 min-h-0 overflow-y-auto p-5 sm:p-6"
       >
@@ -728,15 +750,15 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({
                   >
                     {effectiveRoleTab === 'student' ? (
                       <>
-                        <option value="competition">การแข่งขันและรางวัล</option>
-                        <option value="academic">วิชาการและโครงงาน</option>
-                        <option value="activity">กิจกรรมและจิตอาสา</option>
+                        <option value="competition">{getCategoryLabel('competition')}</option>
+                        <option value="academic">{getCategoryLabel('academic')}</option>
+                        <option value="activity">{getCategoryLabel('activity')}</option>
                       </>
                     ) : (
                       <>
-                        <option value="pa_research">งานวิจัยในชั้นเรียน (ว.PA)</option>
-                        <option value="teaching_media">สื่อนวัตกรรมการสอน</option>
-                        <option value="certificate">เกียรติบัตรและการอบรม</option>
+                        <option value="pa_research">{getCategoryLabel('pa_research')}</option>
+                        <option value="teaching_media">{getCategoryLabel('teaching_media')}</option>
+                        <option value="certificate">{getCategoryLabel('certificate')}</option>
                       </>
                     )}
                   </select>
@@ -744,7 +766,7 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({
 
                 <div>
                   <label className="text-xs font-semibold text-[var(--color-text-title)] block mb-1.5">
-                    {lang === 'th' ? 'ปีการศึกษา' : 'Academic Year'}
+                    {terms.termYearLabel}
                   </label>
                   <input
                     type="text"

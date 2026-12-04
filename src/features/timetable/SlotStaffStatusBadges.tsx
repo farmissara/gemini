@@ -9,6 +9,7 @@ import {
   TimetableSlot,
 } from '../../types';
 import { getSlotAttendanceAndLeaveSummary } from '../../lib/timetableAttendanceStatus';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface SlotStaffStatusBadgesProps {
   slot: TimetableSlot;
@@ -37,6 +38,7 @@ export const SlotStaffStatusBadges: React.FC<SlotStaffStatusBadgesProps> = ({
   periodAttendance,
   leaveRequests,
 }) => {
+  const { isSchool, terms } = useOrgTerminology('th');
   if (isPersonalViewer || isHolidayOff) return null;
   const summary = getSlotAttendanceAndLeaveSummary({
     slot,
@@ -78,45 +80,45 @@ export const SlotStaffStatusBadges: React.FC<SlotStaffStatusBadgesProps> = ({
         <span
           title={
             leavingTeacher.substituteTeacherName
-              ? `${leavingTeacher.teacherName} ลา · ครูสอนแทน: ${leavingTeacher.substituteTeacherName}`
+              ? `${leavingTeacher.teacherName} ลา · ${isSchool ? 'ครูสอนแทน' : `${terms.leader}แทน`}: ${leavingTeacher.substituteTeacherName}`
               : `${leavingTeacher.teacherName} ยื่นใบลา`
           }
           className="inline-flex items-center gap-1 text-rose-800 dark:text-rose-200 whitespace-nowrap"
         >
           <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" aria-hidden="true" />
           <span>
-            ครูลา{leavingTeacher.substituteTeacherName ? ` · แทน ${leavingTeacher.substituteTeacherName.split(' ')[0]}` : ''}
+            {isSchool ? 'ครูลา' : `${terms.leader}ลา`}{leavingTeacher.substituteTeacherName ? ` · แทน ${leavingTeacher.substituteTeacherName.split(' ')[0]}` : ''}
           </span>
         </span>
       )}
       {!leavingTeacher && primaryTeacher && primaryTeacher.status === 'checked_in' && dateStr <= todayBangkokDate && (
         <span
-          title={`${primaryTeacher.teacherName} เช็คอินเข้าโรงเรียนแล้ว${primaryTeacher.checkInTime ? ` เวลา ${primaryTeacher.checkInTime}` : ''}`}
+          title={`${primaryTeacher.teacherName} เช็คอินเข้า${terms.orgUnit}แล้ว${primaryTeacher.checkInTime ? ` เวลา ${primaryTeacher.checkInTime}` : ''}`}
           className="inline-flex items-center gap-1 text-emerald-800 dark:text-emerald-200 tabular-nums whitespace-nowrap"
         >
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
-          <span>ครูเข้า รร.{primaryTeacher.checkInTime ? ` ${primaryTeacher.checkInTime}` : ''}</span>
+          <span>{isSchool ? 'ครูเข้า รร.' : `${terms.leader}เข้า`}{primaryTeacher.checkInTime ? ` ${primaryTeacher.checkInTime}` : ''}</span>
         </span>
       )}
       {!leavingTeacher && primaryTeacher && primaryTeacher.status === 'late' && dateStr <= todayBangkokDate && (
         <span className="inline-flex items-center gap-1 text-amber-800 dark:text-amber-200 tabular-nums whitespace-nowrap">
           <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" aria-hidden="true" />
-          <span>ครูสาย รร.</span>
+          <span>{isSchool ? 'ครูสาย รร.' : `${terms.leader}สาย`}</span>
         </span>
       )}
       {!leavingTeacher && primaryTeacher && primaryTeacher.status === 'absent' && dateStr <= todayBangkokDate && (
         <span className="inline-flex items-center gap-1 text-rose-800 dark:text-rose-200 whitespace-nowrap">
           <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" aria-hidden="true" />
-          <span>ครูขาด</span>
+          <span>{isSchool ? 'ครูขาด' : `${terms.leader}ขาด`}</span>
         </span>
       )}
       {!leavingTeacher && primaryTeacher && primaryTeacher.status === 'not_checked_in' && isTodayDate && (
         <span
-          title={`${primaryTeacher.teacherName} ยังไม่เช็คอินเข้าโรงเรียนวันนี้`}
+          title={`${primaryTeacher.teacherName} ยังไม่เช็คอินเข้า${terms.orgUnit}วันนี้`}
           className="inline-flex items-center gap-1 text-amber-800 dark:text-amber-200 whitespace-nowrap"
         >
           <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" aria-hidden="true" />
-          <span>ครูรอเข้า รร.</span>
+          <span>{isSchool ? 'ครูรอเข้า รร.' : `${terms.leader}รอเข้า`}</span>
         </span>
       )}
 
@@ -124,7 +126,7 @@ export const SlotStaffStatusBadges: React.FC<SlotStaffStatusBadgesProps> = ({
         <>
           <span className="inline-flex items-center gap-1 text-emerald-800 dark:text-emerald-200 tabular-nums whitespace-nowrap">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
-            <span>มา {summary.periodPresent + summary.periodLate}/{summary.expectedTotal}</span>
+            <span>{isSchool ? 'มา' : 'เข้า'} {summary.periodPresent + summary.periodLate}/{summary.expectedTotal}</span>
           </span>
           {summary.periodExcused > 0 && (
             <span className="inline-flex items-center gap-1 text-sky-800 dark:text-sky-200 tabular-nums whitespace-nowrap">
@@ -144,13 +146,13 @@ export const SlotStaffStatusBadges: React.FC<SlotStaffStatusBadgesProps> = ({
           {summary.studentLeaveCount > 0 && (
             <span className="inline-flex items-center gap-1 text-amber-800 dark:text-amber-200 tabular-nums whitespace-nowrap">
               <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" aria-hidden="true" />
-              <span>นร.ลา {summary.studentLeaveCount}</span>
+              <span>{isSchool ? 'นร.ลา' : `${terms.member}ลา`} {summary.studentLeaveCount}</span>
             </span>
           )}
           {isTodayDate && summary.hasAnyGateRecordsForDate && summary.expectedTotal > 0 && (
             <span className="inline-flex items-center gap-1 text-slate-700 dark:text-slate-200 tabular-nums whitespace-nowrap">
               <span className="w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0" aria-hidden="true" />
-              <span>เข้า รร. {summary.gatePresentCount}/{summary.expectedTotal}</span>
+              <span>{isSchool ? 'เข้า รร.' : `เข้า${terms.orgUnit}`} {summary.gatePresentCount}/{summary.expectedTotal}</span>
             </span>
           )}
         </>

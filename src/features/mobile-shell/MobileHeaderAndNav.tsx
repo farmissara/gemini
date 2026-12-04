@@ -183,6 +183,14 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
   }, [isToolsMenuOpen, isAccountMenuOpen]);
 
   const brandIdentity = resolveBrandIdentity({ organizationType: activeSchool?.organizationType });
+  const orgTerms = getOrgTerms(activeSchool?.organizationType, lang);
+  const classroomShortLabelTh =
+    orgTerms.orgType === 'school'
+      ? 'ห้องเรียน'
+      : orgTerms.orgType === 'training_center'
+        ? 'ห้องอบรม'
+        : 'ศูนย์อบรม';
+  const classroomShortLabelEn = orgTerms.orgType === 'school' ? 'Classroom' : 'Training';
   const roleLabelMap: Record<UserRole, { th: string; en: string }> = {
     super_admin: { th: getOrgTerms(activeSchool?.organizationType, 'th').roleLabels.super_admin, en: getOrgTerms(activeSchool?.organizationType, 'en').roleLabels.super_admin },
     admin: { th: getOrgTerms(activeSchool?.organizationType, 'th').roleLabels.admin, en: getOrgTerms(activeSchool?.organizationType, 'en').roleLabels.admin },
@@ -260,8 +268,8 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
                     ? 'กลับหน้าหลัก'
                     : 'Return home'
                   : lang === 'th'
-                    ? 'ไปห้องเรียน'
-                    : 'Go to classroom'
+                    ? `ไป${classroomShortLabelTh}`
+                    : `Go to ${classroomShortLabelEn.toLowerCase()}`
               }
               aria-current={!isIslandActive && quickWarpTarget === 'classroom' ? 'page' : undefined}
               title={
@@ -270,8 +278,8 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
                     ? 'กลับหน้าหลัก'
                     : 'Home'
                   : lang === 'th'
-                    ? 'ไปห้องเรียน'
-                    : 'Classroom'
+                    ? `ไป${classroomShortLabelTh}`
+                    : classroomShortLabelEn
               }
               className={`h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 transition cursor-pointer whitespace-nowrap shrink-0 ${
                 isIslandActive
@@ -290,7 +298,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
                 <>
                   <MonitorPlay className="w-3.5 h-3.5 shrink-0 text-[var(--color-primary-text)]" />
                   <span className={currentRole === 'student' ? 'hidden sm:inline' : ''}>
-                    {lang === 'th' ? 'ห้องเรียน' : 'Class'}
+                    {lang === 'th' ? classroomShortLabelTh : classroomShortLabelEn}
                   </span>
                 </>
               )}
@@ -588,7 +596,13 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
                         }`}
                       >
                         <GraduationCap className="w-4 h-4 shrink-0" />
-                        <span>{lang === 'th' ? 'โหมดครู' : 'Teacher'}</span>
+                        <span>
+                          {lang === 'th'
+                            ? orgTerms.orgType === 'school'
+                              ? 'โหมดครู'
+                              : orgTerms.leader.split('/')[0].trim()
+                            : orgTerms.roleLabels.teacher}
+                        </span>
                       </button>
                     </div>
                   </div>
@@ -878,7 +892,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             >
               <FutureNavIcon tab="super_admin_schools" size={17} active={slot3Active} />
             </span>
-            <span className={`${labelSizeClass} truncate max-w-full`}>{lang === 'th' ? 'โรงเรียน' : 'Organizations'}</span>
+            <span className={`${labelSizeClass} truncate max-w-full`}>{lang === 'th' ? 'องค์กร' : 'Organizations'}</span>
           </button>
         ) : (
           <button

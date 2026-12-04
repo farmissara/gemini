@@ -7,6 +7,7 @@ import {
   type TimetableSolverResult,
 } from '../../lib/timetableAutoSolver';
 import type { Course, SchoolPeriodTime, TimetableSlot } from '../../types';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface TimetableAutoSolverModalProps {
   isOpen: boolean;
@@ -33,6 +34,7 @@ export const TimetableAutoSolverModal: React.FC<TimetableAutoSolverModalProps> =
   existingSlots,
   onApplySlots,
 }) => {
+  const { isSchool, terms } = useOrgTerminology('th');
   const [selectedRooms, setSelectedRooms] = useState<string[]>(() => uniqueClassRooms.slice(0, 3));
   const [preserveExisting, setPreserveExisting] = useState(true);
   const [maxConsecutive, setMaxConsecutive] = useState(3);
@@ -85,8 +87,12 @@ export const TimetableAutoSolverModal: React.FC<TimetableAutoSolverModalProps> =
       isOpen={isOpen}
       onClose={onClose}
       maxWidthClass="max-w-2xl"
-      title="จัดตารางสอนอัตโนมัติอัจฉริยะ (Auto-Timetable Constraint Solver)"
-      subtitle="ตรวจสอบการชนของห้องเรียน ครูผู้สอน ห้องปฏิบัติการพิเศษ และจำกัดคาบสอนต่อเนื่องให้อัตโนมัติ"
+      title={isSchool ? 'จัดตารางสอนอัตโนมัติอัจฉริยะ (Auto-Timetable Constraint Solver)' : `จัด${terms.operationsTitle}อัตโนมัติอัจฉริยะ (Auto-Schedule Solver)`}
+      subtitle={
+        isSchool
+          ? 'ตรวจสอบการชนของห้องเรียน ครูผู้สอน ห้องปฏิบัติการพิเศษ และจำกัดคาบสอนต่อเนื่องให้อัตโนมัติ'
+          : `ตรวจสอบการชนของ${terms.group} ${terms.leader} สถานที่ปฏิบัติงาน และจำกัด${terms.periodUnit}ต่อเนื่องให้อัตโนมัติ`
+      }
       footer={
         <div className="flex justify-end gap-2">
           <button
@@ -116,7 +122,7 @@ export const TimetableAutoSolverModal: React.FC<TimetableAutoSolverModalProps> =
               <span>
                 {applying
                   ? 'กำลังบันทึก...'
-                  : `นำเข้าตารางสอน (${previewResult.placedSlots.length} คาบ)`}
+                  : `นำเข้า${terms.operationsTitle} (${previewResult.placedSlots.length} ${terms.periodUnit})`}
               </span>
             </button>
           )}
@@ -126,7 +132,7 @@ export const TimetableAutoSolverModal: React.FC<TimetableAutoSolverModalProps> =
       <div className="space-y-4 text-xs">
         <div>
           <label className="block font-bold mb-1.5">
-            เลือกห้องเรียนเป้าหมาย ({selectedRooms.length} ห้อง • รายวิชาที่จับคู่ {derivedRequirements.length} รายการ)
+            เลือก{terms.group}เป้าหมาย ({selectedRooms.length} {isSchool ? 'ห้อง' : terms.group} • {terms.course}ที่จับคู่ {derivedRequirements.length} รายการ)
           </label>
           <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]">
             {uniqueClassRooms.map((room) => {
@@ -159,10 +165,10 @@ export const TimetableAutoSolverModal: React.FC<TimetableAutoSolverModalProps> =
                 setPreviewResult(null);
               }}
             />
-            <span>คงคาบที่จัดไว้แล้วเป็นค่าล็อก (ไม่จัดทับของเดิม)</span>
+            <span>คง{terms.periodUnit}ที่จัดไว้แล้วเป็นค่าล็อก (ไม่จัดทับของเดิม)</span>
           </label>
           <div className="p-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] flex items-center justify-between gap-2">
-            <span className="font-semibold">จำกัดครูสอนต่อเนื่องสูงสุด/วัน:</span>
+            <span className="font-semibold">จำกัด{terms.leader}{isSchool ? 'สอนต่อเนื่อง' : 'ปฏิบัติงานต่อเนื่อง'}สูงสุด/วัน:</span>
             <select
               value={maxConsecutive}
               onChange={(e) => {
@@ -171,10 +177,10 @@ export const TimetableAutoSolverModal: React.FC<TimetableAutoSolverModalProps> =
               }}
               className="px-2.5 py-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)]"
             >
-              <option value={2}>2 คาบ</option>
-              <option value={3}>3 คาบ</option>
-              <option value={4}>4 คาบ</option>
-              <option value={5}>5 คาบ</option>
+              <option value={2}>2 {terms.periodUnit}</option>
+              <option value={3}>3 {terms.periodUnit}</option>
+              <option value={4}>4 {terms.periodUnit}</option>
+              <option value={5}>5 {terms.periodUnit}</option>
             </select>
           </div>
         </div>
@@ -185,7 +191,7 @@ export const TimetableAutoSolverModal: React.FC<TimetableAutoSolverModalProps> =
               <div className="flex items-center gap-2 font-bold text-emerald-700 dark:text-emerald-300">
                 <CheckCircle2 className="w-4 h-4" />
                 <span>
-                  จัดลงตารางสำเร็จ {previewResult.totalPlacedPeriods} / {previewResult.totalRequestedPeriods} คาบ (ชนกัน = 0)
+                  จัดลงตารางสำเร็จ {previewResult.totalPlacedPeriods} / {previewResult.totalRequestedPeriods} {terms.periodUnit} (ชนกัน = 0)
                 </span>
               </div>
             </div>
@@ -194,12 +200,12 @@ export const TimetableAutoSolverModal: React.FC<TimetableAutoSolverModalProps> =
               <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-1">
                 <div className="font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
                   <AlertTriangle className="w-4 h-4" />
-                  <span>วิชาที่ยังลงไม่ครบ ({previewResult.unplacedRequirements.length} รายการ)</span>
+                  <span>{terms.course}ที่ยังลงไม่ครบ ({previewResult.unplacedRequirements.length} รายการ)</span>
                 </div>
                 <div className="max-h-28 overflow-y-auto space-y-1 text-[11px] text-amber-900 dark:text-amber-200">
                   {previewResult.unplacedRequirements.map((u) => (
                     <div key={u.requirement.id}>
-                      • {u.requirement.classRoom} — {u.requirement.courseCode} {u.requirement.titleTh} ({u.placedPeriods}/{u.requestedPeriods} คาบ)
+                      • {u.requirement.classRoom} — {u.requirement.courseCode} {u.requirement.titleTh} ({u.placedPeriods}/{u.requestedPeriods} {terms.periodUnit})
                     </div>
                   ))}
                 </div>

@@ -18,6 +18,7 @@ import {
   parseTimetableImportFile,
 } from '../../lib/timetableImportExport';
 import { BaseModal } from '../common/BaseModal';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface TimetableImportExportModalProps {
   schoolId: string;
@@ -52,6 +53,7 @@ export const TimetableImportExportModal: React.FC<TimetableImportExportModalProp
   onImportSlots,
   onClose,
 }) => {
+  const { isSchool, terms } = useOrgTerminology('th');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [exportScope, setExportScope] = useState<'filtered' | 'all'>('filtered');
   const [parsedSlots, setParsedSlots] = useState<TimetableSlot[]>([]);
@@ -98,7 +100,7 @@ export const TimetableImportExportModal: React.FC<TimetableImportExportModalProp
       setParseErrors(result.errors);
       setSkippedRows(result.skippedRows);
       if (result.slots.length === 0 && result.errors.length === 0) {
-        setErrorMessage('ไม่พบคาบเรียนที่พร้อมนำเข้าในไฟล์ที่เลือก');
+        setErrorMessage(`ไม่พบ${terms.periodUnit}ที่พร้อมนำเข้าในไฟล์ที่เลือก`);
       }
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'ไม่สามารถอ่านไฟล์นำเข้าได้');
@@ -115,7 +117,11 @@ export const TimetableImportExportModal: React.FC<TimetableImportExportModalProp
     setErrorMessage('');
     try {
       await onImportSlots(chosen);
-      setStatusMessage(`นำเข้าตารางเรียนสำเร็จ ${chosen.length} คาบแล้ว`);
+      setStatusMessage(
+        isSchool
+          ? `นำเข้าตารางเรียนสำเร็จ ${chosen.length} คาบแล้ว`
+          : `นำเข้าตารางเวลาสำเร็จ ${chosen.length} ${terms.periodUnit}แล้ว`
+      );
       setParsedSlots([]);
       setParseErrors([]);
       setSkippedRows(0);
@@ -136,8 +142,12 @@ export const TimetableImportExportModal: React.FC<TimetableImportExportModalProp
       heightClass="max-h-[90dvh]"
       surfaceClassName="bg-white border border-slate-200 text-slate-900"
       icon={<FileSpreadsheet className="w-5 h-5 text-emerald-600" />}
-      title="ส่งออก / นำเข้าข้อมูลตารางเรียนและตารางสอน"
-      subtitle="รองรับไฟล์ Excel (.xlsx) และ CSV (.csv) พร้อมคอลัมน์ครูผู้สอนหลักและครูสอนคู่"
+      title={isSchool ? 'ส่งออก / นำเข้าข้อมูลตารางเรียนและตารางสอน' : 'ส่งออก / นำเข้าตารางเวลาและรอบปฏิบัติงาน'}
+      subtitle={
+        isSchool
+          ? 'รองรับไฟล์ Excel (.xlsx) และ CSV (.csv) พร้อมคอลัมน์ครูผู้สอนหลักและครูสอนคู่'
+          : `รองรับไฟล์ Excel (.xlsx) และ CSV (.csv) พร้อมคอลัมน์${terms.leader}หลักและผู้ช่วย`
+      }
       bodyClassName="flex-1 min-h-0 overflow-y-auto p-5 sm:p-6 space-y-6"
     >
           {errorMessage && (
@@ -170,7 +180,7 @@ export const TimetableImportExportModal: React.FC<TimetableImportExportModalProp
                     exportScope === 'filtered' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'
                   }`}
                 >
-                  ตามตัวกรอง ({filteredSlots.length} คาบ)
+                  ตามตัวกรอง ({filteredSlots.length} {terms.periodUnit})
                 </button>
                 <button
                   type="button"
@@ -179,7 +189,7 @@ export const TimetableImportExportModal: React.FC<TimetableImportExportModalProp
                     exportScope === 'all' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'
                   }`}
                 >
-                  ทั้งหมดในโรงเรียน ({allSlots.length} คาบ)
+                  ทั้งหมดใน{terms.orgUnit} ({allSlots.length} {terms.periodUnit})
                 </button>
               </div>
             </div>
@@ -190,7 +200,7 @@ export const TimetableImportExportModal: React.FC<TimetableImportExportModalProp
                 disabled={slotsToExport.length === 0}
                 onClick={() => {
                   exportTimetableXlsx(slotsToExport, `timetable_${academicYear}_${semester}`);
-                  setStatusMessage(`ส่งออกตารางเรียน Excel (.xlsx) จำนวน ${slotsToExport.length} คาบแล้ว`);
+                  setStatusMessage(`ส่งออก${isSchool ? 'ตารางเรียน' : 'ตารางเวลา'} Excel (.xlsx) จำนวน ${slotsToExport.length} ${terms.periodUnit}แล้ว`);
                 }}
                 className="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 disabled:opacity-50"
               >
@@ -202,7 +212,7 @@ export const TimetableImportExportModal: React.FC<TimetableImportExportModalProp
                 disabled={slotsToExport.length === 0}
                 onClick={() => {
                   exportTimetableCsv(slotsToExport, `timetable_${academicYear}_${semester}`);
-                  setStatusMessage(`ส่งออกตารางเรียน CSV จำนวน ${slotsToExport.length} คาบแล้ว`);
+                  setStatusMessage(`ส่งออก${isSchool ? 'ตารางเรียน' : 'ตารางเวลา'} CSV จำนวน ${slotsToExport.length} ${terms.periodUnit}แล้ว`);
                 }}
                 className="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-slate-800 text-white text-xs font-bold hover:bg-slate-900 disabled:opacity-50"
               >
@@ -232,9 +242,11 @@ export const TimetableImportExportModal: React.FC<TimetableImportExportModalProp
           <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h4 className="text-sm font-bold text-slate-900">2. นำเข้าตารางเรียนจาก Excel / CSV</h4>
+                <h4 className="text-sm font-bold text-slate-900">
+                  2. นำเข้า{isSchool ? 'ตารางเรียน' : 'ตารางเวลา'}จาก Excel / CSV
+                </h4>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  รองรับคอลัมน์ ครูผู้สอนหลัก (`teacherName`) และ ครูสอนคู่ (`coTeacherName` หรือคั่นด้วย `+`)
+                  รองรับคอลัมน์ {terms.leader}หลัก (`teacherName`) และ {isSchool ? 'ครูสอนคู่' : 'ผู้ช่วย'} (`coTeacherName` หรือคั่นด้วย `+`)
                 </p>
               </div>
               <div>
@@ -274,14 +286,14 @@ export const TimetableImportExportModal: React.FC<TimetableImportExportModalProp
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
                     <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
-                      อ่านได้ {previewRows.length} คาบ
+                      อ่านได้ {previewRows.length} {terms.periodUnit}
                     </span>
                     <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700">
-                      ไม่ชน {nonConflictingSlots.length} คาบ
+                      ไม่ชน {nonConflictingSlots.length} {terms.periodUnit}
                     </span>
                     {conflictCount > 0 && (
                       <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-700">
-                        มีจุดชน {conflictCount} คาบ
+                        มีจุดชน {conflictCount} {terms.periodUnit}
                       </span>
                     )}
                   </div>
@@ -295,7 +307,7 @@ export const TimetableImportExportModal: React.FC<TimetableImportExportModalProp
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 disabled:opacity-50"
                       >
                         {isImporting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                        นำเข้าเฉพาะรายการที่ไม่ชน ({nonConflictingSlots.length} คาบ)
+                        นำเข้าเฉพาะรายการที่ไม่ชน ({nonConflictingSlots.length} {terms.periodUnit})
                       </button>
                     )}
                     <button
@@ -304,7 +316,7 @@ export const TimetableImportExportModal: React.FC<TimetableImportExportModalProp
                       onClick={() => void handleConfirmImport('all')}
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 disabled:opacity-50"
                     >
-                      นำเข้าทั้งหมด ({previewRows.length} คาบ)
+                      นำเข้าทั้งหมด ({previewRows.length} {terms.periodUnit})
                     </button>
                   </div>
                 </div>
@@ -313,10 +325,10 @@ export const TimetableImportExportModal: React.FC<TimetableImportExportModalProp
                   <table className="w-full text-left text-xs">
                     <thead className="bg-slate-50 text-slate-600 font-bold sticky top-0 border-b border-slate-200">
                       <tr>
-                        <th className="px-3 py-2.5">วัน / คาบ</th>
-                        <th className="px-3 py-2.5">รายวิชา</th>
-                        <th className="px-3 py-2.5">ห้องเรียน</th>
-                        <th className="px-3 py-2.5">ครูผู้สอนหลัก & ครูสอนคู่</th>
+                        <th className="px-3 py-2.5">วัน / {terms.periodUnit}</th>
+                        <th className="px-3 py-2.5">{terms.course}</th>
+                        <th className="px-3 py-2.5">{terms.groupSub}</th>
+                        <th className="px-3 py-2.5">{isSchool ? 'ครูผู้สอนหลัก & ครูสอนคู่' : `${terms.leader}หลัก & ผู้ช่วย`}</th>
                         <th className="px-3 py-2.5">สถานที่</th>
                         <th className="px-3 py-2.5">สถานะ</th>
                       </tr>
@@ -325,7 +337,7 @@ export const TimetableImportExportModal: React.FC<TimetableImportExportModalProp
                       {previewRows.map(({ slot, conflicts }) => (
                         <tr key={slot.id} className={conflicts.length > 0 ? 'bg-amber-50/40' : 'bg-white'}>
                           <td className="px-3 py-2 font-medium text-slate-800 whitespace-nowrap">
-                            {DAY_LABELS[slot.dayOfWeek] || slot.dayOfWeek} · คาบ {slot.periodNumber}
+                            {DAY_LABELS[slot.dayOfWeek] || slot.dayOfWeek} · {terms.periodUnit} {slot.periodNumber}
                             <div className="text-[10px] text-slate-400">
                               {slot.startTime} - {slot.endTime}
                             </div>

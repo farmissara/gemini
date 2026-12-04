@@ -30,6 +30,7 @@ import { TableActionMenu } from '../components/common/TableActionMenu';
 import { FutureNavIcon } from '../components/common/FutureIcon';
 import { BaseModal } from '../components/common/BaseModal';
 import { PageHeader } from '../components/common/PageShell';
+import { useOrgTerminology } from '../hooks/useOrgTerminology';
 
 interface AnnouncementsViewProps {
   schoolId?: string;
@@ -50,6 +51,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
   currentUserName,
   currentUserRoleLabel,
 }) => {
+  const { terms: orgTerms, isSchool: isSchoolOrg } = useOrgTerminology('th');
   const { presets, updatePresets } = useSchoolCustomPresets(schoolId);
   const categoryOptions = presets.announcementCategories;
 
@@ -71,8 +73,8 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
     category: 'academic' as Announcement['category'],
     targetAudience: 'all' as Announcement['targetAudience'],
     pinned: false,
-    author: currentUserName?.trim() || 'ฝ่ายประชาสัมพันธ์โรงเรียน',
-    authorRole: currentUserRoleLabel?.trim() || 'ผู้ดูแลระบบ',
+    author: currentUserName?.trim() || `ฝ่ายประชาสัมพันธ์${orgTerms.orgUnit}`,
+    authorRole: currentUserRoleLabel?.trim() || orgTerms.adminLabel,
   });
 
   const duplicateAnnReasons = showComposeModal && formData.title.trim()
@@ -103,7 +105,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
     emitAppToast({
       tone: 'success',
       title: 'เผยแพร่ประกาศแล้ว',
-      message: `บันทึกประกาศ "${newAnn.title}" บนกระดานข่าวสารโรงเรียนแล้ว`,
+      message: `บันทึกประกาศ "${newAnn.title}" บนกระดานข่าวสาร${orgTerms.orgUnit}แล้ว`,
     });
   };
 
@@ -112,12 +114,19 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
     return a.targetAudience === filterAudience || a.targetAudience === 'all';
   });
 
+  const audienceLabels: Record<string, string> = {
+    all: 'ทุกคน',
+    students: orgTerms.memberPlural,
+    parents: orgTerms.guardian,
+    teachers: orgTerms.leaderPlural,
+  };
+
   return (
     <div className={`${getModuleTone('announcements')} h-full flex flex-col min-h-0 overflow-hidden space-y-2`}>
       <PageHeader
         compact
         icon={<FutureNavIcon tab="announcements" size={20} active />}
-        title="ประกาศและข่าวสารโรงเรียน"
+        title={`ประกาศและข่าวสาร${orgTerms.orgUnit}`}
         actions={
           <>
             <ModuleTourTrigger moduleId="announcements" lang="th" />
@@ -146,7 +155,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
                 },
                 {
                   id: 'consent',
-                  label: 'สร้างหนังสือขออนุญาตผู้ปกครอง',
+                  label: `สร้าง${orgTerms.consentDocTitle}`,
                   icon: <CheckCircle2 className="w-3.5 h-3.5" />,
                   variant: 'success',
                   onClick: () => setShowConsentModal(true),
@@ -166,15 +175,15 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
               type="button"
               data-active={filterAudience === aud}
               onClick={() => setFilterAudience(aud)}
-              className="seg-tab-btn capitalize"
+              className="seg-tab-btn"
             >
-              Target: {aud}
+              {audienceLabels[aud] || aud}
             </button>
           ))}
         </div>
 
         <span className="text-xs text-[var(--color-text-muted)] shrink-0 tabular-nums">
-          Showing <strong className="text-[var(--color-text-title)]">{filteredAnnouncements.length}</strong> items
+          แสดง <strong className="text-[var(--color-text-title)]">{filteredAnnouncements.length}</strong> รายการ
         </span>
       </div>
 
@@ -187,7 +196,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
             <EmptyState
               icon={BellRing}
               title="ยังไม่มีประกาศสำหรับกลุ่มเป้าหมายนี้"
-              description="เลือกดูกลุ่มเป้าหมายอื่น หรือกดสร้างประกาศใหม่เพื่อสื่อสารกับนักเรียนและผู้ปกครอง"
+              description={`เลือกดูกลุ่มเป้าหมายอื่น หรือกดสร้างประกาศใหม่เพื่อสื่อสารกับ${orgTerms.memberPlural}และ${orgTerms.guardian}`}
               action={filterAudience !== 'all'
                 ? { label: 'แสดงประกาศทั้งหมด', onClick: () => setFilterAudience('all'), variant: 'neutral' }
                 : { label: 'สร้างประกาศใหม่', onClick: () => { setAllowDuplicateConfirm(false); setShowComposeModal(true); }, icon: Plus }}
@@ -218,7 +227,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
                   </span>
                   <span className="text-[10px] font-semibold text-[var(--color-text-muted)] flex items-center gap-1">
                     <Users className="w-3 h-3 text-[var(--color-primary-text)]" />
-                    Target: <strong className="text-[var(--color-text-title)] uppercase">{ann.targetAudience}</strong>
+                    กลุ่มเป้าหมาย: <strong className="text-[var(--color-text-title)]">{audienceLabels[ann.targetAudience] || ann.targetAudience}</strong>
                   </span>
                 </div>
 
@@ -237,7 +246,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-3 mt-4 border-t border-[var(--color-border)] text-xs">
               <div className="text-[var(--color-text-muted)]">
-                Author: <span className="font-semibold text-[var(--color-text-title)]">{ann.author}</span> ({ann.authorRole})
+                ผู้ประกาศ: <span className="font-semibold text-[var(--color-text-title)]">{ann.author}</span> ({ann.authorRole})
               </div>
 
               <div className="flex items-center gap-2">
@@ -259,7 +268,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
       <BaseModal
         isOpen={showComposeModal}
         onClose={() => setShowComposeModal(false)}
-        title="เผยแพร่ประกาศโรงเรียน"
+        title={`เผยแพร่ประกาศ${orgTerms.orgUnit}`}
         icon={<Plus className="w-4 h-4 text-[var(--color-primary-text)]" />}
         maxWidthClass="max-w-lg"
         zIndexClass="z-50"
@@ -267,34 +276,34 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
       >
         <form onSubmit={handleCreate} className="space-y-3 text-xs">
               <div>
-                <label className="block text-[var(--color-text-body)] font-semibold mb-1">Title</label>
+                <label className="block text-[var(--color-text-body)] font-semibold mb-1">หัวข้อประกาศ</label>
                 <input
                   type="text"
                   required
                   value={formData.title}
                   onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                  placeholder="e.g. Schedule for Sports Day 2026"
+                  placeholder={isSchoolOrg ? 'เช่น กำหนดการวันวิชาการ 2569' : 'เช่น ประกาศแจ้งกำหนดการประชุม / อบรม'}
                   className="w-full px-3 py-2 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] placeholder:text-[var(--color-text-muted)]"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[var(--color-text-body)] font-semibold mb-1">Target Audience</label>
+                  <label className="block text-[var(--color-text-body)] font-semibold mb-1">กลุ่มเป้าหมาย</label>
                   <select
                     value={formData.targetAudience}
                     onChange={(e) => setFormData({ ...formData, targetAudience: e.target.value as any })}
                     className="w-full px-3 py-2 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)]"
                   >
-                    <option value="all">Everyone (All)</option>
-                    <option value="parents">Parents / Guardians</option>
-                    <option value="students">Students</option>
-                    <option value="teachers">Faculty / Teachers</option>
+                    <option value="all">ทุกคนใน{orgTerms.orgUnit}</option>
+                    <option value="parents">{orgTerms.guardian}</option>
+                    <option value="students">{orgTerms.memberPlural}</option>
+                    <option value="teachers">{orgTerms.leaderPlural}</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-[var(--color-text-body)] font-semibold mb-1">Category</label>
+                  <label className="block text-[var(--color-text-body)] font-semibold mb-1">หมวดหมู่</label>
                   <select
                     value={formData.category}
                     onChange={(e) => setFormData({ ...formData, category: e.target.value as any })}
@@ -308,13 +317,13 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-[var(--color-text-body)] font-semibold mb-1">Announcement Body</label>
+                <label className="block text-[var(--color-text-body)] font-semibold mb-1">รายละเอียดประกาศ</label>
                 <textarea
                   rows={4}
                   required
                   value={formData.content}
                   onChange={(e) => setFormData({ ...formData, content: e.target.value })}
-                  placeholder="Write announcement text here..."
+                  placeholder="ระบุรายละเอียดข้อความประกาศที่นี่..."
                   className="w-full px-3 py-2 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] placeholder:text-[var(--color-text-muted)]"
                 ></textarea>
               </div>
@@ -328,7 +337,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
                   className="rounded accent-blue-700"
                 />
                 <label htmlFor="pinCheck" className="text-[var(--color-text-body)] font-semibold cursor-pointer">
-                  Pin to top of school board
+                  ปักหมุดไว้บนสุดของกระดานข่าวสาร{orgTerms.orgUnit}
                 </label>
               </div>
 
@@ -364,7 +373,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
                   className="px-4 py-2 rounded-lg bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] disabled:opacity-50 text-white font-semibold shadow-sm flex items-center gap-1.5 cursor-pointer"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  Publish &amp; Broadcast
+                  เผยแพร่ประกาศ
                 </button>
               </div>
         </form>
@@ -374,7 +383,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
       <BaseModal
         isOpen={showConsentModal}
         onClose={() => setShowConsentModal(false)}
-        title="สร้างหนังสือขออนุญาตผู้ปกครอง (Digital Consent)"
+        title={`สร้าง${orgTerms.consentDocTitle} (Digital Consent)`}
         icon={<CheckCircle2 className="w-4 h-4 text-emerald-600" />}
         maxWidthClass="max-w-md"
         zIndexClass="z-50"
@@ -398,19 +407,19 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
                 setConsentDesc('');
                 emitAppToast({
                   tone: 'success',
-                  message: 'เผยแพร่หนังสือขออนุญาตไปยัง Parent Portal แล้ว',
+                  message: `เผยแพร่${orgTerms.consentDocTitle}ไปยัง${orgTerms.portalTitle}แล้ว`,
                 });
               }}
               className="space-y-3 text-xs"
             >
               <div>
-                <label className="block font-semibold mb-1">หัวข้อกิจกรรม / ขออนุญาต</label>
+                <label className="block font-semibold mb-1">หัวข้อกิจกรรม / เอกสารตอบรับ</label>
                 <input
                   type="text"
                   required
                   value={consentTitle}
                   onChange={(e) => setConsentTitle(e.target.value)}
-                  placeholder="เช่น ขออนุญาตฉีดวัคซีน / ทัศนศึกษา"
+                  placeholder={isSchoolOrg ? 'เช่น ขออนุญาตฉีดวัคซีน / ทัศนศึกษา' : 'เช่น หนังสือเวียนรับทราบนโยบาย / กิจกรรมองค์กร'}
                   className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)]"
                 />
               </div>
@@ -437,7 +446,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
               </div>
               <div className="flex justify-end gap-2 pt-2 border-t border-[var(--color-border)]">
                 <button type="button" onClick={() => setShowConsentModal(false)} className="px-3.5 py-1.5 rounded-lg border border-[var(--color-border)] font-semibold cursor-pointer">ยกเลิก</button>
-                <button type="submit" className="px-4 py-1.5 rounded-lg bg-emerald-700 text-white font-semibold cursor-pointer">ส่งให้ผู้ปกครองลงนาม</button>
+                <button type="submit" className="px-4 py-1.5 rounded-lg bg-emerald-700 text-white font-semibold cursor-pointer">ส่งให้{orgTerms.guardian}ลงนาม</button>
               </div>
         </form>
       </BaseModal>
@@ -446,7 +455,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
       <BaseModal
         isOpen={showCategoryModal}
         onClose={() => setShowCategoryModal(false)}
-        title="ตั้งค่าหมวดประกาศโรงเรียน (Admin)"
+        title={`ตั้งค่าหมวดประกาศ${orgTerms.orgUnit} (${orgTerms.adminLabel})`}
         icon={<Sliders className="w-4 h-4 text-[var(--color-primary-text)]" />}
         maxWidthClass="max-w-md"
         zIndexClass="z-50"

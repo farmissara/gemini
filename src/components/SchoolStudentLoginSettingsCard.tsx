@@ -25,6 +25,7 @@ import { School, AppLanguage } from '../types';
 import { QrCodeMatrix } from './QrCodeMatrix';
 import { getSupabaseClient } from '../lib/supabase';
 import { normalizeSchoolStudentIdPolicy } from '../lib/studentIdPolicy';
+import { getOrgTerms } from '../lib/orgTerminology';
 import { BaseModal } from './common/BaseModal';
 
 interface SchoolStudentLoginSettingsCardProps {
@@ -53,6 +54,11 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
   lang,
   onUpdateSchool,
 }) => {
+  const orgTerms = useMemo(
+    () => getOrgTerms(activeSchool.organizationType, lang),
+    [activeSchool.organizationType, lang]
+  );
+  const isSchoolOrg = orgTerms.orgType === 'school';
   const initialPolicy = useMemo(() => normalizeSchoolStudentIdPolicy(activeSchool), [activeSchool]);
   // Login identifier preference
   const [identifierType, setIdentifierType] = useState<'student_id_only' | 'email_only' | 'both'>(
@@ -65,7 +71,8 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
     activeSchool.studentDefaultPasswordType || 'student_id'
   );
   const [passwordNote, setPasswordNote] = useState<string>(
-    activeSchool.studentDefaultPasswordNote || 'ใช้รหัสนักเรียนเป็นรหัสผ่านเริ่มต้น (เมื่อเข้าครั้งแรก ระบบจะให้ตั้งรหัสผ่านใหม่อย่างน้อย 8 ตัวอักษร)'
+    activeSchool.studentDefaultPasswordNote ||
+      `ใช้${orgTerms.memberIdLabel}เป็นรหัสผ่านเริ่มต้น (เมื่อเข้าครั้งแรก ระบบจะให้ตั้งรหัสผ่านใหม่อย่างน้อย 8 ตัวอักษร)`
   );
   const [studentIdMinLength, setStudentIdMinLength] = useState<number>(initialPolicy.minLength);
   const [studentIdMaxLength, setStudentIdMaxLength] = useState<number>(initialPolicy.maxLength);
@@ -136,7 +143,7 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
       }
       setShortCodeAvailability(data ? 'available' : 'taken');
       setShortCodeAvailabilityMessage(
-        data ? 'รหัสนี้ยังว่าง สามารถใช้ได้' : 'มีโรงเรียนอื่นใช้รหัสนี้แล้ว กรุณาเลือกตัวย่ออื่น'
+        data ? 'รหัสนี้ยังว่าง สามารถใช้ได้' : `มี${orgTerms.orgUnit}อื่นใช้รหัสนี้แล้ว กรุณาเลือกตัวย่ออื่น`
       );
     }, 350);
 
@@ -144,9 +151,9 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
       current = false;
       window.clearTimeout(timeout);
     };
-  }, [activeSchool.id, customSlug]);
+  }, [activeSchool.id, customSlug, orgTerms.orgUnit]);
 
-  // Dedicated School Login Link
+  // Dedicated Org Login Link
   const schoolLoginUrl = useMemo(() => {
     if (typeof window === 'undefined') return '';
     const origin = window.location.origin;
@@ -168,22 +175,22 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
   const handleSave = async () => {
     const shortCode = customSlug.trim();
     if (shortCode.length < 2 || shortCode.length > 16) {
-      setSaveError('รหัสโรงเรียนต้องมีความยาว 2–16 ตัวอักษร');
+      setSaveError(`${orgTerms.orgCodeLabel}ต้องมีความยาว 2–16 ตัวอักษร`);
       return;
     }
     if (shortCodeAvailability !== 'available') {
       setSaveError(
         shortCodeAvailability === 'taken'
-          ? 'รหัสโรงเรียนนี้มีผู้ใช้งานแล้ว กรุณาเลือกตัวย่ออื่น'
+          ? `${orgTerms.orgCodeLabel}นี้มีผู้ใช้งานแล้ว กรุณาเลือกตัวย่ออื่น`
           : shortCodeAvailability === 'error'
-          ? shortCodeAvailabilityMessage || 'ตรวจสอบรหัสโรงเรียนไม่สำเร็จ กรุณาลองใหม่'
-          : 'กำลังตรวจสอบรหัสโรงเรียน กรุณารอสักครู่แล้วกดบันทึกอีกครั้ง'
+          ? shortCodeAvailabilityMessage || `ตรวจสอบ${orgTerms.orgCodeLabel}ไม่สำเร็จ กรุณาลองใหม่`
+          : `กำลังตรวจสอบ${orgTerms.orgCodeLabel} กรุณารอสักครู่แล้วกดบันทึกอีกครั้ง`
       );
       return;
     }
 
     if (studentIdMinLength < 1 || studentIdMinLength > 20 || studentIdMaxLength < studentIdMinLength || studentIdMaxLength > 30) {
-      setSaveError('ความยาวรหัสนักเรียนขั้นต่ำต้องอยู่ระหว่าง 1–20 ตัว และไม่มากกว่าความยาวสูงสุด (ไม่เกิน 30 ตัว)');
+      setSaveError(`ความยาว${orgTerms.memberIdLabel}ขั้นต่ำต้องอยู่ระหว่าง 1–20 ตัว และไม่มากกว่าความยาวสูงสุด (ไม่เกิน 30 ตัว)`);
       return;
     }
 
@@ -204,7 +211,7 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
     };
 
     try {
-      if (!onUpdateSchool) throw new Error('ไม่พบฟังก์ชันบันทึกการตั้งค่าโรงเรียน');
+      if (!onUpdateSchool) throw new Error(`ไม่พบฟังก์ชันบันทึกการตั้งค่า${orgTerms.orgUnit}`);
       await onUpdateSchool(updates);
       try {
         localStorage.setItem(`eduverse_school_login_config_${activeSchool.id}`, JSON.stringify(updates));
@@ -217,7 +224,7 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
       const message = err instanceof Error ? err.message : '';
       setSaveError(
         /duplicate key|schools_custom_login_slug_unique_lower_idx|23505/i.test(message)
-          ? 'รหัสโรงเรียนแบบสั้นนี้ถูกใช้งานแล้ว กรุณาเลือกรหัสอื่น'
+          ? `${orgTerms.orgCodeLabel}แบบสั้นนี้ถูกใช้งานแล้ว กรุณาเลือกรหัสอื่น`
           : message || 'ไม่สามารถบันทึกการตั้งค่าลงฐานข้อมูลได้'
       );
     } finally {
@@ -231,7 +238,7 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
       {saveSuccess && (
         <div className="p-3.5 rounded-xl bg-emerald-100 dark:bg-emerald-950 border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200 text-xs font-bold flex items-center gap-2 shadow-xs animate-in fade-in">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-          <span>บันทึกการตั้งค่าระบบล็อกอินนักเรียนและลิงก์เฉพาะโรงเรียนเรียบร้อยแล้ว</span>
+          <span>บันทึกการตั้งค่าระบบล็อกอิน{orgTerms.member}และลิงก์เฉพาะ{orgTerms.orgUnit}เรียบร้อยแล้ว</span>
         </div>
       )}
       {saveError && (
@@ -247,14 +254,17 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-xs text-xs font-bold text-white border border-white/20">
               <GraduationCap className="w-3.5 h-3.5 text-amber-300" />
-              <span>ทางเข้าโรงเรียนจุดเดียว · Student &amp; Parent Authentication Portal</span>
+              <span>
+                ทางเข้า{orgTerms.orgUnit}จุดเดียว ·{' '}
+                {isSchoolOrg ? 'Student & Parent Authentication Portal' : `${orgTerms.roleLabels.student} & ${orgTerms.roleLabels.parent} Portal`}
+              </span>
             </div>
             <h2 className="text-xl md:text-2xl font-extrabold tracking-tight">
-              ตั้งค่าการล็อกอินนักเรียน-ผู้ปกครอง &amp; ลิงก์เฉพาะโรงเรียน
+              ตั้งค่าการล็อกอิน{orgTerms.member}-{orgTerms.guardian} &amp; ลิงก์เฉพาะ{orgTerms.orgUnit}
             </h2>
             <p className="text-xs md:text-sm text-blue-100 max-w-2xl leading-relaxed">
-              ลิงก์และ QR Code เดียวกันนี้ใช้เข้าสู่ระบบได้ทั้ง <strong>นักเรียน</strong> (รหัสนักเรียน/อีเมล) และ{' '}
-              <strong>ผู้ปกครอง</strong> (เบอร์โทรศัพท์หรือรหัสนักเรียนของบุตรหลาน โดยไม่ต้องมีอีเมล)
+              ลิงก์และ QR Code เดียวกันนี้ใช้เข้าสู่ระบบได้ทั้ง <strong>{orgTerms.member}</strong> ({orgTerms.memberIdLabel}/อีเมล) และ{' '}
+              <strong>{orgTerms.guardian}</strong> (เบอร์โทรศัพท์หรือ{orgTerms.memberIdLabel} โดยไม่ต้องมีอีเมล)
             </p>
           </div>
 
@@ -283,17 +293,17 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
                 <KeyRound className="w-5 h-5 text-[var(--color-primary-text)]" />
                 <div>
                   <h3 className="text-sm font-bold text-[var(--color-text-title)]">
-                    1. เลือกรูปแบบชื่อผู้ใช้สำหรับนักเรียน (Student Username / Identifier)
+                    1. เลือกรูปแบบชื่อผู้ใช้สำหรับ{orgTerms.member} ({isSchoolOrg ? 'Student Username / Identifier' : 'Member Username / Identifier'})
                   </h3>
                   <p className="text-[11px] text-[var(--color-text-muted)]">
-                    เลือกวิธีที่นักเรียนใช้ระบุตัวตนในการล็อกอินเข้าสู่ระบบ
+                    เลือกวิธีที่{orgTerms.member}ใช้ระบุตัวตนในการล็อกอินเข้าสู่ระบบ
                   </p>
                 </div>
               </div>
             </div>
 
             <div className="grid grid-cols-1 gap-3">
-              {/* Option A: Student ID Only */}
+              {/* Option A: Member ID Only */}
               <label
                 className={`p-4 rounded-xl border-2 transition cursor-pointer flex items-start gap-3.5 ${
                   identifierType === 'student_id_only'
@@ -312,19 +322,19 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
                 <div className="space-y-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-xs font-extrabold text-[var(--color-text-title)]">
-                      รหัสนักเรียน + รหัสผ่าน (Student ID Only)
+                      {orgTerms.memberIdLabel} + รหัสผ่าน ({isSchoolOrg ? 'Student ID Only' : 'Member ID Only'})
                     </span>
                     <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700">
-                      แนะนำสำหรับโรงเรียน
+                      แนะนำสำหรับ{orgTerms.orgUnit}
                     </span>
                   </div>
                   <p className="text-[11px] text-[var(--color-text-body)] leading-relaxed">
-                    นักเรียนใช้รหัสประจำตัวนักเรียนของโรงเรียน (เช่น <code className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 font-mono font-bold text-blue-600">{studentIdExample || '1001'}</code>) คู่กับรหัสผ่าน โดยไม่ต้องมีอีเมล สะดวกสำหรับนักเรียนประถมและมัธยม
+                    {orgTerms.member}ใช้รหัสประจำตัวของ{orgTerms.orgUnit} (เช่น <code className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 font-mono font-bold text-blue-600">{studentIdExample || '1001'}</code>) คู่กับรหัสผ่าน โดยไม่ต้องมีอีเมล สะดวกสำหรับ{orgTerms.memberPlural}ทุกคน
                   </p>
                 </div>
               </label>
 
-              {/* Option B: Both Student ID & Email */}
+              {/* Option B: Both Member ID & Email */}
               <label
                 className={`p-4 rounded-xl border-2 transition cursor-pointer flex items-start gap-3.5 ${
                   identifierType === 'both'
@@ -343,14 +353,14 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
                 <div className="space-y-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-xs font-extrabold text-[var(--color-text-title)]">
-                      ใช้ได้ทั้งรหัสนักเรียน หรือ อีเมล (Both Student ID &amp; Email)
+                      ใช้ได้ทั้ง{orgTerms.memberIdLabel} หรือ อีเมล ({isSchoolOrg ? 'Both Student ID & Email' : 'Both ID & Email'})
                     </span>
                     <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-200 border border-blue-300 dark:border-blue-700">
                       ยืดหยุ่นสูงสุด
                     </span>
                   </div>
                   <p className="text-[11px] text-[var(--color-text-body)] leading-relaxed">
-                    นักเรียนสามารถเลือกกรอกรหัสนักเรียน หรืออีเมลโรงเรียน/ส่วนตัว ในช่องชื่อผู้ใช้เดียวกันได้เลยตามความสะดวก
+                    {orgTerms.member}สามารถเลือกกรอก{orgTerms.memberIdLabel} หรืออีเมล{orgTerms.orgUnit}/ส่วนตัว ในช่องชื่อผู้ใช้เดียวกันได้เลยตามความสะดวก
                   </p>
                 </div>
               </label>
@@ -378,21 +388,21 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
                     </span>
                   </div>
                   <p className="text-[11px] text-[var(--color-text-body)] leading-relaxed">
-                    บังคับให้นักเรียนใช้อีเมลในการเข้าสู่ระบบเท่านั้น เหมาะสำหรับโรงเรียนที่มี Google Workspace for Education หรือ Microsoft 365 ให้นักเรียนทุกคน
+                    บังคับให้{orgTerms.member}ใช้อีเมลในการเข้าสู่ระบบเท่านั้น เหมาะสำหรับ{orgTerms.orgUnit}ที่มี Google Workspace หรือ Microsoft 365 ให้{orgTerms.memberPlural}ทุกคน
                   </p>
                 </div>
               </label>
             </div>
 
-            {/* Per-School Student ID Format Rules */}
+            {/* Per-Org Member ID Format Rules */}
             <div className="pt-3 border-t border-[var(--color-border)] space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h4 className="text-xs font-bold text-[var(--color-text-title)]">
-                    เงื่อนไขความยาวและรูปแบบรหัสนักเรียนของโรงเรียน (Student ID Rules)
+                    เงื่อนไขความยาวและรูปแบบ{orgTerms.memberIdLabel}ของ{orgTerms.orgUnit} ({isSchoolOrg ? 'Student ID Rules' : 'Member ID Rules'})
                   </h4>
                   <p className="text-[11px] text-[var(--color-text-muted)]">
-                    ตั้งค่าให้ตรงกับรหัสนักเรียนจริงของโรงเรียน เช่น 4 หลัก (1001), 5 หลัก (69001) หรือรหัสที่มีตัวอักษร
+                    ตั้งค่าให้ตรงกับ{orgTerms.memberIdLabel}จริงของ{orgTerms.orgUnit} เช่น 4 หลัก (1001), 5 หลัก (69001) หรือรหัสที่มีตัวอักษร
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -479,10 +489,10 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
                 <LinkIcon className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                 <div>
                   <h3 className="text-sm font-bold text-[var(--color-text-title)]">
-                    2. ลิงก์เข้าสู่ระบบเฉพาะโรงเรียน (ใช้ได้ทั้งนักเรียนและผู้ปกครอง)
+                    2. ลิงก์เข้าสู่ระบบเฉพาะ{orgTerms.orgUnit} (ใช้ได้ทั้ง{orgTerms.member}และ{orgTerms.guardian})
                   </h3>
                   <p className="text-[11px] text-[var(--color-text-muted)]">
-                    ลิงก์นี้จะเชื่อมต่อโรงเรียนโดยตรง นักเรียนและผู้ปกครองสลับบทบาทเข้าสู่ระบบได้ในจุดเดียวโดยไม่ต้องค้นหาชื่อโรงเรียนหรือใช้อีเมล
+                    ลิงก์นี้จะเชื่อมต่อ{orgTerms.orgUnit}โดยตรง {orgTerms.member}และ{orgTerms.guardian}สลับบทบาทเข้าสู่ระบบได้ในจุดเดียวโดยไม่ต้องค้นหาชื่อ{orgTerms.orgUnit}หรือใช้อีเมล
                   </p>
                 </div>
               </div>
@@ -491,7 +501,7 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
             <div className="space-y-3">
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-[var(--color-text-title)]">
-                  ตัวย่อโรงเรียนภาษาอังกฤษ (รหัสสำหรับนักเรียนและผู้ปกครอง)
+                  ตัวย่อ{orgTerms.orgUnit}ภาษาอังกฤษ (รหัสสำหรับ{orgTerms.member}และ{orgTerms.guardian})
                 </label>
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-mono text-[var(--color-text-muted)] px-3 py-2 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] shrink-0">
@@ -506,12 +516,12 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
                       setSaveSuccess(false);
                     }}
                     maxLength={16}
-                    placeholder="เช่น bpk, bkkw หรือ skt01"
+                    placeholder="เช่น bpk, org01 หรือ team01"
                     className="w-full px-3 py-2 text-xs font-mono font-bold rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] outline-none focus:ring-2 focus:ring-[var(--color-primary)]"
                   />
                 </div>
                 <p className="text-[11px] text-[var(--color-text-muted)]">
-                  ผู้ดูแลโรงเรียนเลือกตัวย่อได้เอง ระบบตรวจสอบรหัสซ้ำให้อัตโนมัติ รหัสเดิมยังใช้ได้ (2–16 ตัวอักษร)
+                  {orgTerms.adminLabel}เลือกตัวย่อได้เอง ระบบตรวจสอบรหัสซ้ำให้อัตโนมัติ รหัสเดิมยังใช้ได้ (2–16 ตัวอักษร)
                 </p>
                 <p
                   aria-live="polite"
@@ -534,7 +544,7 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
                 <div className="flex items-center justify-between text-[11px] text-slate-300">
                   <span className="font-bold flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                    <span>ลิงก์ทางเข้า {activeSchool.nameTh} (นักเรียน &amp; ผู้ปกครอง):</span>
+                    <span>ลิงก์ทางเข้า {activeSchool.nameTh} ({orgTerms.member} &amp; {orgTerms.guardian}):</span>
                   </span>
                   <span className="text-[10px] text-emerald-400 font-mono font-bold">พร้อมใช้งาน</span>
                 </div>
@@ -571,7 +581,7 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
                     className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs transition"
                   >
                     <QrCode className="w-3.5 h-3.5" />
-                    <span>พิมพ์ / แสดง QR Code โรงเรียน</span>
+                    <span>พิมพ์ / แสดง QR Code {orgTerms.orgUnit}</span>
                   </button>
                 </div>
               </div>
@@ -582,7 +592,7 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
           <div className="bg-[var(--color-card)] border border-[var(--color-border)] rounded-2xl p-5 shadow-xs space-y-4">
             <h3 className="text-sm font-bold text-[var(--color-text-title)] flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-              <span>3. นโยบายและคำแนะนำรหัสผ่านเริ่มต้นสำหรับนักเรียน (Student Password Policy)</span>
+              <span>3. นโยบายและคำแนะนำรหัสผ่านเริ่มต้นสำหรับ{orgTerms.member} ({isSchoolOrg ? 'Student Password Policy' : 'Member Password Policy'})</span>
             </h3>
 
             <div className="space-y-3">
@@ -599,16 +609,16 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
                       } else if (next === 'student_id') {
                         setPasswordNote(
                           shortIdPasswordPrefix.trim()
-                            ? `รหัสผ่านเริ่มต้นคือ "${shortIdPasswordPrefix.trim()}" + รหัสนักเรียน (เช่น ${shortIdPasswordPrefix.trim()}${studentIdExample || '1001'})`
-                            : 'ใช้รหัสนักเรียนเป็นรหัสผ่านเริ่มต้น (เมื่อเข้าครั้งแรก ระบบจะให้ตั้งรหัสผ่านใหม่อย่างน้อย 8 ตัวอักษร)'
+                            ? `รหัสผ่านเริ่มต้นคือ "${shortIdPasswordPrefix.trim()}" + ${orgTerms.memberIdLabel} (เช่น ${shortIdPasswordPrefix.trim()}${studentIdExample || '1001'})`
+                            : `ใช้${orgTerms.memberIdLabel}เป็นรหัสผ่านเริ่มต้น (เมื่อเข้าครั้งแรก ระบบจะให้ตั้งรหัสผ่านใหม่อย่างน้อย 8 ตัวอักษร)`
                         );
                       }
                     }}
                     className="w-full px-3 py-2 text-xs rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] outline-none"
                   >
-                    <option value="student_id">ใช้รหัสนักเรียนเป็นรหัสผ่านเริ่มต้น (แนะนำ · ตั้งรหัสใหม่เมื่อเข้าครั้งแรก)</option>
+                    <option value="student_id">ใช้{orgTerms.memberIdLabel}เป็นรหัสผ่านเริ่มต้น (แนะนำ · ตั้งรหัสใหม่เมื่อเข้าครั้งแรก)</option>
                     <option value="birthdate">วันเดือนปีเกิด พ.ศ. 8 หลัก (ววดดปปปป เช่น 12042551)</option>
-                    <option value="custom">รหัสผ่านที่โรงเรียนกำหนดเอง (Default Password)</option>
+                    <option value="custom">รหัสผ่านที่{orgTerms.orgUnit}กำหนดเอง (Default Password)</option>
                     <option value="pin">เลขประจำตัวประชาชน 4 ตัวท้าย</option>
                   </select>
                 </label>
@@ -623,19 +633,19 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
                       const prefix = e.target.value.replace(/\s+/g, '');
                       setShortIdPasswordPrefix(prefix);
                     }}
-                    placeholder="เว้นว่าง หรือใส่เช่น 00 / std"
+                    placeholder="เว้นว่าง หรือใส่เช่น 00 / id"
                     className="w-full px-3 py-2 text-xs font-mono rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] outline-none"
                   />
                 </label>
               </div>
 
               <label className="block space-y-1 text-xs font-bold text-[var(--color-text-title)]">
-                <span>ข้อความแนะนำนักเรียนในหน้าเข้าสู่ระบบ</span>
+                <span>ข้อความแนะนำ{orgTerms.member}ในหน้าเข้าสู่ระบบ</span>
                 <input
                   type="text"
                   value={passwordNote}
                   onChange={(e) => setPasswordNote(e.target.value)}
-                  placeholder="เช่น ใช้รหัสนักเรียน 4 หลัก หรือ วันเดือนปีเกิด 8 หลัก"
+                  placeholder={`เช่น ใช้${orgTerms.memberIdLabel} 4 หลัก หรือ วันเดือนปีเกิด 8 หลัก`}
                   className="w-full px-3 py-2 text-xs rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] outline-none"
                 />
               </label>
@@ -644,10 +654,10 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
                 <Info className="w-4 h-4 shrink-0 text-blue-600 dark:text-blue-400 mt-0.5" />
                 <div className="space-y-1">
                   <p>
-                    <strong>รหัสนักเรียนใช้เป็นชื่อผู้ใช้ได้ทุกความยาว (เช่น 4 หลัก)</strong> ส่วนรหัสผ่านเริ่มต้น: หากระบบ Auth ตั้งขั้นต่ำไว้ที่ 6 ตัวอักษร โรงเรียนที่ใช้รหัส 4 หลักสามารถใส่คำนำหน้า (เช่น <code className="px-1 rounded bg-white/70 dark:bg-slate-800 font-mono">00</code> เพื่อให้รหัสผ่านแรกเข้าเป็น <code className="px-1 rounded bg-white/70 dark:bg-slate-800 font-mono">00{studentIdExample || '1001'}</code>) หรือใช้วันเดือนปีเกิด 8 หลักได้ทันที และเมื่อนักเรียนเข้าสู่ระบบครั้งแรก ระบบจะให้ตั้งรหัสผ่านใหม่อย่างน้อย 8 ตัวอักษร
+                    <strong>{orgTerms.memberIdLabel}ใช้เป็นชื่อผู้ใช้ได้ทุกความยาว (เช่น 4 หลัก)</strong> ส่วนรหัสผ่านเริ่มต้น: หากระบบ Auth ตั้งขั้นต่ำไว้ที่ 6 ตัวอักษร {orgTerms.orgUnit}ที่ใช้รหัส 4 หลักสามารถใส่คำนำหน้า (เช่น <code className="px-1 rounded bg-white/70 dark:bg-slate-800 font-mono">00</code> เพื่อให้รหัสผ่านแรกเข้าเป็น <code className="px-1 rounded bg-white/70 dark:bg-slate-800 font-mono">00{studentIdExample || '1001'}</code>) หรือใช้วันเดือนปีเกิด 8 หลักได้ทันที และเมื่อ{orgTerms.member}เข้าสู่ระบบครั้งแรก ระบบจะให้ตั้งรหัสผ่านใหม่อย่างน้อย 8 ตัวอักษร
                   </p>
                   <p className="opacity-90">
-                    ข้อความแนะนำนี้จะปรากฏใต้ช่องกรอกรหัสผ่านในหน้าล็อกอินนักเรียน เพื่อช่วยให้นักเรียนเข้าสู่ระบบด้วยตนเองได้ถูกต้อง
+                    ข้อความแนะนำนี้จะปรากฏใต้ช่องกรอกรหัสผ่านในหน้าล็อกอิน{orgTerms.member} เพื่อช่วยให้{orgTerms.member}เข้าสู่ระบบด้วยตนเองได้ถูกต้อง
                   </p>
                 </div>
               </div>
@@ -655,16 +665,16 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
           </div>
         </div>
 
-        {/* Right Column: QR Code & Live Student Login Preview (5 cols) */}
+        {/* Right Column: QR Code & Live Login Preview (5 cols) */}
         <div className="lg:col-span-5 space-y-4">
           <div className="sticky top-4 space-y-4">
-            {/* Student QR Card */}
+            {/* Org QR Card */}
             <div className="bg-[var(--color-card)] border-2 border-blue-500/30 rounded-2xl p-5 shadow-lg space-y-4 text-center">
               <div className="flex items-center justify-between border-b border-[var(--color-border)] pb-3">
                 <div className="flex items-center gap-2">
                   <QrCode className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                   <h4 className="text-xs font-extrabold text-[var(--color-text-title)] uppercase tracking-wider">
-                    QR Code ทางเข้าโรงเรียน (นักเรียน &amp; ผู้ปกครอง)
+                    QR Code ทางเข้า{orgTerms.orgUnit} ({orgTerms.member} &amp; {orgTerms.guardian})
                   </h4>
                 </div>
                 <button
@@ -688,12 +698,12 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
                   {activeSchool.nameTh}
                 </div>
                 <div className="text-[11px] text-[var(--color-text-muted)] font-mono">
-                  รหัสโรงเรียน: {customSlug ? customSlug.toUpperCase() : 'ยังไม่กำหนด'}
+                  {orgTerms.orgCodeLabel}: {customSlug ? customSlug.toUpperCase() : 'ยังไม่กำหนด'}
                 </div>
               </div>
 
               <p className="text-[11px] text-[var(--color-text-muted)] leading-relaxed">
-                นำไปติดที่บอร์ดประชาสัมพันธ์ หน้าสมุดบันทึกนักเรียน หรือส่งในกลุ่ม LINE ห้องเรียน ได้ทั้งนักเรียนและผู้ปกครอง (ผู้ปกครองไม่ต้องใช้อีเมล)
+                นำไปติดที่บอร์ดประชาสัมพันธ์ จุดลงทะเบียน หรือส่งในกลุ่ม LINE {orgTerms.groupSub} ได้ทั้ง{orgTerms.member}และ{orgTerms.guardian} ({orgTerms.guardian}ไม่ต้องใช้อีเมล)
               </p>
             </div>
 
@@ -712,7 +722,7 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
                       previewRole === 'student' ? 'bg-blue-600 text-white' : 'text-[var(--color-text-muted)]'
                     }`}
                   >
-                    นักเรียน
+                    {orgTerms.roleLabels.student}
                   </button>
                   <button
                     type="button"
@@ -721,7 +731,7 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
                       previewRole === 'parent' ? 'bg-emerald-700 text-white' : 'text-[var(--color-text-muted)]'
                     }`}
                   >
-                    ผู้ปกครอง
+                    {orgTerms.roleLabels.parent}
                   </button>
                 </div>
               </div>
@@ -747,8 +757,8 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
                       previewRole === 'parent' ? 'text-emerald-700 dark:text-emerald-300' : 'text-blue-700 dark:text-blue-300'
                     }`}>
                       {previewRole === 'parent'
-                        ? 'ระบบผู้ปกครอง (ไม่ต้องใช้อีเมล · Parent Portal)'
-                        : 'ระบบเข้าสู่ระบบนักเรียน (Student Portal)'}
+                        ? `${orgTerms.portalTitle} (ไม่ต้องใช้อีเมล)`
+                        : `ระบบเข้าสู่ระบบ${orgTerms.member} (${isSchoolOrg ? 'Student Portal' : 'Member Portal'})`}
                     </div>
                   </div>
                 </div>
@@ -756,18 +766,18 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
                 <div className="space-y-1">
                   <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
                     {previewRole === 'parent'
-                      ? 'เบอร์โทรศัพท์ผู้ปกครอง หรือ รหัสนักเรียนของบุตรหลาน'
+                      ? `เบอร์โทรศัพท์${orgTerms.guardian} หรือ ${orgTerms.memberIdLabel}`
                       : identifierType === 'student_id_only'
-                      ? 'รหัสนักเรียน (Student ID)'
+                      ? `${orgTerms.memberIdLabel}`
                       : identifierType === 'email_only'
-                      ? 'อีเมลนักเรียน (Email Address)'
-                      : 'รหัสนักเรียน หรือ อีเมล (Student ID or Email)'}
+                      ? `อีเมล${orgTerms.member} (Email Address)`
+                      : `${orgTerms.memberIdLabel} หรือ อีเมล`}
                   </div>
                   <div className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 font-mono text-[11px] text-slate-400">
                     {previewRole === 'parent'
                       ? `เช่น 0812345678 หรือ ${studentIdExample || '1001'}`
                       : identifierType === 'email_only'
-                      ? 'student@school.ac.th'
+                      ? (isSchoolOrg ? 'student@school.ac.th' : 'member@organization.co.th')
                       : `เช่น ${studentIdExample || '1001'} (${studentIdMinLength === studentIdMaxLength ? `${studentIdMinLength} ตัว` : `${studentIdMinLength}–${studentIdMaxLength} ตัว`})`}
                   </div>
                 </div>
@@ -780,7 +790,7 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
                   <div className="text-[10px] text-amber-600 dark:text-amber-400 font-medium">
                     💡 คำแนะนำ:{' '}
                     {previewRole === 'parent'
-                      ? 'ใช้เบอร์โทรผู้ปกครอง หรือรหัสนักเรียนเป็นรหัสผ่านเริ่มต้น (เมื่อเข้าครั้งแรกจะให้ตั้งรหัสผ่านส่วนตัว)'
+                      ? `ใช้เบอร์โทร${orgTerms.guardian} หรือ${orgTerms.memberIdLabel}เป็นรหัสผ่านเริ่มต้น (เมื่อเข้าครั้งแรกจะให้ตั้งรหัสผ่านส่วนตัว)`
                       : passwordNote}
                   </div>
                 </div>
@@ -788,7 +798,7 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
                 <div className={`p-2 rounded-lg text-white font-bold text-center text-xs shadow-xs ${
                   previewRole === 'parent' ? 'bg-emerald-700' : 'bg-blue-600'
                 }`}>
-                  {previewRole === 'parent' ? 'เข้าสู่ระบบผู้ปกครอง' : 'เข้าสู่ระบบนักเรียน'}
+                  {previewRole === 'parent' ? `เข้าสู่ระบบ${orgTerms.roleLabels.parent}` : `เข้าสู่ระบบ${orgTerms.roleLabels.student}`}
                 </div>
               </div>
             </div>
@@ -800,7 +810,7 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
       <BaseModal
         isOpen={showQrPrintModal}
         onClose={() => setShowQrPrintModal(false)}
-        title="แผ่นป้าย QR Code ประจำโรงเรียน (นักเรียน &amp; ผู้ปกครอง)"
+        title={`แผ่นป้าย QR Code ประจำ${orgTerms.orgUnit} (${orgTerms.member} & ${orgTerms.guardian})`}
         icon={<Printer className="w-5 h-5 text-blue-600" />}
         maxWidthClass="max-w-md"
         showMobileHandle
@@ -831,7 +841,7 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
                 <span>{activeSchool.nameTh}</span>
               </div>
               <h2 className="text-lg font-black text-slate-900">
-                สแกนเข้าสู่ระบบโรงเรียน (นักเรียน &amp; ผู้ปกครอง)
+                สแกนเข้าสู่ระบบ{orgTerms.orgUnit} ({orgTerms.member} &amp; {orgTerms.guardian})
               </h2>
               <div className="p-3 bg-white rounded-2xl shadow-md border border-slate-200">
                 <QrCodeMatrix
@@ -842,13 +852,13 @@ export const SchoolStudentLoginSettingsCard: React.FC<SchoolStudentLoginSettings
               </div>
               <div className="space-y-1 text-xs">
                 <div className="font-bold text-slate-800">
-                  นักเรียน: ใช้รหัสนักเรียน{identifierType !== 'student_id_only' ? ' หรืออีเมล' : ''} · ผู้ปกครอง: ใช้เบอร์โทร หรือรหัสนักเรียนบุตรหลาน
+                  {orgTerms.member}: ใช้{orgTerms.memberIdLabel}{identifierType !== 'student_id_only' ? ' หรืออีเมล' : ''} · {orgTerms.guardian}: ใช้เบอร์โทร หรือ{orgTerms.memberIdLabel}
                 </div>
                 <div className="text-[11px] text-slate-500">
                   รหัสผ่านเริ่มต้น: {passwordNote}
                 </div>
                 <div className="font-mono text-[10px] text-blue-700 pt-1">
-                  รหัสโรงเรียน: {customSlug ? customSlug.toUpperCase() : 'ยังไม่กำหนด'}
+                  {orgTerms.orgCodeLabel}: {customSlug ? customSlug.toUpperCase() : 'ยังไม่กำหนด'}
                 </div>
               </div>
             </div>

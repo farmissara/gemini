@@ -2,6 +2,7 @@ import React from 'react';
 import { Student, StudentStatus } from '../../types';
 import { STUDENT_STATUS_DETAILS } from '../../data/studentAcademicData';
 import { StatusBadge, type StatusBadgeStatus } from '../../components/common/StatusBadge';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface StudentsAnalyticsTabProps {
   students: Student[];
@@ -22,20 +23,27 @@ export const StudentsAnalyticsTab: React.FC<StudentsAnalyticsTabProps> = ({
   onFilterByStatus,
   onFilterByGrade,
 }) => {
+  const { orgType, isSchool, terms } = useOrgTerminology('th');
+  const activeStatusLabel = isSchool ? 'กำลังศึกษา' : 'ปฏิบัติงาน / ใช้งานอยู่';
+  const completedStatusLabel = isSchool
+    ? 'สำเร็จการศึกษาแล้ว'
+    : orgType === 'training_center'
+      ? 'สำเร็จการอบรมแล้ว'
+      : 'พ้นสภาพ / ย้ายออก';
   const uniqueRoomsCount = new Set(students.map((s) => s.room?.trim()).filter(Boolean)).size;
   return (
   <div className="flex-1 min-h-0 overflow-y-auto space-y-4 pr-1">
     {/* 1-Row Unified KPI Strip */}
     <div className="saas-kpi-strip grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[var(--color-border)]">
       <div className="saas-kpi-cell">
-        <div className="text-xs font-medium text-[var(--color-text-muted)]">นักเรียนทั้งหมด</div>
+        <div className="text-xs font-medium text-[var(--color-text-muted)]">{terms.memberPlural}ทั้งหมด</div>
         <div className="mt-1 text-2xl font-bold text-[var(--color-text-title)] tabular-nums">
           {students.length} <span className="text-xs font-normal text-[var(--color-text-muted)]">คน</span>
         </div>
-        <div className="mt-0.5 text-[11px] text-[var(--color-text-muted)]">ในทะเบียนโรงเรียนปัจจุบัน</div>
+        <div className="mt-0.5 text-[11px] text-[var(--color-text-muted)]">ในทะเบียน{terms.orgUnit}ปัจจุบัน</div>
       </div>
       <div className="saas-kpi-cell">
-        <div className="text-xs font-medium text-[var(--color-text-muted)]">กำลังศึกษา</div>
+        <div className="text-xs font-medium text-[var(--color-text-muted)]">{activeStatusLabel}</div>
         <div className="mt-1 text-2xl font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
           {activeStudentsCount} <span className="text-xs font-normal text-[var(--color-text-muted)]">คน</span>
         </div>
@@ -45,20 +53,22 @@ export const StudentsAnalyticsTab: React.FC<StudentsAnalyticsTabProps> = ({
         </div>
       </div>
       <div className="saas-kpi-cell">
-        <div className="text-xs font-medium text-[var(--color-text-muted)]">ห้องเรียนที่มีนักเรียน</div>
+        <div className="text-xs font-medium text-[var(--color-text-muted)]">{terms.groupSub}ที่มี{terms.member}</div>
         <div className="mt-1 text-2xl font-bold text-[var(--color-text-title)] tabular-nums">
-          {uniqueRoomsCount} <span className="text-xs font-normal text-[var(--color-text-muted)]">ห้อง</span>
+          {uniqueRoomsCount} <span className="text-xs font-normal text-[var(--color-text-muted)]">{isSchool ? 'ห้อง' : terms.groupSub}</span>
         </div>
         <div className="mt-0.5 text-[11px] text-[var(--color-text-muted)] tabular-nums">
-          ครอบคลุม {existingGradeLevels.length} ระดับชั้น
+          ครอบคลุม {existingGradeLevels.length} {terms.group}
         </div>
       </div>
       <div className="saas-kpi-cell">
-        <div className="text-xs font-medium text-[var(--color-text-muted)]">สำเร็จการศึกษาแล้ว</div>
+        <div className="text-xs font-medium text-[var(--color-text-muted)]">{completedStatusLabel}</div>
         <div className="mt-1 text-2xl font-bold text-[var(--color-text-title)] tabular-nums">
           {graduatedCount} <span className="text-xs font-normal text-[var(--color-text-muted)]">คน</span>
         </div>
-        <div className="mt-0.5 text-[11px] text-[var(--color-text-muted)]">บันทึกจบการศึกษาในระบบ</div>
+        <div className="mt-0.5 text-[11px] text-[var(--color-text-muted)]">
+          {isSchool ? 'บันทึกจบการศึกษาในระบบ' : 'บันทึกปิดสถานะในระบบ'}
+        </div>
       </div>
     </div>
 
@@ -66,7 +76,7 @@ export const StudentsAnalyticsTab: React.FC<StudentsAnalyticsTabProps> = ({
       {/* Status Breakdown */}
       <section className="lg:col-span-5 saas-card overflow-hidden">
         <div className="px-4 py-3 border-b border-[var(--color-border)] flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-[var(--color-text-title)]">สัดส่วนตามสถานะนักเรียน</h2>
+          <h2 className="text-sm font-semibold text-[var(--color-text-title)]">สัดส่วนตามสถานะ{terms.member}</h2>
           <span className="text-xs text-[var(--color-text-muted)] tabular-nums">{students.length} คน</span>
         </div>
         <div className="divide-y divide-[var(--color-border)]">
@@ -107,13 +117,17 @@ export const StudentsAnalyticsTab: React.FC<StudentsAnalyticsTabProps> = ({
       {/* Grade Level Breakdown */}
       <section className="lg:col-span-7 saas-card overflow-hidden">
         <div className="px-4 py-3 border-b border-[var(--color-border)] flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-[var(--color-text-title)]">จำนวนนักเรียนแยกตามระดับชั้น</h2>
+          <h2 className="text-sm font-semibold text-[var(--color-text-title)]">
+            จำนวน{terms.member}แยกตาม{terms.group}
+          </h2>
           <span className="text-xs text-[var(--color-text-muted)] tabular-nums">
-            {existingGradeLevels.length} ระดับชั้น
+            {existingGradeLevels.length} {terms.group}
           </span>
         </div>
         {existingGradeLevels.length === 0 ? (
-          <div className="p-6 text-center text-xs text-[var(--color-text-muted)]">ยังไม่มีข้อมูลระดับชั้นในโรงเรียน</div>
+          <div className="p-6 text-center text-xs text-[var(--color-text-muted)]">
+            ยังไม่มีข้อมูล{terms.group}ใน{terms.orgUnit}
+          </div>
         ) : (
           <div className="divide-y divide-[var(--color-border)]">
             {existingGradeLevels.map((grade) => {
@@ -143,7 +157,7 @@ export const StudentsAnalyticsTab: React.FC<StudentsAnalyticsTabProps> = ({
                       />
                     </div>
                     <div className="flex items-center gap-3 text-[11px] text-[var(--color-text-muted)] tabular-nums">
-                      <span>กำลังศึกษา {activeCount} คน</span>
+                      <span>{activeStatusLabel} {activeCount} คน</span>
                       <span aria-hidden="true">·</span>
                       <span>สัดส่วน {pct}%</span>
                     </div>

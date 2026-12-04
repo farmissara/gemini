@@ -41,6 +41,7 @@ import {
 } from '../lib/coordinationDesk';
 import { MASTER_SYSTEM_EMAIL } from '../lib/authDb';
 import { getModuleTone } from '../lib/moduleTheme';
+import { useOrgTerminology } from '../hooks/useOrgTerminology';
 
 interface AdminSuperAdminDeskViewProps {
   currentUser: AuthUser | null;
@@ -60,6 +61,10 @@ export const AdminSuperAdminDeskView: React.FC<AdminSuperAdminDeskViewProps> = (
   onUnreadCountChange,
 }) => {
   const isSuperAdmin = currentRole === 'super_admin';
+  const { isSchool, terms } = useOrgTerminology(lang, isSuperAdmin ? 'school' : activeSchool.organizationType);
+  const orgLabel = isSuperAdmin ? 'องค์กร / หน่วยงาน' : terms.orgUnit;
+  const orgPluralLabel = isSuperAdmin ? 'องค์กร / หน่วยงานทั้งหมด' : terms.orgPlural;
+  const adminRoleLabel = isSuperAdmin ? 'Admin องค์กร' : `Admin ${terms.orgUnit}`;
   const [messages, setMessages] = useState<AdminCoordinationMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedSchoolId, setSelectedSchoolId] = useState<string>(() =>
@@ -367,7 +372,7 @@ export const AdminSuperAdminDeskView: React.FC<AdminSuperAdminDeskViewProps> = (
       schoolId: targetSchool.id,
       schoolName: targetSchool.nameTh,
       senderRole: isSuperAdmin ? 'super_admin' : 'admin',
-      senderName: currentUser?.fullNameTh || currentUser?.fullNameEn || (isSuperAdmin ? 'Super Admin' : 'School Admin'),
+      senderName: currentUser?.fullNameTh || currentUser?.fullNameEn || (isSuperAdmin ? 'Super Admin' : adminRoleLabel),
       senderEmail: currentUser?.email || (isSuperAdmin ? MASTER_SYSTEM_EMAIL : targetSchool.email),
       channelType,
       priority,
@@ -440,7 +445,7 @@ export const AdminSuperAdminDeskView: React.FC<AdminSuperAdminDeskViewProps> = (
           <span className="inline-flex items-center gap-2 flex-wrap">
             <span className="inline-flex items-center gap-1">
               <ShieldCheck className="w-3.5 h-3.5" />
-              <span>ช่องทางประสานงานตรง Admin โรงเรียน ↔ Super Admin</span>
+              <span>ช่องทางประสานงานตรง {adminRoleLabel} ↔ Super Admin</span>
             </span>
             <span className="text-[11px] font-mono text-[var(--color-text-muted)] font-normal">
               · Master: {MASTER_SYSTEM_EMAIL}
@@ -449,10 +454,10 @@ export const AdminSuperAdminDeskView: React.FC<AdminSuperAdminDeskViewProps> = (
         }
         title={
           isSuperAdmin
-            ? 'ศูนย์รับเรื่อง & แชต/จดหมายประสานงานสถานศึกษา'
+            ? `ศูนย์รับเรื่อง & แชต/จดหมายประสานงาน${orgPluralLabel}`
             : `แชต & จดหมายประสานงานด่วนถึง Super Admin (${activeSchool.nameTh})`
         }
-        description="ส่งข้อความแชตด่วน หรือจดหมายราชการพร้อมแนบไฟล์เอกสาร PDF / Excel / รูปภาพ (สูงสุด 4 MB ต่อไฟล์) พร้อมติดตามสถานะการดำเนินการ"
+        description="ส่งข้อความแชตด่วน หรือหนังสือประสานงานพร้อมแนบไฟล์เอกสาร PDF / Excel / รูปภาพ (สูงสุด 4 MB ต่อไฟล์) พร้อมติดตามสถานะการดำเนินการ"
         actions={
           <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
             <div className="px-3 py-1.5 rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] text-center min-w-[78px]">
@@ -488,7 +493,7 @@ export const AdminSuperAdminDeskView: React.FC<AdminSuperAdminDeskViewProps> = (
             <div className="flex items-center justify-between px-1 pb-2 border-b border-[var(--color-border)]">
               <span className="text-xs font-bold text-[var(--color-text-title)] flex items-center gap-1.5">
                 <Building2 className="w-4 h-4 text-[var(--color-primary-text)]" />
-                <span>โรงเรียนในเครือข่าย ({schools.length})</span>
+                <span>{orgLabel}ในเครือข่าย ({schools.length})</span>
               </span>
             </div>
 
@@ -503,7 +508,7 @@ export const AdminSuperAdminDeskView: React.FC<AdminSuperAdminDeskViewProps> = (
             >
               <span className="flex items-center gap-2">
                 <Inbox className="w-3.5 h-3.5" />
-                <span>ทุกโรงเรียน (All Inbox)</span>
+                <span>{orgPluralLabel} (All Inbox)</span>
               </span>
               <span className="tabular-nums text-[11px] opacity-90">{messages.length}</span>
             </button>
@@ -767,7 +772,7 @@ export const AdminSuperAdminDeskView: React.FC<AdminSuperAdminDeskViewProps> = (
               <h2 className="text-sm font-bold text-[var(--color-text-title)] flex items-center gap-2">
                 <Send className="w-4 h-4 text-[var(--color-primary-text)]" />
                 <span>
-                  {isSuperAdmin ? 'ส่งข้อความ / หนังสือตอบกลับไปยัง Admin โรงเรียน' : 'ส่งข้อความด่วน / จดหมายถึง Super Admin'}
+                  {isSuperAdmin ? `ส่งข้อความ / หนังสือตอบกลับไปยัง ${adminRoleLabel}` : 'ส่งข้อความด่วน / จดหมายถึง Super Admin'}
                 </span>
               </h2>
             </div>
@@ -785,7 +790,7 @@ export const AdminSuperAdminDeskView: React.FC<AdminSuperAdminDeskViewProps> = (
 
             {isSuperAdmin && (
               <label className="block space-y-1 text-xs font-bold text-[var(--color-text-body)]">
-                <span>เลือกโรงเรียนผู้รับ</span>
+                <span>เลือก{orgLabel}ผู้รับ</span>
                 <select
                   value={composeSchoolId}
                   onChange={(e) => setComposeSchoolId(e.target.value)}
@@ -846,15 +851,17 @@ export const AdminSuperAdminDeskView: React.FC<AdminSuperAdminDeskViewProps> = (
             </div>
 
             <label className="block space-y-1 text-xs font-bold text-[var(--color-text-body)]">
-              <span>{channelType === 'letter' ? 'หัวเรื่องหนังสือ / จดหมายราชการ *' : 'หัวข้อ (ไม่บังคับ)'}</span>
+              <span>{channelType === 'letter' ? 'หัวเรื่องหนังสือ / จดหมายประสานงาน *' : 'หัวข้อ (ไม่บังคับ)'}</span>
               <input
                 type="text"
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
                 placeholder={
                   channelType === 'letter'
-                    ? 'เช่น ขออนุมัติปรับปรุงข้อมูลโรงเรียน / แจ้งปัญหาด่วน'
-                    : 'หัวข้อสั้นๆ เช่น สอบถามการนำเข้า DMC'
+                    ? `เช่น ขออนุมัติปรับปรุงข้อมูล${orgLabel} / แจ้งปัญหาด่วน`
+                    : isSchool
+                      ? 'หัวข้อสั้นๆ เช่น สอบถามการนำเข้า DMC'
+                      : `หัวข้อสั้นๆ เช่น สอบถามการตั้งค่าข้อมูล${orgLabel}`
                 }
                 className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-2 text-xs text-[var(--color-text-title)] focus:outline-none focus:border-[var(--color-primary)]"
               />

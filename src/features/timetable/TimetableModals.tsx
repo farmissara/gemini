@@ -48,6 +48,7 @@ import {
   UNASSIGNED_GRADE_LEVEL,
 } from './types';
 import { TimetableColorPicker } from './TimetableColorPicker';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface TimetableModalsProps {
   schoolId: string;
@@ -331,23 +332,24 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
   periodRosterTarget,
   onRecordPeriodAttendance,
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang);
   return (
     <>
       {!isPersonalViewer && selectedConflictSlotId && selectedSlotConflicts.length > 0 && (
         <div
           role="dialog"
           aria-modal="false"
-          aria-label="รายละเอียดข้อขัดแย้งตารางสอน"
+          aria-label={`รายละเอียดข้อขัดแย้ง${terms.operationsTitle}`}
           className="fixed bottom-20 left-3 z-[100] w-[min(28rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border border-amber-300 bg-[var(--color-card)] text-[var(--color-text-body)] shadow-2xl dark:border-amber-700 sm:left-5 md:bottom-5"
         >
           <div className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-3 py-2 dark:border-amber-800 dark:bg-amber-950/60">
             <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
             <div className="min-w-0 flex-1">
               <p className="text-xs font-bold text-amber-950 dark:text-amber-100">
-                ข้อขัดแย้งของคาบนี้ · {selectedSlotConflicts.length} คู่
+                ข้อขัดแย้งของ{terms.periodUnit}นี้ · {selectedSlotConflicts.length} คู่
               </p>
               <p className="text-[10px] text-amber-800 dark:text-amber-200">
-                กดรายการเพื่อเปิดรายละเอียดคาบที่เกี่ยวข้อง
+                กดรายการเพื่อเปิดรายละเอียด{terms.periodUnit}ที่เกี่ยวข้อง
               </p>
             </div>
             <button
@@ -363,8 +365,8 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
             {selectedSlotConflicts.map(({ key, slotA, slotB, reasons, overlapStart, overlapEnd }) => {
               const dayLabel = DAYS.find((day) => day.key === slotA.dayOfWeek)?.th || slotA.dayOfWeek;
               const periodLabel = slotA.periodNumber === slotB.periodNumber
-                ? `คาบ ${slotA.periodNumber}`
-                : `คาบ ${slotA.periodNumber} และ ${slotB.periodNumber}`;
+                ? `${terms.periodUnit} ${slotA.periodNumber}`
+                : `${terms.periodUnit} ${slotA.periodNumber} และ ${slotB.periodNumber}`;
               const overlapLabel = overlapStart !== null && overlapEnd !== null
                 ? `${formatTimeMinutes(overlapStart)}–${formatTimeMinutes(overlapEnd)}`
                 : 'เวลาเดียวกัน';
@@ -390,7 +392,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                         <span className="w-full truncate font-bold">
                           {slot.courseCode} · {slot.courseTitleTh}
                         </span>
-                        <span>ห้อง {slot.classRoom || 'ไม่ระบุ'} · ครู {formatSlotTeachersDisplay(slot)}</span>
+                        <span>{isSchool ? 'ห้อง' : terms.group} {slot.classRoom || 'ไม่ระบุ'} · {isSchool ? 'ครู' : terms.leader} {formatSlotTeachersDisplay(slot)}</span>
                       </button>
                     ))}
                   </div>
@@ -405,8 +407,8 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
         isOpen={Boolean(isAdmin && showPeriodSettings)}
         onClose={() => { if (!isSavingPeriods) setShowPeriodSettings(false); }}
         closeDisabled={isSavingPeriods}
-        title="ตั้งเวลาเรียนมาตรฐานของโรงเรียน"
-        subtitle="เฉพาะผู้ดูแลระบบโรงเรียนเท่านั้นที่กำหนดได้ มีผลกับตารางเรียนและการเช็คชื่อรายคาบ"
+        title={isSchool ? 'ตั้งเวลาเรียนมาตรฐานของโรงเรียน' : `ตั้งเวลา${terms.periodUnit}มาตรฐานของ${terms.orgUnit}`}
+        subtitle={`เฉพาะผู้ดูแลระบบ${terms.orgUnit}เท่านั้นที่กำหนดได้ มีผลกับ${terms.operationsTitle}และการเช็คชื่อราย${terms.periodUnit}`}
         icon={<Clock className="w-5 h-5 text-[var(--color-primary-text)]" />}
         maxWidthClass="max-w-xl"
         bodyClassName="flex-1 min-h-0 overflow-y-auto p-4"
@@ -426,7 +428,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
               disabled={isSavingPeriods}
               className="rounded-xl bg-[var(--color-primary)] px-4 py-2 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
             >
-              {isSavingPeriods ? 'กำลังบันทึก...' : 'บันทึกเวลาเรียน'}
+              {isSavingPeriods ? 'กำลังบันทึก...' : isSchool ? 'บันทึกเวลาเรียน' : 'บันทึกเวลา'}
             </button>
           </>
         }
@@ -434,7 +436,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
         <form id="timetable-period-settings-form" onSubmit={handleSavePeriodSettings} className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-[11px] text-[var(--color-text-muted)]">
-              เพิ่ม/ลบและเปลี่ยนชื่อได้ทั้งคาบเรียน (สูงสุด {MAX_LESSON_PERIODS} คาบ) และช่วงพัก
+              เพิ่ม/ลบและเปลี่ยนชื่อได้ทั้ง{terms.periodUnit} (สูงสุด {MAX_LESSON_PERIODS} {terms.periodUnit}) และช่วงพัก
             </p>
             <div className="flex items-center gap-1.5">
               <button
@@ -453,7 +455,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                 className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-[var(--color-primary)] px-2.5 py-1.5 text-[11px] font-bold text-white disabled:opacity-50 cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
-                เพิ่มคาบเรียน
+                เพิ่ม{terms.periodUnit}
               </button>
             </div>
           </div>
@@ -462,10 +464,10 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
           ).map((period) => (
             <div key={period.periodNumber} className={`grid grid-cols-[minmax(110px,1.2fr)_1fr_1fr_auto] items-center gap-2 rounded-xl border p-2.5 ${period.isBreak ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800' : 'bg-[var(--color-card-subtle)] border-[var(--color-border)]'}`}>
               <label className="text-[10px] text-[var(--color-text-muted)]">
-                {period.isBreak ? 'ชื่อช่วงพัก' : `ชื่อคาบ (${period.periodNumber})`}
+                {period.isBreak ? 'ชื่อช่วงพัก' : `ชื่อ${terms.periodUnit} (${period.periodNumber})`}
                 <input
                   type="text"
-                  value={period.labelTh ?? (period.isBreak ? 'พักกลางวัน' : `คาบ ${period.periodNumber}`)}
+                  value={period.labelTh ?? (period.isBreak ? 'พักกลางวัน' : `${terms.periodUnit} ${period.periodNumber}`)}
                   onChange={(event) => setPeriodDraft((prev) => prev.map((item) => item.periodNumber === period.periodNumber ? { ...item, labelTh: event.target.value } : item))}
                   className="mt-1 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-2 py-1.5 text-xs font-bold text-[var(--color-text-title)]"
                 />
@@ -494,7 +496,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                 type="button"
                 onClick={() => handleRemovePeriod(period.periodNumber)}
                 disabled={isSavingPeriods}
-                aria-label={`ลบ ${period.labelTh || `คาบที่ ${period.periodNumber}`}`}
+                aria-label={`ลบ ${period.labelTh || `${terms.periodUnit}ที่ ${period.periodNumber}`}`}
                 className="rounded-lg p-2 mt-4 text-rose-600 hover:bg-rose-100 disabled:opacity-50 cursor-pointer"
               >
                 <Trash2 className="h-4 w-4" />
@@ -516,7 +518,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
         title={selectedSlotForDetail ? `${selectedSlotForDetail.courseCode} · ${selectedSlotForDetail.courseTitleTh}` : ''}
         subtitle={
           selectedSlotForDetail
-            ? `คาบที่ ${selectedSlotForDetail.periodNumber} (${getPeriodTime(selectedSlotForDetail.periodNumber)?.startTime || selectedSlotForDetail.startTime} - ${getPeriodTime(selectedSlotForDetail.periodNumber)?.endTime || selectedSlotForDetail.endTime})`
+            ? `${terms.periodUnit}ที่ ${selectedSlotForDetail.periodNumber} (${getPeriodTime(selectedSlotForDetail.periodNumber)?.startTime || selectedSlotForDetail.startTime} - ${getPeriodTime(selectedSlotForDetail.periodNumber)?.endTime || selectedSlotForDetail.endTime})`
             : undefined
         }
         icon={<Clock className="w-4 h-4 text-[var(--color-primary-text)]" />}
@@ -563,7 +565,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                       className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 px-3 py-2 text-xs font-bold text-white cursor-pointer transition"
                     >
                       <UserCheck className="w-4 h-4" />
-                      <span>ดูรายชื่อนักเรียน &amp; เช็กชื่อคาบนี้ทันที</span>
+                      <span>ดูรายชื่อ{terms.member} &amp; เช็กชื่อ{terms.periodUnit}นี้ทันที</span>
                     </button>
                   </div>
                 )}
@@ -595,10 +597,10 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                         <LogIn className="w-4 h-4" />
                         <span>
                           {getSlotCheckStatusForDate(selectedSlotForDetail, todayBangkokDate).hasCheckIn
-                            ? 'เช็คอินเข้าคาบ (บันทึกแล้ว)'
+                            ? `เช็คอินเข้า${terms.periodUnit} (บันทึกแล้ว)`
                             : detailActivity.isActive
-                              ? 'เช็คอินเข้าคาบตอนนี้'
-                              : 'เช็คอินเข้าคาบ'}
+                              ? `เช็คอินเข้า${terms.periodUnit}ตอนนี้`
+                              : `เช็คอินเข้า${terms.periodUnit}`}
                         </span>
                       </button>
                       <button
@@ -613,8 +615,8 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                         <LogOut className="w-4 h-4" />
                         <span>
                           {getSlotCheckStatusForDate(selectedSlotForDetail, todayBangkokDate).hasCheckOut
-                            ? 'เช็คเอาท์คาบ (บันทึกแล้ว)'
-                            : 'เช็คเอาท์ออกคาบ'}
+                            ? `เช็คเอาท์${terms.periodUnit} (บันทึกแล้ว)`
+                            : `เช็คเอาท์ออก${terms.periodUnit}`}
                         </span>
                       </button>
                     </div>
@@ -630,7 +632,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                     }}
                     className="rounded-lg border border-[var(--color-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--color-primary-text)] hover:bg-[var(--color-card-subtle)]"
                   >
-                    แก้ไขคาบนี้
+                    แก้ไข{terms.periodUnit}นี้
                   </button>
                 )}
                 {isViewingCurrentTerm && canManageTimetable && (
@@ -646,7 +648,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                     }}
                     className="px-3 py-1.5 rounded-lg bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-200 border border-rose-300 dark:border-rose-700 text-xs font-semibold hover:bg-rose-200 cursor-pointer"
                   >
-                    ลบคาบนี้ออกจากตาราง
+                    ลบ{terms.periodUnit}นี้ออกจากตาราง
                   </button>
                 )}
                 <button
@@ -690,7 +692,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                       </select>
                     </label>
                     <label className="space-y-1 text-[10px] text-[var(--color-text-muted)]">
-                      คาบ
+                      {terms.periodUnit}
                       <select
                         value={editSlotDraft.periodNumber}
                         onChange={(event) => {
@@ -711,14 +713,14 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                           const period = getPeriodTime(periodNumber);
                           return (
                             <option key={periodNumber} value={periodNumber}>
-                              คาบ {periodNumber}{period ? ` (${period.startTime}–${period.endTime})` : ''}
+                              {terms.periodUnit} {periodNumber}{period ? ` (${period.startTime}–${period.endTime})` : ''}
                             </option>
                           );
                         })}
                       </select>
                     </label>
                     <label className="space-y-1 text-[10px] text-[var(--color-text-muted)]">
-                      ห้องเรียน
+                      {terms.group}
                       <select
                         value={editSlotDraft.classRoom}
                         onChange={(event) => setEditSlotDraft((previous) => previous
@@ -732,7 +734,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                       </select>
                     </label>
                     <label className="space-y-1 text-[10px] text-[var(--color-text-muted)]">
-                      ครูผู้สอนหลัก
+                      {isSchool ? 'ครูผู้สอนหลัก' : `${terms.leader}หลัก`}
                       <select
                         value={editSlotDraft.teacherName}
                         onChange={(event) => setEditSlotDraft((previous) => previous
@@ -740,14 +742,14 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                           : previous)}
                         className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-2 py-2 text-xs text-[var(--color-text-title)]"
                       >
-                        <option value="">ไม่ระบุครู</option>
+                        <option value="">ไม่ระบุ{terms.leader}</option>
                         {editSlotTeacherOptions.map((teacherName) => (
                           <option key={teacherName} value={teacherName}>{teacherName}</option>
                         ))}
                       </select>
                     </label>
                     <label className="col-span-2 space-y-1 text-[10px] text-[var(--color-text-muted)]">
-                      ครูสอนคู่ (ถ้ามี)
+                      {isSchool ? 'ครูสอนคู่ (ถ้ามี)' : `${terms.leader}ร่วม (ถ้ามี)`}
                       <select
                         value={editSlotDraft.coTeacherName || ''}
                         onChange={(event) => setEditSlotDraft((previous) => previous
@@ -755,7 +757,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                           : previous)}
                         className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-2 py-2 text-xs text-[var(--color-text-title)]"
                       >
-                        <option value="">ไม่มีครูสอนคู่</option>
+                        <option value="">{isSchool ? 'ไม่มีครูสอนคู่' : `ไม่มี${terms.leader}ร่วม`}</option>
                         {editSlotTeacherOptions
                           .filter((name) => normalizeTeacherName(name) !== normalizeTeacherName(editSlotDraft.teacherName))
                           .map((teacherName) => (
@@ -786,7 +788,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                   </div>
                   {editSlotConflicts.length > 0 && (
                     <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[10px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-100">
-                      ยังพบคาบชนกับ {editSlotConflicts.map(({ slot, details }) => (
+                      ยังพบ{terms.periodUnit}ชนกับ {editSlotConflicts.map(({ slot, details }) => (
                         `${slot.courseCode} (${details.reasons.join(', ')})`
                       )).join(' · ')}
                     </div>
@@ -800,23 +802,23 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
               ) : (
                 <div className="space-y-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-3">
                   <div className="flex justify-between">
-                    <span className="text-[var(--color-text-muted)]">ห้องเรียน (Classroom):</span>
+                    <span className="text-[var(--color-text-muted)]">{terms.group}:</span>
                     <span className="font-bold text-[var(--color-text-title)]">{selectedSlotForDetail.classRoom}</span>
                   </div>
                   <div className="flex justify-between gap-2">
-                    <span className="text-[var(--color-text-muted)]">ครูผู้สอนหลัก (Instructor):</span>
+                    <span className="text-[var(--color-text-muted)]">{isSchool ? 'ครูผู้สอนหลัก (Instructor):' : `${terms.leader}หลัก:`}</span>
                     <span className="font-bold text-[var(--color-text-title)] text-right">{selectedSlotForDetail.teacherName || 'ไม่ระบุ'}</span>
                   </div>
                   {selectedSlotForDetail.coTeacherName && (
                     <div className="flex justify-between gap-2">
-                      <span className="text-[var(--color-text-muted)]">ครูสอนคู่ (Co-Teacher):</span>
+                      <span className="text-[var(--color-text-muted)]">{isSchool ? 'ครูสอนคู่ (Co-Teacher):' : `${terms.leader}ร่วม:`}</span>
                       <span className="font-bold text-emerald-700 dark:text-emerald-300 text-right">
                         {selectedSlotForDetail.coTeacherName}
                       </span>
                     </div>
                   )}
                   <div className="flex justify-between">
-                    <span className="text-[var(--color-text-muted)]">สถานที่/ห้องแล็บ (Room):</span>
+                    <span className="text-[var(--color-text-muted)]">สถานที่/ห้องปฏิบัติการ:</span>
                     <span className="font-bold text-[var(--color-text-title)]">{selectedSlotForDetail.room}</span>
                   </div>
                   {shouldShowCourseCredits(selectedSlotForDetail.courseCode, showPrimaryCourseCredits) && (
@@ -828,13 +830,13 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                     </div>
                   )}
                   <div className="flex justify-between">
-                    <span className="text-[var(--color-text-muted)]">เกณฑ์เวลาเรียน 80% (สิทธิ์สอบ):</span>
+                    <span className="text-[var(--color-text-muted)]">{isSchool ? 'เกณฑ์เวลาเรียน 80% (สิทธิ์สอบ):' : 'เกณฑ์เวลา 80%:'}</span>
                     <span className="font-bold text-emerald-700 dark:text-emerald-300">
                       {Math.round((selectedSlotForDetail.totalSemesterHours || ((selectedSlotForDetail.credits ?? 1.5) > 0 ? (selectedSlotForDetail.credits ?? 1.5) * 40 : 20)) * 0.8)} / {selectedSlotForDetail.totalSemesterHours || ((selectedSlotForDetail.credits ?? 1.5) > 0 ? (selectedSlotForDetail.credits ?? 1.5) * 40 : 20)} ชั่วโมง
                     </span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-[var(--color-text-muted)]">สีในตารางสอน:</span>
+                    <span className="text-[var(--color-text-muted)]">สีใน{terms.operationsTitle}:</span>
                     <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--color-text-title)]">
                       <span
                         className="inline-block h-3 w-3 rounded-full border border-black/15"
@@ -858,7 +860,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
       <BaseModal
         isOpen={showAddModal}
         onClose={() => setShowAddModal(false)}
-        title="เพิ่มคาบเรียนลงตาราง (Add Class Slot)"
+        title={`เพิ่ม${terms.periodUnit}ลงตาราง`}
         icon={<Plus className="w-5 h-5 text-[var(--color-primary-text)]" />}
         maxWidthClass="max-w-lg"
         bodyClassName="flex-1 min-h-0 overflow-y-auto p-5 sm:p-6"
@@ -877,7 +879,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
               disabled={isSavingSlot}
               className="px-5 py-2 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] disabled:opacity-50 text-white text-xs font-semibold cursor-pointer shadow-sm"
             >
-              {isSavingSlot ? 'กำลังบันทึก...' : 'บันทึกคาบเรียนลงตาราง'}
+              {isSavingSlot ? 'กำลังบันทึก...' : `บันทึก${terms.periodUnit}ลงตาราง`}
             </button>
           </>
         }
@@ -893,10 +895,10 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                 <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-amber-950 dark:text-amber-100 flex items-start gap-2">
                   <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
                   <div>
-                    <span className="font-bold">คำเตือน คาบนี้มีข้อขัดแย้ง:</span>
+                    <span className="font-bold">คำเตือน {terms.periodUnit}นี้มีข้อขัดแย้ง:</span>
                     <p className="text-[11px] mt-0.5">
                       {prospectiveConflictDetails?.reasons.join(' · ')} กับ {prospectiveConflict.courseCode}
-                      {' · '}คาบ {newPeriod} ซ้อนกับคาบ {prospectiveConflict.periodNumber}
+                      {' · '}{terms.periodUnit} {newPeriod} ซ้อนกับ{terms.periodUnit} {prospectiveConflict.periodNumber}
                     </p>
                   </div>
                 </div>
@@ -905,7 +907,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
               {/* Course Selector from Course Catalog */}
               <div className="space-y-2">
                 <label className="block text-[var(--color-text-body)] mb-1 font-semibold">
-                  ค้นหาและเลือกรายวิชาที่เปิดสอน
+                  ค้นหาและเลือก{terms.course}
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <label className="relative block min-w-0">
@@ -914,22 +916,22 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                       type="search"
                       value={courseSearchInput}
                       onChange={(event) => setCourseSearchInput(event.target.value)}
-                      placeholder="ค้นหารหัสวิชา ชื่อวิชา หรือชื่อครู"
-                      aria-label="ค้นหารายวิชา"
+                      placeholder={`ค้นหารหัส ชื่อ${terms.course} หรือชื่อ${terms.leader}`}
+                      aria-label={`ค้นหา${terms.course}`}
                       className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] py-2 pl-9 pr-3 text-xs text-[var(--color-text-title)] outline-none focus:border-[var(--color-primary)]"
                     />
                   </label>
                   {courseCatalogTeacherOptions.length > 0 && (
                     <select
-                      aria-label="กรองวิชาตามรายชื่อครู"
+                      aria-label={`กรอง${terms.course}ตามรายชื่อ${terms.leader}`}
                       value={catalogTeacherFilter}
                       onChange={(event) => setCatalogTeacherFilter(event.target.value)}
                       className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-2 text-xs font-medium text-[var(--color-text-title)] outline-none focus:border-[var(--color-primary)]"
                     >
-                      <option value="all">ครูผู้สอนทุกคน ({courseCatalogTeacherOptions.length})</option>
+                      <option value="all">{isSchool ? 'ครูผู้สอนทุกคน' : `${terms.leader}ทุกคน`} ({courseCatalogTeacherOptions.length})</option>
                       {courseCatalogTeacherOptions.map((opt) => (
                         <option key={opt.key} value={opt.key}>
-                          {opt.label} ({opt.count} วิชา)
+                          {opt.label} ({opt.count} {terms.course})
                         </option>
                       ))}
                     </select>
@@ -947,7 +949,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                         : 'border-transparent text-[var(--color-text-body)] hover:bg-[var(--color-card)]'
                     }`}
                   >
-                    กรอกข้อมูลรายวิชาเอง
+                    กรอกข้อมูล{terms.course}เอง
                   </button>
                   {filteredCourseCatalog.length > 0 ? filteredCourseCatalog.map((course) => (
                     <button
@@ -970,20 +972,20 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                         )}
                       </span>
                       <span className="mt-0.5 block truncate text-[11px] font-semibold">
-                        {course.titleTh || course.titleEn || 'ไม่ระบุชื่อวิชา'}
+                        {course.titleTh || course.titleEn || `ไม่ระบุชื่อ${terms.course}`}
                       </span>
                       <span className="mt-0.5 block truncate text-[10px] text-[var(--color-text-muted)]">
-                        ครูผู้สอน: {course.teacherName || 'ยังไม่ระบุ'}
+                        {isSchool ? 'ครูผู้สอน' : terms.leader}: {course.teacherName || 'ยังไม่ระบุ'}
                       </span>
                     </button>
                   )) : (
                     <p className="px-2.5 py-4 text-center text-[11px] text-[var(--color-text-muted)]">
-                      ไม่พบรายวิชาที่ตรงกับคำค้นหา
+                      ไม่พบ{terms.course}ที่ตรงกับคำค้นหา
                     </p>
                   )}
                 </div>
                 <p className="text-[10px] text-[var(--color-text-muted)]">
-                  พบ {filteredCourseCatalog.length} จาก {courses.length} รายวิชา
+                  พบ {filteredCourseCatalog.length} จาก {courses.length} {terms.course}
                   {selectedCatalogCourse && (
                     <> · เลือกแล้ว: <strong className="font-mono">{selectedCatalogCourse.code}</strong></>
                   )}
@@ -1005,7 +1007,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[var(--color-text-body)] mb-1 font-semibold">คาบเรียนที่</label>
+                  <label className="block text-[var(--color-text-body)] mb-1 font-semibold">{terms.periodUnit}ที่</label>
                   <select
                     value={newPeriod}
                     onChange={(e) => setNewPeriod(Number(e.target.value))}
@@ -1013,7 +1015,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                   >
                     {lessonPeriods.map((period) => (
                       <option key={period.periodNumber} value={period.periodNumber}>
-                        คาบที่ {period.periodNumber} ({period.startTime} - {period.endTime})
+                        {terms.periodUnit}ที่ {period.periodNumber} ({period.startTime} - {period.endTime})
                       </option>
                     ))}
                   </select>
@@ -1023,24 +1025,24 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
               {/* Code & Title */}
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[var(--color-text-body)] mb-1 font-semibold">รหัสวิชา</label>
+                  <label className="block text-[var(--color-text-body)] mb-1 font-semibold">รหัส{terms.course}</label>
                   <input
                     type="text"
                     required
                     value={newCourseCode}
                     onChange={(e) => setNewCourseCode(e.target.value)}
-                    placeholder="เช่น ว30201"
+                    placeholder={isSchool ? 'เช่น ว30201' : 'เช่น TR-101'}
                     className="w-full bg-[var(--color-card-subtle)] border border-[var(--color-border)] rounded-xl p-2.5 text-[var(--color-primary-text)] font-mono font-bold"
                   />
                 </div>
                 <div className="col-span-2">
-                  <label className="block text-[var(--color-text-body)] mb-1 font-semibold">ชื่อวิชา (ภาษาไทย)</label>
+                  <label className="block text-[var(--color-text-body)] mb-1 font-semibold">ชื่อ{terms.course} (ภาษาไทย)</label>
                   <input
                     type="text"
                     required
                     value={newTitleTh}
                     onChange={(e) => setNewTitleTh(e.target.value)}
-                    placeholder="เช่น เคมี: สารอินทรีย์"
+                    placeholder={isSchool ? 'เช่น เคมี: สารอินทรีย์' : `ระบุชื่อ${terms.course}`}
                     className="w-full bg-[var(--color-card-subtle)] border border-[var(--color-border)] rounded-xl p-2.5 text-[var(--color-text-title)]"
                   />
                 </div>
@@ -1054,31 +1056,31 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
               </datalist>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[var(--color-text-body)] mb-1 font-semibold">ครูผู้สอนหลัก</label>
+                  <label className="block text-[var(--color-text-body)] mb-1 font-semibold">{isSchool ? 'ครูผู้สอนหลัก' : `${terms.leader}หลัก`}</label>
                   <input
                     type="text"
                     required
                     list="timetable-teacher-options"
                     value={newTeacher}
                     onChange={(e) => setNewTeacher(e.target.value)}
-                    placeholder="ชื่อครูผู้สอนหลัก"
+                    placeholder={`ชื่อ${terms.leader}หลัก`}
                     className="w-full bg-[var(--color-card-subtle)] border border-[var(--color-border)] rounded-xl p-2.5 text-[var(--color-text-title)]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[var(--color-text-body)] mb-1 font-semibold">ครูสอนคู่ (ถ้ามี)</label>
+                  <label className="block text-[var(--color-text-body)] mb-1 font-semibold">{isSchool ? 'ครูสอนคู่ (ถ้ามี)' : `${terms.leader}ร่วม (ถ้ามี)`}</label>
                   <input
                     type="text"
                     list="timetable-teacher-options"
                     value={newCoTeacher}
                     onChange={(e) => setNewCoTeacher(e.target.value)}
-                    placeholder="เลือกหรือพิมพ์ชื่อครูสอนคู่"
+                    placeholder={`เลือกหรือพิมพ์ชื่อ${terms.leader}ร่วม`}
                     className="w-full bg-[var(--color-card-subtle)] border border-[var(--color-border)] rounded-xl p-2.5 text-[var(--color-text-title)]"
                   />
                 </div>
               </div>
               <div>
-                <label className="block text-[var(--color-text-body)] mb-1 font-semibold">ห้องเรียน / แล็บ</label>
+                <label className="block text-[var(--color-text-body)] mb-1 font-semibold">{isSchool ? 'ห้องเรียน / แล็บ' : 'สถานที่ / ห้องปฏิบัติการ'}</label>
                 <input
                   type="text"
                   required
@@ -1092,14 +1094,14 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
               {/* Classroom destination & Color tag */}
               <div className="space-y-3">
                 <div>
-                  <label className="block text-[var(--color-text-body)] mb-1 font-semibold">ห้องเรียนผู้เรียน</label>
+                  <label className="block text-[var(--color-text-body)] mb-1 font-semibold">{isSchool ? 'ห้องเรียนผู้เรียน' : `${terms.group}เป้าหมาย`}</label>
                   <select
                     required
                     value={newClassRoom}
                     onChange={(e) => setNewClassRoom(e.target.value)}
                     className="w-full bg-[var(--color-card-subtle)] border border-[var(--color-border)] rounded-xl p-2.5 text-[var(--color-text-title)] font-bold"
                   >
-                    <option value="">เลือกห้องเรียนปลายทาง</option>
+                    <option value="">เลือก{terms.group}ปลายทาง</option>
                     {(activeScheduleFilters?.gradeLevel
                       ? uniqueClassRooms.filter((room) => gradeRooms.get(activeScheduleFilters.gradeLevel)?.has(normalizeTeacherName(room)))
                       : uniqueClassRooms
@@ -1129,8 +1131,8 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                   .filter(Boolean)
                   .join(' · ') || 'ตารางที่กรอง'
               : selectedClassRoom === ALL_CLASSROOMS
-                ? `ทุกห้อง (${uniqueClassRooms.length} ห้อง)`
-                : selectedClassRoom || 'ตารางเรียน'
+                ? `ทุก${terms.group} (${uniqueClassRooms.length})`
+                : selectedClassRoom || terms.operationsTitle
           }
           defaultStartDate={calendarWeekStart}
           defaultEndDate={addCalendarDays(calendarWeekStart, 15 * 7 + 4)}
@@ -1154,8 +1156,8 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                   .filter(Boolean)
                   .join(' · ') || 'ตารางที่กรอง'
               : selectedClassRoom === ALL_CLASSROOMS
-                ? `ทุกห้อง (${uniqueClassRooms.length} ห้อง)`
-                : selectedClassRoom || 'ทุกห้อง'
+                ? `ทุก${terms.group} (${uniqueClassRooms.length})`
+                : selectedClassRoom || `ทุก${terms.group}`
           }
           onImportSlots={async (importedSlots) => {
             if (onImportSlots) {
@@ -1173,7 +1175,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
       <BaseModal
         isOpen={showScheduleSettingsModal}
         onClose={() => setShowScheduleSettingsModal(false)}
-        title="ตั้งค่าการแสดงและพิมพ์ตารางสอน"
+        title={`ตั้งค่าการแสดงและพิมพ์${terms.operationsTitle}`}
         subtitle="เลือกกรองได้หลายเงื่อนไขพร้อมกัน แล้วแสดงบนหน้าจอหรือพิมพ์เฉพาะตารางที่เลือก"
         icon={<Printer className="w-4 h-4 text-[var(--color-primary-text)]" />}
         maxWidthClass="max-w-lg"
@@ -1216,7 +1218,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
       >
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="space-y-1 text-xs font-semibold">
-            <span>ระดับชั้น</span>
+            <span>{terms.groupSub}</span>
             <select
               value={scheduleFilterDraft.gradeLevel}
               onChange={(event) => setScheduleFilterDraft((previous) => ({
@@ -1226,20 +1228,20 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
               }))}
               className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-2 text-[var(--color-text-title)]"
             >
-              <option value="">ทุกระดับชั้น</option>
+              <option value="">ทุก{terms.groupSub}</option>
               {gradeLevels.map((gradeLevel) => (
                 <option key={gradeLevel} value={gradeLevel}>
-                  {gradeLevel === UNASSIGNED_GRADE_LEVEL ? 'ไม่ระบุระดับชั้น' : gradeLevel}
+                  {gradeLevel === UNASSIGNED_GRADE_LEVEL ? `ไม่ระบุ${terms.groupSub}` : gradeLevel}
                 </option>
               ))}
             </select>
             <span className="block text-[10px] font-normal text-[var(--color-text-muted)]">
-              ห้องที่ไม่มีนักเรียนผูกระดับชั้นจะแสดงเป็น “ไม่ระบุระดับชั้น”
+              {terms.group}ที่ไม่มี{terms.member}ผูก{terms.groupSub}จะแสดงเป็น “ไม่ระบุ{terms.groupSub}”
             </span>
           </label>
 
           <label className="space-y-1 text-xs font-semibold">
-            <span>ห้องเรียน</span>
+            <span>{terms.group}</span>
             <select
               value={scheduleFilterDraft.classRoom}
               onChange={(event) => setScheduleFilterDraft((previous) => ({
@@ -1249,7 +1251,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
               className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-2 text-[var(--color-text-title)]"
             >
               <option value="">
-                {scheduleFilterDraft.gradeLevel ? 'ทุกห้องในระดับชั้น' : 'ทุกห้อง'}
+                {scheduleFilterDraft.gradeLevel ? `ทุก${terms.group}ใน${terms.groupSub}` : `ทุก${terms.group}`}
               </option>
               {(scheduleFilterDraft.gradeLevel
                 ? uniqueClassRooms.filter((room) => gradeRooms.get(scheduleFilterDraft.gradeLevel)?.has(normalizeTeacherName(room)))
@@ -1261,7 +1263,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
           </label>
 
           <label className="space-y-1 text-xs font-semibold sm:col-span-2">
-            <span>ครูผู้สอน</span>
+            <span>{isSchool ? 'ครูผู้สอน' : terms.leader}</span>
             <select
               value={scheduleFilterDraft.teacherName}
               onChange={(event) => setScheduleFilterDraft((previous) => ({
@@ -1270,7 +1272,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
               }))}
               className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-2 text-[var(--color-text-title)]"
             >
-              <option value="">ครูทุกคน</option>
+              <option value="">{isSchool ? 'ครูทุกคน' : `${terms.leader}ทุกคน`}</option>
               {scheduledTeacherNames.map((teacherName) => (
                 <option key={normalizeTeacherName(teacherName)} value={teacherName}>{teacherName}</option>
               ))}
@@ -1280,7 +1282,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
 
         <p className="rounded-lg bg-[var(--color-card-subtle)] px-3 py-2 text-xs text-[var(--color-text-body)]">
           ตรงตามเงื่อนไข <strong className="text-[var(--color-primary-text)]">{filterSlotsByScheduleSettings(scheduleFilterDraft).length}</strong>
-          {' '}จาก {slots.length} คาบ/สัปดาห์
+          {' '}จาก {slots.length} {terms.periodUnit}/สัปดาห์
         </p>
       </BaseModal>
 
@@ -1288,7 +1290,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
       <BaseModal
         isOpen={Boolean(showPeriodEditor && onUpdateAcademicPeriod)}
         onClose={() => setShowPeriodEditor(false)}
-        title="แก้ไขภาคเรียนและปีการศึกษา"
+        title={`แก้ไข${terms.termSemesterLabel}และ${terms.termYearLabel}`}
         icon={<Calendar className="w-4 h-4 text-[var(--color-primary-text)]" />}
         maxWidthClass="max-w-md"
         bodyClassName="flex-1 min-h-0 overflow-y-auto p-5"
@@ -1307,7 +1309,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
               disabled={isSavingAcademicPeriod}
               className="px-4 py-1.5 rounded-lg bg-[var(--color-primary)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
             >
-              {isSavingAcademicPeriod ? 'กำลังบันทึก...' : 'บันทึกภาคเรียน'}
+              {isSavingAcademicPeriod ? 'กำลังบันทึก...' : `บันทึก${terms.termSemesterLabel}`}
             </button>
           </>
         }
@@ -1325,7 +1327,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                   );
                   await onUpdateAcademicPeriod(draftAcademicYear.trim(), draftSemester.trim(), normalizedOptions);
                   setShowPeriodEditor(false);
-                  setAcademicPeriodNotice(`อัปเดตเป็น ${formatSemesterLabel(draftSemester.trim())} ปีการศึกษา ${draftAcademicYear.trim()} เรียบร้อยแล้ว`);
+                  setAcademicPeriodNotice(`อัปเดตเป็น ${formatSemesterLabel(draftSemester.trim())} ${terms.termYearLabel} ${draftAcademicYear.trim()} เรียบร้อยแล้ว`);
                 } finally {
                   setIsSavingAcademicPeriod(false);
                 }
@@ -1333,7 +1335,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
               className="space-y-3 text-xs"
             >
               <div>
-                <label className="block font-semibold text-[var(--color-text-title)] mb-1">ปีการศึกษา (Academic Year)</label>
+                <label className="block font-semibold text-[var(--color-text-title)] mb-1">{terms.termYearLabel}</label>
                 <input
                   type="text"
                   required
@@ -1344,7 +1346,9 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                 />
               </div>
               <div>
-                <label className="block font-semibold text-[var(--color-text-title)] mb-1">ภาคเรียนที่ใช้งานปัจจุบัน &amp; รายการภาคเรียนของโรงเรียน</label>
+                <label className="block font-semibold text-[var(--color-text-title)] mb-1">
+                  {terms.termSemesterLabel}ที่ใช้งานปัจจุบัน &amp; รายการ{terms.termSemesterLabel}ของ{terms.orgUnit}
+                </label>
                 <div className="flex flex-wrap gap-1.5 mb-2">
                   {draftSemesterOptions.map((opt) => (
                     <div
@@ -1373,8 +1377,8 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                             }
                           }}
                           className="pr-2 py-1 opacity-80 hover:opacity-100 cursor-pointer inline-flex items-center"
-                          title="ลบตัวเลือกภาคเรียนนี้"
-                          aria-label="ลบตัวเลือกภาคเรียนนี้"
+                          title={`ลบตัวเลือก${terms.termSemesterLabel}นี้`}
+                          aria-label={`ลบตัวเลือก${terms.termSemesterLabel}นี้`}
                         >
                           <X className="h-3 w-3" />
                         </button>
@@ -1387,7 +1391,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                     type="text"
                     value={newSemesterOptionInput}
                     onChange={(e) => setNewSemesterOptionInput(e.target.value)}
-                    placeholder="เพิ่มชื่อภาคเรียนใหม่ เช่น 3 หรือ ภาคฤดูร้อน"
+                    placeholder={`เพิ่ม${terms.termSemesterLabel}ใหม่ เช่น 3`}
                     className="flex-1 px-3 py-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)]"
                   />
                   <button
@@ -1403,7 +1407,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                     }}
                     className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-semibold cursor-pointer"
                   >
-                    + เพิ่มเทอม
+                    + เพิ่ม{isSchool ? 'เทอม' : terms.termSemesterLabel}
                   </button>
                 </div>
                 <input
@@ -1411,12 +1415,12 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                   required
                   value={draftSemester}
                   onChange={(e) => setDraftSemester(e.target.value)}
-                  placeholder="หรือพิมพ์แก้ชื่อภาคเรียนที่ใช้งานอยู่"
+                  placeholder={`หรือพิมพ์แก้ชื่อ${terms.termSemesterLabel}ที่ใช้งานอยู่`}
                   className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)]"
                 />
               </div>
               <p className="text-[11px] text-[var(--color-text-muted)]">
-                การเปลี่ยนแปลงนี้จะอัปเดตหัวตารางเรียน ปพ.5/ปพ.6 รายวิชา และตัวเลือกภาคเรียนของโรงเรียน {schoolName} ทันที
+                การเปลี่ยนแปลงนี้จะอัปเดต{isSchool ? 'หัวตารางเรียน ปพ.5/ปพ.6 รายวิชา' : `หัว${terms.operationsTitle} ${terms.evaluationDoc} ราย${terms.course}`} และตัวเลือก{terms.termSemesterLabel}ของ{terms.orgUnit} {schoolName} ทันที
               </p>
             </form>
         )}

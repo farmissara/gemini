@@ -51,6 +51,7 @@ import {
   renderTimetableWallpaperDataUrl,
   shareTimetableWallpaperPng,
 } from '../lib/timetableWallpaper';
+import { useOrgTerminology } from '../hooks/useOrgTerminology';
 
 interface GoogleCalendarSyncModalProps {
   slots: TimetableSlot[];
@@ -98,6 +99,16 @@ export const GoogleCalendarSyncModal: React.FC<GoogleCalendarSyncModalProps> = (
   defaultEndDate,
   onClose,
 }) => {
+  const { isSchool, orgType, terms } = useOrgTerminology('th');
+  const sessionWord = isSchool ? 'คาบ' : orgType === 'training_center' ? 'รอบ' : 'ช่วง';
+  const sessionFullWord = isSchool ? 'คาบเรียน' : terms.periodUnit;
+  const scheduleLabel = isSchool ? 'ตารางเรียน' : orgType === 'training_center' ? 'ตารางอบรม' : 'ตารางงาน';
+  const calendarDocTitle = isSchool ? 'ปฏิทินการเรียนการสอน' : 'ปฏิทินตารางงานและกิจกรรม';
+  const taskLabel = isSchool ? 'กำหนดส่งงาน' : `กำหนดส่ง${terms.task}`;
+  const orgHolidayLabel = isSchool ? 'วันหยุดโรงเรียน' : `วันหยุด${terms.orgUnit}`;
+  const coLeaderLabel = isSchool ? 'ครูสอนคู่' : `${terms.leader}ร่วม`;
+  const audienceSummary = isSchool ? 'ครูและนักเรียน' : `${terms.leader}และ${terms.member}`;
+
   const activeAssignments = useMemo(
     () => assignments.filter((a) => a.status !== 'closed' && Boolean(a.dueDate)),
     [assignments]
@@ -325,7 +336,7 @@ export const GoogleCalendarSyncModal: React.FC<GoogleCalendarSyncModalProps> = (
         slots,
         startDate,
         endDate,
-        `${schoolName} - ปฏิทินการเรียนการสอน (${academicYear}/${semester})`,
+        `${schoolName} - ${calendarDocTitle} (${academicYear}/${semester})`,
         schoolId,
         {
           assignments: activeAssignments,
@@ -350,7 +361,7 @@ export const GoogleCalendarSyncModal: React.FC<GoogleCalendarSyncModalProps> = (
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setStatusMsg(
-        `ดาวน์โหลดไฟล์ .ics สำเร็จ (${targetSlotCount} คาบเรียน${reminderMinutes > 0 ? ` · แจ้งเตือนล่วงหน้า ${reminderMinutes} นาที` : ''}, ${targetAssignmentCount} กำหนดส่งงาน, ${targetHolidayCount} วันหยุด)`
+        `ดาวน์โหลดไฟล์ .ics สำเร็จ (${targetSlotCount} ${sessionFullWord}${reminderMinutes > 0 ? ` · แจ้งเตือนล่วงหน้า ${reminderMinutes} นาที` : ''}, ${targetAssignmentCount} ${taskLabel}, ${targetHolidayCount} วันหยุด)`
       );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'ไม่สามารถสร้างไฟล์ .ics ได้');
@@ -372,7 +383,7 @@ export const GoogleCalendarSyncModal: React.FC<GoogleCalendarSyncModalProps> = (
         themeId: wallpaperTheme,
         layoutMode: wallpaperLayout,
       });
-      setStatusMsg('บันทึกรูปภาพตารางเรียนขนาดมือถือ (9:16) เรียบร้อยแล้ว นำไปตั้งเป็นภาพหน้าจอล็อก/หน้าจอหลักได้ทันที');
+      setStatusMsg(`บันทึกรูปภาพ${scheduleLabel}ขนาดมือถือ (9:16) เรียบร้อยแล้ว นำไปตั้งเป็นภาพหน้าจอล็อก/หน้าจอหลักได้ทันที`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'ไม่สามารถดาวน์โหลดรูปภาพได้');
     } finally {
@@ -413,7 +424,7 @@ export const GoogleCalendarSyncModal: React.FC<GoogleCalendarSyncModalProps> = (
       isOpen={true}
       onClose={onClose}
       title="เชื่อมต่อปฏิทินแจ้งเตือน & ภาพหน้าจอมือถือ"
-      subtitle={`${filterLabel} · ${slots.length} คาบ${coTaughtCount > 0 ? ` (สอนคู่ ${coTaughtCount})` : ''} · ${activeAssignments.length} งาน · ${holidaysInRange.length} วันหยุด`}
+      subtitle={`${filterLabel} · ${slots.length} ${sessionWord}${coTaughtCount > 0 ? ` (${coLeaderLabel} ${coTaughtCount})` : ''} · ${activeAssignments.length} งาน · ${holidaysInRange.length} วันหยุด`}
       icon={<Calendar className="w-5 h-5 text-[var(--color-primary-text)]" />}
       maxWidthClass="max-w-2xl"
       heightClass="max-h-[90dvh]"
@@ -496,7 +507,7 @@ export const GoogleCalendarSyncModal: React.FC<GoogleCalendarSyncModalProps> = (
               }`}
             >
               <ListChecks className="w-3.5 h-3.5" />
-              <span>เพิ่มทีละคาบ ({totalExportCount})</span>
+              <span>เพิ่มทีละ{sessionWord} ({totalExportCount})</span>
             </button>
           </div>
 
@@ -514,10 +525,10 @@ export const GoogleCalendarSyncModal: React.FC<GoogleCalendarSyncModalProps> = (
                   />
                   <div>
                     <p className="text-xs font-bold text-[var(--color-text-title)] tabular-nums">
-                      ตารางเรียน ({slots.length} คาบ)
+                      {scheduleLabel} ({slots.length} {sessionWord})
                     </p>
                     <p className="text-[11px] text-[var(--color-text-muted)] mt-0.5">
-                      รายสัปดาห์ตลอดภาคเรียน
+                      {isSchool ? 'รายสัปดาห์ตลอดภาคเรียน' : `รายสัปดาห์ตลอด${terms.termSemesterLabel}`}
                     </p>
                   </div>
                 </label>
@@ -533,7 +544,7 @@ export const GoogleCalendarSyncModal: React.FC<GoogleCalendarSyncModalProps> = (
                   <div>
                     <p className="text-xs font-bold text-[var(--color-text-title)] flex items-center gap-1 tabular-nums">
                       <BookOpen className="w-3.5 h-3.5 text-indigo-500" />
-                      กำหนดส่งงาน ({activeAssignments.length})
+                      {taskLabel} ({activeAssignments.length})
                     </p>
                     <p className="text-[11px] text-[var(--color-text-muted)] mt-0.5">
                       แจ้งเตือนล่วงหน้า 24 ชม.
@@ -554,7 +565,7 @@ export const GoogleCalendarSyncModal: React.FC<GoogleCalendarSyncModalProps> = (
                       วันหยุดราชการ ({holidaysInRange.length})
                     </p>
                     <p className="text-[11px] text-[var(--color-text-muted)] mt-0.5">
-                      รวมวันหยุดชดเชย &amp; โรงเรียน
+                      รวมวันหยุดชดเชย &amp; {terms.orgUnit}
                     </p>
                   </div>
                 </label>
@@ -565,7 +576,7 @@ export const GoogleCalendarSyncModal: React.FC<GoogleCalendarSyncModalProps> = (
                 <label className="space-y-1.5 text-xs font-bold text-[var(--color-text-title)]">
                   <span className="inline-flex items-center gap-1.5">
                     <BellRing className="w-3.5 h-3.5 text-amber-500" />
-                    <span>แจ้งเตือนก่อนเข้าคาบเรียนในปฏิทิน</span>
+                    <span>แจ้งเตือนก่อนเข้า{sessionFullWord}ในปฏิทิน</span>
                   </span>
                   <select
                     value={reminderMinutes}
@@ -589,10 +600,10 @@ export const GoogleCalendarSyncModal: React.FC<GoogleCalendarSyncModalProps> = (
                   />
                   <div className="text-xs">
                     <span className="font-bold text-[var(--color-text-title)] block">
-                      งดสร้างคาบเรียนตรงวันหยุดอัตโนมัติ
+                      งดสร้าง{sessionFullWord}ตรงวันหยุดอัตโนมัติ
                     </span>
                     <span className="text-[11px] text-[var(--color-text-muted)]">
-                      ข้ามวันหยุดนักขัตฤกษ์/โรงเรียนใน Google Calendar
+                      ข้ามวันหยุดนักขัตฤกษ์/{terms.orgUnit}ใน Google Calendar
                     </span>
                   </div>
                 </label>
@@ -634,7 +645,7 @@ export const GoogleCalendarSyncModal: React.FC<GoogleCalendarSyncModalProps> = (
                       <span>ซิงค์เข้า Google Calendar ของฉันโดยตรง</span>
                     </p>
                     <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
-                      ครูและนักเรียนเชื่อมต่อบัญชี Google ของตัวเอง เพื่อนำตาราง ({targetSlotCount} คาบ · {targetAssignmentCount} งาน · {targetHolidayCount} วันหยุด) ลงปฏิทินพร้อมแจ้งเตือนอัตโนมัติ
+                      {audienceSummary}เชื่อมต่อบัญชี Google ของตัวเอง เพื่อนำตาราง ({targetSlotCount} {sessionWord} · {targetAssignmentCount} งาน · {targetHolidayCount} วันหยุด) ลงปฏิทินพร้อมแจ้งเตือนอัตโนมัติ
                     </p>
                   </div>
                 </div>
@@ -748,18 +759,18 @@ export const GoogleCalendarSyncModal: React.FC<GoogleCalendarSyncModalProps> = (
                             <ul className="list-disc list-inside text-[11px] text-[var(--color-text-body)] space-y-0.5 pt-1 tabular-nums">
                               {includeTimetable && (
                                 <li>
-                                  ตารางเรียนรายสัปดาห์ {targetSlotCount} คาบ ({startDate} ถึง {endDate})
+                                  {scheduleLabel}รายสัปดาห์ {targetSlotCount} {sessionWord} ({startDate} ถึง {endDate})
                                   {excludeHolidays ? ' · ข้ามวันหยุดให้อัตโนมัติ' : ''}
                                 </li>
                               )}
                               {includeAssignments && (
-                                <li>กำหนดส่งงาน {targetAssignmentCount} รายการ (แจ้งเตือนล่วงหน้า 24 ชม.)</li>
+                                <li>{taskLabel} {targetAssignmentCount} รายการ (แจ้งเตือนล่วงหน้า 24 ชม.)</li>
                               )}
                               {includeHolidays && (
-                                <li>วันหยุดราชการและวันหยุดโรงเรียน {targetHolidayCount} วัน</li>
+                                <li>วันหยุดราชการและ{orgHolidayLabel} {targetHolidayCount} วัน</li>
                               )}
                               <li>
-                                การแจ้งเตือนก่อนเข้าเรียน:{' '}
+                                การแจ้งเตือนก่อนเข้า{isSchool ? 'เรียน' : sessionFullWord}:{' '}
                                 {reminderMinutes > 0
                                   ? `แจ้งเตือนล่วงหน้า ${reminderMinutes} นาที`
                                   : 'ปิดการแจ้งเตือน'}
@@ -825,7 +836,7 @@ export const GoogleCalendarSyncModal: React.FC<GoogleCalendarSyncModalProps> = (
               <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-4 space-y-3">
                 <div>
                   <p className="text-xs font-bold text-[var(--color-text-title)] tabular-nums">
-                    ทางเลือกอื่น: ดาวน์โหลดไฟล์ .ics หรือทำภาพหน้าจอมือถือ ({targetSlotCount} คาบ · {targetAssignmentCount} งาน · {targetHolidayCount} วันหยุด)
+                    ทางเลือกอื่น: ดาวน์โหลดไฟล์ .ics หรือทำภาพหน้าจอมือถือ ({targetSlotCount} {sessionWord} · {targetAssignmentCount} งาน · {targetHolidayCount} วันหยุด)
                   </p>
                   <p className="text-[11px] text-[var(--color-text-muted)] mt-0.5">
                     ไฟล์ .ics แนบการแจ้งเตือน (VALARM) และข้ามวันหยุดในตัว สำหรับ iPhone/Apple Calendar, Outlook หรือใช้ออฟไลน์
@@ -872,7 +883,7 @@ export const GoogleCalendarSyncModal: React.FC<GoogleCalendarSyncModalProps> = (
                   <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-4 space-y-3">
                     <div className="flex items-center gap-2 text-xs font-bold text-[var(--color-text-title)]">
                       <ImageIcon className="w-4 h-4 text-[var(--color-primary-text)]" />
-                      <span>ปรับแต่งภาพตารางเรียนสำหรับหน้าจอมือถือ (1080 × 1920 px)</span>
+                      <span>ปรับแต่งภาพ{scheduleLabel}สำหรับหน้าจอมือถือ (1080 × 1920 px)</span>
                     </div>
 
                     <div className="space-y-1.5">
@@ -971,7 +982,7 @@ export const GoogleCalendarSyncModal: React.FC<GoogleCalendarSyncModalProps> = (
                       {wallpaperPreviewUrl ? (
                         <img
                           src={wallpaperPreviewUrl}
-                          alt="ตัวอย่างภาพตารางเรียนสำหรับหน้าจอมือถือ"
+                          alt={`ตัวอย่างภาพ${scheduleLabel}สำหรับหน้าจอมือถือ`}
                           className="w-full h-full object-cover"
                         />
                       ) : (
@@ -1019,7 +1030,7 @@ export const GoogleCalendarSyncModal: React.FC<GoogleCalendarSyncModalProps> = (
                             <div className="flex flex-wrap items-center gap-3 mt-1 text-[11px] text-[var(--color-text-muted)] tabular-nums">
                               <span className="inline-flex items-center gap-1">
                                 <Clock className="w-3 h-3" />
-                                วัน{DAY_LABELS_TH[slot.dayOfWeek] || slot.dayOfWeek} · คาบ {slot.periodNumber} ({slot.startTime} - {slot.endTime})
+                                วัน{DAY_LABELS_TH[slot.dayOfWeek] || slot.dayOfWeek} · {sessionWord} {slot.periodNumber} ({slot.startTime} - {slot.endTime})
                               </span>
                               {(slot.room || slot.classRoom) && (
                                 <span className="inline-flex items-center gap-1">
@@ -1032,7 +1043,7 @@ export const GoogleCalendarSyncModal: React.FC<GoogleCalendarSyncModalProps> = (
                               <p className="text-[11px] text-[var(--color-text-muted)] mt-1 inline-flex items-center gap-1">
                                 <Users className="w-3 h-3 text-emerald-600" />
                                 {teacherName}
-                                {coTeacherName ? ` · ครูสอนคู่: ${coTeacherName}` : ''}
+                                {coTeacherName ? ` · ${coLeaderLabel}: ${coTeacherName}` : ''}
                               </p>
                             )}
                           </div>
@@ -1067,7 +1078,7 @@ export const GoogleCalendarSyncModal: React.FC<GoogleCalendarSyncModalProps> = (
                           <div className="min-w-0">
                             <p className="text-xs font-bold text-[var(--color-text-title)] truncate">
                               {courseCode ? `[${courseCode}] ` : ''}
-                              {assignment.titleTh || assignment.titleEn} · กำหนดส่งงาน
+                              {assignment.titleTh || assignment.titleEn} · {taskLabel}
                             </p>
                             <div className="flex flex-wrap items-center gap-3 mt-1 text-[11px] text-[var(--color-text-muted)] tabular-nums">
                               <span className="inline-flex items-center gap-1">
@@ -1099,7 +1110,7 @@ export const GoogleCalendarSyncModal: React.FC<GoogleCalendarSyncModalProps> = (
                       >
                         <div className="min-w-0">
                           <p className="text-xs font-bold text-rose-600 dark:text-rose-400">
-                            {holiday.nameTh} · {holiday.type === 'school' ? 'วันหยุดโรงเรียน' : 'วันหยุดราชการ'}
+                            {holiday.nameTh} · {holiday.type === 'school' ? orgHolidayLabel : 'วันหยุดราชการ'}
                           </p>
                           <p className="text-[11px] text-[var(--color-text-muted)] mt-1 tabular-nums">
                             {holiday.date} · {holiday.nameEn}

@@ -132,6 +132,7 @@ import {
   type MobileAttendanceViewProps,
   type PeriodRosterFilter,
 } from '../features/attendance';
+import { useOrgTerminology } from '../hooks/useOrgTerminology';
 
 export type { MobileAttendanceViewProps };
 
@@ -173,6 +174,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   onUpdateSchoolCoordinates,
 }) => {
   const effectiveRole: UserRole = currentUser?.role || currentRole || 'student';
+  const { isSchool, terms } = useOrgTerminology(lang, _school?.organizationType);
   const isSchoolAdmin = effectiveRole === 'admin' || effectiveRole === 'super_admin';
   const canViewDailyReport = ['teacher', 'admin', 'super_admin'].includes(effectiveRole);
   const isRestrictedViewer = isRestrictedAttendanceViewer(currentUser);
@@ -387,18 +389,18 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
     id: 'crs-gen',
     schoolId: _school?.id || 'sch-1',
     code: 'GEN-101',
-    titleTh: 'วิชาเรียนรวมพื้นฐาน (General Class)',
-    titleEn: 'General Classroom',
+    titleTh: isSchool ? 'วิชาเรียนรวมพื้นฐาน (General Class)' : `${terms.course}พื้นฐาน (General)`,
+    titleEn: isSchool ? 'General Classroom' : 'General Session',
     category: 'core',
     credits: 1.5,
-    department: 'วิชาการ',
+    department: isSchool ? 'วิชาการ' : terms.group,
     semester: '1',
     academicYear: _school?.academicYear || '2569',
-    room: 'ห้องเรียนรวม',
+    room: isSchool ? 'ห้องเรียนรวม' : `${terms.groupSub}รวม`,
     schedule: 'จันทร์-ศุกร์ 08:30 - 15:30',
-    teacherName: currentUser?.fullNameTh || 'อาจารย์ผู้สอน',
+    teacherName: currentUser?.fullNameTh || terms.leader,
     teacherEmail: currentUser?.email || 'teacher@eduverse.school',
-    description: 'วิชาเรียนรวมพื้นฐานระดับชั้น',
+    description: isSchool ? 'วิชาเรียนรวมพื้นฐานระดับชั้น' : `${terms.course}พื้นฐานประจำ${terms.group}`,
     enrolledStudentIds: students.map((s) => s.id),
   };
 
@@ -789,7 +791,11 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   }, [courses, fallbackCourse, leaveTeacherFilter, courseTeacherOptions]);
   const [leaveCourseId, setLeaveCourseId] = useState<string>(courses[0]?.id || '');
   const [leaveSubstituteTeacherId, setLeaveSubstituteTeacherId] = useState<string>('');
-  const [leaveCcRoles, setLeaveCcRoles] = useState<string>('หัวหน้ากลุ่มสาระฯ, รอง ผอ. ฝ่ายวิชาการ');
+  const [leaveCcRoles, setLeaveCcRoles] = useState<string>(() =>
+    isSchool
+      ? 'หัวหน้ากลุ่มสาระฯ, รอง ผอ. ฝ่ายวิชาการ'
+      : `${terms.leader}, ${terms.adminLabel}`
+  );
   const [leaveMissionNumber, setLeaveMissionNumber] = useState<string>('');
 
   const [showGpsAdminModal, setShowGpsAdminModal] = useState<boolean>(false);
@@ -1023,14 +1029,16 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   const activePersonName = isSelfCheckin
     ? loggedInProfile.userName
     : effectiveUserType === 'teacher'
-      ? selectedTeacher?.fullNameTh || 'อาจารย์'
-      : `${selectedStudent?.firstNameTh || 'นักเรียน'} ${selectedStudent?.lastNameTh || ''}`.trim();
+      ? selectedTeacher?.fullNameTh || terms.leader
+      : `${selectedStudent?.firstNameTh || terms.member} ${selectedStudent?.lastNameTh || ''}`.trim();
 
   const activePersonRole = isSelfCheckin
     ? loggedInProfile.userRoleLabel
     : effectiveUserType === 'teacher'
-      ? selectedTeacher?.academicStanding || 'ครูผู้สอน'
-      : `นักเรียน (${selectedStudent?.gradeLevel || 'ม.4'} ห้อง ${selectedStudent?.room || '401'})`;
+      ? selectedTeacher?.academicStanding || terms.leader
+      : isSchool
+        ? `นักเรียน (${selectedStudent?.gradeLevel || 'ม.4'} ห้อง ${selectedStudent?.room || '401'})`
+        : `${terms.member} (${selectedStudent?.gradeLevel || '-'} · ${selectedStudent?.room || '-'})`;
 
   const activePersonId = isSelfCheckin
     ? loggedInProfile.idNumber
@@ -1139,8 +1147,8 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   );
   const gpsStatusShortLabel = !selectedGate
     ? lang === 'th'
-      ? 'ยังไม่ตั้งค่าพิกัดโรงเรียน'
-      : 'School GPS not set'
+      ? `ยังไม่ตั้งค่าพิกัด${terms.orgUnit}`
+      : `${terms.orgUnit} GPS not set`
     : isGpsLoading
       ? lang === 'th'
         ? 'กำลังระบุพิกัด GPS...'
@@ -1310,8 +1318,8 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       effectId: isSimpleStaffCheckin ? 'none' : selfieEffectId,
       stickers: isSimpleStaffCheckin ? [] : placedStickers,
       personName: activePersonName || 'ผู้ใช้งาน',
-      gateName: selectedGate?.nameTh || 'จุดเช็คชื่อโรงเรียน',
-      checkTypeLabel: checkType === 'check_in' ? 'เข้าโรงเรียน' : 'ออกโรงเรียน',
+      gateName: selectedGate?.nameTh || `จุดเช็คชื่อ${terms.orgUnit}`,
+      checkTypeLabel: checkType === 'check_in' ? `เข้า${terms.orgUnit}` : `ออก${terms.orgUnit}`,
       timeText: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
     };
 
@@ -1394,8 +1402,8 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       setCurrentGpsDistance(null);
       setGpsError(
         lang === 'th'
-          ? 'โรงเรียนยังไม่ได้ตั้งค่าพิกัด GPS เช็คชื่อ กรุณาแจ้งผู้ดูแลระบบโรงเรียน'
-          : 'School GPS coordinates have not been configured yet.'
+          ? `${terms.orgUnit}ยังไม่ได้ตั้งค่าพิกัด GPS เช็คชื่อ กรุณาแจ้ง${terms.adminLabel}`
+          : `${terms.orgUnit} GPS coordinates have not been configured yet.`
       );
       return;
     }
@@ -1522,7 +1530,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       gateName:
         overrides?.gateName ||
         selectedGate?.nameTh ||
-        (lang === 'th' ? 'จุดเช็คชื่อโรงเรียน' : 'School Gate'),
+        (lang === 'th' ? `จุดเช็คชื่อ${terms.orgUnit}` : `${terms.orgUnit} Gate`),
       detail,
     });
   };
@@ -1531,7 +1539,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
     if (isSavingAttendance) return false;
     setSelfieActionError(null);
     if (!isSelfCheckin && effectiveUserType === 'student' && !selectedStudent) {
-      showCheckinErrorPopup('ไม่พบข้อมูลนักเรียนสำหรับบันทึกเช็คชื่อ กรุณาเลือกนักเรียนก่อน');
+      showCheckinErrorPopup(`ไม่พบข้อมูล${terms.member}สำหรับบันทึกเช็คชื่อ กรุณาเลือก${terms.member}ก่อน`);
       return false;
     }
     if (
@@ -1540,11 +1548,11 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       !selectedStudent &&
       !loggedInProfile.isLinkedToStudentRecord
     ) {
-      showCheckinErrorPopup('บัญชีนี้ยังไม่ได้ผูกกับระเบียนนักเรียนที่ยืนยันได้ กรุณาติดต่อผู้ดูแลระบบก่อนเช็คอิน');
+      showCheckinErrorPopup(`บัญชีนี้ยังไม่ได้ผูกกับระเบียน${terms.member}ที่ยืนยันได้ กรุณาติดต่อผู้ดูแลระบบก่อนเช็คอิน`);
       return false;
     }
     if (!isSelfCheckin && effectiveUserType === 'teacher' && !selectedTeacher) {
-      showCheckinErrorPopup('ไม่พบข้อมูลครูสำหรับบันทึกเช็คชื่อ กรุณาเลือกครูก่อน');
+      showCheckinErrorPopup(`ไม่พบข้อมูล${terms.leader}สำหรับบันทึกเช็คชื่อ กรุณาเลือก${terms.leader}ก่อน`);
       return false;
     }
     const attendancePerson = isSelfCheckin
@@ -1566,8 +1574,8 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
     if (!selectedGate) {
       showCheckinErrorPopup(
         isSchoolAdmin
-          ? 'ยังไม่ได้ตั้งค่าพิกัด GPS ของโรงเรียน กรุณากำหนดพิกัดและจุดประตูเช็คชื่อของโรงเรียนก่อนใช้งาน'
-          : 'โรงเรียนยังไม่ได้ตั้งค่าพิกัด GPS เช็คชื่อ กรุณาแจ้งผู้ดูแลระบบโรงเรียน'
+          ? `ยังไม่ได้ตั้งค่าพิกัด GPS ของ${terms.orgUnit} กรุณากำหนดพิกัดและจุดเช็คชื่อก่อนใช้งาน`
+          : `${terms.orgUnit}ยังไม่ได้ตั้งค่าพิกัด GPS เช็คชื่อ กรุณาแจ้ง${terms.adminLabel}`
       );
       return false;
     }
@@ -1579,7 +1587,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
     }
     if (!isInGeofence) {
       showCheckinErrorPopup(
-        `คุณอยู่นอกพื้นที่โรงเรียน (ระยะห่าง ${currentGpsDistance.toLocaleString()} ม. เกินรัศมี ${selectedGate.radiusMeters} ม. ที่โรงเรียนกำหนด) กรุณาเข้ามาในบริเวณโรงเรียนแล้วกดอัปเดตพิกัด GPS`
+        `คุณอยู่นอกพื้นที่${terms.orgUnit} (ระยะห่าง ${currentGpsDistance.toLocaleString()} ม. เกินรัศมี ${selectedGate.radiusMeters} ม. ที่กำหนด) กรุณาเข้ามาในบริเวณ${terms.orgUnit}แล้วกดอัปเดตพิกัด GPS`
       );
       return false;
     }
@@ -1596,7 +1604,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
     const targetId = attendancePerson.id;
     const remarks = isSelfCheckin
       ? `${activePersonRole} (${activePersonName}) ถ่ายรูปเซลฟี่${checkType === 'check_in' ? 'เช็คชื่อเข้า' : 'เช็คชื่อออก'}ผ่านมือถือ ที่${selectedGate.nameTh} (ระยะ GPS: ${currentGpsDistance} ม.)`
-      : `เจ้าหน้าที่ ${currentUser?.fullNameTh || 'ครูเวร'} บันทึกเช็คชื่อแทน${effectiveUserType === 'teacher' ? 'ครู' : 'นักเรียน'} (${activePersonName}) ที่${selectedGate.nameTh} (ระยะ GPS: ${currentGpsDistance} ม.)`;
+      : `เจ้าหน้าที่ ${currentUser?.fullNameTh || terms.leader} บันทึกเช็คชื่อแทน${effectiveUserType === 'teacher' ? terms.leader : terms.member} (${activePersonName}) ที่${selectedGate.nameTh} (ระยะ GPS: ${currentGpsDistance} ม.)`;
 
     const [h, m] = nowTime.split(':').map(Number);
     const minutes = (h || 0) * 60 + (m || 0);
@@ -1727,8 +1735,8 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
     if (!targetLeaveUserId) {
       setLeaveErrorNotice(
         effectiveUserType === 'teacher'
-          ? 'กรุณาเลือกบุคลากรก่อนส่งคำขอลา'
-          : 'กรุณาเลือกนักเรียนก่อนส่งคำขอลา'
+          ? `กรุณาเลือก${terms.leader}ก่อนส่งคำขอลา`
+          : `กรุณาเลือก${terms.member}ก่อนส่งคำขอลา`
       );
       return;
     }
@@ -1770,13 +1778,13 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       substituteTeacherId: leaveScope === 'period_hourly' ? leaveSubstituteTeacherId : undefined,
       substituteTeacherName:
         leaveScope === 'period_hourly'
-          ? substituteTeacherObj?.fullNameTh || 'ระบุครูสอนแทนแล้ว'
+          ? substituteTeacherObj?.fullNameTh || `ระบุ${terms.leader}ปฏิบัติหน้าที่แทนแล้ว`
           : undefined,
       ccEmailsOrRoles:
         resolvedLeaveUserRole === 'student' && dualApprovers
-          ? `ครูประจำชั้น: ${dualApprovers.homeroomTeacherName} | ครูประจำวิชา: ${dualApprovers.subjectTeacherNames.join(', ')}`
+          ? `${terms.homeroomLeader}: ${dualApprovers.homeroomTeacherName} | ${terms.leader}: ${dualApprovers.subjectTeacherNames.join(', ')}`
           : leaveScope === 'period_hourly'
-            ? leaveCcRoles || 'ฝ่ายวิชาการ, หัวหน้ากลุ่มสาระฯ'
+            ? leaveCcRoles || `${terms.leader}, ${terms.adminLabel}`
             : undefined,
       homeroomTeacherName: dualApprovers?.homeroomTeacherName,
       homeroomApprovalStatus: dualApprovers ? 'pending' : undefined,
@@ -1799,8 +1807,8 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
 
     if (leaveScope === 'period_hourly') {
       sendEduVerseNotification({
-        title: `📋 แจ้งเตือน${resolvedLeaveUserRole === 'student' ? 'นักเรียนลาเรียนรายคาบ' : 'ครูลาสอนรายคาบ'}: ${newLeave.userName}`,
-        body: `ลาคาบที่ ${leavePeriodNum} (${newLeave.courseCode || 'วิชาเรียน'}) ${newLeave.substituteTeacherName ? `มอบหมายสอนแทน: ${newLeave.substituteTeacherName}` : ''} | CC: ${newLeave.ccEmailsOrRoles || 'วิชาการ'}`,
+        title: `📋 แจ้งเตือน${resolvedLeaveUserRole === 'student' ? `${terms.member}ลาราย${terms.periodUnit}` : `${terms.leader}ลาราย${terms.periodUnit}`}: ${newLeave.userName}`,
+        body: `ลา${terms.periodUnit}ที่ ${leavePeriodNum} (${newLeave.courseCode || terms.course}) ${newLeave.substituteTeacherName ? `มอบหมายปฏิบัติหน้าที่แทน: ${newLeave.substituteTeacherName}` : ''} | CC: ${newLeave.ccEmailsOrRoles || terms.group}`,
         category: 'announcement',
         priority: 'urgent',
       }).catch((err) => {
@@ -1808,8 +1816,8 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       });
     } else if (resolvedLeaveUserRole === 'student' && dualApprovers) {
       sendEduVerseNotification({
-        title: `📩 คำขอใบลานักเรียนใหม่: ${newLeave.userName}`,
-        body: `ส่งอนุมัติทั้งครูประจำชั้น (${dualApprovers.homeroomTeacherName}) และครูประจำวิชา (${dualApprovers.subjectTeacherNames.slice(0, 3).join(', ')})`,
+        title: `📩 คำขอใบลา${terms.member}ใหม่: ${newLeave.userName}`,
+        body: `ส่งอนุมัติ${terms.homeroomLeader} (${dualApprovers.homeroomTeacherName}) และ${terms.leader} (${dualApprovers.subjectTeacherNames.slice(0, 3).join(', ')})`,
         category: 'announcement',
         priority: 'urgent',
       }).catch((err) => {
@@ -1819,10 +1827,10 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
 
     setLeaveSuccessNotice(
       resolvedLeaveUserRole === 'student' && dualApprovers
-        ? `ส่งใบ${leaveType === 'sick' ? 'ลาป่วย' : leaveType === 'personal' ? 'ลากิจ' : 'ไปราชการ'}เรียบร้อยแล้ว — ส่งอนุมัติทั้งครูประจำชั้น (${dualApprovers.homeroomTeacherName}) และครูประจำวิชา (${dualApprovers.subjectTeacherNames.length} ท่าน) แล้ว`
+        ? `ส่งใบ${leaveType === 'sick' ? 'ลาป่วย' : leaveType === 'personal' ? 'ลากิจ' : isSchool ? 'ไปราชการ' : 'ลาปฏิบัติงานนอกสถานที่'}เรียบร้อยแล้ว — ส่งอนุมัติ${terms.homeroomLeader} (${dualApprovers.homeroomTeacherName}) และผู้กำกับดูแล (${dualApprovers.subjectTeacherNames.length} ท่าน) แล้ว`
         : leaveScope === 'period_hourly'
-          ? `ส่งใบลาสอนคาบที่ ${leavePeriodNum} (${newLeave.courseCode}) เรียบร้อยแล้ว ระบบได้แจ้งเตือนครูผู้สอนแทน (${newLeave.substituteTeacherName || '-'}) และ CC บุคลากรที่เกี่ยวข้องแล้ว`
-          : `ส่งใบ${leaveType === 'sick' ? 'ลาป่วย' : leaveType === 'personal' ? 'ลากิจ' : 'ไปราชการ'}เรียบร้อยแล้ว รอครูประจำชั้นและครูประจำวิชาอนุมัติ`
+          ? `ส่งใบลาราย${terms.periodUnit}ที่ ${leavePeriodNum} (${newLeave.courseCode}) เรียบร้อยแล้ว ระบบได้แจ้งเตือนผู้ปฏิบัติหน้าที่แทน (${newLeave.substituteTeacherName || '-'}) และ CC ผู้เกี่ยวข้องแล้ว`
+          : `ส่งใบ${leaveType === 'sick' ? 'ลาป่วย' : leaveType === 'personal' ? 'ลากิจ' : isSchool ? 'ไปราชการ' : 'ลาปฏิบัติงานนอกสถานที่'}เรียบร้อยแล้ว รอ${terms.homeroomLeader}และผู้มีอำนาจอนุมัติ`
     );
     setLeaveReason('');
     setLeaveAttachmentUrl('');
@@ -1902,7 +1910,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
     const saved = await onRecordAttendance(
       matchedProxyStudent.id,
       proxySingleStatus,
-      `ครู${actionLabel}แทนโดยระบุรหัสนักเรียน ${matchedProxyStudent.studentIdNumber} (${currentUser?.fullNameTh || currentUser?.fullNameEn || 'อาจารย์'})`,
+      `${terms.leader}${actionLabel}แทนโดยระบุ${terms.memberIdLabel} ${matchedProxyStudent.studentIdNumber} (${currentUser?.fullNameTh || currentUser?.fullNameEn || terms.leader})`,
       'teacher_proxy',
       {
         recordType: proxyCheckType,
@@ -1910,7 +1918,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
         time: proxyTime,
         userType: 'student',
         userName: `${matchedProxyStudent.firstNameTh} ${matchedProxyStudent.lastNameTh}`,
-        userRole: `นักเรียน (${matchedProxyStudent.gradeLevel})`,
+        userRole: `${terms.member} (${matchedProxyStudent.gradeLevel})`,
         userAvatar: matchedProxyStudent.avatarUrl,
         userDepartmentOrRoom: matchedProxyStudent.room,
       }
@@ -1920,7 +1928,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
         `ไม่สามารถบันทึก${actionLabel}ให้ ${matchedProxyStudent.firstNameTh} ${matchedProxyStudent.lastNameTh} ลงฐานข้อมูลได้`,
         {
           userName: `${matchedProxyStudent.firstNameTh} ${matchedProxyStudent.lastNameTh}`,
-          userRole: `นักเรียน (${matchedProxyStudent.gradeLevel})`,
+          userRole: `${terms.member} (${matchedProxyStudent.gradeLevel})`,
           checkType: proxyCheckType,
           time: proxyTime,
         },
@@ -1931,15 +1939,15 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
     setCheckinSuccessFeedback({
       outcome: 'success',
       userName: `${matchedProxyStudent.firstNameTh} ${matchedProxyStudent.lastNameTh}`,
-      userRole: `นักเรียน (${matchedProxyStudent.gradeLevel})`,
+      userRole: `${terms.member} (${matchedProxyStudent.gradeLevel})`,
       checkType: proxyCheckType,
       status: proxySingleStatus,
       time: proxyTime,
       distance: 0,
-      gateName: selectedGate?.nameTh || 'เช็คชื่อแทนโดยครู',
+      gateName: selectedGate?.nameTh || `เช็คชื่อแทนโดย${terms.leader}`,
     });
     setProxySavedNotification(
-      `บันทึก${actionLabel}ให้นักเรียน ${matchedProxyStudent.firstNameTh} ${matchedProxyStudent.lastNameTh} (รหัส ${matchedProxyStudent.studentIdNumber}) สำเร็จ`
+      `บันทึก${actionLabel}ให้${terms.member} ${matchedProxyStudent.firstNameTh} ${matchedProxyStudent.lastNameTh} (รหัส ${matchedProxyStudent.studentIdNumber}) สำเร็จ`
     );
     setProxyStudentIdInput('');
     setTimeout(() => setProxySavedNotification(null), 5000);
@@ -2030,7 +2038,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       customTime?.reason ||
       existing?.flexReason ||
       (customTime?.checkIn || customTime?.checkOut
-        ? `ครูปรับเวลาเข้า-ออกคาบ (${actualCheckIn || '-'} / ${actualCheckOut || '-'})`
+        ? `${terms.leader}ปรับเวลาเข้า-ออก${terms.periodUnit} (${actualCheckIn || '-'} / ${actualCheckOut || '-'})`
         : undefined);
     const record: PeriodAttendanceRecord = {
       id: existing?.id || `patt-proxy-${Date.now()}-${student.id}`,
@@ -2049,21 +2057,21 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       flexReason,
       verifiedByTeacherId: currentUser?.id || 'usr-teacher',
       verifiedByTeacherName:
-        currentUser?.fullNameTh || currentUser?.fullNameEn || selectedCourse.teacherName || 'ครูผู้สอน',
+        currentUser?.fullNameTh || currentUser?.fullNameEn || selectedCourse.teacherName || terms.leader,
       checkMethod: 'teacher_proxy',
       remarks: flexReason
-        ? `${flexReason} · คาบที่ ${selectedPeriod}`
+        ? `${flexReason} · ${terms.periodUnit}ที่ ${selectedPeriod}`
         : isNoPhoneProxy
-          ? `ครูกดรับเช็คชื่อแทน (นักเรียนไม่มีมือถือ) คาบที่ ${selectedPeriod}`
-          : `ครูบันทึกเช็คชื่อคาบที่ ${selectedPeriod} (${selectedCourse.code})`,
+          ? `${terms.leader}กดรับเช็คชื่อแทน (${terms.member}ไม่มีมือถือ) ${terms.periodUnit}ที่ ${selectedPeriod}`
+          : `${terms.leader}บันทึกเช็คชื่อ${terms.periodUnit}ที่ ${selectedPeriod} (${selectedCourse.code})`,
     };
     onRecordPeriodAttendance([record]);
     setPeriodStatuses((prev) => ({ ...prev, [student.id]: status }));
     playChime();
     setPeriodSavedNotification(
       isNoPhoneProxy
-        ? `ครูกดรับเช็คชื่อแทน ${student.firstNameTh} ${student.lastNameTh} (ไม่มีมือถือ) คาบที่ ${selectedPeriod} เรียบร้อยแล้ว`
-        : `บันทึกสถานะและเวลา ${student.firstNameTh} ${student.lastNameTh} คาบที่ ${selectedPeriod} แล้ว`
+        ? `${terms.leader}กดรับเช็คชื่อแทน ${student.firstNameTh} ${student.lastNameTh} (ไม่มีมือถือ) ${terms.periodUnit}ที่ ${selectedPeriod} เรียบร้อยแล้ว`
+        : `บันทึกสถานะและเวลา ${student.firstNameTh} ${student.lastNameTh} ${terms.periodUnit}ที่ ${selectedPeriod} แล้ว`
     );
     setTimeout(() => setPeriodSavedNotification(null), 4000);
   };
@@ -2073,7 +2081,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
     setStudentPeriodCheckinMsg(null);
     const targetStudent = selectedStudent || ownStudent;
     if (!targetStudent) {
-      setStudentPeriodCheckinError('ไม่พบข้อมูลบัญชีนักเรียนของคุณ');
+      setStudentPeriodCheckinError(`ไม่พบข้อมูลบัญชี${terms.member}ของคุณ`);
       return;
     }
 
@@ -2216,7 +2224,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
 
     if (!effectiveRoomGps) {
       setStudentPeriodCheckinError(
-        `ยังไม่ได้ตั้งค่าพิกัด GPS ห้องเรียน (${targetCourse.room || targetCourse.code}) กรุณาแจ้งครูผู้สอนตั้งค่าพิกัดห้องเรียนก่อนเช็คชื่อรายคาบ`
+        `ยังไม่ได้ตั้งค่าพิกัด GPS ${terms.groupSub} (${targetCourse.room || targetCourse.code}) กรุณาแจ้ง${terms.leader}ตั้งค่าพิกัดก่อนเช็คชื่อราย${terms.periodUnit}`
       );
       return;
     }
@@ -2234,7 +2242,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
         );
       }
       setStudentPeriodCheckinError(
-        'ยังไม่ได้รับสัญญาณ GPS ปัจจุบันเพื่อตรวจสอบพิกัดห้องเรียน กรุณาอนุญาตตำแหน่ง (Location) แล้วกดเช็คชื่ออีกครั้ง'
+        `ยังไม่ได้รับสัญญาณ GPS ปัจจุบันเพื่อตรวจสอบพิกัด${terms.groupSub} กรุณาอนุญาตตำแหน่ง (Location) แล้วกดเช็คชื่ออีกครั้ง`
       );
       return;
     }
@@ -2242,7 +2250,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
     const roomGpsCheck = checkDistanceToClassroomGps(realGpsCoords, effectiveRoomGps);
     if (!roomGpsCheck.inRange) {
       setStudentPeriodCheckinError(
-        `อยู่นอกพิกัดห้องเรียน ${effectiveRoomGps.roomLabel} (ห่าง ${(roomGpsCheck.distanceMeters ?? 0).toLocaleString()} ม. เกินรัศมีที่กำหนด ${roomGpsCheck.radiusMeters} ม.) กรุณาเข้าห้องเรียนแล้วลองใหม่ หรือแจ้งครูผู้สอนหากไม่มีสัญญาณ`
+        `อยู่นอกพิกัด${terms.groupSub} ${effectiveRoomGps.roomLabel} (ห่าง ${(roomGpsCheck.distanceMeters ?? 0).toLocaleString()} ม. เกินรัศมีที่กำหนด ${roomGpsCheck.radiusMeters} ม.) กรุณาเข้าพื้นที่แล้วลองใหม่ หรือแจ้ง${terms.leader}หากไม่มีสัญญาณ`
       );
       return;
     }
@@ -2257,7 +2265,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
 
     if (!isStudentEnrolledInClass) {
       setStudentPeriodCheckinError(
-        `⛔ ปฏิเสธการเช็คชื่อ: นักเรียน ${targetStudent.firstNameTh} ${targetStudent.lastNameTh} (ชั้น ${targetStudent.gradeLevel} ห้อง ${targetStudent.room || '-'}) ไม่ได้อยู่ในรายชื่อหรือห้องเรียนของวิชานี้ (${targetCourse.code || ''} ${targetCourse.titleTh || ''} ${targetCourse.room ? 'ห้อง ' + targetCourse.room : ''}) สิทธิ์เช็คชื่อรายคาบอนุญาตเฉพาะเด็กในชั้นเรียนนี้เท่านั้น`
+        `⛔ ปฏิเสธการเช็คชื่อ: ${terms.member} ${targetStudent.firstNameTh} ${targetStudent.lastNameTh} (${targetStudent.gradeLevel} · ${targetStudent.room || '-'}) ไม่ได้อยู่ในรายชื่อของ${terms.course}นี้ (${targetCourse.code || ''} ${targetCourse.titleTh || ''}) สิทธิ์เช็คชื่ออนุญาตเฉพาะผู้มีรายชื่อเท่านั้น`
       );
       return;
     }
@@ -2274,7 +2282,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       allowFlexibleCheckout: courseFlexConfig.allowFlexibleCheckout,
     });
     const actionLabel =
-      resolvedCheckType === 'check_in' ? 'เช็คชื่อเข้าเรียน (Check-in)' : 'เช็คชื่อออกคาบเรียน (Check-out)';
+      resolvedCheckType === 'check_in' ? `เช็คชื่อเข้า (${terms.periodUnit})` : `เช็คชื่อออก (${terms.periodUnit})`;
 
     const record: PeriodAttendanceRecord = {
       id: `patt-qr-${Date.now()}-${targetStudent.id}`,
@@ -2292,9 +2300,9 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       graceMinutes: courseFlexConfig.graceMinutes,
       flexReason: timingEval.timingTagTh,
       verifiedByTeacherId: 'qr-self-checkin',
-      verifiedByTeacherName: targetCourse.teacherName || 'ระบบ Barcode/QR รายคาบ',
+      verifiedByTeacherName: targetCourse.teacherName || `ระบบ Barcode/QR ราย${terms.periodUnit}`,
       checkMethod: 'qr_code',
-      remarks: `นักเรียนสแกน Barcode/QR ${actionLabel} (${actualHm} น. · ${timingEval.timingTagTh}) · พิกัดห้อง ${effectiveRoomGps.roomLabel} (ห่าง ${roomGpsCheck.distanceMeters ?? 0} ม.)`,
+      remarks: `${terms.member}สแกน Barcode/QR ${actionLabel} (${actualHm} น. · ${timingEval.timingTagTh}) · พิกัด ${effectiveRoomGps.roomLabel} (ห่าง ${roomGpsCheck.distanceMeters ?? 0} ม.)`,
     };
 
     onRecordPeriodAttendance([record]);
@@ -2304,7 +2312,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
     setPeriodCheckType(resolvedCheckType);
     playChime();
     setStudentPeriodCheckinMsg(
-      `${resolvedCheckType === 'check_in' ? '🟢 เช็คชื่อเข้าเรียน' : '🔴 เช็คชื่อออกคาบ'} (${timingEval.timingTagTh}) วิชา ${targetCourse.code} คาบที่ ${resolvedPeriodNum} เวลา ${actualHm} น. สำเร็จ!`
+      `${resolvedCheckType === 'check_in' ? '🟢 เช็คชื่อเข้า' : '🔴 เช็คชื่อออก'} (${timingEval.timingTagTh}) ${targetCourse.code} ${terms.periodUnit}ที่ ${resolvedPeriodNum} เวลา ${actualHm} น. สำเร็จ!`
     );
     setTimeout(() => setStudentPeriodCheckinMsg(null), 5000);
   };
@@ -2312,7 +2320,12 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   const handleSavePeriodAttendance = () => {
     const currentPeriodInfo = periodsList.find((p) => p.period === selectedPeriod);
     const nowHm = getBangkokClockSnapshot().timeLabel;
-    const actionText = periodCheckType === 'check_out' ? 'เช็คชื่อออกคาบ' : 'เช็คชื่อเข้าเรียนรายคาบ';
+    const actionText =
+      periodCheckType === 'check_out'
+        ? `เช็คชื่อออก${terms.periodUnit}`
+        : isSchool
+          ? 'เช็คชื่อเข้าเรียนรายคาบ'
+          : `เช็คชื่อเข้าราย${terms.periodUnit}`;
     const newRecords: PeriodAttendanceRecord[] = periodStudentIds.map((stuId) => {
       const existing = periodAttendance.find(
         (p) =>
@@ -2347,19 +2360,19 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
         flexReason: customTime?.reason || existing?.flexReason,
         verifiedByTeacherId: currentUser?.id || 'usr-teacher',
         verifiedByTeacherName:
-          currentUser?.fullNameTh || currentUser?.fullNameEn || selectedCourse.teacherName || 'อาจารย์',
+          currentUser?.fullNameTh || currentUser?.fullNameEn || selectedCourse.teacherName || terms.leader,
         checkMethod: existing?.checkMethod || 'teacher_proxy',
         remarks:
           customTime?.reason ||
           existing?.remarks ||
-          `${actionText} ${selectedCourse.code || 'GEN-101'} คาบที่ ${selectedPeriod}`,
+          `${actionText} ${selectedCourse.code || 'GEN-101'} ${terms.periodUnit}ที่ ${selectedPeriod}`,
       };
     });
 
     onRecordPeriodAttendance(newRecords);
     playChime();
     setPeriodSavedNotification(
-      `บันทึกการ${actionText} ${selectedCourse.code || 'GEN-101'} (คาบที่ ${selectedPeriod}) สำเร็จ (${newRecords.length} คน)`
+      `บันทึกการ${actionText} ${selectedCourse.code || 'GEN-101'} (${terms.periodUnit}ที่ ${selectedPeriod}) สำเร็จ (${newRecords.length} คน)`
     );
     setTimeout(() => setPeriodSavedNotification(null), 5000);
   };
@@ -2367,7 +2380,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   const handleTeacherPeriodCheck = (targetCheckType: 'check_in' | 'check_out') => {
     const teacherKey = ownTeacher?.id || currentUser?.id || 'usr-teacher';
     const teacherDisplay =
-      currentUser?.fullNameTh || currentUser?.fullNameEn || ownTeacher?.fullNameTh || 'ครูผู้สอน';
+      currentUser?.fullNameTh || currentUser?.fullNameEn || ownTeacher?.fullNameTh || terms.leader;
     const rec = recordTeacherPeriodCheck({
       schoolId: activeSchoolId,
       teacherId: teacherKey,
@@ -2382,8 +2395,8 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
     playChime();
     setPeriodSavedNotification(
       targetCheckType === 'check_in'
-        ? `เช็คชื่อเข้าคาบเรียน ${selectedCourse.code || 'GEN-101'} (คาบที่ ${selectedPeriod}) เวลา ${rec.checkInTime || ''} น. สำเร็จ — แสดงรายชื่อนักเรียน ${periodStudentIds.length} คน`
-        : `เช็คชื่อออกคาบเรียน ${selectedCourse.code || 'GEN-101'} (คาบที่ ${selectedPeriod}) เวลา ${rec.checkOutTime || ''} น. สำเร็จ`
+        ? `เช็คชื่อเข้า${terms.periodUnit} ${selectedCourse.code || 'GEN-101'} (${terms.periodUnit}ที่ ${selectedPeriod}) เวลา ${rec.checkInTime || ''} น. สำเร็จ — แสดงรายชื่อ${terms.member} ${periodStudentIds.length} คน`
+        : `เช็คชื่อออก${terms.periodUnit} ${selectedCourse.code || 'GEN-101'} (${terms.periodUnit}ที่ ${selectedPeriod}) เวลา ${rec.checkOutTime || ''} น. สำเร็จ`
     );
     setTimeout(() => setPeriodSavedNotification(null), 5000);
   };
@@ -2436,17 +2449,17 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   const handleQuickRosterCheckin = (st: Student, status: AttendanceStatus = 'present') => {
     if (!quickRosterStudents.some((student) => student.id === st.id)) return;
     runWithBiometricGuard(async () => {
-      const statusLabel = status === 'present' ? 'มาเรียน' : status === 'late' ? 'มาสาย' : 'ลา';
+      const statusLabel = status === 'present' ? (isSchool ? 'มาเรียน' : 'เข้างาน/ปกติ') : status === 'late' ? 'มาสาย' : 'ลา';
       const saved = await onRecordAttendance(
         st.id,
         status,
-        `เช็คชื่อด่วน (${statusLabel}) โดย ${currentUser?.fullNameTh || currentUser?.fullNameEn || 'ครู/ผู้ดูแล'}`,
+        `เช็คชื่อด่วน (${statusLabel}) โดย ${currentUser?.fullNameTh || currentUser?.fullNameEn || terms.leader}`,
         'teacher_proxy',
         {
           recordType: 'check_in',
           userType: 'student',
           userName: `${st.firstNameTh} ${st.lastNameTh}`,
-          userRole: `นักเรียน (${st.gradeLevel})`,
+          userRole: `${terms.member} (${st.gradeLevel})`,
           userAvatar: st.avatarUrl,
           userDepartmentOrRoom: st.room,
           date: todayDateStr,
@@ -2459,7 +2472,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
           `ไม่สามารถบันทึกการเช็คชื่อด่วนให้ ${st.firstNameTh} ${st.lastNameTh} ลงฐานข้อมูลได้`,
           {
             userName: `${st.firstNameTh} ${st.lastNameTh}`,
-            userRole: `นักเรียน (${st.gradeLevel})`,
+            userRole: `${terms.member} (${st.gradeLevel})`,
             checkType: 'check_in',
           },
         );
@@ -2603,15 +2616,15 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                   <h1 className="text-base sm:text-lg font-bold tracking-tight text-[var(--color-text-title)] leading-snug break-words">
                     {subTab === 'period_checkin'
                       ? lang === 'th'
-                        ? 'เช็คชื่อเข้า/ออกคาบเรียน'
-                        : 'Period Check-in / Check-out'
+                        ? `เช็คชื่อเข้า/ออก${terms.periodUnit}`
+                        : `${terms.periodUnit} Check-in / Check-out`
                       : showAttendanceAudienceSwitch
                         ? lang === 'th'
-                          ? 'เช็คชื่อเข้า/ออกโรงเรียน (ครู/บุคลากร)'
-                          : 'Staff School Check-in / Out'
+                          ? `เช็คชื่อเข้า/ออก${terms.orgUnit} (${terms.leaderPlural})`
+                          : `Staff ${terms.orgUnit} Check-in / Out`
                         : lang === 'th'
-                          ? 'เช็คชื่อเข้า/ออกโรงเรียน'
-                          : 'School Check-in / Out'}
+                          ? terms.attendanceTitle
+                          : terms.attendanceTitle}
                   </h1>
                   <span className="text-xs text-[var(--color-text-muted)] tabular-nums whitespace-nowrap">
                     · {new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' })}
@@ -2703,7 +2716,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
               className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0"
             >
             {[
-              { id: 'selfie_mobile', icon: Camera, labelTh: 'เซลฟี่เข้า/ออก รร.', labelEn: 'Selfie Gate', staffOnly: false },
+              { id: 'selfie_mobile', icon: Camera, labelTh: isSchool ? 'เซลฟี่เข้า/ออก รร.' : `เซลฟี่ลงเวลา`, labelEn: 'Selfie Gate', staffOnly: false },
               { id: 'history', icon: Clock, labelTh: 'ประวัติลงเวลา', labelEn: 'History', staffOnly: false },
               {
                 id: 'leave_request',
@@ -2713,9 +2726,9 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                 badge: scopedLeaveRequests.filter((r) => r.status === 'pending').length,
                 staffOnly: false,
               },
-              { id: 'teacher_proxy', icon: UserCheck, labelTh: 'เช็คเข้า/ออกโรงเรียนแทน', labelEn: 'School Proxy', staffOnly: true },
+              { id: 'teacher_proxy', icon: UserCheck, labelTh: isSchool ? 'เช็คเข้า/ออกโรงเรียนแทน' : `ลงเวลาแทน${terms.member}`, labelEn: isSchool ? 'School Proxy' : 'Proxy Check-in', staffOnly: true },
               { id: 'daily_report', icon: ClipboardCheck, labelTh: 'รายงานรายวัน', labelEn: 'Daily report', staffOnly: true },
-              { id: 'period_checkin', icon: Users, labelTh: 'เช็คชื่อเข้า/ออกคาบเรียน', labelEn: 'Period Check-in/Out', staffOnly: false },
+              { id: 'period_checkin', icon: Users, labelTh: isSchool ? 'เช็คชื่อเข้า/ออกคาบเรียน' : `เช็คชื่อ${terms.periodUnit}`, labelEn: `${terms.periodUnit} Check-in/Out`, staffOnly: false },
               {
                 id: 'corrections',
                 icon: FileEdit,
@@ -2835,8 +2848,8 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
                 badge: scopedLeaveRequests.filter((r) => r.status === 'pending').length,
                 staffOnly: false,
               },
-              { id: 'teacher_proxy', icon: UserCheck, labelTh: 'เข้า/ออก รร.', labelEn: 'School', staffOnly: true },
-              { id: 'period_checkin', icon: Users, labelTh: 'เข้า/ออกคาบ', labelEn: 'Periods', staffOnly: false },
+              { id: 'teacher_proxy', icon: UserCheck, labelTh: isSchool ? 'เข้า/ออก รร.' : 'ลงเวลาแทน', labelEn: isSchool ? 'School' : 'Proxy', staffOnly: true },
+              { id: 'period_checkin', icon: Users, labelTh: isSchool ? 'เข้า/ออกคาบ' : terms.periodUnit, labelEn: isSchool ? 'Periods' : 'Sessions', staffOnly: false },
               { id: 'daily_report', icon: ClipboardCheck, labelTh: 'รายงาน', labelEn: 'Daily', staffOnly: true },
               {
                 id: 'corrections',

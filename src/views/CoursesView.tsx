@@ -116,6 +116,11 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
 }) => {
   const isAdmin = currentRole === 'admin' || currentRole === 'super_admin';
   const canManageCourses = isAdmin;
+  const resolvedOrgType = normalizeOrganizationType(organizationType);
+  const orgTerms = getOrgTerms(resolvedOrgType, 'th');
+  const isSchoolOrg = resolvedOrgType === 'school';
+  const courseSingular = isSchoolOrg ? 'รายวิชา' : (resolvedOrgType === 'company' ? 'หลักสูตร / โครงการ' : resolvedOrgType === 'government' ? 'โครงการ / หลักสูตร' : 'หลักสูตรอบรม');
+  const courseUnit = isSchoolOrg ? 'วิชา' : 'หลักสูตร';
   const { presets, updatePresets } = useSchoolCustomPresets(schoolId);
   const availableDepartments = Array.from(new Set([...DEPARTMENTS, ...presets.departments]));
   const [searchTerm, setSearchTerm] = useState('');
@@ -261,7 +266,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
 
   const getLearningAreaLabel = (course: Course) => {
     const learningArea = inferCourseLearningArea(course);
-    return COURSE_LEARNING_AREA_OPTIONS.find((option) => option.id === learningArea)?.labelTh || 'ยังไม่ระบุกลุ่มสาระ';
+    return COURSE_LEARNING_AREA_OPTIONS.find((option) => option.id === learningArea)?.labelTh || (isSchoolOrg ? 'ยังไม่ระบุกลุ่มสาระ' : 'ยังไม่ระบุหมวดงาน/กลุ่ม');
   };
 
   const getLearningAreaLabelById = (learningArea: LearningStrandId | '') =>
@@ -545,10 +550,6 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
     });
   };
 
-  const resolvedOrgType = normalizeOrganizationType(organizationType);
-  const orgTerms = getOrgTerms(resolvedOrgType, 'th');
-  const isSchoolOrg = resolvedOrgType === 'school';
-
   return (
     <div className={`${getModuleTone('courses')} h-full flex flex-col min-h-0 overflow-hidden space-y-4`}>
       {/* Compact Single-Row Header */}
@@ -587,19 +588,19 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                   className="btn-action-primary h-9 px-3"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>เพิ่มรายวิชา</span>
+                  <span>{isSchoolOrg ? 'เพิ่มรายวิชา' : `เพิ่ม${courseSingular}`}</span>
                 </button>
 
                 <TableActionMenu
                   size="md"
-                  ariaLabel="เครื่องมือจัดการหลักสูตร"
+                  ariaLabel={isSchoolOrg ? 'เครื่องมือจัดการหลักสูตร' : `เครื่องมือจัดการ${orgTerms.course}`}
                   menuWidth={230}
                   items={[
                     ...(onOpenImportExport
                       ? [
                           {
                           id: 'import-export',
-                          label: 'นำเข้า/ส่งออกวิชาการ',
+                          label: isSchoolOrg ? 'นำเข้า/ส่งออกวิชาการ' : 'นำเข้า/ส่งออกข้อมูลหลักสูตร',
                           icon: <FileSpreadsheet className="w-3.5 h-3.5" />,
                           variant: 'success' as const,
                           onClick: () => onOpenImportExport('courses'),
@@ -610,7 +611,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                     ? [
                         {
                           id: 'dept-presets',
-                          label: 'จัดการกลุ่มสาระ',
+                          label: isSchoolOrg ? 'จัดการกลุ่มสาระ' : `จัดการ${orgTerms.group}/หมวดงาน`,
                           icon: <Layers className="w-3.5 h-3.5" />,
                           onClick: () => setShowDeptPresetModal(true),
                         },
@@ -622,7 +623,9 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                           id: 'toggle-select-all',
                           label: filteredCourses.every((c) => selectedCourseIds.includes(c.id))
                             ? 'ล้างที่เลือก'
-                            : `เลือกทุกรายวิชา (${filteredCourses.length})`,
+                            : isSchoolOrg
+                              ? `เลือกทุกรายวิชา (${filteredCourses.length})`
+                              : `เลือกทั้งหมด (${filteredCourses.length})`,
                           icon: <CheckCircle className="w-3.5 h-3.5" />,
                           dividerBefore: Boolean(onOpenImportExport || isAdmin),
                           onClick: () => {
@@ -637,7 +640,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                     ? [
                         {
                           id: 'select-dupes',
-                          label: `เลือกเฉพาะวิชาซ้ำ (${duplicateExtraCourseIds.length})`,
+                          label: isSchoolOrg ? `เลือกเฉพาะวิชาซ้ำ (${duplicateExtraCourseIds.length})` : `เลือกเฉพาะรายการซ้ำ (${duplicateExtraCourseIds.length})`,
                           icon: <Trash2 className="w-3.5 h-3.5" />,
                           variant: 'warning' as const,
                           onClick: () => setSelectedCourseIds(duplicateExtraCourseIds),
@@ -663,7 +666,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             <Search className="w-3.5 h-3.5 text-[var(--color-text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
-              placeholder="ค้นหารหัสวิชา ชื่อวิชา ครู หรือกลุ่มสาระ..."
+              placeholder={isSchoolOrg ? 'ค้นหารหัสวิชา ชื่อวิชา ครู หรือกลุ่มสาระ...' : `ค้นหารหัส ชื่อ${courseSingular} ${orgTerms.leader} หรือ${orgTerms.group}...`}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="h-9 w-full pl-8 pr-3 text-xs rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-title)] focus:outline-none focus:border-[var(--tone)]"
@@ -685,7 +688,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
               <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showCourseFilters ? 'rotate-180' : ''}`} />
             </button>
             <span className="shrink-0 text-xs text-[var(--color-text-muted)] tabular-nums">
-              {filteredCourses.length} / {courses.length} วิชา
+              {filteredCourses.length} / {courses.length} {courseUnit}
             </span>
             {hasActiveCourseFilters && (
               <button
@@ -701,46 +704,46 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
         {showCourseFilters && (
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2 pt-2 border-t border-[var(--color-border)]">
             <select
-              aria-label="กรองตามประเภทวิชา"
+              aria-label={isSchoolOrg ? 'กรองตามประเภทวิชา' : `กรองตามประเภท${courseSingular}`}
               value={selectedCourseType}
               onChange={(e) => setSelectedCourseType(e.target.value as CourseType | 'all')}
               className="h-9 w-full px-2.5 text-xs font-medium rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-title)]"
             >
-              <option value="all">ทุกประเภทวิชา</option>
+              <option value="all">{isSchoolOrg ? 'ทุกประเภทวิชา' : 'ทุกประเภท'}</option>
               {COURSE_TYPE_OPTIONS.map((option) => (
                 <option key={option.id} value={option.id}>{option.labelTh}</option>
               ))}
             </select>
             <select
-              aria-label="กรองตามกลุ่มสาระการเรียนรู้"
+              aria-label={isSchoolOrg ? 'กรองตามกลุ่มสาระการเรียนรู้' : `กรองตาม${orgTerms.group}`}
               value={selectedLearningArea}
               onChange={(e) => setSelectedLearningArea(e.target.value as LearningStrandId | 'all')}
               className="h-9 w-full px-2.5 text-xs font-medium rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-title)]"
             >
-              <option value="all">ทุกกลุ่มสาระ</option>
+              <option value="all">{isSchoolOrg ? 'ทุกกลุ่มสาระ' : 'ทุกหมวดงาน/กลุ่ม'}</option>
               {COURSE_LEARNING_AREA_OPTIONS.map((option) => (
                 <option key={option.id} value={option.id}>{option.labelTh}</option>
               ))}
             </select>
             <select
-              aria-label="กรองวิชาตามรายชื่อครู"
+              aria-label={`กรองตามรายชื่อ${orgTerms.leader}`}
               value={selectedTeacherFilter}
               onChange={(e) => setSelectedTeacherFilter(e.target.value)}
               className="h-9 w-full px-2.5 text-xs font-medium rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-title)]"
             >
-              <option value="all">ครูผู้สอนทุกคน ({teacherFilterOptions.length} ท่าน)</option>
+              <option value="all">{orgTerms.leader}ทุกคน ({teacherFilterOptions.length} ท่าน)</option>
               {teacherFilterOptions.map((option) => (
-                <option key={option.key} value={option.key}>{option.label} ({option.count} วิชา)</option>
+                <option key={option.key} value={option.key}>{option.label} ({option.count} {courseUnit})</option>
               ))}
             </select>
             {availableTermKeys.length > 1 ? (
               <select
-                aria-label="กรองตามปีการศึกษาและภาคเรียน"
+                aria-label={`กรองตาม${orgTerms.termYearLabel}และ${orgTerms.termSemesterLabel}`}
                 value={selectedTermFilter}
                 onChange={(e) => setSelectedTermFilter(e.target.value)}
                 className="h-9 w-full px-2.5 text-xs font-medium rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-title)]"
               >
-                <option value="all">ทุกปีการศึกษา / ภาคเรียน</option>
+                <option value="all">ทุก{orgTerms.termYearLabel} / {orgTerms.termSemesterLabel}</option>
                 {availableTermKeys.map((key) => {
                   const [year, semester] = key.split('::');
                   return (
@@ -752,7 +755,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
               </select>
             ) : (
               <div className="h-9 flex items-center px-2.5 text-xs text-[var(--color-text-muted)] tabular-nums">
-                ปี {academicYear} · ภาคเรียน {formatSemesterLabel(currentSemester)}
+                ปี {academicYear} · {orgTerms.termSemesterLabel} {formatSemesterLabel(currentSemester)}
               </div>
             )}
           </div>
@@ -769,8 +772,8 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             emptyState={(
               <EmptyState
                 icon={BookOpen}
-                title={courses.length === 0 ? 'ยังไม่มีรายวิชาในหลักสูตร' : 'ไม่พบรายวิชาที่ตรงกับตัวกรอง'}
-                description={courses.length === 0 ? 'เพิ่มรายวิชาใหม่เพื่อเริ่มจัดการหลักสูตรและลงทะเบียนนักเรียน' : 'ลองปรับคำค้นหาหรือล้างตัวกรองเพื่อดูรายวิชาทั้งหมด'}
+                title={courses.length === 0 ? (isSchoolOrg ? 'ยังไม่มีรายวิชาในหลักสูตร' : `ยังไม่มี${courseSingular}ในระบบ`) : `ไม่พบ${courseSingular}ที่ตรงกับตัวกรอง`}
+                description={courses.length === 0 ? (isSchoolOrg ? 'เพิ่มรายวิชาใหม่เพื่อเริ่มจัดการหลักสูตรและลงทะเบียนนักเรียน' : `เพิ่ม${courseSingular}ใหม่เพื่อเริ่มจัดสรรและลงทะเบียน${orgTerms.member}`) : `ลองปรับคำค้นหาหรือล้างตัวกรองเพื่อดู${courseSingular}ทั้งหมด`}
                 action={hasActiveCourseFilters
                   ? { label: 'ล้างตัวกรอง', onClick: clearCourseFilters, variant: 'neutral' }
                   : undefined}
@@ -873,7 +876,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
         <div className="lg:col-span-5 h-full min-h-0 overflow-y-auto rounded-xl bg-[var(--color-card)] border border-[var(--color-border)] p-4 sm:p-5 space-y-4 shadow-xs">
           {activeCourse ? (
             <>
-              <div role="tablist" aria-label="รายละเอียดรายวิชา" className="grid grid-cols-2 gap-1 rounded-lg bg-[var(--color-card-subtle)] p-1">
+              <div role="tablist" aria-label={isSchoolOrg ? 'รายละเอียดรายวิชา' : `รายละเอียด${courseSingular}`} className="grid grid-cols-2 gap-1 rounded-lg bg-[var(--color-card-subtle)] p-1">
                 <button
                   type="button"
                   role="tab"
@@ -881,7 +884,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                   onClick={() => setActiveCourseDetailTab('overview')}
                   className={`rounded-md px-3 py-2 text-xs font-semibold transition ${activeCourseDetailTab === 'overview' ? 'bg-[var(--color-card)] text-[var(--color-primary-text)] shadow-xs' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'}`}
                 >
-                  ข้อมูลรายวิชา
+                  {isSchoolOrg ? 'ข้อมูลรายวิชา' : `ข้อมูล${courseSingular}`}
                 </button>
                 <button
                   type="button"
@@ -890,22 +893,22 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                   onClick={() => setActiveCourseDetailTab('students')}
                   className={`rounded-md px-3 py-2 text-xs font-semibold transition ${activeCourseDetailTab === 'students' ? 'bg-[var(--color-card)] text-[var(--color-primary-text)] shadow-xs' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'}`}
                 >
-                  นักเรียน ({activeCourse.enrolledStudentIds?.length || 0})
+                  {orgTerms.member} ({activeCourse.enrolledStudentIds?.length || 0})
                 </button>
               </div>
               {activeCourseDetailTab === 'overview' && (
               <div className="border-b border-[var(--color-border)] pb-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-mono font-bold text-[var(--color-primary-text)]">
-                    {activeCourse.code} • ห้อง {activeCourse.room}
+                    {activeCourse.code} • {isSchoolOrg ? `ห้อง ${activeCourse.room}` : activeCourse.room}
                   </span>
                   {canManageCourses && (
                     <TableActionMenu
-                      ariaLabel={`จัดการรายวิชา ${activeCourse.code}`}
+                      ariaLabel={`จัดการ ${activeCourse.code}`}
                       items={[
                         {
                           id: 'edit-course',
-                          label: 'แก้ไขข้อมูลรายวิชา',
+                          label: isSchoolOrg ? 'แก้ไขข้อมูลรายวิชา' : `แก้ไขข้อมูล${courseSingular}`,
                           icon: <Edit3 className="w-3.5 h-3.5" />,
                           variant: 'primary',
                           onClick: () => handleOpenEditCourse(activeCourse),
@@ -914,7 +917,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                           ? [
                               {
                                 id: 'delete-course',
-                                label: 'ลบรายวิชานี้',
+                                label: isSchoolOrg ? 'ลบรายวิชานี้' : `ลบ${courseSingular}นี้`,
                                 icon: <Trash2 className="w-3.5 h-3.5" />,
                                 variant: 'danger' as const,
                                 dividerBefore: true,
@@ -953,11 +956,11 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                   <div className="flex items-center justify-between text-xs font-semibold text-[var(--color-text-title)]">
                     <span className="flex items-center gap-1.5">
                       <ShieldCheck className="w-4 h-4 text-[var(--color-primary-text)]" />
-                      <span>หลักเกณฑ์ชั่วโมงเรียนและการมีสิทธิ์สอบ (ปพ.5)</span>
+                      <span>{isSchoolOrg ? 'หลักเกณฑ์ชั่วโมงเรียนและการมีสิทธิ์สอบ (ปพ.5)' : 'หลักเกณฑ์ชั่วโมงเข้าร่วม & การผ่านประเมิน (80%)'}</span>
                     </span>
                     {shouldShowCourseCredits(activeCourse.code, showPrimaryCourseCredits) && (
                       <span className="font-mono text-[var(--color-text-body)] tabular-nums">
-                        {activeCourse.credits === 0 ? 'ไม่มีหน่วยกิต' : `${activeCourse.credits} หน่วยกิต`}
+                        {activeCourse.credits === 0 ? (isSchoolOrg ? 'ไม่มีหน่วยกิต' : 'ไม่นับหน่วยกิต') : `${activeCourse.credits} หน่วยกิต`}
                       </span>
                     )}
                   </div>
@@ -970,13 +973,13 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                       </div>
                     </div>
                     <div className="p-2.5 rounded-lg bg-[var(--color-card)] border border-[var(--color-border)]">
-                      <div className="text-[11px] text-[var(--color-text-muted)]">ชั่วโมงรวม/เทอม</div>
+                      <div className="text-[11px] text-[var(--color-text-muted)]">{isSchoolOrg ? 'ชั่วโมงรวม/เทอม' : 'ชั่วโมงรวม/รอบ'}</div>
                       <div className="font-bold text-[var(--color-text-title)] tabular-nums mt-0.5">
                         {activeCourse.totalHours ?? (activeCourse.credits > 0 ? activeCourse.credits * 40 : 20)} ชม.
                       </div>
                     </div>
                     <div className="p-2.5 rounded-lg bg-[var(--color-card)] border border-[var(--color-border)]">
-                      <div className="text-[11px] text-[var(--color-text-muted)]">เกณฑ์ 80% มีสิทธิ์สอบ</div>
+                      <div className="text-[11px] text-[var(--color-text-muted)]">{isSchoolOrg ? 'เกณฑ์ 80% มีสิทธิ์สอบ' : 'เกณฑ์ผ่านขั้นต่ำ 80%'}</div>
                       <div className="font-bold text-emerald-700 dark:text-emerald-300 tabular-nums mt-0.5">
                         {activeCourse.minAttendanceHours ?? Math.round((activeCourse.totalHours ?? (activeCourse.credits > 0 ? activeCourse.credits * 40 : 20)) * 0.8)} ชม.
                       </div>
@@ -986,8 +989,8 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
 
                 <div className="text-xs text-[var(--color-text-body)] space-y-1">
                   <p><strong className="text-[var(--color-text-title)]">หน่วยงาน/กลุ่มงาน:</strong> {activeCourse.department || 'ไม่ระบุ'}</p>
-                  <p><strong className="text-[var(--color-text-title)]">ครูผู้สอน:</strong> {activeCourse.teacherName} ({activeCourse.teacherEmail})</p>
-                  <p><strong className="text-[var(--color-text-title)]">เวลาและห้องเรียน:</strong> {activeCourse.schedule} @ {activeCourse.room}</p>
+                  <p><strong className="text-[var(--color-text-title)]">{orgTerms.leader}:</strong> {activeCourse.teacherName} ({activeCourse.teacherEmail})</p>
+                  <p><strong className="text-[var(--color-text-title)]">{isSchoolOrg ? 'เวลาและห้องเรียน:' : 'กำหนดการ & สถานที่:'}</strong> {activeCourse.schedule} @ {activeCourse.room}</p>
                 </div>
 
                 {activeCourse.description && (
@@ -1004,7 +1007,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-title)] flex items-center gap-1.5">
                     <Users className="w-4 h-4 text-[var(--color-primary-text)]" />
-                    <span>นักเรียนที่ลงทะเบียน (<span className="tabular-nums">{activeCourse.enrolledStudentIds?.length || 0}</span> คน)</span>
+                    <span>{orgTerms.member}ที่ลงทะเบียน (<span className="tabular-nums">{activeCourse.enrolledStudentIds?.length || 0}</span> คน)</span>
                   </h3>
 
                   {canManageCourses && (activeCourse.enrolledStudentIds?.length || 0) > 0 && (
@@ -1053,7 +1056,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                         <div className="p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 space-y-2">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="text-[11px] font-bold text-emerald-900 dark:text-emerald-200 whitespace-nowrap">
-                              จัดการทั้งห้อง:
+                              {isSchoolOrg ? 'จัดการทั้งห้อง:' : `จัดการทั้ง${orgTerms.groupSub}:`}
                             </span>
                             <select
                               value={selectedEnrollRoom}
@@ -1083,7 +1086,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                                 if (!selectedEnrollRoom) return;
                                 const idsToEnroll = pendingInSelectedRoom.map((s) => s.id);
                                 if (idsToEnroll.length === 0) {
-                                  setEnrollFeedback(`นักเรียนห้อง ${selectedEnrollRoom} ลงทะเบียนครบทุกคนแล้ว`);
+                                  setEnrollFeedback(`${orgTerms.member} ${selectedEnrollRoom} ลงทะเบียนครบทุกคนแล้ว`);
                                   setTimeout(() => setEnrollFeedback(null), 3000);
                                   return;
                                 }
@@ -1092,13 +1095,13 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                                 } else {
                                   idsToEnroll.forEach((id) => onEnrollStudent(activeCourse.id, id));
                                 }
-                                setEnrollFeedback(`ลงทะเบียนนักเรียนห้อง ${selectedEnrollRoom} เพิ่ม ${idsToEnroll.length} คนเรียบร้อย`);
+                                setEnrollFeedback(`ลงทะเบียน${orgTerms.member} ${selectedEnrollRoom} เพิ่ม ${idsToEnroll.length} คนเรียบร้อย`);
                                 setTimeout(() => setEnrollFeedback(null), 3500);
                               }}
                               className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold cursor-pointer flex items-center justify-center gap-1.5 transition"
                             >
                               <UserPlus className="w-3.5 h-3.5" />
-                              <span>ลงทะเบียนทั้งห้อง ({pendingInSelectedRoom.length})</span>
+                              <span>{isSchoolOrg ? `ลงทะเบียนทั้งห้อง (${pendingInSelectedRoom.length})` : `ลงทะเบียนทั้ง${orgTerms.groupSub} (${pendingInSelectedRoom.length})`}</span>
                             </button>
                             <button
                               type="button"
@@ -1109,9 +1112,9 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                                 if (idsToUnenroll.length === 0) return;
                                 const targetRoom = selectedEnrollRoom;
                                 setPendingConfirm({
-                                  title: `ยืนยันยกเลิกลงทะเบียนทั้งห้อง (${targetRoom})`,
-                                  description: `ต้องการยกเลิกการลงทะเบียนนักเรียนห้อง ${targetRoom} จำนวน ${idsToUnenroll.length} คน ออกจากรายวิชา ${activeCourse.code} หรือไม่?`,
-                                  detailNote: 'ระบบจะถอนรายชื่อนักเรียนทั้งห้องออกจากรายวิชา ล้างคะแนน/การส่งงานที่เกี่ยวข้อง และอัปเดตแคชกับฐานข้อมูล',
+                                  title: isSchoolOrg ? `ยืนยันยกเลิกลงทะเบียนทั้งห้อง (${targetRoom})` : `ยืนยันยกเลิกลงทะเบียนทั้ง${orgTerms.groupSub} (${targetRoom})`,
+                                  description: `ต้องการยกเลิกการลงทะเบียน${orgTerms.member} ${targetRoom} จำนวน ${idsToUnenroll.length} คน ออกจาก${activeCourse.code} หรือไม่?`,
+                                  detailNote: `ระบบจะถอนรายชื่อ${orgTerms.member}ออกจาก${courseSingular} ล้างคะแนน/งานที่เกี่ยวข้อง และอัปเดตฐานข้อมูล`,
                                   confirmLabel: `ยืนยันยกเลิก ${idsToUnenroll.length} คน`,
                                   onConfirm: async () => {
                                     if (onUnenrollStudentsBatch) {
@@ -1121,7 +1124,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                                         await onUnenrollStudent(activeCourse.id, id);
                                       }
                                     }
-                                    setEnrollFeedback(`ยกเลิกลงทะเบียนนักเรียนห้อง ${targetRoom} จำนวน ${idsToUnenroll.length} คนเรียบร้อย`);
+                                    setEnrollFeedback(`ยกเลิกลงทะเบียน${orgTerms.member} ${targetRoom} จำนวน ${idsToUnenroll.length} คนเรียบร้อย`);
                                     setTimeout(() => setEnrollFeedback(null), 3500);
                                   },
                                 });
@@ -1129,7 +1132,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                               className="px-3 py-1.5 rounded-lg bg-[var(--color-card)] hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-rose-300 dark:border-rose-800 disabled:opacity-45 disabled:cursor-not-allowed text-rose-700 dark:text-rose-200 text-xs font-bold cursor-pointer flex items-center justify-center gap-1.5 transition"
                             >
                               <UserMinus className="w-3.5 h-3.5" />
-                              <span>ยกเลิกทั้งห้อง ({enrolledInSelectedRoom.length})</span>
+                              <span>{isSchoolOrg ? `ยกเลิกทั้งห้อง (${enrolledInSelectedRoom.length})` : `ยกเลิกทั้ง${orgTerms.groupSub} (${enrolledInSelectedRoom.length})`}</span>
                             </button>
                           </div>
                         </div>
@@ -1178,7 +1181,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                               type="text"
                               value={individualSearchQuery}
                               onChange={(e) => setIndividualSearchQuery(e.target.value)}
-                              placeholder="ค้นหาชื่อ-สกุล หรือรหัสนักเรียน เพื่อเพิ่มรายคน..."
+                              placeholder={`ค้นหาชื่อ-สกุล หรือ${orgTerms.memberIdLabel} เพื่อเพิ่มรายคน...`}
                               className="w-full pl-8 pr-8 py-1.5 rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] text-xs text-[var(--color-text-title)] placeholder:text-[var(--color-text-muted)] focus:outline-none focus:border-[var(--color-primary)]"
                             />
                             {individualSearchQuery && (
@@ -1198,7 +1201,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                             <div className="max-h-48 overflow-y-auto space-y-1.5 pr-0.5">
                               {matchingStudents.length === 0 ? (
                                 <p className="text-[11px] text-[var(--color-text-muted)] text-center py-2">
-                                  ไม่พบนักเรียนที่ตรงกับ "{individualSearchQuery}"
+                                  ไม่พบ{orgTerms.member}ที่ตรงกับ "{individualSearchQuery}"
                                 </p>
                               ) : (
                                 matchingStudents.slice(0, 20).map((stu) => {
@@ -1288,7 +1291,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                 <div className="space-y-2 pr-1 pt-1">
                   {(activeCourse.enrolledStudentIds || []).length === 0 ? (
                     <p className="text-xs text-[var(--color-text-muted)] py-4 text-center border border-dashed border-[var(--color-border)] rounded-xl">
-                      ยังไม่มีนักเรียนลงทะเบียนในรายวิชานี้
+                      {isSchoolOrg ? 'ยังไม่มีนักเรียนลงทะเบียนในรายวิชานี้' : `ยังไม่มี${orgTerms.member}ลงทะเบียนใน${courseSingular}นี้`}
                     </p>
                   ) : (() => {
                     const q = enrolledSearchQuery.trim().toLowerCase();
@@ -1311,7 +1314,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                             type="text"
                             value={enrolledSearchQuery}
                             onChange={(e) => setEnrolledSearchQuery(e.target.value)}
-                            placeholder="กรองรายชื่อนักเรียนที่ลงทะเบียนแล้ว (ชื่อ / รหัส / ห้อง)..."
+                            placeholder={`กรองรายชื่อ${orgTerms.member}ที่ลงทะเบียนแล้ว (ชื่อ / รหัส / ${orgTerms.groupSub})...`}
                             className="w-full pl-8 pr-8 py-1.5 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-xs text-[var(--color-text-title)] placeholder:text-[var(--color-text-muted)] focus:outline-none focus:border-[var(--color-primary)]"
                           />
                           {enrolledSearchQuery && (
@@ -1327,7 +1330,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                         </div>
                         {filteredEnrolledIds.length === 0 ? (
                           <p className="text-xs text-[var(--color-text-muted)] py-4 text-center border border-dashed border-[var(--color-border)] rounded-xl">
-                            ไม่พบนักเรียนที่ตรงกับ "{enrolledSearchQuery}"
+                            ไม่พบ{orgTerms.member}ที่ตรงกับ "{enrolledSearchQuery}"
                           </p>
                         ) : (
                           <PagedList items={filteredEnrolledIds} pageSize={5} renderItem={(studentId: string) => {
@@ -1422,7 +1425,11 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
       <BaseModal
         isOpen={showAddModal}
         onClose={() => setShowAddModal(false)}
-        title={editingCourse ? 'แก้ไขข้อมูลหลักสูตรและรายวิชา (Edit Course)' : 'เพิ่มรายวิชาใหม่ลงหลักสูตร (Add New Course to Syllabus)'}
+        title={
+          editingCourse
+            ? (isSchoolOrg ? 'แก้ไขข้อมูลหลักสูตรและรายวิชา (Edit Course)' : `แก้ไขข้อมูล${courseSingular}`)
+            : (isSchoolOrg ? 'เพิ่มรายวิชาใหม่ลงหลักสูตร (Add New Course to Syllabus)' : `เพิ่ม${courseSingular}ใหม่`)
+        }
         icon={<Plus className="w-4 h-4 text-[var(--color-primary-text)]" />}
         maxWidthClass="max-w-2xl"
         heightClass="max-h-[90vh]"
@@ -1432,17 +1439,17 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
         <form onSubmit={handleCreateOrUpdateCourse} className="space-y-4 text-xs">
               <div className="flex items-center gap-2 border-b border-[var(--color-border)] pb-2">
                 <span className="grid h-5 w-5 place-items-center rounded-full bg-[var(--color-primary-light)] text-[10px] font-bold text-[var(--color-primary-text)]">1</span>
-                <h4 className="font-bold text-[var(--color-text-title)]">ข้อมูลรายวิชา</h4>
+                <h4 className="font-bold text-[var(--color-text-title)]">{isSchoolOrg ? 'ข้อมูลรายวิชา' : `ข้อมูล${courseSingular}`}</h4>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[var(--color-text-body)] font-medium mb-1">
-                    รหัสวิชา (Course Code) <span className="text-rose-500">*</span>
+                    {isSchoolOrg ? 'รหัสวิชา (Course Code)' : `รหัส${courseUnit} / โครงการ`} <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="เช่น ว30201, CS302, ค31101"
+                    placeholder={isSchoolOrg ? 'เช่น ว30201, CS302, ค31101' : 'เช่น TR-101, PRJ-2026'}
                     value={formData.code}
                     onChange={(e) => setFormData({ ...formData, code: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-primary-text)] font-mono font-bold"
@@ -1451,7 +1458,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
 
                 <div>
                   <label className="block text-[var(--color-text-body)] font-medium mb-1">
-                    ประเภทวิชา {editingCourse ? '' : <span className="text-rose-500">*</span>}
+                    {isSchoolOrg ? 'ประเภทวิชา' : 'ประเภท'} {editingCourse ? '' : <span className="text-rose-500">*</span>}
                   </label>
                   <select
                     required={!editingCourse}
@@ -1470,12 +1477,12 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[var(--color-text-body)] font-medium mb-1">
-                    ชื่อวิชาภาษาไทย (Thai Title) <span className="text-rose-500">*</span>
+                    {isSchoolOrg ? 'ชื่อวิชาภาษาไทย (Thai Title)' : `ชื่อ${courseSingular} (ภาษาไทย)`} <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="เช่น วิทยาการคำนวณและปัญญาประดิษฐ์"
+                    placeholder={isSchoolOrg ? 'เช่น วิทยาการคำนวณและปัญญาประดิษฐ์' : 'เช่น หลักสูตรอบรมเชิงปฏิบัติการ'}
                     value={formData.titleTh}
                     onChange={(e) => setFormData({ ...formData, titleTh: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] font-medium"
@@ -1498,7 +1505,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
 
               <div>
                 <label className="block text-[var(--color-text-body)] font-medium mb-1">
-                  กลุ่มสาระการเรียนรู้ {editingCourse ? '' : <span className="text-rose-500">*</span>}
+                  {isSchoolOrg ? 'กลุ่มสาระการเรียนรู้' : `${orgTerms.group} / หมวดงาน`} {editingCourse ? '' : <span className="text-rose-500">*</span>}
                 </label>
                 <select
                   required={!editingCourse && formData.courseType !== 'activities'}
@@ -1507,25 +1514,25 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                   className="w-full px-3 py-2 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] font-medium"
                 >
                   <option value="">
-                    {editingCourse ? 'ไม่ระบุ (คงข้อมูลเดิม)' : formData.courseType === 'activities' ? 'ไม่ใช้กับกิจกรรม' : 'เลือกกลุ่มสาระการเรียนรู้'}
+                    {editingCourse ? 'ไม่ระบุ (คงข้อมูลเดิม)' : formData.courseType === 'activities' ? 'ไม่ใช้กับกิจกรรม' : (isSchoolOrg ? 'เลือกกลุ่มสาระการเรียนรู้' : 'เลือกหมวดงาน/กลุ่ม')}
                   </option>
                   {COURSE_LEARNING_AREA_OPTIONS.map((option) => (
                     <option key={option.id} value={option.id}>{option.labelTh}</option>
                   ))}
                 </select>
                 <p className="mt-1 text-[10px] text-[var(--color-text-muted)]">
-                  ใช้จัดกลุ่มหลักสูตรและเชื่อมโยงมาตรฐานการเรียนรู้
+                  ใช้จัดกลุ่มหลักสูตรและเชื่อมโยงมาตรฐานการประเมิน
                 </p>
               </div>
 
               <div className="flex items-center gap-2 border-b border-[var(--color-border)] pb-2 pt-1">
                 <span className="grid h-5 w-5 place-items-center rounded-full bg-[var(--color-primary-light)] text-[10px] font-bold text-[var(--color-primary-text)]">2</span>
-                <h4 className="font-bold text-[var(--color-text-title)]">หน่วยกิตและเกณฑ์การเรียน</h4>
+                <h4 className="font-bold text-[var(--color-text-title)]">{isSchoolOrg ? 'หน่วยกิตและเกณฑ์การเรียน' : 'ชั่วโมงและเกณฑ์การเข้าร่วม'}</h4>
               </div>
               <div className="p-3.5 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/30 space-y-2">
                 <div className="flex items-center gap-1.5 font-bold text-blue-900 dark:text-blue-100">
                   <Info className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                  <span>หน่วยกิต และการคำนวณเกณฑ์ชั่วโมงเรียนตลอดภาคเรียน (สพฐ.)</span>
+                  <span>{isSchoolOrg ? 'หน่วยกิต และการคำนวณเกณฑ์ชั่วโมงเรียนตลอดภาคเรียน (สพฐ.)' : 'การคำนวณเกณฑ์ชั่วโมงเข้าร่วมขั้นต่ำ (80%)'}</span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
@@ -1604,7 +1611,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-[var(--color-text-body)] font-medium mb-1">ชั่วโมงรวม/เทอม</label>
+                    <label className="block text-[var(--color-text-body)] font-medium mb-1">{isSchoolOrg ? 'ชั่วโมงรวม/เทอม' : 'ชั่วโมงรวม/รอบ'}</label>
                     <input
                       type="number"
                       value={formData.totalHours}
@@ -1613,7 +1620,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-emerald-800 dark:text-emerald-300 font-medium mb-1">เกณฑ์ 80% (สิทธิ์สอบ)</label>
+                    <label className="block text-emerald-800 dark:text-emerald-300 font-medium mb-1">{isSchoolOrg ? 'เกณฑ์ 80% (สิทธิ์สอบ)' : 'เกณฑ์ผ่าน 80%'}</label>
                     <input
                       type="number"
                       value={formData.minAttendanceHours}
@@ -1626,7 +1633,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
 
               <div className="flex items-center gap-2 border-b border-[var(--color-border)] pb-2 pt-1">
                 <span className="grid h-5 w-5 place-items-center rounded-full bg-[var(--color-primary-light)] text-[10px] font-bold text-[var(--color-primary-text)]">3</span>
-                <h4 className="font-bold text-[var(--color-text-title)]">ผู้สอนและการจัดการเรียน</h4>
+                <h4 className="font-bold text-[var(--color-text-title)]">{isSchoolOrg ? 'ผู้สอนและการจัดการเรียน' : `${orgTerms.leader}และกำหนดการ`}</h4>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -1643,12 +1650,12 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[var(--color-text-body)] font-medium mb-1">ครูผู้สอน (Teacher / Instructor)</label>
+                  <label className="block text-[var(--color-text-body)] font-medium mb-1">{orgTerms.leader} (Instructor)</label>
                   <input
                     type="text"
                     required
                     list="courses-teacher-datalist"
-                    placeholder="เช่น อ.ดร.ประเสริฐ ถาวร"
+                    placeholder={isSchoolOrg ? 'เช่น อ.ดร.ประเสริฐ ถาวร' : `ระบุชื่อ${orgTerms.leader}`}
                     value={formData.teacherName}
                     onChange={(e) => {
                       const nextName = e.target.value;
@@ -1675,7 +1682,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <div className="sm:col-span-2">
-                  <label className="block text-[var(--color-text-body)] font-medium mb-1">วันและเวลาเรียน (Schedule)</label>
+                  <label className="block text-[var(--color-text-body)] font-medium mb-1">{isSchoolOrg ? 'วันและเวลาเรียน (Schedule)' : 'วันและเวลา (Schedule)'}</label>
                   <input
                     type="text"
                     required
@@ -1686,18 +1693,18 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-[var(--color-text-body)] font-medium mb-1">ห้องเรียน / ห้องแล็บ</label>
+                  <label className="block text-[var(--color-text-body)] font-medium mb-1">{isSchoolOrg ? 'ห้องเรียน / ห้องแล็บ' : 'ห้อง / สถานที่'}</label>
                   <input
                     type="text"
                     required
-                    placeholder="เช่น ห้อง 401, Lab 3"
+                    placeholder={isSchoolOrg ? 'เช่น ห้อง 401, Lab 3' : 'เช่น ห้องประชุม 1, Online'}
                     value={formData.room}
                     onChange={(e) => setFormData({ ...formData, room: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[var(--color-text-body)] font-medium mb-1">ภาคเรียน / ปีการศึกษา</label>
+                  <label className="block text-[var(--color-text-body)] font-medium mb-1">{orgTerms.termSemesterLabel} / {orgTerms.termYearLabel}</label>
                   <div className="flex items-center gap-1">
                     <select
                       value={formData.semester}
@@ -1721,13 +1728,13 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
 
               <details className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-2">
                 <summary className="cursor-pointer text-xs font-semibold text-[var(--color-text-title)]">
-                  คำอธิบายรายวิชาและจุดประสงค์ (ไม่บังคับ)
+                  {isSchoolOrg ? 'คำอธิบายรายวิชาและจุดประสงค์ (ไม่บังคับ)' : 'คำอธิบายรายละเอียดและวัตถุประสงค์ (ไม่บังคับ)'}
                 </summary>
                 <div className="pt-3">
                   <textarea
                     rows={3}
-                    aria-label="คำอธิบายรายวิชาและจุดประสงค์"
-                    placeholder="ระบุจุดประสงค์การเรียนรู้ สาระสำคัญ และขอบเขตการวัดและประเมินผล..."
+                    aria-label="คำอธิบายรายละเอียดและจุดประสงค์"
+                    placeholder="ระบุจุดประสงค์ สาระสำคัญ และขอบเขตการประเมิน..."
                     value={formData.description}
                     onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-title)]"
@@ -1748,7 +1755,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                   type="submit"
                   className="px-5 py-2 rounded-lg bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-semibold cursor-pointer shadow-sm"
                 >
-                  {editingCourse ? 'บันทึกการแก้ไขวิชา' : 'บันทึกรายวิชาใหม่'}
+                  {editingCourse ? 'บันทึกการแก้ไข' : `บันทึก${courseSingular}ใหม่`}
                 </button>
               </div>
         </form>
@@ -1758,7 +1765,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
       <BaseModal
         isOpen={showDeptPresetModal}
         onClose={() => setShowDeptPresetModal(false)}
-        title="จัดการรายชื่อกลุ่มสาระ / แผนกวิชา (สำหรับผู้ดูแลระบบ)"
+        title={isSchoolOrg ? 'จัดการรายชื่อกลุ่มสาระ / แผนกวิชา (สำหรับผู้ดูแลระบบ)' : `จัดการรายชื่อ${orgTerms.group} / ฝ่ายงาน (สำหรับผู้ดูแลระบบ)`}
         icon={<Layers className="w-4 h-4 text-[var(--color-primary-text)]" />}
         maxWidthClass="max-w-lg"
         zIndexClass="z-50"
@@ -1769,7 +1776,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                 type="text"
                 value={newDeptInput}
                 onChange={(e) => setNewDeptInput(e.target.value)}
-                placeholder="เพิ่มชื่อกลุ่มสาระ/ฝ่ายใหม่ เช่น กลุ่มสาระเทคโนโลยีและหุ่นยนต์"
+                placeholder={isSchoolOrg ? 'เพิ่มชื่อกลุ่มสาระ/ฝ่ายใหม่ เช่น กลุ่มสาระเทคโนโลยีและหุ่นยนต์' : `เพิ่มชื่อ${orgTerms.group}ใหม่`}
                 className="flex-1 px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs text-[var(--color-text-title)]"
               />
               <button

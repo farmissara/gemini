@@ -47,6 +47,7 @@ import {
   suggestNextAcademicPeriod,
 } from '../../lib/academicYearArchiveStore';
 import { formatSemesterLabel, getSchoolSemesterOptions } from '../../lib/schoolSettings';
+import { getOrgTerms } from '../../lib/orgTerminology';
 
 interface AcademicTermRolloverPanelProps {
   activeSchool: School;
@@ -82,6 +83,13 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
   onCopyCoursesFromArchive,
 }) => {
   const schoolId = activeSchool.id;
+  const orgTerms = useMemo(
+    () => getOrgTerms(activeSchool.organizationType, 'th'),
+    [activeSchool.organizationType]
+  );
+  const isSchoolOrg = orgTerms.orgType === 'school';
+  const periodCourseLabel = isSchoolOrg ? 'รายวิชา' : orgTerms.course;
+  const periodScoreLabel = isSchoolOrg ? 'ผลการเรียน' : orgTerms.evaluation;
   const currentYear = activeSchool.academicYear || systemConfig.academicYear || '2569';
   const currentSemester = activeSchool.currentSemester || systemConfig.currentSemester || '1';
   const semesterOptions = useMemo(() => getSchoolSemesterOptions(activeSchool), [activeSchool]);
@@ -183,7 +191,7 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
         academicYear: currentYear,
         semester: currentSemester,
         archivedBy: actorName || 'ผู้ดูแลระบบ',
-        note: archiveNote || `บันทึกย้อนหลัง ปีการศึกษา ${currentYear} ${formatSemesterLabel(currentSemester)}`,
+        note: archiveNote || `บันทึกย้อนหลัง ${orgTerms.termYearLabel} ${currentYear} ${formatSemesterLabel(currentSemester)}`,
         students,
         courses,
         grades,
@@ -194,7 +202,7 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
       setArchiveNote('');
       setStatusNotice({
         type: 'success',
-        message: `บันทึกคลังข้อมูลย้อนหลัง ปีการศึกษา ${currentYear} ${formatSemesterLabel(currentSemester)} เรียบร้อยแล้ว (${
+        message: `บันทึกคลังข้อมูลย้อนหลัง ${orgTerms.termYearLabel} ${currentYear} ${formatSemesterLabel(currentSemester)} เรียบร้อยแล้ว (${
           syncedToSupabase ? 'ซิงค์ขึ้น Cloud แล้ว' : 'เก็บในระบบพร้อมดูย้อนหลัง'
         })`,
       });
@@ -213,13 +221,13 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
     const cleanToYear = targetYear.trim();
     const cleanToSem = targetSemester.trim();
     if (!cleanToYear || !cleanToSem) {
-      setStatusNotice({ type: 'error', message: 'กรุณาระบุปีการศึกษาและภาคเรียนใหม่ให้ครบถ้วน' });
+      setStatusNotice({ type: 'error', message: `กรุณาระบุ${orgTerms.termYearLabel}และ${orgTerms.termSemesterLabel}ใหม่ให้ครบถ้วน` });
       return;
     }
     if (cleanToYear === currentYear && cleanToSem === currentSemester) {
       setStatusNotice({
         type: 'error',
-        message: 'ปีการศึกษาและภาคเรียนใหม่ตรงกับภาคเรียนปัจจุบัน กรุณาเลือกภาคเรียนหรือปีถัดไป',
+        message: `${orgTerms.termYearLabel}และ${orgTerms.termSemesterLabel}ใหม่ตรงกับรอบปัจจุบัน กรุณาเลือกรอบหรือปีถัดไป`,
       });
       return;
     }
@@ -235,7 +243,7 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
           archivedBy: actorName || 'ผู้ดูแลระบบ',
           note:
             archiveNote.trim() ||
-            `บันทึกอัตโนมัติก่อนปรับสู่ ปีการศึกษา ${cleanToYear} ${formatSemesterLabel(cleanToSem)}`,
+            `บันทึกอัตโนมัติก่อนปรับสู่ ${orgTerms.termYearLabel} ${cleanToYear} ${formatSemesterLabel(cleanToSem)}`,
           students,
           courses,
           grades,
@@ -256,7 +264,7 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
         copyCourseEnrollments,
         copyIndicators,
         copyTimetable,
-        promoteStudents,
+        promoteStudents: isSchoolOrg ? promoteStudents : false,
       };
 
       const built = await buildAcademicRolloverPayload({
@@ -279,16 +287,16 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
       setArchiveNote('');
       setStatusNotice({
         type: 'success',
-        message: `เริ่ม ${formatSemesterLabel(cleanToSem)} ปีการศึกษา ${cleanToYear} สำเร็จ! (คัดลอกรายวิชา ${
+        message: `เริ่ม ${formatSemesterLabel(cleanToSem)} ${orgTerms.termYearLabel} ${cleanToYear} สำเร็จ! (คัดลอก${periodCourseLabel} ${
           built.newCourses.length
-        } วิชา · ตัวชี้วัด ${built.copiedIndicatorsCount} ชุด · ตารางสอน ${
+        } รายการ · เกณฑ์ชี้วัด ${built.copiedIndicatorsCount} ชุด · ตารางกิจกรรม/งาน ${
           built.newTimetableSlots.length
-        } คาบ${built.promotedStudents ? ' · เลื่อนชั้นเรียนนักเรียนแล้ว' : ''})`,
+        } ช่วง${built.promotedStudents ? ` · เลื่อน${orgTerms.group}${orgTerms.member}แล้ว` : ''})`,
       });
     } catch (err) {
       setStatusNotice({
         type: 'error',
-        message: err instanceof Error ? err.message : 'ไม่สามารถเริ่มภาคเรียน/ปีการศึกษาใหม่ได้',
+        message: err instanceof Error ? err.message : `ไม่สามารถเริ่ม${orgTerms.termSemesterLabel}/${orgTerms.termYearLabel}ใหม่ได้`,
       });
     } finally {
       setIsWorking(false);
@@ -313,14 +321,14 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
     if (toAdd.length === 0) {
       setStatusNotice({
         type: 'error',
-        message: 'รายวิชาจากคลังปีนี้มีอยู่ครบแล้วในภาคเรียนปัจจุบัน',
+        message: `${periodCourseLabel}จากคลังรอบนี้มีอยู่ครบแล้วในรอบปัจจุบัน`,
       });
       return;
     }
     onCopyCoursesFromArchive(toAdd);
     setStatusNotice({
       type: 'success',
-      message: `คัดลอกรายวิชา ${toAdd.length} วิชา จากปี ${archive.academicYear}/${archive.semester} มาใช้ในเทอมปัจจุบัน (${currentYear}/${currentSemester}) แล้ว`,
+      message: `คัดลอก${periodCourseLabel} ${toAdd.length} รายการ จากรอบ ${archive.academicYear}/${archive.semester} มาใช้ในรอบปัจจุบัน (${currentYear}/${currentSemester}) แล้ว`,
     });
   };
 
@@ -343,13 +351,13 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
           </div>
           <div>
             <h3 className="text-sm sm:text-base font-bold text-[var(--color-text-title)]">
-              บันทึกข้อมูลปีการศึกษาเก่า &amp; เริ่มภาคเรียน / ปีการศึกษาใหม่อัตโนมัติ
+              บันทึกข้อมูล{orgTerms.termYearLabel}เก่า &amp; เริ่ม{orgTerms.termSemesterLabel} / {orgTerms.termYearLabel}ใหม่อัตโนมัติ
             </h3>
             <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
-              สถานะปัจจุบัน: ปีการศึกษา <strong className="font-mono text-[var(--color-text-title)]">{currentYear}</strong> ·{' '}
+              สถานะปัจจุบัน: {orgTerms.termYearLabel} <strong className="font-mono text-[var(--color-text-title)]">{currentYear}</strong> ·{' '}
               <strong className="text-[var(--color-text-title)]">{formatSemesterLabel(currentSemester)}</strong> ·{' '}
               <span className="tabular-nums">
-                {currentTermCourses.length} รายวิชา · {currentTermGradesCount} คะแนน · {students.length} นักเรียน
+                {currentTermCourses.length} {periodCourseLabel} · {currentTermGradesCount} {periodScoreLabel} · {students.length} {orgTerms.member}
               </span>
             </p>
           </div>
@@ -364,7 +372,7 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:bg-[var(--color-primary-light)] text-[var(--color-text-title)] text-xs font-semibold cursor-pointer whitespace-nowrap disabled:opacity-60"
             >
               <Archive className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-              <span>บันทึกเทอม/ปีนี้เก็บไว้ย้อนหลัง</span>
+              <span>บันทึก{orgTerms.termSemesterLabel}/ปีนี้เก็บไว้ย้อนหลัง</span>
             </button>
             <button
               type="button"
@@ -375,7 +383,7 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold shadow-sm cursor-pointer whitespace-nowrap"
             >
               <Sparkles className="w-4 h-4" />
-              <span>เริ่มเทอมใหม่ / ปีการศึกษาใหม่ (Auto Copy)</span>
+              <span>เริ่ม{orgTerms.termSemesterLabel} / {orgTerms.termYearLabel}ใหม่ (Auto Copy)</span>
             </button>
           </div>
         )}
@@ -389,10 +397,10 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
           <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/30 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="space-y-0.5">
               <div className="font-bold text-amber-950 dark:text-amber-100">
-                ตรวจพบปฏิทินเข้าสู่ปีการศึกษา {recommendedBuddhistYear} แล้ว (ระบบยังอยู่ที่ปี {currentYear})
+                ตรวจพบปฏิทินเข้าสู่{orgTerms.termYearLabel} {recommendedBuddhistYear} แล้ว (ระบบยังอยู่ที่ปี {currentYear})
               </div>
               <div className="text-amber-800 dark:text-amber-300">
-                สามารถกดเพื่อบันทึกปี {currentYear} เก็บเข้าคลังย้อนหลังและปรับขึ้นปีการศึกษา {recommendedBuddhistYear} พร้อมคัดลอกรายวิชา/ตัวชี้วัดอัตโนมัติได้ทันที
+                สามารถกดเพื่อบันทึกปี {currentYear} เก็บเข้าคลังย้อนหลังและปรับขึ้น{orgTerms.termYearLabel} {recommendedBuddhistYear} พร้อมคัดลอก{periodCourseLabel}/เกณฑ์ประเมินอัตโนมัติได้ทันที
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -402,7 +410,7 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
                   setRolloverMode('custom');
                   setTargetYear(recommendedBuddhistYear);
                   setTargetSemester(semesterOptions[0] || '1');
-                  setPromoteStudents(true);
+                  setPromoteStudents(isSchoolOrg);
                   setShowRolloverWizard(true);
                 }}
                 className="px-3 py-1.5 rounded-lg bg-amber-700 hover:bg-amber-800 text-white font-bold cursor-pointer"
@@ -453,7 +461,7 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
             onChange={() => handleToggleAutoPref('autoArchiveBeforeRollover')}
             className="rounded"
           />
-          <span>บันทึกข้อมูลปี/เทอมเก่าเก็บย้อนหลังอัตโนมัติทุกครั้งก่อนปรับปีการศึกษาใหม่</span>
+          <span>บันทึกข้อมูล{orgTerms.termYearLabel}/{orgTerms.termSemesterLabel}เก่าเก็บย้อนหลังอัตโนมัติทุกครั้งก่อนปรับรอบใหม่</span>
         </label>
         <label className="inline-flex items-center gap-2 cursor-pointer">
           <input
@@ -462,7 +470,7 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
             onChange={() => handleToggleAutoPref('autoRemindNewAcademicYear')}
             className="rounded"
           />
-          <span>ตรวจจับและแนะนำการขึ้นปีการศึกษา พ.ศ. ใหม่อัตโนมัติตามปฏิทิน</span>
+          <span>ตรวจจับและแนะนำการขึ้น{orgTerms.termYearLabel} พ.ศ. ใหม่อัตโนมัติตามปฏิทิน</span>
         </label>
       </div>
 
@@ -472,7 +480,7 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
           <div className="flex items-center justify-between gap-2">
             <div className="font-bold text-sm text-[var(--color-text-title)] flex items-center gap-2">
               <RefreshCw className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-              <span>ตัวช่วยเริ่มภาคเรียนใหม่ / ปีการศึกษาใหม่ พร้อมคัดลอกโครงสร้างข้อมูล</span>
+              <span>ตัวช่วยเริ่ม{orgTerms.termSemesterLabel}ใหม่ / {orgTerms.termYearLabel}ใหม่ พร้อมคัดลอกโครงสร้างข้อมูล</span>
             </div>
             <button
               type="button"
@@ -494,7 +502,7 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
                   : 'border-[var(--color-border)] bg-[var(--color-card)]/70 hover:bg-[var(--color-card)]'
               }`}
             >
-              <div className="font-bold text-[var(--color-text-title)]">1. ขึ้นภาคเรียนถัดไปอัตโนมัติ</div>
+              <div className="font-bold text-[var(--color-text-title)]">1. ขึ้น{orgTerms.termSemesterLabel}ถัดไปอัตโนมัติ</div>
               <div className="text-[11px] text-[var(--color-text-muted)] mt-0.5">{suggestions.nextTerm.label}</div>
             </button>
             <button
@@ -506,7 +514,7 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
                   : 'border-[var(--color-border)] bg-[var(--color-card)]/70 hover:bg-[var(--color-card)]'
               }`}
             >
-              <div className="font-bold text-[var(--color-text-title)]">2. ขึ้นปีการศึกษาใหม่ (+1 ปี พ.ศ.)</div>
+              <div className="font-bold text-[var(--color-text-title)]">2. ขึ้น{orgTerms.termYearLabel}ใหม่ (+1 ปี พ.ศ.)</div>
               <div className="text-[11px] text-[var(--color-text-muted)] mt-0.5">{suggestions.nextYear.label}</div>
             </button>
             <button
@@ -518,14 +526,14 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
                   : 'border-[var(--color-border)] bg-[var(--color-card)]/70 hover:bg-[var(--color-card)]'
               }`}
             >
-              <div className="font-bold text-[var(--color-text-title)]">3. กำหนดปี/เทอมปลายทางเอง</div>
-              <div className="text-[11px] text-[var(--color-text-muted)] mt-0.5">เลือกปี พ.ศ. และภาคเรียนตามต้องการ</div>
+              <div className="font-bold text-[var(--color-text-title)]">3. กำหนดปี/{orgTerms.termSemesterLabel}ปลายทางเอง</div>
+              <div className="text-[11px] text-[var(--color-text-muted)] mt-0.5">เลือกปี พ.ศ. และ{orgTerms.termSemesterLabel}ตามต้องการ</div>
             </button>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
             <label className="space-y-1">
-              <span className="font-semibold text-[var(--color-text-body)] block">ปีการศึกษาใหม่</span>
+              <span className="font-semibold text-[var(--color-text-body)] block">{orgTerms.termYearLabel}ใหม่</span>
               <input
                 type="text"
                 value={targetYear}
@@ -537,7 +545,7 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
               />
             </label>
             <label className="space-y-1">
-              <span className="font-semibold text-[var(--color-text-body)] block">ภาคเรียนใหม่</span>
+              <span className="font-semibold text-[var(--color-text-body)] block">{orgTerms.termSemesterLabel}ใหม่</span>
               <select
                 value={targetSemester}
                 onChange={(e) => {
@@ -554,12 +562,12 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
               </select>
             </label>
             <label className="space-y-1">
-              <span className="font-semibold text-[var(--color-text-body)] block">หมายเหตุการปิดเทอมเก่า (ถ้ามี)</span>
+              <span className="font-semibold text-[var(--color-text-body)] block">หมายเหตุการปิดรอบเก่า (ถ้ามี)</span>
               <input
                 type="text"
                 value={archiveNote}
                 onChange={(e) => setArchiveNote(e.target.value)}
-                placeholder="เช่น ปิดภาคเรียน 1/2569 ครบถ้วน"
+                placeholder={`เช่น ปิด${orgTerms.termSemesterLabel} 1/2569 ครบถ้วน`}
                 className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)]"
               />
             </label>
@@ -576,7 +584,7 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
               />
               <span>
                 <strong className="block text-[var(--color-text-title)]">บันทึกข้อมูล {currentYear}/{currentSemester} เข้าคลังย้อนหลังก่อนเปลี่ยน</strong>
-                <span className="text-[11px] text-[var(--color-text-muted)]">เก็บเกรด วิชา รายชื่อเด็ก และตัวชี้วัดไว้ตรวจสอบ/ส่งออกได้ตลอด</span>
+                <span className="text-[11px] text-[var(--color-text-muted)]">เก็บ{periodScoreLabel} {periodCourseLabel} รายชื่อ{orgTerms.member} และเกณฑ์ชี้วัดไว้ตรวจสอบ/ส่งออกได้ตลอด</span>
               </span>
             </label>
             <label className="flex items-start gap-2 cursor-pointer">
@@ -587,8 +595,8 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
                 className="mt-0.5 rounded"
               />
               <span>
-                <strong className="block text-[var(--color-text-title)]">Copy รายวิชาจากเทอมเดิมมาเทอมใหม่ ({currentTermCourses.length} วิชา)</strong>
-                <span className="text-[11px] text-[var(--color-text-muted)]">สร้างรายวิชาชุดใหม่ให้ปี/เทอมใหม่โดยไม่ทับเกรดปีเก่า</span>
+                <strong className="block text-[var(--color-text-title)]">Copy {periodCourseLabel}จากรอบเดิมมาใช้ในรอบใหม่ ({currentTermCourses.length} รายการ)</strong>
+                <span className="text-[11px] text-[var(--color-text-muted)]">สร้างชุด{periodCourseLabel}ใหม่ให้ปี/รอบใหม่โดยไม่ทับข้อมูลรอบเก่า</span>
               </span>
             </label>
             <label className={`flex items-start gap-2 ${copyCourses ? 'cursor-pointer' : 'opacity-50'}`}>
@@ -600,8 +608,8 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
                 className="mt-0.5 rounded"
               />
               <span>
-                <strong className="block text-[var(--color-text-title)]">Copy รายชื่อนักเรียนที่ลงทะเบียนในแต่ละวิชา</strong>
-                <span className="text-[11px] text-[var(--color-text-muted)]">พร้อมเริ่มกรอกคะแนนในเทอมใหม่ได้ทันที</span>
+                <strong className="block text-[var(--color-text-title)]">Copy รายชื่อ{orgTerms.member}ที่ลงทะเบียน/เข้าร่วมในแต่ละรายการ</strong>
+                <span className="text-[11px] text-[var(--color-text-muted)]">พร้อมเริ่มบันทึก{periodScoreLabel}ในรอบใหม่ได้ทันที</span>
               </span>
             </label>
             <label className={`flex items-start gap-2 ${copyCourses ? 'cursor-pointer' : 'opacity-50'}`}>
@@ -613,8 +621,10 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
                 className="mt-0.5 rounded"
               />
               <span>
-                <strong className="block text-[var(--color-text-title)]">Copy ชุดตัวชี้วัดมาตรฐาน สพฐ. ของทุกรายวิชา</strong>
-                <span className="text-[11px] text-[var(--color-text-muted)]">นำเกณฑ์ตัวชี้วัดระหว่างทาง–ปลายทางมาใช้ต่อทันที</span>
+                <strong className="block text-[var(--color-text-title)]">
+                  {isSchoolOrg ? 'Copy ชุดตัวชี้วัดมาตรฐาน สพฐ. ของทุกรายวิชา' : `Copy เกณฑ์ตัวชี้วัด/KPI ของทุก${periodCourseLabel}`}
+                </strong>
+                <span className="text-[11px] text-[var(--color-text-muted)]">นำเกณฑ์ตัวชี้วัดและเกณฑ์ประเมินมาใช้ต่อทันที</span>
               </span>
             </label>
             <label className="flex items-start gap-2 cursor-pointer">
@@ -625,22 +635,24 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
                 className="mt-0.5 rounded"
               />
               <span>
-                <strong className="block text-[var(--color-text-title)]">Copy ตารางสอนไปยังภาคเรียน/ปีใหม่</strong>
-                <span className="text-[11px] text-[var(--color-text-muted)]">เชื่อมคาบสอนเข้ากับรายวิชาชุดใหม่ให้อัตโนมัติ</span>
+                <strong className="block text-[var(--color-text-title)]">Copy ตาราง{isSchoolOrg ? 'สอน' : 'กิจกรรม/งาน'}ไปยัง{orgTerms.termSemesterLabel}/ปีใหม่</strong>
+                <span className="text-[11px] text-[var(--color-text-muted)]">เชื่อม{orgTerms.periodUnit}เข้ากับ{periodCourseLabel}ชุดใหม่ให้อัตโนมัติ</span>
               </span>
             </label>
-            <label className="flex items-start gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={promoteStudents}
-                onChange={(e) => setPromoteStudents(e.target.checked)}
-                className="mt-0.5 rounded"
-              />
-              <span>
-                <strong className="block text-[var(--color-text-title)]">เลื่อนระดับชั้นนักเรียนอัตโนมัติ (+1 ชั้นปี / จบ ป.6, ม.3, ม.6)</strong>
-                <span className="text-[11px] text-[var(--color-text-muted)]">แนะนำเปิดเฉพาะเมื่อขึ้นปีการศึกษาใหม่</span>
-              </span>
-            </label>
+            {isSchoolOrg && (
+              <label className="flex items-start gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={promoteStudents}
+                  onChange={(e) => setPromoteStudents(e.target.checked)}
+                  className="mt-0.5 rounded"
+                />
+                <span>
+                  <strong className="block text-[var(--color-text-title)]">เลื่อนระดับชั้นนักเรียนอัตโนมัติ (+1 ชั้นปี / จบ ป.6, ม.3, ม.6)</strong>
+                  <span className="text-[11px] text-[var(--color-text-muted)]">แนะนำเปิดเฉพาะเมื่อขึ้นปีการศึกษาใหม่</span>
+                </span>
+              </label>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -665,7 +677,7 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
               >
                 <Save className="w-4 h-4" />
-                <span>{isWorking ? 'กำลังประมวลผล...' : 'ยืนยันบันทึกและเริ่มเทอม/ปีการศึกษาใหม่'}</span>
+                <span>{isWorking ? 'กำลังประมวลผล...' : `ยืนยันบันทึกและเริ่ม${orgTerms.termSemesterLabel}/${orgTerms.termYearLabel}ใหม่`}</span>
               </button>
             </div>
           </div>
@@ -676,7 +688,7 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
       {pendingDeleteId && (
         <div className="rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-semibold text-rose-900 dark:text-rose-100">
-            ยืนยันลบคลังประวัติปีการศึกษานี้? (ข้อมูลภาคเรียนปัจจุบันไม่ได้รับผลกระทบ)
+            ยืนยันลบคลังประวัติ{orgTerms.termYearLabel}นี้? (ข้อมูลรอบปัจจุบันไม่ได้รับผลกระทบ)
           </span>
           <div className="flex items-center gap-2">
             <button
@@ -702,13 +714,13 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
         <div className="flex items-center justify-between">
           <h4 className="text-xs font-bold text-[var(--color-text-title)] flex items-center gap-1.5">
             <Calendar className="w-4 h-4 text-[var(--color-primary)]" />
-            <span>คลังบันทึกปีการศึกษา / ภาคเรียนย้อนหลัง ({archives.length} รายการ)</span>
+            <span>คลังบันทึก{orgTerms.termYearLabel} / {orgTerms.termSemesterLabel}ย้อนหลัง ({archives.length} รายการ)</span>
           </h4>
         </div>
 
         {archives.length === 0 ? (
           <div className="rounded-xl border border-dashed border-[var(--color-border)] p-6 text-center text-xs text-[var(--color-text-muted)]">
-            ยังไม่มีบันทึกย้อนหลัง กดปุ่ม &quot;บันทึกเทอม/ปีนี้เก็บไว้ย้อนหลัง&quot; ด้านบนเพื่อสร้างจุดบันทึกแรกได้ทันที
+            ยังไม่มีบันทึกย้อนหลัง กดปุ่ม &quot;บันทึก{orgTerms.termSemesterLabel}/ปีนี้เก็บไว้ย้อนหลัง&quot; ด้านบนเพื่อสร้างจุดบันทึกแรกได้ทันที
           </div>
         ) : (
           <div className="divide-y divide-[var(--color-border)] rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] overflow-hidden">
@@ -720,7 +732,7 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
                 <div className="space-y-0.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-bold text-sm text-[var(--color-text-title)] tabular-nums">
-                      ปีการศึกษา {arch.academicYear} · {formatSemesterLabel(arch.semester)}
+                      {orgTerms.termYearLabel} {arch.academicYear} · {formatSemesterLabel(arch.semester)}
                     </span>
                     <span className="text-[var(--color-text-muted)]">·</span>
                     <span className="text-[11px] text-[var(--color-text-muted)] tabular-nums">
@@ -728,8 +740,8 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
                     </span>
                   </div>
                   <div className="text-[11px] text-[var(--color-text-body)] tabular-nums">
-                    นักเรียน {arch.summary.studentCount} คน · รายวิชา {arch.summary.courseCount} วิชา · คะแนน/เกรด{' '}
-                    {arch.summary.gradeCount} รายการ · เกรดเฉลี่ยรวม {arch.summary.avgGpa.toFixed(2)} · เวลาเรียน{' '}
+                    {orgTerms.member} {arch.summary.studentCount} คน · {periodCourseLabel} {arch.summary.courseCount} รายการ · {periodScoreLabel}{' '}
+                    {arch.summary.gradeCount} รายการ · {isSchoolOrg ? `เกรดเฉลี่ยรวม ${arch.summary.avgGpa.toFixed(2)}` : `คะแนนเฉลี่ย ${arch.summary.avgGpa.toFixed(2)}`} · อัตราเช็คชื่อ{' '}
                     {arch.summary.attendanceRatePct}%
                     {arch.note ? ` · หมายเหตุ: ${arch.note}` : ''}
                   </div>
@@ -752,7 +764,7 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
                     type="button"
                     onClick={() => exportArchiveGradesCsv(arch)}
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] hover:bg-emerald-50 dark:hover:bg-emerald-950/30 font-semibold cursor-pointer"
-                    title="ส่งออกคะแนนย้อนหลังเป็น CSV (Excel)"
+                    title={`ส่งออก${periodScoreLabel}ย้อนหลังเป็น CSV (Excel)`}
                   >
                     <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                     <span>CSV</span>
@@ -771,10 +783,10 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
                       type="button"
                       onClick={() => handleCopyArchiveCoursesToCurrent(arch)}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] hover:bg-indigo-50 dark:hover:bg-indigo-950/30 font-semibold cursor-pointer"
-                      title="คัดลอกรายวิชาจากปีนี้มาใช้ในภาคเรียนปัจจุบัน"
+                      title={`คัดลอก${periodCourseLabel}จากรอบนี้มาใช้ในรอบปัจจุบัน`}
                     >
                       <Copy className="w-3.5 h-3.5 text-indigo-700 dark:text-indigo-400" />
-                      <span>Copy วิชา</span>
+                      <span>Copy {isSchoolOrg ? 'วิชา' : 'หลักสูตร'}</span>
                     </button>
                   )}
                   {canManage && (
@@ -800,12 +812,12 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
         onClose={() => setInspectArchive(null)}
         title={
           inspectArchive
-            ? `ข้อมูลย้อนหลัง: ปีการศึกษา ${inspectArchive.academicYear} · ${formatSemesterLabel(inspectArchive.semester)}`
+            ? `ข้อมูลย้อนหลัง: ${orgTerms.termYearLabel} ${inspectArchive.academicYear} · ${formatSemesterLabel(inspectArchive.semester)}`
             : ''
         }
         subtitle={
           inspectArchive
-            ? `บันทึกเมื่อ ${new Date(inspectArchive.archivedAt).toLocaleString('th-TH')} · ${inspectArchive.summary.studentCount} นักเรียน · ${inspectArchive.summary.courseCount} รายวิชา · ${inspectArchive.summary.gradeCount} ผลการเรียน`
+            ? `บันทึกเมื่อ ${new Date(inspectArchive.archivedAt).toLocaleString('th-TH')} · ${inspectArchive.summary.studentCount} ${orgTerms.member} · ${inspectArchive.summary.courseCount} ${periodCourseLabel} · ${inspectArchive.summary.gradeCount} ${periodScoreLabel}`
             : undefined
         }
         icon={<Archive className="w-4 h-4 text-[var(--color-primary-text)]" />}
@@ -834,7 +846,7 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
                   onClick={() => setInspectTab('courses')}
                   className="seg-tab-btn px-3 py-1"
                 >
-                  <BookOpen className="w-3.5 h-3.5" /> รายวิชา ({inspectArchive.coursesSnapshot.length})
+                  <BookOpen className="w-3.5 h-3.5" /> {periodCourseLabel} ({inspectArchive.coursesSnapshot.length})
                 </button>
                 <button
                   type="button"
@@ -842,7 +854,7 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
                   onClick={() => setInspectTab('grades')}
                   className="seg-tab-btn px-3 py-1"
                 >
-                  <FileSpreadsheet className="w-3.5 h-3.5" /> ผลการเรียน ({inspectArchive.gradesSnapshot.length})
+                  <FileSpreadsheet className="w-3.5 h-3.5" /> {periodScoreLabel} ({inspectArchive.gradesSnapshot.length})
                 </button>
                 <button
                   type="button"
@@ -850,7 +862,7 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
                   onClick={() => setInspectTab('students')}
                   className="seg-tab-btn px-3 py-1"
                 >
-                  <Users className="w-3.5 h-3.5" /> นักเรียน ({inspectArchive.studentsSnapshot.length})
+                  <Users className="w-3.5 h-3.5" /> {orgTerms.memberPlural} ({inspectArchive.studentsSnapshot.length})
                 </button>
               </div>
               <div className="relative">
@@ -859,7 +871,7 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
                   type="text"
                   value={inspectSearch}
                   onChange={(e) => setInspectSearch(e.target.value)}
-                  placeholder="ค้นหาชื่อเด็ก รหัส หรือรายวิชา..."
+                  placeholder={`ค้นหาชื่อ${orgTerms.member} รหัส หรือ${periodCourseLabel}...`}
                   className="pl-8 pr-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] w-60"
                 />
               </div>
@@ -870,12 +882,12 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
                 <table className="min-w-full border-collapse">
                   <thead className="bg-[var(--color-card-subtle)] border-b border-[var(--color-border)] text-left font-bold">
                     <tr>
-                      <th className="p-2.5">รหัสวิชา</th>
-                      <th className="p-2.5">ชื่อรายวิชา</th>
-                      <th className="p-2.5 text-center">หน่วยกิต</th>
-                      <th className="p-2.5">ผู้สอน</th>
-                      <th className="p-2.5">ห้อง</th>
-                      <th className="p-2.5 text-center">นักเรียนที่ลงทะเบียน</th>
+                      <th className="p-2.5">รหัส</th>
+                      <th className="p-2.5">ชื่อ{periodCourseLabel}</th>
+                      <th className="p-2.5 text-center">{isSchoolOrg ? 'หน่วยกิต' : 'น้ำหนัก/ชม.'}</th>
+                      <th className="p-2.5">{orgTerms.leader}</th>
+                      <th className="p-2.5">{orgTerms.groupSub}</th>
+                      <th className="p-2.5 text-center">{orgTerms.member}ที่ลงทะเบียน</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--color-border)]">
@@ -907,13 +919,13 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
                 <table className="min-w-full border-collapse">
                   <thead className="bg-[var(--color-card-subtle)] border-b border-[var(--color-border)] text-left font-bold">
                     <tr>
-                      <th className="p-2.5">นักเรียน</th>
-                      <th className="p-2.5">รายวิชา</th>
+                      <th className="p-2.5">{orgTerms.member}</th>
+                      <th className="p-2.5">{periodCourseLabel}</th>
                       <th className="p-2.5 text-center">เก็บ/งาน</th>
-                      <th className="p-2.5 text-center">กลางภาค</th>
-                      <th className="p-2.5 text-center">ปลายภาค</th>
+                      <th className="p-2.5 text-center">{isSchoolOrg ? 'กลางภาค' : 'กลางรอบ'}</th>
+                      <th className="p-2.5 text-center">{isSchoolOrg ? 'ปลายภาค' : 'สรุปรอบ'}</th>
                       <th className="p-2.5 text-center">รวม</th>
-                      <th className="p-2.5 text-center">เกรด</th>
+                      <th className="p-2.5 text-center">{isSchoolOrg ? 'เกรด' : 'ผลประเมิน'}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--color-border)]">
@@ -954,11 +966,11 @@ export const AcademicTermRolloverPanel: React.FC<AcademicTermRolloverPanelProps>
                 <table className="min-w-full border-collapse">
                   <thead className="bg-[var(--color-card-subtle)] border-b border-[var(--color-border)] text-left font-bold">
                     <tr>
-                      <th className="p-2.5">รหัสนักเรียน</th>
+                      <th className="p-2.5">{orgTerms.memberIdLabel}</th>
                       <th className="p-2.5">ชื่อ-นามสกุล</th>
-                      <th className="p-2.5">ระดับชั้น</th>
-                      <th className="p-2.5">ห้อง</th>
-                      <th className="p-2.5 text-center">GPA</th>
+                      <th className="p-2.5">{orgTerms.group}</th>
+                      <th className="p-2.5">{orgTerms.groupSub}</th>
+                      <th className="p-2.5 text-center">{isSchoolOrg ? 'GPA' : 'คะแนนเฉลี่ย'}</th>
                       <th className="p-2.5 text-center">สถานะ</th>
                     </tr>
                   </thead>

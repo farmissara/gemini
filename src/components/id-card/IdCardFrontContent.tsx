@@ -4,6 +4,7 @@ import type { AppLanguage, School, Student, Teacher } from '../../types';
 import { Barcode128Svg } from '../Barcode128Svg';
 import { QrCodeMatrix } from '../QrCodeMatrix';
 import { formatMaskedNationalId } from '../../lib/idCardBackLayout';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface IdCardFrontContentProps {
   personType: 'student' | 'staff';
@@ -40,9 +41,14 @@ export const IdCardFrontContent: React.FC<IdCardFrontContentProps> = React.memo(
   issueTermLabel,
   expiryTermLabel,
 }) => {
+  const { orgType, isSchool, terms } = useOrgTerminology(lang, school.organizationType);
   const isStaff = personType === 'staff';
   const isDigital = variant === 'digital';
   const accentColor = school.primaryColor || '#1d4ed8';
+  const staffBadgeShort = isSchool ? 'STAFF ID' : orgType === 'company' ? 'HR / MGR ID' : orgType === 'government' ? 'SUPV ID' : 'INST ID';
+  const staffBadgeFull = isSchool ? 'TEACHER / STAFF ID' : orgType === 'company' ? 'MANAGER / HR ID' : orgType === 'government' ? 'SUPERVISOR ID' : 'INSTRUCTOR ID';
+  const memberBadge = isSchool ? 'STUDENT ID' : orgType === 'company' ? 'EMPLOYEE ID' : orgType === 'government' ? 'PERSONNEL ID' : 'TRAINEE ID';
+  const termShortEn = isSchool ? 'AY' : 'YR';
 
   const personCode = isStaff
     ? teacher?.teacherIdNumber || teacher?.id || 'TCH-0001'
@@ -107,11 +113,11 @@ export const IdCardFrontContent: React.FC<IdCardFrontContentProps> = React.memo(
           >
             {isStaff ? (
               <>
-                <span className="sm:hidden">STAFF ID</span>
-                <span className="hidden sm:inline">TEACHER / STAFF ID</span>
+                <span className="sm:hidden">{staffBadgeShort}</span>
+                <span className="hidden sm:inline">{staffBadgeFull}</span>
               </>
             ) : (
-              'STUDENT ID'
+              memberBadge
             )}
           </span>
         </div>
@@ -169,20 +175,20 @@ export const IdCardFrontContent: React.FC<IdCardFrontContentProps> = React.memo(
               <div className="space-y-0.5 text-[10px] text-slate-200 pt-0.5 leading-snug">
                 <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
                   <div className="min-w-0">
-                    <span className="text-slate-300">รหัสครู: </span>
+                    <span className="text-slate-300">{isSchool ? 'รหัสครู' : `รหัส${terms.leader}`}: </span>
                     <strong className="font-mono text-amber-200 tabular-nums">{teacher.teacherIdNumber || '-'}</strong>
                   </div>
                   <div className="min-w-0">
                     <span className="text-slate-300">ตำแหน่ง: </span>
-                    <strong className="text-white">{teacher.positionTitle || teacher.academicStanding || 'ครูผู้สอน'}</strong>
+                    <strong className="text-white">{teacher.positionTitle || teacher.academicStanding || terms.leader}</strong>
                   </div>
                 </div>
                 <div className="min-w-0 line-clamp-2">
-                  <span className="text-slate-300">กลุ่มสาระ/ฝ่าย: </span>
+                  <span className="text-slate-300">{isSchool ? 'กลุ่มสาระ/ฝ่าย' : terms.group}: </span>
                   <strong className="text-white">{teacher.department || '-'}</strong>
                 </div>
                 <div className="min-w-0 truncate">
-                  <span className="text-slate-300">ที่ปรึกษา: </span>
+                  <span className="text-slate-300">{isSchool ? 'ที่ปรึกษา' : terms.homeroomLeader}: </span>
                   <strong className="text-emerald-200">
                     {teacher.homeroomClasses?.length ? teacher.homeroomClasses.join(', ') : '-'}
                   </strong>
@@ -214,7 +220,7 @@ export const IdCardFrontContent: React.FC<IdCardFrontContentProps> = React.memo(
                   </div>
                 </div>
                 <div className="min-w-0 truncate">
-                  <span className="text-slate-300">ชั้นเรียน: </span>
+                  <span className="text-slate-300">{isSchool ? 'ชั้นเรียน' : terms.groupSub}: </span>
                   <strong className="text-white">
                     {[student.gradeLevel, student.room].filter(Boolean).join(' ') || '-'}
                   </strong>
@@ -240,17 +246,17 @@ export const IdCardFrontContent: React.FC<IdCardFrontContentProps> = React.memo(
               value={personCode}
               height={20}
               className="max-w-[162px]"
-              label={isStaff ? `บาร์โค้ดรหัสครู ${personCode}` : `บาร์โค้ดรหัสนักเรียน ${personCode}`}
+              label={isStaff ? `บาร์โค้ดรหัส${isSchool ? 'ครู' : terms.leader} ${personCode}` : `บาร์โค้ด${terms.memberIdLabel} ${personCode}`}
             />
             <div className="hidden sm:block text-[8px] text-slate-300 leading-tight tabular-nums shrink-0">
-              <span>{lang === 'th' ? `ปีการศึกษา ${school.academicYear || '2569'}` : `AY ${school.academicYear || '2569'}`}</span>
+              <span>{lang === 'th' ? `${terms.termYearLabel} ${school.academicYear || '2569'}` : `${termShortEn} ${school.academicYear || '2569'}`}</span>
               <span className="block font-mono text-slate-200">{school.code}</span>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
             <span className="text-right text-[8px] leading-tight text-cyan-100 hidden sm:inline">
-              {isStaff ? 'สแกนลงเวลา' : 'สแกนเช็คชื่อ'}
+              {isStaff ? 'สแกนลงเวลา' : isSchool ? 'สแกนเช็คชื่อ' : 'สแกนลงเวลา'}
               <br />
               Code 128 / QR
             </span>
@@ -258,7 +264,7 @@ export const IdCardFrontContent: React.FC<IdCardFrontContentProps> = React.memo(
               value={qrValue}
               size={48}
               className="p-1 rounded-lg"
-              label={isStaff ? `QR บัตรครู ${personCode}` : `QR บัตรนักเรียน ${personCode}`}
+              label={isStaff ? `QR บัตร${isSchool ? 'ครู' : terms.leader} ${personCode}` : `QR บัตร${terms.member} ${personCode}`}
             />
           </div>
         </div>
@@ -306,7 +312,7 @@ export const IdCardFrontContent: React.FC<IdCardFrontContentProps> = React.memo(
           className="text-[7.5px] font-black uppercase px-1.5 py-0.5 rounded text-white shrink-0 whitespace-nowrap"
           style={{ backgroundColor: isStaff ? '#065f46' : accentColor }}
         >
-          {isStaff ? 'STAFF ID' : 'STUDENT ID'}
+          {isStaff ? staffBadgeShort : memberBadge}
         </span>
       </div>
 
@@ -340,19 +346,19 @@ export const IdCardFrontContent: React.FC<IdCardFrontContentProps> = React.memo(
               {lang === 'th' ? teacher.fullNameTh : teacher.fullNameEn || teacher.fullNameTh}
             </p>
             <p className="text-[8.5px] text-emerald-800 font-semibold truncate leading-tight">
-              {teacher.positionTitle || teacher.academicStanding || 'ครูผู้สอน'}
+              {teacher.positionTitle || teacher.academicStanding || terms.leader}
             </p>
             <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 pt-0.5 text-[8px] leading-tight">
               <div className="col-span-2 min-w-0 truncate font-mono text-slate-900">
-                <span className="text-slate-500 font-sans">รหัสครู: </span>
+                <span className="text-slate-500 font-sans">{isSchool ? 'รหัสครู' : `รหัส${terms.leader}`}: </span>
                 <strong className="tabular-nums">{teacher.teacherIdNumber || '-'}</strong>
               </div>
               <div className="col-span-2 min-w-0 truncate text-slate-800">
-                <span className="text-slate-500">กลุ่มสาระ/ฝ่าย: </span>
+                <span className="text-slate-500">{isSchool ? 'กลุ่มสาระ/ฝ่าย' : terms.group}: </span>
                 <strong>{teacher.department || '-'}</strong>
               </div>
               <div className="col-span-2 min-w-0 truncate text-slate-700">
-                <span className="text-slate-500">ที่ปรึกษา: </span>
+                <span className="text-slate-500">{isSchool ? 'ที่ปรึกษา' : terms.homeroomLeader}: </span>
                 <strong className="text-emerald-900">
                   {teacher.homeroomClasses?.length ? teacher.homeroomClasses.join(', ') : '-'}
                 </strong>
@@ -386,7 +392,7 @@ export const IdCardFrontContent: React.FC<IdCardFrontContentProps> = React.memo(
                 </div>
               )}
               <div className="col-span-2 min-w-0 truncate text-slate-800">
-                <span className="text-slate-500">ชั้นเรียน: </span>
+                <span className="text-slate-500">{isSchool ? 'ชั้นเรียน' : terms.groupSub}: </span>
                 <strong className="text-blue-900">
                   {[student.gradeLevel, student.room].filter(Boolean).join(' ') || '-'}
                 </strong>
@@ -412,7 +418,7 @@ export const IdCardFrontContent: React.FC<IdCardFrontContentProps> = React.memo(
             />
           )}
           <div className="text-[7px] font-mono text-slate-600 leading-tight tabular-nums min-w-0 truncate">
-            <span className="block truncate">ปีการศึกษา {school.academicYear || '2569'}</span>
+            <span className="block truncate">{terms.termYearLabel} {school.academicYear || '2569'}</span>
             <span className="block truncate">ออก {issueLabel} · หมด {expiryLabel}</span>
           </div>
         </div>

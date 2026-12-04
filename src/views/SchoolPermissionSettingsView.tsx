@@ -20,6 +20,7 @@ import {
   saveSchoolRolePolicies,
   type SchoolRolePolicy,
 } from '../lib/schoolPermissions';
+import { getOrgTerms } from '../lib/orgTerminology';
 import { FutureNavIcon } from '../components/common/FutureIcon';
 import { PageHeader } from '../components/common/PageShell';
 
@@ -32,15 +33,16 @@ export const SchoolPermissionSettingsView: React.FC<SchoolPermissionSettingsView
   activeSchool,
   lang,
 }) => {
+  const orgTerms = getOrgTerms(activeSchool.organizationType, lang);
   const [selectedRole, setSelectedRole] = useState<'teacher' | 'student' | 'parent'>('teacher');
   const [feedbackToast, setFeedbackToast] = useState<string | null>(null);
   const [policies, setPolicies] = useState<SchoolRolePolicy[]>(() =>
-    getSchoolRolePolicies(activeSchool.id)
+    getSchoolRolePolicies(activeSchool.id, activeSchool.organizationType, lang)
   );
 
   React.useEffect(() => {
-    setPolicies(getSchoolRolePolicies(activeSchool.id));
-  }, [activeSchool.id]);
+    setPolicies(getSchoolRolePolicies(activeSchool.id, activeSchool.organizationType, lang));
+  }, [activeSchool.id, activeSchool.organizationType, lang]);
 
   const togglePolicy = (policyId: string) => {
     setPolicies((prev) =>
@@ -75,11 +77,11 @@ export const SchoolPermissionSettingsView: React.FC<SchoolPermissionSettingsView
         kicker={
           <span className="inline-flex items-center gap-1.5">
             <Building2 className="w-3.5 h-3.5 shrink-0" />
-            <span>การบริหารจัดการสิทธิ์เฉพาะสถาบัน • School Administrator Console</span>
+            <span>การบริหารจัดการสิทธิ์เฉพาะ{orgTerms.orgUnit} • {orgTerms.adminLabel}</span>
           </span>
         }
-        title="กำหนดสิทธิ์ผู้ใช้งานภายในโรงเรียน"
-        description={`${activeSchool.nameTh} (${activeSchool.code}) — ผู้อำนวยการและผู้บริหารโรงเรียนเป็นผู้กำหนดสิทธิ์การเข้าถึงข้อมูลของครู นักเรียน และผู้ปกครองในโรงเรียนนี้`}
+        title={`กำหนดสิทธิ์ผู้ใช้งานภายใน${orgTerms.orgUnit}`}
+        description={`${activeSchool.nameTh} (${activeSchool.code}) — ${orgTerms.roleLabels.admin}เป็นผู้กำหนดสิทธิ์การเข้าถึงข้อมูลของ ${orgTerms.roleLabels.teacher} ${orgTerms.roleLabels.student} และ${orgTerms.roleLabels.parent}`}
         icon={<FutureNavIcon tab="school_permissions" size={20} active />}
         actions={
           <button
@@ -102,7 +104,7 @@ export const SchoolPermissionSettingsView: React.FC<SchoolPermissionSettingsView
           className="seg-tab-btn"
         >
           <User className="w-3.5 h-3.5" />
-          <span>อาจารย์ผู้สอน / บุคลากร (Teachers)</span>
+          <span>{orgTerms.roleLabels.teacher} ({orgTerms.leaderPlural})</span>
         </button>
 
         <button
@@ -112,7 +114,7 @@ export const SchoolPermissionSettingsView: React.FC<SchoolPermissionSettingsView
           className="seg-tab-btn"
         >
           <GraduationCap className="w-3.5 h-3.5" />
-          <span>นักเรียน (Students)</span>
+          <span>{orgTerms.roleLabels.student} ({orgTerms.memberPlural})</span>
         </button>
 
         <button
@@ -122,7 +124,7 @@ export const SchoolPermissionSettingsView: React.FC<SchoolPermissionSettingsView
           className="seg-tab-btn"
         >
           <Users className="w-3.5 h-3.5" />
-          <span>ผู้ปกครอง (Parents)</span>
+          <span>{orgTerms.roleLabels.parent}</span>
         </button>
       </div>
 
@@ -131,12 +133,12 @@ export const SchoolPermissionSettingsView: React.FC<SchoolPermissionSettingsView
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div>
             <h3 className="text-sm font-bold text-[var(--color-text-title)]">
-              {selectedRole === 'teacher' && 'สิทธิ์การทำงานของคณะครูและอาจารย์'}
-              {selectedRole === 'student' && 'สิทธิ์การเข้าถึงข้อมูลของนักเรียน'}
-              {selectedRole === 'parent' && 'สิทธิ์และการแจ้งเตือนของผู้ปกครอง'}
+              {selectedRole === 'teacher' && `สิทธิ์การทำงานของ${orgTerms.leaderPlural} (${orgTerms.roleLabels.teacher})`}
+              {selectedRole === 'student' && `สิทธิ์การเข้าถึงข้อมูลของ${orgTerms.memberPlural} (${orgTerms.roleLabels.student})`}
+              {selectedRole === 'parent' && `สิทธิ์และการแจ้งเตือนของ${orgTerms.roleLabels.parent}`}
             </h3>
             <p className="text-xs text-[var(--color-text-body)]">
-              เปิดหรือปิดสิทธิ์การใช้งานของบทบาทนี้ในโรงเรียนของคุณ
+              เปิดหรือปิดสิทธิ์การใช้งานของบทบาทนี้ภายใน{orgTerms.orgUnit}ของคุณ
             </p>
           </div>
 

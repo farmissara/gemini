@@ -49,6 +49,7 @@ import { FutureNavIcon } from '../components/common/FutureIcon';
 import { TableActionMenu } from '../components/common/TableActionMenu';
 import { BaseModal } from '../components/common/BaseModal';
 import { PageHeader } from '../components/common/PageShell';
+import { useOrgTerminology } from '../hooks/useOrgTerminology';
 
 interface InfirmaryHealthViewProps {
   schoolId?: string;
@@ -90,6 +91,7 @@ export const InfirmaryHealthView: React.FC<InfirmaryHealthViewProps> = ({
   currentUserId,
   currentUserName,
 }) => {
+  const { terms: orgTerms, isSchool: isSchoolOrg } = useOrgTerminology(lang);
   const isAdmin = currentRole === 'admin' || currentRole === 'super_admin';
   const { presets, updatePresets } = useSchoolCustomPresets(schoolId);
   const bedOptions = presets.infirmaryBeds;
@@ -116,7 +118,7 @@ export const InfirmaryHealthView: React.FC<InfirmaryHealthViewProps> = ({
   const [bedNumber, setBedNumber] = useState(bedOptions[0] || 'เตียง 1');
   const [visitStatus, setVisitStatus] = useState<InfirmaryStatus>('resting');
   const [nurseName, setNurseName] = useState(
-    currentUserName?.trim() || (currentRole === 'teacher' ? 'ครูเวรห้องพยาบาล' : 'เจ้าหน้าที่ห้องพยาบาล')
+    currentUserName?.trim() || (currentRole === 'teacher' ? `${orgTerms.leader}เวรห้องพยาบาล` : 'เจ้าหน้าที่ห้องพยาบาล')
   );
   const [notifyParent, setNotifyParent] = useState(true);
   const [infirmaryTab, setInfirmaryTab] = useState<'visits' | 'beds' | 'allergies'>('visits');
@@ -144,7 +146,7 @@ export const InfirmaryHealthView: React.FC<InfirmaryHealthViewProps> = ({
         ...payload,
         location: 'infirmary',
         recordCheckout: true,
-        note: 'รับตัวนักเรียนจากห้องพยาบาล',
+        note: `รับตัว${orgTerms.member}จากห้องพยาบาล`,
       });
       setPickupCodeInput('');
       emitAppToast({
@@ -172,8 +174,8 @@ export const InfirmaryHealthView: React.FC<InfirmaryHealthViewProps> = ({
         : await runSafeCheckoutSweepOnServer({ schoolId, dryRun: false, notifyParents: true, notifyStaff: true, targetStudentIds });
       emitAppToast({
         tone: 'success',
-        title: 'แจ้งเตือนผู้ปกครอง & ครู (ห้องพยาบาล)',
-        message: `ส่งแจ้งเตือนสำหรับนักเรียนที่พักอยู่ห้องพยาบาลแล้ว ${res.parentNotificationsStored} รายการ`,
+        title: `แจ้งเตือน${orgTerms.guardian} & ${orgTerms.leader} (ห้องพยาบาล)`,
+        message: `ส่งแจ้งเตือนสำหรับ${orgTerms.member}ที่พักอยู่ห้องพยาบาลแล้ว ${res.parentNotificationsStored} รายการ`,
       });
     } catch (error) {
       emitAppToast({
@@ -188,7 +190,7 @@ export const InfirmaryHealthView: React.FC<InfirmaryHealthViewProps> = ({
   useEffect(() => {
     logSensitiveDataAccess({
       schoolId,
-      actorName: currentUserName?.trim() || (currentRole === 'teacher' ? 'ครูเวรห้องพยาบาล' : 'เจ้าหน้าที่ห้องพยาบาล'),
+      actorName: currentUserName?.trim() || (currentRole === 'teacher' ? `${orgTerms.leader}เวรห้องพยาบาล` : 'เจ้าหน้าที่ห้องพยาบาล'),
       actorRole: currentRole,
       action: 'sensitive_data_view',
       targetLabel: 'เวชระเบียนห้องพยาบาลและประวัติแพ้ยา',
@@ -275,9 +277,13 @@ export const InfirmaryHealthView: React.FC<InfirmaryHealthViewProps> = ({
       case 'resting':
         return { label: 'นอนพักเตียง', title: 'กำลังนอนพักเตียง', status: 'pending' };
       case 'discharged':
-        return { label: 'กลับเข้าเรียน', title: 'กลับเข้าชั้นเรียนแล้ว', status: 'complete' };
+        return {
+          label: isSchoolOrg ? 'กลับเข้าเรียน' : 'กลับเข้าปฏิบัติงาน',
+          title: isSchoolOrg ? 'กลับเข้าชั้นเรียนแล้ว' : `กลับเข้า${orgTerms.groupSub}แล้ว`,
+          status: 'complete',
+        };
       case 'sent_home':
-        return { label: 'รับกลับบ้าน', title: 'ผู้ปกครองรับกลับบ้าน', status: 'info' };
+        return { label: 'รับกลับบ้าน', title: `${orgTerms.guardian}รับกลับบ้าน`, status: 'info' };
       case 'hospital':
         return { label: 'ส่ง รพ.', title: 'นำส่งโรงพยาบาล', status: 'delayed' };
     }
@@ -289,7 +295,7 @@ export const InfirmaryHealthView: React.FC<InfirmaryHealthViewProps> = ({
       <PageHeader
         compact
         icon={<FutureNavIcon tab="infirmary" size={20} active />}
-        title={lang === 'th' ? 'ห้องพยาบาล & สุขภาพนักเรียน' : 'School Infirmary & Health'}
+        title={isSchoolOrg ? (lang === 'th' ? 'ห้องพยาบาล & สุขภาพนักเรียน' : 'School Infirmary & Health') : orgTerms.infirmaryTitle}
         actions={
           <>
             <ModuleTourTrigger moduleId="infirmary" lang={lang} />
@@ -360,7 +366,7 @@ export const InfirmaryHealthView: React.FC<InfirmaryHealthViewProps> = ({
             <div className="min-w-0">
               <span className="font-bold text-rose-900 dark:text-rose-200">
                 {lang === 'th'
-                  ? `นักเรียนกำลังพักห้องพยาบาล / นำส่ง รพ. วันนี้ (${activeTodayVisits.length} คน): `
+                  ? `${orgTerms.member}กำลังพักห้องพยาบาล / นำส่ง รพ. วันนี้ (${activeTodayVisits.length} คน): `
                   : `Active Infirmary / Hospital Cases Today (${activeTodayVisits.length}): `}
               </span>
               <span className="text-rose-800 dark:text-rose-300">
@@ -379,7 +385,7 @@ export const InfirmaryHealthView: React.FC<InfirmaryHealthViewProps> = ({
               className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shrink-0"
             >
               {isSendingSafeCheckout ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Send className="w-3 h-3" />}
-              <span>{lang === 'th' ? 'แจ้งผู้ปกครอง & ครู (Safe Checkout)' : 'Notify Parents & Staff'}</span>
+              <span>{lang === 'th' ? `แจ้ง${orgTerms.guardian} & ${orgTerms.leader} (Safe Checkout)` : 'Notify Contacts & Staff'}</span>
             </button>
           )}
         </div>
@@ -389,7 +395,7 @@ export const InfirmaryHealthView: React.FC<InfirmaryHealthViewProps> = ({
         <div className="shrink-0 rounded-xl border border-sky-300 dark:border-sky-800 bg-sky-50/75 dark:bg-sky-950/35 px-3.5 py-2 space-y-2 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-bold text-sky-950 dark:text-sky-100">
-              ตรวจยืนยันบัตรรับตัวผู้ปกครองจากห้องพยาบาล ({activeInfirmaryPasses.length} ใบวันนี้)
+              ตรวจยืนยันบัตรรับตัวจากห้องพยาบาล ({activeInfirmaryPasses.length} ใบวันนี้)
             </span>
             <form
               onSubmit={(e) => {
@@ -469,8 +475,8 @@ export const InfirmaryHealthView: React.FC<InfirmaryHealthViewProps> = ({
               >
                 <option value="all">{lang === 'th' ? 'ทุกสถานะ' : 'All Status'}</option>
                 <option value="resting">{lang === 'th' ? 'กำลังนอนพัก' : 'Resting'}</option>
-                <option value="discharged">{lang === 'th' ? 'กลับห้องเรียนแล้ว' : 'Discharged'}</option>
-                <option value="sent_home">{lang === 'th' ? 'ผู้ปกครองรับกลับ' : 'Sent Home'}</option>
+                <option value="discharged">{lang === 'th' ? (isSchoolOrg ? 'กลับห้องเรียนแล้ว' : `กลับเข้า${orgTerms.groupSub}แล้ว`) : 'Discharged'}</option>
+                <option value="sent_home">{lang === 'th' ? `${orgTerms.guardian}รับกลับ` : 'Sent Home'}</option>
               </select>
             </div>
           </div>
@@ -480,7 +486,7 @@ export const InfirmaryHealthView: React.FC<InfirmaryHealthViewProps> = ({
               <thead className="sticky top-0 z-10">
                 <tr className="border-b border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[11px] text-[var(--color-text-title)] uppercase">
                   <th className="p-2.5">{lang === 'th' ? 'เวลา / วันที่' : 'Date & Time'}</th>
-                  <th className="p-2.5">{lang === 'th' ? 'นักเรียน' : 'Student'}</th>
+                  <th className="p-2.5">{orgTerms.member}</th>
                   <th className="p-2 text-center">{lang === 'th' ? 'อุณหภูมิ' : 'Temp'}</th>
                   <th className="p-2.5">{lang === 'th' ? 'อาการเจ็บป่วย' : 'Symptoms'}</th>
                   <th className="p-2.5">{lang === 'th' ? 'การรักษา & ยาที่จ่าย' : 'Treatment & Medication'}</th>
@@ -497,7 +503,7 @@ export const InfirmaryHealthView: React.FC<InfirmaryHealthViewProps> = ({
                       compact
                       icon={HeartPulse}
                       title={visits.length === 0 ? 'ยังไม่มีบันทึกการเข้าห้องพยาบาล' : 'ไม่พบรายการที่ตรงกับตัวกรอง'}
-                      description="กดปุ่มบันทึกการรักษาเพื่อเพิ่มประวัติอาการและยาที่จ่ายให้นักเรียน"
+                      description={`กดปุ่มบันทึกการรักษาเพื่อเพิ่มประวัติอาการและยาที่จ่ายให้${orgTerms.member}`}
                       action={searchTerm || statusFilter !== 'all'
                         ? { label: 'ล้างตัวกรอง', onClick: () => { setSearchTerm(''); setStatusFilter('all'); }, variant: 'neutral' }
                         : { label: 'บันทึกการรักษา', onClick: () => { setAllowDuplicateConfirm(false); setVisitFormStep(1); setShowAddModal(true); }, icon: Plus }}
@@ -588,7 +594,7 @@ export const InfirmaryHealthView: React.FC<InfirmaryHealthViewProps> = ({
             </div>
 
             <div className="bg-[var(--color-card)] p-3 rounded-xl border border-[var(--color-border)] shadow-2xs">
-              <span className="text-[11px] text-[var(--color-text-muted)]">{lang === 'th' ? 'นักเรียนที่แพ้ยา/อาหาร' : 'Allergies'}</span>
+              <span className="text-[11px] text-[var(--color-text-muted)]">{lang === 'th' ? `${orgTerms.member}ที่แพ้ยา/อาหาร` : 'Allergies'}</span>
               <p className="text-lg font-bold text-purple-800 dark:text-purple-300 mt-1">
                 {studentsWithAllergies.length} <span className="text-[10px] font-normal text-[var(--color-text-muted)]">คน</span>
               </p>
@@ -596,7 +602,7 @@ export const InfirmaryHealthView: React.FC<InfirmaryHealthViewProps> = ({
             </div>
 
             <div className="bg-[var(--color-card)] p-3 rounded-xl border border-[var(--color-border)] shadow-2xs">
-              <span className="text-[11px] text-[var(--color-text-muted)]">{lang === 'th' ? 'แจ้งเตือนผู้ปกครอง' : 'Parent Alerts'}</span>
+              <span className="text-[11px] text-[var(--color-text-muted)]">{lang === 'th' ? `แจ้งเตือน${orgTerms.guardian}` : 'Contact Alerts'}</span>
               <p className="text-lg font-bold text-[var(--color-text-title)] mt-1">
                 {visits.filter((v) => v.parentNotified).length} <span className="text-[10px] font-normal text-[var(--color-text-muted)]">เคส</span>
               </p>
@@ -662,7 +668,7 @@ export const InfirmaryHealthView: React.FC<InfirmaryHealthViewProps> = ({
           <div className="p-3.5 rounded-xl bg-rose-100 dark:bg-rose-950 border border-rose-300 dark:border-rose-700 text-rose-950 dark:text-rose-100 text-xs flex items-center gap-2.5">
             <ShieldAlert className="w-5 h-5 text-rose-700 dark:text-rose-300 shrink-0" />
             <span>
-              <strong>จุดตรวจความปลอดภัยทางการแพทย์:</strong> ตรวจสอบรายชื่อนักเรียนที่มีประวัติแพ้ยาปฏิชีวนะ แพ้อาหาร หรือโรคประจำตัวก่อนจ่ายยาพยาบาลทุกครั้ง
+              <strong>จุดตรวจความปลอดภัยทางการแพทย์:</strong> ตรวจสอบรายชื่อ{orgTerms.member}ที่มีประวัติแพ้ยาปฏิชีวนะ แพ้อาหาร หรือโรคประจำตัวก่อนจ่ายยาพยาบาลทุกครั้ง
             </span>
           </div>
 
@@ -702,7 +708,7 @@ export const InfirmaryHealthView: React.FC<InfirmaryHealthViewProps> = ({
                   )}
 
                   <div className="text-[10px] text-[var(--color-text-muted)] pt-1 border-t border-[var(--color-border)]">
-                    ผู้ปกครอง: {stu.guardianName} ({stu.guardianRelation}) • {stu.guardianPhone}
+                    {orgTerms.guardian}: {stu.guardianName} ({stu.guardianRelation}) • {stu.guardianPhone}
                   </div>
                 </div>
               </div>
@@ -730,7 +736,7 @@ export const InfirmaryHealthView: React.FC<InfirmaryHealthViewProps> = ({
               {visitFormStep === 1 && (
                 <div className="space-y-4">
               <div>
-                <label className="block text-[var(--color-text-body)] mb-1 font-semibold">{lang === 'th' ? 'เลือกนักเรียนที่มารับการรักษา' : 'Select Student'}</label>
+                <label className="block text-[var(--color-text-body)] mb-1 font-semibold">{lang === 'th' ? `เลือก${orgTerms.member}ที่มารับการรักษา` : `Select ${orgTerms.member}`}</label>
                 <select
                   value={selectedStudentId}
                   onChange={(e) => setSelectedStudentId(e.target.value)}
@@ -852,8 +858,8 @@ export const InfirmaryHealthView: React.FC<InfirmaryHealthViewProps> = ({
                   className="w-full bg-[var(--color-card-subtle)] border border-[var(--color-border)] rounded-xl p-2.5 text-[var(--color-text-title)]"
                 >
                   <option value="resting">กำลังนอนพักเตียง</option>
-                  <option value="discharged">อาการดีขึ้น กลับเข้าห้องเรียนแล้ว</option>
-                  <option value="sent_home">ประสานผู้ปกครองมารับกลับบ้าน</option>
+                  <option value="discharged">{isSchoolOrg ? 'อาการดีขึ้น กลับเข้าห้องเรียนแล้ว' : `อาการดีขึ้น กลับเข้า${orgTerms.groupSub}แล้ว`}</option>
+                  <option value="sent_home">ประสาน{orgTerms.guardian}มารับกลับบ้าน</option>
                   <option value="hospital">ส่งต่อโรงพยาบาลฉุกเฉิน</option>
                 </select>
               </div>
@@ -862,7 +868,7 @@ export const InfirmaryHealthView: React.FC<InfirmaryHealthViewProps> = ({
               <div className="flex items-center justify-between p-3 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
                 <div className="flex items-center gap-2">
                   <Send className="w-4 h-4 text-emerald-700 dark:text-emerald-300" />
-                  <span className="text-[var(--color-text-title)] font-semibold">แจ้งเตือนผู้ปกครองผ่าน LINE ทันที</span>
+                  <span className="text-[var(--color-text-title)] font-semibold">แจ้งเตือน{orgTerms.guardian}ผ่าน LINE ทันที</span>
                 </div>
                 <input
                   type="checkbox"

@@ -30,12 +30,15 @@ import {
   GAME_CONTROL_CATEGORY_META,
   type GameControlCategoryId,
   countEnabledGames,
+  getOrgAwareGameControlLabel,
+  getOrgAwarePackageLevelMeta,
   getStoredPackageCatalog,
   isGameEnabledByFeatureFlags,
   normalizeGameControls,
   normalizeSchoolTier,
   setGameControlEnabled,
 } from '../../lib/schoolFeatureFlags';
+import { getOrgTerms } from '../../lib/orgTerminology';
 import { saveSchoolFeatureFlagsToDb } from '../../lib/schoolPackageStore';
 import { appendAuditLog } from '../../lib/auditLog';
 import { emitAppToast } from '../common/ToastProvider';
@@ -78,6 +81,11 @@ export const GameControlsPanel: React.FC<GameControlsPanelProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [savingId, setSavingId] = useState<string | null>(null);
 
+  const orgTerms = useMemo(
+    () => getOrgTerms(activeSchool.organizationType, lang),
+    [activeSchool.organizationType, lang]
+  );
+
   const packageCatalog = useMemo(() => getStoredPackageCatalog(), []);
   const currentLevelId = normalizeSchoolTier(flags.tier || activeSchool.schoolTier || 'level_1');
   const currentLevelConfig = useMemo(
@@ -95,13 +103,14 @@ export const GameControlsPanel: React.FC<GameControlsPanelProps> = ({
     return GAME_CONTROL_CATALOG.filter((game) => {
       if (selectedCategory !== 'all' && game.category !== selectedCategory) return false;
       if (!q) return true;
+      const gLabel = getOrgAwareGameControlLabel(game, activeSchool.organizationType, lang);
       return (
-        game.labelTh.toLowerCase().includes(q) ||
-        game.labelEn.toLowerCase().includes(q) ||
-        game.descTh.toLowerCase().includes(q)
+        gLabel.label.toLowerCase().includes(q) ||
+        gLabel.desc.toLowerCase().includes(q) ||
+        game.labelEn.toLowerCase().includes(q)
       );
     });
-  }, [selectedCategory, searchQuery]);
+  }, [selectedCategory, searchQuery, activeSchool.organizationType, lang]);
 
   const isIncludedInPackage = (gameId: GameControlId): boolean => {
     if (currentRole === 'super_admin') return true;
@@ -140,12 +149,15 @@ export const GameControlsPanel: React.FC<GameControlsPanelProps> = ({
     const canEnableParent = isIncludedInPackage(gameId);
 
     if (nextEnabled && !canEnableParent) {
+      const lvlName = currentLevelConfig
+        ? getOrgAwarePackageLevelMeta(currentLevelConfig, activeSchool.organizationType, lang).name
+        : currentLevelId;
       emitAppToast({
-        title: lang === 'th' ? 'เกมนี้ถูกล็อกตามแพ็กเกจโรงเรียน' : 'Locked by school package',
+        title: lang === 'th' ? `โมดูลนี้ถูกล็อกตามแพ็กเกจ${orgTerms.orgUnit}` : 'Locked by organization package',
         message:
           lang === 'th'
-            ? `แพ็กเกจปัจจุบัน (${currentLevelConfig?.nameTh || currentLevelId}) ยังไม่รวมโมดูลนี้ กรุณาอัปเกรดเป็น Level 3+`
-            : 'Upgrade to Level 3+ to unlock this game module.',
+            ? `แพ็กเกจปัจจุบัน (${lvlName}) ยังไม่รวมโมดูลนี้ กรุณาอัปเกรดเป็น Level 3+`
+            : 'Upgrade to Level 3+ to unlock this module.',
         tone: 'warning',
       });
       return;
@@ -154,14 +166,14 @@ export const GameControlsPanel: React.FC<GameControlsPanelProps> = ({
     setSavingId(gameId);
     try {
       const nextFlags = setGameControlEnabled(flags, gameId, nextEnabled, canEnableParent);
-      const label = lang === 'th' ? descriptor.labelTh : descriptor.labelEn;
+      const label = getOrgAwareGameControlLabel(descriptor, activeSchool.organizationType, lang).label;
       await persistNextFlags(
         nextFlags,
         `${nextEnabled ? (lang === 'th' ? 'เปิดเกม' : 'Enabled') : lang === 'th' ? 'ปิดเกม' : 'Disabled'}: ${label}`,
         nextEnabled
           ? lang === 'th'
-            ? 'เปิดให้นักเรียนและครูเข้าเล่นได้ตามปกติ'
-            : 'Game is now accessible to school users'
+            ? `เปิดให้${orgTerms.memberPlural}และ${orgTerms.leaderPlural}เข้าเล่นได้ตามปกติ`
+            : `Game is now accessible to ${orgTerms.memberPlural} and ${orgTerms.leaderPlural}`
           : lang === 'th'
             ? 'ซ่อนและปิดการเข้าถึงเกมนี้ชั่วคราวทั้งบนเดสก์ท็อปและมือถือ'
             : 'Game is now hidden and disabled across desktop and mobile'
@@ -203,7 +215,7 @@ export const GameControlsPanel: React.FC<GameControlsPanelProps> = ({
             ? 'เปิดให้เข้าเล่นทุกเกมที่รวมในแพ็กเกจแล้ว'
             : 'All permitted games are enabled'
           : lang === 'th'
-            ? 'ปิดการแสดงผลเกมทั้งหมดสำหรับนักเรียนและครูชั่วคราว'
+            ? `ปิดการแสดงผลเกมทั้งหมดสำหรับ${orgTerms.memberPlural}และ${orgTerms.leaderPlural}ชั่วคราว`
             : 'All games are temporarily hidden'
       );
     } finally {
@@ -221,14 +233,16 @@ export const GameControlsPanel: React.FC<GameControlsPanelProps> = ({
               <Gamepad2 className="w-4 h-4 text-[var(--color-primary-text)] shrink-0" />
               <span>
                 {lang === 'th'
-                  ? 'ศูนย์ควบคุมการเปิด-ปิดเกมส์การเรียนรู้ (รายเกม)'
-                  : 'Learning Games Enable/Disable Controls'}
+                  ? orgTerms.orgType === 'school'
+                    ? 'ศูนย์ควบคุมการเปิด-ปิดเกมส์การเรียนรู้ (รายเกม)'
+                    : 'ศูนย์ควบคุมการเปิด-ปิดกิจกรรม Gamification & Simulation (รายโมดูล)'
+                  : 'Gamification & Simulation Controls'}
               </span>
             </h2>
             <p className="text-xs text-[var(--color-text-muted)]">
               {lang === 'th'
-                ? 'เลือกเปิดหรือปิดเกมแต่ละรายการได้ทันที เกมที่ปิดจะถูกซ่อนจากเมนู นักเรียน ครู ทั้งเดสก์ท็อปและมือถือ'
-                : 'Toggle individual games on or off. Disabled games are immediately hidden from desktop and mobile navigation.'}
+                ? `เลือกเปิดหรือปิดแต่ละรายการได้ทันที รายการที่ปิดจะถูกซ่อนจากเมนู ${orgTerms.member} ${orgTerms.leader} ทั้งเดสก์ท็อปและมือถือ`
+                : 'Toggle individual modules on or off. Disabled modules are immediately hidden from desktop and mobile navigation.'}
             </p>
           </div>
 
@@ -309,6 +323,7 @@ export const GameControlsPanel: React.FC<GameControlsPanelProps> = ({
           const parentModuleDisabled = flags[game.parentFlag] === false;
           const isLocked = !permitted;
           const catMeta = GAME_CONTROL_CATEGORY_META.find((c) => c.id === game.category);
+          const gameLabel = getOrgAwareGameControlLabel(game, activeSchool.organizationType, lang);
 
           return (
             <div
@@ -347,7 +362,7 @@ export const GameControlsPanel: React.FC<GameControlsPanelProps> = ({
                     >
                       {isEnabled
                         ? lang === 'th'
-                          ? 'เปิดให้เล่น'
+                          ? 'เปิดใช้งาน'
                           : 'Active'
                         : isLocked
                           ? lang === 'th'
@@ -364,11 +379,11 @@ export const GameControlsPanel: React.FC<GameControlsPanelProps> = ({
                   </div>
 
                   <h3 className="text-sm font-bold text-[var(--color-text-title)] truncate">
-                    {lang === 'th' ? game.labelTh : game.labelEn}
+                    {gameLabel.label}
                   </h3>
 
                   <p className="text-xs text-[var(--color-text-body)] leading-relaxed">
-                    {lang === 'th' ? game.descTh : game.descEn}
+                    {gameLabel.desc}
                   </p>
                 </div>
               </div>
@@ -388,7 +403,7 @@ export const GameControlsPanel: React.FC<GameControlsPanelProps> = ({
                     type="button"
                     role="switch"
                     aria-checked={isEnabled}
-                    aria-label={lang === 'th' ? `เปิด-ปิดเกม ${game.labelTh}` : `Toggle ${game.labelEn}`}
+                    aria-label={lang === 'th' ? `เปิด-ปิด ${gameLabel.label}` : `Toggle ${gameLabel.label}`}
                     disabled={savingId !== null}
                     onClick={() => void handleToggleSingleGame(game.id)}
                     className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 disabled:opacity-50 ${
@@ -410,7 +425,7 @@ export const GameControlsPanel: React.FC<GameControlsPanelProps> = ({
 
       {filteredGames.length === 0 && (
         <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-8 text-center text-xs text-[var(--color-text-muted)]">
-          {lang === 'th' ? 'ไม่พบเกมที่ตรงกับคำค้นหา' : 'No matching games found'}
+          {lang === 'th' ? 'ไม่พบรายการที่ตรงกับคำค้นหา' : 'No matching items found'}
         </div>
       )}
 
@@ -420,8 +435,8 @@ export const GameControlsPanel: React.FC<GameControlsPanelProps> = ({
           <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
           <span>
             {lang === 'th'
-              ? 'การตั้งค่าจะถูกบันทึกลงฐานข้อมูลโรงเรียนและมีผลกับผู้ใช้งานทุกคนในโรงเรียนทันที'
-              : 'Changes are saved to your school settings and apply immediately to all school users.'}
+              ? `การตั้งค่าจะถูกบันทึกลงฐานข้อมูล${orgTerms.orgUnit}และมีผลกับผู้ใช้งานทุกคนทันที`
+              : `Changes are saved to your ${orgTerms.orgUnit} settings and apply immediately to all users.`}
           </span>
         </span>
         {onOpenPackagesTab && (

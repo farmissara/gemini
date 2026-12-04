@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { AppLanguage, Teacher } from '../types';
 import { DEFAULT_STAFF_POSITION_OPTIONS } from '../lib/schoolSettings';
+import { useOrgTerminology } from '../hooks/useOrgTerminology';
 
 interface StaffPositionConfigPanelProps {
   positions: string[];
@@ -30,6 +31,7 @@ export const StaffPositionConfigPanel: React.FC<StaffPositionConfigPanelProps> =
   onRenamePositionAcrossTeachers,
   onClose,
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang);
   const [newTitle, setNewTitle] = useState('');
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [editingValue, setEditingValue] = useState('');
@@ -171,14 +173,14 @@ export const StaffPositionConfigPanel: React.FC<StaffPositionConfigPanelProps> =
     await persistPositions(
       merged,
       lang === 'th'
-        ? 'เพิ่มตำแหน่งมาตรฐานของโรงเรียนครบถ้วนแล้ว'
-        : 'Merged standard school staff positions'
+        ? `เพิ่มตำแหน่งมาตรฐานของ${terms.orgUnit}ครบถ้วนแล้ว`
+        : 'Merged standard staff positions'
     );
   };
 
   return (
     <section
-      aria-label={lang === 'th' ? 'ตั้งค่าตำแหน่งบุคลากรประจำโรงเรียน' : 'Staff Position Configuration'}
+      aria-label={lang === 'th' ? `ตั้งค่าตำแหน่งบุคลากรประจำ${terms.orgUnit}` : 'Staff Position Configuration'}
       className="shrink-0 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] overflow-hidden"
     >
       {/* Header */}
@@ -198,8 +200,8 @@ export const StaffPositionConfigPanel: React.FC<StaffPositionConfigPanelProps> =
             </div>
             <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
               {lang === 'th'
-                ? 'กำหนด แก้ไข และจัดเรียงตำแหน่งบุคลากรเฉพาะของโรงเรียน ข้อมูลจะซิงก์ไปยังตัวเลือก Dropdown ในประวัติครู/บุคลากรทันที'
-                : 'Define, rename, and reorder school-specific staff titles. Changes immediately populate staff profile dropdowns.'}
+                ? `กำหนด แก้ไข และจัดเรียงตำแหน่งบุคลากรเฉพาะของ${terms.orgUnit} ข้อมูลจะซิงก์ไปยังตัวเลือก Dropdown ในประวัติ${isSchool ? 'ครู' : terms.leader}/บุคลากรทันที`
+                : 'Define, rename, and reorder organization-specific staff titles. Changes immediately populate staff profile dropdowns.'}
             </p>
           </div>
         </div>
@@ -236,8 +238,10 @@ export const StaffPositionConfigPanel: React.FC<StaffPositionConfigPanelProps> =
             onChange={(e) => setNewTitle(e.target.value)}
             placeholder={
               lang === 'th'
-                ? 'เพิ่มตำแหน่งบุคลากรใหม่ เช่น บรรณารักษ์, นักจิตวิทยาโรงเรียน, เจ้าหน้าที่ IT'
-                : 'Add new staff title (e.g. School Counselor, Librarian, IT Officer)'
+                ? isSchool
+                  ? 'เพิ่มตำแหน่งบุคลากรใหม่ เช่น บรรณารักษ์, นักจิตวิทยาโรงเรียน, เจ้าหน้าที่ IT'
+                  : 'เพิ่มตำแหน่งบุคลากรใหม่ เช่น ผู้จัดการฝ่าย, นักวิชาการ, เจ้าหน้าที่ IT'
+                : 'Add new staff title (e.g. Coordinator, Specialist, IT Officer)'
             }
             className="flex-1 px-3 py-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-title)] placeholder-[var(--color-text-muted)] text-xs focus:outline-hidden focus:ring-1 focus:ring-[var(--color-primary)]"
           />

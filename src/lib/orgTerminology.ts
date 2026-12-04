@@ -191,14 +191,17 @@ export function resolveBrandIdentity(params?: {
 export interface OrgTerminology {
   orgType: OrganizationType;
   orgUnit: string;
+  orgPlural: string;
   orgCodeLabel: string;
   member: string;
   memberPlural: string;
   memberIdLabel: string;
   leader: string;
   leaderPlural: string;
+  homeroomLeader: string;
   group: string;
   groupSub: string;
+  periodUnit: string;
   course: string;
   evaluation: string;
   evaluationDoc: string;
@@ -208,12 +211,24 @@ export interface OrgTerminology {
   idCardTitle: string;
   billingTitle: string;
   operationsTitle: string;
+  lmsTitle: string;
+  examHubTitle: string;
+  careTitle: string;
+  infirmaryTitle: string;
+  portfolioTitle: string;
+  consentDocTitle: string;
+  portalTitle: string;
+  earlyWarningTitle: string;
+  admissionsTitle: string;
+  termYearLabel: string;
+  termSemesterLabel: string;
   registerAction: string;
   registerHeading: string;
   orgNameLabel: string;
   orgNamePlaceholder: string;
   adminLabel: string;
   roleLabels: Record<UserRole, string>;
+  roleDescriptions: Record<UserRole, string>;
   heroPoints: [string, string, string];
 }
 
@@ -228,23 +243,37 @@ export function getOrgTerms(
     return {
       orgType,
       orgUnit: isTh ? 'บริษัท / องค์กร' : 'Company',
+      orgPlural: isTh ? 'บริษัท / องค์กร' : 'Companies',
       orgCodeLabel: isTh ? 'รหัสองค์กร' : 'Org Code',
       member: isTh ? 'พนักงาน' : 'Employee',
       memberPlural: isTh ? 'พนักงาน' : 'Employees',
       memberIdLabel: isTh ? 'รหัสพนักงาน' : 'Employee ID',
       leader: isTh ? 'หัวหน้างาน / HR' : 'Manager / HR',
       leaderPlural: isTh ? 'หัวหน้างาน & HR' : 'Managers & HR',
+      homeroomLeader: isTh ? 'หัวหน้าแผนก' : 'Department Manager',
       group: isTh ? 'ฝ่าย' : 'Division',
       groupSub: isTh ? 'แผนก / สาขา' : 'Department / Branch',
+      periodUnit: isTh ? 'ช่วงงาน / กะ' : 'Shift / Session',
       course: isTh ? 'หลักสูตรอบรม / โครงการ' : 'Training / Project',
       evaluation: isTh ? 'ประเมินผล KPI' : 'KPI Evaluation',
       evaluationDoc: isTh ? 'ใบประเมินผล & KPI' : 'KPI Report',
       task: isTh ? 'งานมอบหมาย' : 'Assigned Tasks',
-      guardian: isTh ? 'ผู้ติดต่อฉุกเฉิน' : 'Emergency Contact',
+      guardian: isTh ? 'ผู้ติดต่อประสานงาน' : 'Emergency / External Contact',
       attendanceTitle: isTh ? 'ลงเวลาเข้า/ออกงาน (GPS / QR)' : 'Time & Attendance (GPS / QR)',
       idCardTitle: isTh ? 'บัตรพนักงานดิจิทัล & QR' : 'Digital Employee Badge',
       billingTitle: isTh ? 'ใบแจ้งหนี้ & ใบเสร็จ e-Receipt' : 'Invoicing & e-Receipt',
       operationsTitle: isTh ? 'คลังเอกสาร · พัสดุ-ครุภัณฑ์ · รับสมัครงาน' : 'Docs, Assets & Recruitment',
+      lmsTitle: isTh ? 'ศูนย์อบรมพนักงานออนไลน์ (LMS)' : 'Employee Training LMS',
+      examHubTitle: isTh ? 'คลังแบบทดสอบวัดความรู้พนักงาน' : 'Staff Assessment Hub',
+      careTitle: isTh ? 'วินัยองค์กร & ประเมินพฤติกรรม' : 'Conduct & Workplace Review',
+      infirmaryTitle: isTh ? 'ห้องพยาบาล & สวัสดิการพนักงาน' : 'First Aid & Staff Wellness',
+      portfolioTitle: isTh ? 'แฟ้มผลงาน & ใบรับรองทักษะ' : 'Performance Portfolio & Certificates',
+      consentDocTitle: isTh ? 'หนังสือเวียนรับทราบ & อนุมัติ' : 'Policy Acknowledgement & Approval',
+      portalTitle: isTh ? 'พอร์ทัลผู้ติดต่อประสานงาน' : 'External Contact Portal',
+      earlyWarningTitle: isTh ? 'ติดตามความเสี่ยงการขาด-ลางาน (EWS)' : 'Attendance Risk Monitor (EWS)',
+      admissionsTitle: isTh ? 'รับสมัครงาน / บุคลากรใหม่' : 'Recruitment & Onboarding',
+      termYearLabel: isTh ? 'ปีบัญชี / ปีงบ' : 'Fiscal Year',
+      termSemesterLabel: isTh ? 'ไตรมาส / รอบประเมิน' : 'Quarter / Cycle',
       registerAction: isTh ? 'ลงทะเบียนองค์กร' : 'Register Org',
       registerHeading: isTh ? 'ลงทะเบียนองค์กร / บริษัทใหม่' : 'Register Organization',
       orgNameLabel: isTh ? 'ชื่อบริษัท / องค์กร (ภาษาไทย)' : 'Organization Name (Thai)',
@@ -257,6 +286,13 @@ export function getOrgTerms(
         student: isTh ? 'พนักงาน' : 'Employee',
         parent: isTh ? 'ผู้ติดต่อประสานงาน' : 'Contact',
       },
+      roleDescriptions: {
+        super_admin: isTh ? 'ผู้ดูแลแพลตฟอร์มส่วนกลางและจัดการทุกองค์กร' : 'Platform owner managing all organizations',
+        admin: isTh ? 'บริหารจัดการองค์กร พนักงาน แผนก โครงการ นโยบายลงเวลา และบิลค่าใช้จ่าย' : 'Full control of organization, HR directory, attendance policies, and billing',
+        teacher: isTh ? 'ตรวจสอบเวลาเข้า-ออกงาน มอบหมายงาน อนุมัติใบลา และประเมิน KPI ทีมงาน' : 'Manage team attendance, task assignments, leave review, and KPI evaluations',
+        student: isTh ? 'ลงเวลา GPS/QR ยื่นใบลา ส่งงาน อบรมหลักสูตร LMS และตรวจสอบผลประเมิน KPI' : 'GPS/QR clock-in, submit leave, complete tasks/training, and view KPIs',
+        parent: isTh ? 'ผู้ติดต่อฉุกเฉินหรือผู้ประสานงานภายนอกสำหรับติดตามสถานะและเอกสารอนุมัติ' : 'Emergency or external contact tracking status and notices',
+      },
       heroPoints: isTh
         ? ['ลงเวลา GPS · เซลฟี่ · Kiosk', 'ใบลาออนไลน์ & ทะเบียนพนักงาน', 'อบรม LMS · พัสดุ · PromptPay']
         : ['GPS · Selfie · Kiosk Time', 'E-Leave & Employee Directory', 'LMS Training · Assets · Billing'],
@@ -267,23 +303,37 @@ export function getOrgTerms(
     return {
       orgType,
       orgUnit: isTh ? 'หน่วยงาน / อปท.' : 'Agency',
+      orgPlural: isTh ? 'หน่วยงานราชการ / อปท.' : 'Agencies',
       orgCodeLabel: isTh ? 'รหัสหน่วยงาน' : 'Agency Code',
       member: isTh ? 'เจ้าหน้าที่ / สมาชิก' : 'Staff Member',
       memberPlural: isTh ? 'เจ้าหน้าที่ / บุคลากร' : 'Personnel',
       memberIdLabel: isTh ? 'รหัสเจ้าหน้าที่' : 'Personnel ID',
       leader: isTh ? 'หัวหน้าส่วนงาน / ผอ.กอง' : 'Department Head',
       leaderPlural: isTh ? 'หัวหน้าส่วนงาน & ผู้บังคับบัญชา' : 'Unit Heads',
+      homeroomLeader: isTh ? 'หัวหน้าฝ่าย / ผอ.กอง' : 'Division Head',
       group: isTh ? 'สำนัก / กอง' : 'Bureau / Division',
       groupSub: isTh ? 'ฝ่าย / งาน' : 'Section / Unit',
+      periodUnit: isTh ? 'ช่วงปฏิบัติราชการ' : 'Duty Session',
       course: isTh ? 'โครงการ / หลักสูตรพัฒนา' : 'Program / Training',
       evaluation: isTh ? 'ประเมินผลปฏิบัติงาน' : 'Performance Review',
       evaluationDoc: isTh ? 'รายงานประเมินผลปฏิบัติงาน' : 'Performance Report',
       task: isTh ? 'ภาระงานมอบหมาย' : 'Assigned Tasks',
-      guardian: isTh ? 'ผู้ติดต่อฉุกเฉิน' : 'Emergency Contact',
+      guardian: isTh ? 'ผู้ประสานงานภายนอก' : 'External Coordinator',
       attendanceTitle: isTh ? 'ลงเวลาปฏิบัติราชการ (GPS / QR)' : 'Official Timekeeping (GPS / QR)',
       idCardTitle: isTh ? 'บัตรประจำตัวเจ้าหน้าที่ดิจิทัล' : 'Digital Staff ID Card',
       billingTitle: isTh ? 'ค่าธรรมเนียม & ใบเสร็จ e-Receipt' : 'Fees & e-Receipt',
       operationsTitle: isTh ? 'ห้องสมุด · ทะเบียนครุภัณฑ์ · รับสมัคร' : 'Archive, Assets & Recruitment',
+      lmsTitle: isTh ? 'ศูนย์พัฒนาบุคลากรออนไลน์ (LMS)' : 'Personnel Development LMS',
+      examHubTitle: isTh ? 'คลังข้อสอบวัดความรู้บุคลากร' : 'Staff Knowledge Assessment Hub',
+      careTitle: isTh ? 'วินัยบุคลากร & พฤติกรรมการปฏิบัติงาน' : 'Personnel Conduct & Discipline',
+      infirmaryTitle: isTh ? 'ห้องพยาบาล & สวัสดิการบุคลากร' : 'First Aid & Staff Welfare',
+      portfolioTitle: isTh ? 'แฟ้มประวัติผลงาน & วุฒิบัตร' : 'Service Portfolio & Certificates',
+      consentDocTitle: isTh ? 'หนังสือเวียนราชการ & แบบตอบรับ' : 'Official Circular & Acknowledgement',
+      portalTitle: isTh ? 'พอร์ทัลผู้ประสานงานหน่วยงาน' : 'Agency Coordinator Portal',
+      earlyWarningTitle: isTh ? 'ติดตามความเสี่ยงการขาด-ลาปฏิบัติงาน (EWS)' : 'Attendance Risk Monitor (EWS)',
+      admissionsTitle: isTh ? 'รับสมัคร / บรรจุบุคลากรใหม่' : 'Personnel Recruitment',
+      termYearLabel: isTh ? 'ปีงบประมาณ' : 'Fiscal Year',
+      termSemesterLabel: isTh ? 'รอบประเมิน' : 'Evaluation Round',
       registerAction: isTh ? 'ลงทะเบียนหน่วยงาน' : 'Register Agency',
       registerHeading: isTh ? 'ลงทะเบียนหน่วยงาน / องค์กรใหม่' : 'Register Agency',
       orgNameLabel: isTh ? 'ชื่อหน่วยงาน / องค์กร (ภาษาไทย)' : 'Agency Name (Thai)',
@@ -296,6 +346,13 @@ export function getOrgTerms(
         student: isTh ? 'เจ้าหน้าที่ / พนักงาน' : 'Staff Member',
         parent: isTh ? 'ผู้ประสานงานภายนอก' : 'External Contact',
       },
+      roleDescriptions: {
+        super_admin: isTh ? 'ผู้ดูแลแพลตฟอร์มส่วนกลางและกำกับดูแลทุกหน่วยงาน' : 'Platform owner overseeing all agencies',
+        admin: isTh ? 'บริหารจัดการหน่วยงาน ทะเบียนบุคลากร กอง/ฝ่าย ลงเวลาปฏิบัติราชการ และครุภัณฑ์' : 'Full administration of agency personnel, divisions, timekeeping, and assets',
+        teacher: isTh ? 'กำกับดูแลลงเวลาปฏิบัติราชการ มอบหมายภาระงาน อนุมัติใบลา และประเมินผลการปฏิบัติงาน' : 'Supervise unit attendance, tasks, leave approval, and performance evaluation',
+        student: isTh ? 'ลงเวลาปฏิบัติราชการ GPS/QR ยื่นใบลา ส่งภาระงาน อบรมหลักสูตร และตรวจผลประเมิน' : 'Official GPS/QR check-in, e-leave, task delivery, training, and performance view',
+        parent: isTh ? 'ผู้ประสานงานภายนอกหรือผู้ติดต่อฉุกเฉินสำหรับติดตามเอกสารและประกาศหน่วยงาน' : 'External coordinator or emergency contact for notices and coordination',
+      },
       heroPoints: isTh
         ? ['ลงเวลา GPS · ใบลาออนไลน์', 'ทะเบียนเจ้าหน้าที่ & กอง/ฝ่าย', 'ทะเบียนครุภัณฑ์ · อบรม · รายงาน']
         : ['GPS Timekeeping & E-Leave', 'Personnel & Division Registry', 'Assets · Training · Executive Reports'],
@@ -306,14 +363,17 @@ export function getOrgTerms(
     return {
       orgType,
       orgUnit: isTh ? 'สถาบันฝึกอบรม' : 'Training Institute',
+      orgPlural: isTh ? 'สถาบันฝึกอบรม / ศูนย์กวดวิชา' : 'Training Institutes',
       orgCodeLabel: isTh ? 'รหัสสถาบัน' : 'Institute Code',
       member: isTh ? 'ผู้เข้าอบรม / ผู้เรียน' : 'Trainee',
       memberPlural: isTh ? 'ผู้เข้าอบรม' : 'Trainees',
       memberIdLabel: isTh ? 'รหัสผู้เข้าอบรม' : 'Trainee ID',
       leader: isTh ? 'วิทยากร / ติวเตอร์' : 'Instructor',
       leaderPlural: isTh ? 'วิทยากร & ผู้สอน' : 'Instructors',
+      homeroomLeader: isTh ? 'ที่ปรึกษารุ่น / วิทยากรหลัก' : 'Cohort Advisor',
       group: isTh ? 'รุ่น / คอร์ส' : 'Cohort',
       groupSub: isTh ? 'กลุ่ม / รอบเรียน' : 'Batch / Group',
+      periodUnit: isTh ? 'รอบอบรม / คาบ' : 'Session',
       course: isTh ? 'หลักสูตรอบรม' : 'Training Course',
       evaluation: isTh ? 'ผลทดสอบ & เกียรติบัตร' : 'Assessment & Certificate',
       evaluationDoc: isTh ? 'ใบประเมินผล & วุฒิบัตร' : 'Certificate & Score',
@@ -323,6 +383,17 @@ export function getOrgTerms(
       idCardTitle: isTh ? 'บัตรผู้เข้าอบรมดิจิทัล & QR' : 'Digital Trainee Card',
       billingTitle: isTh ? 'ค่าอบรม & ใบเสร็จ PromptPay' : 'Course Fees & e-Receipt',
       operationsTitle: isTh ? 'คลังสื่อ · พัสดุ · รับสมัครผู้เข้าอบรม' : 'Resources, Assets & Enrollment',
+      lmsTitle: isTh ? 'ห้องอบรมออนไลน์ (LMS)' : 'Online Training Room (LMS)',
+      examHubTitle: isTh ? 'คลังข้อสอบ & แบบทดสอบกลาง' : 'Central Assessment Hub',
+      careTitle: isTh ? 'ติดตามผล & พฤติกรรมการเรียนรู้' : 'Learner Engagement & Conduct',
+      infirmaryTitle: isTh ? 'ห้องปฐมพยาบาล & สวัสดิการ' : 'First Aid & Welfare',
+      portfolioTitle: isTh ? 'แฟ้มผลงาน & เกียรติบัตรอบรม' : 'Portfolio & Training Certificates',
+      consentDocTitle: isTh ? 'แบบฟอร์มตอบรับ & ยินยอมผู้เข้าอบรม' : 'Enrollment Consent & Notice',
+      portalTitle: isTh ? 'พอร์ทัลผู้ประสานงาน / ผู้ปกครอง' : 'Coordinator / Parent Portal',
+      earlyWarningTitle: isTh ? 'ติดตามผู้เข้าอบรมกลุ่มเสี่ยง (EWS)' : 'Trainee At-Risk Monitor (EWS)',
+      admissionsTitle: isTh ? 'รับสมัครผู้เข้าอบรมใหม่' : 'Trainee Enrollment',
+      termYearLabel: isTh ? 'ปี / รุ่นอบรม' : 'Training Year',
+      termSemesterLabel: isTh ? 'รอบอบรม' : 'Batch / Cohort',
       registerAction: isTh ? 'ลงทะเบียนสถาบัน' : 'Register Institute',
       registerHeading: isTh ? 'ลงทะเบียนสถาบันฝึกอบรมใหม่' : 'Register Training Institute',
       orgNameLabel: isTh ? 'ชื่อสถาบัน / ศูนย์อบรม (ภาษาไทย)' : 'Institute Name (Thai)',
@@ -335,6 +406,13 @@ export function getOrgTerms(
         student: isTh ? 'ผู้เข้าอบรม' : 'Trainee',
         parent: isTh ? 'ผู้ติดต่อ / ผู้ปกครอง' : 'Contact',
       },
+      roleDescriptions: {
+        super_admin: isTh ? 'ผู้ดูแลแพลตฟอร์มส่วนกลางและกำกับดูแลทุกสถาบัน' : 'Platform owner overseeing all institutes',
+        admin: isTh ? 'บริหารจัดการสถาบัน หลักสูตรอบรม วิทยากร ผู้เข้าอบรม การเงิน PromptPay และเกียรติบัตร' : 'Manage institute courses, instructors, trainees, PromptPay billing, and certificates',
+        teacher: isTh ? 'เช็คชื่อรอบอบรม สั่งแบบฝึกหัด บันทึกผลทดสอบ และสอนผ่าน LMS' : 'Record session attendance, assign practice, grade assessments, and teach via LMS',
+        student: isTh ? 'เช็คชื่อเข้าอบรม ส่งแบบฝึกหัด ทำข้อสอบ LMS และรับเกียรติบัตรดิจิทัล' : 'Check in to sessions, submit work, take LMS tests, and collect certificates',
+        parent: isTh ? 'ผู้ประสานงานหรือผู้ปกครองติดตามเวลาเข้าอบรม ผลทดสอบ และค่าอบรม' : 'Coordinator or parent tracking attendance, test scores, and fees',
+      },
       heroPoints: isTh
         ? ['หลักสูตรอบรม · ตารางรอบสอน', 'LMS · คลังข้อสอบ · เกียรติบัตร', 'เช็คชื่อ QR·GPS & บิล PromptPay']
         : ['Courses & Cohort Scheduling', 'LMS · Exam Hub · Certificates', 'QR·GPS Check-in & PromptPay'],
@@ -345,14 +423,17 @@ export function getOrgTerms(
   return {
     orgType: 'school',
     orgUnit: isTh ? 'โรงเรียน' : 'School',
+    orgPlural: isTh ? 'สถานศึกษา' : 'Schools',
     orgCodeLabel: isTh ? 'รหัสโรงเรียน' : 'School Code',
     member: isTh ? 'นักเรียน' : 'Student',
     memberPlural: isTh ? 'นักเรียน' : 'Students',
     memberIdLabel: isTh ? 'รหัสนักเรียน' : 'Student ID',
     leader: isTh ? 'ครูผู้สอน' : 'Teacher',
     leaderPlural: isTh ? 'บุคลากรและครู' : 'Faculty & Staff',
+    homeroomLeader: isTh ? 'ครูประจำชั้น' : 'Homeroom Teacher',
     group: isTh ? 'ระดับชั้น' : 'Grade Level',
     groupSub: isTh ? 'ห้องเรียน' : 'Classroom',
+    periodUnit: isTh ? 'คาบเรียน' : 'Period',
     course: isTh ? 'รายวิชา & หลักสูตร' : 'Courses & Curriculum',
     evaluation: isTh ? 'บันทึกคะแนน & ตัวชี้วัด' : 'Grades & Indicators',
     evaluationDoc: isTh ? 'บันทึกคะแนน ปพ.5 & ตัดเกรด ปพ.1' : 'Gradebook & Transcripts',
@@ -362,6 +443,17 @@ export function getOrgTerms(
     idCardTitle: isTh ? 'บัตรนักเรียนดิจิทัล' : 'Digital Student ID',
     billingTitle: isTh ? 'ค่าเทอม & ใบเสร็จ e-Receipt' : 'Tuition Billing & e-Receipt',
     operationsTitle: isTh ? 'ห้องสมุด · พัสดุ · รับสมัครนักเรียน' : 'Library, Assets & Admissions',
+    lmsTitle: isTh ? 'ห้องเรียนออนไลน์ (LMS)' : 'Virtual LMS Classroom',
+    examHubTitle: isTh ? 'คลังข้อสอบกลาง 8 สาระ' : 'Central Exam Hub',
+    careTitle: isTh ? 'ระบบดูแลช่วยเหลือ & SDQ' : 'Student Care & SDQ',
+    infirmaryTitle: isTh ? 'ห้องพยาบาล & เวชระเบียน' : 'School Infirmary',
+    portfolioTitle: isTh ? 'แฟ้มผลงานดิจิทัล (Portfolio)' : 'Digital Portfolio',
+    consentDocTitle: isTh ? 'หนังสือขออนุญาตผู้ปกครอง' : 'Parent Consent Form',
+    portalTitle: isTh ? 'พอร์ทัลผู้ปกครอง' : 'Parent Portal',
+    earlyWarningTitle: isTh ? 'ติดตามผู้เรียนกลุ่มเสี่ยง (EWS)' : 'At-Risk Monitor (EWS)',
+    admissionsTitle: isTh ? 'รับสมัครนักเรียนใหม่' : 'Student Admissions',
+    termYearLabel: isTh ? 'ปีการศึกษา' : 'Academic Year',
+    termSemesterLabel: isTh ? 'ภาคเรียน' : 'Semester',
     registerAction: isTh ? 'ลงทะเบียนโรงเรียน' : 'Register School',
     registerHeading: isTh ? 'ลงทะเบียนสถานศึกษาใหม่' : 'Register New School',
     orgNameLabel: isTh ? 'ชื่อโรงเรียน (ภาษาไทย)' : 'School Name (Thai)',
@@ -374,10 +466,94 @@ export function getOrgTerms(
       student: isTh ? 'นักเรียน' : 'Student',
       parent: isTh ? 'ผู้ปกครอง' : 'Parent',
     },
+    roleDescriptions: {
+      super_admin: isTh ? 'ผู้ดูแลแพลตฟอร์มส่วนกลางและกำกับดูแลทุกสถานศึกษา' : 'Platform owner overseeing all schools',
+      admin: isTh ? 'มีสิทธิ์เต็มในการบริหารจัดการนักเรียน ครู รายวิชา และเอกสาร ปพ. ของโรงเรียน' : 'Full school administration of students, teachers, courses, and official transcripts',
+      teacher: isTh ? 'จัดการเช็คชื่อในคาบ บันทึกคะแนน สั่งการบ้าน ประเมิน SDQ และแจ้งข่าวสารถึงนักเรียนในชั้น' : 'Manage period attendance, grading, homework, SDQ care, and class announcements',
+      student: isTh ? 'ดูตารางเรียน ส่งการบ้าน ตรวจสอบผลการเรียน บัตรดิจิทัล เล่นคลังข้อสอบมาตรฐาน และผลประเมินสุขภาพ' : 'View timetable, submit homework, check grades, digital ID, quizzes, and health logs',
+      parent: isTh ? 'ติดตามเวลาเข้าแถวของบุตรหลาน ดูสมุดพกเกรด ใบลา และประกาศจากโรงเรียน' : 'Track child attendance, report cards, leave requests, and school announcements',
+    },
     heroPoints: isTh
       ? ['วิชาการ & ปพ.5 อัตโนมัติ', 'เช็คชื่อ QR · เซลฟี่ · GPS', 'ดูแลผู้เรียน SDQ & ผู้ปกครอง']
       : ['Academics & Grading', 'QR · Selfie · GPS Check-In', 'Student Care & Family'],
   };
+}
+
+export function getRoleDisplayLabel(
+  role: UserRole,
+  organizationType?: OrganizationType | string | null,
+  lang: AppLanguage = 'th'
+): string {
+  const terms = getOrgTerms(organizationType, lang);
+  return terms.roleLabels[role] || role;
+}
+
+export function getRoleDetailMeta(
+  role: UserRole,
+  organizationType?: OrganizationType | string | null,
+  lang: AppLanguage = 'th'
+): { role: UserRole; label: string; description: string } {
+  const terms = getOrgTerms(organizationType, lang);
+  return {
+    role,
+    label: terms.roleLabels[role] || role,
+    description: terms.roleDescriptions[role] || '',
+  };
+}
+
+export function getPlatformRoleMeta(
+  role: UserRole,
+  lang: AppLanguage = 'th'
+): { role: UserRole; label: string; description: string } {
+  const isTh = lang === 'th';
+  switch (role) {
+    case 'super_admin':
+      return {
+        role,
+        label: isTh ? 'ผู้ดูแลระบบแม่ข่าย (Super Admin)' : 'Platform Super Admin',
+        description: isTh
+          ? 'กำกับดูแลทุกองค์กร อนุมัติการเปิดใช้งาน แพ็กเกจ SaaS และสิทธิ์มาตรฐานทั้งระบบ'
+          : 'Oversee all tenants, approvals, SaaS packages, and global role policies',
+      };
+    case 'admin':
+      return {
+        role,
+        label: isTh ? 'ผู้ดูแลองค์กร / ผู้บริหาร (Org Admin)' : 'Organization Admin / Director',
+        description: isTh
+          ? 'มีสิทธิ์เต็มในการบริหารจัดการสมาชิก บุคลากร หลักสูตร/โครงการ การลงเวลา และรายงานภายในองค์กร'
+          : 'Full administrative access to members, staff, programs, attendance, and reports within the organization',
+      };
+    case 'teacher':
+      return {
+        role,
+        label: isTh ? 'หัวหน้างาน / วิทยากร / ครู (Supervisor / Staff)' : 'Supervisor / Instructor / Teacher',
+        description: isTh
+          ? 'จัดการเช็คชื่อ/ลงเวลา มอบหมายงาน บันทึกคะแนน/ผลประเมิน KPI และประสานงานสมาชิกในสังกัด'
+          : 'Manage attendance check-in, assign tasks, record grades or KPI scores, and coordinate team members',
+      };
+    case 'student':
+      return {
+        role,
+        label: isTh ? 'พนักงาน / เจ้าหน้าที่ / ผู้เรียน (Member)' : 'Employee / Trainee / Student',
+        description: isTh
+          ? 'ดูตารางงาน/ตารางเรียน ลงเวลา GPS/QR ส่งงานที่ได้รับมอบหมาย ตรวจสอบผลประเมิน และเข้าอบรม LMS'
+          : 'View schedules, clock in via GPS/QR, submit assignments, view evaluations, and access LMS training',
+      };
+    case 'parent':
+      return {
+        role,
+        label: isTh ? 'ผู้ติดต่อประสานงาน / ผู้ปกครอง (Coordinator / Guardian)' : 'Coordinator / Guardian / Contact',
+        description: isTh
+          ? 'ติดตามเวลาเข้า-ออกงานหรือการเข้าเรียน ดูรายงานผล ใบลา และประกาศสำคัญจากองค์กร'
+          : 'Monitor attendance status, reports, leave requests, and official organizational announcements',
+      };
+    default:
+      return {
+        role,
+        label: String(role || (isTh ? 'ผู้ใช้งานระบบ' : 'User')),
+        description: isTh ? 'บัญชีผู้ใช้งานระบบ' : 'System user account',
+      };
+  }
 }
 
 export function getNavLabelOverride(
@@ -427,11 +603,9 @@ export function getNavLabelOverride(
     case 'announcements':
       return isTh ? `ข่าวสาร & ประกาศ${terms.orgUnit}` : `${terms.orgUnit} Announcements`;
     case 'behavior_sdq':
-      return orgType === 'company' || orgType === 'government'
-        ? (isTh ? 'พฤติกรรมองค์กร & ความประพฤติ' : 'Conduct & Behavior Log')
-        : (isTh ? 'บันทึกความประพฤติ & วินัย' : 'Conduct & Behavior');
+      return terms.careTitle;
     case 'infirmary':
-      return isTh ? `ห้องพยาบาล & สวัสดิการ${terms.orgUnit}` : 'First Aid & Wellness';
+      return terms.infirmaryTitle;
     case 'parent_chat':
       return isTh ? `แชทประสานงาน (${terms.guardian})` : `${terms.guardian} Chat`;
     case 'student_development_book':
@@ -457,7 +631,7 @@ export function getNavLabelOverride(
     case 'admin_student_accounts':
       return isTh ? `บัญชี${terms.memberPlural} & ลิงก์เข้าใช้` : `${terms.member} Accounts & Login`;
     case 'admin_saas_audit':
-      return isTh ? `บันทึกการใช้งานระบบ${terms.orgUnit}` : `${terms.orgUnit} Audit Log`;
+      return isTh ? `แพ็กเกจ AI & Audit Log ${terms.orgUnit}` : `${terms.orgUnit} Packages & Audit`;
     case 'realtime_daily':
       return isTh ? 'ภาพรวมลงเวลา & งานประจำวัน (Live)' : 'Real-Time Daily Operations';
     case 'executive_monitor':
@@ -468,16 +642,16 @@ export function getNavLabelOverride(
     case 'report_insights':
       return isTh ? `รายงานเชิงลึก & สถิติ${terms.orgUnit}` : `${terms.orgUnit} Analytics & Insights`;
     case 'executive_warning':
-      return orgType === 'company' || orgType === 'government'
-        ? (isTh ? 'ติดตามความเสี่ยงการขาดงาน (EWS)' : 'Attendance Risk Monitor (EWS)')
-        : (isTh ? 'ติดตามผู้เรียนกลุ่มเสี่ยง (EWS)' : 'At-Risk Monitor (EWS)');
+      return terms.earlyWarningTitle;
     case 'central_exam_hub':
-      return orgType === 'company' || orgType === 'government'
-        ? (isTh ? 'คลังข้อสอบวัดความรู้พนักงาน' : 'Staff Assessment Hub')
-        : (isTh ? 'คลังข้อสอบ & แบบทดสอบกลาง' : 'Central Assessment Hub');
+      return terms.examHubTitle;
+    case 'lms_classroom':
+      return terms.lmsTitle;
     case 'portfolio':
-      return isTh ? 'แฟ้มผลงาน & เกียรติบัตร' : 'Portfolio & Certificates';
+      return terms.portfolioTitle;
     case 'games':
+    case 'edu_battle':
+    case 'edu_battle_3d':
       return isTh ? 'กิจกรรมจำลองพัฒนาทักษะ (3D)' : 'Skill Simulation Hub';
     case 'school_farm':
       return isTh ? `จำลองระบบนิเวศ${terms.orgUnit}` : 'Org Eco Simulation';

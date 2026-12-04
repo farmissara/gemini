@@ -22,6 +22,7 @@ import type {
   Course,
   GradeRecord,
   GradingSystem,
+  OrganizationType,
   PlayerScore,
   PortfolioItem,
   School,
@@ -45,6 +46,7 @@ import {
 import { PageSkeleton } from '../../components/common/PageSkeleton';
 import { lazyNamedWithRetry } from '../../lib/lazyWithRetry';
 import { PagedList } from '../../components/PagedList';
+import { getOrgTerms } from '../../lib/orgTerminology';
 import type { NavTab } from '../../components/layout/Sidebar';
 import { MobileSubPageHeader } from './MobileHeaderAndNav';
 import { splitAnnouncementIntoPages, type ActiveGameView, type MobileTab } from './types';
@@ -315,7 +317,7 @@ export const MobileProfileTab: React.FC<MobileProfileTabProps> = ({
               <span className="flex items-center gap-2.5 font-semibold text-[var(--color-text-title)]">
                 <Award className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                 <span>
-                  {lang === 'th' ? 'แฟ้มสะสมผลงาน' : 'Digital Portfolio'}
+                  {getOrgTerms(activeSchool?.organizationType, lang).portfolioTitle}
                   {myOwnPortfolioCount > 0 ? ` (${myOwnPortfolioCount})` : ''}
                 </span>
               </span>
@@ -466,6 +468,7 @@ export const MobileProfileTab: React.FC<MobileProfileTabProps> = ({
 
 interface MobileAnnouncementsTabProps {
   lang: AppLanguage;
+  organizationType?: OrganizationType;
   currentRole: UserRole;
   currentUser: AuthUser | null;
   scopedAnnouncements: Announcement[];
@@ -485,6 +488,7 @@ const ANNOUNCEMENT_CATEGORY_TH: Record<Announcement['category'], string> = {
 
 export const MobileAnnouncementsTab: React.FC<MobileAnnouncementsTabProps> = ({
   lang,
+  organizationType = 'school',
   currentRole,
   currentUser,
   scopedAnnouncements,
@@ -494,6 +498,7 @@ export const MobileAnnouncementsTab: React.FC<MobileAnnouncementsTabProps> = ({
   onBackHome,
   embedded = false,
 }) => {
+  const orgTerms = getOrgTerms(organizationType, lang);
   const canCreate = ['teacher', 'admin', 'super_admin'].includes(currentRole) && Boolean(onAddAnnouncement);
   const [showForm, setShowForm] = useState(false);
   const [feedTab, setFeedTab] = useState<'all' | 'important'>('all');
@@ -509,9 +514,9 @@ export const MobileAnnouncementsTab: React.FC<MobileAnnouncementsTabProps> = ({
 
   const audienceLabelMap = {
     all: lang === 'th' ? 'กรอง' : 'Filter',
-    students: lang === 'th' ? 'นักเรียน' : 'Students',
-    parents: lang === 'th' ? 'ผู้ปกครอง' : 'Parents',
-    teachers: lang === 'th' ? 'ครู' : 'Teachers',
+    students: orgTerms.memberPlural,
+    parents: orgTerms.guardian,
+    teachers: orgTerms.leaderPlural,
   } as const;
 
   const audienceScopedAnnouncements = scopedAnnouncements.filter((a) =>
@@ -544,8 +549,8 @@ export const MobileAnnouncementsTab: React.FC<MobileAnnouncementsTabProps> = ({
       category,
       targetAudience,
       publishedAt: `${dateStr} ${nowTime}`,
-      author: currentUser?.fullNameTh || currentUser?.fullNameEn || 'ครูผู้สอน',
-      authorRole: currentRole === 'teacher' ? 'ครูผู้สอน' : 'ผู้ดูแลระบบ',
+      author: currentUser?.fullNameTh || currentUser?.fullNameEn || orgTerms.leader,
+      authorRole: currentRole === 'teacher' ? orgTerms.leader : orgTerms.roleLabels.admin,
       pinned,
       resendEmailSent: false,
     };
@@ -603,7 +608,7 @@ export const MobileAnnouncementsTab: React.FC<MobileAnnouncementsTabProps> = ({
           {embedded ? (
             <div className="flex items-center justify-between gap-2 px-1">
               <p className="text-xs font-bold text-[var(--color-text-title)]">
-                {lang === 'th' ? 'ประกาศและข่าวสารโรงเรียน' : 'School Announcements'}
+                {lang === 'th' ? `ประกาศและข่าวสาร${orgTerms.orgUnit}` : `${orgTerms.orgUnit} Announcements`}
               </p>
               {canCreate && (
                 <button
@@ -673,10 +678,10 @@ export const MobileAnnouncementsTab: React.FC<MobileAnnouncementsTabProps> = ({
                   onChange={(e) => setTargetAudience(e.target.value as Announcement['targetAudience'])}
                   className="min-h-[44px] px-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)]"
                 >
-                  <option value="all">ทุกคนในโรงเรียน</option>
-                  <option value="students">นักเรียน</option>
-                  <option value="parents">ผู้ปกครอง</option>
-                  <option value="teachers">ครูและบุคลากร</option>
+                  <option value="all">{lang === 'th' ? `ทุกคนใน${orgTerms.orgUnit}` : `Everyone in ${orgTerms.orgUnit}`}</option>
+                  <option value="students">{orgTerms.memberPlural}</option>
+                  <option value="parents">{orgTerms.guardian}</option>
+                  <option value="teachers">{orgTerms.leaderPlural}</option>
                 </select>
               </div>
               <label className="flex items-center justify-between min-h-[44px] cursor-pointer">
@@ -788,9 +793,9 @@ export const MobileAnnouncementsTab: React.FC<MobileAnnouncementsTabProps> = ({
                 {(
                   [
                     { id: 'all', label: lang === 'th' ? 'ทุกกลุ่ม' : 'All' },
-                    { id: 'students', label: lang === 'th' ? 'นักเรียน' : 'Students' },
-                    { id: 'parents', label: lang === 'th' ? 'ผู้ปกครอง' : 'Parents' },
-                    { id: 'teachers', label: lang === 'th' ? 'ครู' : 'Teachers' },
+                    { id: 'students', label: orgTerms.memberPlural },
+                    { id: 'parents', label: orgTerms.guardian },
+                    { id: 'teachers', label: orgTerms.leaderPlural },
                   ] as const
                 ).map((f) => (
                   <button

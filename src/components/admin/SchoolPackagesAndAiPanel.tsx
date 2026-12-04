@@ -25,12 +25,14 @@ import {
   AI_FEATURE_FLAG_KEYS,
   DEFAULT_PACKAGE_CATALOG,
   FEATURE_FLAG_LABELS,
-  PACKAGE_CATEGORY_META,
   buildFlagsFromLevel,
   countEnabledFeatures,
-  getPackageLevelLabel,
+  getOrgAwareFeatureFlagLabel,
+  getOrgAwarePackageCategoryMeta,
+  getOrgAwarePackageLevelMeta,
   normalizeSchoolTier,
 } from '../../lib/schoolFeatureFlags';
+import { getOrgTerms } from '../../lib/orgTerminology';
 import {
   loadPackageCatalog,
   loadSchoolPackageOrders,
@@ -72,6 +74,14 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
   promotions = [],
   onUpdateFlags,
 }) => {
+  const orgTerms = useMemo(
+    () => getOrgTerms(activeSchool.organizationType, lang),
+    [activeSchool.organizationType, lang]
+  );
+  const orgCategories = useMemo(
+    () => getOrgAwarePackageCategoryMeta(activeSchool.organizationType, lang),
+    [activeSchool.organizationType, lang]
+  );
   const [catalog, setCatalog] = useState<PackageLevelConfig[]>(DEFAULT_PACKAGE_CATALOG);
   const [orders, setOrders] = useState<SchoolPackagePurchaseOrder[]>([]);
   const [billingCycle, setBillingCycle] = useState<'yearly' | 'monthly'>('yearly');
@@ -114,7 +124,7 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
         cache: 'no-store',
       });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.message || 'อ่านสถานะ AI ของโรงเรียนไม่สำเร็จ');
+      if (!response.ok) throw new Error(result.message || `อ่านสถานะ AI ของ${orgTerms.orgUnit}ไม่สำเร็จ`);
       const settings = result as NonNullable<typeof schoolAiStatus>;
       setSchoolAiStatus(settings);
       setMonthlyRequestLimitDraft(String(settings.monthlyRequestLimit || 300));
@@ -146,7 +156,7 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.message || 'บันทึกการตั้งค่า AI ไม่สำเร็จ');
       setSchoolApiKeyDraft('');
-      setSchoolAiNotice(includeApiKey ? 'บันทึก API key ของโรงเรียนแบบเข้ารหัสแล้ว' : 'บันทึกโควตา AI ต่อเดือนแล้ว');
+      setSchoolAiNotice(includeApiKey ? `บันทึก API key ของ${orgTerms.orgUnit}แบบเข้ารหัสแล้ว` : 'บันทึกโควตา AI ต่อเดือนแล้ว');
       await checkServerAiHealth();
     } catch (error) {
       setSchoolAiNotice(error instanceof Error ? error.message : 'บันทึกการตั้งค่าไม่สำเร็จ');
@@ -173,8 +183,8 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.message || 'ลบ API key ไม่สำเร็จ');
-      setSchoolAiNotice('ลบ API key ของโรงเรียนแล้ว');
-      emitAppToast({ tone: 'info', message: 'ลบ Gemini API key ของโรงเรียนแล้ว' });
+      setSchoolAiNotice(`ลบ API key ของ${orgTerms.orgUnit}แล้ว`);
+      emitAppToast({ tone: 'info', message: `ลบ Gemini API key ของ${orgTerms.orgUnit}แล้ว` });
       setConfirmRemoveAiKeyOpen(false);
       await checkServerAiHealth();
     } catch (error) {
@@ -215,7 +225,7 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
 
   const handleToggleStudentAi = async () => {
     if (!anyAiModuleUnlocked && currentRole !== 'super_admin') {
-      setSavingFlagsNotice('แพ็กเกจปัจจุบันยังไม่ได้ปลดล็อกโมดูล AI กรุณาอัปเกรดเป็น Level 4 เพื่อเปิดใช้งานชุด AI สำหรับนักเรียน');
+      setSavingFlagsNotice(`แพ็กเกจปัจจุบันยังไม่ได้ปลดล็อกโมดูล AI กรุณาอัปเกรดเป็น Level 4 เพื่อเปิดใช้งานชุด AI สำหรับ${orgTerms.member}`);
       return;
     }
     const next: SchoolFeatureFlags = {
@@ -225,13 +235,13 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
     await persistFlags(
       next,
       next.allowStudentsAi
-        ? 'เปิดสิทธิ์ให้นักเรียนในโรงเรียนเข้าใช้งานฟังก์ชัน AI เรียบร้อยแล้ว'
-        : 'ปิดสิทธิ์การเข้าถึงฟังก์ชัน AI ของนักเรียนเรียบร้อยแล้ว'
+        ? `เปิดสิทธิ์ให้${orgTerms.member}ใน${orgTerms.orgUnit}เข้าใช้งานฟังก์ชัน AI เรียบร้อยแล้ว`
+        : `ปิดสิทธิ์การเข้าถึงฟังก์ชัน AI ของ${orgTerms.member}เรียบร้อยแล้ว`
     );
   };
 
   const handleToggleModuleFlag = async (key: SchoolFeatureFlagKey, includedInCurrentLevel: boolean) => {
-    // School Admin can toggle modules included in their purchased level (cannot bypass locked higher-level modules)
+    // Admin can toggle modules included in their purchased level (cannot bypass locked higher-level modules)
     const currentlyEnabled = Boolean(flags[key]);
     if (currentRole !== 'super_admin' && !includedInCurrentLevel && !currentlyEnabled) {
       setSavingFlagsNotice('โมดูลนี้สงวนไว้สำหรับแพ็กเกจระดับสูงกว่า กรุณากดอัปเกรดแพ็กเกจเพื่อปลดล็อก');
@@ -241,10 +251,11 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
       ...flags,
       [key]: !currentlyEnabled,
     };
-    await persistFlags(next, 'อัปเดตการเปิด/ปิดโมดูลของโรงเรียนเรียบร้อยแล้ว');
+    await persistFlags(next, `อัปเดตการเปิด/ปิดโมดูลของ${orgTerms.orgUnit}เรียบร้อยแล้ว`);
   };
 
   const handleApplyLevelImmediately = async (pkg: PackageLevelConfig) => {
+    const pkgMeta = getOrgAwarePackageLevelMeta(pkg, activeSchool.organizationType, lang);
     const next: SchoolFeatureFlags = {
       ...buildFlagsFromLevel(
         pkg.id,
@@ -255,7 +266,7 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
       ),
       gameControls: flags.gameControls,
     };
-    await persistFlags(next, `ปรับแพ็กเกจโรงเรียนเป็น ${pkg.nameTh} เรียบร้อยแล้ว`);
+    await persistFlags(next, `ปรับแพ็กเกจ${orgTerms.orgUnit}เป็น ${pkgMeta.name} เรียบร้อยแล้ว`);
   };
 
   const appliedPromo = useMemo(() => {
@@ -331,6 +342,7 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
   const handleSubmitPurchaseOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!checkoutPkg) return;
+    const checkoutMeta = getOrgAwarePackageLevelMeta(checkoutPkg, activeSchool.organizationType, lang);
     setSubmittingOrder(true);
     setOrderNotice(null);
     try {
@@ -338,7 +350,7 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
         schoolId: activeSchool.id,
         schoolName: activeSchool.nameTh,
         targetLevel: checkoutPkg.id,
-        targetLevelNameTh: checkoutPkg.nameTh,
+        targetLevelNameTh: checkoutMeta.name,
         billingCycle,
         listPriceThb: checkoutPricing.listPrice,
         promoCode: appliedPromo?.code,
@@ -347,13 +359,13 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
         paymentMethod,
         slipUrl: slipDataUrl,
         transferNote: transferNote.trim() || undefined,
-        requestedByName: currentUser?.fullNameTh || currentUser?.email || 'ผู้ดูแลโรงเรียน',
+        requestedByName: currentUser?.fullNameTh || currentUser?.email || orgTerms.adminLabel,
         requestedByEmail: currentUser?.email,
       });
       setOrders((prev) => [res.order, ...prev]);
       setOrderNotice(
         res.warning ||
-          `ส่งคำขอซื้อ ${checkoutPkg.nameTh} เรียบร้อยแล้ว รอผู้ดูแลระบบกลาง (Super Admin) ตรวจสอบและเปิดระบบ`
+          `ส่งคำขอซื้อ ${checkoutMeta.name} เรียบร้อยแล้ว รอผู้ดูแลระบบกลาง (Super Admin) ตรวจสอบและเปิดระบบ`
       );
       setCheckoutPkg(null);
       setSlipDataUrl(undefined);
@@ -374,10 +386,10 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
           <div className="space-y-1">
             <h3 className="text-sm font-bold text-[var(--color-text-title)] flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-              <span>Gemini AI และโควตาการใช้งานของโรงเรียน</span>
+              <span>Gemini AI และโควตาการใช้งานของ{orgTerms.orgUnit}</span>
             </h3>
             <p className="text-xs text-[var(--color-text-body)]">
-              โรงเรียนใส่ Gemini API key ของตนเอง ระบบเข้ารหัสก่อนจัดเก็บ และคิดโควตาเป็นจำนวนคำขอต่อเดือน ผู้ดูแลระบบต้องตั้ง <span className="font-mono font-semibold">SCHOOL_AI_ENCRYPTION_KEY</span> ใน Render ก่อนใช้งาน
+              {orgTerms.orgUnit}ใส่ Gemini API key ของตนเอง ระบบเข้ารหัสก่อนจัดเก็บ และคิดโควตาเป็นจำนวนคำขอต่อเดือน ผู้ดูแลระบบต้องตั้ง <span className="font-mono font-semibold">SCHOOL_AI_ENCRYPTION_KEY</span> ใน Render ก่อนใช้งาน
             </p>
           </div>
           <button
@@ -392,11 +404,11 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
-          {/* School-specific key and usage status */}
+          {/* Org-specific key and usage status */}
           <div className="p-3.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="font-bold text-[var(--color-text-title)]">
-                สถานะ Gemini API key ของโรงเรียน
+                สถานะ Gemini API key ของ{orgTerms.orgUnit}
               </span>
               <span
                 className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
@@ -414,20 +426,20 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
             </div>
             <p className="text-[11px] text-[var(--color-text-muted)] leading-relaxed">
               {schoolAiStatus?.configured
-                ? `Gemini ใน Career Quest ใช้คีย์และโควตาของโรงเรียนนี้ · เดือนนี้ใช้ ${schoolAiStatus.usage.requests}/${schoolAiStatus.monthlyRequestLimit} คำขอ · เหลือ ${schoolAiStatus.usage.remainingRequests} คำขอ`
-                : 'Career Quest AI จะใช้ไม่ได้จนกว่าโรงเรียนจะเพิ่มคีย์ของตนเอง โดยไม่มีการใช้คีย์หรือโควตาร่วมกับโรงเรียนอื่น'}
+                ? `Gemini ในโมดูล AI ใช้คีย์และโควตาของ${orgTerms.orgUnit}นี้ · เดือนนี้ใช้ ${schoolAiStatus.usage.requests}/${schoolAiStatus.monthlyRequestLimit} คำขอ · เหลือ ${schoolAiStatus.usage.remainingRequests} คำขอ`
+                : `AI Suite จะใช้ไม่ได้จนกว่า${orgTerms.orgUnit}จะเพิ่มคีย์ของตนเอง โดยไม่มีการใช้คีย์หรือโควตาร่วมกับองค์กรอื่น`}
             </p>
           </div>
 
-          {/* School Admin Student AI Access Control */}
+          {/* Org Admin Member AI Access Control */}
           <div className="p-3.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] flex items-center justify-between gap-3">
             <div className="space-y-1 min-w-0">
               <div className="font-bold text-[var(--color-text-title)]">
-                อนุญาตให้นักเรียนในโรงเรียนใช้ฟังก์ชัน AI
+                อนุญาตให้{orgTerms.member}ใน{orgTerms.orgUnit}ใช้ฟังก์ชัน AI
               </div>
               <p className="text-[11px] text-[var(--color-text-muted)] leading-relaxed">
                 {anyAiModuleUnlocked
-                  ? 'ควบคุมการเข้าถึง Career Quest AI, AI Socratic Tutor, AI Diagnostic และ Snap & Solve สำหรับบัญชีนักเรียน'
+                  ? `ควบคุมการเข้าถึง AI Tutor, AI Diagnostic และ Smart AI Assistant สำหรับบัญชี${orgTerms.memberPlural}`
                   : 'แพ็กเกจปัจจุบันยังไม่รวมชุด AI (ต้องอัปเกรดเป็น Level 4 หรือเปิดโมดูล AI โดยผู้ดูแลระบบกลาง)'}
               </p>
             </div>
@@ -443,7 +455,7 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
                   : 'border border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-title)]'
               }`}
             >
-              {flags.allowStudentsAi && anyAiModuleUnlocked ? 'เปิดให้นักเรียนใช้ AI' : 'ปิด AI สำหรับนักเรียน'}
+              {flags.allowStudentsAi && anyAiModuleUnlocked ? `เปิดให้${orgTerms.member}ใช้ AI` : `ปิด AI สำหรับ${orgTerms.member}`}
             </button>
           </div>
         </div>
@@ -452,7 +464,7 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h4 className="text-xs font-bold text-[var(--color-text-title)]">ข้อมูล API key และโควตารายเดือน</h4>
-              <p className="text-[11px] text-[var(--color-text-muted)]">ใช้กับ Career Quest AI เท่านั้น คีย์จะไม่ถูกส่งกลับมาแสดงหลังบันทึก</p>
+              <p className="text-[11px] text-[var(--color-text-muted)]">ใช้กับ AI Suite ของ{orgTerms.orgUnit}เท่านั้น คีย์จะไม่ถูกส่งกลับมาแสดงหลังบันทึก</p>
             </div>
             <div className="text-[11px] text-[var(--color-text-muted)]">
               {schoolAiStatus ? `${schoolAiStatus.usage.promptTokens.toLocaleString()} input tokens · ${schoolAiStatus.usage.outputTokens.toLocaleString()} output tokens เดือนนี้` : ''}
@@ -467,7 +479,7 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
 
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_220px_auto] gap-2 items-end">
             <label className="space-y-1">
-              <span className="text-[11px] font-semibold text-[var(--color-text-body)]">Gemini API key ของโรงเรียน</span>
+              <span className="text-[11px] font-semibold text-[var(--color-text-body)]">Gemini API key ของ{orgTerms.orgUnit}</span>
               <input
                 type="password"
                 autoComplete="new-password"
@@ -558,10 +570,14 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
           <div>
             <h3 className="text-sm font-bold text-[var(--color-text-title)] flex items-center gap-2">
               <Package className="w-4 h-4 text-[var(--color-primary-text)]" />
-              <span>แพ็กเกจโรงเรียนแบบแบ่งเลเวล (Package Level &amp; Upgrade)</span>
+              <span>แพ็กเกจ{orgTerms.orgUnit}แบบแบ่งเลเวล (Package Level &amp; Upgrade)</span>
             </h3>
             <p className="text-[11px] text-[var(--color-text-muted)] mt-0.5 tabular-nums">
-              แพ็กเกจปัจจุบัน: <strong className="text-[var(--color-primary-text)]">{getPackageLevelLabel(flags.tier, lang, catalog)}</strong> · เปิดใช้ {enabledCount} / {FEATURE_FLAG_LABELS.length} โมดูล
+              แพ็กเกจปัจจุบัน:{' '}
+              <strong className="text-[var(--color-primary-text)]">
+                {getOrgAwarePackageLevelMeta(currentLevelConfig, activeSchool.organizationType, lang).name}
+              </strong>{' '}
+              · เปิดใช้ {enabledCount} / {FEATURE_FLAG_LABELS.length} โมดูล
             </p>
           </div>
 
@@ -607,6 +623,7 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
             const isCurrent = pkg.id === currentLevelId;
             const modCount = countEnabledFeatures(pkg.features);
             const displayPrice = billingCycle === 'yearly' ? pkg.yearlyPriceThb : pkg.monthlyPriceThb;
+            const pkgMeta = getOrgAwarePackageLevelMeta(pkg, activeSchool.organizationType, lang);
             return (
               <div
                 key={pkg.id}
@@ -632,7 +649,7 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
                     ) : null}
                   </div>
                   <h4 className="text-sm font-bold text-[var(--color-text-title)]">
-                    {lang === 'th' ? pkg.nameTh : pkg.nameEn}
+                    {pkgMeta.name}
                   </h4>
                   <div className="text-lg font-extrabold font-mono tabular-nums text-[var(--color-text-title)]">
                     ฿{displayPrice.toLocaleString()}{' '}
@@ -641,10 +658,10 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
                     </span>
                   </div>
                   <p className="text-[11px] text-[var(--color-text-body)] leading-relaxed">
-                    {pkg.descriptionTh}
+                    {pkgMeta.description}
                   </p>
                   <div className="text-[11px] text-[var(--color-text-muted)] tabular-nums pt-1 border-t border-[var(--color-border)]">
-                    เปิดใช้ {modCount} / {FEATURE_FLAG_LABELS.length} โมดูล · สูงสุด {pkg.maxStudents.toLocaleString()} คน
+                    เปิดใช้ {modCount} / {FEATURE_FLAG_LABELS.length} โมดูล · {orgTerms.memberPlural}สูงสุด {pkg.maxStudents.toLocaleString()} คน
                   </div>
                 </div>
 
@@ -676,7 +693,7 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
                       }`}
                     >
                       {isCurrent
-                        ? 'แพ็กเกจปัจจุบันของโรงเรียน'
+                        ? `แพ็กเกจปัจจุบันของ${orgTerms.orgUnit}`
                         : !pkg.isAvailable
                           ? 'ปิดรับสมัครชั่วคราว'
                           : 'ซื้อ / อัปเกรดเลเวลนี้'}
@@ -689,30 +706,30 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
         </div>
       </div>
 
-      {/* Section 3: Full 27-Module Gate Breakdown */}
+      {/* Section 3: Full Module Gate Breakdown */}
       <div className="rounded-2xl bg-[var(--color-card)] border border-[var(--color-border)] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] pb-3">
           <div>
             <h3 className="text-sm font-bold text-[var(--color-text-title)] flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-[var(--color-primary-text)]" />
-              <span>สถานะการเปิด/ปิดทุกฟังก์ชันของโรงเรียน ({enabledCount} / {FEATURE_FLAG_LABELS.length} โมดูล)</span>
+              <span>สถานะการเปิด/ปิดทุกฟังก์ชันของ{orgTerms.orgUnit} ({enabledCount} / {FEATURE_FLAG_LABELS.length} โมดูล)</span>
             </h3>
             <p className="text-[11px] text-[var(--color-text-muted)] mt-0.5">
               {currentRole === 'super_admin'
-                ? 'ในฐานะ Super Admin คุณสามารถเปิดหรือปิดโมดูลใดก็ได้เป็นกรณีพิเศษสำหรับโรงเรียนนี้'
-                : 'โมดูลที่รวมอยู่ในแพ็กเกจที่ซื้อสามารถเปิด/ปิดการใช้งานในโรงเรียนได้ โมดูลระดับสูงกว่าจะปลดล็อกเมื่อซื้อแพ็กเกจอัปเกรด'}
+                ? `ในฐานะ Super Admin คุณสามารถเปิดหรือปิดโมดูลใดก็ได้เป็นกรณีพิเศษสำหรับ${orgTerms.orgUnit}นี้`
+                : `โมดูลที่รวมอยู่ในแพ็กเกจที่ซื้อสามารถเปิด/ปิดการใช้งานใน${orgTerms.orgUnit}ได้ โมดูลระดับสูงกว่าจะปลดล็อกเมื่อซื้อแพ็กเกจอัปเกรด`}
             </p>
           </div>
         </div>
 
         <div className="space-y-4">
-          {PACKAGE_CATEGORY_META.map((cat) => {
+          {orgCategories.map((cat) => {
             const items = FEATURE_FLAG_LABELS.filter((f) => f.category === cat.id);
             return (
               <div key={cat.id} className="space-y-2">
                 <div className="text-xs font-bold text-[var(--color-text-title)] flex items-center gap-1.5">
                   {cat.id === 'ai_suite' && <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />}
-                  <span>{lang === 'th' ? cat.labelTh : cat.labelEn}</span>
+                  <span>{cat.label}</span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
                   {items.map((item) => {
@@ -720,6 +737,7 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
                     const includedInCurrentLevel = Boolean(currentLevelConfig.features[item.key]);
                     const isLockedForAdmin =
                       currentRole !== 'super_admin' && !includedInCurrentLevel && !enabled;
+                    const itemMeta = getOrgAwareFeatureFlagLabel(item, activeSchool.organizationType, lang);
                     return (
                       <button
                         key={item.key}
@@ -734,12 +752,12 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
                         <div className="min-w-0">
                           <div className="font-semibold text-[var(--color-text-title)] flex items-center gap-1.5 truncate">
                             {isLockedForAdmin && <Lock className="w-3 h-3 text-amber-600 shrink-0" />}
-                            <span className="truncate">{lang === 'th' ? item.labelTh : item.labelEn}</span>
+                            <span className="truncate">{itemMeta.label}</span>
                           </div>
                           <div className="text-[10px] text-[var(--color-text-muted)] truncate mt-0.5">
                             {isLockedForAdmin
                               ? `ปลดล็อกใน Level ${item.minLevel.replace('level_', '')}+`
-                              : item.descTh}
+                              : itemMeta.desc}
                           </div>
                         </div>
                         <span
@@ -768,7 +786,7 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
         isOpen={Boolean(checkoutPkg)}
         onClose={() => { if (!submittingOrder) setCheckoutPkg(null); }}
         closeDisabled={submittingOrder}
-        title={checkoutPkg ? `สั่งซื้อ / อัปเกรดเป็น ${checkoutPkg.nameTh}` : ''}
+        title={checkoutPkg ? `สั่งซื้อ / อัปเกรดเป็น ${getOrgAwarePackageLevelMeta(checkoutPkg, activeSchool.organizationType, lang).name}` : ''}
         subtitle={`${activeSchool.nameTh} · รอบชำระ${billingCycle === 'yearly' ? 'รายปี' : 'รายเดือน'}`}
         icon={<CreditCard className="w-4 h-4 text-[var(--color-primary-text)]" />}
         maxWidthClass="max-w-lg"
@@ -836,7 +854,7 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
                     className="w-full px-3 py-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)]"
                   >
                     <option value="promptpay">สแกน PromptPay QR</option>
-                    <option value="invoice">โอนบัญชี / ขอใบแจ้งหนี้สถานศึกษา</option>
+                    <option value="invoice">โอนบัญชี / ขอใบแจ้งหนี้{orgTerms.orgUnit}</option>
                   </select>
                 </label>
               </div>
@@ -846,7 +864,7 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
                   <div role="alert" className="p-3.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 text-amber-950 dark:text-amber-200 space-y-1">
                     <div className="font-bold">ยังไม่ได้เปิดใช้ QR PromptPay อัตโนมัติ</div>
                     <p className="text-[11px] opacity-90">
-                      ผู้ดูแลระบบกลางยังไม่ได้ตั้งค่าบัญชีพร้อมเพย์รับชำระเงินจริง กรุณาเปลี่ยนวิธีชำระเป็น &ldquo;โอนบัญชี / ขอใบแจ้งหนี้สถานศึกษา&rdquo; หรือติดต่อผู้ดูแลระบบกลางเพื่อขอรับเลขบัญชี/ปลดล็อกแพ็กเกจ
+                      ผู้ดูแลระบบกลางยังไม่ได้ตั้งค่าบัญชีพร้อมเพย์รับชำระเงินจริง กรุณาเปลี่ยนวิธีชำระเป็น &ldquo;โอนบัญชี / ขอใบแจ้งหนี้{orgTerms.orgUnit}&rdquo; หรือติดต่อผู้ดูแลระบบกลางเพื่อขอรับเลขบัญชี/ปลดล็อกแพ็กเกจ
                     </p>
                   </div>
                 ) : paymentSettings.qrImageUrl ? (
@@ -908,7 +926,7 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
                 <span className="font-semibold text-[var(--color-text-body)]">หมายเหตุถึงผู้ดูแลระบบกลาง (ถ้ามี)</span>
                 <input
                   type="text"
-                  placeholder="เช่น โอนจากบัญชีโรงเรียน วันที่-เวลา..."
+                  placeholder={`เช่น โอนจากบัญชี${orgTerms.orgUnit} วันที่-เวลา...`}
                   value={transferNote}
                   onChange={(e) => setTransferNote(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)]"
@@ -920,8 +938,8 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
       </BaseModal>
       <ConfirmActionModal
         isOpen={confirmRemoveAiKeyOpen}
-        title="ลบ Gemini API key ของโรงเรียนนี้หรือไม่?"
-        description="ฟีเจอร์ AI ของโรงเรียนนี้จะหยุดทำงานชั่วคราวจนกว่าผู้ดูแลจะเพิ่ม API key ใหม่"
+        title={`ลบ Gemini API key ของ${orgTerms.orgUnit}นี้หรือไม่?`}
+        description={`ฟีเจอร์ AI ของ${orgTerms.orgUnit}นี้จะหยุดทำงานชั่วคราวจนกว่าผู้ดูแลจะเพิ่ม API key ใหม่`}
         confirmLabel="ลบ API Key"
         tone="danger"
         isBusy={savingSchoolAi}

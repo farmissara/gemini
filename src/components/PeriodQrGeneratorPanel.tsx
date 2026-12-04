@@ -45,6 +45,7 @@ import {
 import { buildCourseTeacherOptions, courseMatchesTeacherFilter } from '../lib/courseTeacherFilter';
 import { findClassroomGpsConfig, saveClassroomGpsConfig } from '../lib/classroomGps';
 import { isValidCoordinatePair } from '../lib/schoolGps';
+import { useOrgTerminology } from '../hooks/useOrgTerminology';
 
 interface PeriodQrGeneratorPanelProps {
   schoolId: string;
@@ -73,6 +74,14 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
   onRecordPeriodAttendance,
   lang,
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang);
+  const periodWord = isSchool ? 'คาบเรียน' : terms.periodUnit;
+  const periodShortWord = isSchool ? 'คาบ' : terms.periodUnit;
+  const roomWord = isSchool ? 'ห้องเรียน' : terms.groupSub;
+  const courseWord = isSchool ? 'รายวิชา' : terms.course;
+  const leaderWord = isSchool ? 'ครูผู้สอน' : terms.leader;
+  const leaderShort = isSchool ? 'ครู' : terms.leader;
+  const memberWord = terms.member;
   const todayStr = getLocalDateString();
 
   const availableCourses = useMemo<Course[]>(() => {
@@ -82,22 +91,22 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
         id: 'course-general-homeroom',
         schoolId,
         code: 'GEN-101',
-        titleEn: 'General Classroom Session',
-        titleTh: 'คาบเรียนรวม / โฮมรูม',
+        titleEn: isSchool ? 'General Classroom Session' : `${terms.orgUnit} General Session`,
+        titleTh: isSchool ? 'คาบเรียนรวม / โฮมรูม' : `รอบลงเวลารวม (${terms.orgUnit})`,
         category: 'core',
         credits: 1,
-        teacherName: 'ฝ่ายวิชาการ',
+        teacherName: isSchool ? 'ฝ่ายวิชาการ' : terms.leader,
         teacherEmail: '',
-        department: 'วิชาการ',
+        department: isSchool ? 'วิชาการ' : terms.group,
         schedule: 'ทุกวัน',
-        room: 'ทุกห้อง',
+        room: isSchool ? 'ทุกห้อง' : `ทุก${terms.groupSub}`,
         academicYear: '2569',
         semester: '1',
         enrolledStudentIds: students.map((s) => s.id),
         description: '',
       },
     ];
-  }, [courses, schoolId, students]);
+  }, [courses, isSchool, schoolId, students, terms.group, terms.groupSub, terms.leader, terms.orgUnit]);
 
   const teachablePeriods = useMemo(() => {
     const source = schoolPeriods.length > 0 ? schoolPeriods : DEFAULT_SCHOOL_PERIODS;
@@ -213,12 +222,12 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
         setRoomLatInput(String(lat));
         setRoomLngInput(String(lng));
         saveClassroomGpsConfig(schoolId, {
-          roomLabel: selectedCourse?.room || selectedCourse?.titleTh || 'ห้องเรียน',
+          roomLabel: selectedCourse?.room || selectedCourse?.titleTh || roomWord,
           courseId: selectedCourse?.id,
           lat,
           lng,
           radiusMeters: roomRadiusInput,
-          updatedBy: currentUser?.fullNameTh || currentUser?.fullNameEn || 'ครูผู้สอน',
+          updatedBy: currentUser?.fullNameTh || currentUser?.fullNameEn || leaderWord,
         });
         const fresh = findClassroomGpsConfig(schoolId, {
           courseId: selectedCourse?.id,
@@ -228,7 +237,9 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
         setIsLocatingRoom(false);
         setGpsFeedback({
           type: 'ok',
-          text: `ดึงและบันทึกพิกัดห้องเรียนสำเร็จ (${lat}, ${lng} · รัศมี ${roomRadiusInput} ม.)`,
+          text: isSchool
+            ? `ดึงและบันทึกพิกัดห้องเรียนสำเร็จ (${lat}, ${lng} · รัศมี ${roomRadiusInput} ม.)`
+            : `ดึงและบันทึกพิกัด${roomWord}สำเร็จ (${lat}, ${lng} · รัศมี ${roomRadiusInput} ม.)`,
         });
       },
       () => {
@@ -246,17 +257,19 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
     if (!hasValidClassroomGps) {
       setGpsFeedback({
         type: 'error',
-        text: 'กรุณาระบุพิกัดละติจูด/ลองจิจูดของห้องเรียนให้ถูกต้องก่อนบันทึก',
+        text: isSchool
+          ? 'กรุณาระบุพิกัดละติจูด/ลองจิจูดของห้องเรียนให้ถูกต้องก่อนบันทึก'
+          : `กรุณาระบุพิกัดละติจูด/ลองจิจูดของ${roomWord}ให้ถูกต้องก่อนบันทึก`,
       });
       return;
     }
     saveClassroomGpsConfig(schoolId, {
-      roomLabel: selectedCourse?.room || selectedCourse?.titleTh || 'ห้องเรียน',
+      roomLabel: selectedCourse?.room || selectedCourse?.titleTh || roomWord,
       courseId: selectedCourse?.id,
       lat: parsedRoomLat,
       lng: parsedRoomLng,
       radiusMeters: roomRadiusInput,
-      updatedBy: currentUser?.fullNameTh || currentUser?.fullNameEn || 'ครูผู้สอน',
+      updatedBy: currentUser?.fullNameTh || currentUser?.fullNameEn || leaderWord,
     });
     const fresh = findClassroomGpsConfig(schoolId, {
       courseId: selectedCourse?.id,
@@ -265,7 +278,9 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
     setClassroomGps(fresh);
     setGpsFeedback({
       type: 'ok',
-      text: `บันทึกพิกัดห้องเรียน ${selectedCourse?.room || selectedCourse?.code || ''} เรียบร้อยแล้ว`,
+      text: isSchool
+        ? `บันทึกพิกัดห้องเรียน ${selectedCourse?.room || selectedCourse?.code || ''} เรียบร้อยแล้ว`
+        : `บันทึกพิกัด${roomWord} ${selectedCourse?.room || selectedCourse?.code || ''} เรียบร้อยแล้ว`,
     });
   };
 
@@ -351,7 +366,7 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
     if (!onRecordPeriodAttendance || !rosterCourse) return;
     const existing = sessionAttendanceByStudent.get(student.id);
     const teacherName =
-      currentUser?.fullNameTh || currentUser?.fullNameEn || rosterCourse.teacherName || 'ครูผู้สอน';
+      currentUser?.fullNameTh || currentUser?.fullNameEn || rosterCourse.teacherName || leaderWord;
     const rec: PeriodAttendanceRecord = {
       id: existing?.id || `patt-proxy-${Date.now()}-${student.id}`,
       schoolId,
@@ -367,13 +382,13 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
       verifiedByTeacherName: teacherName,
       checkMethod: 'teacher_proxy',
       remarks: isNoPhone
-        ? `ครูกดรับเช็คชื่อแทน (นักเรียนไม่มีมือถือ) · ${rosterCourse.code} คาบ ${rosterPeriodNumber}`
-        : `ครูเช็คชื่อรายคาบ (${rosterCourse.code} คาบ ${rosterPeriodNumber})`,
+        ? `${leaderShort}กดรับเช็คชื่อแทน (${memberWord}ไม่มีมือถือ) · ${rosterCourse.code} ${periodShortWord} ${rosterPeriodNumber}`
+        : `${leaderShort}เช็คชื่อราย${periodShortWord} (${rosterCourse.code} ${periodShortWord} ${rosterPeriodNumber})`,
     };
     onRecordPeriodAttendance([rec]);
     setProxyNotice(
       isNoPhone
-        ? `ครูกดรับเช็คชื่อแทน "${student.firstNameTh} ${student.lastNameTh}" (กรณีไม่มีมือถือ) เรียบร้อยแล้ว`
+        ? `${leaderShort}กดรับเช็คชื่อแทน "${student.firstNameTh} ${student.lastNameTh}" (กรณีไม่มีมือถือ) เรียบร้อยแล้ว`
         : `บันทึกสถานะ "${student.firstNameTh} ${student.lastNameTh}" เรียบร้อยแล้ว`
     );
     window.setTimeout(() => setProxyNotice(null), 3500);
@@ -400,19 +415,21 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
     if (!isValidCoordinatePair(effectiveLat, effectiveLng)) {
       setGpsFeedback({
         type: 'error',
-        text: 'กรุณาตั้งค่าพิกัดห้องเรียน (GPS) ก่อนสร้าง QR Code เช็คชื่อรายคาบ',
+        text: isSchool
+          ? 'กรุณาตั้งค่าพิกัดห้องเรียน (GPS) ก่อนสร้าง QR Code เช็คชื่อรายคาบ'
+          : `กรุณาตั้งค่าพิกัด${roomWord} (GPS) ก่อนสร้าง QR Code เช็คชื่อ`,
       });
       return;
     }
 
     // Persist classroom GPS automatically when generating QR
     saveClassroomGpsConfig(schoolId, {
-      roomLabel: courseObj.room || courseObj.titleTh || 'ห้องเรียน',
+      roomLabel: courseObj.room || courseObj.titleTh || roomWord,
       courseId: courseObj.id,
       lat: Number(effectiveLat),
       lng: Number(effectiveLng),
       radiusMeters: effectiveRadius,
-      updatedBy: currentUser?.fullNameTh || currentUser?.fullNameEn || 'ครูผู้สอน',
+      updatedBy: currentUser?.fullNameTh || currentUser?.fullNameEn || leaderWord,
     });
     setClassroomGps(
       findClassroomGpsConfig(schoolId, { courseId: courseObj.id, room: courseObj.room })
@@ -510,14 +527,18 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
                 <QrCode className="w-4 h-4 text-[var(--color-primary-text)] shrink-0" />
                 <span>
                   {lang === 'th'
-                    ? 'สร้าง QR Code เช็คชื่อรายคาบแบบจำกัดเวลา'
-                    : 'Expiring Class-Period QR Generator'}
+                    ? isSchool
+                      ? 'สร้าง QR Code เช็คชื่อรายคาบแบบจำกัดเวลา'
+                      : `สร้าง QR Code เช็คชื่อราย${periodShortWord}แบบจำกัดเวลา`
+                    : 'Expiring Session QR Generator'}
                 </span>
               </h2>
               <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
                 {lang === 'th'
-                  ? 'กำหนดรายวิชา คาบเรียน และอายุการใช้งานเพื่อให้นักเรียนสแกนเข้าเรียนได้รวดเร็วและป้องกันการใช้รหัสซ้ำ'
-                  : 'Generate a temporary QR code scoped to a class period that automatically expires after the countdown.'}
+                  ? isSchool
+                    ? 'กำหนดรายวิชา คาบเรียน และอายุการใช้งานเพื่อให้นักเรียนสแกนเข้าเรียนได้รวดเร็วและป้องกันการใช้รหัสซ้ำ'
+                    : `กำหนด${courseWord} ${periodWord} และอายุการใช้งานเพื่อให้${memberWord}สแกนเช็คชื่อได้รวดเร็วและป้องกันการใช้รหัสซ้ำ`
+                  : 'Generate a temporary QR code scoped to a session that automatically expires after the countdown.'}
               </p>
             </div>
           </div>
@@ -525,7 +546,11 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
           {todaySlots.length > 0 && (
             <div className="space-y-1.5">
               <span className="text-[11px] font-semibold text-[var(--color-text-muted)] block">
-                {lang === 'th' ? 'เลือกด่วนจากตารางสอนวันนี้:' : "Quick select from today's timetable:"}
+                {lang === 'th'
+                  ? isSchool
+                    ? 'เลือกด่วนจากตารางสอนวันนี้:'
+                    : 'เลือกด่วนจากตารางงาน/รอบวันนี้:'
+                  : "Quick select from today's schedule:"}
               </span>
               <div className="flex flex-wrap gap-1.5">
                 {todaySlots.slice(0, 6).map((slot) => {
@@ -543,7 +568,7 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
                       }}
                       className="px-2.5 py-1 rounded-md border border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:bg-[var(--color-primary-light)] text-[11px] font-semibold text-[var(--color-text-title)] cursor-pointer tabular-nums whitespace-nowrap"
                     >
-                      {lang === 'th' ? `คาบ ${slot.periodNumber}` : `P${slot.periodNumber}`} ·{' '}
+                      {lang === 'th' ? `${periodShortWord} ${slot.periodNumber}` : `S${slot.periodNumber}`} ·{' '}
                       {slot.courseCode}
                     </button>
                   );
@@ -557,22 +582,28 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
               {teacherFilterOptions.length > 0 && (
                 <div>
                   <label className="block text-[11px] font-semibold text-[var(--color-text-muted)] mb-1">
-                    {lang === 'th' ? 'กรองวิชาตามรายชื่อครู' : 'Filter by Teacher'}
+                    {lang === 'th'
+                      ? isSchool
+                        ? 'กรองวิชาตามรายชื่อครู'
+                        : `กรองตามรายชื่อ${leaderWord}`
+                      : `Filter by ${leaderWord}`}
                   </label>
                   <select
-                    aria-label="กรองวิชาตามรายชื่อครู"
+                    aria-label={isSchool ? 'กรองวิชาตามรายชื่อครู' : `กรองตามรายชื่อ${leaderWord}`}
                     value={teacherFilter}
                     onChange={(e) => setTeacherFilter(e.target.value)}
                     className="w-full px-3 py-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] text-xs focus:outline-hidden focus:ring-1 focus:ring-[var(--color-primary)]"
                   >
                     <option value="all">
                       {lang === 'th'
-                        ? `ครูผู้สอนทุกคน (${teacherFilterOptions.length})`
-                        : `All Teachers (${teacherFilterOptions.length})`}
+                        ? isSchool
+                          ? `ครูผู้สอนทุกคน (${teacherFilterOptions.length})`
+                          : `${leaderWord}ทุกคน (${teacherFilterOptions.length})`
+                        : `All ${terms.leaderPlural} (${teacherFilterOptions.length})`}
                     </option>
                     {teacherFilterOptions.map((opt) => (
                       <option key={opt.key} value={opt.key}>
-                        {opt.label} ({opt.count} วิชา)
+                        {opt.label} ({opt.count} {isSchool ? 'วิชา' : 'รายการ'})
                       </option>
                     ))}
                   </select>
@@ -581,7 +612,11 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
 
               <div className={teacherFilterOptions.length > 0 ? '' : 'sm:col-span-2'}>
                 <label className="block text-[11px] font-semibold text-[var(--color-text-muted)] mb-1">
-                  {lang === 'th' ? 'รายวิชา / ห้องเรียน' : 'Course / Subject'}
+                  {lang === 'th'
+                    ? isSchool
+                      ? 'รายวิชา / ห้องเรียน'
+                      : `${courseWord} / ${roomWord}`
+                    : `${courseWord} / ${roomWord}`}
                 </label>
                 <select
                   value={selectedCourse?.id || ''}
@@ -601,7 +636,7 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-semibold text-[var(--color-text-muted)] mb-1">
-                  {lang === 'th' ? 'คาบเรียน' : 'Class Period'}
+                  {lang === 'th' ? periodWord : terms.periodUnit}
                 </label>
                 <select
                   value={selectedPeriodNum}
@@ -611,8 +646,10 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
                   {teachablePeriods.map((p) => (
                     <option key={p.periodNumber} value={p.periodNumber}>
                       {lang === 'th'
-                        ? `คาบที่ ${p.periodNumber} (${p.startTime} - ${p.endTime})`
-                        : `Period ${p.periodNumber} (${p.startTime} - ${p.endTime})`}
+                        ? isSchool
+                          ? `คาบที่ ${p.periodNumber} (${p.startTime} - ${p.endTime})`
+                          : `${periodShortWord} ${p.periodNumber} (${p.startTime} - ${p.endTime})`
+                        : `${terms.periodUnit} ${p.periodNumber} (${p.startTime} - ${p.endTime})`}
                     </option>
                   ))}
                 </select>
@@ -645,7 +682,11 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
                       : 'bg-[var(--color-card-subtle)] text-[var(--color-text-body)] border-[var(--color-border)] hover:text-[var(--color-text-title)]'
                   }`}
                 >
-                  {lang === 'th' ? 'เช็คชื่อเข้าคาบ (Check-in)' : 'Period Check-in'}
+                  {lang === 'th'
+                    ? isSchool
+                      ? 'เช็คชื่อเข้าคาบ (Check-in)'
+                      : `เช็คชื่อเข้า${periodShortWord} (Check-in)`
+                    : `${terms.periodUnit} Check-in`}
                 </button>
                 <button
                   type="button"
@@ -656,7 +697,11 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
                       : 'bg-[var(--color-card-subtle)] text-[var(--color-text-body)] border-[var(--color-border)] hover:text-[var(--color-text-title)]'
                   }`}
                 >
-                  {lang === 'th' ? 'เช็คชื่อออกคาบ (Check-out)' : 'Period Check-out'}
+                  {lang === 'th'
+                    ? isSchool
+                      ? 'เช็คชื่อออกคาบ (Check-out)'
+                      : `เช็คชื่อออก${periodShortWord} (Check-out)`
+                    : `${terms.periodUnit} Check-out`}
                 </button>
               </div>
             </div>
@@ -690,8 +735,10 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
                   <MapPin className="w-3.5 h-3.5 text-[var(--color-primary-text)] shrink-0" />
                   <span>
                     {lang === 'th'
-                      ? `พิกัดห้องเรียน (จำเป็นต้องตั้งค่าก่อนเช็คชื่อคาบ)`
-                      : 'Classroom GPS Geofence (Required)'}
+                      ? isSchool
+                        ? 'พิกัดห้องเรียน (จำเป็นต้องตั้งค่าก่อนเช็คชื่อคาบ)'
+                        : `พิกัด${roomWord} (จำเป็นต้องตั้งค่าก่อนเช็คชื่อ)`
+                      : `${roomWord} GPS Geofence (Required)`}
                   </span>
                 </span>
                 <button
@@ -701,7 +748,13 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--color-primary)] text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
                 >
                   <LocateFixed className={`w-3.5 h-3.5 ${isLocatingRoom ? 'animate-spin' : ''}`} />
-                  <span>{isLocatingRoom ? 'กำลังดึงพิกัด...' : 'ดึงพิกัดห้องเรียนนี้'}</span>
+                  <span>
+                    {isLocatingRoom
+                      ? 'กำลังดึงพิกัด...'
+                      : isSchool
+                        ? 'ดึงพิกัดห้องเรียนนี้'
+                        : `ดึงพิกัด${roomWord}นี้`}
+                  </span>
                 </button>
               </div>
 
@@ -712,7 +765,7 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
                   value={roomLatInput}
                   onChange={(e) => setRoomLatInput(e.target.value)}
                   placeholder="ละติจูด (Lat)"
-                  aria-label="ละติจูดห้องเรียน"
+                  aria-label={`ละติจูด${roomWord}`}
                   className="px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-title)] text-xs font-mono"
                 />
                 <input
@@ -721,12 +774,12 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
                   value={roomLngInput}
                   onChange={(e) => setRoomLngInput(e.target.value)}
                   placeholder="ลองจิจูด (Lng)"
-                  aria-label="ลองจิจูดห้องเรียน"
+                  aria-label={`ลองจิจูด${roomWord}`}
                   className="px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-title)] text-xs font-mono"
                 />
                 <div className="flex items-center gap-1.5">
                   <select
-                    aria-label="รัศมีห้องเรียน"
+                    aria-label={`รัศมี${roomWord}`}
                     value={roomRadiusInput}
                     onChange={(e) => setRoomRadiusInput(Number(e.target.value))}
                     className="flex-1 px-2 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-title)] text-xs"
@@ -751,14 +804,18 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
                 <p className="text-[11px] text-emerald-700 dark:text-emerald-300 font-semibold flex items-center gap-1 tabular-nums">
                   <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                   <span>
-                    พร้อมใช้งาน: ห้อง {classroomGps.roomLabel} ({classroomGps.lat.toFixed(5)},{' '}
+                    พร้อมใช้งาน: {classroomGps.roomLabel} ({classroomGps.lat.toFixed(5)},{' '}
                     {classroomGps.lng.toFixed(5)} · รัศมี {classroomGps.radiusMeters} ม.)
                   </span>
                 </p>
               ) : (
                 <p className="text-[11px] text-amber-800 dark:text-amber-300 font-semibold flex items-center gap-1">
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  <span>ยังไม่ได้ตั้งค่าพิกัดห้องเรียน กรุณากด "ดึงพิกัดห้องเรียนนี้" หรือกรอกพิกัดก่อนสร้าง QR</span>
+                  <span>
+                    {isSchool
+                      ? 'ยังไม่ได้ตั้งค่าพิกัดห้องเรียน กรุณากด "ดึงพิกัดห้องเรียนนี้" หรือกรอกพิกัดก่อนสร้าง QR'
+                      : `ยังไม่ได้ตั้งค่าพิกัด${roomWord} กรุณากด "ดึงพิกัด${roomWord}นี้" หรือกรอกพิกัดก่อนสร้าง QR`}
+                  </span>
                 </p>
               )}
 
@@ -786,11 +843,13 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
                 <span>
                   {lang === 'th'
                     ? hasValidClassroomGps
-                      ? `สร้าง QR Code ชั่วคราวพร้อมพิกัดห้อง (${ttlMinutes} นาที)`
-                      : 'ตั้งค่าพิกัดห้องเรียนก่อนสร้าง QR Code'
+                      ? `สร้าง QR Code ชั่วคราวพร้อมพิกัดจุดตรวจ (${ttlMinutes} นาที)`
+                      : isSchool
+                        ? 'ตั้งค่าพิกัดห้องเรียนก่อนสร้าง QR Code'
+                        : `ตั้งค่าพิกัด${roomWord}ก่อนสร้าง QR Code`
                     : hasValidClassroomGps
-                      ? `Generate ${ttlMinutes}-Min Expiring QR with Room GPS`
-                      : 'Configure Classroom GPS to Generate QR'}
+                      ? `Generate ${ttlMinutes}-Min Expiring QR with GPS`
+                      : `Configure ${roomWord} GPS to Generate QR`}
                 </span>
               </button>
             </div>
@@ -800,8 +859,10 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
                 <Users className="w-3.5 h-3.5" />
                 <span>
                   {lang === 'th'
-                    ? `นักเรียนในรายวิชา: ${enrolledCountForSelectedCourse} คน`
-                    : `Enrolled students: ${enrolledCountForSelectedCourse}`}
+                    ? isSchool
+                      ? `นักเรียนในรายวิชา: ${enrolledCountForSelectedCourse} คน`
+                      : `${terms.memberPlural}ใน${courseWord}: ${enrolledCountForSelectedCourse} คน`
+                    : `${terms.memberPlural}: ${enrolledCountForSelectedCourse}`}
                 </span>
               </span>
               <span className="inline-flex items-center gap-1">
@@ -820,13 +881,17 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
               <div className="space-y-1 max-w-sm">
                 <h3 className="text-sm font-bold text-[var(--color-text-title)]">
                   {lang === 'th'
-                    ? 'ยังไม่มี QR Code รายคาบที่ใช้งานอยู่'
+                    ? isSchool
+                      ? 'ยังไม่มี QR Code รายคาบที่ใช้งานอยู่'
+                      : `ยังไม่มี QR Code เช็คชื่อที่ใช้งานอยู่`
                     : 'No Active Expiring QR Session'}
                 </h3>
                 <p className="text-xs text-[var(--color-text-muted)]">
                   {lang === 'th'
-                    ? 'เลือกรายวิชา คาบเรียน และระยะเวลาที่ต้องการทางด้านซ้าย แล้วกดสร้าง QR Code เพื่อให้นักเรียนสแกนเช็คชื่อ'
-                    : 'Select a course, class period, and validity window on the left to generate a temporary QR code.'}
+                    ? isSchool
+                      ? 'เลือกรายวิชา คาบเรียน และระยะเวลาที่ต้องการทางด้านซ้าย แล้วกดสร้าง QR Code เพื่อให้นักเรียนสแกนเช็คชื่อ'
+                      : `เลือก${courseWord} ${periodWord} และระยะเวลาที่ต้องการทางด้านซ้าย แล้วกดสร้าง QR Code เพื่อให้${memberWord}สแกนเช็คชื่อ`
+                    : 'Select a session and validity window on the left to generate a temporary QR code.'}
                 </p>
               </div>
               <button
@@ -848,18 +913,24 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
                     </h3>
                     <span className="text-xs font-semibold text-[var(--color-text-muted)] tabular-nums">
                       {lang === 'th'
-                        ? `คาบที่ ${activeSession.periodNumber} (${activeSession.timeSlot})`
-                        : `Period ${activeSession.periodNumber} (${activeSession.timeSlot})`}
+                        ? isSchool
+                          ? `คาบที่ ${activeSession.periodNumber} (${activeSession.timeSlot})`
+                          : `${periodShortWord} ${activeSession.periodNumber} (${activeSession.timeSlot})`
+                        : `${terms.periodUnit} ${activeSession.periodNumber} (${activeSession.timeSlot})`}
                     </span>
                   </div>
                   <p className="text-xs text-[var(--color-text-muted)] mt-0.5 tabular-nums">
                     {activeSession.date} ·{' '}
                     {activeSession.checkType === 'check_in'
                       ? lang === 'th'
-                        ? 'เช็คชื่อเข้าคาบ'
+                        ? isSchool
+                          ? 'เช็คชื่อเข้าคาบ'
+                          : `เช็คชื่อเข้า${periodShortWord}`
                         : 'Check-in'
                       : lang === 'th'
-                        ? 'เช็คชื่อออกคาบ'
+                        ? isSchool
+                          ? 'เช็คชื่อออกคาบ'
+                          : `เช็คชื่อออก${periodShortWord}`
                         : 'Check-out'}{' '}
                     ·{' '}
                     {lang === 'th'
@@ -870,7 +941,7 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
                     <p className="text-[11px] text-emerald-700 dark:text-emerald-300 font-semibold mt-0.5 flex items-center gap-1 tabular-nums">
                       <MapPin className="w-3 h-3 shrink-0" />
                       <span>
-                        พิกัดห้อง {activeSession.roomLabel || 'เรียน'}:{' '}
+                        พิกัดจุดตรวจ {activeSession.roomLabel || roomWord}:{' '}
                         {Number(activeSession.classroomLat).toFixed(5)},{' '}
                         {Number(activeSession.classroomLng).toFixed(5)} (รัศมี{' '}
                         {activeSession.classroomRadiusMeters || 50} ม.)
@@ -975,7 +1046,7 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
                   <div className="space-y-1">
                     <span className="text-[11px] font-semibold text-[var(--color-text-muted)] block">
                       {lang === 'th'
-                        ? 'รหัสเช็คชื่อสำรอง (กรณีนักเรียนพิมพ์กรอกเอง):'
+                        ? `รหัสเช็คชื่อสำรอง (กรณี${memberWord}พิมพ์กรอกเอง):`
                         : 'Manual Passcode Fallback:'}
                     </span>
                     <div className="flex items-center gap-2">
@@ -1000,7 +1071,11 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
 
                   <div className="space-y-1">
                     <span className="text-[11px] font-semibold text-[var(--color-text-muted)] block">
-                      {lang === 'th' ? 'ลิงก์เช็คชื่อรายคาบ (มี Timestamp หมดอายุ):' : 'Expiring Check-in URL:'}
+                      {lang === 'th'
+                        ? isSchool
+                          ? 'ลิงก์เช็คชื่อรายคาบ (มี Timestamp หมดอายุ):'
+                          : 'ลิงก์เช็คชื่อ (มี Timestamp หมดอายุ):'
+                        : 'Expiring Check-in URL:'}
                     </span>
                     <div className="flex items-center gap-2">
                       <input
@@ -1035,7 +1110,13 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
                       className="px-3 py-1.5 rounded-lg bg-[var(--color-primary)] hover:opacity-95 text-white font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-40 whitespace-nowrap"
                     >
                       <Maximize2 className="w-3.5 h-3.5" />
-                      <span>{lang === 'th' ? 'แสดงเต็มจอห้องเรียน' : 'Projector Mode'}</span>
+                      <span>
+                        {lang === 'th'
+                          ? isSchool
+                            ? 'แสดงเต็มจอห้องเรียน'
+                            : 'แสดงเต็มจอ (Projector)'
+                          : 'Projector Mode'}
+                      </span>
                     </button>
 
                     <button
@@ -1079,11 +1160,13 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
               <h3 className="text-xs font-bold text-[var(--color-text-title)] flex items-center gap-1.5">
                 <UserCheck className="w-4 h-4 text-[var(--color-primary-text)] shrink-0" />
                 <span>
-                  ตรวจเช็คชื่อรายคาบ · กรณีนักเรียนไม่มีมือถือเช็คอิน (ให้ครูกดรับแทน)
+                  {isSchool
+                    ? 'ตรวจเช็คชื่อรายคาบ · กรณีนักเรียนไม่มีมือถือเช็คอิน (ให้ครูกดรับแทน)'
+                    : `ตรวจเช็คชื่อ · กรณี${memberWord}ไม่มีมือถือเช็คอิน (ให้${leaderShort}กดรับแทน)`}
                 </span>
               </h3>
               <p className="text-[11px] text-[var(--color-text-muted)] mt-0.5 tabular-nums">
-                {rosterCourse.code} {rosterCourse.titleTh} · คาบที่ {rosterPeriodNumber} · วันที่ {rosterDate} · เช็คชื่อแล้ว{' '}
+                {rosterCourse.code} {rosterCourse.titleTh} · {isSchool ? `คาบที่ ${rosterPeriodNumber}` : `${periodShortWord} ${rosterPeriodNumber}`} · วันที่ {rosterDate} · เช็คชื่อแล้ว{' '}
                 {sessionAttendanceByStudent.size}/{rosterStudents.length} คน
               </p>
             </div>
@@ -1093,7 +1176,7 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
                 type="text"
                 value={rosterSearch}
                 onChange={(e) => setRosterSearch(e.target.value)}
-                placeholder="ค้นหาชื่อ / รหัสนักเรียน..."
+                placeholder={`ค้นหาชื่อ / ${terms.memberIdLabel}...`}
                 className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs text-[var(--color-text-title)]"
               />
             </div>
@@ -1110,7 +1193,7 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
                   },
                   {
                     id: 'proxy',
-                    label: `ครูกดรับแทน (${Array.from(sessionAttendanceByStudent.values()).filter((r) => r.checkMethod === 'teacher_proxy').length})`,
+                    label: `${leaderShort}กดรับแทน (${Array.from(sessionAttendanceByStudent.values()).filter((r) => r.checkMethod === 'teacher_proxy').length})`,
                   },
                   {
                     id: 'mobile',
@@ -1191,7 +1274,7 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
                           {isProxyChecked && (
                             <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-950 text-sky-800 dark:text-sky-200 text-[10px] font-bold">
                               <UserCheck className="w-2.5 h-2.5" />
-                              <span>ครูกดรับแทน</span>
+                              <span>{leaderShort}กดรับแทน</span>
                             </span>
                           )}
                         </div>
@@ -1256,8 +1339,10 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
               <Clock className="w-3.5 h-3.5 text-[var(--color-primary-text)]" />
               <span>
                 {lang === 'th'
-                  ? 'ประวัติ QR รายคาบที่สร้างล่าสุด'
-                  : 'Recent Generated Period QR Sessions'}
+                  ? isSchool
+                    ? 'ประวัติ QR รายคาบที่สร้างล่าสุด'
+                    : 'ประวัติ QR เช็คชื่อที่สร้างล่าสุด'
+                  : 'Recent Generated QR Sessions'}
               </span>
             </h3>
             <span className="text-[11px] text-[var(--color-text-muted)] tabular-nums">
@@ -1283,7 +1368,11 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
                   <div className="min-w-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                     <span className="font-bold text-[var(--color-text-title)] tabular-nums">
                       {session.courseCode} ·{' '}
-                      {lang === 'th' ? `คาบที่ ${session.periodNumber}` : `Period ${session.periodNumber}`}
+                      {lang === 'th'
+                        ? isSchool
+                          ? `คาบที่ ${session.periodNumber}`
+                          : `${periodShortWord} ${session.periodNumber}`
+                        : `${terms.periodUnit} ${session.periodNumber}`}
                     </span>
                     <span className="text-[var(--color-text-muted)] truncate max-w-xs">
                       {session.courseTitle}
@@ -1340,8 +1429,10 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
         subtitle={
           activeSession
             ? lang === 'th'
-              ? `คาบที่ ${activeSession.periodNumber} (${activeSession.timeSlot}) · วันที่ ${activeSession.date}`
-              : `Period ${activeSession.periodNumber} (${activeSession.timeSlot}) · ${activeSession.date}`
+              ? isSchool
+                ? `คาบที่ ${activeSession.periodNumber} (${activeSession.timeSlot}) · วันที่ ${activeSession.date}`
+                : `${periodShortWord} ${activeSession.periodNumber} (${activeSession.timeSlot}) · วันที่ ${activeSession.date}`
+              : `${terms.periodUnit} ${activeSession.periodNumber} (${activeSession.timeSlot}) · ${activeSession.date}`
             : undefined
         }
         icon={<QrCode className="w-4 h-4 text-[var(--color-primary-text)]" />}
@@ -1427,8 +1518,10 @@ export const PeriodQrGeneratorPanel: React.FC<PeriodQrGeneratorPanelProps> = ({
               </div>
               <p className="text-xs text-[var(--color-text-muted)]">
                 {lang === 'th'
-                  ? 'ให้นักเรียนสแกน QR Code นี้ผ่านมือถือเพื่อเช็คชื่อเข้าคาบเรียนก่อนหมดเวลา'
-                  : 'Students can scan this QR code on mobile to check in before the countdown ends.'}
+                  ? isSchool
+                    ? 'ให้นักเรียนสแกน QR Code นี้ผ่านมือถือเพื่อเช็คชื่อเข้าคาบเรียนก่อนหมดเวลา'
+                    : `ให้${memberWord}สแกน QR Code นี้ผ่านมือถือเพื่อเช็คชื่อก่อนหมดเวลา`
+                  : `${terms.memberPlural} can scan this QR code on mobile to check in before the countdown ends.`}
               </p>
             </div>
         )}

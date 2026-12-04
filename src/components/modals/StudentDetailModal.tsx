@@ -49,6 +49,7 @@ import {
   maskNationalId,
   PDPA_PURPOSES,
 } from '../../lib/pdpaCompliance';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface StudentDetailModalProps {
   student: Student;
@@ -81,6 +82,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
   currentUser,
   currentRole = 'teacher',
 }) => {
+  const { isSchool, terms, brand } = useOrgTerminology('th');
   const [revealNationalId, setRevealNationalId] = useState(false);
   const [pdpaRecord, setPdpaRecord] = useState<StudentPdpaConsentRecord | null>(null);
 
@@ -169,10 +171,10 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
     ctx.font = 'bold 26px sans-serif';
-    ctx.fillText('STUDENT ATTENDANCE QR PASS', cardWidth / 2, 56);
+    ctx.fillText(isSchool ? 'STUDENT ATTENDANCE QR PASS' : 'MEMBER ATTENDANCE QR PASS', cardWidth / 2, 56);
     ctx.font = '16px sans-serif';
     ctx.fillStyle = '#dbeafe';
-    ctx.fillText('สแกน QR Code เพื่อบันทึกเวลาเข้า-ออกโรงเรียน', cardWidth / 2, 84);
+    ctx.fillText(`สแกน QR Code เพื่อบันทึกเวลาเข้า-ออก${terms.orgUnit}`, cardWidth / 2, 84);
 
     // QR frame
     const qrX = Math.round((cardWidth - qrPixelSize) / 2);
@@ -211,7 +213,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
     const dataUrl = canvas.toDataURL('image/png');
     const link = document.createElement('a');
     link.href = dataUrl;
-    link.download = `Student_QR_${uniqueStudentId || 'pass'}.png`;
+    link.download = `${isSchool ? 'Student' : 'Member'}_QR_${uniqueStudentId || 'pass'}.png`;
     link.click();
   };
 
@@ -292,7 +294,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
             <div 
               onClick={() => setShowPhotoModal(true)}
               className="relative group cursor-pointer"
-              title="แตะเพื่อถ่ายรูป หรือเปลี่ยนรูปนักเรียน"
+              title={`แตะเพื่อถ่ายรูป หรือเปลี่ยนรูป${terms.member}`}
             >
               <img
                 src={student.avatarUrl}
@@ -336,7 +338,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                           actorRole: currentRole,
                           action: 'sensitive_data_view',
                           targetLabel: `${student.studentIdNumber} (${student.firstNameTh} ${student.lastNameTh})`,
-                          details: 'เปิดดูเลขบัตรประชาชน 13 หลักเต็มในประวัติส่วนตัวนักเรียน',
+                          details: `เปิดดูเลขบัตรประชาชน 13 หลักเต็มในประวัติส่วนตัว${terms.member}`,
                           throttleKey: `nid:${student.id}:${currentUser?.id || currentRole}`,
                         });
                       }
@@ -364,11 +366,11 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                       title={`PDPA: ${p.labelTh}`}
                     >
                       {p.key === 'health_sdq'
-                        ? 'สุขภาพ/SDQ'
+                        ? isSchool ? 'สุขภาพ/SDQ' : 'สุขภาพ/ดูแล'
                         : p.key === 'photo_attendance'
                           ? 'ภาพถ่าย'
                           : p.key === 'official_id_moe'
-                            ? 'ปพ./DMC'
+                            ? isSchool ? 'ปพ./DMC' : 'ทะเบียน'
                             : 'AI'}
                       : {status === 'granted' ? '✓' : status === 'withdrawn' ? '✕' : 'รอ'}
                     </span>
@@ -384,7 +386,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                     className="text-[11px] text-blue-300 hover:text-blue-100 underline flex items-center gap-0.5 cursor-pointer ml-1"
                   >
                     <Edit3 className="w-3 h-3" />
-                    <span>แก้ไขชั้น/ห้อง/สถานะ</span>
+                    <span>{isSchool ? 'แก้ไขชั้น/ห้อง/สถานะ' : `แก้ไข${terms.group}/${terms.groupSub}/สถานะ`}</span>
                   </button>
                 )}
               </p>
@@ -404,18 +406,20 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
           <div className="p-4 bg-indigo-50 dark:bg-indigo-950/70 border-b border-indigo-200 dark:border-indigo-800 shrink-0 space-y-2 text-xs">
             <span className="font-bold text-indigo-950 dark:text-indigo-200 flex items-center gap-1.5">
               <GraduationCap className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-              แก้ไขระดับชั้น ห้องเรียน เกรดเฉลี่ยสะสม (GPA) และสถานะนักเรียน
+              {isSchool
+                ? 'แก้ไขระดับชั้น ห้องเรียน เกรดเฉลี่ยสะสม (GPA) และสถานะนักเรียน'
+                : `แก้ไข${terms.group} ${terms.groupSub} คะแนนประเมิน และสถานะ${terms.member}`}
             </span>
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
               <div>
                 <label className="block text-[11px] font-semibold text-[var(--color-text-title)] mb-0.5">
-                  ระดับชั้น (Grade Level)
+                  {isSchool ? 'ระดับชั้น (Grade Level)' : terms.group}
                 </label>
                 <input
                   list="quick-grade-levels"
                   value={editGradeLevel}
                   onChange={(e) => setEditGradeLevel(e.target.value)}
-                  placeholder="พิมพ์หรือเลือกระดับชั้น"
+                  placeholder={`พิมพ์หรือเลือก${terms.group}`}
                   className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-title)] font-medium"
                 />
                 <datalist id="quick-grade-levels">
@@ -429,13 +433,13 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
 
               <div>
                 <label className="block text-[11px] font-semibold text-[var(--color-text-title)] mb-0.5">
-                  ห้องเรียน (Room)
+                  {isSchool ? 'ห้องเรียน (Room)' : terms.groupSub}
                 </label>
                 <input
                   type="text"
                   value={editRoom}
                   onChange={(e) => setEditRoom(e.target.value)}
-                  placeholder="เช่น Room 401 หรือ ม.4/1"
+                  placeholder={isSchool ? 'เช่น Room 401 หรือ ม.4/1' : `ระบุ${terms.groupSub}`}
                   className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-title)] font-medium"
                 />
               </div>
@@ -443,7 +447,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
               {!academicSummary.hideGpaCalculations && (
                 <div>
                   <label className="block text-[11px] font-semibold text-[var(--color-text-title)] mb-0.5">
-                    เกรดเฉลี่ยสะสม (GPA: 0-4.00)
+                    {isSchool ? 'เกรดเฉลี่ยสะสม (GPA: 0-4.00)' : 'คะแนนประเมิน (0-4.00)'}
                   </label>
                   <div className="flex items-center gap-1">
                     <input
@@ -460,7 +464,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                         type="button"
                         onClick={handleCalculateGpaFromGrades}
                         className="px-2 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[10px] whitespace-nowrap cursor-pointer"
-                        title="คำนวณเฉลี่ยจากรายวิชาที่มีในระบบ"
+                        title={`คำนวณเฉลี่ยจาก${terms.course}ที่มีในระบบ`}
                       >
                         ออโต้
                       </button>
@@ -471,7 +475,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
 
               <div>
                 <label className="block text-[11px] font-semibold text-[var(--color-text-title)] mb-0.5">
-                  สถานะนักเรียน (Status)
+                  {isSchool ? 'สถานะนักเรียน (Status)' : `สถานะ${terms.member} (Status)`}
                 </label>
                 <select
                   value={editStatus}
@@ -515,11 +519,17 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-[10px] uppercase font-bold text-[var(--color-text-muted)] block">
-                    {academicSummary.hideGpaCalculations ? 'คะแนนดิบเฉลี่ย & พัฒนาการรายปี' : 'GPA / GPAX สะสม'}
+                    {isSchool
+                      ? academicSummary.hideGpaCalculations
+                        ? 'คะแนนดิบเฉลี่ย & พัฒนาการรายปี'
+                        : 'GPA / GPAX สะสม'
+                      : `สรุป${terms.evaluation}`}
                   </span>
-                  <span className="text-[10px] px-1.5 py-0.5 rounded font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
-                    {stageLabelTh} • {academicSummary.isPrimary ? 'ประเมินรายปี' : 'ประเมินรายภาคเรียน'}
-                  </span>
+                  {isSchool && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+                      {stageLabelTh} • {academicSummary.isPrimary ? 'ประเมินรายปี' : 'ประเมินรายภาคเรียน'}
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-baseline gap-2.5 mt-0.5 flex-wrap">
                   {academicSummary.hideGpaCalculations ? (
@@ -545,7 +555,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                         </span>
                       ) : (
                         <span className="text-sm font-bold text-[var(--color-text-muted)]">
-                          — (ยังไม่ตัดเกรด ปพ.5)
+                          {isSchool ? '— (ยังไม่ตัดเกรด ปพ.5)' : '— (ยังไม่มีผลประเมิน)'}
                         </span>
                       )}
                       <button
@@ -559,11 +569,13 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                   )}
                 </div>
                 <p className="text-[10px] text-[var(--color-text-muted)] mt-0.5">
-                  {academicSummary.isPrimary
-                    ? academicSummary.isEarlyPrimary
-                      ? 'ป.1–ป.3 สื่อสารด้วยคะแนนดิบ (เต็ม 100) และร้อยละพัฒนาการ (%) ประเมินผลรายปี (ซ่อนการคำนวณ GPA)'
-                      : 'ระดับประถมศึกษา (ป.4–ป.6) ประเมินผลรายปี เน้นคะแนนดิบ (เต็ม 100) และร้อยละ (%) เป็นหลัก'
-                    : `คำนวณแบบถ่วงน้ำหนักหน่วยกิต (${academicSummary.gradedCredits} หน่วยกิตที่ตัดสินแล้ว) ไม่นับกิจกรรมพัฒนาผู้เรียน และ ร/มส.`}
+                  {isSchool
+                    ? academicSummary.isPrimary
+                      ? academicSummary.isEarlyPrimary
+                        ? 'ป.1–ป.3 สื่อสารด้วยคะแนนดิบ (เต็ม 100) และร้อยละพัฒนาการ (%) ประเมินผลรายปี (ซ่อนการคำนวณ GPA)'
+                        : 'ระดับประถมศึกษา (ป.4–ป.6) ประเมินผลรายปี เน้นคะแนนดิบ (เต็ม 100) และร้อยละ (%) เป็นหลัก'
+                      : `คำนวณแบบถ่วงน้ำหนักหน่วยกิต (${academicSummary.gradedCredits} หน่วยกิตที่ตัดสินแล้ว) ไม่นับกิจกรรมพัฒนาผู้เรียน และ ร/มส.`
+                    : `คำนวณคะแนนเฉลี่ยจาก${terms.course}ที่มีผลประเมินในระบบ (${academicSummary.gradedCredits} หน่วย)`}
                 </p>
               </div>
             </div>
@@ -573,7 +585,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                 type="button"
                 onClick={() => setShowQrModal(true)}
                 className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center gap-1.5 shadow-sm shadow-emerald-600/25 cursor-pointer"
-                title="พิมพ์รหัส QR ประจำตัวนักเรียนสำหรับการเช็คชื่อ"
+                title={`พิมพ์รหัส QR ประจำตัว${terms.member}สำหรับการเช็คชื่อ`}
               >
                 <QrCode className="w-3.5 h-3.5" />
                 <span>Print QR</span>
@@ -584,9 +596,9 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                 className="px-3 py-1.5 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white font-semibold flex items-center gap-1 shadow-md shadow-indigo-700/30 cursor-pointer"
               >
                 <Award className="w-3.5 h-3.5" />
-                <span>Transcript</span>
+                <span>{isSchool ? 'Transcript' : terms.evaluationDoc}</span>
               </button>
-              {onOpenMoeDocumentCenter && (
+              {isSchool && onOpenMoeDocumentCenter && (
                 <button
                   type="button"
                   onClick={() => onOpenMoeDocumentCenter(student)}
@@ -602,10 +614,10 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                   type="button"
                   onClick={() => onOpenDevelopmentBook(student)}
                   className="px-3 py-1.5 rounded-lg border border-emerald-600/30 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 dark:text-emerald-200 font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-                  title="เปิดสมุดบันทึกพัฒนาคุณภาพผู้เรียนรายบุคคล"
+                  title={isSchool ? 'เปิดสมุดบันทึกพัฒนาคุณภาพผู้เรียนรายบุคคล' : `เปิดบันทึกแผนพัฒนา${terms.member}รายบุคคล`}
                 >
                   <BookOpen className="w-3.5 h-3.5" />
-                  <span>สมุดพัฒนาฯ</span>
+                  <span>{isSchool ? 'สมุดพัฒนาฯ' : 'แผนพัฒนา (IDP)'}</span>
                 </button>
               )}
             </div>
@@ -616,7 +628,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
               ข้อมูลทั่วไป
             </button>
             <button type="button" onClick={() => setActiveSection('grades')} className={`px-3 py-1.5 rounded-lg font-semibold border transition cursor-pointer ${activeSection === 'grades' ? 'bg-[var(--color-primary)] border-[var(--color-primary)] text-white' : 'bg-[var(--color-card-subtle)] hover:bg-[var(--color-primary-light)] border-[var(--color-border)] text-[var(--color-text-body)]'}`}>
-              ผลการเรียน ({studentGrades.length})
+              {terms.evaluation} ({studentGrades.length})
             </button>
           </div>
 
@@ -626,7 +638,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
             {/* Guardian Info */}
             <div className="p-4 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] space-y-2">
               <span className="text-[11px] font-bold text-[var(--color-primary-text)] uppercase tracking-wider block">
-                ข้อมูลผู้ปกครอง {student.guardians && student.guardians.length > 1 ? `(${student.guardians.length} คน)` : ''}
+                ข้อมูล{terms.guardian} {student.guardians && student.guardians.length > 1 ? `(${student.guardians.length} คน)` : ''}
               </span>
               {student.guardians && student.guardians.length > 0 ? (
                 <div className="space-y-3">
@@ -642,7 +654,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                         </p>
                         {g.isPrimary && (
                           <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
-                            ★ ผู้ปกครองหลัก
+                            ★ {terms.guardian}หลัก
                           </span>
                         )}
                       </div>
@@ -680,16 +692,16 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
             {/* Attendance Summary */}
             <div className="p-4 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] space-y-2">
               <span className="text-[11px] font-bold text-[var(--color-primary-text)] uppercase tracking-wider block">
-                สถิติการมาเรียนล่าสุด
+                {isSchool ? 'สถิติการมาเรียนล่าสุด' : 'สถิติการลงเวลาล่าสุด'}
               </span>
               <div className="space-y-1">
                 <p className="text-[var(--color-text-body)] flex items-center gap-2">
                   <Clock className="w-3.5 h-3.5 text-[var(--color-text-muted)]" />
-                  บันทึกการเข้าเรียนทั้งหมด: <span className="font-mono font-bold text-[var(--color-text-title)]">{studentAttendance.length}</span> ครั้ง
+                  {isSchool ? 'บันทึกการเข้าเรียนทั้งหมด' : 'บันทึกการลงเวลาทั้งหมด'}: <span className="font-mono font-bold text-[var(--color-text-title)]">{studentAttendance.length}</span> ครั้ง
                 </p>
                 <p className="text-emerald-800 dark:text-emerald-300 font-semibold flex items-center gap-2">
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  มาเรียนตรงเวลา: {studentAttendance.filter((a) => a.status === 'present').length} ครั้ง
+                  {isSchool ? 'มาเรียนตรงเวลา' : 'ลงเวลาตรงเวลา'}: {studentAttendance.filter((a) => a.status === 'present').length} ครั้ง
                 </p>
               </div>
             </div>
@@ -753,11 +765,15 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
               gradingSystem={gradingSystem}
             />
             <span className="text-[11px] font-bold text-[var(--color-primary-text)] uppercase tracking-wider block">
-              {academicSummary.isPrimary ? 'ผลการประเมินพัฒนาการและรายวิชา (รายปี)' : 'ผลการเรียนประจำภาคเรียน (ถ่วงน้ำหนักหน่วยกิต)'}
+              {isSchool
+                ? academicSummary.isPrimary
+                  ? 'ผลการประเมินพัฒนาการและรายวิชา (รายปี)'
+                  : 'ผลการเรียนประจำภาคเรียน (ถ่วงน้ำหนักหน่วยกิต)'
+                : `รายการ${terms.evaluation}`}
             </span>
             <div className="space-y-2 pr-1">
               {cycleEntries.length === 0 ? (
-                <p className="text-[var(--color-text-muted)] py-3 text-center">ยังไม่มีข้อมูลผลการเรียนในระบบ</p>
+                <p className="text-[var(--color-text-muted)] py-3 text-center">ยังไม่มีข้อมูล{terms.evaluation}ในระบบ</p>
               ) : (
                 <PagedList items={cycleEntries} pageSize={4} renderItem={({ grade: g, course, resolved }) => {
                   const feedback = getRawScoreFeedback(g.totalScore);
@@ -802,7 +818,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
       <BaseModal
         isOpen={showQrModal}
         onClose={() => setShowQrModal(false)}
-        title="บัตร QR เช็คชื่อนักเรียน (Printable QR Pass)"
+        title={`บัตร QR เช็คชื่อ${terms.member} (Printable QR Pass)`}
         icon={<QrCode className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
         maxWidthClass="max-w-md"
         zIndexClass="z-[105]"
@@ -812,10 +828,10 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
               <div className="student-qr-print-area rounded-2xl border-2 border-slate-300 bg-white text-slate-900 p-5 shadow-sm flex flex-col items-center text-center space-y-3">
                 <div className="w-full rounded-xl bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white px-4 py-2.5">
                   <p className="text-[11px] font-bold tracking-widest uppercase text-indigo-200">
-                    EduVerse Attendance Pass
+                    {isSchool ? 'EduVerse' : brand.brandName} Attendance Pass
                   </p>
                   <p className="text-sm font-bold mt-0.5">
-                    บัตร QR Code ประจำตัวนักเรียนสำหรับการเช็คชื่อ
+                    บัตร QR Code ประจำตัว{terms.member}สำหรับการเช็คชื่อ
                   </p>
                 </div>
 
@@ -823,7 +839,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                   <QrCodeMatrix
                     value={qrPayload}
                     size={220}
-                    label={`Student Attendance QR: ${uniqueStudentId}`}
+                    label={`${isSchool ? 'Student' : 'Member'} Attendance QR: ${uniqueStudentId}`}
                     className="!border-0 !shadow-none !p-1"
                   />
                 </div>
@@ -846,7 +862,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                 </div>
 
                 <p className="text-[10px] text-slate-500 border-t border-slate-200 pt-2 w-full">
-                  สแกนผ่านเครื่องสแกน Rapid QR หน้าประตู หรือกล้องเช็คชื่อรายคาบ ({qrPayloadMode === 'eduverse' ? qrPayload : uniqueStudentId})
+                  สแกนผ่านเครื่องสแกน Rapid QR หน้าประตู หรือกล้องเช็คชื่อราย{terms.periodUnit} ({qrPayloadMode === 'eduverse' ? qrPayload : uniqueStudentId})
                 </p>
               </div>
 
@@ -864,7 +880,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                           : 'text-[var(--color-text-muted)]'
                       }`}
                     >
-                      EduVerse Standard
+                      {isSchool ? 'EduVerse Standard' : `${brand.brandName} Standard`}
                     </button>
                     <button
                       type="button"
@@ -913,7 +929,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
       <ImageCaptureUploadModal
         isOpen={showPhotoModal}
         currentImageUrl={student.avatarUrl}
-        title={`ถ่ายรูปสดหรือเปลี่ยนรูปนักเรียน: ${student.firstNameTh} ${student.lastNameTh}`}
+        title={`ถ่ายรูปสดหรือเปลี่ยนรูป${terms.member}: ${student.firstNameTh} ${student.lastNameTh}`}
         onSelectImage={handlePhotoUpdated}
         onClose={() => setShowPhotoModal(false)}
       />

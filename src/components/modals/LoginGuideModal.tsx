@@ -13,8 +13,9 @@ import {
   Smartphone,
   UserCheck,
 } from 'lucide-react';
-import { AppLanguage } from '../../types';
+import { AppLanguage, OrganizationType } from '../../types';
 import { BaseModal } from '../common/BaseModal';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 import studentInviteImg from '../../assets/images/login_guide_student_invite_1794551973156.jpg';
 import studentSigninImg from '../../assets/images/login_guide_student_signin_1794551974303.jpg';
 import teacherSigninImg from '../../assets/images/login_guide_teacher_signin_1794551974875.jpg';
@@ -27,6 +28,7 @@ interface LoginGuideModalProps {
   lang?: AppLanguage;
   initialRoleTab?: LoginGuideRoleTab;
   onActionFocusLogin?: () => void;
+  organizationType?: OrganizationType | string | null;
 }
 
 interface GuideStepItem {
@@ -253,7 +255,9 @@ export const LoginGuideModal: React.FC<LoginGuideModalProps> = ({
   lang = 'th',
   initialRoleTab = 'student',
   onActionFocusLogin,
+  organizationType,
 }) => {
+  const { isSchool, terms, brand } = useOrgTerminology(lang, organizationType);
   const [roleTab, setRoleTab] = useState<LoginGuideRoleTab>(initialRoleTab);
   const [activeStepIndex, setActiveStepIndex] = useState(0);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
@@ -265,7 +269,214 @@ export const LoginGuideModal: React.FC<LoginGuideModalProps> = ({
     }
   }, [isOpen, initialRoleTab]);
 
-  const steps = roleTab === 'student' ? STUDENT_STEPS : TEACHER_STEPS;
+  const memberSteps: GuideStepItem[] = isSchool
+    ? STUDENT_STEPS
+    : [
+        {
+          stepNumber: '01',
+          titleTh: `รับลิงก์${terms.orgUnit}และเตรียม${terms.memberIdLabel}`,
+          titleEn: `Get Your ${terms.orgUnit} Code and ${terms.memberIdLabel}`,
+          summaryTh: `หลัง${terms.adminLabel}สร้างบัญชี${terms.member}จากทะเบียนแล้ว สามารถใช้${terms.memberIdLabel}เป็นทั้งชื่อผู้ใช้และรหัสผ่านเริ่มต้นได้ทันที`,
+          summaryEn: `After your administrator provisions ${terms.member.toLowerCase()} accounts, use your registered ${terms.memberIdLabel} as both your username and initial password.`,
+          detailsTh: [
+            `รับลิงก์หรือ${terms.orgCodeLabel}จาก${terms.homeroomLeader}หรือ${terms.adminLabel}`,
+            `เตรียม${terms.memberIdLabel}ตามทะเบียน เพื่อใช้กรอกทั้งช่องชื่อผู้ใช้และช่องรหัสผ่านในครั้งแรก`,
+            'เข้าใช้งานได้ทันทีโดยไม่ต้องรออีเมลเชิญหรือรหัสชั่วคราว 24 ชั่วโมง',
+          ],
+          detailsEn: [
+            `Obtain the dedicated portal link or ${terms.orgCodeLabel} from your ${terms.homeroomLeader.toLowerCase()} or administrator.`,
+            `Have your registered ${terms.memberIdLabel} ready—it serves as both your sign-in ID and initial password.`,
+            'No email invitation or 24-hour expiring code is required for initial sign-in.',
+          ],
+          tipTh: `${terms.member}ไม่สามารถสมัครบัญชีเองได้ หากเข้าสู่ระบบด้วย${terms.memberIdLabel}แล้วยังไม่ผ่าน ให้แจ้ง${terms.adminLabel}กดสร้างบัญชีให้ในหน้าตั้งค่าระบบ`,
+          tipEn: `${terms.memberPlural} cannot self-register. If your ID is not active yet, ask your administrator to provision accounts.`,
+          imageSrc: studentInviteImg,
+          imageAltTh: `ภาพประกอบ${terms.member}เตรียมข้อมูลเข้าสู่ระบบจาก${terms.orgUnit}`,
+          imageAltEn: `Illustration of preparing ${terms.orgUnit.toLowerCase()} sign-in details`,
+          captionTh: `ขั้นตอน 01 · เตรียมลิงก์${terms.orgUnit}และ${terms.memberIdLabel}`,
+          captionEn: `Step 01 · Prepare your ${terms.orgUnit.toLowerCase()} link and ID`,
+        },
+        {
+          stepNumber: '02',
+          titleTh: 'เข้าสู่ระบบครั้งแรกและบังคับเปลี่ยนรหัสผ่านใหม่ทันที',
+          titleEn: 'Sign In & Change Initial Password Immediately',
+          summaryTh: `เข้าสู่ระบบครั้งแรกด้วย${terms.memberIdLabel} ระบบจะบังคับให้ตั้งรหัสผ่านส่วนตัวใหม่อย่างน้อย 8 ตัวอักษรทันทีก่อนเข้าใช้งาน`,
+          summaryEn: `Sign in using your ${terms.memberIdLabel} as the initial password; you will immediately be required to set a personal password of at least 8 characters.`,
+          detailsTh: [
+            `เปิดหน้าล็อกอินของ${terms.orgUnit} กรอก "${terms.memberIdLabel}" ในช่องรหัสประจำตัว และกรอก "${terms.memberIdLabel}" ในช่องรหัสผ่าน`,
+            'หน้าต่างตั้งรหัสผ่านใหม่จะเด้งขึ้นมาโดยอัตโนมัติ (ไม่สามารถข้ามขั้นตอนนี้ได้)',
+            `ตั้งรหัสผ่านส่วนตัวใหม่อย่างน้อย 8 ตัวอักษร และห้ามตั้งซ้ำกับ${terms.memberIdLabel}ของตนเอง`,
+          ],
+          detailsEn: [
+            `Open your ${terms.orgUnit.toLowerCase()} sign-in portal and enter your ID in both the username and password fields.`,
+            `The forced password change modal will appear automatically before accessing ${terms.orgUnit.toLowerCase()} tools.`,
+            'Create a personal password of at least 8 characters that is different from your ID.',
+          ],
+          tipTh: `หากลืมรหัสผ่านส่วนตัวในภายหลัง ให้ติดต่อ${terms.adminLabel}รีเซ็ตรหัสกลับเป็น${terms.memberIdLabel}ให้ใหม่`,
+          tipEn: 'If you forget your personal password later, ask your administrator to reset it.',
+          imageSrc: studentInviteImg,
+          imageAltTh: `ภาพประกอบ${terms.member}ตั้งรหัสผ่านส่วนตัวครั้งแรก`,
+          imageAltEn: 'Illustration of setting a personal password for the first time',
+          captionTh: 'ขั้นตอน 02 · เปลี่ยนรหัสเริ่มต้นเป็นรหัสผ่านส่วนตัวทันที',
+          captionEn: 'Step 02 · Replace the initial ID password with a personal password',
+        },
+        {
+          stepNumber: '03',
+          titleTh: `เข้าสู่ระบบด้วย${terms.orgCodeLabel}และ${terms.memberIdLabel}`,
+          titleEn: `Sign In with Your ${terms.orgCodeLabel} and ID`,
+          summaryTh: `กรอก${terms.orgCodeLabel} ${terms.memberIdLabel} และรหัสผ่านส่วนตัวที่ตั้งไว้`,
+          summaryEn: `Enter your ${terms.orgCodeLabel}, ${terms.memberIdLabel}, and personal password.`,
+          detailsTh: [
+            `เปิดหน้าเข้าสู่ระบบเฉพาะของ${terms.orgUnit} หรือเลือกเข้าสู่ระบบด้วย${terms.orgCodeLabel}`,
+            `กรอก${terms.orgCodeLabel}และ${terms.memberIdLabel}ตามที่ได้รับจาก${terms.orgUnit}`,
+            'กรอกรหัสผ่านส่วนตัวแล้วกด "เข้าสู่ระบบ"',
+          ],
+          detailsEn: [
+            `Open your ${terms.orgUnit.toLowerCase()} sign-in page or choose the code sign-in option.`,
+            `Enter the ${terms.orgCodeLabel} and ID provided by your ${terms.orgUnit.toLowerCase()}.`,
+            'Enter your personal password and click "Sign In".',
+          ],
+          tipTh: `หากลืมรหัสผ่าน ให้ติดต่อ${terms.adminLabel}เพื่อออกรหัสชั่วคราวใหม่`,
+          tipEn: 'If you forget your password, contact your administrator for a temporary password reset.',
+          imageSrc: studentSigninImg,
+          imageAltTh: `ภาพประกอบ${terms.member}เข้าสู่ระบบและเปิดใช้งานบัตร QR เช็คชื่อ`,
+          imageAltEn: `Illustration of signing into the ${brand.brandName} portal on tablet and mobile`,
+          captionTh: `ขั้นตอน 03 · ลงชื่อเข้าใช้ด้วย${terms.orgCodeLabel}และ${terms.memberIdLabel}`,
+          captionEn: `Step 03 · Sign in with your ${terms.orgCodeLabel} and ID`,
+        },
+        {
+          stepNumber: '04',
+          titleTh: `ใช้งานเมนู${terms.member}และติดตั้งแอปบนมือถือ`,
+          titleEn: `Use ${terms.member} Tools & Optional Mobile App`,
+          summaryTh: `หลังเข้าสู่ระบบ สามารถดู${terms.periodUnit} เช็คอินมือถือ ส่งใบลา ดู${terms.evaluation} และเพิ่มไอคอนแอปลงหน้าจอมือถือได้`,
+          summaryEn: `Access your schedule, mobile check-in, leave requests, and ${terms.evaluation.toLowerCase()}—or install the PWA app to your home screen.`,
+          detailsTh: [
+            `เช็คอินเข้าใช้งาน: ใช้เมนู "เช็คอินผ่านมือถือ" เพื่อสแกน QR ประจำ${terms.periodUnit}หรือเช็คอินด้วย GPS`,
+            `${terms.idCardTitle}: แสดง QR Code ประจำตัวสำหรับสแกนหน้าจุดเข้า${terms.orgUnit}`,
+            'ติดตั้งแอปบนมือถือ: กดปุ่ม "ติดตั้งแอปบนมือถือ" เพื่อเปิดใช้งานเต็มจอโดยไม่ต้องเข้าเบราว์เซอร์ซ้ำ',
+          ],
+          detailsEn: [
+            `Attendance: open "Mobile Check-in" to scan ${terms.periodUnit.toLowerCase()} QR codes or check in with GPS.`,
+            `${terms.idCardTitle}: display your personal QR card at the ${terms.orgUnit.toLowerCase()} entrance.`,
+            `Mobile App: tap "Install Mobile App" to add ${brand.brandName} to your phone home screen.`,
+          ],
+          tipTh: 'หากเปิดผ่านมือถือ แนะนำให้กดเพิ่มลงหน้าจอโฮมไว้ จะเข้าเช็คชื่อและดูข้อมูลได้เร็วขึ้นในครั้งต่อไป',
+          tipEn: `Adding ${brand.brandName} to your phone home screen gives one-tap fullscreen access for daily check-in.`,
+          imageSrc: studentSigninImg,
+          imageAltTh: `ภาพประกอบ${terms.member}ใช้งานแอป ${brand.brandName} และบัตร QR ดิจิทัล`,
+          imageAltEn: `Illustration of using ${brand.brandName} digital ID card and mobile check-in`,
+          captionTh: `ขั้นตอน 04 · พร้อมใช้งานตาราง${terms.periodUnit} เช็คอินมือถือ และ${terms.idCardTitle}`,
+          captionEn: `Step 04 · Ready to use schedule, mobile check-in, and ${terms.idCardTitle}`,
+        },
+      ];
+
+  const leaderSteps: GuideStepItem[] = isSchool
+    ? TEACHER_STEPS
+    : [
+        {
+          stepNumber: '01',
+          titleTh: `รับบัญชีผู้ใช้จาก${terms.adminLabel}`,
+          titleEn: `Receive Your ${terms.leader} Account from Admin`,
+          summaryTh: `${terms.adminLabel}จะกำหนดบัญชีอีเมลให้คุณ และคุณต้องยืนยันอีเมลก่อนเข้าสู่ระบบ`,
+          summaryEn: `Your administrator provisions your ${terms.leader.toLowerCase()} email account, and you must verify the email before signing in.`,
+          detailsTh: [
+            `ติดต่อ${terms.adminLabel}ของ${terms.orgUnit}เพื่อขอรับอีเมลบัญชีและรหัสผ่านเริ่มต้น (หรือลิงก์เชิญทางอีเมล)`,
+            `ตรวจสอบให้แน่ใจว่า${terms.adminLabel}ได้ผูกสิทธิ์บัญชีของคุณเข้ากับ${terms.orgUnit}และบทบาท "${terms.leader}" เรียบร้อยแล้ว`,
+            'เปิดอีเมลยืนยันจากระบบและกดยืนยันก่อนเข้าสู่ระบบครั้งแรก',
+          ],
+          detailsEn: [
+            `Obtain your provisioned email and initial password (or invitation link) from your ${terms.orgUnit.toLowerCase()} admin.`,
+            `Ensure your account is linked to your ${terms.orgUnit.toLowerCase()} with the ${terms.leader} role activated.`,
+            'Open the verification email and confirm your address before signing in for the first time.',
+          ],
+          tipTh: `คุณไม่จำเป็นต้องกดแท็บ "สมัครสมาชิก" ที่หน้าแรก เพราะแท็บนั้นใช้สำหรับลงทะเบียนเปิด${terms.orgUnit}ใหม่เท่านั้น`,
+          tipEn: `Do not use the "Sign Up" tab on the home screen—that tab is strictly for registering a new ${terms.orgUnit.toLowerCase()}.`,
+          imageSrc: teacherSigninImg,
+          imageAltTh: `ภาพประกอบ${terms.leader}เตรียมเข้าสู่ระบบบริหารจัดการ${terms.orgUnit}`,
+          imageAltEn: `Illustration of a ${terms.leader.toLowerCase()} logging into ${brand.brandName} on a laptop`,
+          captionTh: `ขั้นตอน 01 · ใช้บัญชีอีเมลที่${terms.adminLabel}กำหนดสิทธิ์${terms.leader}ให้แล้ว`,
+          captionEn: `Step 01 · Use the ${terms.leader.toLowerCase()} email account provisioned by your admin`,
+        },
+        {
+          stepNumber: '02',
+          titleTh: 'กรอกอีเมลและรหัสผ่านในหน้า "เข้าสู่ระบบ"',
+          titleEn: 'Enter Your Email & Password on Sign In',
+          summaryTh: `เปิดหน้าเข้าสู่ระบบ ${brand.brandName} เลือกแท็บ "เข้าสู่ระบบ" กรอกอีเมลและรหัสผ่านของคุณ`,
+          summaryEn: `Open ${brand.brandName}, keep the "Sign In" tab selected, and enter your email and password.`,
+          detailsTh: [
+            `ไปที่ลิงก์เว็บไซต์ ${brand.brandName} ของ${terms.orgUnit} (แนะนำให้บันทึกบุ๊กมาร์กหรือติดตั้งเป็นแอป)`,
+            'กรอกอีเมลในช่อง "อีเมล" และรหัสผ่านในช่อง "รหัสผ่าน"',
+            'กดปุ่ม "เข้าสู่ระบบ" ระบบจะตรวจสอบสิทธิ์และพาเข้าสู่หน้าหลักของคุณทันที',
+          ],
+          detailsEn: [
+            `Go to your ${terms.orgUnit.toLowerCase()} ${brand.brandName} URL (bookmark it or install the PWA app for quick access).`,
+            'Enter your email and password in the Sign In form.',
+            'Click "Sign In" to load your workspace automatically.',
+          ],
+          tipTh: 'หากกรอกรหัสผ่านไม่ผ่านหรือลืมรหัสผ่าน กดปุ่ม "ลืมรหัสผ่าน?" เพื่อส่งลิงก์ตั้งรหัสผ่านใหม่ไปยังอีเมลของคุณ',
+          tipEn: 'Use "Forgot Password?" below the password input if you need to reset your password via email.',
+          imageSrc: teacherSigninImg,
+          imageAltTh: `ภาพประกอบ${terms.leader}กำลังกรอกข้อมูลเข้าสู่ระบบบนคอมพิวเตอร์`,
+          imageAltEn: `Illustration of a ${terms.leader.toLowerCase()} entering sign-in credentials on a laptop`,
+          captionTh: 'ขั้นตอน 02 · ลงชื่อเข้าใช้ที่แท็บ "เข้าสู่ระบบ" ด้วยอีเมลและรหัสผ่าน',
+          captionEn: 'Step 02 · Sign in using your email and password',
+        },
+        {
+          stepNumber: '03',
+          titleTh: `เริ่มต้นใช้งานเช็คอิน ${terms.course} และ${terms.evaluation}`,
+          titleEn: `Start Tracking Attendance, ${terms.course} & ${terms.evaluation}`,
+          summaryTh: `เมื่อเข้าสู่ระบบแล้ว เมนูเฉพาะสำหรับ${terms.leader}จะแสดงครบ ทั้งสแกนจุดเข้าออก เช็คอินราย${terms.periodUnit} และ${terms.evaluation}`,
+          summaryEn: `Once signed in, you gain access to gate scanning, ${terms.periodUnit.toLowerCase()} QR check-in, ${terms.course.toLowerCase()}, and evaluations.`,
+          detailsTh: [
+            'เช็คอินหน้าจุดคัดกรอง / สแกนรัว: ใช้เมนู "ระบบสแกนเช็คชื่อหน้าประตู" สำหรับเจ้าหน้าที่ประจำจุด',
+            `เช็คอินประจำ${terms.periodUnit}: เปิด "เช็คอินผ่านมือถือ → ราย${terms.periodUnit} (QR)" เพื่อสร้าง QR ให้${terms.member}สแกน`,
+            `${terms.course}และ${terms.evaluation}: จัดการ${terms.course} ${terms.task} ห้องเรียนออนไลน์ และบันทึกผล${terms.evaluation}`,
+          ],
+          detailsEn: [
+            'Gate Duty: open "Gate QR Check-in" for rapid card scanning and leave approvals.',
+            `${terms.periodUnit} Check-in: open "Mobile Check-in → QR" to generate a live QR code for ${terms.memberPlural.toLowerCase()}.`,
+            `${terms.course} & ${terms.evaluation}: manage programs, ${terms.task.toLowerCase()}, and evaluations in one workspace.`,
+          ],
+          tipTh: `คุณสามารถกดสลับไปมุมมองมือถือหรือติดตั้งเป็นแอปลงสมาร์ตโฟนเพื่อเช็คอินใน${terms.orgUnit}ได้สะดวกขึ้น`,
+          tipEn: `You can also install ${brand.brandName} on your smartphone for quick QR generation and attendance.`,
+          imageSrc: teacherSigninImg,
+          imageAltTh: `ภาพประกอบ${terms.leader}ใช้งานแดชบอร์ดเช็คอินและจัดการ${terms.orgUnit}`,
+          imageAltEn: `Illustration of a ${terms.leader.toLowerCase()} managing attendance and tasks on dashboard`,
+          captionTh: `ขั้นตอน 03 · จัดการเช็คอินราย${terms.periodUnit} อนุมัติใบลา และบันทึก${terms.evaluation}ได้ในที่เดียว`,
+          captionEn: 'Step 03 · Manage attendance, leave approvals, and evaluations in one place',
+        },
+      ];
+
+  const faqItems = isSchool
+    ? FAQ_ITEMS
+    : [
+        {
+          qTh: `รหัสผ่านเริ่มต้นของ${terms.member}คืออะไร และต้องเปลี่ยนเมื่อไหร่?`,
+          qEn: `What is the initial ${terms.member.toLowerCase()} password and when must it be changed?`,
+          aTh: `รหัสผ่านเริ่มต้นคือ "${terms.memberIdLabel}" ของแต่ละคน และเมื่อเข้าสู่ระบบครั้งแรก ระบบจะบังคับให้ตั้งรหัสผ่านส่วนตัวใหม่อย่างน้อย 8 ตัวอักษรทันทีก่อนเข้าหน้าหลัก`,
+          aEn: `Your initial password is your ${terms.memberIdLabel}. On first sign-in, the system requires you to set a personal password of at least 8 characters before entering the portal.`,
+        },
+        {
+          qTh: 'กรอกรหัสผ่านแล้วแจ้งเตือนว่า "บัญชีอยู่ระหว่างรออนุมัติ" ต้องทำอย่างไร?',
+          qEn: 'What does "Account awaiting administrator approval" mean?',
+          aTh: `หมายความว่าบัญชียังไม่ถูกเปิดใช้งานเป็น Active ให้แจ้ง${terms.adminLabel}ตรวจสอบสถานะบัญชีและผูกสิทธิ์${terms.orgUnit}ให้เรียบร้อยก่อนจึงจะเข้าใช้งานได้`,
+          aEn: `Your account status is still pending. Contact your ${terms.orgUnit.toLowerCase()} administrator to activate your account.`,
+        },
+        {
+          qTh: `${terms.member}หรือ${terms.leader}กดแท็บ "สมัครสมาชิก" ที่หน้าแรกเพื่อสร้างบัญชีเองได้ไหม?`,
+          qEn: `Can ${terms.memberPlural.toLowerCase()} or ${terms.leaderPlural.toLowerCase()} register themselves using the "Sign Up" tab?`,
+          aTh: `ไม่ได้ครับ แท็บ "สมัครสมาชิก" มีไว้สำหรับ${terms.adminLabel}ลงทะเบียน "เปิด${terms.orgUnit}ใหม่" เท่านั้น บัญชี${terms.member}และ${terms.leader}ต้องได้รับจาก${terms.adminLabel}เพื่อความปลอดภัยของข้อมูล`,
+          aEn: `No. The "Sign Up" tab is exclusively for registering a new ${terms.orgUnit.toLowerCase()} tenant. Member accounts must be provisioned by an administrator.`,
+        },
+        {
+          qTh: 'ลืมรหัสผ่านเข้าสู่ระบบ ต้องขอรหัสใหม่ที่ไหน?',
+          qEn: 'Where do I reset a forgotten password?',
+          aTh: `${terms.member}ที่ใช้${terms.memberIdLabel}ให้ติดต่อ${terms.adminLabel}เพื่อรีเซ็ตรหัสผ่านกลับเป็น${terms.memberIdLabel}ให้ใหม่ ส่วน${terms.leader}สามารถใช้ "ลืมรหัสผ่าน?" เพื่อรับลิงก์ทางอีเมลที่ยืนยันแล้ว`,
+          aEn: `Users signing in with ${terms.memberIdLabel} should ask their administrator to reset their password. Staff using verified emails can use "Forgot Password?".`,
+        },
+      ];
+
+  const steps = roleTab === 'student' ? memberSteps : leaderSteps;
   const safeIndex = Math.min(activeStepIndex, steps.length - 1);
   const activeStep = steps[safeIndex];
   const imageBroken = Boolean(failedImages[activeStep.imageSrc]);
@@ -284,11 +495,17 @@ export const LoginGuideModal: React.FC<LoginGuideModalProps> = ({
     <BaseModal
       isOpen={isOpen}
       onClose={onClose}
-      title={lang === 'th' ? 'คู่มือขั้นตอนการเข้าสู่ระบบสำหรับนักเรียนและครู' : 'Student & Teacher Sign-In Guide'}
+      title={
+        lang === 'th'
+          ? isSchool
+            ? 'คู่มือขั้นตอนการเข้าสู่ระบบสำหรับนักเรียนและครู'
+            : `คู่มือขั้นตอนการเข้าสู่ระบบสำหรับ${terms.member}และ${terms.leader}`
+          : `${terms.member} & ${terms.leader} Sign-In Guide`
+      }
       subtitle={
         lang === 'th'
           ? 'ภาพประกอบและคำแนะนำทีละขั้นตอน ลดปัญหาการสอบถามระหว่างเริ่มต้นใช้งาน'
-          : 'Step-by-step illustrated guide for activating and signing into your school account.'
+          : `Step-by-step illustrated guide for activating and signing into your ${terms.orgUnit.toLowerCase()} account.`
       }
       icon={<HelpCircle className="h-5 w-5 text-[var(--color-primary-text)]" aria-hidden="true" />}
       maxWidthClass="max-w-4xl"
@@ -302,8 +519,8 @@ export const LoginGuideModal: React.FC<LoginGuideModalProps> = ({
             <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
             <span>
               {lang === 'th'
-                ? 'ระบบแยกข้อมูลเฉพาะโรงเรียนและตรวจสอบสิทธิ์ตามบทบาท'
-                : 'School-isolated access with role-based permissions'}
+                ? `ระบบแยกข้อมูลเฉพาะ${terms.orgUnit}และตรวจสอบสิทธิ์ตามบทบาท`
+                : `${terms.orgUnit}-isolated access with role-based permissions`}
             </span>
           </div>
 
@@ -348,7 +565,7 @@ export const LoginGuideModal: React.FC<LoginGuideModalProps> = ({
                 }`}
               >
                 <GraduationCap className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{lang === 'th' ? 'สำหรับนักเรียน (4 ขั้นตอน)' : 'For Students (4 Steps)'}</span>
+                <span>{lang === 'th' ? `สำหรับ${terms.member} (4 ขั้นตอน)` : `For ${terms.memberPlural} (4 Steps)`}</span>
               </button>
 
               <button
@@ -363,7 +580,7 @@ export const LoginGuideModal: React.FC<LoginGuideModalProps> = ({
                 }`}
               >
                 <UserCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{lang === 'th' ? 'สำหรับครูอาจารย์ (3 ขั้นตอน)' : 'For Teachers (3 Steps)'}</span>
+                <span>{lang === 'th' ? (isSchool ? 'สำหรับครูอาจารย์ (3 ขั้นตอน)' : `สำหรับ${terms.leader} (3 ขั้นตอน)`) : `For ${terms.leaderPlural} (3 Steps)`}</span>
               </button>
             </div>
 
@@ -473,11 +690,11 @@ export const LoginGuideModal: React.FC<LoginGuideModalProps> = ({
                   <p className="text-xs font-bold text-[var(--color-primary-text)] tabular-nums">
                     {roleTab === 'student'
                       ? lang === 'th'
-                        ? `สำหรับนักเรียน · ขั้นตอนที่ ${activeStep.stepNumber}`
-                        : `Student Guide · Step ${activeStep.stepNumber}`
+                        ? `สำหรับ${terms.member} · ขั้นตอนที่ ${activeStep.stepNumber}`
+                        : `${terms.member} Guide · Step ${activeStep.stepNumber}`
                       : lang === 'th'
-                        ? `สำหรับครูอาจารย์ · ขั้นตอนที่ ${activeStep.stepNumber}`
-                        : `Teacher Guide · Step ${activeStep.stepNumber}`}
+                        ? `สำหรับ${isSchool ? 'ครูอาจารย์' : terms.leader} · ขั้นตอนที่ ${activeStep.stepNumber}`
+                        : `${terms.leader} Guide · Step ${activeStep.stepNumber}`}
                   </p>
                   <h3 className="mt-1 text-base font-extrabold text-[var(--color-text-title)] leading-snug text-balance">
                     {lang === 'th' ? activeStep.titleTh : activeStep.titleEn}
@@ -516,11 +733,11 @@ export const LoginGuideModal: React.FC<LoginGuideModalProps> = ({
                     <span>
                       {roleTab === 'student'
                         ? lang === 'th'
-                          ? 'อีเมลที่แจ้งไว้กับโรงเรียนเพื่อรับลิงก์คำเชิญ'
-                          : 'Email address registered with your school for the invitation link'
+                          ? `${terms.memberIdLabel} และ${terms.orgCodeLabel}จาก${terms.orgUnit}`
+                          : `${terms.memberIdLabel} and ${terms.orgCodeLabel} from your ${terms.orgUnit.toLowerCase()}`
                         : lang === 'th'
-                          ? 'อีเมลบัญชีครูที่ผู้ดูแลโรงเรียนกำหนดสิทธิ์ให้แล้ว'
-                          : 'Teacher email address provisioned by your school admin'}
+                          ? `อีเมลบัญชี${terms.leader}ที่${terms.adminLabel}กำหนดสิทธิ์ให้แล้ว`
+                          : `${terms.leader} email address provisioned by your admin`}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
@@ -536,7 +753,7 @@ export const LoginGuideModal: React.FC<LoginGuideModalProps> = ({
                     <span>
                       {lang === 'th'
                         ? 'เปิดจากเบราว์เซอร์ Chrome / Safari หรือติดตั้งเป็นแอปบนมือถือ'
-                        : 'Chrome / Safari browser or installed BaanPakKru mobile app'}
+                        : `Chrome / Safari browser or installed ${brand.brandName} mobile app`}
                     </span>
                   </div>
                 </div>
@@ -587,7 +804,7 @@ export const LoginGuideModal: React.FC<LoginGuideModalProps> = ({
               {lang === 'th' ? 'คำถามที่พบบ่อยระหว่างการเข้าสู่ระบบ' : 'Common Sign-In Questions'}
             </h3>
             <div className="divide-y divide-[var(--color-border)] rounded-2xl border border-[var(--color-border)] bg-[var(--color-card-subtle)]">
-              {FAQ_ITEMS.map((faq, idx) => (
+              {faqItems.map((faq, idx) => (
                 <details key={idx} className="group px-4 py-3">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-xs font-bold text-[var(--color-text-title)] focus-visible:outline-none">
                     <span>{lang === 'th' ? faq.qTh : faq.qEn}</span>

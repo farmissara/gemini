@@ -339,8 +339,8 @@ export const UnifiedNavbarSearch: React.FC<UnifiedNavbarSearchProps> = ({
           placeholder={
             lang === 'th'
               ? isStaff
-                ? 'ไปหน้า / ค้นหานักเรียน ครู วิชา...'
-                : 'ไปหน้า / ค้นหารายวิชาของฉัน...'
+                ? `ไปหน้า / ค้นหา${orgTerms.member} ${orgTerms.leader.split('/')[0].trim()} ${resolvedOrgType === 'school' ? 'วิชา' : 'หลักสูตร'}...`
+                : `ไปหน้า / ค้นหา${orgTerms.course.split('&')[0].trim()}ของฉัน...`
               : isStaff
                 ? `Jump to page, ${orgTerms.member.toLowerCase()}, ${orgTerms.leader.split('/')[0].trim().toLowerCase()}...`
                 : 'Jump to page or search programs...'
@@ -396,7 +396,11 @@ export const UnifiedNavbarSearch: React.FC<UnifiedNavbarSearchProps> = ({
               autoFocus
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={lang === 'th' ? 'พิมพ์ชื่อ รหัส วิชา หรือห้องเรียน...' : 'Search name, ID, course...'}
+              placeholder={
+                lang === 'th'
+                  ? `พิมพ์ชื่อ รหัส ${resolvedOrgType === 'school' ? 'วิชา หรือห้องเรียน' : `${orgTerms.course.split('&')[0].trim()} หรือ${orgTerms.groupSub}`}...`
+                  : 'Search name, ID, program...'
+              }
               className="flex-1 bg-transparent text-xs text-[var(--color-text-title)] placeholder:text-[var(--color-text-muted)] focus:outline-none"
             />
             {searchQuery && (
@@ -498,12 +502,12 @@ export const UnifiedNavbarSearch: React.FC<UnifiedNavbarSearchProps> = ({
             <div className="px-3 py-2 border-b border-[var(--color-border)] bg-[var(--color-card)] flex flex-wrap items-center gap-2 text-xs">
               {(isStaff || roomOptions.length > 1) && (scope === 'all' || scope === 'students') && roomOptions.length > 0 && (
                 <select
-                  aria-label="กรองห้องเรียน"
+                  aria-label={`กรอง${orgTerms.groupSub}`}
                   value={roomFilter}
                   onChange={(e) => setRoomFilter(e.target.value)}
                   className="px-2 py-1 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[11px] text-[var(--color-text-title)]"
                 >
-                  <option value="all">ทุกห้องเรียน ({roomOptions.length})</option>
+                  <option value="all">ทุก{orgTerms.groupSub} ({roomOptions.length})</option>
                   {roomOptions.map((r) => (
                     <option key={r} value={r}>
                       {r}
@@ -515,12 +519,12 @@ export const UnifiedNavbarSearch: React.FC<UnifiedNavbarSearchProps> = ({
               {(scope === 'all' || scope === 'teachers' || scope === 'courses') &&
                 departmentOptions.length > 0 && (
                   <select
-                    aria-label="กรองกลุ่มสาระ"
+                    aria-label={resolvedOrgType === 'school' ? 'กรองกลุ่มสาระ' : `กรอง${orgTerms.group}`}
                     value={deptFilter}
                     onChange={(e) => setDeptFilter(e.target.value)}
                     className="px-2 py-1 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[11px] text-[var(--color-text-title)] max-w-[210px]"
                   >
-                    <option value="all">ทุกกลุ่มสาระฯ</option>
+                    <option value="all">{resolvedOrgType === 'school' ? 'ทุกกลุ่มสาระฯ' : `ทุก${orgTerms.group}`}</option>
                     {departmentOptions.map((d) => (
                       <option key={d} value={d}>
                         {d.replace('กลุ่มสาระการเรียนรู้', '')}
@@ -532,15 +536,17 @@ export const UnifiedNavbarSearch: React.FC<UnifiedNavbarSearchProps> = ({
               {(scope === 'all' || scope === 'courses') &&
                 courseTeacherOptions.length > 0 && (
                   <select
-                    aria-label="กรองวิชาตามรายชื่อครู"
+                    aria-label={`กรองตามรายชื่อ${orgTerms.leader.split('/')[0].trim()}`}
                     value={courseTeacherFilter}
                     onChange={(e) => setCourseTeacherFilter(e.target.value)}
                     className="px-2 py-1 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[11px] text-[var(--color-text-title)] max-w-[220px]"
                   >
-                    <option value="all">ครูผู้สอนทุกคน ({courseTeacherOptions.length})</option>
+                    <option value="all">
+                      {resolvedOrgType === 'school' ? 'ครูผู้สอนทุกคน' : `${orgTerms.leader.split('/')[0].trim()}ทุกคน`} ({courseTeacherOptions.length})
+                    </option>
                     {courseTeacherOptions.map((opt) => (
                       <option key={opt.key} value={opt.key}>
-                        {opt.label} ({opt.count} วิชา)
+                        {opt.label} ({opt.count} {resolvedOrgType === 'school' ? 'วิชา' : 'รายการ'})
                       </option>
                     ))}
                   </select>
@@ -657,7 +663,7 @@ export const UnifiedNavbarSearch: React.FC<UnifiedNavbarSearchProps> = ({
                         </button>
                         <div className="flex items-center gap-1.5 shrink-0">
                           <span className="px-1.5 py-0.5 rounded bg-[var(--color-card-subtle)] border border-[var(--color-border)] font-mono text-[10px] font-bold text-[var(--color-primary-text)] tabular-nums">
-                            GPA {getStudentGpaxLabel(stu)}
+                            {resolvedOrgType === 'school' ? 'GPA' : 'ผล'} {getStudentGpaxLabel(stu)}
                           </span>
                           {onOpenReportCard && (
                             <button
@@ -667,7 +673,7 @@ export const UnifiedNavbarSearch: React.FC<UnifiedNavbarSearchProps> = ({
                                 onOpenReportCard(stu);
                               }}
                               className="p-1.5 rounded-lg bg-[var(--color-primary-light)] text-[var(--color-primary-text)] hover:opacity-85 cursor-pointer"
-                              title="ดู ปพ.1 / ใบรายงานผลทันที"
+                              title={resolvedOrgType === 'school' ? 'ดู ปพ.1 / ใบรายงานผลทันที' : `ดู${orgTerms.evaluationDoc}ทันที`}
                             >
                               <Award className="w-3.5 h-3.5" />
                             </button>
@@ -678,13 +684,13 @@ export const UnifiedNavbarSearch: React.FC<UnifiedNavbarSearchProps> = ({
                   </div>
                 )}
 
-                {/* Teachers Group */}
+                {/* Teachers / Leaders Group */}
                 {(scope === 'all' || scope === 'teachers') && matchedTeachers.length > 0 && (
                   <div className="space-y-1">
                     <div className="px-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
                       <span className="flex items-center gap-1">
                         <Users className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
-                        ครูและบุคลากร ({matchedTeachers.length})
+                        {orgTerms.leaderPlural} ({matchedTeachers.length})
                       </span>
                       {onNavigateTab && matchedTeachers.length > maxPerGroup && (
                         <button
@@ -738,7 +744,7 @@ export const UnifiedNavbarSearch: React.FC<UnifiedNavbarSearchProps> = ({
                     <div className="px-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
                       <span className="flex items-center gap-1">
                         <BookOpen className="w-3.5 h-3.5 text-indigo-700 dark:text-indigo-300" />
-                        รายวิชา ({matchedCourses.length})
+                        {resolvedOrgType === 'school' ? 'รายวิชา' : orgTerms.course.split('&')[0].trim()} ({matchedCourses.length})
                       </span>
                       {isStaff && onNavigateTab && matchedCourses.length > maxPerGroup && (
                         <button
@@ -773,7 +779,8 @@ export const UnifiedNavbarSearch: React.FC<UnifiedNavbarSearchProps> = ({
                             </div>
                             <div className="text-[10px] text-[var(--color-text-muted)] truncate">
                               {course.teacherName} · {course.room}
-                              {shouldShowCourseCredits(course.code, activeSchool.showPrimaryCourseCredits ?? false) &&
+                              {resolvedOrgType === 'school' &&
+                                shouldShowCourseCredits(course.code, activeSchool.showPrimaryCourseCredits ?? false) &&
                                 (course.credits === 0 ? ' · ไม่มีหน่วยกิต' : ` · ${course.credits} นก.`)}
                             </div>
                           </div>
@@ -826,7 +833,7 @@ export const UnifiedNavbarSearch: React.FC<UnifiedNavbarSearchProps> = ({
                 }}
                 className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--color-primary-text)] hover:underline cursor-pointer"
               >
-                <span>ไปที่โมดูลทะเบียนครู</span>
+                <span>ไปที่โมดูล{orgTerms.leaderPlural}</span>
                 <ArrowUpRight className="w-3.5 h-3.5" />
               </button>
             ) : (
@@ -846,16 +853,20 @@ export const UnifiedNavbarSearch: React.FC<UnifiedNavbarSearchProps> = ({
           <>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div className="p-2.5 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
-                <div className="text-[10px] text-[var(--color-text-muted)]">กลุ่มสาระ / ตำแหน่ง</div>
+                <div className="text-[10px] text-[var(--color-text-muted)]">
+                  {resolvedOrgType === 'school' ? 'กลุ่มสาระ / ตำแหน่ง' : `${orgTerms.group} / ตำแหน่ง`}
+                </div>
                 <div className="font-bold text-[var(--color-text-title)] mt-0.5">
                   {inspectedTeacher.department}
                 </div>
                 <div className="text-[11px] text-[var(--color-text-body)]">
-                  {inspectedTeacher.positionTitle || 'ครูผู้สอน'}
+                  {inspectedTeacher.positionTitle || orgTerms.leader}
                 </div>
               </div>
               <div className="p-2.5 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
-                <div className="text-[10px] text-[var(--color-text-muted)]">วุฒิการศึกษา & วิชาเอก</div>
+                <div className="text-[10px] text-[var(--color-text-muted)]">
+                  {resolvedOrgType === 'school' ? 'วุฒิการศึกษา & วิชาเอก' : 'คุณวุฒิ / ความเชี่ยวชาญ'}
+                </div>
                 <div className="font-bold text-[var(--color-text-title)] mt-0.5">
                   {inspectedTeacher.major}
                 </div>
@@ -877,20 +888,25 @@ export const UnifiedNavbarSearch: React.FC<UnifiedNavbarSearchProps> = ({
               {inspectedTeacher.homeroomClasses?.length > 0 && (
                 <span className="flex items-center gap-1">
                   <Briefcase className="w-3.5 h-3.5 text-amber-700 dark:text-amber-300" />
-                  ที่ปรึกษา: {inspectedTeacher.homeroomClasses.join(', ')}
+                  {orgTerms.homeroomLeader}: {inspectedTeacher.homeroomClasses.join(', ')}
                 </span>
               )}
             </div>
 
-            {/* Courses taught */}
+            {/* Courses / Programs */}
             <div className="space-y-1.5">
               <div className="text-[11px] font-bold text-[var(--color-text-title)]">
-                รายวิชาที่รับผิดชอบในโรงเรียน
+                {resolvedOrgType === 'school'
+                  ? 'รายวิชาที่รับผิดชอบในโรงเรียน'
+                  : `${orgTerms.course.split('&')[0].trim()}ที่รับผิดชอบใน${orgTerms.orgUnit}`}
               </div>
               <div className="max-h-36 overflow-y-auto space-y-1">
                 {courses.filter((c) => teacherMatchesCourse(inspectedTeacher, c)).length === 0 ? (
                   <p className="text-[11px] text-[var(--color-text-muted)]">
-                    {inspectedTeacher.teachingSubjects?.join(', ') || 'ยังไม่มีรายวิชาผูกในภาคเรียนนี้'}
+                    {inspectedTeacher.teachingSubjects?.join(', ') ||
+                      (resolvedOrgType === 'school'
+                        ? 'ยังไม่มีรายวิชาผูกในภาคเรียนนี้'
+                        : `ยังไม่มี${orgTerms.course.split('&')[0].trim()}ผูกในรอบนี้`)}
                   </p>
                 ) : (
                   courses
@@ -945,7 +961,7 @@ export const UnifiedNavbarSearch: React.FC<UnifiedNavbarSearchProps> = ({
                   }}
                   className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--color-primary-text)] hover:underline cursor-pointer"
                 >
-                  <span>ไปที่รายวิชา</span>
+                  <span>ไปที่{resolvedOrgType === 'school' ? 'รายวิชา' : orgTerms.course.split('&')[0].trim()}</span>
                   <ArrowUpRight className="w-3.5 h-3.5" />
                 </button>
                 <button
@@ -956,7 +972,7 @@ export const UnifiedNavbarSearch: React.FC<UnifiedNavbarSearchProps> = ({
                   }}
                   className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 hover:underline cursor-pointer"
                 >
-                  <span>เปิด ปพ.5 วิชานี้</span>
+                  <span>{resolvedOrgType === 'school' ? 'เปิด ปพ.5 วิชานี้' : `เปิด${orgTerms.evaluation}รายการนี้`}</span>
                   <ArrowUpRight className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -1001,15 +1017,15 @@ export const UnifiedNavbarSearch: React.FC<UnifiedNavbarSearchProps> = ({
             <div className="space-y-1.5 text-[11px] text-[var(--color-text-body)]">
               <div className="flex items-center gap-1.5">
                 <UserCheck className="w-3.5 h-3.5 text-[var(--color-primary-text)]" />
-                <strong>ครูผู้สอน:</strong> {inspectedCourse.teacherName}{isStaff && inspectedCourse.teacherEmail ? ` (${inspectedCourse.teacherEmail})` : ''}
+                <strong>{orgTerms.leader.split('/')[0].trim()}:</strong> {inspectedCourse.teacherName}{isStaff && inspectedCourse.teacherEmail ? ` (${inspectedCourse.teacherEmail})` : ''}
               </div>
               <div className="flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
-                <strong>เวลาเรียน:</strong> {inspectedCourse.schedule}
+                <strong>{resolvedOrgType === 'school' ? 'เวลาเรียน:' : 'กำหนดการ:'}</strong> {inspectedCourse.schedule}
               </div>
               <div className="flex items-center gap-1.5">
                 <MapPin className="w-3.5 h-3.5 text-amber-700 dark:text-amber-300" />
-                <strong>ห้องเรียน / กลุ่มสาระ:</strong> {inspectedCourse.room} · {inspectedCourse.department}
+                <strong>{orgTerms.groupSub} / {resolvedOrgType === 'school' ? 'กลุ่มสาระ' : orgTerms.group}:</strong> {inspectedCourse.room} · {inspectedCourse.department}
               </div>
             </div>
 
@@ -1019,15 +1035,15 @@ export const UnifiedNavbarSearch: React.FC<UnifiedNavbarSearchProps> = ({
               </p>
             )}
 
-            {/* Enrolled Students Preview (Staff only) */}
+            {/* Enrolled Members Preview (Staff only) */}
             {isStaff && (
               <div className="space-y-1.5">
                 <div className="text-[11px] font-bold text-[var(--color-text-title)]">
-                  รายชื่อนักเรียนในวิชา (ตัวอย่าง)
+                  รายชื่อ{orgTerms.memberPlural}ใน{resolvedOrgType === 'school' ? 'วิชา' : 'หลักสูตร'} (ตัวอย่าง)
                 </div>
                 <div className="max-h-32 overflow-y-auto space-y-1">
                   {(inspectedCourse.enrolledStudentIds || []).length === 0 ? (
-                    <p className="text-[11px] text-[var(--color-text-muted)]">ยังไม่มีนักเรียนลงทะเบียน</p>
+                    <p className="text-[11px] text-[var(--color-text-muted)]">ยังไม่มี{orgTerms.memberPlural}ลงทะเบียน</p>
                   ) : (
                     (inspectedCourse.enrolledStudentIds || []).slice(0, 10).map((sid) => {
                       const stu = students.find((s) => s.id === sid);

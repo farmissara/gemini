@@ -76,6 +76,7 @@ import { formatSemesterLabel } from '../lib/schoolSettings';
 import { getModuleGroupMeta, getModuleTone } from '../lib/moduleTheme';
 import { printHtmlElementInIsolatedFrame } from '../lib/moeReportPdf';
 import { useSchoolCustomPresets } from '../lib/schoolCustomPresets';
+import { useOrgTerminology } from '../hooks/useOrgTerminology';
 
 interface StudentQualityDevelopmentBookViewProps {
   students: Student[];
@@ -150,6 +151,7 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
   const academicYear = systemConfig.academicYear || '2569';
   const semester = systemConfig.currentSemester || '1';
   const { presets } = useSchoolCustomPresets(schoolId);
+  const { isSchool, terms } = useOrgTerminology(lang, school?.organizationType);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [roomFilter, setRoomFilter] = useState<string>(() => {
@@ -232,26 +234,34 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
         currentSemester: semester,
       });
       if (!sum.hideGpaCalculations && sum.hasRecordedGrades && (sum.gpax ?? 4) < 2.25) {
-        reasons.push('เกรดเฉลี่ย < 2.25');
+        reasons.push(isSchool ? 'เกรดเฉลี่ย < 2.25' : 'ผลประเมินเฉลี่ย < 2.25');
       } else if (sum.hideGpaCalculations && sum.averageRawScore !== null && sum.averageRawScore < 60) {
         reasons.push('คะแนนเฉลี่ย < 60%');
       }
 
       const stuGrades = grades.filter((g) => g.studentId === stu.id);
       if (stuGrades.some((g) => ['0', 'F', 'ร', 'มส.', 'มผ'].includes(g.letterGrade) || g.totalScore < 50)) {
-        reasons.push('มีวิชาต่ำกว่าเกณฑ์/ร/มส.');
+        reasons.push(isSchool ? 'มีวิชาต่ำกว่าเกณฑ์/ร/มส.' : 'มีรายการต่ำกว่าเกณฑ์');
       }
 
       const stuSdq = sdqAssessments.find((item) => item.studentId === stu.id);
       if (stuSdq && (stuSdq.overallStatus === 'risk' || stuSdq.overallStatus === 'problem')) {
-        reasons.push(stuSdq.overallStatus === 'problem' ? 'SDQ มีปัญหา' : 'SDQ กลุ่มเสี่ยง');
+        reasons.push(
+          isSchool
+            ? stuSdq.overallStatus === 'problem'
+              ? 'SDQ มีปัญหา'
+              : 'SDQ กลุ่มเสี่ยง'
+            : stuSdq.overallStatus === 'problem'
+              ? 'ประเมินพฤติกรรม: ควรดูแลเร่งด่วน'
+              : 'ประเมินพฤติกรรม: กลุ่มเฝ้าระวัง'
+        );
       }
 
       const stuAtt = attendance.filter((a) => a.studentId === stu.id && a.userType !== 'teacher');
       if (stuAtt.length > 0) {
         const present = stuAtt.filter((a) => a.status === 'present' || a.status === 'late' || a.status === 'leave' || a.status === 'sick').length;
         if ((present / stuAtt.length) * 100 < 80) {
-          reasons.push('เวลาเรียน < 80%');
+          reasons.push(isSchool ? 'เวลาเรียน < 80%' : 'เวลาเข้าร่วม < 80%');
         }
       }
 
@@ -261,13 +271,13 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
           .filter((b) => b.studentId === stu.id)
           .reduce((acc, b) => acc + (b.type === 'merit' ? Math.abs(b.points) : -Math.abs(b.points)), 0);
       if (netBehavior < 85) {
-        reasons.push('คะแนนพฤติกรรม < 85');
+        reasons.push(isSchool ? 'คะแนนพฤติกรรม < 85' : 'คะแนนวินัย/พฤติกรรม < 85');
       }
 
       map.set(stu.id, { needsAttention: reasons.length > 0, reasons });
     });
     return map;
-  }, [academicYear, attendance, behaviorRecords, courses, grades, sdqAssessments, semester, students, systemConfig.gradingSystem]);
+  }, [academicYear, attendance, behaviorRecords, courses, grades, isSchool, sdqAssessments, semester, students, systemConfig.gradingSystem]);
 
   const filteredStudents = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -665,8 +675,10 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
     const fullName = `${getStudentShortPrefixTh(selectedStudent)} ${selectedStudent.firstNameTh} ${selectedStudent.lastNameTh}`.trim();
 
     const academicPhrase = academicSummary.hideGpaCalculations
-      ? `มีคะแนนเฉลี่ยรายวิชา ${academicSummary.averageRawScore ?? 0}% (${getRawScoreFeedback(academicSummary.averageRawScore).labelTh})`
-      : `มีผลการเรียนเฉลี่ยภาคเรียน (GPA) ${academicSummary.termGpa?.toFixed(2) ?? '0.00'} และสะสม (GPAX) ${academicSummary.gpax?.toFixed(2) ?? '0.00'}`;
+      ? `มีคะแนนเฉลี่ย ${academicSummary.averageRawScore ?? 0}% (${getRawScoreFeedback(academicSummary.averageRawScore).labelTh})`
+      : isSchool
+        ? `มีผลการเรียนเฉลี่ยภาคเรียน (GPA) ${academicSummary.termGpa?.toFixed(2) ?? '0.00'} และสะสม (GPAX) ${academicSummary.gpax?.toFixed(2) ?? '0.00'}`
+        : `มีผลประเมินเฉลี่ยรอบปัจจุบัน ${academicSummary.termGpa?.toFixed(2) ?? '0.00'} และสะสม ${academicSummary.gpax?.toFixed(2) ?? '0.00'}`;
 
     const weakSubjects = cycleGradeEntries
       .filter((e) => !e.resolved.passed || e.grade.totalScore < 60)
@@ -681,39 +693,47 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
 
     const indicatorPhrase =
       indicatorSummaries.failedIndicators > 0
-        ? `ผ่านตัวชี้วัด ${indicatorSummaries.passedIndicators}/${indicatorSummaries.totalIndicators} ตัวชี้วัด (${indicatorRate}%) ควรซ่อมเสริมตัวชี้วัดที่ยังไม่ผ่านจำนวน ${indicatorSummaries.failedIndicators} ตัวชี้วัด`
-        : `ผ่านตัวชี้วัดตามหลักสูตร ${indicatorSummaries.passedIndicators}/${indicatorSummaries.totalIndicators} ตัวชี้วัด (${indicatorRate}%)`;
+        ? `ผ่านตัวชี้วัด ${indicatorSummaries.passedIndicators}/${indicatorSummaries.totalIndicators} ตัวชี้วัด (${indicatorRate}%) ควรพัฒนาเพิ่มเติมตัวชี้วัดที่ยังไม่ผ่านจำนวน ${indicatorSummaries.failedIndicators} ตัวชี้วัด`
+        : `ผ่านตัวชี้วัดตามเกณฑ์ ${indicatorSummaries.passedIndicators}/${indicatorSummaries.totalIndicators} ตัวชี้วัด (${indicatorRate}%)`;
 
-    const attPhrase =
-      studentAttendanceSummary.attendancePercent >= 90
+    const attPhrase = isSchool
+      ? studentAttendanceSummary.attendancePercent >= 90
         ? `มีเวลาเรียนสม่ำเสมอ ${studentAttendanceSummary.attendancePercent}%`
         : studentAttendanceSummary.attendancePercent >= 80
-        ? `มีเวลาเรียน ${studentAttendanceSummary.attendancePercent}% (ผ่านเกณฑ์ 80%)`
-        : `ควรติดตามเวลาเรียนอย่างใกล้ชิด (ปัจจุบัน ${studentAttendanceSummary.attendancePercent}% เสี่ยง มส.)`;
+          ? `มีเวลาเรียน ${studentAttendanceSummary.attendancePercent}% (ผ่านเกณฑ์ 80%)`
+          : `ควรติดตามเวลาเรียนอย่างใกล้ชิด (ปัจจุบัน ${studentAttendanceSummary.attendancePercent}% เสี่ยง มส.)`
+      : studentAttendanceSummary.attendancePercent >= 90
+        ? `มีเวลาเข้าร่วมสม่ำเสมอ ${studentAttendanceSummary.attendancePercent}%`
+        : studentAttendanceSummary.attendancePercent >= 80
+          ? `มีเวลาเข้าร่วม ${studentAttendanceSummary.attendancePercent}% (ผ่านเกณฑ์ 80%)`
+          : `ควรติดตามการเข้าร่วมอย่างใกล้ชิด (ปัจจุบัน ${studentAttendanceSummary.attendancePercent}% ต่ำกว่าเกณฑ์ 80%)`;
 
-    const behPhrase = `คะแนนความประพฤติสุทธิ ${studentBehavior.netScore} คะแนน` +
+    const behPhrase =
+      `${isSchool ? 'คะแนนความประพฤติสุทธิ' : 'คะแนนวินัย/พฤติกรรมสุทธิ'} ${studentBehavior.netScore} คะแนน` +
       (latestSdq
-        ? ` และผลประเมิน SDQ อยู่ในเกณฑ์${
+        ? ` และผลประเมิน${isSchool ? ' SDQ ' : 'พฤติกรรม'}อยู่ในเกณฑ์${
             latestSdq.overallStatus === 'normal'
               ? 'ปกติ'
               : latestSdq.overallStatus === 'risk'
-              ? 'กลุ่มเสี่ยง (ควรให้คำปรึกษาเชิงรุก)'
-              : 'มีปัญหา (ควรส่งต่อแนะแนว/ดูแลใกล้ชิด)'
+                ? 'กลุ่มเสี่ยง (ควรให้คำปรึกษาเชิงรุก)'
+                : 'มีประเด็นต้องดูแล (ควรติดตามใกล้ชิด)'
           }`
         : '');
 
     const supportSuffix =
       weakSubjects.length > 0
-        ? ` แนะนำเสริมทักษะเพิ่มเติมในรายวิชา ${weakSubjects.join(' และ ')} ร่วมกับผู้ปกครองอย่างต่อเนื่อง`
+        ? ` แนะนำเสริมทักษะเพิ่มเติมใน${terms.course} ${weakSubjects.join(' และ ')} ร่วมกับ${terms.guardian}อย่างต่อเนื่อง`
         : ' ขอชื่นชมความรับผิดชอบและส่งเสริมให้พัฒนาศักยภาพต่อเนื่อง';
 
-    const synthesized = `${fullName} ${academicPhrase} ${indicatorPhrase} ด้านวินัยและการเข้าเรียน${attPhrase} โดยมี${behPhrase}.${supportSuffix}`;
+    const synthesized = `${fullName} ${academicPhrase} ${indicatorPhrase} ด้านวินัยและการเข้าร่วม${attPhrase} โดยมี${behPhrase}.${supportSuffix}`;
 
     updateSelectedStudentQual((prev) => ({
       ...prev,
       homeroomComment: synthesized,
     }));
-    setActionFeedback('สังเคราะห์บันทึกครูประจำชั้นจากข้อมูลเกรด ตัวชี้วัด เวลาเรียน และพฤติกรรมเรียบร้อยแล้ว');
+    setActionFeedback(
+      `สังเคราะห์บันทึก${terms.homeroomLeader}จากข้อมูลผลประเมิน ตัวชี้วัด เวลาเข้าร่วม และพฤติกรรมเรียบร้อยแล้ว`
+    );
   };
 
   const handleSaveQuickBehavior = (e: React.FormEvent) => {
@@ -729,8 +749,10 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
       type: quickBehType,
       points: Math.abs(Number(quickBehPoints) || 5),
       category: quickBehCategory.trim() || (quickBehType === 'merit' ? 'ทำความดี' : 'ตักเตือนพฤติกรรม'),
-      notes: quickBehNotes.trim() || 'บันทึกจากสมุดบันทึกพัฒนาคุณภาพผู้เรียน (ครูประจำชั้น)',
-      recordedBy: currentUser?.fullNameTh || currentUser?.fullNameEn || 'ครูประจำชั้น',
+      notes:
+        quickBehNotes.trim() ||
+        `บันทึกจากสมุดบันทึกพัฒนา${isSchool ? 'คุณภาพผู้เรียน' : terms.member} (${terms.homeroomLeader})`,
+      recordedBy: currentUser?.fullNameTh || currentUser?.fullNameEn || terms.homeroomLeader,
     };
     onAddBehaviorRecord(newRecord);
     setQuickBehNotes('');
@@ -741,18 +763,18 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
   const handleExportCsv = () => {
     if (!selectedStudent || !academicSummary) return;
     const headers = [
-      'รหัสนักเรียน',
+      terms.memberIdLabel,
       'ชื่อ-นามสกุล',
-      'ชั้น/ห้อง',
-      'GPAX',
-      'เวลาเรียน (%)',
+      isSchool ? 'ชั้น/ห้อง' : `${terms.group}/${terms.groupSub}`,
+      isSchool ? 'GPAX' : 'ผลประเมินรวม',
+      isSchool ? 'เวลาเรียน (%)' : 'เวลาเข้าร่วม (%)',
       'ตัวชี้วัดผ่าน/ทั้งหมด',
-      'คะแนนความประพฤติสุทธิ',
-      'สถานะ SDQ',
+      isSchool ? 'คะแนนความประพฤติสุทธิ' : 'คะแนนวินัยสุทธิ',
+      isSchool ? 'สถานะ SDQ' : 'สถานะประเมินพฤติกรรม',
       'คุณลักษณะอันพึงประสงค์',
       'การอ่าน คิดวิเคราะห์ เขียน',
       'สมรรถนะ 5 ด้าน',
-      'ความเห็นครูประจำชั้น',
+      `ความเห็น${terms.homeroomLeader}`,
     ];
     const row = [
       `"${selectedStudent.studentIdNumber}"`,
@@ -773,7 +795,10 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `สมุดพัฒนาคุณภาพผู้เรียน_${selectedStudent.studentIdNumber}.csv`);
+    link.setAttribute(
+      'download',
+      `${isSchool ? 'สมุดพัฒนาคุณภาพผู้เรียน' : `สมุดพัฒนาทักษะ_${terms.member}`}_${selectedStudent.studentIdNumber}.csv`
+    );
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -784,7 +809,7 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
     if (!printSheetRef.current || !selectedStudent) return;
     printHtmlElementInIsolatedFrame(
       printSheetRef.current.innerHTML,
-      `สมุดบันทึกพัฒนาคุณภาพผู้เรียน_${selectedStudent.studentIdNumber}`
+      `${isSchool ? 'สมุดบันทึกพัฒนาคุณภาพผู้เรียน' : `สมุดพัฒนาทักษะและผลงาน_${terms.member}`}_${selectedStudent.studentIdNumber}`
     );
   };
 
@@ -793,7 +818,7 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
   if (!selectedStudent) {
     return (
       <div className="p-8 text-center rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] text-sm text-[var(--color-text-muted)]">
-        ไม่พบข้อมูลนักเรียนในระบบ
+        ไม่พบข้อมูล{terms.member}ในระบบ
       </div>
     );
   }
@@ -808,7 +833,11 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
         compact
         noPrint
         kicker={lang === 'th' ? moduleGroup.labelTh : moduleGroup.labelEn}
-        title="สมุดบันทึกพัฒนาคุณภาพผู้เรียน (รายบุคคลรอบด้าน)"
+        title={
+          isSchool
+            ? 'สมุดบันทึกพัฒนาคุณภาพผู้เรียน (รายบุคคลรอบด้าน)'
+            : `สมุดบันทึกพัฒนาทักษะและผลงาน${terms.member} (รายบุคคล)`
+        }
         icon={<FutureNavIcon tab="student_development_book" size={20} active />}
         actions={
           <>
@@ -840,7 +869,7 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
                   ? [
                       {
                         id: 'core_report_card',
-                        label: 'Report Card วิชาพื้นฐาน',
+                        label: isSchool ? 'Report Card วิชาพื้นฐาน' : `รายงานผล${terms.course}หลัก`,
                         icon: <Award className="w-3.5 h-3.5 tone-text" />,
                         dividerBefore: true,
                         onClick: () => onOpenCoreReportCard(selectedStudent.id),
@@ -851,7 +880,7 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
                   ? [
                       {
                         id: 'qualitative_summary',
-                        label: 'สรุปคุณลักษณะฯ รายชั้น',
+                        label: isSchool ? 'สรุปคุณลักษณะฯ รายชั้น' : `สรุปผลประเมินราย${terms.group}`,
                         icon: <ClipboardCheck className="w-3.5 h-3.5" />,
                         onClick: onOpenQualitativeSummary,
                       },
@@ -861,7 +890,7 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
                   ? [
                       {
                         id: 'pp1_report_card',
-                        label: 'ใบรายงานผล (ปพ.1)',
+                        label: isSchool ? 'ใบรายงานผล (ปพ.1)' : terms.evaluationDoc,
                         icon: <FileText className="w-3.5 h-3.5" />,
                         onClick: () => onOpenReportCard(selectedStudent),
                       },
@@ -888,7 +917,7 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="ค้นหานักเรียน (ชื่อ รหัส เลข ปชช. ห้อง)..."
+            placeholder={`ค้นหา${terms.member} (ชื่อ รหัส เลข ปชช. ${terms.groupSub})...`}
             className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] py-1.5 pl-8 pr-7 text-xs text-[var(--color-text-title)] outline-none focus:border-[var(--tone)]"
           />
           {searchTerm && (
@@ -904,12 +933,12 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
         </div>
 
         <select
-          aria-label="กรองห้องเรียน"
+          aria-label={`กรอง${terms.groupSub}`}
           value={roomFilter}
           onChange={(e) => setRoomFilter(e.target.value)}
           className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-2.5 py-1.5 text-xs text-[var(--color-text-title)] sm:w-auto"
         >
-          <option value="all">ทุกห้อง ({students.length} คน)</option>
+          <option value="all">ทุก{terms.groupSub} ({students.length} คน)</option>
           {roomOptions.map((room) => (
             <option key={room} value={room}>
               {room}
@@ -937,13 +966,13 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
         </div>
 
         <select
-          aria-label="เลือกนักเรียน"
+          aria-label={`เลือก${terms.member}`}
           value={selectedStudent.id}
           onChange={(e) => setSelectedStudentId(e.target.value)}
           className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-text-title)] sm:min-w-[220px] sm:flex-1"
         >
           {filteredStudents.length === 0 ? (
-            <option value={selectedStudent.id}>ไม่พบนักเรียนที่ตรงเงื่อนไข</option>
+            <option value={selectedStudent.id}>ไม่พบ{terms.member}ที่ตรงเงื่อนไข</option>
           ) : (
             filteredStudents.map((stu) => {
               const flagged = studentRiskLookup.get(stu.id)?.needsAttention;
@@ -1086,10 +1115,20 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
         <div ref={printSheetRef} className="space-y-4">
           {/* Print Header */}
           <div className="hidden print:block border-b-2 border-slate-900 pb-3 text-center">
-            <p className="text-xs font-bold">สมุดบันทึกพัฒนาคุณภาพผู้เรียนรายบุคคล (สำหรับครูประจำชั้น / งานแนะแนว)</p>
-            <h2 className="text-lg font-extrabold">โรงเรียน{school?.nameTh || systemConfig.schoolNameTh}</h2>
+            <p className="text-xs font-bold">
+              {isSchool
+                ? 'สมุดบันทึกพัฒนาคุณภาพผู้เรียนรายบุคคล (สำหรับครูประจำชั้น / งานแนะแนว)'
+                : `สมุดบันทึกพัฒนาทักษะและผลงาน${terms.member}รายบุคคล (สำหรับ${terms.homeroomLeader})`}
+            </p>
+            <h2 className="text-lg font-extrabold">
+              {isSchool
+                ? `โรงเรียน${school?.nameTh || systemConfig.schoolNameTh}`
+                : school?.nameTh || systemConfig.schoolNameTh || terms.orgUnit}
+            </h2>
             <p className="text-xs">
-              {formatSemesterLabel(semester)} ปีการศึกษา {academicYear}
+              {isSchool
+                ? `${formatSemesterLabel(semester)} ${terms.termYearLabel} ${academicYear}`
+                : `${terms.termSemesterLabel} ${semester} · ${terms.termYearLabel} ${academicYear}`}
             </p>
           </div>
 
@@ -1128,11 +1167,15 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
                     {selectedStudent.academicTrack && (
                       <>
                         <span aria-hidden="true">·</span>
-                        <span>แผนการเรียน: {selectedStudent.academicTrack}</span>
+                        <span>
+                          {isSchool ? 'แผนการเรียน' : 'สายงาน/หลักสูตร'}: {selectedStudent.academicTrack}
+                        </span>
                       </>
                     )}
                     <span aria-hidden="true">·</span>
-                    <span>ผู้ปกครอง: {selectedStudent.guardianName} ({selectedStudent.guardianPhone})</span>
+                    <span>
+                      {terms.guardian}: {selectedStudent.guardianName} ({selectedStudent.guardianPhone})
+                    </span>
                   </div>
                 </div>
               </div>
@@ -1150,7 +1193,9 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
                   </div>
                 )}
                 <div className="text-[11px] text-[var(--color-text-muted)] tabular-nums">
-                  ภาระงานส่งแล้ว {studentHomeworkStats.submittedOrGraded}/{studentHomeworkStats.total} ชิ้น · เข้าห้องพยาบาล {studentInfirmaryCount} ครั้ง
+                  {isSchool
+                    ? `ภาระงานส่งแล้ว ${studentHomeworkStats.submittedOrGraded}/${studentHomeworkStats.total} ชิ้น · เข้าห้องพยาบาล ${studentInfirmaryCount} ครั้ง`
+                    : `${terms.task}ส่งแล้ว ${studentHomeworkStats.submittedOrGraded}/${studentHomeworkStats.total} ชิ้น · เข้ารับบริการ${terms.infirmaryTitle} ${studentInfirmaryCount} ครั้ง`}
                 </div>
               </div>
             </div>
@@ -1159,24 +1204,26 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 tabular-nums">
               <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-3 space-y-1">
                 <div className="text-[11px] text-[var(--color-text-muted)] flex items-center justify-between">
-                  <span>๑. ผลสัมฤทธิ์ทางการเรียน</span>
+                  <span>๑. {isSchool ? 'ผลสัมฤทธิ์ทางการเรียน' : terms.evaluation}</span>
                   <Award className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                 </div>
                 <div className="text-xl font-extrabold font-mono text-[var(--color-text-title)]">
                   {academicSummary?.hideGpaCalculations
                     ? `${academicSummary.averageRawScore ?? 0}%`
-                    : `GPAX ${(academicSummary?.gpax ?? 0).toFixed(2)}`}
+                    : `${isSchool ? 'GPAX' : 'คะแนนรวม'} ${(academicSummary?.gpax ?? 0).toFixed(2)}`}
                 </div>
                 <div className="text-[11px] text-[var(--color-text-body)]">
                   {academicSummary?.hideGpaCalculations
                     ? getRawScoreFeedback(academicSummary.averageRawScore).labelTh
-                    : `GPA ภาคเรียน: ${(academicSummary?.termGpa ?? 0).toFixed(2)} · ประเมินแล้ว ${cycleGradeEntries.length} วิชา`}
+                    : isSchool
+                      ? `GPA ภาคเรียน: ${(academicSummary?.termGpa ?? 0).toFixed(2)} · ประเมินแล้ว ${cycleGradeEntries.length} วิชา`
+                      : `คะแนนเฉลี่ยรอบนี้: ${(academicSummary?.termGpa ?? 0).toFixed(2)} · ประเมินแล้ว ${cycleGradeEntries.length} รายการ`}
                 </div>
               </div>
 
               <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-3 space-y-1">
                 <div className="text-[11px] text-[var(--color-text-muted)] flex items-center justify-between">
-                  <span>๒. สถิติตัวชี้วัดตามหลักสูตร</span>
+                  <span>๒. {isSchool ? 'สถิติตัวชี้วัดตามหลักสูตร' : 'สถิติตัวชี้วัดสมรรถนะ/ทักษะ'}</span>
                   <ListChecks className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 </div>
                 <div className="text-xl font-extrabold font-mono text-[var(--color-text-title)]">
@@ -1195,8 +1242,10 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
                   ) : (
                     <span>
                       {indicatorSummaries.recordedRealCourses > 0
-                        ? `บันทึกคะแนนจริง ${indicatorSummaries.recordedRealCourses} วิชา`
-                        : 'เทียบเกณฑ์มาตรฐาน สพฐ.'}
+                        ? `บันทึกคะแนนจริง ${indicatorSummaries.recordedRealCourses} ${isSchool ? 'วิชา' : 'รายการ'}`
+                        : isSchool
+                          ? 'เทียบเกณฑ์มาตรฐาน สพฐ.'
+                          : `เทียบเกณฑ์มาตรฐาน${terms.orgUnit}`}
                     </span>
                   )}
                 </div>
@@ -1204,7 +1253,7 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
 
               <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-3 space-y-1">
                 <div className="text-[11px] text-[var(--color-text-muted)] flex items-center justify-between">
-                  <span>๓. เวลาเรียนและการเข้าเรียน</span>
+                  <span>๓. {isSchool ? 'เวลาเรียนและการเข้าเรียน' : 'สถิติเวลาเข้าร่วม & ปฏิบัติงาน'}</span>
                   <Clock className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
                 </div>
                 <div className="text-xl font-extrabold font-mono text-[var(--color-text-title)]">
@@ -1214,21 +1263,25 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
                   {studentAttendanceSummary.totalRecords > 0
                     ? `มา ${studentAttendanceSummary.presentCount} · สาย ${studentAttendanceSummary.lateCount} · ลา ${studentAttendanceSummary.sickCount + studentAttendanceSummary.leaveCount} · ขาด ${studentAttendanceSummary.absentCount}`
                     : studentAttendanceSummary.isAtRiskMs
-                    ? 'เสี่ยง มส. (< 80%)'
-                    : 'มีสิทธิ์สอบตามเกณฑ์ (≥ 80%)'}
+                      ? isSchool
+                        ? 'เสี่ยง มส. (< 80%)'
+                        : 'ต่ำกว่าเกณฑ์ (< 80%)'
+                      : isSchool
+                        ? 'มีสิทธิ์สอบตามเกณฑ์ (≥ 80%)'
+                        : 'ผ่านเกณฑ์เวลา (≥ 80%)'}
                 </div>
               </div>
 
               <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-3 space-y-1">
                 <div className="text-[11px] text-[var(--color-text-muted)] flex items-center justify-between">
-                  <span>๔. พฤติกรรม &amp; คัดกรอง SDQ</span>
+                  <span>๔. {isSchool ? 'พฤติกรรม & คัดกรอง SDQ' : 'วินัย พฤติกรรม & ประเมินสุขภาวะ'}</span>
                   <HeartHandshake className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                 </div>
                 <div className="text-xl font-extrabold font-mono text-[var(--color-text-title)]">
                   {studentBehavior.netScore} คะแนน
                 </div>
                 <div className="text-[11px] text-[var(--color-text-body)]">
-                  ดี +{studentBehavior.meritPoints} / หัก -{studentBehavior.demeritPoints} · SDQ:{' '}
+                  ดี +{studentBehavior.meritPoints} / หัก -{studentBehavior.demeritPoints} · {isSchool ? 'SDQ' : 'ผลประเมิน'}:{' '}
                   <span
                     className={
                       latestSdq?.overallStatus === 'problem'
@@ -1243,7 +1296,9 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
                         ? 'ปกติ'
                         : latestSdq.overallStatus === 'risk'
                         ? 'กลุ่มเสี่ยง'
-                        : 'มีปัญหา'
+                        : isSchool
+                          ? 'มีปัญหา'
+                          : 'ควรดูแลใกล้ชิด'
                       : 'รอคัดกรอง'}
                   </span>
                 </div>
@@ -1255,7 +1310,10 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
           <section className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] overflow-hidden">
             <div className="px-4 py-3 border-b border-[var(--color-border)] flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-[var(--color-text-title)]">
-                ส่วนที่ ๑ · ข้อมูลเกรดและเวลาเรียนรายวิชา ({cycleGradeEntries.length} วิชา)
+                ส่วนที่ ๑ ·{' '}
+                {isSchool
+                  ? `ข้อมูลเกรดและเวลาเรียนรายวิชา (${cycleGradeEntries.length} วิชา)`
+                  : `ข้อมูลผลประเมินและเวลาเข้าร่วมตาม${terms.course} (${cycleGradeEntries.length} รายการ)`}
               </h3>
               <span className="text-[11px] text-[var(--color-text-muted)]">
                 คุณลักษณะฯ: <strong className="text-[var(--color-text-title)]">{studentQualSummary.attrLabel}</strong> · อ่าน คิดวิเคราะห์ เขียน: <strong className="text-[var(--color-text-title)]">{studentQualSummary.readingLabel}</strong>
@@ -1266,14 +1324,14 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
             <table className="table-comfortable w-full text-xs text-left border-collapse">
                 <thead className="bg-[var(--color-card-subtle)] border-b border-[var(--color-border)] text-[var(--color-text-title)] font-semibold">
                   <tr>
-                    <th className="py-2 px-3">รหัสวิชา</th>
-                    <th className="py-2 px-3">รายวิชา / กลุ่มสาระฯ</th>
-                    <th className="py-2 px-2 text-center">หน่วยกิต</th>
-                    <th className="py-2 px-2 text-right">เก็บ/กลางภาค</th>
-                    <th className="py-2 px-2 text-right">ปลายภาค</th>
+                    <th className="py-2 px-3">{isSchool ? 'รหัสวิชา' : 'รหัสหลักสูตร'}</th>
+                    <th className="py-2 px-3">{isSchool ? 'รายวิชา / กลุ่มสาระฯ' : `${terms.course} / หมวดหมู่`}</th>
+                    <th className="py-2 px-2 text-center">{isSchool ? 'หน่วยกิต' : 'น้ำหนัก'}</th>
+                    <th className="py-2 px-2 text-right">{isSchool ? 'เก็บ/กลางภาค' : 'ระหว่างรอบ'}</th>
+                    <th className="py-2 px-2 text-right">{isSchool ? 'ปลายภาค' : 'ประเมินสรุป'}</th>
                     <th className="py-2 px-2 text-right">รวม (%)</th>
-                    <th className="py-2 px-2 text-center">เกรด / ผลประเมิน</th>
-                    <th className="py-2 px-2 text-right">เวลาเรียน (%)</th>
+                    <th className="py-2 px-2 text-center">{isSchool ? 'เกรด / ผลประเมิน' : 'ระดับ / ผลประเมิน'}</th>
+                    <th className="py-2 px-2 text-right">{isSchool ? 'เวลาเรียน (%)' : 'เวลาเข้าร่วม (%)'}</th>
                     <th className="py-2 px-3">สถานะการติดตาม</th>
                   </tr>
                 </thead>
@@ -1281,7 +1339,9 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
                   {cycleGradeEntries.length === 0 ? (
                     <tr>
                       <td colSpan={9} className="py-6 text-center text-[var(--color-text-muted)]">
-                        ยังไม่มีบันทึกคะแนนรายวิชาของนักเรียนในภาคเรียน/ปีการศึกษานี้
+                        {isSchool
+                          ? 'ยังไม่มีบันทึกคะแนนรายวิชาของนักเรียนในภาคเรียน/ปีการศึกษานี้'
+                          : `ยังไม่มีบันทึกผลประเมินของ${terms.member}ใน${terms.termSemesterLabel}/${terms.termYearLabel}นี้`}
                       </td>
                     </tr>
                   ) : (
@@ -1339,16 +1399,24 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
                               label={
                                 needsRemedial
                                   ? courseAtt.isAtRiskMs
-                                    ? 'เสี่ยง มส.'
-                                    : 'ซ่อมเสริม'
+                                    ? isSchool
+                                      ? 'เสี่ยง มส.'
+                                      : 'เวลาต่ำกว่าเกณฑ์'
+                                    : isSchool
+                                      ? 'ซ่อมเสริม'
+                                      : 'พัฒนาเพิ่มเติม'
                                   : 'ผ่านเกณฑ์'
                               }
                               title={
                                 needsRemedial
                                   ? courseAtt.isAtRiskMs
-                                    ? 'เสี่ยง มส. / ติดตามเวลาเรียน'
-                                    : 'ควรจัดซ่อมเสริม'
-                                  : 'ผ่านเกณฑ์การประเมินรายวิชา'
+                                    ? isSchool
+                                      ? 'เสี่ยง มส. / ติดตามเวลาเรียน'
+                                      : 'เวลาเข้าร่วมต่ำกว่าเกณฑ์'
+                                    : isSchool
+                                      ? 'ควรจัดซ่อมเสริม'
+                                      : 'ควรพัฒนาทักษะเพิ่มเติม'
+                                  : 'ผ่านเกณฑ์การประเมิน'
                               }
                             />
                           </td>
@@ -1368,7 +1436,7 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
               <div className="px-4 py-3 border-b border-[var(--color-border)] flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-bold text-[var(--color-text-title)]">
-                    ส่วนที่ ๒ · ผลการประเมินตัวชี้วัดรายวิชา
+                    ส่วนที่ ๒ · ผลการประเมินตัวชี้วัด{isSchool ? 'รายวิชา' : terms.course}
                   </h3>
                   <p className="text-[11px] text-[var(--color-text-muted)]">
                     {loadingIndicators
@@ -1399,7 +1467,7 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
               <div className="divide-y divide-[var(--color-border)] max-h-[460px] overflow-y-auto print:max-h-none print:overflow-visible">
                 {indicatorSummaries.byCourse.length === 0 ? (
                   <div className="p-6 text-center text-xs text-[var(--color-text-muted)]">
-                    ไม่พบรายวิชาที่ลงทะเบียนของนักเรียนคนนี้
+                    ไม่พบ{terms.course}ที่ลงทะเบียนของ{terms.member}คนนี้
                   </div>
                 ) : (
                   indicatorSummaries.byCourse.map((cs) => {
@@ -1421,7 +1489,12 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
                               {cs.course.titleTh}
                             </span>
                             <span className="ml-2 text-[11px] text-[var(--color-text-muted)]">
-                              · {cs.areaShortTh} · {cs.isRecordedReal ? 'คะแนนตัวชี้วัดจริง' : 'เกณฑ์ สพฐ. (หน่วย 1–3)'}
+                              · {cs.areaShortTh} ·{' '}
+                              {cs.isRecordedReal
+                                ? 'คะแนนตัวชี้วัดจริง'
+                                : isSchool
+                                  ? 'เกณฑ์ สพฐ. (หน่วย 1–3)'
+                                  : `เกณฑ์มาตรฐาน${terms.orgUnit} (ชุด 1–3)`}
                             </span>
                           </div>
                           <div className="flex items-center gap-2 shrink-0 text-[11px] tabular-nums">
@@ -1497,10 +1570,13 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
               <div className="px-4 py-3 border-b border-[var(--color-border)] flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-bold text-[var(--color-text-title)]">
-                    ส่วนที่ ๓ · บันทึกพฤติกรรม วินัย และผลคัดกรอง SDQ
+                    ส่วนที่ ๓ ·{' '}
+                    {isSchool
+                      ? 'บันทึกพฤติกรรม วินัย และผลคัดกรอง SDQ'
+                      : 'บันทึกวินัย พฤติกรรม และการประเมินสุขภาวะ'}
                   </h3>
                   <p className="text-[11px] text-[var(--color-text-muted)] tabular-nums">
-                    ความประพฤติสุทธิ {studentBehavior.netScore} คะแนน ({studentBehavior.records.length} รายการ)
+                    {isSchool ? 'ความประพฤติสุทธิ' : 'คะแนนวินัยสุทธิ'} {studentBehavior.netScore} คะแนน ({studentBehavior.records.length} รายการ)
                   </p>
                 </div>
                 {onOpenBehaviorSdq && (
@@ -1509,7 +1585,7 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
                     onClick={onOpenBehaviorSdq}
                     className="text-xs font-semibold text-[var(--color-primary-text)] hover:underline cursor-pointer print:hidden whitespace-nowrap"
                   >
-                    เปิดระบบดูแลช่วยเหลือ &amp; SDQ
+                    {isSchool ? 'เปิดระบบดูแลช่วยเหลือ & SDQ' : `เปิด${terms.careTitle}`}
                   </button>
                 )}
               </div>
@@ -1520,7 +1596,11 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="font-bold text-[var(--color-text-title)] flex items-center gap-1.5">
                       <HeartPulse className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                      <span>แบบประเมินพฤติกรรมเด็ก (SDQ ๕ ด้าน)</span>
+                      <span>
+                        {isSchool
+                          ? 'แบบประเมินพฤติกรรมเด็ก (SDQ ๕ ด้าน)'
+                          : 'แบบประเมินพฤติกรรมและสุขภาวะ (๕ มิติ)'}
+                      </span>
                     </span>
                     {latestSdq ? (
                       <span
@@ -1584,7 +1664,7 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
 
                   {studentBehavior.records.length === 0 ? (
                     <div className="py-5 text-center text-xs text-[var(--color-text-muted)] border border-dashed border-[var(--color-border)] rounded-lg">
-                      ยังไม่มีประวัติบันทึกพฤติกรรมเพิ่มเติมสำหรับนักเรียนคนนี้
+                      ยังไม่มีประวัติบันทึกพฤติกรรมเพิ่มเติมสำหรับ{terms.member}คนนี้
                     </div>
                   ) : (
                     <div className="divide-y divide-[var(--color-border)] border border-[var(--color-border)] rounded-lg max-h-64 overflow-y-auto print:max-h-none print:overflow-visible">
@@ -1636,10 +1716,13 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] pb-3">
               <div>
                 <h3 className="text-sm font-bold text-[var(--color-text-title)]">
-                  ส่วนที่ ๔ · สรุปผลพัฒนาการตามเกณฑ์ สพฐ. และบันทึกข้อเสนอแนะครูประจำชั้น (ซิงค์กับ ปพ.๕ / ปพ.๖ / ปพ.๑)
+                  ส่วนที่ ๔ ·{' '}
+                  {isSchool
+                    ? 'สรุปผลพัฒนาการตามเกณฑ์ สพฐ. และบันทึกข้อเสนอแนะครูประจำชั้น (ซิงค์กับ ปพ.๕ / ปพ.๖ / ปพ.๑)'
+                    : `สรุปผลประเมินสมรรถนะและบันทึกข้อเสนอแนะ${terms.homeroomLeader}`}
                 </h3>
                 <p className="text-[11px] text-[var(--color-text-muted)]">
-                  ผลประเมินคุณลักษณะฯ ๘ ประการ, การอ่าน คิดวิเคราะห์ เขียน ๕ มิติ, สมรรถนะสำคัญ ๕ ด้าน และกิจกรรมพัฒนาผู้เรียน
+                  ผลประเมินคุณลักษณะฯ ๘ ประการ, การอ่าน คิดวิเคราะห์ เขียน ๕ มิติ, สมรรถนะสำคัญ ๕ ด้าน และกิจกรรมพัฒนา{terms.member}
                 </p>
               </div>
               {canEdit && (
@@ -1658,7 +1741,7 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
                     className="btn-tool-tone px-2.5 py-1 text-xs whitespace-nowrap"
                   >
                     <Sparkles className="w-3.5 h-3.5 tone-text" />
-                    <span>สังเคราะห์ความเห็นครูประจำชั้น</span>
+                    <span>สังเคราะห์ความเห็น{terms.homeroomLeader}</span>
                   </button>
                 </div>
               )}
@@ -1678,13 +1761,13 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
                 </div>
               </div>
               <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-3">
-                <div className="text-[11px] text-[var(--color-text-muted)]">สมรรถนะสำคัญของผู้เรียน ๕ ด้าน</div>
+                <div className="text-[11px] text-[var(--color-text-muted)]">สมรรถนะสำคัญของ{terms.member} ๕ ด้าน</div>
                 <div className="text-sm font-bold text-emerald-700 dark:text-emerald-300 mt-0.5">
                   {studentQualSummary.compLabel}
                 </div>
               </div>
               <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-3">
-                <div className="text-[11px] text-[var(--color-text-muted)]">กิจกรรมพัฒนาผู้เรียน</div>
+                <div className="text-[11px] text-[var(--color-text-muted)]">กิจกรรมพัฒนา{terms.member}</div>
                 <div className="text-sm font-bold text-emerald-700 dark:text-emerald-300 mt-0.5">
                   {studentQualSummary.activityResult}
                 </div>
@@ -1760,7 +1843,7 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
 
                   <div className="space-y-1.5 pt-2 border-t border-[var(--color-border)]">
                     <div className="font-bold text-[var(--color-text-title)]">
-                      สมรรถนะสำคัญ ๕ ด้าน &amp; กิจกรรมพัฒนาผู้เรียน
+                      สมรรถนะสำคัญ ๕ ด้าน &amp; กิจกรรมพัฒนา{terms.member}
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                       {MOE_KEY_COMPETENCIES.map((comp, idx) => (
@@ -1819,7 +1902,7 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
                 htmlFor="homeroom-dev-comment"
                 className="block text-xs font-bold text-[var(--color-text-title)]"
               >
-                ความเห็นและข้อเสนอแนะเพื่อพัฒนาผู้เรียนของครูประจำชั้น
+                ความเห็นและข้อเสนอแนะเพื่อพัฒนา{terms.member}ของ{terms.homeroomLeader}
               </label>
               <textarea
                 id="homeroom-dev-comment"
@@ -1832,12 +1915,12 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
                     homeroomComment: e.target.value,
                   }))
                 }
-                placeholder="บันทึกพัฒนาการ จุดเด่น สิ่งที่ควรส่งเสริม หรือคลิก 'สังเคราะห์ความเห็นครูประจำชั้น' เพื่อให้ระบบสรุปจากเกรด ตัวชี้วัด และพฤติกรรมให้อัตโนมัติ..."
+                placeholder={`บันทึกพัฒนาการ จุดเด่น สิ่งที่ควรส่งเสริม หรือคลิก 'สังเคราะห์ความเห็น${terms.homeroomLeader}' เพื่อให้ระบบสรุปจากผลประเมิน ตัวชี้วัด และพฤติกรรมให้อัตโนมัติ...`}
                 className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-2.5 text-xs text-[var(--color-text-title)] focus:outline-none focus:border-[var(--tone)] print:hidden"
               />
               <div className="hidden print:block rounded-lg border border-slate-400 p-3 text-xs leading-relaxed">
                 {studentQual.homeroomComment?.trim() ||
-                  'นักเรียนมีพัฒนาการตามเกณฑ์ของสถานศึกษา และอยู่ระหว่างการติดตามส่งเสริมอย่างต่อเนื่อง'}
+                  `${terms.member}มีพัฒนาการตามเกณฑ์ของ${terms.orgUnit} และอยู่ระหว่างการติดตามส่งเสริมอย่างต่อเนื่อง`}
               </div>
             </div>
 
@@ -1845,17 +1928,17 @@ export const StudentQualityDevelopmentBookView: React.FC<StudentQualityDevelopme
             <div className="hidden print:grid grid-cols-3 gap-6 pt-8 text-center text-xs">
               <div>
                 <div className="h-10 border-b border-dotted border-slate-500 mx-4 mb-1" />
-                <p className="font-bold">ครูประจำชั้น / ครูที่ปรึกษา</p>
+                <p className="font-bold">{terms.homeroomLeader}</p>
                 <p className="text-[11px] text-slate-600">วันที่ ....... / ............ / ...........</p>
               </div>
               <div>
                 <div className="h-10 border-b border-dotted border-slate-500 mx-4 mb-1" />
-                <p className="font-bold">ผู้ปกครอง</p>
+                <p className="font-bold">{terms.guardian}</p>
                 <p className="text-[11px] text-slate-600">วันที่ ....... / ............ / ...........</p>
               </div>
               <div>
                 <div className="h-10 border-b border-dotted border-slate-500 mx-4 mb-1" />
-                <p className="font-bold">หัวหน้าระดับ / ผู้อำนวยการ</p>
+                <p className="font-bold">{isSchool ? 'หัวหน้าระดับ / ผู้อำนวยการ' : terms.adminLabel}</p>
                 <p className="text-[11px] text-slate-600">วันที่ ....... / ............ / ...........</p>
               </div>
             </div>

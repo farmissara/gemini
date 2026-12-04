@@ -2,6 +2,7 @@ import React from 'react';
 import { X } from 'lucide-react';
 import type { AttendanceRecord } from '../../types';
 import AttendancePhoto from '../../components/AttendancePhoto';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface AttendancePhotoDrawerProps {
   record: AttendanceRecord | null;
@@ -9,6 +10,7 @@ interface AttendancePhotoDrawerProps {
 }
 
 export const AttendancePhotoDrawer: React.FC<AttendancePhotoDrawerProps> = ({ record, onClose }) => {
+  const { isSchool, terms } = useOrgTerminology('th');
   if (!record) return null;
 
   return (
@@ -42,7 +44,7 @@ export const AttendancePhotoDrawer: React.FC<AttendancePhotoDrawerProps> = ({ re
           <div className="relative rounded-xl overflow-hidden aspect-4/3 max-h-72 border border-[var(--color-border)] bg-slate-950 flex items-center justify-center">
             <AttendancePhoto src={record.photoUrl} alt="Selfie Zoom" className="w-full h-full object-contain" />
             <div className="absolute bottom-2 left-2 right-2 p-2 rounded-lg bg-black/75 backdrop-blur-md text-white type-meta flex items-center justify-between gap-2">
-              <span className="truncate">{record.location?.geofenceZoneName || 'ประตูโรงเรียน'}</span>
+              <span className="truncate">{record.location?.geofenceZoneName || (isSchool ? 'ประตูโรงเรียน' : `จุดสแกน${terms.orgUnit}`)}</span>
               {typeof record.location?.distanceMeters === 'number' && (
                 <span className="font-mono shrink-0">ระยะห่าง {record.location.distanceMeters} ม.</span>
               )}
@@ -51,14 +53,14 @@ export const AttendancePhotoDrawer: React.FC<AttendancePhotoDrawerProps> = ({ re
 
           <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] divide-y divide-[var(--color-border)]">
             <div className="p-3 flex items-center justify-between gap-2">
-              <span className="type-meta">รหัส / ห้อง</span>
+              <span className="type-meta">รหัส / {isSchool ? 'ห้อง' : terms.groupSub}</span>
               <span className="type-card-title font-mono">
                 {record.studentId} · {record.userDepartmentOrRoom || '-'}
               </span>
             </div>
             <div className="p-3 flex items-center justify-between gap-2">
               <span className="type-meta">หมายเหตุ</span>
-              <span className="type-meta text-right">{record.remarks || 'สแกนประตู'}</span>
+              <span className="type-meta text-right">{record.remarks || (isSchool ? 'สแกนประตู' : 'สแกนจุดลงเวลา')}</span>
             </div>
           </div>
         </div>

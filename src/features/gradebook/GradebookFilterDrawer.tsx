@@ -2,6 +2,7 @@ import React from 'react';
 import { Search, X } from 'lucide-react';
 import type { Course } from '../../types';
 import { courseMatchesTeacherFilter, type CourseTeacherOption } from '../../lib/courseTeacherFilter';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface GradebookFilterDrawerProps {
   courseSearchTerm: string;
@@ -52,6 +53,7 @@ export const GradebookFilterDrawer: React.FC<GradebookFilterDrawerProps> = ({
   onResetPages,
   onResetRoomAndGradeFilters,
 }) => {
+  const { isSchool, terms } = useOrgTerminology('th');
   return (
     <div className="pt-1.5 border-t border-[var(--color-border)] flex flex-wrap items-center gap-1.5">
       <div className="relative w-full sm:w-40 shrink-0">
@@ -60,14 +62,14 @@ export const GradebookFilterDrawer: React.FC<GradebookFilterDrawerProps> = ({
           type="text"
           value={courseSearchTerm}
           onChange={(event) => onChangeCourseSearchTerm(event.target.value)}
-          placeholder={`กรองชื่อวิชา (${courses.length})...`}
+          placeholder={`กรองชื่อ${terms.course} (${courses.length})...`}
           className="w-full h-7 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] pl-6 pr-5 text-xs text-[var(--color-text-title)] outline-none focus:border-[var(--tone)]"
         />
         {courseSearchTerm && (
           <button
             type="button"
             onClick={() => onChangeCourseSearchTerm('')}
-            aria-label="ล้างคำค้นหารายวิชา"
+            aria-label={`ล้างคำค้นหา${terms.course}`}
             className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] hover:text-[var(--color-text-title)] cursor-pointer"
           >
             <X className="w-3 h-3" />
@@ -77,7 +79,7 @@ export const GradebookFilterDrawer: React.FC<GradebookFilterDrawerProps> = ({
 
       {courseTeacherOptions.length > 0 && (
         <select
-          aria-label="กรองวิชาตามรายชื่อครู"
+          aria-label={`กรอง${terms.course}ตามรายชื่อ${terms.leader}`}
           value={courseTeacherFilter}
           onChange={(event) => {
             const nextTeacher = event.target.value;
@@ -100,7 +102,7 @@ export const GradebookFilterDrawer: React.FC<GradebookFilterDrawerProps> = ({
           }}
           className="h-7 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-2 text-xs text-[var(--color-text-title)] outline-none focus:border-[var(--tone)]"
         >
-          <option value="all">ครูผู้สอนทุกคน ({courseTeacherOptions.length})</option>
+          <option value="all">{terms.leaderPlural}ทุกคน ({courseTeacherOptions.length})</option>
           {courseTeacherOptions.map((opt) => (
             <option key={opt.key} value={opt.key}>
               {opt.label} ({opt.count})
@@ -112,7 +114,7 @@ export const GradebookFilterDrawer: React.FC<GradebookFilterDrawerProps> = ({
       {showGradebookStudentFilters && (
         <>
           <select
-            aria-label="กรองระดับชั้น"
+            aria-label={`กรอง${terms.group}`}
             value={gradeLevelFilter}
             onChange={(event) => {
               onChangeGradeLevelFilter(event.target.value);
@@ -120,7 +122,7 @@ export const GradebookFilterDrawer: React.FC<GradebookFilterDrawerProps> = ({
             }}
             className="h-7 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-2 text-xs text-[var(--color-text-title)]"
           >
-            <option value="all">ทุกชั้น</option>
+            <option value="all">ทุก{isSchool ? 'ชั้น' : terms.group}</option>
             {gradeLevelOptions.map((level) => (
               <option key={level} value={level}>
                 {level}
@@ -129,7 +131,7 @@ export const GradebookFilterDrawer: React.FC<GradebookFilterDrawerProps> = ({
           </select>
 
           <select
-            aria-label="กรองห้องเรียน"
+            aria-label={`กรอง${terms.groupSub}`}
             value={gradeRoomFilter}
             onChange={(event) => {
               onChangeGradeRoomFilter(event.target.value);
@@ -137,7 +139,7 @@ export const GradebookFilterDrawer: React.FC<GradebookFilterDrawerProps> = ({
             }}
             className="h-7 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-2 text-xs text-[var(--color-text-title)]"
           >
-            <option value="all">ทุกห้อง</option>
+            <option value="all">ทุก{isSchool ? 'ห้อง' : terms.groupSub}</option>
             {gradeRoomOptions.map((room) => (
               <option key={room} value={room}>
                 {room}
@@ -146,7 +148,7 @@ export const GradebookFilterDrawer: React.FC<GradebookFilterDrawerProps> = ({
           </select>
 
           <select
-            aria-label="กรองกลุ่มผลการเรียน"
+            aria-label={`กรองกลุ่ม${terms.evaluation}`}
             value={gradeStatusFilter}
             onChange={(event) => {
               const v = event.target.value;
@@ -157,14 +159,14 @@ export const GradebookFilterDrawer: React.FC<GradebookFilterDrawerProps> = ({
             }}
             className="h-7 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-2 text-xs text-[var(--color-text-title)]"
           >
-            <option value="all">ทุกเกรด</option>
-            <option value="excellent">ดีเยี่ยม (3.5–4)</option>
+            <option value="all">{isSchool ? 'ทุกเกรด' : 'ทุกผลประเมิน'}</option>
+            <option value="excellent">{isSchool ? 'ดีเยี่ยม (3.5–4)' : 'ดีเยี่ยม'}</option>
             <option value="pass">ผ่านเกณฑ์</option>
-            <option value="at_risk">กลุ่มเสี่ยง (0, ร, มส.)</option>
+            <option value="at_risk">{isSchool ? 'กลุ่มเสี่ยง (0, ร, มส.)' : 'ต้องปรับปรุง / ต่ำกว่าเกณฑ์'}</option>
           </select>
 
           <select
-            aria-label="กรองสิทธิ์สอบเวลาเรียน"
+            aria-label={isSchool ? 'กรองสิทธิ์สอบเวลาเรียน' : 'กรองเกณฑ์เวลาเข้าร่วม'}
             value={gradeEligibilityFilter}
             onChange={(event) => {
               const value = event.target.value;
@@ -175,10 +177,10 @@ export const GradebookFilterDrawer: React.FC<GradebookFilterDrawerProps> = ({
             }}
             className="h-7 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-2 text-xs text-[var(--color-text-title)]"
           >
-            <option value="all">เวลาเรียนทั้งหมด</option>
-            <option value="eligible">มีสิทธิ์สอบ (≥80%)</option>
+            <option value="all">{isSchool ? 'เวลาเรียนทั้งหมด' : 'เวลาเข้าร่วมทั้งหมด'}</option>
+            <option value="eligible">{isSchool ? 'มีสิทธิ์สอบ (≥80%)' : 'ผ่านเกณฑ์เวลา (≥80%)'}</option>
             <option value="near_risk">เตือนล่วงหน้า (ใกล้เกณฑ์ &lt;{examWarningThresholdPercent}%)</option>
-            <option value="at_risk">เสี่ยง มส. (&lt;80%)</option>
+            <option value="at_risk">{isSchool ? 'เสี่ยง มส. (<80%)' : 'ต่ำกว่าเกณฑ์ (<80%)'}</option>
           </select>
         </>
       )}

@@ -79,21 +79,25 @@ interface AuthLayoutProps {
   setThemePalette?: (palette: ThemePalette) => void;
 }
 
-function getAuthErrorMessage(message: string, lang: AppLanguage): string {
+function getAuthErrorMessage(
+  message: string,
+  lang: AppLanguage,
+  orgTerms: ReturnType<typeof getOrgTerms>
+): string {
   if (/school registration is waiting for approval from a super admin/i.test(message)) {
     return lang === 'th'
-      ? 'คำขอลงทะเบียนโรงเรียนอยู่ระหว่างรอผู้ดูแลระบบส่วนกลางอนุมัติ'
-      : 'Your school registration is waiting for Super Admin approval.';
+      ? `คำขอลงทะเบียน${orgTerms.orgUnit}อยู่ระหว่างรอผู้ดูแลระบบส่วนกลางอนุมัติ`
+      : `Your ${orgTerms.orgUnit.toLowerCase()} registration is waiting for Super Admin approval.`;
   }
   if (/account is waiting for approval from your school administrator/i.test(message)) {
     return lang === 'th'
-      ? 'บัญชีนี้ผ่านการเข้าสู่ระบบแล้ว และกำลังรอผู้ดูแลโรงเรียนอนุมัติ'
-      : 'Your credentials are valid. Your school administrator still needs to approve this account.';
+      ? `บัญชีนี้ผ่านการเข้าสู่ระบบแล้ว และกำลังรอ${orgTerms.adminLabel}อนุมัติ`
+      : `Your credentials are valid. Your administrator still needs to approve this account.`;
   }
   if (/account is suspended/i.test(message)) {
     return lang === 'th'
-      ? 'บัญชีนี้ถูกระงับการใช้งาน กรุณาติดต่อผู้ดูแลโรงเรียน'
-      : 'This account is suspended. Contact your school administrator.';
+      ? `บัญชีนี้ถูกระงับการใช้งาน กรุณาติดต่อผู้ดูแล${orgTerms.orgUnit}`
+      : `This account is suspended. Contact your administrator.`;
   }
   if (/error sending confirmation email|could not resend confirmation email|confirmation email|rate limit/i.test(message)) {
     return lang === 'th'
@@ -324,6 +328,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                 nameTh: match.nameTh,
                 nameEn: match.nameEn,
                 slug: match.slug,
+                organizationType: match.organizationType,
                 logoUrl: match.logoUrl,
                 primaryColor: match.primaryColor,
                 studentLoginIdentifierType: match.studentLoginIdentifierType || 'both',
@@ -371,7 +376,11 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
   const handleLookupSchoolCode = async () => {
     const code = portalCodeInput.trim();
     if (!code) {
-      setError(lang === 'th' ? 'กรุณากรอกรหัสสถานศึกษา (เช่น BP-001)' : 'Please enter your school code (e.g. BP-001).');
+      setError(
+        lang === 'th'
+          ? `กรุณากรอก${orgTerms.orgCodeLabel} (เช่น BP-001)`
+          : `Please enter your ${orgTerms.orgCodeLabel.toLowerCase()} (e.g. BP-001).`
+      );
       return;
     }
     setError(null);
@@ -393,6 +402,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
             nameTh: match.nameTh,
             nameEn: match.nameEn,
             slug: match.slug,
+            organizationType: match.organizationType,
             logoUrl: match.logoUrl,
             primaryColor: match.primaryColor,
             studentLoginIdentifierType: match.studentLoginIdentifierType || 'both',
@@ -410,16 +420,17 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
       if (!info) {
         setError(
           lang === 'th'
-            ? `ไม่พบสถานศึกษาที่ใช้รหัส "${code}" โปรดตรวจสอบรหัสกับฝ่ายทะเบียนโรงเรียน`
-            : `No active school matched code "${code}". Check the code with your school office.`
+            ? `ไม่พบ${orgTerms.orgUnit}ที่ใช้รหัส "${code}" โปรดตรวจสอบรหัสกับผู้ดูแลระบบ`
+            : `No active organization matched code "${code}". Check the code with your administrator.`
         );
         return;
       }
       applyResolvedPortalSchool(info, true);
+      const portalTerms = getOrgTerms(info.organizationType || activeContextOrgType, lang);
       setNotice(
         lang === 'th'
-          ? `เชื่อมต่อพอร์ทัล ${info.nameTh} แล้ว — เลือกเข้าสู่ระบบสำหรับ "นักเรียน" หรือ "ผู้ปกครอง" ได้เลย`
-          : `Connected to ${info.nameEn || info.nameTh} — choose Student or Parent below to sign in.`
+          ? `เชื่อมต่อพอร์ทัล ${info.nameTh} แล้ว — เลือกเข้าสู่ระบบสำหรับ "${portalTerms.member}" หรือ "${portalTerms.guardian}" ได้เลย`
+          : `Connected to ${info.nameEn || info.nameTh} — choose ${portalTerms.member} or ${portalTerms.guardian} below to sign in.`
       );
       window.setTimeout(() => emailInputRef.current?.focus(), 80);
     } catch (lookupError: unknown) {
@@ -460,6 +471,14 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
   });
 
   const orgTerms = getOrgTerms(activeContextOrgType, lang);
+  const inviteOrgType = inviteInfo
+    ? activeSchools?.find((s) => s.id === inviteInfo.schoolId)?.organizationType
+    : undefined;
+  const inviteTerms = getOrgTerms(inviteOrgType || activeContextOrgType, lang);
+  const firstPasswordTerms = getOrgTerms(
+    mustChangePasswordContext?.school?.organizationType || activeContextOrgType,
+    lang
+  );
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -514,8 +533,8 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
     ) {
       setFirstPasswordError(
         lang === 'th'
-          ? 'กรุณาตั้งรหัสผ่านใหม่ที่ไม่ซ้ำกับรหัสนักเรียนหรือรหัสผ่านเริ่มต้น'
-          : 'Choose a personal password different from your Student ID and initial password.'
+          ? `กรุณาตั้งรหัสผ่านใหม่ที่ไม่ซ้ำกับ${firstPasswordTerms.memberIdLabel}หรือรหัสผ่านเริ่มต้น`
+          : `Choose a personal password different from your ${firstPasswordTerms.memberIdLabel} and initial password.`
       );
       return;
     }
@@ -557,12 +576,12 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
           throw new Error(
             isParentPortal
               ? lang === 'th'
-                ? 'กรุณากรอกเบอร์โทรผู้ปกครอง รหัสนักเรียนของบุตรหลาน หรืออีเมล'
-                : 'Please enter your guardian phone, child Student ID, or email'
+                ? `กรุณากรอกเบอร์โทร${orgTerms.guardian} ${orgTerms.memberIdLabel} หรืออีเมล`
+                : `Please enter your contact phone, ${orgTerms.memberIdLabel}, or email`
               : allowStudentIdInput
                 ? lang === 'th'
-                  ? 'กรุณากรอกรหัสนักเรียนหรืออีเมล'
-                  : 'Please enter your Student ID or email'
+                  ? `กรุณากรอก${orgTerms.memberIdLabel}หรืออีเมล`
+                  : `Please enter your ${orgTerms.memberIdLabel} or email`
                 : lang === 'th'
                   ? 'กรุณากรอกอีเมล'
                   : 'Please enter your email'
@@ -615,12 +634,12 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
         mode === 'login' && message.toLowerCase().includes('invalid login credentials')
           ? lang === 'th'
             ? isParentPortal
-              ? 'เข้าสู่ระบบผู้ปกครองไม่สำเร็จ กรุณาตรวจสอบเบอร์โทรศัพท์/รหัสนักเรียนของบุตรหลาน และรหัสผ่าน หรือแจ้งครูสร้างบัญชีผู้ปกครองให้ในระบบ'
-              : 'เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบอีเมล/รหัสนักเรียนและรหัสผ่าน หรือยืนยันว่าบัญชีถูกสร้างในระบบนี้แล้ว'
+              ? `เข้าสู่ระบบ${orgTerms.guardian}ไม่สำเร็จ กรุณาตรวจสอบเบอร์โทรศัพท์/${orgTerms.memberIdLabel} และรหัสผ่าน หรือแจ้งผู้ดูแลสร้างบัญชีให้ในระบบ`
+              : `เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบอีเมล/${orgTerms.memberIdLabel}และรหัสผ่าน หรือยืนยันว่าบัญชีถูกสร้างในระบบนี้แล้ว`
             : isParentPortal
-              ? 'Parent sign-in failed. Check your phone number/child Student ID and password, or ask your school to provision your parent account.'
-              : 'Sign-in failed. Check your email/Student ID and password, or confirm that this account was created in this system.'
-          : getAuthErrorMessage(message, lang)
+              ? `${orgTerms.guardian} sign-in failed. Check your phone number/${orgTerms.memberIdLabel} and password, or contact your administrator.`
+              : `Sign-in failed. Check your email/${orgTerms.memberIdLabel} and password, or confirm that this account was created in this system.`
+          : getAuthErrorMessage(message, lang, orgTerms)
       );
     } finally {
       setIsLoading(false);
@@ -673,7 +692,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
           : 'Activation request submitted to the system administrator.'
       );
     } catch (requestError: unknown) {
-      setError(getAuthErrorMessage(requestError instanceof Error ? requestError.message : String(requestError), lang));
+      setError(getAuthErrorMessage(requestError instanceof Error ? requestError.message : String(requestError), lang, orgTerms));
     } finally {
       setIsLoading(false);
     }
@@ -783,8 +802,8 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
 
       setInvitePendingActivationMsg(
         lang === 'th'
-          ? `สร้างบัญชีสำหรับ ${inviteInfo.invitedEmail} เรียบร้อยแล้ว หากยังเข้าสู่ระบบไม่ได้ทันที กรุณายืนยันอีเมลในกล่องจดหมาย หรือแจ้งผู้ดูแลระบบโรงเรียนกดปุ่ม "อนุมัติใช้งาน" ในหน้าบุคลากร/ครู`
-          : `Account created for ${inviteInfo.invitedEmail}. Check your inbox for verification or ask your school administrator to approve activation.`
+          ? `สร้างบัญชีสำหรับ ${inviteInfo.invitedEmail} เรียบร้อยแล้ว หากยังเข้าสู่ระบบไม่ได้ทันที กรุณายืนยันอีเมลในกล่องจดหมาย หรือแจ้งผู้ดูแลระบบกดปุ่ม "อนุมัติใช้งาน" ในหน้าทะเบียน${inviteTerms.leaderPlural}`
+          : `Account created for ${inviteInfo.invitedEmail}. Check your inbox for verification or ask your administrator to approve activation.`
       );
       setEmail(inviteInfo.invitedEmail);
     } catch (err: unknown) {
@@ -894,11 +913,11 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
               <p className="text-xs text-[var(--color-text-muted)]">
                 {mustChangePasswordContext?.user.role === 'parent'
                   ? lang === 'th'
-                    ? 'ระบบบังคับเปลี่ยนรหัสผ่านเริ่มต้นของผู้ปกครอง เป็นรหัสผ่านส่วนตัวก่อนใช้งาน'
-                    : 'You must replace your initial parent password before accessing your child records.'
+                    ? `ระบบบังคับเปลี่ยนรหัสผ่านเริ่มต้นของ${firstPasswordTerms.guardian} เป็นรหัสผ่านส่วนตัวก่อนใช้งาน`
+                    : `You must replace your initial ${firstPasswordTerms.guardian} password before continuing.`
                   : lang === 'th'
-                    ? 'ระบบบังคับเปลี่ยนรหัสผ่านเริ่มต้น (รหัสนักเรียน) เป็นรหัสผ่านส่วนตัวก่อนใช้งาน'
-                    : 'You must replace your initial Student ID password before accessing school data.'}
+                    ? `ระบบบังคับเปลี่ยนรหัสผ่านเริ่มต้น (${firstPasswordTerms.memberIdLabel}) เป็นรหัสผ่านส่วนตัวก่อนใช้งาน`
+                    : `You must replace your initial ${firstPasswordTerms.memberIdLabel} password before continuing.`}
               </p>
             </div>
           </div>
@@ -906,11 +925,11 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
           <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[13px] leading-relaxed text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
             {mustChangePasswordContext?.user.role === 'parent'
               ? lang === 'th'
-                ? 'กรุณาตั้งรหัสผ่านใหม่ส่วนตัวอย่างน้อย 8 ตัวอักษร และห้ามใช้เบอร์โทรศัพท์หรือรหัสนักเรียนซ้ำเป็นรหัสผ่าน หลังจากบันทึกแล้วให้ใช้รหัสผ่านใหม่นี้ในครั้งถัดไป'
-                : 'Set a personal password of at least 8 characters. Do not reuse your phone number or Student ID as your password. Use this new password on future sign-ins.'
+                ? `กรุณาตั้งรหัสผ่านใหม่ส่วนตัวอย่างน้อย 8 ตัวอักษร และห้ามใช้เบอร์โทรศัพท์หรือ${firstPasswordTerms.memberIdLabel}ซ้ำเป็นรหัสผ่าน หลังจากบันทึกแล้วให้ใช้รหัสผ่านใหม่นี้ในครั้งถัดไป`
+                : `Set a personal password of at least 8 characters. Do not reuse your phone number or ${firstPasswordTerms.memberIdLabel}. Use this new password on future sign-ins.`
               : lang === 'th'
-                ? 'กรุณาตั้งรหัสผ่านใหม่ส่วนตัวอย่างน้อย 8 ตัวอักษร และห้ามใช้รหัสนักเรียนซ้ำเป็นรหัสผ่าน หลังจากบันทึกแล้วให้ใช้รหัสผ่านใหม่นี้ในครั้งถัดไป'
-                : 'Set a personal password of at least 8 characters. Do not reuse your Student ID as your password. Use this new password on future sign-ins.'}
+                ? `กรุณาตั้งรหัสผ่านใหม่ส่วนตัวอย่างน้อย 8 ตัวอักษร และห้ามใช้${firstPasswordTerms.memberIdLabel}ซ้ำเป็นรหัสผ่าน หลังจากบันทึกแล้วให้ใช้รหัสผ่านใหม่นี้ในครั้งถัดไป`
+                : `Set a personal password of at least 8 characters. Do not reuse your ${firstPasswordTerms.memberIdLabel}. Use this new password on future sign-ins.`}
           </p>
 
           {firstPasswordError && (
@@ -1078,7 +1097,9 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                                 {lang === 'th' ? 'ตอบรับคำเชิญเข้าสู่ระบบ' : 'Accept Invitation'}
                               </h2>
                               <p className="text-xs text-[var(--color-text-muted)] mt-0.5 truncate">
-                                {lang === 'th' ? 'ตั้งรหัสผ่านสำหรับบัญชีผู้ใช้งานโรงเรียน' : 'Set a password for your school account'}
+                                {lang === 'th'
+                                  ? `ตั้งรหัสผ่านสำหรับบัญชีผู้ใช้งาน${inviteTerms.orgUnit}`
+                                  : `Set a password for your ${inviteTerms.orgUnit.toLowerCase()} account`}
                               </p>
                             </div>
                           </div>
@@ -1123,8 +1144,8 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                             </p>
                             <p className="text-[11px] leading-relaxed">
                               {lang === 'th'
-                                ? 'กรุณาแจ้งผู้ดูแลระบบโรงเรียนส่งลิงก์เชิญใหม่ให้คุณอีกครั้ง'
-                                : 'Please ask your school administrator to generate a new invitation link.'}
+                                ? `กรุณาแจ้งผู้ดูแลระบบ${inviteTerms.orgUnit}ส่งลิงก์เชิญใหม่ให้คุณอีกครั้ง`
+                                : 'Please ask your administrator to generate a new invitation link.'}
                             </p>
                           </div>
                         )}
@@ -1155,8 +1176,8 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                                 </span>
                                 <span className="shrink-0 text-[11px] font-bold text-[var(--color-primary-text)]">
                                   {inviteInfo.inviteRole === 'teacher'
-                                    ? (lang === 'th' ? 'ครูผู้สอน' : 'Teacher')
-                                    : (lang === 'th' ? 'ผู้ปกครอง' : 'Parent')}
+                                    ? inviteTerms.leader
+                                    : inviteTerms.guardian}
                                 </span>
                               </div>
                               <p className="font-semibold text-[var(--color-text-body)]">
@@ -1268,7 +1289,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                                   {lang === 'th' ? portalSchool.nameTh : portalSchool.nameEn || portalSchool.nameTh}
                                 </p>
                                 <p className="text-[11px] text-blue-800 dark:text-blue-300 font-mono truncate">
-                                  {lang === 'th' ? 'รหัสโรงเรียน' : 'School Code'}: {portalSchool.customLoginSlug || portalSchool.code}
+                                  {orgTerms.orgCodeLabel}: {portalSchool.customLoginSlug || portalSchool.code}
                                 </p>
                               </div>
                             </div>
@@ -1276,8 +1297,8 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                               type="button"
                               onClick={handleClearPortalSchool}
                               className="rounded-lg p-1 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900 cursor-pointer shrink-0"
-                              title={lang === 'th' ? 'ออกจากพอร์ทัลโรงเรียนนี้' : 'Disconnect school portal'}
-                              aria-label={lang === 'th' ? 'เปลี่ยนสถานศึกษา' : 'Switch school'}
+                              title={lang === 'th' ? `ออกจากพอร์ทัล${orgTerms.orgUnit}นี้` : `Disconnect ${orgTerms.orgUnit.toLowerCase()} portal`}
+                              aria-label={lang === 'th' ? `เปลี่ยน${orgTerms.orgUnit}` : `Switch ${orgTerms.orgUnit.toLowerCase()}`}
                             >
                               <X className="h-3.5 w-3.5" />
                             </button>
@@ -1740,16 +1761,14 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                                   )}
                                   {isParentPortal
                                     ? lang === 'th'
-                                      ? 'เบอร์โทรผู้ปกครอง / รหัสนักเรียนของบุตรหลาน / อีเมล'
-                                      : 'Guardian Phone / Child Student ID / Email'
+                                      ? `เบอร์โทร${orgTerms.guardian} / ${orgTerms.memberIdLabel} / อีเมล`
+                                      : `${orgTerms.guardian} Phone / ${orgTerms.memberIdLabel} / Email`
                                     : allowStudentIdInput
                                       ? identifierMode === 'student_id_only'
-                                        ? lang === 'th'
-                                          ? 'รหัสนักเรียน'
-                                          : 'Student ID'
+                                        ? orgTerms.memberIdLabel
                                         : lang === 'th'
-                                          ? 'รหัสนักเรียน หรือ อีเมล'
-                                          : 'Student ID or Email'
+                                          ? `${orgTerms.memberIdLabel} หรือ อีเมล`
+                                          : `${orgTerms.memberIdLabel} or Email`
                                       : lang === 'th'
                                         ? 'อีเมลบัญชีผู้ใช้'
                                         : 'Email Address'}
@@ -1764,37 +1783,39 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                                   placeholder={
                                     isParentPortal
                                       ? lang === 'th'
-                                        ? `เบอร์โทร เช่น 0812345678 หรือ รหัสนักเรียน เช่น ${portalSchool?.studentIdExample || '1001'}`
-                                        : `e.g. 0812345678 or child ID ${portalSchool?.studentIdExample || '1001'}`
+                                        ? `เบอร์โทร เช่น 0812345678 หรือ ${orgTerms.memberIdLabel} เช่น ${portalSchool?.studentIdExample || '1001'}`
+                                        : `e.g. 0812345678 or ${orgTerms.memberIdLabel} ${portalSchool?.studentIdExample || '1001'}`
                                       : allowStudentIdInput
                                         ? identifierMode === 'student_id_only'
                                           ? lang === 'th'
                                             ? `เช่น ${portalSchool?.studentIdExample || '1001'}`
                                             : `e.g. ${portalSchool?.studentIdExample || '1001'}`
                                           : lang === 'th'
-                                            ? `รหัสนักเรียน (เช่น ${portalSchool?.studentIdExample || '1001'}) หรือ อีเมล`
-                                            : `Student ID (e.g. ${portalSchool?.studentIdExample || '1001'}) or email`
-                                        : 'yourname@school.ac.th'
+                                            ? `${orgTerms.memberIdLabel} (เช่น ${portalSchool?.studentIdExample || '1001'}) หรือ อีเมล`
+                                            : `${orgTerms.memberIdLabel} (e.g. ${portalSchool?.studentIdExample || '1001'}) or email`
+                                        : orgTerms.orgType === 'school'
+                                          ? 'yourname@school.ac.th'
+                                          : 'name@organization.com'
                                   }
                                   className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] shadow-xs px-3.5 py-3 text-base sm:text-sm text-[var(--color-text-title)] outline-none transition placeholder:text-[var(--color-text-muted)] focus:ring-4 focus:ring-[var(--color-primary)]/15 focus:border-[var(--color-primary)] font-medium"
                                 />
                                 {isParentPortal ? (
                                   <span className="mt-1 block text-[11px] font-normal text-[var(--color-text-muted)]">
                                     {lang === 'th'
-                                      ? 'ไม่ต้องใช้อีเมล — กรอกเบอร์โทรผู้ปกครองที่ลงทะเบียนไว้กับโรงเรียน หรือรหัสนักเรียนของบุตรหลาน'
-                                      : 'No email needed — enter the guardian phone registered with the school or your child Student ID.'}
+                                      ? `ไม่ต้องใช้อีเมล — กรอกเบอร์โทร${orgTerms.guardian}ที่ลงทะเบียนไว้กับ${orgTerms.orgUnit} หรือ${orgTerms.memberIdLabel}`
+                                      : `No email needed — enter the ${orgTerms.guardian.toLowerCase()} phone registered with your ${orgTerms.orgUnit.toLowerCase()} or ${orgTerms.memberIdLabel}.`}
                                   </span>
                                 ) : (
                                   allowStudentIdInput &&
                                   portalSchool && (
                                     <span className="mt-1 block text-[11px] font-normal text-[var(--color-text-muted)]">
                                       {lang === 'th'
-                                        ? `รูปแบบรหัสนักเรียนของโรงเรียน: ความยาว ${
+                                        ? `รูปแบบ${orgTerms.memberIdLabel}ของ${orgTerms.orgUnit}: ความยาว ${
                                             (portalSchool.studentIdMinLength ?? 4) === (portalSchool.studentIdMaxLength ?? 12)
                                               ? `${portalSchool.studentIdMinLength ?? 4} ตัว`
                                               : `${portalSchool.studentIdMinLength ?? 4}–${portalSchool.studentIdMaxLength ?? 12} ตัว`
                                           }${portalSchool.studentIdDigitsOnly ? ' (ตัวเลข 0–9 เท่านั้น)' : ''}`
-                                        : `School Student ID rule: ${
+                                        : `${orgTerms.memberIdLabel} rule: ${
                                             (portalSchool.studentIdMinLength ?? 4) === (portalSchool.studentIdMaxLength ?? 12)
                                               ? `${portalSchool.studentIdMinLength ?? 4} chars`
                                               : `${portalSchool.studentIdMinLength ?? 4}–${portalSchool.studentIdMaxLength ?? 12} chars`
@@ -1837,8 +1858,8 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                                   <Info className="h-3.5 w-3.5 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
                                   <span>
                                     {lang === 'th'
-                                      ? 'รหัสผ่านเริ่มต้นสำหรับเข้าครั้งแรก: เบอร์โทรศัพท์ผู้ปกครอง (หากไม่ได้ระบุเบอร์โทร ให้ใช้รหัสนักเรียนของบุตรหลาน) เมื่อเข้าครั้งแรก ระบบจะให้ตั้งรหัสผ่านใหม่อย่างน้อย 8 ตัวอักษร'
-                                      : 'Initial password: registered guardian phone (or child Student ID if phone was not recorded). You will set a personal 8+ character password on first sign-in.'}
+                                      ? `รหัสผ่านเริ่มต้นสำหรับเข้าครั้งแรก: เบอร์โทรศัพท์${orgTerms.guardian} (หากไม่ได้ระบุเบอร์โทร ให้ใช้${orgTerms.memberIdLabel}) เมื่อเข้าครั้งแรก ระบบจะให้ตั้งรหัสผ่านใหม่อย่างน้อย 8 ตัวอักษร`
+                                      : `Initial password: registered ${orgTerms.guardian.toLowerCase()} phone (or ${orgTerms.memberIdLabel} if phone was not recorded). You will set a personal 8+ character password on first sign-in.`}
                                   </span>
                                 </div>
                               ) : (
@@ -1944,8 +1965,8 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
           </div>
           <p className="text-[11px] text-blue-800/90 dark:text-blue-300/90 pl-5 leading-relaxed">
             {lang === 'th'
-              ? 'ระบบจะส่งลิงก์ตั้งรหัสผ่านใหม่ไปยังอีเมลบัญชีของคุณโดยตรง หากเป็นบัญชีนักเรียนหรือผู้ปกครองที่ไม่ได้ผูกอีเมล กรุณาติดต่อฝ่ายทะเบียนหรือครูประจำชั้นเพื่อรีเซ็ตรหัสผ่านเริ่มต้นให้ใหม่'
-              : 'A password reset link will be emailed directly to your registered account. For Student or Parent accounts without email, please contact your school office to reset your initial password.'}
+              ? `ระบบจะส่งลิงก์ตั้งรหัสผ่านใหม่ไปยังอีเมลบัญชีของคุณโดยตรง หากเป็นบัญชี${orgTerms.member}หรือ${orgTerms.guardian}ที่ไม่ได้ผูกอีเมล กรุณาติดต่อผู้ดูแลระบบหรือ${orgTerms.homeroomLeader}เพื่อรีเซ็ตรหัสผ่านเริ่มต้นให้ใหม่`
+              : `A password reset link will be emailed directly to your registered account. For ${orgTerms.member} or ${orgTerms.guardian} accounts without email, please contact your administrator or ${orgTerms.homeroomLeader.toLowerCase()} to reset your initial password.`}
           </p>
         </div>
 
@@ -1993,7 +2014,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
               required
               value={resetEmail}
               onChange={(e) => setResetEmail(e.target.value)}
-              placeholder="user@school.ac.th"
+              placeholder={orgTerms.orgType === 'school' ? 'user@school.ac.th' : 'name@organization.com'}
               className="mt-1 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] shadow-xs px-3.5 py-3 text-base sm:text-sm text-[var(--color-text-title)] outline-none transition placeholder:text-[var(--color-text-muted)] focus:ring-4 focus:ring-[var(--color-primary)]/15 focus:border-[var(--color-primary)]"
             />
           </label>

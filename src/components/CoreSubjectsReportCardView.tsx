@@ -64,6 +64,7 @@ import {
   printHtmlElementInIsolatedFrame,
 } from '../lib/moeReportPdf';
 import { formatSemesterLabel } from '../lib/schoolSettings';
+import { useOrgTerminology } from '../hooks/useOrgTerminology';
 
 interface CoreSubjectsReportCardViewProps {
   students: Student[];
@@ -126,10 +127,11 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
   lang = 'th',
   onOpenStudentDevBook,
 }) => {
+  const { isSchool, terms } = useOrgTerminology(lang, school?.organizationType);
   const schoolId = school?.id || students[0]?.schoolId || 'default';
   const academicYear = systemConfig.academicYear || '2569';
   const semester = systemConfig.currentSemester || '1';
-  const schoolNameTh = school?.nameTh || systemConfig.schoolNameTh || 'สถานศึกษา';
+  const schoolNameTh = school?.nameTh || systemConfig.schoolNameTh || terms.orgUnit;
 
   const [roomFilter, setRoomFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -461,14 +463,18 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
 
   const handleResync = () => {
     setQualitativeMap(loadQualitativeAssessments(schoolId, academicYear, semester));
-    setSyncNotice('ซิงค์ข้อมูลเกรด ตัวชี้วัด พฤติกรรม และความเห็นครูประจำชั้นจากสมุดบันทึกพัฒนาคุณภาพผู้เรียนเรียบร้อยแล้ว');
+    setSyncNotice(
+      isSchool
+        ? 'ซิงค์ข้อมูลเกรด ตัวชี้วัด พฤติกรรม และความเห็นครูประจำชั้นจากสมุดบันทึกพัฒนาคุณภาพผู้เรียนเรียบร้อยแล้ว'
+        : `ซิงค์ข้อมูล${terms.evaluation} ตัวชี้วัด และความเห็น${terms.homeroomLeader}เรียบร้อยแล้ว`
+    );
   };
 
   const handlePrintReportCard = () => {
     if (!printSheetRef.current || !selectedStudent) return;
     printHtmlElementInIsolatedFrame(
       printSheetRef.current.innerHTML,
-      `ReportCard_วิชาพื้นฐาน_ปพ5_ปพ6_${selectedStudent.studentIdNumber}`
+      `${isSchool ? 'ReportCard_วิชาพื้นฐาน_ปพ5_ปพ6' : `Report_${terms.evaluationDoc}`}_${selectedStudent.studentIdNumber}`
     );
   };
 
@@ -490,7 +496,7 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
         activityResult: qualSummary.activityResult,
         homeroomRemark: studentQual.homeroomComment || '',
       });
-      setSyncNotice(`ดาวน์โหลด PDF Report Card วิชาพื้นฐาน (${fileName}) สำเร็จ`);
+      setSyncNotice(`ดาวน์โหลด PDF ${terms.evaluationDoc} (${fileName}) สำเร็จ`);
     } catch (error) {
       setSyncNotice(error instanceof Error ? error.message : 'ไม่สามารถสร้างไฟล์ PDF ได้');
     }
@@ -499,7 +505,7 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
   if (!selectedStudent) {
     return (
       <div className="p-8 text-center rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] text-sm text-[var(--color-text-muted)]">
-        ไม่พบข้อมูลนักเรียนสำหรับจัดทำ Report Card วิชาพื้นฐาน
+        ไม่พบข้อมูล{terms.member}สำหรับจัดทำ{terms.evaluationDoc}
       </div>
     );
   }
@@ -541,12 +547,12 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
           </div>
 
           <select
-            aria-label="กรองห้องเรียน"
+            aria-label={isSchool ? 'กรองห้องเรียน' : `กรอง${terms.groupSub}`}
             value={roomFilter}
             onChange={(e) => setRoomFilter(e.target.value)}
             className="rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-2.5 py-1.5 text-xs text-[var(--color-text-title)]"
           >
-            <option value="all">ทุกห้องเรียน</option>
+            <option value="all">{isSchool ? 'ทุกห้องเรียน' : `ทุก${terms.groupSub}`}</option>
             {roomOptions.map((r) => (
               <option key={r} value={r}>
                 {r}
@@ -555,13 +561,13 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
           </select>
 
           <select
-            aria-label="เลือกนักเรียน"
+            aria-label={`เลือก${terms.member}`}
             value={selectedStudent.id}
             onChange={(e) => setSelectedStudentId(e.target.value)}
             className="min-w-56 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-text-title)]"
           >
             {filteredStudents.length === 0 ? (
-              <option value={selectedStudent.id}>ไม่พบนักเรียน</option>
+              <option value={selectedStudent.id}>ไม่พบ{terms.member}</option>
             ) : (
               filteredStudents.map((stu) => (
                 <option key={stu.id} value={stu.id}>
@@ -600,17 +606,19 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => setCoreOnly((prev) => !prev)}
-            className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer whitespace-nowrap ${
-              coreOnly
-                ? 'border-[var(--color-primary)] bg-[var(--color-primary-light)] text-[var(--color-primary-text)]'
-                : 'border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-body)]'
-            }`}
-          >
-            {coreOnly ? 'เฉพาะวิชาพื้นฐาน (ปพ.5/6)' : 'รวมวิชาเพิ่มเติม'}
-          </button>
+          {isSchool && (
+            <button
+              type="button"
+              onClick={() => setCoreOnly((prev) => !prev)}
+              className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer whitespace-nowrap ${
+                coreOnly
+                  ? 'border-[var(--color-primary)] bg-[var(--color-primary-light)] text-[var(--color-primary-text)]'
+                  : 'border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-body)]'
+              }`}
+            >
+              {coreOnly ? 'เฉพาะวิชาพื้นฐาน (ปพ.5/6)' : 'รวมวิชาเพิ่มเติม'}
+            </button>
+          )}
 
           {onOpenStudentDevBook && (
             <button
@@ -619,7 +627,7 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
               className="btn-tool-tone px-2.5 py-1.5 text-xs whitespace-nowrap"
             >
               <BookOpen className="w-3.5 h-3.5 tone-text" />
-              <span>แก้ไขในสมุดพัฒนาฯ</span>
+              <span>{isSchool ? 'แก้ไขในสมุดพัฒนาฯ' : 'แก้ไขสมุดพัฒนาทักษะ'}</span>
             </button>
           )}
 
@@ -627,7 +635,7 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
             type="button"
             onClick={handleResync}
             className="btn-tool-neutral px-2.5 py-1.5 text-xs whitespace-nowrap"
-            title="ซิงค์ข้อมูลล่าสุดจากสมุดบันทึกพัฒนาคุณภาพผู้เรียน"
+            title="ซิงค์ข้อมูลล่าสุด"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             <span>ซิงค์ข้อมูล</span>
@@ -648,7 +656,7 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
             className="btn-tool-neutral px-2.5 py-1.5 text-xs whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>PDF ศธ.</span>
+            <span>{isSchool ? 'PDF ศธ.' : 'PDF รายงาน'}</span>
           </button>
 
           <button
@@ -657,7 +665,7 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
             className="btn-action-primary px-3 py-1.5 text-xs whitespace-nowrap"
           >
             <Printer className="w-3.5 h-3.5" />
-            <span>พิมพ์ Report Card (A4)</span>
+            <span>พิมพ์รายงาน (A4)</span>
           </button>
         </div>
       </div>
@@ -666,7 +674,7 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
         <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-3 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs print:hidden">
           <div>
             <label className="block text-[11px] font-semibold text-[var(--color-text-muted)] mb-1">
-              ชื่อครูประจำชั้น / ครูที่ปรึกษา
+              {isSchool ? 'ชื่อครูประจำชั้น / ครูที่ปรึกษา' : `ชื่อ${terms.homeroomLeader}`}
             </label>
             <input
               type="text"
@@ -678,7 +686,7 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
           </div>
           <div>
             <label className="block text-[11px] font-semibold text-[var(--color-text-muted)] mb-1">
-              หัวหน้างานวัดและประเมินผล / นายทะเบียน
+              {isSchool ? 'หัวหน้างานวัดและประเมินผล / นายทะเบียน' : `หัวหน้าฝ่ายประเมินผล / ทะเบียน${terms.orgUnit}`}
             </label>
             <input
               type="text"
@@ -690,7 +698,7 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
           </div>
           <div>
             <label className="block text-[11px] font-semibold text-[var(--color-text-muted)] mb-1">
-              ผู้อำนวยการสถานศึกษา
+              {isSchool ? 'ผู้อำนวยการสถานศึกษา' : `ผู้บริหาร / หัวหน้า${terms.orgUnit}`}
             </label>
             <input
               type="text"
@@ -732,29 +740,39 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
             ) : (
               <div className="w-14 h-14 rounded-full border-2 border-slate-800 flex flex-col items-center justify-center shrink-0">
                 <Award className="w-6 h-6 text-slate-900" />
-                <span className="text-[8px] font-bold">สพฐ.</span>
+                <span className="text-[8px] font-bold">{isSchool ? 'สพฐ.' : 'ORG'}</span>
               </div>
             )}
 
             <div className="text-center flex-1 space-y-0.5">
               <p className="text-xs font-bold text-slate-700">
-                แบบรายงานผลการพัฒนาคุณภาพผู้เรียนรายวิชาพื้นฐาน (อิงแบบ ปพ.๕ และ ปพ.๖ สพฐ.)
+                {isSchool
+                  ? 'แบบรายงานผลการพัฒนาคุณภาพผู้เรียนรายวิชาพื้นฐาน (อิงแบบ ปพ.๕ และ ปพ.๖ สพฐ.)'
+                  : `แบบรายงานผลการพัฒนาสมรรถนะและ${terms.evaluation} (${terms.evaluationDoc})`}
               </p>
               <h2 className="text-lg sm:text-xl font-extrabold text-slate-950">
-                โรงเรียน{schoolNameTh}
+                {isSchool ? `โรงเรียน${schoolNameTh}` : schoolNameTh}
               </h2>
               <p className="text-[11px] text-slate-600">
-                สังกัดสำนักงานคณะกรรมการการศึกษาขั้นพื้นฐาน (สพฐ.) ·{' '}
-                {isPrimary
-                  ? `ประเมินผลรายปี ปีการศึกษา ${academicYear}`
-                  : `${formatSemesterLabel(semester)} ปีการศึกษา ${academicYear}`}{' '}
-                · {getEducationStageLabelTh(overallAcademicSummary?.stage || 'lower_secondary')}
+                {isSchool ? (
+                  <>
+                    สังกัดสำนักงานคณะกรรมการการศึกษาขั้นพื้นฐาน (สพฐ.) ·{' '}
+                    {isPrimary
+                      ? `ประเมินผลรายปี ปีการศึกษา ${academicYear}`
+                      : `${formatSemesterLabel(semester)} ปีการศึกษา ${academicYear}`}{' '}
+                    · {getEducationStageLabelTh(overallAcademicSummary?.stage || 'lower_secondary')}
+                  </>
+                ) : (
+                  <>
+                    {terms.orgUnit} · {formatSemesterLabel(semester)} {terms.termYearLabel} {academicYear}
+                  </>
+                )}
               </p>
             </div>
 
             <div className="border-2 border-slate-900 px-3 py-1.5 text-center shrink-0">
-              <div className="text-xs font-extrabold">ปพ.๕ / ปพ.๖</div>
-              <div className="text-[10px] font-mono">วิชาพื้นฐาน</div>
+              <div className="text-xs font-extrabold">{isSchool ? 'ปพ.๕ / ปพ.๖' : 'KPI / EVAL'}</div>
+              <div className="text-[10px] font-mono">{isSchool ? 'วิชาพื้นฐาน' : terms.orgUnit}</div>
             </div>
           </div>
 
@@ -763,7 +781,7 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
             <tbody>
               <tr>
                 <td className="border border-slate-500 px-2.5 py-1.5 bg-slate-100 font-bold w-32">
-                  ชื่อ - สกุล ผู้เรียน
+                  ชื่อ - สกุล {terms.member}
                 </td>
                 <td className="border border-slate-500 px-2.5 py-1.5 font-bold text-slate-950">
                   {getStudentShortPrefixTh(selectedStudent)} {selectedStudent.firstNameTh}{' '}
@@ -773,7 +791,7 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
                   </span>
                 </td>
                 <td className="border border-slate-500 px-2.5 py-1.5 bg-slate-100 font-bold w-28">
-                  เลขประจำตัว
+                  {terms.memberIdLabel}
                 </td>
                 <td className="border border-slate-500 px-2.5 py-1.5 font-mono font-bold tabular-nums">
                   {selectedStudent.studentIdNumber}
@@ -787,7 +805,7 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
                   {selectedStudent.nationalId || '—'}
                 </td>
                 <td className="border border-slate-500 px-2.5 py-1.5 bg-slate-100 font-bold">
-                  ระดับชั้น / ห้อง
+                  {terms.group} / {terms.groupSub}
                 </td>
                 <td className="border border-slate-500 px-2.5 py-1.5 font-semibold">
                   {selectedStudent.gradeLevel} ({selectedStudent.room})
@@ -795,14 +813,14 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
               </tr>
               <tr>
                 <td className="border border-slate-500 px-2.5 py-1.5 bg-slate-100 font-bold">
-                  แผนการเรียน / วันเกิด
+                  {isSchool ? 'แผนการเรียน / วันเกิด' : 'สายงาน / วันเกิด'}
                 </td>
                 <td className="border border-slate-500 px-2.5 py-1.5">
-                  {selectedStudent.academicTrack || 'หลักสูตรแกนกลางการศึกษาขั้นพื้นฐาน'} ·{' '}
+                  {selectedStudent.academicTrack || (isSchool ? 'หลักสูตรแกนกลางการศึกษาขั้นพื้นฐาน' : terms.orgUnit)} ·{' '}
                   <span className="tabular-nums">{selectedStudent.dateOfBirth || '—'}</span>
                 </td>
                 <td className="border border-slate-500 px-2.5 py-1.5 bg-slate-100 font-bold">
-                  ผู้ปกครอง
+                  {terms.guardian}
                 </td>
                 <td className="border border-slate-500 px-2.5 py-1.5">
                   {selectedStudent.guardianName} ({selectedStudent.guardianRelation})
@@ -818,11 +836,13 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
             <h3 className="text-xs font-extrabold text-slate-950 flex items-center gap-1.5">
               <FileText className="w-3.5 h-3.5" />
               <span>
-                ตอนที่ ๑ ผลการเรียนรายวิชาพื้นฐาน ๘ กลุ่มสาระการเรียนรู้ (ข้อมูลจาก ปพ.๕ และสมุดบันทึกพัฒนาคุณภาพผู้เรียน)
+                {isSchool
+                  ? 'ตอนที่ ๑ ผลการเรียนรายวิชาพื้นฐาน ๘ กลุ่มสาระการเรียนรู้ (ข้อมูลจาก ปพ.๕ และสมุดบันทึกพัฒนาคุณภาพผู้เรียน)'
+                  : `ตอนที่ ๑ ผลการประเมิน${terms.course} และตัวชี้วัด (${terms.evaluationDoc})`}
               </span>
             </h3>
             <span className="text-[11px] font-mono text-slate-600 tabular-nums">
-              {reportRows.length} รายวิชา · ผ่านตัวชี้วัด {coreSummaryMetrics.totalIndPass}/
+              {reportRows.length} รายการ · ผ่านตัวชี้วัด {coreSummaryMetrics.totalIndPass}/
               {coreSummaryMetrics.totalIndCount}
             </span>
           </div>
@@ -832,30 +852,30 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
               <thead>
                 <tr className="bg-slate-100 font-bold text-slate-900">
                   <th className="border border-slate-600 py-2 px-1.5 w-8">ที่</th>
-                  <th className="border border-slate-600 py-2 px-2 w-20">รหัสวิชา</th>
+                  <th className="border border-slate-600 py-2 px-2 w-20">รหัส</th>
                   <th className="border border-slate-600 py-2 px-2.5 text-left">
-                    รายวิชาพื้นฐาน / กลุ่มสาระฯ
+                    {isSchool ? 'รายวิชาพื้นฐาน / กลุ่มสาระฯ' : terms.course}
                   </th>
                   <th className="border border-slate-600 py-2 px-1.5 w-14">
-                    {isPrimary ? 'น้ำหนัก' : 'นก.'}
+                    {isSchool ? (isPrimary ? 'น้ำหนัก' : 'นก.') : 'น้ำหนัก'}
                   </th>
                   <th className="border border-slate-600 py-2 px-1.5 w-20">
-                    เวลาเรียน (ปพ.๕)
+                    {isSchool ? 'เวลาเรียน (ปพ.๕)' : 'เวลาเข้าร่วม (%)'}
                   </th>
                   <th className="border border-slate-600 py-2 px-1.5 w-20">
                     ตัวชี้วัด (ผ่าน)
                   </th>
                   <th className="border border-slate-600 py-2 px-1.5 w-16">
-                    ระหว่างภาค
+                    {isSchool ? 'ระหว่างภาค' : 'ระหว่างรอบ'}
                   </th>
                   <th className="border border-slate-600 py-2 px-1.5 w-14">
-                    ปลายภาค
+                    {isSchool ? 'ปลายภาค' : 'สรุปผล'}
                   </th>
                   <th className="border border-slate-600 py-2 px-1.5 w-16 bg-amber-50">
                     รวม (%)
                   </th>
                   <th className="border border-slate-600 py-2 px-1.5 w-16 bg-slate-200">
-                    เกรด
+                    {isSchool ? 'เกรด' : 'ระดับ'}
                   </th>
                   <th className="border border-slate-600 py-2 px-2 w-28">
                     ผลการประเมิน
@@ -866,7 +886,7 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
                 {reportRows.length === 0 ? (
                   <tr>
                     <td colSpan={11} className="py-6 text-center text-slate-500 border border-slate-400">
-                      ยังไม่มีรายวิชาพื้นฐานหรือผลการเรียนของนักเรียนคนนี้ในรอบการประเมินปัจจุบัน
+                      ยังไม่มีข้อมูล{terms.course}หรือ{terms.evaluation}ของ{terms.member}คนนี้ในรอบปัจจุบัน
                     </td>
                   </tr>
                 ) : (
@@ -888,7 +908,8 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
                         <td className="border border-slate-400 py-1.5 px-2.5 text-left">
                           <div className="font-semibold text-slate-900">{row.course.titleTh}</div>
                           <div className="text-[10px] text-slate-500">
-                            {row.area.shortTh} · ครูผู้สอน: {row.course.teacherName || '—'}
+                            {isSchool ? `${row.area.shortTh} · ` : ''}
+                            {terms.leader}: {row.course.teacherName || '—'}
                           </div>
                         </td>
                         <td className="border border-slate-400 py-1.5 font-mono">
@@ -907,7 +928,7 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
                             {row.indicatorStat.passed}/{row.indicatorStat.total}
                           </span>
                           <span className="block text-[9px] text-slate-500">
-                            {row.indicatorStat.isReal ? 'ผลจริง' : 'เกณฑ์ สพฐ.'}
+                            {row.indicatorStat.isReal ? 'ผลจริง' : isSchool ? 'เกณฑ์ สพฐ.' : 'เกณฑ์มาตรฐาน'}
                           </span>
                         </td>
                         <td className="border border-slate-400 py-1.5 font-mono">
@@ -932,7 +953,13 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
                           ) : isRisk ? (
                             <span className="inline-flex items-center gap-1 font-bold text-rose-700">
                               <AlertTriangle className="w-3 h-3 shrink-0" />
-                              <span>{row.att.isAtRiskMs ? 'มส. (<80%)' : 'ควรซ่อมเสริม'}</span>
+                              <span>
+                                {row.att.isAtRiskMs
+                                  ? isSchool
+                                    ? 'มส. (<80%)'
+                                    : 'เวลาไม่ครบ (<80%)'
+                                  : 'ควรพัฒนาเพิ่ม'}
+                              </span>
                             </span>
                           ) : isPrimary && rawFeedback ? (
                             <span className="font-semibold text-emerald-800">{rawFeedback.labelTh}</span>
@@ -1105,41 +1132,47 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
         {/* Section 3: Attendance, Behavior/SDQ & Homeroom Comment */}
         <div className="space-y-2 break-inside-avoid">
           <h3 className="text-xs font-extrabold text-slate-950 border-b border-slate-300 pb-1">
-            ตอนที่ ๓ สรุปสถิติเวลาเรียน พฤติกรรม และข้อเสนอแนะครูประจำชั้น (จากสมุดบันทึกพัฒนาคุณภาพผู้เรียน)
+            {isSchool
+              ? 'ตอนที่ ๓ สรุปสถิติเวลาเรียน พฤติกรรม และข้อเสนอแนะครูประจำชั้น (จากสมุดบันทึกพัฒนาคุณภาพผู้เรียน)'
+              : `ตอนที่ ๓ สรุปสถิติเวลาปฏิบัติงาน พฤติกรรม และข้อเสนอแนะ${terms.homeroomLeader}`}
           </h3>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-[11px] tabular-nums">
             <div className="border border-slate-500 rounded-lg p-2.5 bg-slate-50 space-y-1">
-              <div className="font-bold text-slate-900">สถิติเวลาเรียนรวม</div>
+              <div className="font-bold text-slate-900">
+                {isSchool ? 'สถิติเวลาเรียนรวม' : 'สถิติเวลาเข้าร่วมรวม'}
+              </div>
               <div className="font-mono font-extrabold text-sm text-sky-900">
-                เข้าเรียน {dailyAttendanceSummary.pct}%
+                {isSchool ? 'เข้าเรียน' : 'เข้าร่วม'} {dailyAttendanceSummary.pct}%
               </div>
               <div className="text-slate-600">
                 {dailyAttendanceSummary.total > 0
                   ? `มา ${dailyAttendanceSummary.present} · สาย ${dailyAttendanceSummary.late} · ลา ${dailyAttendanceSummary.leave} · ขาด ${dailyAttendanceSummary.absent}`
-                  : `เฉลี่ยรายวิชา ${coreSummaryMetrics.avgAttendance.toFixed(1)}% (เกณฑ์สิทธิ์สอบ ≥ 80%)`}
+                  : `เฉลี่ย ${coreSummaryMetrics.avgAttendance.toFixed(1)}%`}
               </div>
             </div>
 
             <div className="border border-slate-500 rounded-lg p-2.5 bg-slate-50 space-y-1">
-              <div className="font-bold text-slate-900">คะแนนความประพฤติ &amp; SDQ</div>
+              <div className="font-bold text-slate-900">{terms.careTitle}</div>
               <div className="font-mono font-extrabold text-sm text-emerald-900">
                 {behaviorStats.netScore} คะแนน (ดี +{behaviorStats.merit} / หัก -{behaviorStats.demerit})
               </div>
-              <div className="text-slate-600">
-                ผลคัดกรอง SDQ:{' '}
-                {latestSdq
-                  ? latestSdq.overallStatus === 'normal'
-                    ? 'ปกติ'
-                    : latestSdq.overallStatus === 'risk'
-                    ? 'กลุ่มเสี่ยง'
-                    : 'มีปัญหา'
-                  : 'ยังไม่มีผลคัดกรองในรอบนี้'}
-              </div>
+              {isSchool && (
+                <div className="text-slate-600">
+                  ผลคัดกรอง SDQ:{' '}
+                  {latestSdq
+                    ? latestSdq.overallStatus === 'normal'
+                      ? 'ปกติ'
+                      : latestSdq.overallStatus === 'risk'
+                      ? 'กลุ่มเสี่ยง'
+                      : 'มีปัญหา'
+                    : 'ยังไม่มีผลคัดกรองในรอบนี้'}
+                </div>
+              )}
             </div>
 
             <div className="border border-slate-500 rounded-lg p-2.5 bg-slate-50 space-y-1">
-              <div className="font-bold text-slate-900">ความก้าวหน้าตัวชี้วัดวิชาพื้นฐาน</div>
+              <div className="font-bold text-slate-900">ความก้าวหน้าตัวชี้วัดสมรรถนะ</div>
               <div className="font-mono font-extrabold text-sm text-indigo-900">
                 ผ่าน {coreSummaryMetrics.totalIndPass}/{coreSummaryMetrics.totalIndCount} ตัวชี้วัด
               </div>
@@ -1150,10 +1183,12 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
           </div>
 
           <div className="border border-slate-500 rounded-lg p-3 text-xs bg-slate-50/60 space-y-1">
-            <div className="font-bold text-slate-900">ความเห็นและข้อเสนอแนะของครูประจำชั้น:</div>
+            <div className="font-bold text-slate-900">ความเห็นและข้อเสนอแนะของ{terms.homeroomLeader}:</div>
             <p className="text-slate-800 leading-relaxed">
               {studentQual.homeroomComment?.trim() ||
-                'นักเรียนมีความตั้งใจเรียนและมีพัฒนาการเหมาะสมตามเกณฑ์มาตรฐานของสถานศึกษา ควรส่งเสริมการอ่านและทบทวนบทเรียนอย่างต่อเนื่อง'}
+                (isSchool
+                  ? 'นักเรียนมีความตั้งใจเรียนและมีพัฒนาการเหมาะสมตามเกณฑ์มาตรฐานของสถานศึกษา ควรส่งเสริมการอ่านและทบทวนบทเรียนอย่างต่อเนื่อง'
+                  : `${terms.member}มีความตั้งใจและมีพัฒนาการเหมาะสมตามเกณฑ์มาตรฐานของ${terms.orgUnit}`)}
             </p>
           </div>
         </div>
@@ -1161,7 +1196,9 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
         {/* Section 4: Official 4-Party Signatories (Aligned with ปพ.6) */}
         <div className="grid grid-cols-2 lg:grid-cols-4 border border-slate-700 divide-y lg:divide-y-0 lg:divide-x divide-slate-700 text-[11px] text-center break-inside-avoid">
           <div className="p-3 space-y-6">
-            <p className="font-bold text-slate-900">ครูประจำชั้น / ครูที่ปรึกษา</p>
+            <p className="font-bold text-slate-900">
+              {isSchool ? 'ครูประจำชั้น / ครูที่ปรึกษา' : terms.homeroomLeader}
+            </p>
             <div>
               <div className="border-b border-dotted border-slate-500 mx-3 mb-1" />
               <p className="font-semibold">({advisorName.trim() || '........................................'})</p>
@@ -1170,7 +1207,7 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
           </div>
 
           <div className="p-3 space-y-6">
-            <p className="font-bold text-slate-900">ผู้ปกครองรับทราบ</p>
+            <p className="font-bold text-slate-900">{terms.guardian}รับทราบ</p>
             <div>
               <div className="border-b border-dotted border-slate-500 mx-3 mb-1" />
               <p className="font-semibold">({selectedStudent.guardianName || '........................................'})</p>
@@ -1179,7 +1216,9 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
           </div>
 
           <div className="p-3 space-y-6">
-            <p className="font-bold text-slate-900">หัวหน้างานวัดและประเมินผล</p>
+            <p className="font-bold text-slate-900">
+              {isSchool ? 'หัวหน้างานวัดและประเมินผล' : `หัวหน้าฝ่ายประเมินผล${terms.orgUnit}`}
+            </p>
             <div>
               <div className="border-b border-dotted border-slate-500 mx-3 mb-1" />
               <p className="font-semibold">({measurementHeadName.trim() || '........................................'})</p>
@@ -1188,7 +1227,9 @@ export const CoreSubjectsReportCardView: React.FC<CoreSubjectsReportCardViewProp
           </div>
 
           <div className="p-3 space-y-6 bg-slate-50">
-            <p className="font-bold text-slate-950">ผู้อำนวยการสถานศึกษา</p>
+            <p className="font-bold text-slate-950">
+              {isSchool ? 'ผู้อำนวยการสถานศึกษา' : `ผู้บริหาร / หัวหน้า${terms.orgUnit}`}
+            </p>
             <div>
               <div className="border-b border-dotted border-slate-500 mx-3 mb-1" />
               <p className="font-semibold">({directorName.trim() || '........................................'})</p>

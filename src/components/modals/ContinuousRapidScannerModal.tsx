@@ -31,6 +31,7 @@ import {
   type CameraFacingMode,
 } from '../../lib/cameraStream';
 import { BaseModal } from '../common/BaseModal';
+import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
 interface ContinuousRapidScannerModalProps {
   isOpen: boolean;
@@ -72,9 +73,14 @@ export const ContinuousRapidScannerModal: React.FC<ContinuousRapidScannerModalPr
   lang = 'th',
   mode: initialMode = 'check_in',
 }) => {
+  const { isSchool, terms, brand } = useOrgTerminology(lang);
   const [scanMode, setScanMode] = useState<AttendanceCheckType>(initialMode);
   const [kioskMode, setKioskMode] = useState(false);
-  const [gateNotice, setGateNotice] = useState('ยินดีต้อนรับสู่โรงเรียน • สแกนบัตรหน้าประตู 1 เพื่อเข้าเรียน');
+  const [gateNotice, setGateNotice] = useState(() =>
+    isSchool
+      ? 'ยินดีต้อนรับสู่โรงเรียน • สแกนบัตรหน้าประตู 1 เพื่อเข้าเรียน'
+      : `ยินดีต้อนรับสู่${terms.orgUnit} • สแกนบัตรหน้าประตู 1 เพื่อบันทึกเวลา`
+  );
   const [editingGateNotice, setEditingGateNotice] = useState(false);
   const [offlineSavedBanner, setOfflineSavedBanner] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -258,7 +264,7 @@ export const ContinuousRapidScannerModal: React.FC<ContinuousRapidScannerModalPr
 
     if (!matched && !matchedTeacher) {
       setFlashWarning(
-        lang === 'th' ? `ไม่พบรหัสนักเรียนหรือครู: ${targetIdNumber}` : `ID not found: ${targetIdNumber}`
+        lang === 'th' ? `ไม่พบ${terms.memberIdLabel}หรือ${terms.leader}: ${targetIdNumber}` : `ID not found: ${targetIdNumber}`
       );
       playBeep(false);
       triggerHaptic(false);
@@ -293,15 +299,15 @@ export const ContinuousRapidScannerModal: React.FC<ContinuousRapidScannerModalPr
     if (matchedTeacher && !matched) {
       const remarksText =
         scanMode === 'check_in'
-          ? 'สแกนบัตรครู/บุคลากรเข้าปฏิบัติงาน (Rapid Scanner)'
-          : 'สแกนบัตรครู/บุคลากรออกงาน (Rapid Checkout)';
+          ? `สแกนบัตร${terms.leader}/บุคลากรเข้าปฏิบัติงาน (Rapid Scanner)`
+          : `สแกนบัตร${terms.leader}/บุคลากรออกงาน (Rapid Checkout)`;
       const staffExtra = {
         recordType: scanMode,
         photoUrl: matchedTeacher.avatarUrl,
         userType: 'teacher' as const,
         teacherId: matchedTeacher.id,
         userName: matchedTeacher.fullNameTh,
-        userRole: matchedTeacher.positionTitle || matchedTeacher.academicStanding || 'ครู / บุคลากร',
+        userRole: matchedTeacher.positionTitle || matchedTeacher.academicStanding || `${terms.leader} / บุคลากร`,
         userDepartmentOrRoom: matchedTeacher.department,
         recordedBy: currentUser?.fullNameTh,
         recordedByRole: currentUser?.role,
@@ -355,7 +361,7 @@ export const ContinuousRapidScannerModal: React.FC<ContinuousRapidScannerModalPr
             lastNameEn: '',
             gender: matchedTeacher.gender,
             dateOfBirth: '',
-            gradeLevel: 'ครู/บุคลากร',
+            gradeLevel: `${terms.leader}/บุคลากร`,
             room: matchedTeacher.department,
             status: 'active',
             avatarUrl: matchedTeacher.avatarUrl,
@@ -377,14 +383,14 @@ export const ContinuousRapidScannerModal: React.FC<ContinuousRapidScannerModalPr
 
     const matchedStu = matched!;
     const remarksText = scanMode === 'check_in'
-      ? 'สแกนบัตรต่อเนื่อง ประตูโรงเรียน (Rapid Scanner)'
-      : 'สแกนบัตรเลิกเรียน (Rapid Checkout)';
+      ? `สแกนบัตรต่อเนื่อง ประตู${terms.orgUnit} (Rapid Scanner)`
+      : isSchool ? 'สแกนบัตรเลิกเรียน (Rapid Checkout)' : 'สแกนบัตรออกงาน (Rapid Checkout)';
     const extraPayload = {
       recordType: scanMode,
       photoUrl: matchedStu.avatarUrl,
       userType: 'student' as const,
       userName: `${matchedStu.firstNameTh} ${matchedStu.lastNameTh}`,
-      userRole: `นักเรียน (${matchedStu.gradeLevel})`,
+      userRole: `${terms.member} (${matchedStu.gradeLevel})`,
       userDepartmentOrRoom: matchedStu.room,
       recordedBy: currentUser?.fullNameTh,
       recordedByRole: currentUser?.role,
@@ -395,7 +401,11 @@ export const ContinuousRapidScannerModal: React.FC<ContinuousRapidScannerModalPr
         actionType: 'attendance',
         userId: currentUser?.id || '',
         schoolId: matchedStu.schoolId || schoolId,
-        description: `${scanMode === 'check_in' ? 'เช็คชื่อเข้าเรียน' : 'ปล่อยกลับบ้าน'} ${matchedStu.firstNameTh} ${matchedStu.lastNameTh} (${matchedStu.studentIdNumber})`,
+        description: `${
+          scanMode === 'check_in'
+            ? isSchool ? 'เช็คชื่อเข้าเรียน' : 'ลงเวลาเข้า'
+            : isSchool ? 'ปล่อยกลับบ้าน' : 'ลงเวลาออก'
+        } ${matchedStu.firstNameTh} ${matchedStu.lastNameTh} (${matchedStu.studentIdNumber})`,
         payload: {
           studentId: matchedStu.id,
           status,
@@ -416,12 +426,12 @@ export const ContinuousRapidScannerModal: React.FC<ContinuousRapidScannerModalPr
       extraPayload
     );
 
-    // Send push notification to parents
+    // Send push notification
     sendEduVerseNotification({
       title: scanMode === 'check_in' 
-        ? `🔔 [เข้าโรงเรียน] ${matchedStu.firstNameTh} ${matchedStu.lastNameTh}` 
-        : `🔔 [ออกจากโรงเรียน] ${matchedStu.firstNameTh} ${matchedStu.lastNameTh}`,
-      body: `สแกนบัตรผ่านประตูแล้ว เวลา ${nowTimeStr} (${matchedStu.room}) สถานะ: เข้าเรียนตรงเวลา`,
+        ? `🔔 [${isSchool ? 'เข้าโรงเรียน' : 'เข้า' + terms.orgUnit}] ${matchedStu.firstNameTh} ${matchedStu.lastNameTh}` 
+        : `🔔 [${isSchool ? 'ออกจากโรงเรียน' : 'ออก' + terms.orgUnit}] ${matchedStu.firstNameTh} ${matchedStu.lastNameTh}`,
+      body: `สแกนบัตรผ่านประตูแล้ว เวลา ${nowTimeStr} (${matchedStu.room}) สถานะ: ${isSchool ? 'เข้าเรียนตรงเวลา' : 'ลงเวลาตรงเวลา'}`,
       category: 'attendance',
       priority: 'urgent',
     });
@@ -468,7 +478,7 @@ export const ContinuousRapidScannerModal: React.FC<ContinuousRapidScannerModalPr
         <>
           <div className="flex items-center gap-1.5 text-[11px] text-[var(--color-text-muted)]">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-            <span>EduVerse Continuous Scanner Engine</span>
+            <span>{isSchool ? 'EduVerse' : brand.brandName} Continuous Scanner Engine</span>
           </div>
           <button
             type="button"
@@ -489,13 +499,17 @@ export const ContinuousRapidScannerModal: React.FC<ContinuousRapidScannerModalPr
             </div>
             <div>
               <h3 className="text-sm sm:text-base font-extrabold text-[var(--color-text-title)] flex items-center gap-1.5">
-                <span>{lang === 'th' ? (kioskMode ? 'Gate Kiosk ประตูโรงเรียน (เต็มหน้าจอ)' : 'สแกนเนอร์บาร์โค้ด & QR ต่อเนื่อง') : 'Continuous Rapid Scanner'}</span>
+                <span>{lang === 'th' ? (kioskMode ? `Gate Kiosk ประตู${terms.orgUnit} (เต็มหน้าจอ)` : 'สแกนเนอร์บาร์โค้ด & QR ต่อเนื่อง') : 'Continuous Rapid Scanner'}</span>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 font-bold tabular-nums">
                   {scannedSessionQueue.length} {lang === 'th' ? 'คนแล้ว' : 'scanned'}
                 </span>
               </h3>
               <p className="text-[11px] text-[var(--color-text-muted)]">
-                {lang === 'th' ? 'สแกนรัว 1-2 วินาที/คน พร้อมเสียงปี๊บ คิวออฟไลน์ และแจ้งเตือนผู้ปกครองทันที' : 'Fast 1-second continuous check-in with beep & offline queue'}
+                {lang === 'th'
+                  ? isSchool
+                    ? 'สแกนรัว 1-2 วินาที/คน พร้อมเสียงปี๊บ คิวออฟไลน์ และแจ้งเตือนผู้ปกครองทันที'
+                    : 'สแกนรัว 1-2 วินาที/คน พร้อมเสียงปี๊บ คิวออฟไลน์ และแจ้งเตือนเรียลไทม์ทันที'
+                  : 'Fast 1-second continuous check-in with beep & offline queue'}
               </p>
             </div>
           </div>
@@ -509,7 +523,7 @@ export const ContinuousRapidScannerModal: React.FC<ContinuousRapidScannerModalPr
                   ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-white'
                   : 'border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-title)] hover:bg-[var(--color-card-subtle)]'
               }`}
-              title="สลับโหมด Kiosk ประตูโรงเรียนเต็มหน้าจอ"
+              title={`สลับโหมด Kiosk ประตู${terms.orgUnit}เต็มหน้าจอ`}
             >
               {kioskMode ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
               <span className="hidden sm:inline">{kioskMode ? 'ย่อหน้าต่าง' : 'Gate Kiosk'}</span>
@@ -589,7 +603,7 @@ export const ContinuousRapidScannerModal: React.FC<ContinuousRapidScannerModalPr
                   : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
               }`}
             >
-              {lang === 'th' ? 'เข้าโรงเรียน (Check-in)' : 'Morning In'}
+              {lang === 'th' ? `เข้า${terms.orgUnit} (Check-in)` : 'Check-in'}
             </button>
             <button
               type="button"
@@ -600,7 +614,7 @@ export const ContinuousRapidScannerModal: React.FC<ContinuousRapidScannerModalPr
                   : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
               }`}
             >
-              {lang === 'th' ? 'ปล่อยกลับบ้าน (Dismissal)' : 'Dismissal Out'}
+              {lang === 'th' ? (isSchool ? 'ปล่อยกลับบ้าน (Dismissal)' : 'เช็คเอาท์ออกงาน (Check-out)') : 'Check-out'}
             </button>
           </div>
           {!isOnlineNow() && (
@@ -719,7 +733,7 @@ export const ContinuousRapidScannerModal: React.FC<ContinuousRapidScannerModalPr
             <Keyboard className="w-4 h-4 text-[var(--color-text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder={lang === 'th' ? 'หรือยิงบาร์โค้ด / พิมพ์รหัสนักเรียน (เช่น STU-001)...' : 'Scan barcode / Enter Student ID...'}
+              placeholder={lang === 'th' ? `หรือยิงบาร์โค้ด / พิมพ์${terms.memberIdLabel}...` : `Scan barcode / Enter ${terms.memberIdLabel}...`}
               value={manualIdInput}
               onChange={(e) => setManualIdInput(e.target.value)}
               className="w-full pl-9 pr-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] text-xs text-[var(--color-text-title)] outline-none focus:border-[var(--color-primary)] font-mono"
@@ -746,7 +760,7 @@ export const ContinuousRapidScannerModal: React.FC<ContinuousRapidScannerModalPr
             <div className="text-center py-8 text-xs text-[var(--color-text-muted)] space-y-1">
               <ScanLine className="w-8 h-8 mx-auto text-slate-400" />
               <p className="font-semibold">{lang === 'th' ? 'พร้อมสแกนต่อเนื่อง' : 'Ready to scan'}</p>
-              <p className="text-[11px]">{lang === 'th' ? 'นำกล้องส่องที่บัตรนักเรียน หรือแตะปุ่ม "แตะจำลองสแกน" ด้านบน' : 'Point camera at student QR/barcode'}</p>
+              <p className="text-[11px]">{lang === 'th' ? `นำกล้องส่องที่บัตร${terms.member} หรือพิมพ์รหัสผ่านแถบด้านบน` : 'Point camera at QR/barcode'}</p>
             </div>
           ) : (
             <div className="space-y-1.5">
@@ -776,7 +790,9 @@ export const ContinuousRapidScannerModal: React.FC<ContinuousRapidScannerModalPr
                       {item.time}
                     </span>
                     <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
-                      {item.type === 'check_in' ? (lang === 'th' ? 'เข้าเรียน' : 'Checked In') : (lang === 'th' ? 'กลับบ้าน' : 'Checked Out')}
+                      {item.type === 'check_in'
+                        ? (lang === 'th' ? (isSchool ? 'เข้าเรียน' : 'เข้างาน') : 'Checked In')
+                        : (lang === 'th' ? (isSchool ? 'กลับบ้าน' : 'ออกงาน') : 'Checked Out')}
                     </span>
                   </div>
                 </div>
