@@ -187,7 +187,7 @@ export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandler
       };
     }
 
-    const schoolFlags = featureFlagsBySchool[targetSchoolId] || getSchoolFeatureFlags(targetSchoolId, activeSchool.schoolTier || 'enterprise');
+    const schoolFlags = featureFlagsBySchool[targetSchoolId] || getSchoolFeatureFlags(targetSchoolId, activeSchool.schoolTier || 'level_1');
     const retentionMinutes =
       options?.retentionMinutes !== undefined
         ? normalizeSelfieRetentionMinutes(options.retentionMinutes)
@@ -497,7 +497,7 @@ export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandler
 
   const handleDispatchAcademicRiskAlerts = useCallback(async () => {
     if (!activeSchool.id) throw new Error('ไม่พบรหัสโรงเรียน');
-    const flags = featureFlagsBySchool[activeSchool.id] || getSchoolFeatureFlags(activeSchool.id, activeSchool.schoolTier || 'enterprise');
+    const flags = featureFlagsBySchool[activeSchool.id] || getSchoolFeatureFlags(activeSchool.id, activeSchool.schoolTier || 'level_1');
     const policy = normalizeAttendanceAlertPolicy(flags);
     if (!policy.academicRiskWarningEnabled) {
       throw new Error('ผู้ดูแลระบบโรงเรียนปิดการใช้งานระบบเฝ้าระวังเสี่ยงติด ร อยู่');
@@ -813,7 +813,7 @@ export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandler
     });
 
     if (st && activeSchool.id) {
-      const schoolFlags = featureFlagsBySchool[activeSchool.id] || getSchoolFeatureFlags(activeSchool.id, activeSchool.schoolTier || 'enterprise');
+      const schoolFlags = featureFlagsBySchool[activeSchool.id] || getSchoolFeatureFlags(activeSchool.id, activeSchool.schoolTier || 'level_1');
       const alertPolicy = normalizeAttendanceAlertPolicy(schoolFlags);
       const isStaffActor = Boolean(currentUser && ['admin', 'super_admin', 'teacher'].includes(currentUser.role));
 
@@ -1070,7 +1070,7 @@ export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandler
     }
 
     const schoolFlags = activeSchool.id
-      ? (featureFlagsBySchool[activeSchool.id] || getSchoolFeatureFlags(activeSchool.id, activeSchool.schoolTier || 'enterprise'))
+      ? (featureFlagsBySchool[activeSchool.id] || getSchoolFeatureFlags(activeSchool.id, activeSchool.schoolTier || 'level_1'))
       : undefined;
     const alertPolicy = normalizeAttendanceAlertPolicy(schoolFlags);
 
@@ -1188,7 +1188,7 @@ export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandler
       const studentName = student ? `${student.firstNameTh} ${student.lastNameTh}` : 'นักเรียน';
 
       const schoolFlags = activeSchool.id
-        ? (featureFlagsBySchool[activeSchool.id] || getSchoolFeatureFlags(activeSchool.id, activeSchool.schoolTier || 'enterprise'))
+        ? (featureFlagsBySchool[activeSchool.id] || getSchoolFeatureFlags(activeSchool.id, activeSchool.schoolTier || 'level_1'))
         : undefined;
       const alertPolicy = normalizeAttendanceAlertPolicy(schoolFlags);
       const notifiablePeriodAbsents = !isCheckout
@@ -1362,7 +1362,7 @@ export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandler
         }
 
         if (targetReq.userRole === 'student' && activeSchool.id) {
-          const schoolFlags = featureFlagsBySchool[activeSchool.id] || getSchoolFeatureFlags(activeSchool.id, activeSchool.schoolTier || 'enterprise');
+          const schoolFlags = featureFlagsBySchool[activeSchool.id] || getSchoolFeatureFlags(activeSchool.id, activeSchool.schoolTier || 'level_1');
           const alertPolicy = normalizeAttendanceAlertPolicy(schoolFlags);
           if (alertPolicy.autoNotifyExamEligibilityRisk) {
             const nextLeaves = leaveRequests.map((req) =>

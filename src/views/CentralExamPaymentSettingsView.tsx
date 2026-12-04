@@ -25,6 +25,9 @@ import {
   DEFAULT_CENTRAL_EXAM_PAYMENT_SETTINGS,
   fetchCentralExamPaymentSettings,
   generatePromptPayPayload,
+  isPlaceholderAccountNumber,
+  isPlaceholderPromptPayId,
+  isUnconfiguredOrPlaceholderPaymentSettings,
   loadCentralExamPaymentSettings,
   saveCentralExamPaymentSettings,
 } from '../lib/centralExamBank';
@@ -120,7 +123,15 @@ export const CentralExamPaymentSettingsView: React.FC<CentralExamPaymentSettings
 
   const handleSave = async () => {
     try {
+      if (isPlaceholderAccountNumber(settings.accountNumber)) {
+        setUploadError('กรุณาเปลี่ยนเลขที่บัญชีจากค่าตัวอย่างเป็นเลขที่บัญชีธนาคารจริงของท่าน');
+        return;
+      }
       if (settings.enablePromptPay) {
+        if (isPlaceholderPromptPayId(settings.promptPayId)) {
+          setUploadError('กรุณากรอกหมายเลข PromptPay จริงของท่าน (ห้ามเว้นว่างหรือใช้หมายเลขตัวอย่าง 081-999-8888)');
+          return;
+        }
         generatePromptPayPayload(settings.promptPayId, testAmount, settings.promptPayType);
       }
       const updated = await saveCentralExamPaymentSettings({
@@ -157,8 +168,14 @@ export const CentralExamPaymentSettingsView: React.FC<CentralExamPaymentSettings
     }
   };
 
+  const isPaymentUnconfigured = useMemo(
+    () => isUnconfiguredOrPlaceholderPaymentSettings(settings),
+    [settings]
+  );
+
   // Preview generated payload
   const promptPayPayload = useMemo(() => {
+    if (isPlaceholderPromptPayId(settings.promptPayId)) return '';
     try {
       return generatePromptPayPayload(settings.promptPayId, testAmount, settings.promptPayType);
     } catch {
@@ -197,6 +214,17 @@ export const CentralExamPaymentSettingsView: React.FC<CentralExamPaymentSettings
         <div className="p-3.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/80 border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200 text-xs font-bold flex items-center gap-2 shadow-sm animate-in fade-in">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
           <span>{savedToast}</span>
+        </div>
+      )}
+      {isPaymentUnconfigured && (
+        <div role="alert" className="p-3.5 rounded-xl bg-amber-100 dark:bg-amber-950/80 border border-amber-300 dark:border-amber-700 text-amber-950 dark:text-amber-200 text-xs font-semibold flex items-start gap-2.5 shadow-sm">
+          <AlertCircle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
+          <div>
+            <div className="font-bold">ยังไม่ได้ตั้งค่าหมายเลข PromptPay จริงสำหรับรับชำระเงิน</div>
+            <div className="text-[11px] opacity-90 mt-0.5">
+              ระบบจะซ่อน QR Code ชำระเงินจากโรงเรียนอัตโนมัติจนกว่าคุณจะกรอกหมายเลขพร้อมเพย์หรืออัปโหลดรูป QR ของจริงแล้วกดบันทึก
+            </div>
+          </div>
         </div>
       )}
       {uploadError && (
@@ -256,7 +284,7 @@ export const CentralExamPaymentSettingsView: React.FC<CentralExamPaymentSettings
                     type="text"
                     value={settings.promptPayId}
                     onChange={(e) => setSettings((prev) => ({ ...prev, promptPayId: e.target.value }))}
-                    placeholder="เช่น 081-999-8888 หรือ 0105559000001"
+                    placeholder="กรอกเบอร์มือถือ 10 หลัก หรือเลขนิติบุคคล 13 หลัก"
                     inputMode="numeric"
                     className="w-full px-3 py-2 text-xs font-mono font-bold rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] outline-none focus:ring-2 focus:ring-[var(--color-primary)]"
                   />
@@ -301,7 +329,7 @@ export const CentralExamPaymentSettingsView: React.FC<CentralExamPaymentSettings
                   type="text"
                   value={settings.accountNumber || ''}
                   onChange={(e) => setSettings((prev) => ({ ...prev, accountNumber: e.target.value }))}
-                  placeholder="เช่น 142-2-90188-3"
+                  placeholder="กรอกเลขที่บัญชีธนาคารจริงของท่าน (ถ้ามี)"
                   className="w-full px-3 py-2 text-xs font-mono rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] outline-none focus:ring-2 focus:ring-[var(--color-primary)]"
                 />
               </div>
@@ -554,6 +582,10 @@ export const CentralExamPaymentSettingsView: React.FC<CentralExamPaymentSettings
                             ✓ สร้าง QR PromptPay EMVCo มาตรฐานอัตโนมัติ
                           </div>
                         </>
+                      ) : isPlaceholderPromptPayId(settings.promptPayId) ? (
+                        <p role="alert" className="max-w-56 text-center text-xs text-amber-800 dark:text-amber-300 font-semibold">
+                          กรุณากรอกหมายเลขพร้อมเพย์จริงทางด้านซ้าย เพื่อแสดงตัวอย่าง QR Code
+                        </p>
                       ) : (
                         <p role="alert" className="max-w-52 text-center text-xs text-rose-700">
                           หมายเลขพร้อมเพย์ไม่ตรงกับประเภทที่เลือก

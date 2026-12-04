@@ -105,7 +105,7 @@ interface MoeStudentDocumentCenterProps {
   currentUser?: AuthUser | null;
   selectedStudentId?: string;
   onSelectStudentId?: (studentId: string) => void;
-  onAddStudent?: (student: Student) => void;
+  onAddStudent?: (student: Student) => boolean | void;
   onUpdateStudent?: (student: Student) => void;
   onDeleteStudent?: (studentId: string) => Promise<void> | void;
   onUpdateGrade?: (gradeId: string, updates: Partial<GradeRecord>) => void;
@@ -570,7 +570,8 @@ export const MoeStudentDocumentCenter: React.FC<MoeStudentDocumentCenterProps> =
       guardianEmail: '',
       enrolledDate: new Date().toISOString().split('T')[0],
     };
-    onAddStudent(created);
+    const added = onAddStudent(created);
+    if (added === false) return;
     setShowAddStudentModal(false);
     handleChooseStudent(id);
     setWorkspaceMode('database');

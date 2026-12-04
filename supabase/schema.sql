@@ -1548,9 +1548,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.student_career_quests TO anon, au
 
 -- Leveled Purchasable Packages, Full Feature Gating & Student AI Control
 ALTER TABLE public.schools
-    ADD COLUMN IF NOT EXISTS package_tier TEXT DEFAULT 'level_4',
+    ADD COLUMN IF NOT EXISTS package_tier TEXT DEFAULT 'level_1',
     ADD COLUMN IF NOT EXISTS feature_flags JSONB NOT NULL DEFAULT '{}'::jsonb,
-    ADD COLUMN IF NOT EXISTS ai_student_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+    ADD COLUMN IF NOT EXISTS ai_student_enabled BOOLEAN NOT NULL DEFAULT FALSE;
 
 CREATE TABLE IF NOT EXISTS public.package_catalog (
     id TEXT PRIMARY KEY CHECK (id IN ('level_1', 'level_2', 'level_3', 'level_4')),

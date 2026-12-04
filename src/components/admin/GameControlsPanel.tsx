@@ -79,7 +79,7 @@ export const GameControlsPanel: React.FC<GameControlsPanelProps> = ({
   const [savingId, setSavingId] = useState<string | null>(null);
 
   const packageCatalog = useMemo(() => getStoredPackageCatalog(), []);
-  const currentLevelId = normalizeSchoolTier(flags.tier || activeSchool.schoolTier || 'enterprise');
+  const currentLevelId = normalizeSchoolTier(flags.tier || activeSchool.schoolTier || 'level_1');
   const currentLevelConfig = useMemo(
     () => packageCatalog.find((item) => item.id === currentLevelId) || packageCatalog[packageCatalog.length - 1],
     [packageCatalog, currentLevelId]

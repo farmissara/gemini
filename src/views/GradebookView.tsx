@@ -162,7 +162,7 @@ interface GradebookViewProps {
   infirmaryVisits?: InfirmaryVisit[];
   homeworkSubmissions?: HomeworkSubmission[];
   assignments?: Assignment[];
-  onAddStudent?: (student: Student) => void;
+  onAddStudent?: (student: Student) => boolean | void;
   onUpdateStudent?: (student: Student) => void;
   onDeleteStudent?: (studentId: string) => Promise<void> | void;
   onPracticeInAi?: (topic: AdaptivePracticeTopic) => void;

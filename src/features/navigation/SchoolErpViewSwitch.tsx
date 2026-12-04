@@ -291,8 +291,8 @@ export interface SchoolErpViewSwitchProps {
   onCopyCoursesToSchool: (newCourses: Course[]) => void;
   onQuickCheckIn: (studentId: string) => void;
   onRecordMilestoneActivity: (userId: string, kind: 'library_visit' | 'attendance', studentId?: string) => void;
-  onAddStudent: (s: Student) => void;
-  onAddStudents: (list: Student[]) => void;
+  onAddStudent: (s: Student) => boolean | void;
+  onAddStudents: (list: Student[]) => boolean | void;
   onUpdateStudent: (s: Student) => void;
   onDeleteStudent: (studentId: string) => Promise<void>;
   onPurgeSampleStudents: () => Promise<void>;

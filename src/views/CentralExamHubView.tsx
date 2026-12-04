@@ -26,6 +26,7 @@ import {
   fetchCentralExamPaymentSettings,
   generatePromptPayPayload,
   getStrandMeta,
+  isUnconfiguredOrPlaceholderPaymentSettings,
   loadCentralExamPaymentSettings,
 } from '../lib/centralExamBank';
 import {
@@ -161,13 +162,19 @@ const CentralExamPurchaseModal: React.FC<CentralExamPurchaseModalProps> = ({
     };
   }, []);
 
+  const isPaymentUnconfigured = useMemo(
+    () => isUnconfiguredOrPlaceholderPaymentSettings(paymentSettings),
+    [paymentSettings]
+  );
+
   const promptPayCode = useMemo(() => {
+    if (isPaymentUnconfigured || !paymentSettings.promptPayId) return '';
     try {
       return generatePromptPayPayload(paymentSettings.promptPayId, pack.priceThb, paymentSettings.promptPayType);
     } catch {
       return '';
     }
-  }, [paymentSettings.promptPayId, paymentSettings.promptPayType, pack.priceThb]);
+  }, [isPaymentUnconfigured, paymentSettings.promptPayId, paymentSettings.promptPayType, pack.priceThb]);
 
   const handleCopyPromptPay = () => {
     if (navigator.clipboard) {
@@ -350,6 +357,13 @@ const CentralExamPurchaseModal: React.FC<CentralExamPurchaseModalProps> = ({
           <p role="alert" className="rounded-xl border border-rose-300 bg-rose-50 p-4 text-xs text-rose-800">
             โหลดข้อมูลผู้รับชำระเงินไม่สำเร็จ จึงยังไม่สามารถแสดงวิธีชำระเงินได้: {paymentSettingsError}
           </p>
+        ) : !paymentSettings.enablePromptPay || isPaymentUnconfigured ? (
+          <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 space-y-1.5">
+            <div className="font-bold">ยังไม่ได้เปิดใช้ QR PromptPay อัตโนมัติ</div>
+            <p className="text-[11px] opacity-90">
+              ผู้ดูแลระบบกลางยังไม่ได้ตั้งค่าบัญชีพร้อมเพย์รับชำระเงินจริง กรุณาเลือกวิธีชำระแบบ &ldquo;ใบแจ้งหนี้โรงเรียน&rdquo; หรือติดต่อผู้ดูแลระบบกลาง
+            </p>
+          </div>
         ) : (
           <div className="p-4 rounded-xl bg-white border border-slate-200 flex flex-col items-center gap-2.5 text-center shadow-xs">
             {/* Header Badge */}

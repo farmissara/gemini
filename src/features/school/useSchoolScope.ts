@@ -342,7 +342,7 @@ export function useSchoolScope(params: UseSchoolScopeParams) {
   }, [currentUser, activeSchool.id, ownStudentIds, viewAnnouncements, lang]);
 
   const activeFeatureFlags = activeSchool.id
-    ? (featureFlagsBySchool[activeSchool.id] || getSchoolFeatureFlags(activeSchool.id, activeSchool.schoolTier || 'enterprise'))
+    ? (featureFlagsBySchool[activeSchool.id] || getSchoolFeatureFlags(activeSchool.id, activeSchool.schoolTier || 'level_1'))
     : undefined;
 
   const duplicateReportMap = new Map<DuplicateRecordTarget, DuplicateRecordReport>();

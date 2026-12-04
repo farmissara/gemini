@@ -1361,14 +1361,14 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
                           {
                             id: 'feature_flags',
                             label: (() => {
-                              const currentSchoolFlags = getSchoolFeatureFlags(s.id, s.schoolTier || 'enterprise');
+                              const currentSchoolFlags = getSchoolFeatureFlags(s.id, s.schoolTier || 'level_1');
                               return `ตั้งค่าโมดูล (${getPackageLevelLabel(currentSchoolFlags.tier, lang, packageCatalog)} · ${countEnabledFeatures(currentSchoolFlags)}/${FEATURE_FLAG_LABELS.length})`;
                             })(),
                             icon: <Sparkles className="w-3.5 h-3.5" />,
                             variant: 'warning',
                             onClick: () => {
                               setFlagEditorSchool(s);
-                              setFlagDraft(getSchoolFeatureFlags(s.id, s.schoolTier || 'enterprise'));
+                              setFlagDraft(getSchoolFeatureFlags(s.id, s.schoolTier || 'level_1'));
                             },
                           },
                           ...(s.status !== 'pending'

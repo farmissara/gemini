@@ -70,7 +70,7 @@ interface DataImportExportModalProps {
   currentUser?: AuthUser | null;
   currentRole?: UserRole;
   lang: AppLanguage;
-  onImportStudents: (newStudents: Student[]) => void;
+  onImportStudents: (newStudents: Student[]) => boolean | void;
   onImportTeachers: (newTeachers: Teacher[]) => Promise<void> | void;
   onImportQuestions: (newQuestions: QuizQuestion[]) => void;
   onImportCourses?: (newCourses: Course[]) => void;
@@ -643,7 +643,16 @@ export const DataImportExportModal: React.FC<DataImportExportModalProps> = ({
               existingRecords={students}
               context={mapperContext}
               exportContext={exportContext}
-              onImportValid={(recs) => onImportStudents(recs as Student[])}
+              onImportValid={(recs) => {
+                const ok = onImportStudents(recs as Student[]);
+                if (ok === false) {
+                  throw new Error(
+                    lang === 'th'
+                      ? 'จำนวนนักเรียนเกินโควตาของแพ็กเกจโรงเรียน กรุณาอัปเกรดแพ็กเกจหรือติดต่อผู้ดูแลระบบกลาง'
+                      : 'Student limit exceeded for your current school package.'
+                  );
+                }
+              }}
               onToast={showToast}
             />
           )}

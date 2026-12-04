@@ -184,8 +184,8 @@ interface StudentsViewProps {
   onSelectStudent: (student: Student) => void;
   onOpenReportCard: (student: Student) => void;
   onOpenMoeDocumentCenter?: (student: Student) => void;
-  onAddStudent?: (newStudent: Student) => void;
-  onAddStudents?: (newStudents: Student[]) => void;
+  onAddStudent?: (newStudent: Student) => boolean | void;
+  onAddStudents?: (newStudents: Student[]) => boolean | void;
   onUpdateStudent?: (student: Student) => void;
   onDeleteStudent?: (studentId: string) => Promise<void> | void;
   onPurgeSampleStudents?: () => Promise<void> | void;
@@ -1305,7 +1305,8 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
     };
 
     const applyAdd = () => {
-      onAddStudent(newStudent);
+      const added = onAddStudent(newStudent);
+      if (added === false) return;
       setShowAddModal(false);
     };
     const duplicateReasons = getStudentDuplicateReasons([newStudent], students);
@@ -1443,8 +1444,14 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
     });
 
     const applyBulkAdd = () => {
-      if (onAddStudents) onAddStudents(newStudents);
-      else newStudents.forEach(onAddStudent);
+      if (onAddStudents) {
+        const added = onAddStudents(newStudents);
+        if (added === false) return;
+      } else {
+        for (const studentItem of newStudents) {
+          if (onAddStudent(studentItem) === false) return;
+        }
+      }
       setBulkStudentRows('');
       setBulkAddError(null);
       setShowBulkAddModal(false);

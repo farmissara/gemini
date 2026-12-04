@@ -886,15 +886,40 @@ export function buildCentralExamCsvTemplate(): string {
 
 export const CENTRAL_EXAM_PAYMENT_STORAGE_KEY = 'eduverse_central_exam_payment_settings_v1';
 
+export const PLACEHOLDER_PROMPTPAY_IDS = new Set(['0819998888']);
+export const PLACEHOLDER_ACCOUNT_NUMBERS = new Set(['1422901883']);
+
+export function isPlaceholderPromptPayId(promptPayId?: string | null): boolean {
+  const digits = String(promptPayId || '').replace(/[^0-9]/g, '');
+  return digits.length === 0 || PLACEHOLDER_PROMPTPAY_IDS.has(digits);
+}
+
+export function isPlaceholderAccountNumber(accountNumber?: string | null): boolean {
+  const digits = String(accountNumber || '').replace(/[^0-9]/g, '');
+  return digits.length > 0 && PLACEHOLDER_ACCOUNT_NUMBERS.has(digits);
+}
+
+export function isUnconfiguredOrPlaceholderPaymentSettings(
+  settings: Partial<CentralExamPaymentSettings> | null | undefined
+): boolean {
+  if (!settings) return true;
+  const promptPayDigits = String(settings.promptPayId || '').replace(/[^0-9]/g, '');
+  if (PLACEHOLDER_PROMPTPAY_IDS.has(promptPayDigits)) return true;
+  if (isPlaceholderAccountNumber(settings.accountNumber)) return true;
+  const hasUploadedQr = Boolean(settings.qrImageUrl && String(settings.qrImageUrl).trim().length > 0);
+  if (hasUploadedQr) return false;
+  return promptPayDigits.length === 0;
+}
+
 export const DEFAULT_CENTRAL_EXAM_PAYMENT_SETTINGS: CentralExamPaymentSettings = {
-  promptPayId: '0819998888',
+  promptPayId: '',
   promptPayType: 'phone',
-  accountName: 'ศูนย์อำนวยการคลังข้อสอบกลาง EduVerse (Super Admin)',
+  accountName: 'ศูนย์อำนวยการระบบ EduVerse (Super Admin)',
   bankName: 'พร้อมเพย์ / PromptPay (ธนาคารแห่งประเทศไทย)',
-  accountNumber: '142-2-90188-3',
+  accountNumber: '',
   qrImageUrl: '',
-  transferInstructions: 'สแกน QR Code พร้อมเพย์ด้วยแอปธนาคารทุกแห่ง ยอดเงินตรงตามชุดข้อสอบ เพื่อปลดล็อกเข้าสู่คลังข้อสอบโรงเรียนทันที',
-  notes: 'ออกหลักฐานและยืนยันสิทธิ์ทันทีผ่านระบบอัตโนมัติ ติดต่อสอบถาม Super Admin: baanpakkru@gmail.com',
+  transferInstructions: 'สแกน QR Code พร้อมเพย์ด้วยแอปธนาคารทุกแห่ง ยอดเงินตรงตามรายการ เพื่อตรวจสอบและเปิดสิทธิ์เข้าใช้งานทันที',
+  notes: 'ติดต่อสอบถาม Super Admin: baanpakkru@gmail.com',
   enablePromptPay: true,
   enableInvoice: true,
   lastUpdated: '2026-11-11T00:00:00.000Z',

@@ -65,6 +65,13 @@ import {
   writePendingAvatarCache,
   writePortfolioItemsCache,
 } from '../../services/storage/localStorageService';
+import { emitAppToast } from '../../components/common/ToastProvider';
+import {
+  checkStudentAdditionQuota,
+  getSchoolFeatureFlags,
+  getSchoolStudentQuotaLimit,
+  getStoredPackageCatalog,
+} from '../../lib/schoolFeatureFlags';
 import type { ConfirmModalConfig } from './useSchoolDataManager';
 
 export interface UsePeopleAndGamificationHandlersParams {
@@ -103,6 +110,7 @@ export interface UsePeopleAndGamificationHandlersParams {
   setOrphanedGrades: React.Dispatch<React.SetStateAction<GradeRecord[]>>;
   setIsCleaningOrphanedGrades: React.Dispatch<React.SetStateAction<boolean>>;
   activeSchoolStudents: Student[];
+  featureFlagsBySchool?: Record<string, import('../../types').SchoolFeatureFlags>;
   setDataSyncError: React.Dispatch<React.SetStateAction<string | null>>;
   onConfirmModalRequested: (config: ConfirmModalConfig | null) => void;
   onRecordAttendance: (
@@ -149,20 +157,54 @@ export function usePeopleAndGamificationHandlers(params: UsePeopleAndGamificatio
     setOrphanedGrades,
     setIsCleaningOrphanedGrades,
     activeSchoolStudents,
+    featureFlagsBySchool,
     setDataSyncError,
     onConfirmModalRequested,
     onRecordAttendance,
   } = params;
 
-  const handleAddStudent = (newStudent: Student) => {
-    setStudents((prev) => [{ ...newStudent, schoolId: activeSchool.id }, ...prev]);
+  const ensureStudentQuotaForAdd = (addingCount: number): boolean => {
+    if (addingCount <= 0) return true;
+    const schoolFlags =
+      (activeSchool.id ? featureFlagsBySchool?.[activeSchool.id] : undefined) ||
+      getSchoolFeatureFlags(activeSchool.id || 'default', activeSchool.schoolTier || 'level_1');
+    const { maxStudents, levelLabelTh } = getSchoolStudentQuotaLimit(
+      schoolFlags,
+      getStoredPackageCatalog(),
+      activeSchool.schoolTier || 'level_1',
+    );
+    const currentCount = activeSchoolStudents.length;
+    const check = checkStudentAdditionQuota({
+      currentStudentCount: currentCount,
+      addingCount,
+      maxStudents,
+      userRole: currentRole,
+    });
+    if (!check.allowed) {
+      const msg =
+        addingCount === 1
+          ? `ไม่สามารถเพิ่มนักเรียนได้ เนื่องจากครบโควตาของแพ็กเกจ ${levelLabelTh} แล้ว (${currentCount.toLocaleString()} / ${maxStudents.toLocaleString()} คน) กรุณาอัปเกรดแพ็กเกจในเมนู ตั้งค่าระบบ → แพ็กเกจและ AI`
+          : `ไม่สามารถเพิ่มนักเรียน ${addingCount.toLocaleString()} คนได้ เนื่องจากเกินโควตาของแพ็กเกจ ${levelLabelTh} (ปัจจุบัน ${currentCount.toLocaleString()} / สูงสุด ${maxStudents.toLocaleString()} คน · เหลือรับได้อีก ${check.remaining.toLocaleString()} คน) กรุณาอัปเกรดแพ็กเกจก่อนนำเข้าข้อมูล`;
+      setDataSyncError(msg);
+      emitAppToast({ tone: 'error', message: msg });
+      return false;
+    }
+    return true;
   };
 
-  const handleAddStudents = (newStudents: Student[]) => {
+  const handleAddStudent = (newStudent: Student): boolean => {
+    if (!ensureStudentQuotaForAdd(1)) return false;
+    setStudents((prev) => [{ ...newStudent, schoolId: activeSchool.id }, ...prev]);
+    return true;
+  };
+
+  const handleAddStudents = (newStudents: Student[]): boolean => {
+    if (!ensureStudentQuotaForAdd(newStudents.length)) return false;
     setStudents((prev) => [
       ...newStudents.map((student) => ({ ...student, schoolId: activeSchool.id })),
       ...prev,
     ]);
+    return true;
   };
 
   const syncOwnAvatarInDirectory = useCallback((avatarUrl: string) => {
@@ -500,11 +542,13 @@ export function usePeopleAndGamificationHandlers(params: UsePeopleAndGamificatio
     });
   };
 
-  const handleImportStudents = (newStudents: Student[]) => {
+  const handleImportStudents = (newStudents: Student[]): boolean => {
+    if (!ensureStudentQuotaForAdd(newStudents.length)) return false;
     setStudents((prev) => [
       ...newStudents.map((s) => ({ ...s, schoolId: activeSchool.id })),
       ...prev,
     ]);
+    return true;
   };
 
   const handleImportTeachers = async (newTeachers: Teacher[]) => {

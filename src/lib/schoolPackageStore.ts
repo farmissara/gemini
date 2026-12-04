@@ -135,7 +135,7 @@ export async function savePackageCatalog(catalog: PackageLevelConfig[]): Promise
 
 export async function loadSchoolFeatureFlagsFromDb(
   schoolId: string,
-  fallbackTier: SchoolTier = 'enterprise'
+  fallbackTier: SchoolTier = 'level_1'
 ): Promise<SchoolFeatureFlags> {
   const localFlags = getSchoolFeatureFlags(schoolId, fallbackTier);
   const client = getSupabaseClient();

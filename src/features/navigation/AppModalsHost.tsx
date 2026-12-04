@@ -121,7 +121,7 @@ export interface AppModalsHostProps {
   onUpdateUserProfile: (user: AuthUser) => Promise<void>;
   onAddPortfolioItem: (item: PortfolioItem) => void;
   onDeletePortfolioItem: (itemId: string) => void;
-  onImportStudents: (students: Student[]) => void;
+  onImportStudents: (students: Student[]) => boolean | void;
   onImportTeachers: (teachers: Teacher[]) => Promise<void>;
   onImportQuestions: (questions: QuizQuestion[]) => void;
   onImportCourses: (courses: Course[]) => void;

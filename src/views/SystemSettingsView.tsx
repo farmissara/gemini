@@ -242,11 +242,11 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
   const [policyTick, setPolicyTick] = useState(0);
   const [quickSwitchMessage, setQuickSwitchMessage] = useState<string | null>(null);
   const [localFlags, setLocalFlags] = useState<SchoolFeatureFlags>(
-    () => externalFeatureFlags || getSchoolFeatureFlags(activeSchool.id, activeSchool.schoolTier || 'enterprise')
+    () => externalFeatureFlags || getSchoolFeatureFlags(activeSchool.id, activeSchool.schoolTier || 'level_1')
   );
   const [auditFilter, setAuditFilter] = useState<string>('all');
   useEffect(() => {
-    setLocalFlags(externalFeatureFlags || getSchoolFeatureFlags(activeSchool.id, activeSchool.schoolTier || 'enterprise'));
+    setLocalFlags(externalFeatureFlags || getSchoolFeatureFlags(activeSchool.id, activeSchool.schoolTier || 'level_1'));
   }, [activeSchool.id, externalFeatureFlags]);
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);

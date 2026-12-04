@@ -47,7 +47,7 @@ interface SchoolOperationsViewProps {
   teachers: Teacher[];
   currentRole: UserRole;
   lang: AppLanguage;
-  onAddStudent?: (student: Student) => void;
+  onAddStudent?: (student: Student) => boolean | void;
 }
 
 type OpsSubTab = 'library' | 'assets' | 'admissions';
@@ -500,7 +500,8 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
       enrollStudentCode.trim(),
       enrollRoom.trim() || 'ห้อง 1',
     );
-    onAddStudent(newStudent);
+    const added = onAddStudent(newStudent);
+    if (added === false) return;
 
     const updatedApplicant: AdmissionApplicant = {
       ...enrollingApplicant,

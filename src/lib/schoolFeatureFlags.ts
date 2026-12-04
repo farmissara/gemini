@@ -557,15 +557,16 @@ export const DEFAULT_PACKAGE_CATALOG: PackageLevelConfig[] = [
   {
     id: 'level_1',
     levelNumber: 1,
-    nameTh: 'Level 1 · Starter Core',
-    nameEn: 'Level 1 · Starter Core',
-    audienceTh: 'สำหรับโรงเรียนขนาดเล็ก / เริ่มต้นงานวิชาการดิจิทัล',
-    audienceEn: 'For small schools starting core SIS & grading',
-    descriptionTh: 'ครบชุดงานทะเบียนนักเรียน ครู รายวิชา ตารางสอน ปพ.5-ปพ.1 การบ้าน บัตรนักเรียน และประกาศ',
-    yearlyPriceThb: 4900,
-    monthlyPriceThb: 490,
-    maxStudents: 500,
+    nameTh: 'Level 1 · Free Starter',
+    nameEn: 'Level 1 · Free Starter',
+    audienceTh: 'สำหรับโรงเรียนเริ่มต้นใช้งานฟรี (จำกัด 200 คน)',
+    audienceEn: 'Free starter plan for small schools (up to 200 students)',
+    descriptionTh: 'ใช้งานฟรีตลอดไป ครบชุดงานทะเบียนนักเรียน ครู ตารางสอน ปพ.5-ปพ.1 การบ้าน บัตรนักเรียน และประกาศ',
+    yearlyPriceThb: 0,
+    monthlyPriceThb: 0,
+    maxStudents: 200,
     isAvailable: true,
+    highlightBadgeTh: 'ฟรีเริ่มต้น',
     features: { ...LEVEL_1_FEATURES },
   },
   {
@@ -619,7 +620,7 @@ export function normalizeSchoolTier(tier?: SchoolTier | string | null): PackageL
   if (tier === 'level_2' || tier === 'standard') return 'level_2';
   if (tier === 'level_3') return 'level_3';
   if (tier === 'level_4' || tier === 'enterprise') return 'level_4';
-  return 'level_4';
+  return 'level_1';
 }
 
 export function getPackageLevelLabel(
@@ -750,7 +751,7 @@ export const TIER_PRESETS: Record<SchoolTier, SchoolFeatureFlags> = {
 
 export const getSchoolFeatureFlags = (
   schoolId: string,
-  fallbackTier: SchoolTier = 'enterprise'
+  fallbackTier: SchoolTier = 'level_1'
 ): SchoolFeatureFlags => {
   const catalog = getStoredPackageCatalog();
   const baseDefault = buildFlagsFromLevel(fallbackTier, catalog);
@@ -945,3 +946,44 @@ export const getRequiredPackageLevelForTab = (tabId: string): PackageLevelId | n
 export const countEnabledFeatures = (features: Record<SchoolFeatureFlagKey, boolean>): number => {
   return FEATURE_FLAG_LABELS.reduce((sum, item) => sum + (features[item.key] ? 1 : 0), 0);
 };
+
+export function getSchoolStudentQuotaLimit(
+  flags?: SchoolFeatureFlags,
+  catalog: PackageLevelConfig[] = getStoredPackageCatalog(),
+  fallbackTier: SchoolTier = 'level_1'
+): { maxStudents: number; levelId: PackageLevelId; levelLabelTh: string } {
+  const levelId = normalizeSchoolTier(flags?.tier || fallbackTier);
+  const pkg =
+    catalog.find((item) => item.id === levelId) ||
+    DEFAULT_PACKAGE_CATALOG.find((item) => item.id === levelId) ||
+    DEFAULT_PACKAGE_CATALOG[0];
+  return {
+    maxStudents: Math.max(1, Number(pkg.maxStudents) || 200),
+    levelId,
+    levelLabelTh: pkg.nameTh,
+  };
+}
+
+export function checkStudentAdditionQuota(params: {
+  currentStudentCount: number;
+  addingCount: number;
+  maxStudents: number;
+  userRole?: UserRole;
+}): { allowed: boolean; remaining: number; overflow: number } {
+  if (params.userRole === 'super_admin') {
+    return {
+      allowed: true,
+      remaining: Math.max(0, params.maxStudents - params.currentStudentCount),
+      overflow: 0,
+    };
+  }
+  const safeCurrent = Math.max(0, params.currentStudentCount);
+  const safeAdding = Math.max(0, params.addingCount);
+  const nextTotal = safeCurrent + safeAdding;
+  const remaining = Math.max(0, params.maxStudents - safeCurrent);
+  return {
+    allowed: nextTotal <= params.maxStudents,
+    remaining,
+    overflow: Math.max(0, nextTotal - params.maxStudents),
+  };
+}

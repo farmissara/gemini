@@ -6,6 +6,9 @@ import {
 } from '../data/examQuestionBanks';
 import {
   countMissingBuiltInPacks,
+  DEFAULT_CENTRAL_EXAM_PAYMENT_SETTINGS,
+  isPlaceholderPromptPayId,
+  isUnconfiguredOrPlaceholderPaymentSettings,
   sortCentralExamPacks,
 } from './centralExamBank';
 
@@ -92,6 +95,35 @@ describe('Central Exam Bank (คลังข้อสอบกลาง 10 ช�
     assert.deepEqual(
       sorted.map((p) => p.id),
       ['pack-custom-test-1', DEFAULT_CENTRAL_EXAM_PACKS[0].id, DEFAULT_CENTRAL_EXAM_PACKS[10].id]
+    );
+  });
+
+  it('treats default/empty/placeholder PromptPay settings as unconfigured until real credentials are provided', () => {
+    assert.equal(DEFAULT_CENTRAL_EXAM_PAYMENT_SETTINGS.promptPayId, '');
+    assert.equal(DEFAULT_CENTRAL_EXAM_PAYMENT_SETTINGS.accountNumber, '');
+    assert.equal(isUnconfiguredOrPlaceholderPaymentSettings(DEFAULT_CENTRAL_EXAM_PAYMENT_SETTINGS), true);
+    assert.equal(isPlaceholderPromptPayId('081-999-8888'), true);
+    assert.equal(
+      isUnconfiguredOrPlaceholderPaymentSettings({
+        ...DEFAULT_CENTRAL_EXAM_PAYMENT_SETTINGS,
+        promptPayId: '0819998888',
+      }),
+      true
+    );
+    assert.equal(
+      isUnconfiguredOrPlaceholderPaymentSettings({
+        ...DEFAULT_CENTRAL_EXAM_PAYMENT_SETTINGS,
+        promptPayId: '0891234567',
+        accountNumber: '123-4-56789-0',
+      }),
+      false
+    );
+    assert.equal(
+      isUnconfiguredOrPlaceholderPaymentSettings({
+        ...DEFAULT_CENTRAL_EXAM_PAYMENT_SETTINGS,
+        qrImageUrl: 'data:image/png;base64,abc',
+      }),
+      false
     );
   });
 });

@@ -103,7 +103,7 @@ export const App: React.FC = () => {
 
   const activeFeatureFlags = data.activeSchool.id
     ? (data.featureFlagsBySchool[data.activeSchool.id] ||
-      getSchoolFeatureFlags(data.activeSchool.id, data.activeSchool.schoolTier || 'enterprise'))
+      getSchoolFeatureFlags(data.activeSchool.id, data.activeSchool.schoolTier || 'level_1'))
     : undefined;
 
   const requestUnsavedConfirm = (proceed: () => void) => {

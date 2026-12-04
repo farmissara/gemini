@@ -8,6 +8,7 @@ import {
   getSchoolSettingsUpdate,
 } from './schoolSettings';
 import { DEFAULT_SCHOOL_CUSTOM_PRESETS } from './schoolCustomPresets';
+import { normalizeSchoolTier } from './schoolFeatureFlags';
 
 export interface AuthContext {
   user: AuthUser;
@@ -134,6 +135,8 @@ interface SchoolRow {
   teaching_load_min_periods?: number | null;
   teaching_load_max_periods?: number | null;
   grading_system?: School['gradingSystem'];
+  package_tier?: string | null;
+  ai_student_enabled?: boolean | null;
   staff_position_options?: string[] | null;
   room_options?: string[] | null;
   show_primary_course_credits?: boolean | null;
@@ -191,6 +194,8 @@ function mapSchool(row: SchoolRow): School {
     teachingLoadMinPeriods: row.teaching_load_min_periods ?? DEFAULT_TEACHING_LOAD_MIN_PERIODS,
     teachingLoadMaxPeriods: row.teaching_load_max_periods ?? DEFAULT_TEACHING_LOAD_MAX_PERIODS,
     gradingSystem: row.grading_system || 'thai',
+    schoolTier: normalizeSchoolTier(row.package_tier || 'level_1'),
+    aiStudentEnabled: row.ai_student_enabled ?? false,
     staffPositionOptions: row.staff_position_options || DEFAULT_STAFF_POSITION_OPTIONS,
     roomOptions: row.room_options?.length ? row.room_options : undefined,
     showPrimaryCourseCredits: row.show_primary_course_credits ?? false,

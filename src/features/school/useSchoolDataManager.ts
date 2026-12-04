@@ -1023,7 +1023,7 @@ export function useSchoolDataManager({
         active = false;
       };
     }
-    loadSchoolFeatureFlagsFromDb(activeSchool.id, activeSchool.schoolTier || 'enterprise')
+    loadSchoolFeatureFlagsFromDb(activeSchool.id, activeSchool.schoolTier || 'level_1')
       .then((flags) => {
         if (!active) return;
         setFeatureFlagsBySchool((prev) => ({ ...prev, [activeSchool.id]: flags }));
@@ -1278,6 +1278,7 @@ export function useSchoolDataManager({
     setOrphanedGrades,
     setIsCleaningOrphanedGrades,
     activeSchoolStudents,
+    featureFlagsBySchool,
     setDataSyncError,
     onConfirmModalRequested,
     onRecordAttendance: attendanceAndCareHandlers.handleRecordAttendance,
@@ -1467,7 +1468,7 @@ export function useSchoolDataManager({
       return;
     }
 
-    const schoolFlags = featureFlagsBySchool[activeSchool.id] || getSchoolFeatureFlags(activeSchool.id, activeSchool.schoolTier || 'enterprise');
+    const schoolFlags = featureFlagsBySchool[activeSchool.id] || getSchoolFeatureFlags(activeSchool.id, activeSchool.schoolTier || 'level_1');
     if (schoolFlags.autoDeleteSelfiesAfterCheckout === false) {
       return;
     }

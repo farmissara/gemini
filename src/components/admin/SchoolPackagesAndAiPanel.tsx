@@ -18,6 +18,7 @@ import { BaseModal } from '../common/BaseModal';
 import {
   fetchCentralExamPaymentSettings,
   generatePromptPayPayload,
+  isUnconfiguredOrPlaceholderPaymentSettings,
   loadCentralExamPaymentSettings,
 } from '../../lib/centralExamBank';
 import {
@@ -284,16 +285,30 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
     };
   }, [checkoutPkg, billingCycle, appliedPromo]);
 
+  const isPaymentUnconfigured = useMemo(
+    () => isUnconfiguredOrPlaceholderPaymentSettings(paymentSettings),
+    [paymentSettings]
+  );
+
   const promptPayPayload = useMemo(() => {
-    if (!checkoutPkg || checkoutPricing.finalAmount <= 0 || !paymentSettings.promptPayId) {
+    if (
+      !checkoutPkg ||
+      checkoutPricing.finalAmount <= 0 ||
+      isPaymentUnconfigured ||
+      !paymentSettings.promptPayId
+    ) {
       return '';
     }
-    return generatePromptPayPayload(
-      paymentSettings.promptPayId,
-      checkoutPricing.finalAmount,
-      paymentSettings.promptPayType
-    );
-  }, [checkoutPkg, checkoutPricing.finalAmount, paymentSettings]);
+    try {
+      return generatePromptPayPayload(
+        paymentSettings.promptPayId,
+        checkoutPricing.finalAmount,
+        paymentSettings.promptPayType
+      );
+    } catch {
+      return '';
+    }
+  }, [checkoutPkg, checkoutPricing.finalAmount, isPaymentUnconfigured, paymentSettings]);
 
   const handleSlipFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -826,21 +841,51 @@ export const SchoolPackagesAndAiPanel: React.FC<SchoolPackagesAndAiPanelProps> =
                 </label>
               </div>
 
-              {paymentMethod === 'promptpay' && promptPayPayload && (
-                <div className="p-3.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] flex flex-col sm:flex-row items-center gap-4">
-                  <QrCodeMatrix value={promptPayPayload} size={136} label="PromptPay QR" />
-                  <div className="space-y-1 text-center sm:text-left">
-                    <div className="font-bold text-[var(--color-text-title)]">
-                      บัญชีรับชำระ: {paymentSettings.accountName}
-                    </div>
-                    <div className="font-mono text-[var(--color-primary-text)] font-semibold">
-                      PromptPay ID: {paymentSettings.promptPayId}
-                    </div>
-                    <p className="text-[11px] text-[var(--color-text-muted)]">
-                      สแกนชำระ ฿{checkoutPricing.finalAmount.toLocaleString()} แล้วแนบสลิปด้านล่างเพื่อให้ผู้ดูแลระบบกลางตรวจสอบและเปิดสิทธิ์
+              {paymentMethod === 'promptpay' && (
+                !paymentSettings.enablePromptPay || isPaymentUnconfigured ? (
+                  <div role="alert" className="p-3.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 text-amber-950 dark:text-amber-200 space-y-1">
+                    <div className="font-bold">ยังไม่ได้เปิดใช้ QR PromptPay อัตโนมัติ</div>
+                    <p className="text-[11px] opacity-90">
+                      ผู้ดูแลระบบกลางยังไม่ได้ตั้งค่าบัญชีพร้อมเพย์รับชำระเงินจริง กรุณาเปลี่ยนวิธีชำระเป็น &ldquo;โอนบัญชี / ขอใบแจ้งหนี้สถานศึกษา&rdquo; หรือติดต่อผู้ดูแลระบบกลางเพื่อขอรับเลขบัญชี/ปลดล็อกแพ็กเกจ
                     </p>
                   </div>
-                </div>
+                ) : paymentSettings.qrImageUrl ? (
+                  <div className="p-3.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] flex flex-col sm:flex-row items-center gap-4">
+                    <img
+                      src={paymentSettings.qrImageUrl}
+                      alt="PromptPay QR Code"
+                      className="w-36 h-36 object-contain bg-white rounded-lg border border-slate-200 p-1"
+                    />
+                    <div className="space-y-1 text-center sm:text-left">
+                      <div className="font-bold text-[var(--color-text-title)]">
+                        บัญชีรับชำระ: {paymentSettings.accountName}
+                      </div>
+                      {paymentSettings.promptPayId && (
+                        <div className="font-mono text-[var(--color-primary-text)] font-semibold">
+                          PromptPay ID: {paymentSettings.promptPayId}
+                        </div>
+                      )}
+                      <p className="text-[11px] text-[var(--color-text-muted)]">
+                        สแกนชำระ ฿{checkoutPricing.finalAmount.toLocaleString()} แล้วแนบสลิปด้านล่างเพื่อให้ผู้ดูแลระบบกลางตรวจสอบและเปิดสิทธิ์
+                      </p>
+                    </div>
+                  </div>
+                ) : promptPayPayload ? (
+                  <div className="p-3.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] flex flex-col sm:flex-row items-center gap-4">
+                    <QrCodeMatrix value={promptPayPayload} size={136} label="PromptPay QR" />
+                    <div className="space-y-1 text-center sm:text-left">
+                      <div className="font-bold text-[var(--color-text-title)]">
+                        บัญชีรับชำระ: {paymentSettings.accountName}
+                      </div>
+                      <div className="font-mono text-[var(--color-primary-text)] font-semibold">
+                        PromptPay ID: {paymentSettings.promptPayId}
+                      </div>
+                      <p className="text-[11px] text-[var(--color-text-muted)]">
+                        สแกนชำระ ฿{checkoutPricing.finalAmount.toLocaleString()} แล้วแนบสลิปด้านล่างเพื่อให้ผู้ดูแลระบบกลางตรวจสอบและเปิดสิทธิ์
+                      </p>
+                    </div>
+                  </div>
+                ) : null
               )}
 
               <div className="space-y-1">
