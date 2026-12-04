@@ -149,7 +149,9 @@ export function requestTracingMiddleware(req: Request, res: Response, next: Next
   res.on('finish', () => {
     const durationMs = Math.round((performance.now() - startedAt) * 10) / 10;
     const statusCode = res.statusCode;
-    const level: LogLevel = statusCode >= 500 ? 'error' : statusCode >= 400 ? 'warn' : 'info';
+    const isExpectedReadiness503 = req.path === '/api/ready' && statusCode === 503;
+    const level: LogLevel =
+      isExpectedReadiness503 ? 'warn' : statusCode >= 500 ? 'error' : statusCode >= 400 ? 'warn' : 'info';
     if (req.path === '/api/health' && statusCode < 400) return;
     logStructured(level, 'api_request', {
       requestId,

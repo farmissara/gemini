@@ -890,6 +890,7 @@ async function createApp() {
     (process.env.npm_lifecycle_event === 'start' && fs.existsSync(distDir)) ||
     (process.argv.includes('--prod') && fs.existsSync(distDir));
 
+  let viteServer: { close: () => Promise<void> } | null = null;
   if (isProd && fs.existsSync(distDir)) {
     app.use('/assets', express.static(path.join(distDir, 'assets'), {
       immutable: true,
@@ -937,6 +938,7 @@ async function createApp() {
       },
       appType: 'spa',
     });
+    viteServer = vite;
 
     if (!hmrEnabled) {
       app.get('/@vite/client', async (_req: Request, res: Response, next) => {
@@ -975,6 +977,13 @@ async function createApp() {
   let stopScheduledBackup: (() => void) | undefined;
   let stopAbsenceAlerts: (() => void) | undefined;
 
+  httpServer.on('error', (err) => {
+    logStructured('error', 'http_server_error', {
+      message: err instanceof Error ? err.message : String(err),
+    });
+    process.exit(1);
+  });
+
   httpServer.listen(PORT, HOST, () => {
     logStructured('info', 'server_started', {
       message: `Listening on http://${HOST}:${PORT}`,
@@ -991,10 +1000,12 @@ async function createApp() {
     stopScheduledBackup?.();
     stopAbsenceAlerts?.();
     serverJobQueue.shutdown();
+    void viteServer?.close().catch(() => undefined);
     httpServer.close(() => {
       process.exit(0);
     });
-    setTimeout(() => process.exit(0), 5000).unref();
+    httpServer.closeAllConnections?.();
+    setTimeout(() => process.exit(0), 1500).unref();
   };
 
   process.once('SIGTERM', () => gracefulShutdown('SIGTERM'));
