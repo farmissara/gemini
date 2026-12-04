@@ -69,6 +69,7 @@ import { loadPackageCatalog, saveSchoolFeatureFlagsToDb } from '../lib/schoolPac
 import { TableActionMenu, TableActionItem } from '../components/common/TableActionMenu';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { getModuleTone } from '../lib/moduleTheme';
+import { INITIAL_ROLE_PERMISSIONS } from '../data/defaultSchoolConfig';
 import { 
   School, 
   PackageLevelConfig,
@@ -343,19 +344,36 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
     }
   };
 
+  const normalizedRolePermissions: RolePermissionConfig[] = (
+    Array.isArray(rolePermissions) && rolePermissions.length > 0 ? rolePermissions : INITIAL_ROLE_PERMISSIONS
+  ).map((rp) => {
+    const fallback = INITIAL_ROLE_PERMISSIONS.find((d) => d.role === rp?.role) || INITIAL_ROLE_PERMISSIONS[0];
+    return {
+      ...fallback,
+      ...rp,
+      permissions: {
+        ...fallback.permissions,
+        ...(rp?.permissions && typeof rp.permissions === 'object' ? rp.permissions : {}),
+      },
+    };
+  });
+
   // Current active role config
-  const currentRoleConfig = rolePermissions.find((r) => r.role === selectedRole) || rolePermissions[0];
+  const currentRoleConfig =
+    normalizedRolePermissions.find((r) => r.role === selectedRole) ||
+    normalizedRolePermissions[0] ||
+    INITIAL_ROLE_PERMISSIONS[0];
 
   // Toggle specific permission
   const handleTogglePermission = async (permKey: keyof RolePermissionConfig['permissions']) => {
-    const next = rolePermissions.map((role) => role.role === selectedRole
+    const next = normalizedRolePermissions.map((role) => role.role === currentRoleConfig.role
       ? { ...role, permissions: { ...role.permissions, [permKey]: !role.permissions[permKey] } }
       : role
     );
     setSettingsWriteError(null);
     try {
       await onUpdateRolePermissions(next);
-      showToast(`อัปเดตสิทธิ์ "${permKey}" ของบทบาท ${selectedRole} เรียบร้อยแล้ว`);
+      showToast(`อัปเดตสิทธิ์ "${permKey}" ของบทบาท ${currentRoleConfig.role} เรียบร้อยแล้ว`);
     } catch (error) {
       setSettingsWriteError(error instanceof Error ? error.message : 'บันทึกสิทธิ์ไม่สำเร็จ');
     }
@@ -523,15 +541,37 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
     }
   };
 
-  const permissionLabels: Record<keyof RolePermissionConfig['permissions'], { title: string; desc: string }> = {
-    manageStudents: { title: 'จัดการทะเบียนนักเรียน', desc: 'เพิ่ม ลบ แก้ไข ข้อมูลประวัตินักเรียนและข้อมูลผู้ปกครอง' },
-    manageCourses: { title: 'จัดการรายวิชาและหลักสูตร', desc: 'สร้างรายวิชา กำหนดหน่วยกิต และลงทะเบียนนักเรียนเข้าชั้น' },
-    editGrades: { title: 'บันทึกคะแนนและตัดเกรด', desc: 'กรอกคะแนนเก็บ กลางภาค ปลายภาค และคำนวณเกรดเฉลี่ย GPA' },
-    recordAttendance: { title: 'บันทึกเวลาเรียนและเช็คชื่อ', desc: 'สแกน QR ผ่านประตู และเช็คชื่อรายคาบเรียน' },
-    manageTimetable: { title: 'จัดตารางสอนและตารางเรียน', desc: 'สร้างและแก้ไขคาบเรียน จัดห้องเรียนและตรวจจับคาบซ้ำซ้อน' },
-    manageSdq: { title: 'ประเมินพฤติกรรม & SDQ สพฐ.', desc: 'บันทึกแบบประเมินจุดเด่นจุดพัฒนาและแบบประเมินวินัย' },
+  const permissionLabels: Record<string, { title: string; desc: string }> = {
+    manageStudents: { title: 'จัดการทะเบียนนักเรียน / สมาชิก', desc: 'เพิ่ม ลบ แก้ไข ข้อมูลประวัติสมาชิกและผู้ติดต่อ' },
+    manageCourses: { title: 'จัดการรายวิชาและหลักสูตร', desc: 'สร้างรายวิชา/หลักสูตร กำหนดหน่วยกิต และลงทะเบียนผู้เรียน' },
+    editGrades: { title: 'บันทึกคะแนน / ผลประเมิน', desc: 'กรอกคะแนน เกรดเฉลี่ย หรือผลประเมิน KPI' },
+    recordAttendance: { title: 'บันทึกเวลาเข้า-ออกและเช็คชื่อ', desc: 'สแกน QR / GPS ผ่านประตู และเช็คชื่อรายคาบ/รอบงาน' },
+    manageTimetable: { title: 'จัดตารางเรียน / ตารางสอน / ตารางเวร', desc: 'สร้างและแก้ไขคาบเรียน จัดห้อง/พื้นที่ และตรวจจับเวลาซ้ำซ้อน' },
+    manageSdq: { title: 'ประเมินพฤติกรรม & SDQ', desc: 'บันทึกแบบประเมินจุดเด่นจุดพัฒนาและแบบประเมินวินัย' },
     viewInfirmary: { title: 'บันทึกสุขภาพและห้องพยาบาล', desc: 'ดูประวัติการเข้าห้องพยาบาล จ่ายยา และประวัติการแพ้ยา' },
-    approveTranscripts: { title: 'อนุมัติเอกสาร ปพ.1 / ปพ.7', desc: 'ลงนามและออกใบรับรองผลการเรียนอย่างเป็นทางการ' },
+    approveTranscripts: { title: 'อนุมัติเอกสาร ปพ.1 / เกียรติบัตร', desc: 'ลงนามและออกใบรับรองผลการเรียน/วุฒิบัตรอย่างเป็นทางการ' },
+    viewReports: { title: 'ดูรายงานและสถิติภาพรวม', desc: 'เข้าถึงแดชบอร์ดสรุปผลและรายงานวิเคราะห์ข้อมูล' },
+    viewAnalytics: { title: 'ดูรายงานวิเคราะห์เชิงลึก', desc: 'เข้าถึงรายงานและตัวชี้วัดระดับองค์กร' },
+    manageAnnouncements: { title: 'จัดการประกาศและข่าวสาร', desc: 'สร้าง แก้ไข และเผยแพร่ประกาศภายในองค์กร' },
+    manageSettings: { title: 'ตั้งค่าระบบองค์กร', desc: 'แก้ไขค่าพื้นฐาน เวลาเข้า-ออก และนโยบายการใช้งาน' },
+    manageUsers: { title: 'จัดการบัญชีผู้ใช้งาน', desc: 'อนุมัติ ระงับ หรือกำหนดสิทธิ์บัญชีผู้ใช้งานในองค์กร' },
+    manageBilling: { title: 'จัดการการเงินและใบเสร็จ', desc: 'ออกใบแจ้งหนี้ ตรวจสอบการชำระเงิน และใบเสร็จ e-Receipt' },
+    manageOperations: { title: 'จัดการงานปฏิบัติการองค์กร', desc: 'ดูแลคลังสื่อ พัสดุ-ครุภัณฑ์ และการรับสมัคร' },
+    viewGrades: { title: 'ดูผลการเรียน / ผลประเมิน', desc: 'ตรวจสอบคะแนน เกรด และรายงานประเมินผล' },
+  };
+
+  const getPermissionMeta = (permKey: string): { title: string; desc: string } => {
+    const hit = permissionLabels[permKey];
+    if (hit) return hit;
+    const readable = permKey
+      .replace(/([A-Z])/g, ' $1')
+      .replace(/[_-]+/g, ' ')
+      .replace(/^\w/, (c) => c.toUpperCase())
+      .trim();
+    return {
+      title: readable || permKey,
+      desc: 'สิทธิ์การใช้งานโมดูลในระบบ (Legacy / Custom Permission Key)',
+    };
   };
 
   return (
@@ -912,24 +952,27 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
               </div>
 
               <div className="flex items-center gap-1.5 p-1 rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] flex-wrap">
-                {rolePermissions.map((rp) => (
+                {normalizedRolePermissions.map((rp) => (
                   <button
                     key={rp.role}
                     type="button"
-                    onClick={() => setSelectedRole(rp.role)}
+                    onClick={() => {
+                      setSelectedRole(rp.role);
+                      setPermissionPage(0);
+                    }}
                     className={`px-3 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
-                      selectedRole === rp.role
+                      currentRoleConfig.role === rp.role
                         ? 'bg-[var(--color-card)] text-[var(--color-primary-text)] shadow-xs'
                         : 'text-[var(--color-text-body)] hover:text-[var(--color-text-title)]'
                     }`}
                   >
                     {rp.role === 'admin'
-                      ? 'ผู้อำนวยการ (Admin)'
+                      ? 'ผู้ดูแลองค์กร / ผู้อำนวยการ (Admin)'
                       : rp.role === 'teacher'
-                      ? 'อาจารย์ (Teacher)'
+                      ? 'อาจารย์ / หัวหน้างาน (Teacher / Staff)'
                       : rp.role === 'student'
-                      ? 'นักเรียน (Student)'
-                      : 'ผู้ปกครอง (Parent)'}
+                      ? 'นักเรียน / สมาชิก (Student / Member)'
+                      : 'ผู้ปกครอง / ผู้ติดต่อ (Parent / Contact)'}
                   </button>
                 ))}
               </div>
@@ -947,56 +990,65 @@ export const SuperAdminConsoleView: React.FC<SuperAdminConsoleViewProps> = ({
             </div>
 
             {/* Permission Switches Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
-              {(Object.keys(currentRoleConfig.permissions) as Array<keyof RolePermissionConfig['permissions']>).slice(permissionPage * 4, (permissionPage + 1) * 4).map((permKey) => {
-                const isEnabled = currentRoleConfig.permissions[permKey];
-                const meta = permissionLabels[permKey];
+            {(() => {
+              const allPermKeys = Object.keys(currentRoleConfig.permissions || {}) as Array<keyof RolePermissionConfig['permissions']>;
+              const totalPermPages = Math.max(1, Math.ceil(allPermKeys.length / 4));
+              const safePermPage = Math.min(permissionPage, totalPermPages - 1);
+              return (
+                <>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
+                    {allPermKeys.slice(safePermPage * 4, (safePermPage + 1) * 4).map((permKey) => {
+                      const isEnabled = Boolean(currentRoleConfig.permissions[permKey]);
+                      const meta = getPermissionMeta(String(permKey));
 
-                return (
-                  <div
-                    key={permKey}
-                    className={`p-3.5 rounded-xl border transition flex items-center justify-between gap-3 ${
-                      isEnabled
-                        ? 'bg-[var(--color-card)] border-[var(--color-primary)] shadow-xs'
-                        : 'bg-[var(--color-card-subtle)] border-[var(--color-border)]'
-                    }`}
-                  >
-                    <div>
-                      <div className="font-bold text-[var(--color-text-title)] text-xs flex items-center gap-1.5">
-                        {isEnabled ? (
-                          <Check className="w-3.5 h-3.5 text-[var(--color-primary-text)]" />
-                        ) : (
-                          <X className="w-3.5 h-3.5 text-[var(--color-text-muted)]" />
-                        )}
-                        <span>{meta.title}</span>
-                      </div>
-                      <div className="text-[11px] text-[var(--color-text-muted)] mt-0.5">{meta.desc}</div>
-                    </div>
+                      return (
+                        <div
+                          key={String(permKey)}
+                          className={`p-3.5 rounded-xl border transition flex items-center justify-between gap-3 ${
+                            isEnabled
+                              ? 'bg-[var(--color-card)] border-[var(--color-primary)] shadow-xs'
+                              : 'bg-[var(--color-card-subtle)] border-[var(--color-border)]'
+                          }`}
+                        >
+                          <div>
+                            <div className="font-bold text-[var(--color-text-title)] text-xs flex items-center gap-1.5">
+                              {isEnabled ? (
+                                <Check className="w-3.5 h-3.5 text-[var(--color-primary-text)]" />
+                              ) : (
+                                <X className="w-3.5 h-3.5 text-[var(--color-text-muted)]" />
+                              )}
+                              <span>{meta.title}</span>
+                            </div>
+                            <div className="text-[11px] text-[var(--color-text-muted)] mt-0.5">{meta.desc}</div>
+                          </div>
 
-                    <button
-                      type="button"
-                      onClick={() => handleTogglePermission(permKey)}
-                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                        isEnabled ? 'bg-blue-700' : 'bg-slate-400 dark:bg-slate-600'
-                      }`}
-                    >
-                      <span
-                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
-                          isEnabled ? 'translate-x-5' : 'translate-x-0'
-                        }`}
-                      />
-                    </button>
+                          <button
+                            type="button"
+                            onClick={() => handleTogglePermission(permKey)}
+                            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                              isEnabled ? 'bg-blue-700' : 'bg-slate-400 dark:bg-slate-600'
+                            }`}
+                          >
+                            <span
+                              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                                isEnabled ? 'translate-x-5' : 'translate-x-0'
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
-                );
-              })}
-            </div>
-            {Object.keys(currentRoleConfig.permissions).length > 4 && (
-              <div className="flex items-center justify-between pt-2 text-xs text-[var(--color-text-muted)]">
-                <button type="button" onClick={() => setPermissionPage(page => Math.max(0, page - 1))} disabled={permissionPage === 0} className="btn-tool-neutral h-8 px-3 disabled:opacity-40">ก่อนหน้า</button>
-                <span className="tabular-nums">หน้า {permissionPage + 1} / {Math.ceil(Object.keys(currentRoleConfig.permissions).length / 4)} · {Object.keys(currentRoleConfig.permissions).length} สิทธิ์</span>
-                <button type="button" onClick={() => setPermissionPage(page => Math.min(Math.ceil(Object.keys(currentRoleConfig.permissions).length / 4) - 1, page + 1))} disabled={permissionPage >= Math.ceil(Object.keys(currentRoleConfig.permissions).length / 4) - 1} className="btn-tool-neutral h-8 px-3 disabled:opacity-40">ถัดไป</button>
-              </div>
-            )}
+                  {allPermKeys.length > 4 && (
+                    <div className="flex items-center justify-between pt-2 text-xs text-[var(--color-text-muted)]">
+                      <button type="button" onClick={() => setPermissionPage(page => Math.max(0, page - 1))} disabled={safePermPage === 0} className="btn-tool-neutral h-8 px-3 disabled:opacity-40">ก่อนหน้า</button>
+                      <span className="tabular-nums">หน้า {safePermPage + 1} / {totalPermPages} · {allPermKeys.length} สิทธิ์</span>
+                      <button type="button" onClick={() => setPermissionPage(page => Math.min(totalPermPages - 1, page + 1))} disabled={safePermPage >= totalPermPages - 1} className="btn-tool-neutral h-8 px-3 disabled:opacity-40">ถัดไป</button>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </div>
           </>
           )}
