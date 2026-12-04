@@ -74,8 +74,41 @@ import heroClassroomImage from '../../assets/images/hero_classroom_teacher_stude
 import heroCorporateImage from '../../assets/images/hero_corporate_office_1796382281541.jpg';
 import heroGovernmentImage from '../../assets/images/hero_government_civic_1796382286219.jpg';
 import heroTrainingImage from '../../assets/images/hero_training_workshop_1796382282301.jpg';
-import type { ModuleShowcaseCategory } from '../../data/moduleVideoCatalog';
+import {
+  getModuleVideoCatalog,
+  type ModuleShowcaseCategory,
+} from '../../data/moduleVideoCatalog';
 import { ModuleVideoShowcase } from './ModuleVideoShowcase';
+
+const SHOWCASE_TOPIC_LABELS: Record<
+  OrganizationType,
+  Record<ModuleShowcaseCategory, { th: string; en: string }>
+> = {
+  school: {
+    payroll_eval: { th: 'สมุดคะแนน ปพ.5', en: 'Gradebook' },
+    attendance: { th: 'เช็คชื่อ & Kiosk', en: 'Attendance' },
+    learning_lms: { th: 'LMS & คลังข้อสอบ', en: 'LMS & Exams' },
+    operations_finance: { th: 'ค่าเทอม & HR ครู', en: 'Finance & HR' },
+  },
+  company: {
+    attendance: { th: 'ลงเวลา & OT', en: 'Time & OT' },
+    payroll_eval: { th: 'HR & เงินเดือน', en: 'HR Payroll' },
+    learning_lms: { th: 'อบรม & พัฒนางาน', en: 'Training' },
+    operations_finance: { th: 'สวัสดิการ & เบิกจ่าย', en: 'Benefits' },
+  },
+  government: {
+    attendance: { th: 'ลงเวลา & เวร', en: 'Duty & Leave' },
+    payroll_eval: { th: 'กบข. & กำลังคน', en: 'Civil HR' },
+    learning_lms: { th: 'พัฒนาบุคลากร', en: 'Training' },
+    operations_finance: { th: 'สารบรรณ & พัสดุ', en: 'Registry' },
+  },
+  training_center: {
+    attendance: { th: 'หลักสูตร & เช็คชื่อ', en: 'Cohorts' },
+    learning_lms: { th: 'LMS & เกียรติบัตร', en: 'LMS & Certs' },
+    operations_finance: { th: 'ค่าอบรม & ใบเสร็จ', en: 'Billing' },
+    payroll_eval: { th: 'ค่าสอนวิทยากร', en: 'Instructors' },
+  },
+};
 
 interface ShowcaseCardSpec {
   tab: string;
@@ -1032,10 +1065,11 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
   };
 
   const [failedHeroImages, setFailedHeroImages] = useState<Partial<Record<OrganizationType, boolean>>>({});
-  const [selectedVideoModuleId, setSelectedVideoModuleId] = useState<ModuleShowcaseCategory | null>(null);
+  const [activeShowcaseTab, setActiveShowcaseTab] = useState<'overview' | ModuleShowcaseCategory>('overview');
   const isLight = !themePalette.includes('dark') && themePalette !== 'sapphire';
   const activeHeroMedia = ORG_SHOWCASE_MEDIA[activeContextOrgType];
   const activeShowcaseCards = ORG_SHOWCASE_CARDS[activeContextOrgType];
+  const activeModuleCatalog = getModuleVideoCatalog(activeContextOrgType);
   const heroImageFailed = Boolean(failedHeroImages[activeContextOrgType]);
   const roleCards = (['admin', 'teacher', 'student', 'parent'] as const).map((roleKey) => ({
     ...getRoleDetailMeta(roleKey, activeContextOrgType, lang),
@@ -1048,15 +1082,6 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
           ? `ใช้${orgTerms.orgCodeLabel}`
           : orgTerms.orgCodeLabel,
   }));
-
-  const handleJumpToModuleVideo = (moduleId?: ModuleShowcaseCategory) => {
-    if (moduleId) {
-      setSelectedVideoModuleId(moduleId);
-    }
-    if (typeof document !== 'undefined') {
-      document.getElementById('module-video-showcase')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  };
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--color-canvas)] text-[var(--color-text-body)] transition-colors duration-200">
@@ -1320,110 +1345,164 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                 </p>
               </div>
 
-              {/* Contextual Atmospheric Photo Frame */}
-              <div className="overflow-hidden rounded-[1.35rem] border border-[var(--color-border)] bg-[var(--color-card)] shadow-[0_20px_54px_-32px_rgba(15,23,42,0.28)]">
-                <div className="relative aspect-[16/9] w-full overflow-hidden bg-[var(--color-card-subtle)]">
-                  {!heroImageFailed ? (
-                    <img
-                      key={activeContextOrgType}
-                      src={activeHeroMedia.image}
-                      alt={lang === 'th' ? activeHeroMedia.captionTh : activeHeroMedia.captionEn}
-                      decoding="async"
-                      referrerPolicy="no-referrer"
-                      onError={() =>
-                        setFailedHeroImages((prev) => ({ ...prev, [activeContextOrgType]: true }))
-                      }
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-[var(--color-text-muted)]">
-                      <Building2 className="h-10 w-10 text-[var(--color-primary)]" />
-                      <span className="text-xs font-semibold">{effectiveBrand.brandName}</span>
-                    </div>
-                  )}
+              {/* Topic Tabs inside Showcase Section: Overview Photo OR Focused Module Video Reel */}
+              <div className="space-y-3">
+                <div
+                  role="tablist"
+                  aria-label={lang === 'th' ? 'เลือกดูภาพรวมหรือคลิปตัวอย่างแต่ละหัวข้อ' : 'Select overview or module video topic'}
+                  className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeShowcaseTab === 'overview'}
+                    onClick={() => setActiveShowcaseTab('overview')}
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
+                      activeShowcaseTab === 'overview'
+                        ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-white shadow-2xs'
+                        : 'border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-body)] hover:text-[var(--color-text-title)]'
+                    }`}
+                  >
+                    <span>{lang === 'th' ? 'ภาพรวมองค์กร' : 'Overview'}</span>
+                  </button>
 
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-slate-950/85 via-slate-950/35 to-transparent"
-                  />
-                  <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 px-4 sm:px-5 pb-3.5 text-white">
-                    <span className="flex items-center gap-2 text-xs font-semibold text-white/95 min-w-0">
-                      <ShieldCheck className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-                      <span className="truncate">
-                        {portalSchool
-                          ? lang === 'th'
-                            ? `กำลังเชื่อมต่อพอร์ทัล: ${portalSchool.nameTh}`
-                            : `Connected portal: ${portalSchool.nameEn || portalSchool.nameTh}`
-                          : lang === 'th'
-                            ? activeHeroMedia.captionTh
-                            : activeHeroMedia.captionEn}
-                      </span>
-                    </span>
-                    <span className="hidden sm:inline font-mono text-[11px] font-semibold text-white/85 shrink-0">
-                      {lang === 'th' ? activeHeroMedia.badgeTh : activeHeroMedia.badgeEn}
-                    </span>
-                  </div>
+                  {activeModuleCatalog.map((clip) => {
+                    const isTabActive = activeShowcaseTab === clip.id;
+                    const shortLabel = SHOWCASE_TOPIC_LABELS[activeContextOrgType][clip.id];
+                    return (
+                      <button
+                        key={`${activeContextOrgType}-topic-${clip.id}`}
+                        type="button"
+                        role="tab"
+                        aria-selected={isTabActive}
+                        onClick={() => setActiveShowcaseTab(clip.id)}
+                        className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
+                          isTabActive
+                            ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-white shadow-2xs'
+                            : 'border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-body)] hover:text-[var(--color-text-title)]'
+                        }`}
+                      >
+                        <Film className="h-3.5 w-3.5 shrink-0 opacity-85" />
+                        <span>{lang === 'th' ? shortLabel.th : shortLabel.en}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Active Topic Tab Panel */}
+                <div role="tabpanel">
+                  {activeShowcaseTab === 'overview' ? (
+                    <div className="overflow-hidden rounded-[1.35rem] border border-[var(--color-border)] bg-[var(--color-card)] shadow-[0_20px_54px_-32px_rgba(15,23,42,0.28)]">
+                      <div className="relative aspect-[16/9] w-full overflow-hidden bg-[var(--color-card-subtle)]">
+                        {!heroImageFailed ? (
+                          <img
+                            key={activeContextOrgType}
+                            src={activeHeroMedia.image}
+                            alt={lang === 'th' ? activeHeroMedia.captionTh : activeHeroMedia.captionEn}
+                            decoding="async"
+                            referrerPolicy="no-referrer"
+                            onError={() =>
+                              setFailedHeroImages((prev) => ({ ...prev, [activeContextOrgType]: true }))
+                            }
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-[var(--color-text-muted)]">
+                            <Building2 className="h-10 w-10 text-[var(--color-primary)]" />
+                            <span className="text-xs font-semibold">{effectiveBrand.brandName}</span>
+                          </div>
+                        )}
+
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-slate-950/85 via-slate-950/35 to-transparent"
+                        />
+                        <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 px-4 sm:px-5 pb-3.5 text-white">
+                          <span className="flex items-center gap-2 text-xs font-semibold text-white/95 min-w-0">
+                            <ShieldCheck className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                            <span className="truncate">
+                              {portalSchool
+                                ? lang === 'th'
+                                  ? `กำลังเชื่อมต่อพอร์ทัล: ${portalSchool.nameTh}`
+                                  : `Connected portal: ${portalSchool.nameEn || portalSchool.nameTh}`
+                                : lang === 'th'
+                                  ? activeHeroMedia.captionTh
+                                  : activeHeroMedia.captionEn}
+                            </span>
+                          </span>
+                          <span className="hidden sm:inline font-mono text-[11px] font-semibold text-white/85 shrink-0">
+                            {lang === 'th' ? activeHeroMedia.badgeTh : activeHeroMedia.badgeEn}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <ModuleVideoShowcase
+                      embedded
+                      organizationType={activeContextOrgType}
+                      brandName={effectiveBrand.brandName}
+                      lang={lang}
+                      selectedModuleId={activeShowcaseTab}
+                      onSelectModuleId={(id) => setActiveShowcaseTab(id)}
+                    />
+                  )}
                 </div>
               </div>
 
-              {/* Watch Module Videos Action Row */}
-              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                <span className="text-xs font-medium text-[var(--color-text-muted)]">
-                  {lang === 'th'
-                    ? 'คลิกการ์ดเพื่อชมคลิปตัวอย่างความสามารถของแต่ละโมดูล'
-                    : 'Click a card to watch focused overview demo clips by module'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleJumpToModuleVideo()}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] hover:bg-[var(--color-card-subtle)] px-3 py-1.5 text-xs font-bold text-[var(--color-primary-text)] shadow-2xs transition cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <Film className="h-3.5 w-3.5 shrink-0" />
-                  <span>{lang === 'th' ? 'ชมคลิปวิดีโอแนะนำทุกโมดูล' : 'Watch Module Video Reels'}</span>
-                </button>
-              </div>
-
-              {/* Hybrid A: Live SaaS Product Showcase Cards matching selected organization mode */}
+              {/* Hybrid A: Live SaaS Product Showcase Cards (clicking switches directly into the matching topic tab above) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                {activeShowcaseCards.map((card) => (
-                  <button
-                    key={`${activeContextOrgType}-${card.tab}`}
-                    type="button"
-                    onClick={() => handleJumpToModuleVideo(card.videoModuleId)}
-                    className={`${card.tone} saas-card overflow-hidden transition-colors text-left cursor-pointer hover:border-[var(--color-primary)]/60 focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]`}
-                  >
-                    <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-[var(--color-border)] bg-[var(--color-card-subtle)]/55">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <FutureIconBadge tone={card.tone} size="sm" variant="glass">
-                          <FutureNavIcon tab={card.tab} size={15} active />
-                        </FutureIconBadge>
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-[var(--color-text-title)] truncate">
-                            {lang === 'th' ? card.titleTh : card.titleEn}
-                          </p>
-                          <p className="text-[11px] text-[var(--color-text-muted)] truncate">
-                            {lang === 'th' ? card.metricLabelTh : card.metricLabelEn}
-                          </p>
+                {activeShowcaseCards.map((card) => {
+                  const isCardSelected = activeShowcaseTab === card.videoModuleId;
+                  return (
+                    <button
+                      key={`${activeContextOrgType}-${card.tab}`}
+                      type="button"
+                      onClick={() => setActiveShowcaseTab(card.videoModuleId)}
+                      className={`${card.tone} saas-card overflow-hidden transition-colors text-left cursor-pointer hover:border-[var(--color-primary)]/60 focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] ${
+                        isCardSelected ? 'border-[var(--color-primary)] ring-2 ring-[var(--color-primary)]/15' : ''
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-[var(--color-border)] bg-[var(--color-card-subtle)]/55">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <FutureIconBadge tone={card.tone} size="sm" variant="glass">
+                            <FutureNavIcon tab={card.tab} size={15} active />
+                          </FutureIconBadge>
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-[var(--color-text-title)] truncate">
+                              {lang === 'th' ? card.titleTh : card.titleEn}
+                            </p>
+                            <p className="text-[11px] text-[var(--color-text-muted)] truncate">
+                              {lang === 'th' ? card.metricLabelTh : card.metricLabelEn}
+                            </p>
+                          </div>
                         </div>
+                        <span className="shrink-0 font-mono text-xs font-extrabold tabular-nums text-[var(--color-primary-text)]">
+                          {lang === 'th' ? card.metricTh : card.metricEn}
+                        </span>
                       </div>
-                      <span className="shrink-0 font-mono text-xs font-extrabold tabular-nums text-[var(--color-primary-text)]">
-                        {lang === 'th' ? card.metricTh : card.metricEn}
-                      </span>
-                    </div>
-                    <ul className="px-4 py-3 space-y-1.5 text-[11.5px] leading-snug text-[var(--color-text-body)]">
-                      {(lang === 'th' ? card.bulletsTh : card.bulletsEn).map((line) => (
-                        <li key={line} className="flex items-start gap-2">
-                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                          <span>{line}</span>
+                      <ul className="px-4 py-3 space-y-1.5 text-[11.5px] leading-snug text-[var(--color-text-body)]">
+                        {(lang === 'th' ? card.bulletsTh : card.bulletsEn).map((line) => (
+                          <li key={line} className="flex items-start gap-2">
+                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                            <span>{line}</span>
+                          </li>
+                        ))}
+                        <li className="pt-1 flex items-center gap-1.5 text-[11px] font-bold text-[var(--color-primary-text)]">
+                          <Play className="h-3 w-3 shrink-0" />
+                          <span>
+                            {isCardSelected
+                              ? lang === 'th'
+                                ? 'กำลังแสดงคลิปตัวอย่างในแท็บด้านบน'
+                                : 'Playing inside topic tab above'
+                              : lang === 'th'
+                                ? 'เปิดชมคลิปตัวอย่างในแท็บหัวข้อนี้'
+                                : 'Open video clip in topic tab'}
+                          </span>
                         </li>
-                      ))}
-                      <li className="pt-1 flex items-center gap-1.5 text-[11px] font-bold text-[var(--color-primary-text)]">
-                        <Play className="h-3 w-3 shrink-0" />
-                        <span>{lang === 'th' ? 'ชมวิดีโอตัวอย่างโมดูลนี้' : 'Watch this module reel'}</span>
-                      </li>
-                    </ul>
-                  </button>
-                ))}
+                      </ul>
+                    </button>
+                  );
+                })}
               </div>
 
               {/* 4-Role Clarity Strip: Exact real-world meaning per selected organization */}
@@ -2381,18 +2460,6 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                 )}
               </div>
           </div>
-
-          {!isStandaloneApp && (
-            <div className={showMobileShowcase ? 'block' : 'hidden md:block'}>
-              <ModuleVideoShowcase
-                organizationType={activeContextOrgType}
-                brandName={effectiveBrand.brandName}
-                lang={lang}
-                selectedModuleId={selectedVideoModuleId}
-                onSelectModuleId={setSelectedVideoModuleId}
-              />
-            </div>
-          )}
         </div>
       </main>
 

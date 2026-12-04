@@ -35,6 +35,7 @@ interface ModuleVideoShowcaseProps {
   lang: AppLanguage;
   selectedModuleId?: ModuleShowcaseCategory | null;
   onSelectModuleId?: (id: ModuleShowcaseCategory) => void;
+  embedded?: boolean;
 }
 
 function formatClockSeconds(totalSeconds: number): string {
@@ -50,6 +51,7 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
   lang,
   selectedModuleId,
   onSelectModuleId,
+  embedded = false,
 }) => {
   const catalog = useMemo(
     () => getModuleVideoCatalog(organizationType),
@@ -68,9 +70,16 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
 
   const activeClip: ModuleVideoClip = catalog[activeIndex] ?? catalog[0];
 
+  const prefersReducedMotion = useMemo(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return false;
+    }
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }, []);
+
   const [sceneIndex, setSceneIndex] = useState(0);
   const [sceneElapsedMs, setSceneElapsedMs] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(() => Boolean(embedded && !prefersReducedMotion));
   const [playbackRate, setPlaybackRate] = useState<1 | 1.5>(1);
   const [isFullscreenModalOpen, setIsFullscreenModalOpen] = useState(false);
 
@@ -81,15 +90,8 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
   const [exportError, setExportError] = useState<string | null>(null);
   const exportAbortRef = useRef<AbortController | null>(null);
 
-  const containerRef = useRef<HTMLElement | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const hasAutoStartedRef = useRef(false);
-
-  const prefersReducedMotion = useMemo(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      return false;
-    }
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  }, []);
 
   const canExportWebm = useMemo(() => isBrowserVideoExportSupported(), []);
 
@@ -99,11 +101,14 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
     setSceneElapsedMs(0);
     setExportError(null);
     setExportMessage(null);
-  }, [organizationType, activeModuleId]);
+    if (embedded && !prefersReducedMotion) {
+      setIsPlaying(true);
+    }
+  }, [organizationType, activeModuleId, embedded, prefersReducedMotion]);
 
   // Auto-start playback once scrolled into view unless reduced motion is set
   useEffect(() => {
-    if (prefersReducedMotion) return;
+    if (embedded || prefersReducedMotion) return;
     if (typeof IntersectionObserver === 'undefined') return;
     const node = containerRef.current;
     if (!node) return;
@@ -123,7 +128,7 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [prefersReducedMotion, isPlaying, isFullscreenModalOpen]);
+  }, [embedded, prefersReducedMotion, isPlaying, isFullscreenModalOpen]);
 
   const currentScene = activeClip.scenes[sceneIndex] ?? activeClip.scenes[0];
   const currentSceneDurationMs = currentScene.durationSec * 1000;
@@ -277,69 +282,178 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
   const localizedScene = getLocalizedSceneText(currentScene, lang);
   const orgMeta = ORGANIZATION_TYPE_META[organizationType];
 
-  const renderCinemaScreen = (expanded: boolean) => (
-    <div
-      className={`relative w-full overflow-hidden bg-[#0b1222] text-slate-100 select-none ${
-        expanded ? 'rounded-2xl border border-slate-700/80' : ''
-      }`}
-    >
-      {/* Top hairline progress track aligned to active module accent */}
-      <div className="h-1 w-full bg-slate-800">
-        <div
-          className="h-full transition-[width] duration-75 ease-linear"
-          style={{
-            width: `${overallProgressPct}%`,
-            backgroundColor: activeClip.accentHex,
-          }}
-        />
-      </div>
-
-      <div className="p-4 sm:p-6 lg:p-7 space-y-5">
-        {/* Top Metadata Bar inside Video Frame (Zero-Pill Typography) */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="font-bold text-white truncate">
-              {brandName}
-            </span>
-            <span aria-hidden="true" className="text-slate-500">·</span>
-            <span className="truncate text-slate-300">
-              {lang === 'th' ? activeClip.titleTh : activeClip.titleEn}
-            </span>
-          </div>
-          <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums text-slate-300 shrink-0">
-            <span>
-              {lang === 'th' ? `ฉาก ${sceneIndex + 1}/${activeClip.scenes.length}` : `Scene ${sceneIndex + 1}/${activeClip.scenes.length}`}
-            </span>
-            <span aria-hidden="true" className="text-slate-600">·</span>
-            <span>{formatClockSeconds(currentElapsedSec)} / {formatClockSeconds(totalClipSec)}</span>
-          </div>
+  const renderCinemaScreen = (expanded: boolean) => {
+    const compactInline = embedded && !expanded;
+    return (
+      <div
+        className={`relative w-full overflow-hidden bg-[#0b1222] text-slate-100 select-none ${
+          expanded ? 'rounded-2xl border border-slate-700/80' : ''
+        }`}
+      >
+        {/* Top hairline progress track aligned to active module accent */}
+        <div className="h-1 w-full bg-slate-800">
+          <div
+            className="h-full transition-[width] duration-75 ease-linear"
+            style={{
+              width: `${overallProgressPct}%`,
+              backgroundColor: activeClip.accentHex,
+            }}
+          />
         </div>
 
-        {/* Main 16:9 Stage Content Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-[0.92fr_1.08fr] gap-5 items-stretch">
-          {/* Left Narrative & Live KPI Highlight */}
-          <div className="rounded-2xl border border-slate-700/70 bg-[#121e36] p-4 sm:p-5 flex flex-col justify-between gap-4">
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-sky-300">
-                  {localizedScene.metricLabel}
-                </span>
-                <span className="text-[11px] font-semibold text-emerald-300">
-                  {lang === 'th' ? activeClip.outcomeStatTh : activeClip.outcomeStatEn}
-                </span>
+        <div className={compactInline ? 'p-4 sm:p-5 space-y-3.5' : 'p-4 sm:p-6 lg:p-7 space-y-5'}>
+          {/* Top Metadata Bar inside Video Frame (Zero-Pill Typography) */}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="font-bold text-white truncate">
+                {brandName}
+              </span>
+              <span aria-hidden="true" className="text-slate-500">·</span>
+              <span className="truncate text-slate-300">
+                {lang === 'th' ? activeClip.titleTh : activeClip.titleEn}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums text-slate-300 shrink-0">
+              <span>
+                {lang === 'th' ? `ฉาก ${sceneIndex + 1}/${activeClip.scenes.length}` : `Scene ${sceneIndex + 1}/${activeClip.scenes.length}`}
+              </span>
+              <span aria-hidden="true" className="text-slate-600">·</span>
+              <span>{formatClockSeconds(currentElapsedSec)} / {formatClockSeconds(totalClipSec)}</span>
+            </div>
+          </div>
+
+          {compactInline ? (
+            <div className="space-y-3">
+              {/* Compact Inline Header + Live KPI */}
+              <div className="rounded-xl border border-slate-700/70 bg-[#121e36] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-2 text-[11px] font-semibold">
+                    <span className="text-sky-300 truncate">{localizedScene.metricLabel}</span>
+                    <span aria-hidden="true" className="text-slate-600">·</span>
+                    <span className="text-emerald-300 truncate">
+                      {lang === 'th' ? activeClip.outcomeStatTh : activeClip.outcomeStatEn}
+                    </span>
+                  </div>
+                  <h3 className="text-sm sm:text-base font-bold text-white leading-snug">
+                    {localizedScene.title}
+                  </h3>
+                  <p className="text-xs leading-relaxed text-slate-300 line-clamp-2">
+                    {localizedScene.caption}
+                  </p>
+                </div>
+                <div className="shrink-0 sm:text-right border-t sm:border-t-0 sm:border-l border-slate-700/60 pt-2 sm:pt-0 sm:pl-4">
+                  <div className="text-2xl sm:text-[1.75rem] font-extrabold leading-none tracking-tight text-white tabular-nums">
+                    {currentScene.metricValue}
+                  </div>
+                  <div className="text-[11px] font-mono text-emerald-300 mt-1 tabular-nums">
+                    {currentScene.progressPct}% {lang === 'th' ? 'ขั้นตอน' : 'Step'}
+                  </div>
+                </div>
               </div>
 
-              <div className="text-[clamp(1.75rem,3vw,2.6rem)] font-extrabold leading-none tracking-tight text-white tabular-nums">
-                {currentScene.metricValue}
+              {/* Animated Simulated Workflow Rows */}
+              <div className="rounded-xl border border-slate-700/80 bg-[#0d172a] p-3 space-y-2">
+                {localizedScene.rows.map((row, rIdx) => {
+                  const revealThreshold = rIdx * 0.12;
+                  const isVisible = prefersReducedMotion || !isPlaying || sceneRatio >= revealThreshold;
+                  const statusColor =
+                    row.status === 'success'
+                      ? 'text-emerald-300'
+                      : row.status === 'warning'
+                        ? 'text-amber-300'
+                        : 'text-sky-300';
+
+                  return (
+                    <div
+                      key={`${currentScene.id}-${row.label}`}
+                      style={{
+                        opacity: isVisible ? 1 : 0.32,
+                        transform: isVisible ? 'translateY(0px)' : 'translateY(5px)',
+                        transition: 'opacity 220ms cubic-bezier(0.16, 1, 0.3, 1), transform 220ms cubic-bezier(0.16, 1, 0.3, 1)',
+                      }}
+                      className="rounded-lg border border-slate-700/70 bg-[#152440] px-3 py-2 flex items-center justify-between gap-2.5 min-w-0"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        {row.status === 'success' ? (
+                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                        ) : row.status === 'warning' ? (
+                          <AlertCircle className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                        ) : (
+                          <Info className="h-3.5 w-3.5 text-sky-400 shrink-0" />
+                        )}
+                        <span className="text-xs font-semibold text-slate-100 truncate">
+                          {row.label}
+                        </span>
+                      </div>
+                      <span className={`text-[11.5px] font-bold tabular-nums whitespace-nowrap shrink-0 ${statusColor}`}>
+                        {row.value}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
 
-              <h3 className="text-base sm:text-lg font-bold text-white leading-snug">
-                {localizedScene.title}
-              </h3>
+              {/* Scene Progress Chapters */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-0.5">
+                {activeClip.scenes.map((scene, sIdx) => {
+                  const isPast = sIdx < sceneIndex;
+                  const isCurrent = sIdx === sceneIndex;
+                  const fillWidth = isPast ? '100%' : isCurrent ? `${Math.round(sceneRatio * 100)}%` : '0%';
+                  return (
+                    <button
+                      key={scene.id}
+                      type="button"
+                      onClick={() => handleSelectScene(sIdx)}
+                      aria-label={`${lang === 'th' ? 'ไปยังฉากที่' : 'Go to scene'} ${sIdx + 1}`}
+                      className="group text-left space-y-1 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 rounded"
+                    >
+                      <div className="h-1.5 w-full rounded-full bg-slate-700/80 overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-[width] duration-75"
+                          style={{
+                            width: fillWidth,
+                            backgroundColor: isCurrent || isPast ? activeClip.accentHex : 'transparent',
+                          }}
+                        />
+                      </div>
+                      <span
+                        className={`block truncate text-[10px] font-medium ${
+                          isCurrent ? 'text-white font-semibold' : 'text-slate-400 group-hover:text-slate-200'
+                        }`}
+                      >
+                        {String(sIdx + 1).padStart(2, '0')}. {lang === 'th' ? scene.titleTh : scene.titleEn}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            /* Main Full 16:9 Stage Content Grid */
+            <div className="grid grid-cols-1 lg:grid-cols-[0.92fr_1.08fr] gap-5 items-stretch">
+              {/* Left Narrative & Live KPI Highlight */}
+              <div className="rounded-2xl border border-slate-700/70 bg-[#121e36] p-4 sm:p-5 flex flex-col justify-between gap-4">
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-sky-300">
+                      {localizedScene.metricLabel}
+                    </span>
+                    <span className="text-[11px] font-semibold text-emerald-300">
+                      {lang === 'th' ? activeClip.outcomeStatTh : activeClip.outcomeStatEn}
+                    </span>
+                  </div>
 
-              <p className="text-[13px] leading-relaxed text-slate-300">
-                {localizedScene.caption}
-              </p>
+                  <div className="text-[clamp(1.75rem,3vw,2.6rem)] font-extrabold leading-none tracking-tight text-white tabular-nums">
+                    {currentScene.metricValue}
+                  </div>
+
+                  <h3 className="text-base sm:text-lg font-bold text-white leading-snug">
+                    {localizedScene.title}
+                  </h3>
+
+                  <p className="text-[13px] leading-relaxed text-slate-300">
+                    {localizedScene.caption}
+                  </p>
             </div>
 
             {/* Scene Progress Chapters inside Screen */}
@@ -457,12 +571,14 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
                 {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
                 <span>{isPlaying ? (lang === 'th' ? 'หยุด' : 'Pause') : (lang === 'th' ? 'เล่น' : 'Play')}</span>
               </button>
+              </div>
             </div>
           </div>
+          )}
         </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   const renderTransportBar = (expanded: boolean) => (
     <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-[var(--color-border)] bg-[var(--color-card-subtle)]/75">
@@ -574,88 +690,45 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
     </div>
   );
 
-  return (
-    <section
-      id="module-video-showcase"
-      ref={containerRef}
-      aria-labelledby="module-video-heading"
-      className="mt-10 lg:mt-14 pt-8 border-t border-[var(--color-border)]/80 space-y-5"
+  const modalElement = (
+    <BaseModal
+      isOpen={isFullscreenModalOpen}
+      onClose={() => setIsFullscreenModalOpen(false)}
+      title={lang === 'th' ? activeClip.titleTh : activeClip.titleEn}
+      subtitle={lang === 'th' ? activeClip.taglineTh : activeClip.taglineEn}
+      icon={<Film className="h-4 w-4 text-[var(--color-primary-text)]" />}
+      maxWidthClass="max-w-5xl"
+      heightClass="max-h-[92vh]"
+      zIndexClass="z-[75]"
+      surfaceClassName="rounded-3xl overflow-hidden"
+      bodyClassName="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4"
     >
-      {/* Editorial Section Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
-        <div className="space-y-1.5">
-          <p className="text-xs font-bold tracking-wide text-[var(--color-primary-text)] flex items-center gap-2">
-            <Film className="h-3.5 w-3.5 shrink-0" />
-            <span>
-              {lang === 'th'
-                ? `คลิปตัวอย่างความสามารถรายโมดูล · ${orgMeta.labelTh}`
-                : `Module Walkthrough Video Reels · ${orgMeta.labelEn}`}
-            </span>
-          </p>
-          <h2
-            id="module-video-heading"
-            className="text-xl sm:text-2xl font-extrabold tracking-tight text-[var(--color-text-title)] text-balance"
+      <div className="flex flex-wrap gap-2">
+        {catalog.map((clip, idx) => (
+          <button
+            key={`modal-tab-${clip.id}`}
+            type="button"
+            onClick={() => handleSelectModule(clip.id)}
+            className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
+              clip.id === activeClip.id
+                ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-white'
+                : 'border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-body)] hover:text-[var(--color-text-title)]'
+            }`}
           >
-            {lang === 'th'
-              ? 'เห็นภาพการทำงานจริงของทุกโมดูล ก่อนเริ่มใช้งานจริง'
-              : 'See every core module in motion before you sign in'}
-          </h2>
-        </div>
-
-        <p className="text-xs sm:text-[13px] text-[var(--color-text-muted)] tabular-nums">
-          {lang === 'th'
-            ? `${catalog.length} คลิปภาพรวม · ฉากสั้นกระชับ 16 วินาทีต่อโมดูล · ดาวน์โหลดไปนำเสนอได้ทันที`
-            : `${catalog.length} overview clips · 16s concise tour per module · Exportable as .webm`}
-        </p>
+            {String(idx + 1).padStart(2, '0')}. {lang === 'th' ? clip.titleTh : clip.titleEn}
+          </button>
+        ))}
       </div>
 
-      {/* 4 Module Reel Selector Tabs */}
-      <div
-        role="tablist"
-        aria-label={lang === 'th' ? 'เลือกคลิปตัวอย่างแต่ละโมดูล' : 'Select module demo reel'}
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5"
-      >
-        {catalog.map((clip, idx) => {
-          const isSelected = clip.id === activeClip.id;
-          return (
-            <button
-              key={`${organizationType}-${clip.id}`}
-              type="button"
-              role="tab"
-              aria-selected={isSelected}
-              onClick={() => handleSelectModule(clip.id)}
-              className={`text-left rounded-2xl border p-3.5 transition cursor-pointer flex items-start gap-3 min-w-0 ${
-                isSelected
-                  ? 'border-[var(--color-primary)] bg-[var(--color-card)] shadow-sm ring-2 ring-[var(--color-primary)]/15'
-                  : 'border-[var(--color-border)] bg-[var(--color-card)]/75 hover:bg-[var(--color-card)]'
-              }`}
-            >
-              <FutureIconBadge tone={clip.tone} size="sm" variant={isSelected ? 'solid' : 'glass'}>
-                <FutureNavIcon tab={clip.tab} size={15} active />
-              </FutureIconBadge>
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-[var(--color-text-muted)]">
-                  <span>{String(idx + 1).padStart(2, '0')}</span>
-                  <span>{getClipTotalDurationSec(clip)}s</span>
-                </div>
-                <p className="text-xs sm:text-[13px] font-bold text-[var(--color-text-title)] leading-snug line-clamp-1">
-                  {lang === 'th' ? clip.titleTh : clip.titleEn}
-                </p>
-                <p className="text-[11px] text-[var(--color-text-muted)] line-clamp-1">
-                  {lang === 'th' ? clip.taglineTh : clip.taglineEn}
-                </p>
-              </div>
-            </button>
-          );
-        })}
+      {renderCinemaScreen(true)}
+      <div className="rounded-2xl overflow-hidden border border-[var(--color-border)]">
+        {renderTransportBar(true)}
       </div>
+    </BaseModal>
+  );
 
-      {/* Main Theater Player Frame */}
-      <div className="overflow-hidden rounded-[1.5rem] border border-[var(--color-border)] bg-[var(--color-card)] shadow-[0_24px_64px_-34px_rgba(15,23,42,0.28)]">
-        {renderCinemaScreen(false)}
-        {renderTransportBar(false)}
-      </div>
-
+  const feedbackBanners = (
+    <>
       {exportMessage && (
         <div
           role="status"
@@ -675,42 +748,107 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
           <span>{exportError}</span>
         </div>
       )}
+    </>
+  );
 
-      {/* Expanded Fullscreen Theater Modal */}
-      <BaseModal
-        isOpen={isFullscreenModalOpen}
-        onClose={() => setIsFullscreenModalOpen(false)}
-        title={lang === 'th' ? activeClip.titleTh : activeClip.titleEn}
-        subtitle={lang === 'th' ? activeClip.taglineTh : activeClip.taglineEn}
-        icon={<Film className="h-4 w-4 text-[var(--color-primary-text)]" />}
-        maxWidthClass="max-w-5xl"
-        heightClass="max-h-[92vh]"
-        zIndexClass="z-[75]"
-        surfaceClassName="rounded-3xl overflow-hidden"
-        bodyClassName="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4"
-      >
-        <div className="flex flex-wrap gap-2">
-          {catalog.map((clip, idx) => (
-            <button
-              key={`modal-tab-${clip.id}`}
-              type="button"
-              onClick={() => handleSelectModule(clip.id)}
-              className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
-                clip.id === activeClip.id
-                  ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-white'
-                  : 'border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-body)] hover:text-[var(--color-text-title)]'
-              }`}
+  if (embedded) {
+    return (
+      <div ref={containerRef} className="space-y-3">
+        <div className="overflow-hidden rounded-[1.35rem] border border-[var(--color-border)] bg-[var(--color-card)] shadow-[0_20px_54px_-32px_rgba(15,23,42,0.28)]">
+          {renderCinemaScreen(false)}
+          {renderTransportBar(false)}
+        </div>
+        {feedbackBanners}
+        {modalElement}
+      </div>
+    );
+  }
+
+  return (
+    <section
+      id="module-video-showcase"
+      aria-labelledby="module-video-heading"
+      className="mt-10 lg:mt-14 pt-8 border-t border-[var(--color-border)]/80 space-y-5"
+    >
+      <div ref={containerRef} className="space-y-5">
+        {/* Editorial Section Header */}
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
+          <div className="space-y-1.5">
+            <p className="text-xs font-bold tracking-wide text-[var(--color-primary-text)] flex items-center gap-2">
+              <Film className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                {lang === 'th'
+                  ? `คลิปตัวอย่างความสามารถรายโมดูล · ${orgMeta.labelTh}`
+                  : `Module Walkthrough Video Reels · ${orgMeta.labelEn}`}
+              </span>
+            </p>
+            <h2
+              id="module-video-heading"
+              className="text-xl sm:text-2xl font-extrabold tracking-tight text-[var(--color-text-title)] text-balance"
             >
-              {String(idx + 1).padStart(2, '0')}. {lang === 'th' ? clip.titleTh : clip.titleEn}
-            </button>
-          ))}
+              {lang === 'th'
+                ? 'เห็นภาพการทำงานจริงของทุกโมดูล ก่อนเริ่มใช้งานจริง'
+                : 'See every core module in motion before you sign in'}
+            </h2>
+          </div>
+
+          <p className="text-xs sm:text-[13px] text-[var(--color-text-muted)] tabular-nums">
+            {lang === 'th'
+              ? `${catalog.length} คลิปภาพรวม · ฉากสั้นกระชับ 16 วินาทีต่อโมดูล · ดาวน์โหลดไปนำเสนอได้ทันที`
+              : `${catalog.length} overview clips · 16s concise tour per module · Exportable as .webm`}
+          </p>
         </div>
 
-        {renderCinemaScreen(true)}
-        <div className="rounded-2xl overflow-hidden border border-[var(--color-border)]">
-          {renderTransportBar(true)}
+        {/* 4 Module Reel Selector Tabs */}
+        <div
+          role="tablist"
+          aria-label={lang === 'th' ? 'เลือกคลิปตัวอย่างแต่ละโมดูล' : 'Select module demo reel'}
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5"
+        >
+          {catalog.map((clip, idx) => {
+            const isSelected = clip.id === activeClip.id;
+            return (
+              <button
+                key={`${organizationType}-${clip.id}`}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                onClick={() => handleSelectModule(clip.id)}
+                className={`text-left rounded-2xl border p-3.5 transition cursor-pointer flex items-start gap-3 min-w-0 ${
+                  isSelected
+                    ? 'border-[var(--color-primary)] bg-[var(--color-card)] shadow-sm ring-2 ring-[var(--color-primary)]/15'
+                    : 'border-[var(--color-border)] bg-[var(--color-card)]/75 hover:bg-[var(--color-card)]'
+                }`}
+              >
+                <FutureIconBadge tone={clip.tone} size="sm" variant={isSelected ? 'solid' : 'glass'}>
+                  <FutureNavIcon tab={clip.tab} size={15} active />
+                </FutureIconBadge>
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-[var(--color-text-muted)]">
+                    <span>{String(idx + 1).padStart(2, '0')}</span>
+                    <span>{getClipTotalDurationSec(clip)}s</span>
+                  </div>
+                  <p className="text-xs sm:text-[13px] font-bold text-[var(--color-text-title)] leading-snug line-clamp-1">
+                    {lang === 'th' ? clip.titleTh : clip.titleEn}
+                  </p>
+                  <p className="text-[11px] text-[var(--color-text-muted)] line-clamp-1">
+                    {lang === 'th' ? clip.taglineTh : clip.taglineEn}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
         </div>
-      </BaseModal>
+
+        {/* Main Theater Player Frame */}
+        <div className="overflow-hidden rounded-[1.5rem] border border-[var(--color-border)] bg-[var(--color-card)] shadow-[0_24px_64px_-34px_rgba(15,23,42,0.28)]">
+          {renderCinemaScreen(false)}
+          {renderTransportBar(false)}
+        </div>
+      </div>
+
+      {feedbackBanners}
+      {modalElement}
     </section>
   );
 };
