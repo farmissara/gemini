@@ -101,6 +101,7 @@ const CentralExamHubView = lazyNamed(() => import('../../views/CentralExamHubVie
 const CareerQuestView = lazyNamed(() => import('../../views/CareerQuestView'), 'CareerQuestView');
 const SchoolOperationsView = lazyNamed(() => import('../../views/SchoolOperationsView'), 'SchoolOperationsView');
 const TuitionBillingView = lazyNamed(() => import('../../views/TuitionBillingView'), 'TuitionBillingView');
+const HrPayrollBenefitsView = lazyNamed(() => import('../../views/HrPayrollBenefitsView'), 'HrPayrollBenefitsView');
 const ParentTeacherChatPanel = lazyNamed(
   () => import('../../components/communication/ParentTeacherChatPanel'),
   'ParentTeacherChatPanel'
@@ -788,6 +789,7 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                   onUpdateStaffPositionOptions={currentRole === 'teacher' ? undefined : (options) => props.onUpdateSchool({ staffPositionOptions: options })}
                   academicYear={systemConfig.academicYear}
                   organizationType={activeSchool.organizationType}
+                  onOpenFullHrPayroll={() => navigateToAppTab('hr_payroll')}
                   onOpenImportExport={currentRole === 'teacher' ? undefined : () => props.onOpenImportExport('teachers')}
                 />
               )}
@@ -1426,6 +1428,29 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                   currentUserName={currentUser?.fullNameTh || currentUser?.fullNameEn || currentUser?.email}
                 />
               )}
+
+              {currentTab === 'hr_payroll' &&
+                (['super_admin', 'admin', 'teacher'].includes(currentRole) ||
+                  (currentRole === 'student' &&
+                    (activeSchool.organizationType === 'company' ||
+                      activeSchool.organizationType === 'government'))) && (
+                  <HrPayrollBenefitsView
+                    school={activeSchool}
+                    currentUser={currentUser}
+                    currentRole={currentRole}
+                    teachers={props.schoolTeachers ?? viewTeachers}
+                    students={props.schoolStudents ?? viewStudents}
+                    attendance={props.schoolAttendance ?? viewAttendance}
+                    leaveRequests={viewLeaveRequests}
+                    staffPositionOptions={systemConfig.staffPositionOptions}
+                    lang={lang}
+                    onUpdateTeacher={
+                      currentRole === 'teacher' || currentRole === 'student'
+                        ? undefined
+                        : props.onUpdateTeacher
+                    }
+                  />
+                )}
 
               {currentTab === 'parent_chat' && ['super_admin', 'admin', 'teacher'].includes(currentRole) && (
                 <ParentTeacherChatPanel

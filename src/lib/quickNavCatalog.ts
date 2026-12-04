@@ -104,6 +104,41 @@ export const QUICK_NAV_CATALOG: QuickNavEntry[] = [
     roles: ['super_admin', 'admin', 'parent'],
   },
   {
+    tab: 'hr_payroll',
+    labelTh: 'HR เงินเดือน OT · สวัสดิการ & โบนัส',
+    labelEn: 'HR, Payroll, OT, Benefits & Bonus',
+    categoryTh: 'บริหารบุคคล & ค่าตอบแทน',
+    categoryEn: 'HR & Payroll',
+    keywords: [
+      'hr',
+      'payroll',
+      'salary',
+      'payslip',
+      'ot',
+      'overtime',
+      'shift',
+      'bonus',
+      'kpi',
+      'sso',
+      'pvd',
+      'tax',
+      'welfare',
+      'leave',
+      'เงินเดือน',
+      'สลิป',
+      'กะงาน',
+      'สวัสดิการ',
+      'ประกันสังคม',
+      'กองทุน',
+      'โบนัส',
+      'ปรับเงินเดือน',
+      '50 ทวิ',
+      'รับรองเงินเดือน',
+      'ลาพักร้อน',
+    ],
+    roles: ['super_admin', 'admin', 'teacher', 'student'],
+  },
+  {
     tab: 'parent_chat',
     labelTh: 'แชทครู–ผู้ปกครอง & นัดหมาย',
     labelEn: 'Teacher-Parent Chat & Appointments',
@@ -421,6 +456,7 @@ export function getQuickNavCategoryId(entry: Pick<QuickNavEntry, 'tab' | 'catego
     case 'portfolio':
       return 'student_care';
     case 'tuition_billing':
+    case 'hr_payroll':
     case 'school_operations':
     case 'system_settings':
     case 'school_gps':
@@ -455,9 +491,18 @@ export function getQuickNavEntries(
   role: UserRole,
   featureFlags?: SchoolFeatureFlags,
   isSuperAdminSchoolView = false,
+  organizationType?: string | null,
 ): QuickNavEntry[] {
   return QUICK_NAV_CATALOG.filter((entry) => {
     if (!entry.roles.includes(role)) return false;
+    if (
+      entry.tab === 'hr_payroll' &&
+      role === 'student' &&
+      organizationType !== 'company' &&
+      organizationType !== 'government'
+    ) {
+      return false;
+    }
     if (role === 'super_admin' && !isSuperAdminSchoolView) {
       return DEVELOPER_ONLY_TABS.has(entry.tab);
     }

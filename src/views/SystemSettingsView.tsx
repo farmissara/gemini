@@ -3168,6 +3168,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   { key: 'infirmary', kind: 'tab', catOrTabId: 'infirmary', baseTh: 'ห้องพยาบาล & สวัสดิการ', baseEn: 'First Aid & Wellness' },
                   { key: 'student_id_cards', kind: 'tab', catOrTabId: 'student_id_cards', baseTh: 'บัตรประจำตัวดิจิทัล', baseEn: 'Digital ID Card' },
                   { key: 'tuition_billing', kind: 'tab', catOrTabId: 'tuition_billing', baseTh: 'การเงิน & ใบเสร็จ e-Receipt', baseEn: 'Billing & e-Receipt' },
+                  { key: 'hr_payroll', kind: 'tab', catOrTabId: 'hr_payroll', baseTh: 'HR เงินเดือน OT · สวัสดิการ & โบนัส', baseEn: 'HR, Payroll, OT & Bonus' },
                   { key: 'school_operations', kind: 'tab', catOrTabId: 'school_operations', baseTh: 'คลังสื่อ พัสดุ & รับสมัคร', baseEn: 'Docs, Assets & Recruitment' },
                   { key: 'realtime_daily', kind: 'tab', catOrTabId: 'realtime_daily', baseTh: 'ภาพรวมลงเวลา (Live)', baseEn: 'Real-Time Daily Ops' },
                   { key: 'executive_monitor', kind: 'tab', catOrTabId: 'executive_monitor', baseTh: 'แดชบอร์ดผู้บริหาร', baseEn: 'Executive Dashboard' },

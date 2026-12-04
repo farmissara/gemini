@@ -202,7 +202,7 @@ export const UnifiedNavbarSearch: React.FC<UnifiedNavbarSearchProps> = ({
 
   const availableQuickPages = useMemo(
     () =>
-      getQuickNavEntries(currentRole, featureFlags, isSuperAdminSchoolView).map((entry) => {
+      getQuickNavEntries(currentRole, featureFlags, isSuperAdminSchoolView, resolvedOrgType).map((entry) => {
         const customLabels = featureFlags?.customMenuLabels;
         const resolvedLabelTh = getNavLabelOverride(
           entry.tab,

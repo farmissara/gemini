@@ -74,6 +74,7 @@ export const MODULE_TONE_MAP: Record<NavTab, ModuleTone> = {
   admin_saas_audit: 'tone-7',
   admin_superadmin_desk: 'tone-7',
   tuition_billing: 'tone-2',
+  hr_payroll: 'tone-2',
   school_operations: 'tone-7',
   system_settings: 'tone-7',
 

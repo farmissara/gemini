@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { AppLanguage, Teacher } from '../types';
-import { DEFAULT_STAFF_POSITION_OPTIONS } from '../lib/schoolSettings';
+import { getDefaultStaffPositionsForOrgType } from '../lib/schoolSettings';
 import { useOrgTerminology } from '../hooks/useOrgTerminology';
 
 interface StaffPositionConfigPanelProps {
@@ -31,7 +31,7 @@ export const StaffPositionConfigPanel: React.FC<StaffPositionConfigPanelProps> =
   onRenamePositionAcrossTeachers,
   onClose,
 }) => {
-  const { isSchool, terms } = useOrgTerminology(lang);
+  const { isSchool, terms, orgType } = useOrgTerminology(lang);
   const [newTitle, setNewTitle] = useState('');
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [editingValue, setEditingValue] = useState('');
@@ -169,7 +169,8 @@ export const StaffPositionConfigPanel: React.FC<StaffPositionConfigPanelProps> =
   };
 
   const handleRestoreDefaults = async () => {
-    const merged = Array.from(new Set([...positions, ...DEFAULT_STAFF_POSITION_OPTIONS]));
+    const orgDefaults = getDefaultStaffPositionsForOrgType(orgType);
+    const merged = Array.from(new Set([...positions, ...orgDefaults]));
     await persistPositions(
       merged,
       lang === 'th'

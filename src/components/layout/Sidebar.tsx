@@ -50,6 +50,7 @@ import {
   Sprout,
   Receipt,
   MessageCircle,
+  Wallet,
   LucideIcon,
 } from 'lucide-react';
 import { UserRole, AppLanguage, SchoolFeatureFlags, OrganizationType } from '../../types';
@@ -112,6 +113,7 @@ export type NavTab =
   | 'report_insights'
   | 'announcements'
   | 'tuition_billing'
+  | 'hr_payroll'
   | 'parent_chat';
 
 export type NavCategoryId =
@@ -191,6 +193,7 @@ const FOCUS_TEACHER_TABS = new Set<NavTab>([
   'behavior_sdq',
   'announcements',
   'parent_chat',
+  'hr_payroll',
   'school_operations',
 ]);
 
@@ -214,6 +217,7 @@ const ADMIN_FOCUS_TABS = new Set<NavTab>([
   'announcements',
   'parent_chat',
   'tuition_billing',
+  'hr_payroll',
   'school_operations',
   'system_settings',
   'admin_superadmin_desk',
@@ -233,6 +237,7 @@ const ADMIN_SIMPLIFIED_TABS = new Set<NavTab>([
   'announcements',
   'parent_chat',
   'tuition_billing',
+  'hr_payroll',
 ]);
 
 const ARCADE_TABS = new Set<NavTab>(['games', 'school_farm', 'boss_raid', 'study_streak', 'hall_of_fame']);
@@ -702,6 +707,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
       shortLabelEn: 'Admin',
       icon: SlidersHorizontal,
       items: [
+        {
+          id: 'hr_payroll',
+          labelTh: 'HR เงินเดือน OT · สวัสดิการ & โบนัส',
+          labelEn: 'HR, Payroll, OT & Bonus',
+          shortLabelTh: 'เงินเดือน/HR',
+          shortLabelEn: 'HR Payroll',
+          icon: Wallet,
+          roles:
+            resolvedOrgType === 'company' || resolvedOrgType === 'government'
+              ? ['super_admin', 'admin', 'teacher', 'student']
+              : ['super_admin', 'admin', 'teacher'],
+        },
         {
           id: 'tuition_billing',
           labelTh: 'ค่าเทอม & ใบเสร็จ e-Receipt',

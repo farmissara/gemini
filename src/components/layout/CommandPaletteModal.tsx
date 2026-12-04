@@ -122,8 +122,8 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   }, [isStaff, currentUser, currentRole, schoolId, students]);
 
   const quickNavEntries = useMemo(
-    () => getQuickNavEntries(currentRole, featureFlags, isSuperAdminSchoolView),
-    [currentRole, featureFlags, isSuperAdminSchoolView],
+    () => getQuickNavEntries(currentRole, featureFlags, isSuperAdminSchoolView, resolvedOrgType),
+    [currentRole, featureFlags, isSuperAdminSchoolView, resolvedOrgType],
   );
 
   const items = useMemo<PaletteItem[]>(() => {

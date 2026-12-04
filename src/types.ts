@@ -253,6 +253,7 @@ export interface Teacher {
   annualLeaveQuotas?: {
     sickDays: number;
     personalDays: number;
+    vacationDays?: number;
     otherDays: number;
   };
 }
@@ -2115,6 +2116,301 @@ export interface KioskScanEvent {
   attendanceRecordId?: string | null;
   capturedAt: string;
 }
+
+// 20. Comprehensive Organization HR, Compensation, Shifts, OT, Welfare, Funds, KPI Merit/Bonus & Payroll
+export type HrPersonType = 'teacher' | 'student';
+export type WageType = 'monthly' | 'daily';
+export type OtRateType = 'workday_1_5x' | 'holiday_work_1x' | 'holiday_daily_2x' | 'holiday_ot_3x';
+export type WelfareCategory =
+  | 'medical'
+  | 'dental'
+  | 'glasses'
+  | 'travel'
+  | 'training'
+  | 'child_edu'
+  | 'wfh_equipment'
+  | 'other';
+export type PerformanceGrade = 'S' | 'A' | 'B' | 'C' | 'D';
+
+export interface PositionPayBand {
+  id: string;
+  schoolId: string;
+  positionTitle: string;
+  jobLevelCode: string; // e.g. L1, L2, M1, C1
+  department?: string;
+  minSalary: number;
+  maxSalary: number;
+  defaultBaseSalary: number;
+  positionAllowance: number;
+  defaultBonusMonths: number;
+  updatedAt: string;
+}
+
+export interface WorkShiftTemplate {
+  id: string;
+  schoolId: string;
+  code: string;
+  nameTh: string;
+  nameEn: string;
+  startTime: string; // HH:mm
+  endTime: string; // HH:mm
+  breakMinutes: number;
+  lateGraceMinutes: number;
+  shiftAllowancePerDay: number;
+  isNightShift: boolean;
+  workDays: WeekdayCode[];
+  colorTone?: 'blue' | 'emerald' | 'amber' | 'violet' | 'slate';
+}
+
+export interface ShiftAssignment {
+  id: string;
+  schoolId: string;
+  personId: string;
+  personType: HrPersonType;
+  personName: string;
+  shiftId: string;
+  effectiveDate: string; // YYYY-MM-DD
+  endDate?: string;
+  notes?: string;
+  updatedAt: string;
+}
+
+export interface EmployeeCompensationProfile {
+  id: string;
+  schoolId: string;
+  personId: string;
+  personType: HrPersonType;
+  personCode: string;
+  fullName: string;
+  department: string;
+  positionTitle: string;
+  jobLevelCode?: string;
+  employmentType: 'civil_servant' | 'government_employee' | 'school_employee' | 'contract';
+  startWorkingDate?: string; // YYYY-MM-DD
+  wageType: WageType;
+  baseSalary: number; // monthly salary (or reference monthly base)
+  dailyRate?: number; // used when wageType === 'daily'
+  positionAllowance: number;
+  livingAllowance: number; // ค่าครองชีพ / ค่าอาหาร
+  transportAllowance: number; // ค่าเดินทาง / ค่าน้ำมัน
+  attendanceBonusEligible: boolean;
+  attendanceBonusAmount: number; // เบี้ยขยันรายเดือน
+  bankName: string;
+  bankAccountNo: string;
+  taxId?: string;
+  // Statutory & Voluntary Contributions / Deductions
+  ssoEnabled: boolean;
+  ssoRatePercent: number; // default 5%
+  ssoWageCap: number; // default 15000 (or 17500)
+  employerSsoRatePercent: number; // default 5%
+  pvdEnabled: boolean; // กองทุนสำรองเลี้ยงชีพ (PVD) หรือ กบข.
+  pvdEmployeePercent: number; // e.g. 3% - 15%
+  pvdEmployerPercent: number; // e.g. 3% - 15%
+  groupInsurancePlan?: string;
+  groupInsuranceEmployeeCost: number;
+  groupInsuranceEmployerCost: number;
+  cooperativeOrLoanDeduction: number; // สหกรณ์ออมทรัพย์ / กยศ. / เงินกู้สวัสดิการ
+  otherFixedDeductionLabel?: string;
+  otherFixedDeductionAmount: number;
+  annualWelfareLimit: number; // วงเงินสวัสดิการค่ารักษา/ทันตกรรม/ฝึกอบรมต่อปี
+  annualLeaveQuotas: {
+    sickDays: number;
+    personalDays: number;
+    vacationDays: number;
+    otherDays: number;
+  };
+  updatedAt: string;
+}
+
+export interface OvertimeRequest {
+  id: string;
+  schoolId: string;
+  personId: string;
+  personType: HrPersonType;
+  personName: string;
+  department: string;
+  date: string; // YYYY-MM-DD
+  startTime: string; // HH:mm
+  endTime: string; // HH:mm
+  hours: number;
+  otRateType: OtRateType;
+  multiplier: number; // 1.0 | 1.5 | 2.0 | 3.0
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected';
+  computedAmount: number;
+  approvedBy?: string;
+  approvedAt?: string;
+  createdAt: string;
+}
+
+export interface WelfareClaim {
+  id: string;
+  schoolId: string;
+  personId: string;
+  personType: HrPersonType;
+  personName: string;
+  department: string;
+  category: WelfareCategory;
+  title: string;
+  claimDate: string; // YYYY-MM-DD
+  amount: number;
+  receiptRef?: string;
+  notes?: string;
+  includeInNextPayroll: boolean;
+  payrollMonthKey?: string; // YYYY-MM
+  status: 'pending' | 'approved' | 'rejected' | 'paid';
+  approvedBy?: string;
+  approvedAt?: string;
+  createdAt: string;
+}
+
+export interface EvaluationWeights {
+  kpi: number; // default 50
+  discipline: number; // default 20
+  competency: number; // default 20
+  teamwork: number; // default 10
+}
+
+export interface GradeMeritBand {
+  grade: PerformanceGrade;
+  minScore: number;
+  labelTh: string;
+  labelEn: string;
+  raisePercentMin: number;
+  raisePercentDefault: number;
+  raisePercentMax: number;
+  bonusMonthsDefault: number;
+}
+
+export interface MeritBonusPolicyConfig {
+  schoolId: string;
+  cycleLabel: string;
+  weights: EvaluationWeights;
+  gradeMatrix: GradeMeritBand[];
+  totalRaiseBudget: number;
+  totalBonusBudget: number;
+  updatedAt: string;
+}
+
+export interface PerformanceEvaluationRecord {
+  id: string;
+  schoolId: string;
+  cycleLabel: string;
+  personId: string;
+  personType: HrPersonType;
+  personName: string;
+  positionTitle: string;
+  department: string;
+  currentBaseSalary: number;
+  kpiScore: number; // 0-100
+  disciplineScore: number; // 0-100
+  competencyScore: number; // 0-100
+  teamworkScore: number; // 0-100
+  totalScore: number; // weighted 0-100
+  grade: PerformanceGrade;
+  recommendedRaisePercent: number;
+  approvedRaisePercent: number;
+  recommendedBonusMonths: number;
+  approvedBonusMonths: number;
+  prorationMonths: number; // 1-12
+  calculatedNewSalary: number;
+  calculatedBonusAmount: number;
+  salaryApplied: boolean;
+  salaryAppliedAt?: string;
+  includeBonusInMonthKey?: string;
+  evaluatorName: string;
+  remarks?: string;
+  updatedAt: string;
+}
+
+export interface SalaryAdjustmentLog {
+  id: string;
+  schoolId: string;
+  personId: string;
+  personType: HrPersonType;
+  personName: string;
+  cycleLabel: string;
+  effectiveDate: string;
+  previousSalary: number;
+  newSalary: number;
+  raisePercent: number;
+  bonusAmount: number;
+  grade: PerformanceGrade;
+  approvedBy: string;
+  createdAt: string;
+}
+
+export interface PayrollLineItem {
+  personId: string;
+  personType: HrPersonType;
+  personCode: string;
+  fullName: string;
+  positionTitle: string;
+  department: string;
+  employmentType: EmployeeCompensationProfile['employmentType'];
+  bankName: string;
+  bankAccountNo: string;
+  // Attendance & Time Metrics
+  workDaysCount: number;
+  lateCount: number;
+  absentDaysCount: number;
+  unpaidLeaveDays: number;
+  otHours: number;
+  shiftDaysCount: number;
+  // Earnings
+  baseSalaryPay: number;
+  positionAllowance: number;
+  livingAndTransportAllowance: number;
+  shiftAllowancePay: number;
+  overtimePay: number;
+  attendanceBonusPay: number;
+  welfareReimbursementPay: number;
+  bonusPay: number;
+  otherEarnings: number;
+  grossPay: number;
+  // Deductions (Employee)
+  ssoEmployee: number;
+  pvdEmployee: number;
+  withholdingTax: number;
+  groupInsuranceEmployee: number;
+  lateAndAbsenceDeduction: number;
+  loanAndOtherDeductions: number;
+  totalDeductions: number;
+  // Net & Employer Cost
+  netPay: number;
+  ssoEmployer: number;
+  pvdEmployer: number;
+  groupInsuranceEmployer: number;
+  totalEmployerCost: number;
+  notes?: string;
+}
+
+export interface PayrollRunRecord {
+  id: string;
+  schoolId: string;
+  monthKey: string; // YYYY-MM
+  status: 'draft' | 'finalized' | 'paid';
+  payDate: string; // YYYY-MM-DD
+  lines: PayrollLineItem[];
+  finalizedBy?: string;
+  finalizedAt?: string;
+  updatedAt: string;
+}
+
+export interface HrWorkspaceState {
+  schoolId: string;
+  positionBands: PositionPayBand[];
+  shiftTemplates: WorkShiftTemplate[];
+  shiftAssignments: ShiftAssignment[];
+  compensationProfiles: EmployeeCompensationProfile[];
+  overtimeRequests: OvertimeRequest[];
+  welfareClaims: WelfareClaim[];
+  meritPolicy: MeritBonusPolicyConfig;
+  evaluations: PerformanceEvaluationRecord[];
+  salaryAdjustmentLogs: SalaryAdjustmentLog[];
+  payrollRuns: PayrollRunRecord[];
+}
+
 
 
 

@@ -128,6 +128,16 @@ export const FutureNavIcon: React.FC<FutureNavIconProps> = ({
           </>
         );
 
+      case 'hr_payroll':
+        return (
+          <>
+            <rect x="3" y="5.5" width="18" height="14" rx="3" fill={`url(#${gradId})`} fillOpacity={fillOpacity} stroke="currentColor" strokeWidth="1.85" />
+            <path d="M15 10.5H21V14.5H15C13.9 14.5 13 13.6 13 12.5C13 11.4 13.9 10.5 15 10.5Z" fill={`url(#${gradId})`} fillOpacity={0.35} stroke="currentColor" strokeWidth="1.75" />
+            <circle cx="15.4" cy="12.5" r="0.9" fill="currentColor" />
+            <path d="M6.5 3.5H15.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+          </>
+        );
+
       case 'parent_chat':
         return (
           <>

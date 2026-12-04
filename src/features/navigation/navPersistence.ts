@@ -63,6 +63,7 @@ const VALID_NAV_TABS = new Set<string>([
   'admin_saas_audit',
   'admin_superadmin_desk',
   'school_operations',
+  'hr_payroll',
   'system_settings',
   'super_admin_console',
   'super_admin_approvals',

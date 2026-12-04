@@ -23,10 +23,22 @@ export interface RoleDepartmentStructure {
 export function getExecutiveRank(teacher: Teacher): number {
   const pos = (teacher.positionTitle || '').trim();
   if (!pos) return 40;
-  if (/รองผู้อำนวยการ|รอง\s*ผอ\.|ผู้ช่วยผู้อำนวยการ/.test(pos)) return 20;
-  if (/ผู้อำนวยการ|ผอ\.|ผู้จัดการโรงเรียน|ครูใหญ่/.test(pos)) return 10;
-  if (/หัวหน้า/.test(pos)) return 30;
-  if (/ครู/.test(pos)) return 40;
+  // Rank 20: Deputies, VPs, Directors reporting to top exec (must check before top exec to avoid matching ผอ./ประธาน inside รอง...)
+  if (/รองผู้อำนวยการ|รอง\s*ผอ\.|ผู้ช่วยผู้อำนวยการ|รองกรรมการ|รองประธาน|รองปลัด|(?<!\w)(VP|Vice\s*President|Deputy)(?!\w)/i.test(pos)) {
+    return 20;
+  }
+  // Rank 10: Top Executives (School Director, CEO/MD, Agency Head/Permanent Secretary)
+  if (/ผู้อำนวยการ|ผอ\.|ผู้จัดการโรงเรียน|ครูใหญ่|กรรมการผู้จัดการ|ประธานเจ้าหน้าที่บริหาร|ประธานบริษัท|ปลัด|(?<!\w)(CEO|MD|President)(?!\w)/i.test(pos)) {
+    return 10;
+  }
+  // Rank 30: Department Managers, Unit Heads, Supervisors
+  if (/หัวหน้า|ผู้จัดการ|ผู้อำนวยการฝ่าย|(?<!\w)(Manager|Director|Supervisor|Team\s*Lead|Lead)(?!\w)/i.test(pos)) {
+    return 30;
+  }
+  // Rank 40: Regular Staff, Teachers, Specialists
+  if (/ครู|วิทยากร|พนักงาน|เจ้าหน้าที่|ข้าราชการ|นักวิชาการ|นักทรัพยากร|วิศวกร|บัญชี|(?<!\w)(Staff|Officer|Specialist|Engineer)(?!\w)/i.test(pos)) {
+    return 40;
+  }
   return 50;
 }
 

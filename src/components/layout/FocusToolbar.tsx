@@ -23,6 +23,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Users,
+  Wallet,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -169,6 +170,13 @@ const TOOL_CATALOG: Record<string, FocusToolMeta> = {
     icon: Package,
     roles: ['super_admin', 'admin', 'teacher'],
   },
+  hr_payroll: {
+    id: 'hr_payroll',
+    labelTh: 'HR เงินเดือน OT & โบนัส',
+    labelEn: 'HR & Payroll',
+    icon: Wallet,
+    roles: ['super_admin', 'admin', 'teacher', 'student'],
+  },
   system_settings: {
     id: 'system_settings',
     labelTh: 'ตั้งค่าระบบ',
@@ -270,6 +278,7 @@ const ADMIN_SIMPLIFIED_CORE_TABS = new Set<NavTab>([
   'attendance',
   'homework',
   'announcements',
+  'hr_payroll',
 ]);
 
 function getContextualClusterIds(tab: NavTab, role: UserRole): NavTab[] {

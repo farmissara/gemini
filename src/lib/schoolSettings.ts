@@ -1,4 +1,4 @@
-import { GradeRecord, GradingSystem, School } from '../types';
+import { GradeRecord, GradingSystem, OrganizationType, School } from '../types';
 
 export const DEFAULT_SEMESTER_OPTIONS = ['1', '2', 'Summer'];
 export const DEFAULT_TEACHING_LOAD_MIN_PERIODS = 12;
@@ -18,6 +18,61 @@ export const DEFAULT_STAFF_POSITION_OPTIONS = [
   'รองผู้อำนวยการ',
   'ผู้อำนวยการ',
 ];
+
+export const COMPANY_STAFF_POSITION_OPTIONS = [
+  'พนักงานปฏิบัติการ / ธุรการ',
+  'เจ้าหน้าที่บัญชีและการเงิน',
+  'เจ้าหน้าที่ทรัพยากรบุคคล (HR Officer)',
+  'เจ้าหน้าที่การตลาด / ขาย',
+  'นักพัฒนาซอฟต์แวร์ / เจ้าหน้าที่ IT',
+  'หัวหน้าทีม (Team Lead / Supervisor)',
+  'ผู้จัดการฝ่ายทรัพยากรบุคคล (HR Manager)',
+  'ผู้จัดการแผนก (Department Manager)',
+  'ผู้อำนวยการฝ่าย (Director / VP)',
+  'รองกรรมการผู้จัดการ',
+  'กรรมการผู้จัดการ / ประธานเจ้าหน้าที่บริหาร (CEO / MD)',
+];
+
+export const GOVERNMENT_STAFF_POSITION_OPTIONS = [
+  'พนักงานจ้างทั่วไป / ลูกจ้างชั่วคราว',
+  'พนักงานขับรถ / ช่างเทคนิค',
+  'เจ้าพนักงานธุรการ',
+  'นักวิชาการเงินและบัญชี',
+  'นักทรัพยากรบุคคล (HR)',
+  'นักวิเคราะห์นโยบายและแผน',
+  'พนักงานราชการ',
+  'ข้าราชการปฏิบัติการ / ชำนาญการ',
+  'หัวหน้าฝ่าย',
+  'ผู้อำนวยการกอง / หัวหน้าส่วนราชการ',
+  'รองปลัด / รองผู้อำนวยการ',
+  'ปลัด / ผู้อำนวยการหน่วยงาน',
+];
+
+export const TRAINING_CENTER_STAFF_POSITION_OPTIONS = [
+  'เจ้าหน้าที่ประสานงานผู้เรียน',
+  'เจ้าหน้าที่ธุรการและการเงิน',
+  'เจ้าหน้าที่โสตทัศนศึกษา / IT',
+  'ผู้ช่วยวิทยากร',
+  'วิทยากรประจำหลักสูตร',
+  'หัวหน้าฝ่ายวิชาการและหลักสูตร',
+  'ผู้จัดการศูนย์ฝึกอบรม',
+  'ผู้อำนวยการสถาบัน',
+];
+
+export function getDefaultStaffPositionsForOrgType(
+  orgType?: OrganizationType | string | null
+): string[] {
+  switch (orgType) {
+    case 'company':
+      return [...COMPANY_STAFF_POSITION_OPTIONS];
+    case 'government':
+      return [...GOVERNMENT_STAFF_POSITION_OPTIONS];
+    case 'training_center':
+      return [...TRAINING_CENTER_STAFF_POSITION_OPTIONS];
+    default:
+      return [...DEFAULT_STAFF_POSITION_OPTIONS];
+  }
+}
 
 export function getSchoolSemesterOptions(school?: Pick<School, 'semesterOptions'>): string[] {
   const options = school?.semesterOptions?.map((term) => term.trim()).filter(Boolean) || [];

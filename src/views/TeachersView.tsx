@@ -87,6 +87,7 @@ interface TeachersViewProps {
   onUpdateStaffPositionOptions?: (options: string[]) => Promise<void> | void;
   academicYear?: string;
   organizationType?: OrganizationType;
+  onOpenFullHrPayroll?: () => void;
 }
 
 const getSubordinateTeacherIds = (teachers: Teacher[], teacherId: string): Set<string> => {
@@ -122,6 +123,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
   onUpdateStaffPositionOptions,
   academicYear = '2569',
   organizationType = 'school',
+  onOpenFullHrPayroll,
 }) => {
   const teachers = useMemo(() => mergeTeachersWithHrCache(schoolId, rawTeachers), [schoolId, rawTeachers]);
   const { presets, updatePresets } = useSchoolCustomPresets(schoolId);
@@ -864,6 +866,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
             canManage={canManage}
             lang={lang}
             onUpdateTeacher={onUpdateTeacher}
+            onOpenFullHrPayroll={onOpenFullHrPayroll}
           />
         </div>
       ) : (

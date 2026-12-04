@@ -78,3 +78,19 @@ test('buildRoleDepartmentStructure tiers executives, deputies, and departments c
   assert.ok(sci);
   assert.deepEqual(sci.members.map((t) => t.id), ['t4', 't5']);
 });
+
+test('buildRoleDepartmentStructure supports corporate and government executive titles', () => {
+  const staff: Teacher[] = [
+    makeTeacher({ id: 'c1', fullNameTh: 'CEO', positionTitle: 'ประธานเจ้าหน้าที่บริหาร (CEO)', department: 'ผู้บริหาร' }),
+    makeTeacher({ id: 'c2', fullNameTh: 'VP', positionTitle: 'รองกรรมการผู้จัดการ', department: 'ผู้บริหาร' }),
+    makeTeacher({ id: 'c3', fullNameTh: 'MGR', positionTitle: 'ผู้จัดการฝ่ายบุคคล', department: 'ฝ่ายบุคคล (HR)' }),
+    makeTeacher({ id: 'c4', fullNameTh: 'DEV', positionTitle: 'เจ้าหน้าที่บัญชี', department: 'ฝ่ายบัญชีและการเงิน' }),
+  ];
+
+  const structure = buildRoleDepartmentStructure(staff);
+
+  assert.deepEqual(structure.executives.map((t) => t.id), ['c1']);
+  assert.deepEqual(structure.deputies.map((t) => t.id), ['c2']);
+  assert.equal(structure.departments.length, 2);
+});
+

@@ -20,6 +20,7 @@ const TEACHER_HR_META_PREFIX = 'baanpakkru_teacher_hr_meta_v1_';
 export const DEFAULT_TEACHER_LEAVE_QUOTAS = {
   sickDays: 60,
   personalDays: 15,
+  vacationDays: 10,
   otherDays: 30,
 };
 
@@ -101,6 +102,9 @@ export interface TeacherLeaveQuotaSummary {
   personalQuota: number;
   personalUsed: number;
   personalRemaining: number;
+  vacationQuota: number;
+  vacationUsed: number;
+  vacationRemaining: number;
   otherQuota: number;
   otherUsed: number;
   otherRemaining: number;
@@ -118,9 +122,14 @@ export function calculateTeacherLeaveQuotaSummary(
   teacher: Teacher,
   leaveRequests: LeaveRequest[]
 ): TeacherLeaveQuotaSummary {
-  const quotas = teacher.annualLeaveQuotas || DEFAULT_TEACHER_LEAVE_QUOTAS;
+  const quotas = {
+    ...DEFAULT_TEACHER_LEAVE_QUOTAS,
+    ...(teacher.annualLeaveQuotas || {}),
+  };
+  const vacationQuota = quotas.vacationDays ?? DEFAULT_TEACHER_LEAVE_QUOTAS.vacationDays;
   let sickUsed = 0;
   let personalUsed = 0;
+  let vacationUsed = 0;
   let otherUsed = 0;
 
   for (const req of leaveRequests) {
@@ -134,6 +143,7 @@ export function calculateTeacherLeaveQuotaSummary(
     const days = countInclusiveDays(req.startDate, req.endDate);
     if (req.leaveType === 'sick') sickUsed += days;
     else if (req.leaveType === 'personal') personalUsed += days;
+    else if (req.leaveType === 'vacation') vacationUsed += days;
     else otherUsed += days;
   }
 
@@ -144,10 +154,13 @@ export function calculateTeacherLeaveQuotaSummary(
     personalQuota: quotas.personalDays,
     personalUsed,
     personalRemaining: Math.max(0, quotas.personalDays - personalUsed),
+    vacationQuota,
+    vacationUsed,
+    vacationRemaining: Math.max(0, vacationQuota - vacationUsed),
     otherQuota: quotas.otherDays,
     otherUsed,
     otherRemaining: Math.max(0, quotas.otherDays - otherUsed),
-    totalUsedDays: sickUsed + personalUsed + otherUsed,
+    totalUsedDays: sickUsed + personalUsed + vacationUsed + otherUsed,
   };
 }
 

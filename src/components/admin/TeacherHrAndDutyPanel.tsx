@@ -35,6 +35,7 @@ interface TeacherHrAndDutyPanelProps {
   canManage: boolean;
   lang: AppLanguage;
   onUpdateTeacher?: (teacher: Teacher) => void;
+  onOpenFullHrPayroll?: () => void;
 }
 
 export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
@@ -45,6 +46,7 @@ export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
   canManage,
   lang,
   onUpdateTeacher,
+  onOpenFullHrPayroll,
 }) => {
   const { terms: orgTerms, orgType, isSchool: isSchoolOrg } = useOrgTerminology(lang);
   const employmentLabelTh: Record<NonNullable<Teacher['employmentType']>, string> = useMemo(
@@ -114,6 +116,7 @@ export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
   const [hrStartDate, setHrStartDate] = useState('');
   const [hrSickQuota, setHrSickQuota] = useState(60);
   const [hrPersonalQuota, setHrPersonalQuota] = useState(15);
+  const [hrVacationQuota, setHrVacationQuota] = useState(10);
   const [hrOtherQuota, setHrOtherQuota] = useState(30);
   const [hrFilter, setHrFilter] = useState<'all' | 'expiring'>('all');
 
@@ -178,6 +181,7 @@ export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
     setHrStartDate(t.startWorkingDate || '');
     setHrSickQuota(t.annualLeaveQuotas?.sickDays ?? DEFAULT_TEACHER_LEAVE_QUOTAS.sickDays);
     setHrPersonalQuota(t.annualLeaveQuotas?.personalDays ?? DEFAULT_TEACHER_LEAVE_QUOTAS.personalDays);
+    setHrVacationQuota(t.annualLeaveQuotas?.vacationDays ?? DEFAULT_TEACHER_LEAVE_QUOTAS.vacationDays);
     setHrOtherQuota(t.annualLeaveQuotas?.otherDays ?? DEFAULT_TEACHER_LEAVE_QUOTAS.otherDays);
   };
 
@@ -192,6 +196,7 @@ export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
       annualLeaveQuotas: {
         sickDays: Math.max(0, Number(hrSickQuota) || 0),
         personalDays: Math.max(0, Number(hrPersonalQuota) || 0),
+        vacationDays: Math.max(0, Number(hrVacationQuota) || 0),
         otherDays: Math.max(0, Number(hrOtherQuota) || 0),
       },
     };
@@ -286,7 +291,16 @@ export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
             <ShieldCheck className="w-4 h-4 text-[var(--color-primary-text)]" />
             <span>ทะเบียน{licenseTitle} {standingTitle} และโควตาวันลาสะสมรายปี</span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {onOpenFullHrPayroll && (
+              <button
+                type="button"
+                onClick={onOpenFullHrPayroll}
+                className="btn-action-primary px-3 py-1.5 text-xs"
+              >
+                <span>เปิดศูนย์ HR เงินเดือน OT สวัสดิการ &amp; โบนัส</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setHrFilter('all')}
@@ -322,6 +336,7 @@ export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
                   <th className="px-3 py-3">{licenseTitle} &amp; วันหมดอายุ</th>
                   <th className="px-3 py-3">ลาป่วย (ใช้/โควตา)</th>
                   <th className="px-3 py-3">ลากิจ (ใช้/โควตา)</th>
+                  <th className="px-3 py-3">ลาพักร้อน</th>
                   <th className="px-3 py-3">ลาอื่นๆ</th>
                   {canManage && <th className="px-3 py-3 text-right">จัดการ HR</th>}
                 </tr>
@@ -377,6 +392,13 @@ export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
                         <span className="text-[var(--color-text-muted)]"> / {leave.personalQuota} วัน</span>
                         <div className="text-[10px] text-emerald-600 dark:text-emerald-400">
                           คงเหลือ {leave.personalRemaining} วัน
+                        </div>
+                      </td>
+                      <td className="px-3 py-3 font-semibold">
+                        <span className="text-[var(--color-text-title)]">{leave.vacationUsed}</span>
+                        <span className="text-[var(--color-text-muted)]"> / {leave.vacationQuota} วัน</span>
+                        <div className="text-[10px] text-emerald-600 dark:text-emerald-400">
+                          คงเหลือ {leave.vacationRemaining} วัน
                         </div>
                       </td>
                       <td className="px-3 py-3 font-semibold">
@@ -474,7 +496,7 @@ export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
                 />
               </label>
             </div>
-            <div className="grid grid-cols-3 gap-3 pt-1">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
               <label className="block font-semibold text-[var(--color-text-body)]">
                 โควตาลาป่วย (วัน/ปี)
                 <input
@@ -498,7 +520,18 @@ export const TeacherHrAndDutyPanel: React.FC<TeacherHrAndDutyPanelProps> = ({
                 />
               </label>
               <label className="block font-semibold text-[var(--color-text-body)]">
-                โควตาลาอื่นๆ (วัน/ปี)
+                ลาพักร้อน (วัน/ปี)
+                <input
+                  type="number"
+                  min={0}
+                  max={365}
+                  value={hrVacationQuota}
+                  onChange={(e) => setHrVacationQuota(Number(e.target.value))}
+                  className="mt-1 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-2 text-sm text-[var(--color-text-title)]"
+                />
+              </label>
+              <label className="block font-semibold text-[var(--color-text-body)]">
+                ลาอื่นๆ / ราชการ
                 <input
                   type="number"
                   min={0}

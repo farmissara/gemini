@@ -939,6 +939,7 @@ const PROTECTED_SYSTEM_TABS = new Set<string>([
   'pp6_executive_dashboard',
   'report_insights',
   'tuition_billing',
+  'hr_payroll',
   'parent_chat',
 ]);
 

@@ -620,6 +620,11 @@ export function getNavLabelOverride(
       return terms.idCardTitle;
     case 'tuition_billing':
       return terms.billingTitle;
+    case 'hr_payroll':
+      if (userRole === 'student') {
+        return isTh ? 'เงินเดือน สวัสดิการ & วันลาของฉัน' : 'My Pay, Benefits & Leave';
+      }
+      return isTh ? 'HR เงินเดือน OT · สวัสดิการ & โบนัส' : 'HR, Payroll, OT & Bonus';
     case 'school_operations':
       return terms.operationsTitle;
     case 'system_settings':
