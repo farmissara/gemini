@@ -11,6 +11,7 @@ import {
   Eye,
   EyeOff,
   Fingerprint,
+  Film,
   Globe,
   GraduationCap,
   Info,
@@ -19,6 +20,7 @@ import {
   Lock,
   Mail,
   Moon,
+  Play,
   School as SchoolIcon,
   Send,
   ShieldCheck,
@@ -69,9 +71,12 @@ import heroClassroomImage from '../../assets/images/hero_classroom_teacher_stude
 import heroCorporateImage from '../../assets/images/hero_corporate_office_1796382281541.jpg';
 import heroGovernmentImage from '../../assets/images/hero_government_civic_1796382286219.jpg';
 import heroTrainingImage from '../../assets/images/hero_training_workshop_1796382282301.jpg';
+import type { ModuleShowcaseCategory } from '../../data/moduleVideoCatalog';
+import { ModuleVideoShowcase } from './ModuleVideoShowcase';
 
 interface ShowcaseCardSpec {
   tab: string;
+  videoModuleId: ModuleShowcaseCategory;
   tone: 'tone-1' | 'tone-2' | 'tone-3' | 'tone-6';
   titleTh: string;
   titleEn: string;
@@ -157,6 +162,7 @@ const ORG_SHOWCASE_CARDS: Record<OrganizationType, [ShowcaseCardSpec, ShowcaseCa
   school: [
     {
       tab: 'gradebook',
+      videoModuleId: 'payroll_eval',
       tone: 'tone-1',
       titleTh: 'สมุดคะแนน ปพ.5 & วัดผล',
       titleEn: 'Gradebook & Transcripts',
@@ -169,6 +175,7 @@ const ORG_SHOWCASE_CARDS: Record<OrganizationType, [ShowcaseCardSpec, ShowcaseCa
     },
     {
       tab: 'attendance',
+      videoModuleId: 'attendance',
       tone: 'tone-2',
       titleTh: 'เช็คชื่อ QR·GPS & พอร์ทัลผู้ปกครอง',
       titleEn: 'QR·GPS Check-In & Family',
@@ -183,6 +190,7 @@ const ORG_SHOWCASE_CARDS: Record<OrganizationType, [ShowcaseCardSpec, ShowcaseCa
   company: [
     {
       tab: 'attendance',
+      videoModuleId: 'attendance',
       tone: 'tone-2',
       titleTh: 'ลงเวลา GPS · กะงาน & OT',
       titleEn: 'GPS Attendance, Shifts & OT',
@@ -195,6 +203,7 @@ const ORG_SHOWCASE_CARDS: Record<OrganizationType, [ShowcaseCardSpec, ShowcaseCa
     },
     {
       tab: 'hr_payroll',
+      videoModuleId: 'payroll_eval',
       tone: 'tone-6',
       titleTh: 'เงินเดือน กองทุน & KPI โบนัส',
       titleEn: 'Payroll, Funds & KPI Bonus',
@@ -209,6 +218,7 @@ const ORG_SHOWCASE_CARDS: Record<OrganizationType, [ShowcaseCardSpec, ShowcaseCa
   government: [
     {
       tab: 'attendance',
+      videoModuleId: 'attendance',
       tone: 'tone-2',
       titleTh: 'ลงเวลาปฏิบัติราชการ & เวร/OT',
       titleEn: 'Official Timekeeping & Duty',
@@ -221,6 +231,7 @@ const ORG_SHOWCASE_CARDS: Record<OrganizationType, [ShowcaseCardSpec, ShowcaseCa
     },
     {
       tab: 'hr_payroll',
+      videoModuleId: 'payroll_eval',
       tone: 'tone-6',
       titleTh: 'กำลังคน กบข./กสจ. & ครุภัณฑ์',
       titleEn: 'Workforce, Funds & Assets',
@@ -235,6 +246,7 @@ const ORG_SHOWCASE_CARDS: Record<OrganizationType, [ShowcaseCardSpec, ShowcaseCa
   training_center: [
     {
       tab: 'courses',
+      videoModuleId: 'attendance',
       tone: 'tone-1',
       titleTh: 'หลักสูตร รอบอบรม & เช็คชื่อ',
       titleEn: 'Courses, Cohorts & Check-In',
@@ -247,6 +259,7 @@ const ORG_SHOWCASE_CARDS: Record<OrganizationType, [ShowcaseCardSpec, ShowcaseCa
     },
     {
       tab: 'lms_classroom',
+      videoModuleId: 'learning_lms',
       tone: 'tone-6',
       titleTh: 'LMS · คลังข้อสอบ & วุฒิบัตร',
       titleEn: 'LMS, Exams & Certificates',
@@ -1007,6 +1020,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
   };
 
   const [failedHeroImages, setFailedHeroImages] = useState<Partial<Record<OrganizationType, boolean>>>({});
+  const [selectedVideoModuleId, setSelectedVideoModuleId] = useState<ModuleShowcaseCategory | null>(null);
   const isLight = !themePalette.includes('dark') && themePalette !== 'sapphire';
   const activeHeroMedia = ORG_SHOWCASE_MEDIA[activeContextOrgType];
   const activeShowcaseCards = ORG_SHOWCASE_CARDS[activeContextOrgType];
@@ -1022,6 +1036,15 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
           ? `ใช้${orgTerms.orgCodeLabel}`
           : orgTerms.orgCodeLabel,
   }));
+
+  const handleJumpToModuleVideo = (moduleId?: ModuleShowcaseCategory) => {
+    if (moduleId) {
+      setSelectedVideoModuleId(moduleId);
+    }
+    if (typeof document !== 'undefined') {
+      document.getElementById('module-video-showcase')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--color-canvas)] text-[var(--color-text-body)] transition-colors duration-200">
@@ -1312,12 +1335,31 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                 </div>
               </div>
 
+              {/* Watch Module Videos Action Row */}
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                <span className="text-xs font-medium text-[var(--color-text-muted)]">
+                  {lang === 'th'
+                    ? 'คลิกการ์ดเพื่อชมคลิปตัวอย่างความสามารถของแต่ละโมดูล'
+                    : 'Click a card to watch focused overview demo clips by module'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleJumpToModuleVideo()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] hover:bg-[var(--color-card-subtle)] px-3 py-1.5 text-xs font-bold text-[var(--color-primary-text)] shadow-2xs transition cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Film className="h-3.5 w-3.5 shrink-0" />
+                  <span>{lang === 'th' ? 'ชมคลิปวิดีโอแนะนำทุกโมดูล' : 'Watch Module Video Reels'}</span>
+                </button>
+              </div>
+
               {/* Hybrid A: Live SaaS Product Showcase Cards matching selected organization mode */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 {activeShowcaseCards.map((card) => (
-                  <div
+                  <button
                     key={`${activeContextOrgType}-${card.tab}`}
-                    className={`${card.tone} saas-card overflow-hidden transition-colors`}
+                    type="button"
+                    onClick={() => handleJumpToModuleVideo(card.videoModuleId)}
+                    className={`${card.tone} saas-card overflow-hidden transition-colors text-left cursor-pointer hover:border-[var(--color-primary)]/60 focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]`}
                   >
                     <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-[var(--color-border)] bg-[var(--color-card-subtle)]/55">
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -1344,8 +1386,12 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                           <span>{line}</span>
                         </li>
                       ))}
+                      <li className="pt-1 flex items-center gap-1.5 text-[11px] font-bold text-[var(--color-primary-text)]">
+                        <Play className="h-3 w-3 shrink-0" />
+                        <span>{lang === 'th' ? 'ชมวิดีโอตัวอย่างโมดูลนี้' : 'Watch this module reel'}</span>
+                      </li>
                     </ul>
-                  </div>
+                  </button>
                 ))}
               </div>
 
@@ -2234,8 +2280,16 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                   )}
                 </div>
               </div>
-            </div>
           </div>
+
+          <ModuleVideoShowcase
+            organizationType={activeContextOrgType}
+            brandName={effectiveBrand.brandName}
+            lang={lang}
+            selectedModuleId={selectedVideoModuleId}
+            onSelectModuleId={setSelectedVideoModuleId}
+          />
+        </div>
       </main>
 
       {/* Quiet 1-Line Footer */}
