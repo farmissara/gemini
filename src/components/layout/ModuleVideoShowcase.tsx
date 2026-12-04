@@ -11,6 +11,7 @@ import {
   Pause,
   Play,
   RotateCcw,
+  Smile,
   X,
 } from 'lucide-react';
 import type { AppLanguage, OrganizationType } from '../../types';
@@ -28,6 +29,7 @@ import {
 import { ORGANIZATION_TYPE_META } from '../../lib/orgTerminology';
 import { FutureIconBadge, FutureNavIcon } from '../common/FutureIcon';
 import { BaseModal } from '../common/BaseModal';
+import { CartoonPresenter } from './CartoonPresenter';
 
 interface ModuleVideoShowcaseProps {
   organizationType: OrganizationType;
@@ -81,6 +83,7 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
   const [sceneElapsedMs, setSceneElapsedMs] = useState(0);
   const [isPlaying, setIsPlaying] = useState(() => Boolean(embedded && !prefersReducedMotion));
   const [playbackRate, setPlaybackRate] = useState<1 | 1.5>(1);
+  const [includeCartoonHost, setIncludeCartoonHost] = useState(true);
   const [isFullscreenModalOpen, setIsFullscreenModalOpen] = useState(false);
 
   // WebM video export state
@@ -242,6 +245,7 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
         organizationType,
         brandName,
         lang,
+        includeCartoonHost,
         onProgress: setExportProgress,
         signal: controller.signal,
       });
@@ -351,6 +355,21 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
                 </div>
               </div>
 
+              {includeCartoonHost && (
+                <CartoonPresenter
+                  compact
+                  organizationType={organizationType}
+                  moduleId={activeClip.id}
+                  sceneIndex={sceneIndex}
+                  sceneCount={activeClip.scenes.length}
+                  elapsedSec={currentElapsedSec}
+                  isPlaying={isPlaying}
+                  prefersReducedMotion={prefersReducedMotion}
+                  accentHex={activeClip.accentHex}
+                  lang={lang}
+                />
+              )}
+
               {/* Animated Simulated Workflow Rows */}
               <div className="rounded-xl border border-slate-700/80 bg-[#0d172a] p-3 space-y-2">
                 {localizedScene.rows.map((row, rIdx) => {
@@ -454,7 +473,21 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
                   <p className="text-[13px] leading-relaxed text-slate-300">
                     {localizedScene.caption}
                   </p>
-            </div>
+                </div>
+
+                {includeCartoonHost && (
+                  <CartoonPresenter
+                    organizationType={organizationType}
+                    moduleId={activeClip.id}
+                    sceneIndex={sceneIndex}
+                    sceneCount={activeClip.scenes.length}
+                    elapsedSec={currentElapsedSec}
+                    isPlaying={isPlaying}
+                    prefersReducedMotion={prefersReducedMotion}
+                    accentHex={activeClip.accentHex}
+                    lang={lang}
+                  />
+                )}
 
             {/* Scene Progress Chapters inside Screen */}
             <div className="space-y-1.5 pt-2 border-t border-slate-700/60">
@@ -641,6 +674,29 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
           title={lang === 'th' ? 'สลับความเร็วในการเล่น' : 'Toggle playback speed'}
         >
           {playbackRate}x
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setIncludeCartoonHost((prev) => !prev)}
+          aria-pressed={includeCartoonHost}
+          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 min-h-9 text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
+            includeCartoonHost
+              ? 'border-[var(--color-primary)] bg-[var(--color-primary)]/12 text-[var(--color-primary-text)]'
+              : 'border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+          }`}
+          title={lang === 'th' ? 'เปิดหรือปิดตัวการ์ตูนผู้นำเสนอในวิดีโอและไฟล์ .webm' : 'Toggle animated cartoon presenter in player and .webm export'}
+        >
+          <Smile className="h-3.5 w-3.5 shrink-0" />
+          <span>
+            {lang === 'th'
+              ? includeCartoonHost
+                ? 'การ์ตูนนำเสนอ: เปิด'
+                : 'การ์ตูนนำเสนอ: ปิด'
+              : includeCartoonHost
+                ? 'Cartoon Host: On'
+                : 'Cartoon Host: Off'}
+          </span>
         </button>
       </div>
 

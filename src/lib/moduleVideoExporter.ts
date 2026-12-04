@@ -1,11 +1,13 @@
 import type { AppLanguage, OrganizationType } from '../types';
 import { getLocalizedSceneText, type ModuleVideoClip } from '../data/moduleVideoCatalog';
+import { drawCartoonPresenterCanvas } from './cartoonCanvasRenderer';
 
 export interface VideoExportOptions {
   clip: ModuleVideoClip;
   organizationType: OrganizationType;
   brandName: string;
   lang: AppLanguage;
+  includeCartoonHost?: boolean;
   onProgress?: (percent: number) => void;
   signal?: AbortSignal;
 }
@@ -83,6 +85,7 @@ export async function exportModuleClipToWebm({
   organizationType,
   brandName,
   lang,
+  includeCartoonHost = true,
   onProgress,
   signal,
 }: VideoExportOptions): Promise<{ blob: Blob; filename: string }> {
@@ -203,8 +206,9 @@ export async function exportModuleClipToWebm({
       const outcomeW = ctx.measureText(outcomeText).width;
       ctx.fillText(outcomeText, Math.max(64, 1216 - outcomeW), 58);
 
-      // Left Card: Scene Narrative & Metric
-      drawRoundedRect(ctx, 64, 146, 440, 390, 24);
+      // Left Card: Scene Narrative & Metric (compacted cleanly when cartoon host sits below)
+      const leftCardHeight = includeCartoonHost ? 228 : 390;
+      drawRoundedRect(ctx, 64, 146, 440, leftCardHeight, 24);
       ctx.fillStyle = '#16223b';
       ctx.fill();
       ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
@@ -216,26 +220,42 @@ export async function exportModuleClipToWebm({
       ctx.fillText(
         lang === 'th' ? `ฉากที่ ${sceneIndex + 1}: ${localized.metricLabel}` : `Scene ${sceneIndex + 1}: ${localized.metricLabel}`,
         94,
-        196
+        includeCartoonHost ? 186 : 196
       );
 
       ctx.fillStyle = '#ffffff';
-      ctx.font = `800 54px ${fontFamily}`;
-      ctx.fillText(scene.metricValue, 94, 266);
+      ctx.font = includeCartoonHost ? `800 46px ${fontFamily}` : `800 54px ${fontFamily}`;
+      ctx.fillText(scene.metricValue, 94, includeCartoonHost ? 246 : 266);
 
       ctx.fillStyle = '#e2e8f0';
       ctx.font = `700 22px ${fontFamily}`;
       const titleLines = wrapCanvasText(ctx, localized.title, 380).slice(0, 2);
       titleLines.forEach((line, idx) => {
-        ctx.fillText(line, 94, 324 + idx * 30);
+        ctx.fillText(line, 94, (includeCartoonHost ? 294 : 324) + idx * 30);
       });
 
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = `400 17px ${fontFamily}`;
-      const captionLines = wrapCanvasText(ctx, localized.caption, 380).slice(0, 4);
-      captionLines.forEach((line, idx) => {
-        ctx.fillText(line, 94, 404 + idx * 26);
-      });
+      if (includeCartoonHost) {
+        drawCartoonPresenterCanvas({
+          ctx,
+          x: 64,
+          y: 386,
+          scale: 0.96,
+          organizationType,
+          moduleId: clip.id,
+          sceneIndex,
+          sceneCount: clip.scenes.length,
+          elapsedSec: clampedElapsed / 1000,
+          lang,
+          accentHex: clip.accentHex,
+        });
+      } else {
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = `400 17px ${fontFamily}`;
+        const captionLines = wrapCanvasText(ctx, localized.caption, 380).slice(0, 4);
+        captionLines.forEach((line, idx) => {
+          ctx.fillText(line, 94, 404 + idx * 26);
+        });
+      }
 
       // Right Card: Animated Live UI Mockup Rows
       const slideOffset = (1 - easeOut) * 24;
