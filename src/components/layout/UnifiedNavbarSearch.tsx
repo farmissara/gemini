@@ -36,7 +36,13 @@ import {
 import { resolveLinkedStudentsForUser } from '../../lib/attendanceScope';
 import type { NavTab } from './Sidebar';
 import type { SchoolFeatureFlags } from '../../types';
-import { getQuickNavEntries } from '../../lib/quickNavCatalog';
+import { getQuickNavCategoryId, getQuickNavEntries } from '../../lib/quickNavCatalog';
+import {
+  getCategoryLabelOverride,
+  getNavLabelOverride,
+  getOrgTerms,
+  normalizeOrganizationType,
+} from '../../lib/orgTerminology';
 import { OPEN_GLOBAL_SEARCH_EVENT } from './CommandPaletteModal';
 import { Compass } from 'lucide-react';
 
@@ -94,6 +100,8 @@ export const UnifiedNavbarSearch: React.FC<UnifiedNavbarSearchProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
+  const resolvedOrgType = normalizeOrganizationType(activeSchool?.organizationType);
+  const orgTerms = useMemo(() => getOrgTerms(resolvedOrgType, lang), [resolvedOrgType, lang]);
   const isStaff = currentRole === 'super_admin' || currentRole === 'admin' || currentRole === 'teacher';
 
   // Scoped students list (student/parent roles only see their linked record/children, staff see full roster)
@@ -193,16 +201,58 @@ export const UnifiedNavbarSearch: React.FC<UnifiedNavbarSearchProps> = ({
   }, [courses, deptFilter, courseTeacherFilter, courseTeacherOptions, normalizedQuery]);
 
   const availableQuickPages = useMemo(
-    () => getQuickNavEntries(currentRole, featureFlags, isSuperAdminSchoolView),
-    [currentRole, featureFlags, isSuperAdminSchoolView],
+    () =>
+      getQuickNavEntries(currentRole, featureFlags, isSuperAdminSchoolView).map((entry) => {
+        const customLabels = featureFlags?.customMenuLabels;
+        const resolvedLabelTh = getNavLabelOverride(
+          entry.tab,
+          resolvedOrgType,
+          'th',
+          entry.labelTh,
+          currentRole,
+          customLabels
+        );
+        const resolvedLabelEn = getNavLabelOverride(
+          entry.tab,
+          resolvedOrgType,
+          'en',
+          entry.labelEn,
+          currentRole,
+          customLabels
+        );
+        const categoryId = getQuickNavCategoryId(entry);
+        const resolvedCategoryTh = categoryId
+          ? getCategoryLabelOverride(categoryId, resolvedOrgType, 'th', entry.categoryTh, customLabels)
+          : entry.categoryTh;
+        const resolvedCategoryEn = categoryId
+          ? getCategoryLabelOverride(categoryId, resolvedOrgType, 'en', entry.categoryEn, customLabels)
+          : entry.categoryEn;
+        return {
+          ...entry,
+          resolvedLabelTh,
+          resolvedLabelEn,
+          resolvedCategoryTh,
+          resolvedCategoryEn,
+        };
+      }),
+    [currentRole, featureFlags, isSuperAdminSchoolView, resolvedOrgType],
   );
 
   const matchedPages = useMemo(() => {
     if (!onNavigateTab) return [];
     if (!normalizedQuery) return availableQuickPages.slice(0, scope === 'pages' ? 16 : 6);
     return availableQuickPages.filter((entry) =>
-      [entry.labelTh, entry.labelEn, entry.categoryTh, entry.categoryEn, ...entry.keywords]
-        .some((item) => item.toLowerCase().includes(normalizedQuery)),
+      [
+        entry.labelTh,
+        entry.labelEn,
+        entry.resolvedLabelTh,
+        entry.resolvedLabelEn,
+        entry.categoryTh,
+        entry.categoryEn,
+        entry.resolvedCategoryTh,
+        entry.resolvedCategoryEn,
+        ...entry.keywords,
+      ].some((item) => item.toLowerCase().includes(normalizedQuery)),
     );
   }, [availableQuickPages, normalizedQuery, onNavigateTab, scope]);
 
@@ -292,8 +342,8 @@ export const UnifiedNavbarSearch: React.FC<UnifiedNavbarSearchProps> = ({
                 ? 'ไปหน้า / ค้นหานักเรียน ครู วิชา...'
                 : 'ไปหน้า / ค้นหารายวิชาของฉัน...'
               : isStaff
-                ? 'Jump to page, student, teacher...'
-                : 'Jump to page or search courses...'
+                ? `Jump to page, ${orgTerms.member.toLowerCase()}, ${orgTerms.leader.split('/')[0].trim().toLowerCase()}...`
+                : 'Jump to page or search programs...'
           }
           className="w-40 2xl:w-52 pl-8 pr-14 py-1 text-xs rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] placeholder:text-[var(--color-text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--color-primary)] focus:bg-[var(--color-card)] transition-all"
         />
@@ -389,7 +439,7 @@ export const UnifiedNavbarSearch: React.FC<UnifiedNavbarSearchProps> = ({
                   ? [
                       {
                         id: 'students' as const,
-                        label: lang === 'th' ? 'นักเรียน' : 'Students',
+                        label: orgTerms.memberPlural,
                         count: matchedStudents.length,
                       },
                     ]
@@ -398,14 +448,14 @@ export const UnifiedNavbarSearch: React.FC<UnifiedNavbarSearchProps> = ({
                   ? [
                       {
                         id: 'teachers' as const,
-                        label: lang === 'th' ? 'ครู' : 'Teachers',
+                        label: orgTerms.leader.split('/')[0].trim(),
                         count: matchedTeachers.length,
                       },
                     ]
                   : []),
                 {
                   id: 'courses' as const,
-                  label: lang === 'th' ? 'รายวิชา' : 'Courses',
+                  label: resolvedOrgType === 'school' ? (lang === 'th' ? 'รายวิชา' : 'Courses') : orgTerms.course.split('&')[0].trim(),
                   count: matchedCourses.length,
                 },
               ].map((tab) => (
@@ -544,10 +594,10 @@ export const UnifiedNavbarSearch: React.FC<UnifiedNavbarSearchProps> = ({
                         >
                           <div className="min-w-0">
                             <div className="font-semibold text-[var(--color-text-title)] truncate">
-                              {lang === 'th' ? page.labelTh : page.labelEn}
+                              {lang === 'th' ? page.resolvedLabelTh : page.resolvedLabelEn}
                             </div>
                             <div className="text-[10px] text-[var(--color-text-muted)] truncate">
-                              {lang === 'th' ? page.categoryTh : page.categoryEn}
+                              {lang === 'th' ? page.resolvedCategoryTh : page.resolvedCategoryEn}
                             </div>
                           </div>
                           <ArrowUpRight className="w-3.5 h-3.5 text-[var(--color-primary-text)] shrink-0" />
@@ -557,13 +607,13 @@ export const UnifiedNavbarSearch: React.FC<UnifiedNavbarSearchProps> = ({
                   </div>
                 )}
 
-                {/* Students Group */}
+                {/* Students / Members Group */}
                 {(scope === 'all' || scope === 'students') && matchedStudents.length > 0 && (
                   <div className="space-y-1">
                     <div className="px-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
                       <span className="flex items-center gap-1">
                         <GraduationCap className="w-3.5 h-3.5 text-[var(--color-primary-text)]" />
-                        นักเรียน ({matchedStudents.length})
+                        {orgTerms.memberPlural} ({matchedStudents.length})
                       </span>
                       {isStaff && onNavigateTab && matchedStudents.length > maxPerGroup && (
                         <button

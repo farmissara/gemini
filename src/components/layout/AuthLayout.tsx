@@ -6,7 +6,9 @@ import {
   ArrowRight,
   BookOpen,
   Building2,
+  Check,
   CheckCircle2,
+  Copy,
   Eye,
   EyeOff,
   Fingerprint,
@@ -31,9 +33,12 @@ import {
   completeFirstStudentPasswordChange,
   fetchSchoolLoginPortalInfo,
   fetchStaffParentInvitationPublic,
+  getAuthSiteOriginSync,
+  isLocalAuthOrigin,
   registerSchoolWithSupabase,
   requestPasswordReset,
   resendSignupConfirmation,
+  resolveAuthSiteOrigin,
   restoreSupabaseSession,
   signOutFromSupabase,
   updatePassword,
@@ -186,11 +191,25 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
   const [inviteAcceptSubmitting, setInviteAcceptSubmitting] = useState(false);
   const [inviteAcceptError, setInviteAcceptError] = useState<string | null>(null);
   const [invitePendingActivationMsg, setInvitePendingActivationMsg] = useState<string | null>(null);
+  const [resolvedSiteOrigin, setResolvedSiteOrigin] = useState<string>(() => getAuthSiteOriginSync());
+  const [copiedRedirectPattern, setCopiedRedirectPattern] = useState(false);
 
   useEffect(() => {
     setPrimaryPasskey(getPrimaryDevicePasskey());
     getWebAuthnSupportInfo().then(setWebAuthnSupport).catch(() => {});
+    resolveAuthSiteOrigin().then((origin) => {
+      if (origin) setResolvedSiteOrigin(origin);
+    }).catch(() => {});
   }, []);
+
+  const redirectAllowlistPattern = resolvedSiteOrigin ? `${resolvedSiteOrigin}/**` : '';
+  const handleCopyRedirectPattern = () => {
+    if (!redirectAllowlistPattern || typeof navigator === 'undefined' || !navigator.clipboard) return;
+    navigator.clipboard.writeText(redirectAllowlistPattern).then(() => {
+      setCopiedRedirectPattern(true);
+      setTimeout(() => setCopiedRedirectPattern(false), 2000);
+    }).catch(() => {});
+  };
 
   useEffect(() => {
     if (!inviteIdParam) {
@@ -1359,9 +1378,31 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                         )}
 
                         {notice && (
-                          <div role="status" className="rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 p-3 text-[13px] leading-relaxed font-medium text-emerald-900 dark:text-emerald-200 flex items-start gap-2">
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                            <span className="leading-relaxed">{notice}</span>
+                          <div role="status" className="rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 p-3 text-[13px] leading-relaxed font-medium text-emerald-900 dark:text-emerald-200 space-y-2">
+                            <div className="flex items-start gap-2">
+                              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                              <span className="leading-relaxed">{notice}</span>
+                            </div>
+                            {redirectAllowlistPattern && !isLocalAuthOrigin(resolvedSiteOrigin) && (
+                              <div className="pl-6 pt-1.5 border-t border-emerald-200/70 dark:border-emerald-800/70 text-[11px] font-normal text-emerald-800/90 dark:text-emerald-300/90 flex flex-wrap items-center gap-1.5">
+                                <span>
+                                  {lang === 'th'
+                                    ? 'หากลิงก์ในอีเมลเด้งไป localhost:3000 ให้เพิ่ม URL นี้ใน Supabase → Authentication → URL Configuration (Site URL / Redirect URLs):'
+                                    : 'If email links redirect to localhost:3000, add this pattern in Supabase → Authentication → URL Configuration:'}
+                                </span>
+                                <code className="px-1.5 py-0.5 rounded bg-white/80 dark:bg-emerald-900/70 border border-emerald-300/80 dark:border-emerald-700 font-mono text-[10.5px] break-all">
+                                  {redirectAllowlistPattern}
+                                </code>
+                                <button
+                                  type="button"
+                                  onClick={handleCopyRedirectPattern}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-semibold transition cursor-pointer"
+                                >
+                                  {copiedRedirectPattern ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                                  <span>{copiedRedirectPattern ? (lang === 'th' ? 'คัดลอกแล้ว' : 'Copied') : (lang === 'th' ? 'คัดลอก URL' : 'Copy URL')}</span>
+                                </button>
+                              </div>
+                            )}
                           </div>
                         )}
 
@@ -1909,9 +1950,31 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
         </div>
 
         {resetStatus && (
-          <div className="mb-4 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-[13px] leading-relaxed text-emerald-800 dark:text-emerald-200 flex items-start gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-            <div className="text-[11px] leading-relaxed">{resetStatus}</div>
+          <div className="mb-4 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-[13px] leading-relaxed text-emerald-800 dark:text-emerald-200 space-y-2">
+            <div className="flex items-start gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              <div className="text-[11px] leading-relaxed">{resetStatus}</div>
+            </div>
+            {redirectAllowlistPattern && !isLocalAuthOrigin(resolvedSiteOrigin) && (
+              <div className="pl-6 pt-1.5 border-t border-emerald-200/70 dark:border-emerald-800/70 text-[10.5px] text-emerald-800/90 dark:text-emerald-300/90 flex flex-wrap items-center gap-1.5">
+                <span>
+                  {lang === 'th'
+                    ? 'ลิงก์ตั้งรหัสผ่านใหม่จะกลับมาที่หน้านี้ (ต้องอนุญาตใน Supabase Redirect URLs):'
+                    : 'Reset link redirects here (allow in Supabase Redirect URLs):'}
+                </span>
+                <code className="px-1.5 py-0.5 rounded bg-white/80 dark:bg-emerald-900/70 border border-emerald-300/80 dark:border-emerald-700 font-mono text-[10px] break-all">
+                  {redirectAllowlistPattern}
+                </code>
+                <button
+                  type="button"
+                  onClick={handleCopyRedirectPattern}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-semibold transition cursor-pointer"
+                >
+                  {copiedRedirectPattern ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                  <span>{copiedRedirectPattern ? (lang === 'th' ? 'คัดลอกแล้ว' : 'Copied') : (lang === 'th' ? 'คัดลอก' : 'Copy')}</span>
+                </button>
+              </div>
+            )}
           </div>
         )}
 

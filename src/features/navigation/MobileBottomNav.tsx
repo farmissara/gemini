@@ -1,10 +1,11 @@
 import React from 'react';
 import { Briefcase, Gamepad2, LayoutDashboard, QrCode, User } from 'lucide-react';
-import type { AppProgramMode, SchoolFeatureFlags, UserRole } from '../../types';
+import type { AppLanguage, AppProgramMode, OrganizationType, SchoolFeatureFlags, UserRole } from '../../types';
 import type { NavTab } from '../../components/layout/Sidebar';
 import type { SchoolPermissionsState } from '../../lib/schoolPermissions';
 import { isTabEnabledByFeatureFlags } from '../../lib/schoolFeatureFlags';
 import { getModuleTone } from '../../lib/moduleTheme';
+import { getNavLabelOverride } from '../../lib/orgTerminology';
 import { FutureNavIcon } from '../../components/common/FutureIcon';
 
 interface MobileBottomNavProps {
@@ -15,6 +16,8 @@ interface MobileBottomNavProps {
   currentTab: NavTab;
   activeFeatureFlags?: SchoolFeatureFlags;
   schoolPermissions: SchoolPermissionsState;
+  organizationType?: OrganizationType;
+  lang?: AppLanguage;
   onChangeProgramMode: (mode: AppProgramMode) => void;
   onNavigateTab: (tab: NavTab) => void;
   onOpenProfileModal: () => void;
@@ -28,6 +31,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   currentTab,
   activeFeatureFlags,
   schoolPermissions,
+  organizationType = 'school',
+  lang = 'th',
   onChangeProgramMode,
   onNavigateTab,
   onOpenProfileModal,
@@ -35,6 +40,17 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   if ((currentRole === 'super_admin' && !isSuperAdminSchoolView) || currentRole === 'parent' || useImmersiveGameLayout) {
     return null;
   }
+
+  const customLabels = activeFeatureFlags?.customMenuLabels;
+
+  const homeLabel = getNavLabelOverride(
+    'dashboard',
+    organizationType,
+    lang,
+    lang === 'th' ? 'หน้าหลัก' : 'Home',
+    currentRole,
+    customLabels
+  );
 
   const slot2Target: NavTab =
     currentRole === 'student'
@@ -49,12 +65,20 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             ? 'timetable'
             : 'dashboard');
 
-  const slot2Label =
+  const slot2DefaultLabel =
     slot2Target === 'mobile_checkin' || slot2Target === 'attendance'
-      ? 'เช็คชื่อ'
+      ? (lang === 'th' ? 'เช็คชื่อ' : 'Check-in')
       : slot2Target === 'timetable'
-        ? 'ตารางเรียน'
-        : 'หน้าหลัก';
+        ? (lang === 'th' ? 'ตารางเรียน' : 'Schedule')
+        : (lang === 'th' ? 'หน้าหลัก' : 'Home');
+  const slot2Label = getNavLabelOverride(
+    slot2Target,
+    organizationType,
+    lang,
+    slot2DefaultLabel,
+    currentRole,
+    customLabels
+  );
 
   const canPortfolio =
     isTabEnabledByFeatureFlags('portfolio', activeFeatureFlags, currentRole) &&
@@ -71,14 +95,22 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         ? 'homework'
         : 'dashboard';
 
-  const slot3Label =
+  const slot3DefaultLabel =
     slot3Target === 'portfolio'
-      ? 'ผลงาน'
+      ? (lang === 'th' ? 'ผลงาน' : 'Portfolio')
       : slot3Target === 'gradebook'
-        ? 'ผลการเรียน'
+        ? (lang === 'th' ? 'ผลการเรียน' : 'Grades')
         : slot3Target === 'homework'
-          ? 'การบ้าน'
-          : 'หน้าหลัก';
+          ? (lang === 'th' ? 'การบ้าน' : 'Tasks')
+          : (lang === 'th' ? 'หน้าหลัก' : 'Home');
+  const slot3Label = getNavLabelOverride(
+    slot3Target,
+    organizationType,
+    lang,
+    slot3DefaultLabel,
+    currentRole,
+    customLabels
+  );
 
   const canFarm = isTabEnabledByFeatureFlags('school_farm', activeFeatureFlags, currentRole);
   const canGames = isTabEnabledByFeatureFlags('games', activeFeatureFlags, currentRole);
@@ -86,6 +118,14 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
     (currentRole !== 'student' || schoolPermissions.student_treasure_game !== false) &&
     (canFarm || canGames);
   const gamesTarget: NavTab = canGames ? 'games' : 'school_farm';
+  const gamesLabel = getNavLabelOverride(
+    gamesTarget,
+    organizationType,
+    lang,
+    gamesTarget === 'school_farm' ? (lang === 'th' ? 'ฟาร์ม 3D' : '3D Eco') : 'LifeTown',
+    currentRole,
+    customLabels
+  );
 
   const isHomeActive = programMode === 'school_erp' && currentTab === 'dashboard';
   const isSlot2Active = programMode === 'school_erp' && currentTab === slot2Target;
@@ -109,7 +149,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         <span className={`flex h-7 w-11 items-center justify-center rounded-xl transition-all ${isHomeActive ? 'tone-chip-solid' : ''}`}>
           <FutureNavIcon tab="dashboard" fallback={LayoutDashboard} size={18} active={isHomeActive} />
         </span>
-        <span>หน้าหลัก</span>
+        <span className="truncate max-w-full">{homeLabel}</span>
       </button>
 
       <button
@@ -127,7 +167,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         <span className={`flex h-7 w-11 items-center justify-center rounded-xl transition-all ${isSlot2Active ? 'tone-chip-solid' : ''}`}>
           <FutureNavIcon tab={slot2Target} fallback={QrCode} size={18} active={isSlot2Active} />
         </span>
-        <span>{slot2Label}</span>
+        <span className="truncate max-w-full">{slot2Label}</span>
       </button>
 
       <button
@@ -145,7 +185,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         <span className={`flex h-7 w-11 items-center justify-center rounded-xl transition-all ${isSlot3Active ? 'tone-chip-solid' : ''}`}>
           <FutureNavIcon tab={slot3Target} fallback={Briefcase} size={18} active={isSlot3Active} />
         </span>
-        <span>{slot3Label}</span>
+        <span className="truncate max-w-full">{slot3Label}</span>
       </button>
 
       {showGamesSlot && (
@@ -163,7 +203,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           <span className={`flex h-7 w-11 items-center justify-center rounded-xl transition-all ${isGamesActive ? 'tone-chip-solid' : ''}`}>
             <FutureNavIcon tab={gamesTarget} fallback={Gamepad2} size={18} active={isGamesActive} />
           </span>
-          <span>LifeTown</span>
+          <span className="truncate max-w-full">{gamesLabel}</span>
         </button>
       )}
 
@@ -175,7 +215,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         <span className="flex h-7 w-11 items-center justify-center rounded-xl">
           <User className="w-[18px] h-[18px]" strokeWidth={1.9} />
         </span>
-        <span>บัญชี</span>
+        <span>{lang === 'th' ? 'บัญชี' : 'Account'}</span>
       </button>
     </nav>
   );

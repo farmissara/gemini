@@ -5,6 +5,7 @@ import {
   cachePackageCatalog,
   getSchoolFeatureFlags,
   getStoredPackageCatalog,
+  normalizeCustomMenuLabels,
   normalizeGameControls,
   normalizeSchoolTier,
   saveSchoolFeatureFlags,
@@ -189,6 +190,7 @@ export async function loadSchoolFeatureFlagsFromDb(
           ? normalizeSelfieRetentionMinutes(rawFlags.selfieRetentionAfterCheckoutMinutes)
           : basePreset.selfieRetentionAfterCheckoutMinutes,
       gameControls: normalizeGameControls(rawFlags.gameControls),
+      customMenuLabels: normalizeCustomMenuLabels(rawFlags.customMenuLabels),
     };
 
     saveSchoolFeatureFlags(schoolId, merged);
@@ -213,6 +215,7 @@ export async function saveSchoolFeatureFlagsToDb(
       flags.selfieRetentionAfterCheckoutMinutes
     ),
     gameControls: normalizeGameControls(flags.gameControls),
+    customMenuLabels: normalizeCustomMenuLabels(flags.customMenuLabels),
   };
   saveSchoolFeatureFlags(schoolId, normalized);
 

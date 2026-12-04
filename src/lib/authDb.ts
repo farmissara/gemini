@@ -17,6 +17,96 @@ export interface AuthContext {
   schools: School[];
 }
 
+let cachedServerSiteOrigin: string | null = null;
+let siteOriginPromise: Promise<string> | null = null;
+
+function parseValidHttpOrigin(raw?: string | null): string {
+  if (!raw || typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.origin;
+    }
+  } catch {
+    // ignore malformed URL
+  }
+  return '';
+}
+
+export function isLocalAuthOrigin(origin?: string | null): boolean {
+  const parsed = parseValidHttpOrigin(origin);
+  if (!parsed) return false;
+  try {
+    const { hostname } = new URL(parsed);
+    const lower = hostname.toLowerCase();
+    return lower === 'localhost' || lower === '127.0.0.1' || lower === '0.0.0.0' || lower === '[::1]';
+  } catch {
+    return false;
+  }
+}
+
+export function getAuthSiteOriginSync(): string {
+  const browserOrigin =
+    typeof window !== 'undefined' ? parseValidHttpOrigin(window.location.origin) : '';
+  const metaEnv = (import.meta as { env?: Record<string, string | undefined> }).env;
+  const envOrigin = parseValidHttpOrigin(metaEnv?.VITE_APP_SITE_URL);
+  const effectiveEnvOrigin =
+    envOrigin && !(isLocalAuthOrigin(envOrigin) && browserOrigin && !isLocalAuthOrigin(browserOrigin))
+      ? envOrigin
+      : '';
+
+  if (effectiveEnvOrigin) return effectiveEnvOrigin;
+  if (cachedServerSiteOrigin && !isLocalAuthOrigin(cachedServerSiteOrigin)) {
+    return cachedServerSiteOrigin;
+  }
+  if (browserOrigin && !isLocalAuthOrigin(browserOrigin)) {
+    return browserOrigin;
+  }
+  return cachedServerSiteOrigin || browserOrigin || '';
+}
+
+export async function resolveAuthSiteOrigin(): Promise<string> {
+  const syncOrigin = getAuthSiteOriginSync();
+  if (syncOrigin && !isLocalAuthOrigin(syncOrigin)) {
+    return syncOrigin;
+  }
+  if (typeof window === 'undefined' || typeof fetch !== 'function') {
+    return syncOrigin;
+  }
+  if (!siteOriginPromise) {
+    siteOriginPromise = (async () => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 1500);
+      try {
+        const res = await fetch('/api/auth/site-config', {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          signal: controller.signal,
+        });
+        if (res.ok) {
+          const payload = (await res.json().catch(() => null)) as { siteOrigin?: string } | null;
+          const serverOrigin = parseValidHttpOrigin(payload?.siteOrigin);
+          if (serverOrigin) {
+            cachedServerSiteOrigin = serverOrigin;
+          }
+        }
+      } catch {
+        // fallback cleanly to browser/env origin
+      } finally {
+        clearTimeout(timeout);
+      }
+      return getAuthSiteOriginSync();
+    })();
+  }
+  const resolved = await siteOriginPromise;
+  if (!resolved) {
+    siteOriginPromise = null;
+  }
+  return resolved || syncOrigin;
+}
+
 export interface PendingSchoolRegistration {
   user_id: string;
   school_id: string;
@@ -782,11 +872,14 @@ export async function registerStudentWithSupabase(params: {
   const client = getSupabaseClient();
   if (!client) throw new Error('Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.');
 
+  const siteOrigin = await resolveAuthSiteOrigin();
+  const emailRedirectTo = siteOrigin ? `${siteOrigin}/` : undefined;
+
   const { data, error } = await client.auth.signUp({
     email: params.email.trim().toLowerCase(),
     password: params.password,
     options: {
-      emailRedirectTo: typeof window === 'undefined' ? undefined : window.location.origin,
+      emailRedirectTo,
       data: {
         school_id: params.schoolId,
         signup_type: 'student',
@@ -820,11 +913,13 @@ export async function inviteStudentAccount(params: {
   const client = getSupabaseClient();
   if (!client) throw new Error('Supabase is not configured.');
 
+  const siteOrigin = await resolveAuthSiteOrigin();
   const { data, error } = await client.functions.invoke('invite-student', {
     body: {
       schoolId: params.schoolId,
       studentId: params.studentId,
       email: params.email.trim().toLowerCase(),
+      redirectTo: siteOrigin || undefined,
     },
   });
   if (error) throw new Error(`Could not invite student: ${error.message}`);
@@ -870,8 +965,8 @@ export class InviteBackendSetupError extends Error {
   }
 }
 
-function buildStaffInviteUrl(invitationId: string): string {
-  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+function buildStaffInviteUrl(invitationId: string, resolvedOrigin?: string): string {
+  const origin = resolvedOrigin || getAuthSiteOriginSync();
   return `${origin}/?inviteId=${encodeURIComponent(invitationId)}`;
 }
 
@@ -899,6 +994,8 @@ export async function inviteTeacherOrParentAccount(params: {
     );
   }
 
+  const siteOrigin = await resolveAuthSiteOrigin();
+
   // Tier 1: Try Supabase Edge Function (sends automatic invitation email via Supabase Auth)
   const { data, error } = await client.functions.invoke('invite-staff-parent', {
     body: {
@@ -909,7 +1006,7 @@ export async function inviteTeacherOrParentAccount(params: {
       fullNameEn: params.fullNameEn?.trim() || '',
       teacherId: params.teacherId || null,
       studentId: params.studentId || null,
-      redirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
+      redirectTo: siteOrigin || undefined,
     },
   });
 
@@ -917,7 +1014,7 @@ export async function inviteTeacherOrParentAccount(params: {
     return {
       invitationId: data.invitationId,
       deliveryMethod: 'email_edge_function',
-      inviteUrl: buildStaffInviteUrl(data.invitationId),
+      inviteUrl: buildStaffInviteUrl(data.invitationId, siteOrigin),
       email: normalizedEmail,
       inviteRole: params.inviteRole,
       fullNameTh: params.fullNameTh?.trim(),
@@ -945,7 +1042,7 @@ export async function inviteTeacherOrParentAccount(params: {
       },
       body: JSON.stringify({
         invitationId: rpcId,
-        redirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
+        redirectTo: siteOrigin || undefined,
       }),
     });
     const emailResult = await emailResponse.json().catch(() => ({})) as { sent?: boolean; message?: string; error?: string };
@@ -953,7 +1050,7 @@ export async function inviteTeacherOrParentAccount(params: {
       return {
         invitationId: rpcId,
         deliveryMethod: 'email_server',
-        inviteUrl: buildStaffInviteUrl(rpcId),
+        inviteUrl: buildStaffInviteUrl(rpcId, siteOrigin),
         email: normalizedEmail,
         inviteRole: params.inviteRole,
         fullNameTh: params.fullNameTh?.trim(),
@@ -962,7 +1059,7 @@ export async function inviteTeacherOrParentAccount(params: {
     return {
       invitationId: rpcId,
       deliveryMethod: 'invite_link_rpc',
-      inviteUrl: buildStaffInviteUrl(rpcId),
+      inviteUrl: buildStaffInviteUrl(rpcId, siteOrigin),
       email: normalizedEmail,
       inviteRole: params.inviteRole,
       fullNameTh: params.fullNameTh?.trim(),
@@ -1003,6 +1100,7 @@ export async function sendStaffInvitationSystemEmail(invitationId: string): Prom
     throw new Error('เซสชันหมดอายุ กรุณาเข้าสู่ระบบด้วยบัญชีผู้ดูแลโรงเรียนอีกครั้ง');
   }
 
+  const siteOrigin = await resolveAuthSiteOrigin();
   const response = await fetch('/api/staff-invitations/send', {
     method: 'POST',
     headers: {
@@ -1011,7 +1109,7 @@ export async function sendStaffInvitationSystemEmail(invitationId: string): Prom
     },
     body: JSON.stringify({
       invitationId: normalizedId,
-      redirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
+      redirectTo: siteOrigin || undefined,
     }),
   });
   const payload = await response.json().catch(() => ({})) as {
@@ -1079,11 +1177,14 @@ export async function acceptStaffParentInvitation(params: {
     throw new Error('Supabase is not configured.');
   }
 
+  const siteOrigin = await resolveAuthSiteOrigin();
+  const emailRedirectTo = siteOrigin ? `${siteOrigin}/` : undefined;
+
   const { data, error } = await client.auth.signUp({
     email: params.email.trim().toLowerCase(),
     password: params.password,
     options: {
-      emailRedirectTo: typeof window === 'undefined' ? undefined : window.location.origin,
+      emailRedirectTo,
       data: {
         signup_type: params.inviteRole === 'teacher' ? 'teacher_invite' : 'parent_invite',
         invitation_id: params.invitationId,
@@ -1192,12 +1293,14 @@ export async function registerSchoolWithSupabase(params: {
   if (!client) throw new Error('Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.');
 
   const resolvedOrgType = normalizeOrganizationType(params.organizationType);
+  const siteOrigin = await resolveAuthSiteOrigin();
+  const emailRedirectTo = siteOrigin ? `${siteOrigin}/` : undefined;
 
   const { data, error } = await client.auth.signUp({
     email: params.email.trim().toLowerCase(),
     password: params.password,
     options: {
-      emailRedirectTo: typeof window === 'undefined' ? undefined : window.location.origin,
+      emailRedirectTo,
       data: {
         signup_type: 'school_admin',
         full_name_th: params.fullNameTh.trim(),
@@ -1233,11 +1336,14 @@ export async function resendSignupConfirmation(email: string): Promise<void> {
   const client = getSupabaseClient();
   if (!client) throw new Error('Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.');
 
+  const siteOrigin = await resolveAuthSiteOrigin();
+  const emailRedirectTo = siteOrigin ? `${siteOrigin}/` : undefined;
+
   const { error } = await client.auth.resend({
     type: 'signup',
     email: email.trim().toLowerCase(),
     options: {
-      emailRedirectTo: typeof window === 'undefined' ? undefined : window.location.origin,
+      emailRedirectTo,
     },
   });
   if (error) {
@@ -1249,8 +1355,11 @@ export async function requestPasswordReset(email: string): Promise<void> {
   const client = getSupabaseClient();
   if (!client) throw new Error('Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.');
 
+  const siteOrigin = await resolveAuthSiteOrigin();
+  const redirectTo = siteOrigin ? `${siteOrigin}/` : undefined;
+
   const { error } = await client.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
-    redirectTo: typeof window === 'undefined' ? undefined : `${window.location.origin}/`,
+    redirectTo,
   });
   if (error) {
     if (error.message.toLowerCase().includes('error sending recovery email')) {

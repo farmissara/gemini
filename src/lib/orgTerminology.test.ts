@@ -108,5 +108,19 @@ describe('orgTerminology — normalization & terminology mapping', () => {
       getCategoryLabelOverride('academic_setup', 'training_center', 'th', 'ข้อมูลพื้นฐาน'),
       'ทะเบียนผู้เรียน วิทยากร & หลักสูตร'
     );
+    assert.equal(getNavLabelOverride('infirmary', 'company', 'th', 'ห้องพยาบาล'), 'ห้องพยาบาล & สวัสดิการบริษัท / องค์กร');
+    assert.equal(getNavLabelOverride('obec_executive_dashboard', 'government', 'th', 'แดชบอร์ด สพฐ.'), 'แดชบอร์ดผู้บริหารองค์กร');
+  });
+
+  it('applies admin customMenuLabels overrides across all organization types including school', () => {
+    const customLabels = {
+      students: { th: 'รายชื่อผู้รับบริการ', en: 'Member Roster' },
+      'cat:daily_work': { th: 'งานหน้างานประจำวัน', en: 'Daily Field Ops' },
+    };
+    assert.equal(getNavLabelOverride('students', 'school', 'th', 'ทะเบียนนักเรียน', 'admin', customLabels), 'รายชื่อผู้รับบริการ');
+    assert.equal(getNavLabelOverride('students', 'company', 'en', 'Employee Directory', 'admin', customLabels), 'Member Roster');
+    assert.equal(getNavLabelOverride('courses', 'company', 'th', 'รายวิชา', 'admin', customLabels), 'หลักสูตรอบรม / โครงการ');
+    assert.equal(getCategoryLabelOverride('daily_work', 'school', 'th', 'งานประจำวัน', customLabels), 'งานหน้างานประจำวัน');
+    assert.equal(getCategoryLabelOverride('daily_work', 'government', 'en', 'Daily Operations', customLabels), 'Daily Field Ops');
   });
 });

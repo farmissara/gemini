@@ -1,4 +1,4 @@
-import type { AppLanguage, OrganizationType, UserRole } from '../types';
+import type { AppLanguage, CustomMenuLabelsMap, OrganizationType, UserRole } from '../types';
 
 export type BrandKey = 'baanpakkru' | 'orgverse';
 
@@ -385,8 +385,13 @@ export function getNavLabelOverride(
   organizationType: OrganizationType | string | null | undefined,
   lang: AppLanguage,
   defaultLabel: string,
-  userRole?: UserRole
+  userRole?: UserRole,
+  customMenuLabels?: CustomMenuLabelsMap | null
 ): string {
+  const customEntry = customMenuLabels?.[tabId];
+  const customOverride = (lang === 'th' ? customEntry?.th : customEntry?.en)?.trim();
+  if (customOverride) return customOverride;
+
   const orgType = normalizeOrganizationType(organizationType);
   if (orgType === 'school') return defaultLabel;
 
@@ -421,6 +426,22 @@ export function getNavLabelOverride(
       return terms.task;
     case 'announcements':
       return isTh ? `ข่าวสาร & ประกาศ${terms.orgUnit}` : `${terms.orgUnit} Announcements`;
+    case 'behavior_sdq':
+      return orgType === 'company' || orgType === 'government'
+        ? (isTh ? 'พฤติกรรมองค์กร & ความประพฤติ' : 'Conduct & Behavior Log')
+        : (isTh ? 'บันทึกความประพฤติ & วินัย' : 'Conduct & Behavior');
+    case 'infirmary':
+      return isTh ? `ห้องพยาบาล & สวัสดิการ${terms.orgUnit}` : 'First Aid & Wellness';
+    case 'parent_chat':
+      return isTh ? `แชทประสานงาน (${terms.guardian})` : `${terms.guardian} Chat`;
+    case 'student_development_book':
+      return orgType === 'company' || orgType === 'government'
+        ? (isTh ? 'บันทึกการพัฒนาบุคลากร (IDP)' : 'Staff Development Plan')
+        : (isTh ? 'สมุดพัฒนาทักษะผู้เรียน' : 'Skill Development Book');
+    case 'qualitative_summary':
+      return orgType === 'company' || orgType === 'government'
+        ? (isTh ? 'สรุปคุณลักษณะ & สมรรถนะ' : 'Competency Summary')
+        : (isTh ? 'สรุปคุณลักษณะผู้เข้าอบรม' : 'Attribute Summary');
     case 'student_id_cards':
       return terms.idCardTitle;
     case 'tuition_billing':
@@ -431,12 +452,21 @@ export function getNavLabelOverride(
       return isTh ? `ตั้งค่าและศูนย์ควบคุม${terms.orgUnit}` : `${terms.orgUnit} Settings & Control`;
     case 'school_gps':
       return isTh ? `พิกัด GPS & จุดลงเวลา${terms.orgUnit}` : `${terms.orgUnit} GPS & Gates`;
+    case 'school_permissions':
+      return isTh ? `สิทธิ์การใช้งาน${terms.orgUnit}` : `${terms.orgUnit} Permissions`;
     case 'admin_student_accounts':
       return isTh ? `บัญชี${terms.memberPlural} & ลิงก์เข้าใช้` : `${terms.member} Accounts & Login`;
+    case 'admin_saas_audit':
+      return isTh ? `บันทึกการใช้งานระบบ${terms.orgUnit}` : `${terms.orgUnit} Audit Log`;
     case 'realtime_daily':
       return isTh ? 'ภาพรวมลงเวลา & งานประจำวัน (Live)' : 'Real-Time Daily Operations';
     case 'executive_monitor':
+    case 'obec_executive_dashboard':
       return isTh ? 'แดชบอร์ดผู้บริหารองค์กร' : 'Executive Dashboard';
+    case 'pp6_executive_dashboard':
+      return isTh ? 'วิเคราะห์คุณภาพ & ประสิทธิผลองค์กร' : 'Quality & Effectiveness Analytics';
+    case 'report_insights':
+      return isTh ? `รายงานเชิงลึก & สถิติ${terms.orgUnit}` : `${terms.orgUnit} Analytics & Insights`;
     case 'executive_warning':
       return orgType === 'company' || orgType === 'government'
         ? (isTh ? 'ติดตามความเสี่ยงการขาดงาน (EWS)' : 'Attendance Risk Monitor (EWS)')
@@ -447,6 +477,26 @@ export function getNavLabelOverride(
         : (isTh ? 'คลังข้อสอบ & แบบทดสอบกลาง' : 'Central Assessment Hub');
     case 'portfolio':
       return isTh ? 'แฟ้มผลงาน & เกียรติบัตร' : 'Portfolio & Certificates';
+    case 'games':
+      return isTh ? 'กิจกรรมจำลองพัฒนาทักษะ (3D)' : 'Skill Simulation Hub';
+    case 'school_farm':
+      return isTh ? `จำลองระบบนิเวศ${terms.orgUnit}` : 'Org Eco Simulation';
+    case 'study_streak':
+      return isTh ? 'วินัยการเรียนรู้ & สะสมแต้ม' : 'Learning Streak Pass';
+    case 'boss_raid':
+      return isTh ? 'ภารกิจท้าทายทีม (Co-op)' : 'Team Challenge Raid';
+    case 'hall_of_fame':
+      return isTh ? `หอเกียรติยศ${terms.orgUnit}` : `${terms.orgUnit} Hall of Fame`;
+    case 'subject_labs':
+      return isTh ? 'ห้องปฏิบัติการทักษะจำลอง' : 'Interactive Skill Labs';
+    case 'realworld_quests':
+      return isTh ? 'ภารกิจปฏิบัติงานจริง' : 'Real-World Quests';
+    case 'career_quest':
+      return isTh ? 'เข็มทิศสายอาชีพ & สมรรถนะ' : 'Career & Competency Path';
+    case 'socratic_tutor':
+      return isTh ? 'AI ที่ปรึกษาการเรียนรู้' : 'AI Learning Mentor';
+    case 'ai_diagnostic':
+      return isTh ? 'AI วิเคราะห์จุดแข็ง-จุดพัฒนา' : 'AI Skill Diagnostic';
     case 'admin_superadmin_desk':
       return isTh ? 'ประสานงานผู้ให้บริการระบบ' : 'Platform Support Desk';
     default:
@@ -458,8 +508,13 @@ export function getCategoryLabelOverride(
   categoryId: string,
   organizationType: OrganizationType | string | null | undefined,
   lang: AppLanguage,
-  defaultLabel: string
+  defaultLabel: string,
+  customMenuLabels?: CustomMenuLabelsMap | null
 ): string {
+  const customEntry = customMenuLabels?.[`cat:${categoryId}`];
+  const customOverride = (lang === 'th' ? customEntry?.th : customEntry?.en)?.trim();
+  if (customOverride) return customOverride;
+
   const orgType = normalizeOrganizationType(organizationType);
   if (orgType === 'school') return defaultLabel;
   const terms = getOrgTerms(orgType, lang);

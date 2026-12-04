@@ -13,13 +13,20 @@ import type {
   AppLanguage,
   AuthUser,
   Course,
+  OrganizationType,
   SchoolFeatureFlags,
   Student,
   Teacher,
   UserRole,
 } from '../../types';
-import { getQuickNavEntries } from '../../lib/quickNavCatalog';
+import { getQuickNavCategoryId, getQuickNavEntries } from '../../lib/quickNavCatalog';
 import { resolveLinkedStudentsForUser } from '../../lib/attendanceScope';
+import {
+  getCategoryLabelOverride,
+  getNavLabelOverride,
+  getOrgTerms,
+  normalizeOrganizationType,
+} from '../../lib/orgTerminology';
 
 export const OPEN_GLOBAL_SEARCH_EVENT = 'eduverse:open-global-search';
 
@@ -28,6 +35,7 @@ export interface CommandPaletteModalProps {
   onClose: () => void;
   lang: AppLanguage;
   currentRole: UserRole;
+  organizationType?: OrganizationType;
   isSuperAdminSchoolView?: boolean;
   featureFlags?: SchoolFeatureFlags;
   currentUser?: AuthUser | null;
@@ -76,6 +84,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   onClose,
   lang,
   currentRole,
+  organizationType,
   isSuperAdminSchoolView = false,
   featureFlags,
   currentUser,
@@ -92,6 +101,8 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
+  const resolvedOrgType = normalizeOrganizationType(organizationType);
+  const orgTerms = useMemo(() => getOrgTerms(resolvedOrgType, lang), [resolvedOrgType, lang]);
   const isStaff = currentRole === 'super_admin' || currentRole === 'admin' || currentRole === 'teacher';
 
   const visibleStudents = useMemo(() => {
@@ -117,19 +128,47 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
 
   const items = useMemo<PaletteItem[]>(() => {
     const q = query.trim().toLowerCase();
+    const customLabels = featureFlags?.customMenuLabels;
 
     const matchedPages = quickNavEntries
-      .filter((entry) => {
+      .map((entry) => {
+        const titleTh = getNavLabelOverride(entry.tab, resolvedOrgType, 'th', entry.labelTh, currentRole, customLabels);
+        const titleEn = getNavLabelOverride(entry.tab, resolvedOrgType, 'en', entry.labelEn, currentRole, customLabels);
+        const categoryId = getQuickNavCategoryId(entry);
+        const categoryTh = categoryId
+          ? getCategoryLabelOverride(categoryId, resolvedOrgType, 'th', entry.categoryTh, customLabels)
+          : entry.categoryTh;
+        const categoryEn = categoryId
+          ? getCategoryLabelOverride(categoryId, resolvedOrgType, 'en', entry.categoryEn, customLabels)
+          : entry.categoryEn;
+        return {
+          entry,
+          titleTh,
+          titleEn,
+          categoryTh,
+          categoryEn,
+        };
+      })
+      .filter(({ entry, titleTh, titleEn, categoryTh, categoryEn }) => {
         if (!q) return true;
-        return [entry.labelTh, entry.labelEn, entry.categoryTh, entry.categoryEn, ...entry.keywords]
-          .some((k) => k.toLowerCase().includes(q));
+        return [
+          entry.labelTh,
+          entry.labelEn,
+          titleTh,
+          titleEn,
+          entry.categoryTh,
+          entry.categoryEn,
+          categoryTh,
+          categoryEn,
+          ...entry.keywords,
+        ].some((k) => k.toLowerCase().includes(q));
       })
       .slice(0, q ? 12 : 8)
-      .map<PaletteItem>((entry) => ({
+      .map<PaletteItem>(({ entry, titleTh, titleEn, categoryTh, categoryEn }) => ({
         kind: 'page',
         id: `page:${entry.tab}`,
-        title: lang === 'th' ? entry.labelTh : entry.labelEn,
-        subtitle: lang === 'th' ? entry.categoryTh : entry.categoryEn,
+        title: lang === 'th' ? titleTh : titleEn,
+        subtitle: lang === 'th' ? categoryTh : categoryEn,
         tab: entry.tab,
       }));
 
@@ -187,7 +226,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       : [];
 
     return [...matchedPages, ...matchedStudents, ...matchedTeachers, ...matchedCourses];
-  }, [query, quickNavEntries, visibleStudents, isStaff, teachers, courses, lang]);
+  }, [query, quickNavEntries, visibleStudents, isStaff, teachers, courses, lang, resolvedOrgType, currentRole, featureFlags?.customMenuLabels]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -265,16 +304,27 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   };
 
   const kindLabel = (kind: PaletteItem['kind']) => {
-    if (lang !== 'th') return kind.toUpperCase();
+    if (lang !== 'th') {
+      switch (kind) {
+        case 'page':
+          return 'PAGE';
+        case 'student':
+          return orgTerms.member.toUpperCase();
+        case 'teacher':
+          return orgTerms.leader.split('/')[0].trim().toUpperCase();
+        case 'course':
+          return resolvedOrgType === 'school' ? 'COURSE' : 'PROGRAM';
+      }
+    }
     switch (kind) {
       case 'page':
         return 'เมนู';
       case 'student':
-        return 'นักเรียน';
+        return orgTerms.member;
       case 'teacher':
-        return 'ครู';
+        return orgTerms.leader.split('/')[0].trim();
       case 'course':
-        return 'รายวิชา';
+        return resolvedOrgType === 'school' ? 'รายวิชา' : orgTerms.course.split('&')[0].trim();
     }
   };
 
@@ -285,8 +335,8 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       title={lang === 'th' ? 'ค้นหาด่วนและกระโดดข้ามเมนู (Ctrl+K)' : 'Quick Command Palette (Ctrl+K)'}
       subtitle={
         lang === 'th'
-          ? 'พิมพ์ชื่อเมนู 40+ รายการ ชื่อนักเรียน รหัสประจำตัว ครู หรือรายวิชา'
-          : 'Search 40+ pages, students, teachers, or courses'
+          ? `พิมพ์ชื่อเมนู 40+ รายการ ชื่อ${orgTerms.member} รหัสประจำตัว ${orgTerms.leader.split('/')[0].trim()} หรือ${orgTerms.course.split('&')[0].trim()}`
+          : `Search 40+ pages, ${orgTerms.memberPlural.toLowerCase()}, ${orgTerms.leader.split('/')[0].trim().toLowerCase()}, or programs`
       }
       icon={<Search className="w-4 h-4 text-[var(--color-primary-text)]" />}
       maxWidthClass="max-w-2xl"
@@ -314,8 +364,10 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
             aria-label={lang === 'th' ? 'คำค้นหาด่วน' : 'Quick command search'}
             placeholder={
               lang === 'th'
-                ? 'เช่น ปพ.5, เช็คชื่อ, สมุดพก, ด.ช...., ท21101...'
-                : 'Type page name, student, teacher, or course code...'
+                ? resolvedOrgType === 'school'
+                  ? 'เช่น ปพ.5, เช็คชื่อ, สมุดพก, ด.ช...., ท21101...'
+                  : `เช่น ลงเวลา, KPI, ทะเบียน${orgTerms.member}, ${orgTerms.course.split('&')[0].trim()}...`
+                : `Type page name, ${orgTerms.member.toLowerCase()}, ${orgTerms.leader.split('/')[0].trim().toLowerCase()}, or code...`
             }
             className="w-full bg-transparent text-sm text-[var(--color-text-title)] placeholder:text-[var(--color-text-muted)] focus:outline-none"
           />

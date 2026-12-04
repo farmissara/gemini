@@ -51,9 +51,54 @@ function firstForwardedValue(headerValue: string | string[] | undefined): string
   return (first || '').split(',')[0]?.trim() || '';
 }
 
+function isLocalHostnameOrHost(host: string): boolean {
+  return /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(:\d+)?$/i.test(host.trim());
+}
+
 export interface InviteOriginRequest {
   protocol?: string;
   get(name: string): string | string[] | undefined;
+}
+
+export function resolvePublicSiteOrigin(
+  req: InviteOriginRequest,
+  getEnv: EnvReader,
+): { siteOrigin: string; source: 'env' | 'forwarded_host' | 'host' | 'origin' | 'none' } {
+  const configuredOrigin = parseHttpOrigin(getEnv('APP_SITE_URL'));
+  if (configuredOrigin) return { siteOrigin: configuredOrigin, source: 'env' };
+
+  const forwardedHost = firstForwardedValue(req.get('x-forwarded-host')).toLowerCase();
+  const rawHost = req.get('host');
+  const hostHeader = (Array.isArray(rawHost) ? rawHost[0] || '' : rawHost || '').split(',')[0]?.trim().toLowerCase() || '';
+  const originHeader = parseHttpOrigin(firstForwardedValue(req.get('origin')));
+  const rawProto = firstForwardedValue(req.get('x-forwarded-proto')).toLowerCase();
+  const proto = rawProto === 'http' || rawProto === 'https'
+    ? rawProto
+    : (req.protocol === 'https' ? 'https' : 'http');
+
+  if (forwardedHost && /^(\[[0-9a-f:]+\]|[a-z0-9.-]+)(:\d+)?$/i.test(forwardedHost)) {
+    return { siteOrigin: `${proto}://${forwardedHost}`, source: 'forwarded_host' };
+  }
+
+  if (hostHeader && !isLocalHostnameOrHost(hostHeader) && /^(\[[0-9a-f:]+\]|[a-z0-9.-]+)(:\d+)?$/i.test(hostHeader)) {
+    return { siteOrigin: `${proto}://${hostHeader}`, source: 'host' };
+  }
+
+  if (originHeader) {
+    const originHost = new URL(originHeader).host.toLowerCase();
+    if (!isLocalHostnameOrHost(originHost)) {
+      return { siteOrigin: originHeader, source: 'origin' };
+    }
+  }
+
+  if (hostHeader && /^(\[[0-9a-f:]+\]|[a-z0-9.-]+)(:\d+)?$/i.test(hostHeader)) {
+    return { siteOrigin: `${proto}://${hostHeader}`, source: 'host' };
+  }
+
+  return {
+    siteOrigin: originHeader || '',
+    source: originHeader ? 'origin' : 'none',
+  };
 }
 
 export function resolveInviteSiteOrigin(
@@ -64,31 +109,30 @@ export function resolveInviteSiteOrigin(
   const configuredOrigin = parseHttpOrigin(getEnv('APP_SITE_URL'));
   if (configuredOrigin) return configuredOrigin;
 
-  const forwardedHost = firstForwardedValue(req.get('x-forwarded-host'));
+  const forwardedHost = firstForwardedValue(req.get('x-forwarded-host')).toLowerCase();
   const rawHost = req.get('host');
-  const hostHeader = Array.isArray(rawHost) ? rawHost[0] || '' : rawHost || '';
+  const hostHeader = (Array.isArray(rawHost) ? rawHost[0] || '' : rawHost || '').split(',')[0]?.trim().toLowerCase() || '';
   const requestHost = (forwardedHost || hostHeader).trim().toLowerCase();
+  const originHeader = parseHttpOrigin(firstForwardedValue(req.get('origin')));
+  const originHost = originHeader ? new URL(originHeader).host.toLowerCase() : '';
 
   if (typeof requestedRedirectTo === 'string') {
     const requestedOrigin = parseHttpOrigin(requestedRedirectTo);
     if (requestedOrigin) {
       const requestedHost = new URL(requestedOrigin).host.toLowerCase();
-      const isLocalOrigin = /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(requestedHost);
-      if (isLocalOrigin || (requestHost && requestedHost === requestHost)) {
+      const isLocalOrigin = isLocalHostnameOrHost(requestedHost);
+      const isLoopbackRequestHost = !requestHost || isLocalHostnameOrHost(requestHost);
+      if (
+        (requestHost && requestedHost === requestHost) ||
+        (isLocalOrigin && isLoopbackRequestHost) ||
+        (!isLocalOrigin && isLoopbackRequestHost && originHost === requestedHost && requestedOrigin.startsWith('https://'))
+      ) {
         return requestedOrigin;
       }
     }
   }
 
-  if (requestHost && /^(\[[0-9a-f:]+\]|[a-z0-9.-]+)(:\d+)?$/i.test(requestHost)) {
-    const rawProto = firstForwardedValue(req.get('x-forwarded-proto')).toLowerCase();
-    const proto = rawProto === 'http' || rawProto === 'https'
-      ? rawProto
-      : (req.protocol === 'https' ? 'https' : 'http');
-    return `${proto}://${requestHost}`;
-  }
-
-  return '';
+  return resolvePublicSiteOrigin(req, getEnv).siteOrigin;
 }
 
 export interface InviteActorProfile {

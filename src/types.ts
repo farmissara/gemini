@@ -1454,6 +1454,8 @@ export type GameControlId =
   | 'study_streak'
   | 'hall_of_fame';
 
+export type CustomMenuLabelsMap = Record<string, { th?: string; en?: string }>;
+
 export interface SchoolFeatureFlags extends Record<SchoolFeatureFlagKey, boolean> {
   tier: SchoolTier;
   allowStudentsAi: boolean;
@@ -1485,6 +1487,7 @@ export interface SchoolFeatureFlags extends Record<SchoolFeatureFlagKey, boolean
   homeroomDigestTime?: string;
   autoSendHomeroomDigest?: boolean;
   gameControls?: Partial<Record<GameControlId, boolean>>;
+  customMenuLabels?: CustomMenuLabelsMap;
 }
 
 export interface PackageLevelConfig {

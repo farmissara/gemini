@@ -1,5 +1,6 @@
 import type {
   AppProgramMode,
+  CustomMenuLabelsMap,
   GameControlId,
   OrganizationType,
   PackageFeatureCategoryId,
@@ -220,6 +221,25 @@ export const normalizeGameControls = (
     }
   }
   return result;
+};
+
+export const normalizeCustomMenuLabels = (raw?: unknown): CustomMenuLabelsMap | undefined => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const result: CustomMenuLabelsMap = {};
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    const cleanKey = key.trim();
+    if (!cleanKey || cleanKey.length > 64) continue;
+    if (!val || typeof val !== 'object' || Array.isArray(val)) continue;
+    const entry = val as { th?: unknown; en?: unknown };
+    const th = typeof entry.th === 'string' ? entry.th.trim().slice(0, 60) : '';
+    const en = typeof entry.en === 'string' ? entry.en.trim().slice(0, 60) : '';
+    if (!th && !en) continue;
+    result[cleanKey] = {
+      ...(th ? { th } : {}),
+      ...(en ? { en } : {}),
+    };
+  }
+  return Object.keys(result).length > 0 ? result : undefined;
 };
 
 export const FEATURE_FLAG_LABELS: FeatureFlagDescriptor[] = [
@@ -812,6 +832,7 @@ export function applyOrganizationPresetToFlags(
   const nextFlags: SchoolFeatureFlags = {
     ...currentFlags,
     tier: normalizedTier,
+    customMenuLabels: normalizeCustomMenuLabels(currentFlags.customMenuLabels),
   };
 
   for (const desc of FEATURE_FLAG_LABELS) {
@@ -864,6 +885,7 @@ export const getSchoolFeatureFlags = (
           ? normalizeSelfieRetentionMinutes(parsed.selfieRetentionAfterCheckoutMinutes)
           : tierPreset.selfieRetentionAfterCheckoutMinutes,
       gameControls: normalizeGameControls(parsed.gameControls),
+      customMenuLabels: normalizeCustomMenuLabels(parsed.customMenuLabels),
     };
   } catch {
     return baseDefault;
@@ -883,6 +905,7 @@ export const saveSchoolFeatureFlags = (schoolId: string, flags: SchoolFeatureFla
         flags.selfieRetentionAfterCheckoutMinutes
       ),
       gameControls: normalizeGameControls(flags.gameControls),
+      customMenuLabels: normalizeCustomMenuLabels(flags.customMenuLabels),
     };
     window.localStorage.setItem(`${FEATURE_FLAGS_PREFIX}${schoolId}`, JSON.stringify(normalized));
   } catch {

@@ -805,7 +805,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                 >
                   <span className="flex items-center gap-3">
                     <Users className="h-4 w-4 text-[var(--color-text-muted)]" />
-                    <span>{lang === 'th' ? 'มุมมองผู้ปกครอง' : 'Parent Portal'}</span>
+                    <span>
+                      {resolvedOrgType === 'school'
+                        ? (lang === 'th' ? 'มุมมองผู้ปกครอง' : 'Parent Portal')
+                        : (lang === 'th' ? `มุมมอง${orgTerms.guardian}` : `${orgTerms.guardian} Portal`)}
+                    </span>
                   </span>
                   {programMode === 'parent_portal' && <Check className="h-4 w-4 text-[var(--color-primary-text)]" />}
                 </button>

@@ -16,9 +16,9 @@ import {
   Sun,
   User,
 } from 'lucide-react';
-import type { AppLanguage, AuthUser, PlayerScore, School, Student, ThemePalette, UserRole } from '../../types';
+import type { AppLanguage, AuthUser, CustomMenuLabelsMap, OrganizationType, PlayerScore, School, Student, ThemePalette, UserRole } from '../../types';
 import { BaanPakKruLogo } from '../../components/common/BaanPakKruLogo';
-import { getOrgTerms, resolveBrandIdentity } from '../../lib/orgTerminology';
+import { getNavLabelOverride, getOrgTerms, resolveBrandIdentity } from '../../lib/orgTerminology';
 import { FutureNavIcon } from '../../components/common/FutureIcon';
 import { PWAInstallButton } from '../../components/PWAInstallButton';
 import {
@@ -653,6 +653,8 @@ interface MobileBottomNavProps {
   setActiveGameView: (view: ActiveGameView) => void;
   currentRole: UserRole;
   lang: AppLanguage;
+  organizationType?: OrganizationType;
+  customMenuLabels?: CustomMenuLabelsMap;
   canSelfCheckin: boolean;
   canViewTimetable: boolean;
   canPlayGames: boolean;
@@ -669,6 +671,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   setActiveGameView,
   currentRole,
   lang,
+  organizationType = 'school',
+  customMenuLabels,
   canSelfCheckin,
   canViewTimetable,
   canPlayGames,
@@ -750,9 +754,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               ? lang === 'th'
                 ? 'แม่ข่าย'
                 : 'Master'
-              : lang === 'th'
-                ? 'หน้าหลัก'
-                : 'Home'}
+              : getNavLabelOverride('dashboard', organizationType, lang, lang === 'th' ? 'หน้าหลัก' : 'Home', currentRole, customMenuLabels)}
           </span>
         </button>
 
@@ -807,12 +809,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                     ? 'ภาพรวม'
                     : 'Overview'
                   : canViewTimetable
-                    ? lang === 'th'
-                      ? 'ตารางเรียน'
-                      : 'Schedule'
-                    : lang === 'th'
-                      ? 'หน้าหลัก'
-                      : 'Home'
+                    ? getNavLabelOverride('timetable', organizationType, lang, lang === 'th' ? 'ตารางเรียน' : 'Schedule', currentRole, customMenuLabels)
+                    : getNavLabelOverride('dashboard', organizationType, lang, lang === 'th' ? 'หน้าหลัก' : 'Home', currentRole, customMenuLabels)
                 : lang === 'th'
                   ? 'ลงเวลา'
                   : 'Check-in'}
@@ -880,7 +878,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             >
               <FutureNavIcon tab="super_admin_schools" size={17} active={slot3Active} />
             </span>
-            <span className={`${labelSizeClass} truncate max-w-full`}>{lang === 'th' ? 'โรงเรียน' : 'Schools'}</span>
+            <span className={`${labelSizeClass} truncate max-w-full`}>{lang === 'th' ? 'โรงเรียน' : 'Organizations'}</span>
           </button>
         ) : (
           <button
@@ -927,28 +925,27 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             </span>
             <span className={`${labelSizeClass} truncate max-w-full`}>
               {canViewTimetable
-                ? currentRole === 'teacher'
-                  ? lang === 'th'
-                    ? 'ตารางสอน'
-                    : 'Schedule'
-                  : lang === 'th'
-                    ? 'ตารางเรียน'
-                    : 'Schedule'
+                ? getNavLabelOverride(
+                    'timetable',
+                    organizationType,
+                    lang,
+                    currentRole === 'teacher'
+                      ? lang === 'th'
+                        ? 'ตารางสอน'
+                        : 'Schedule'
+                      : lang === 'th'
+                        ? 'ตารางเรียน'
+                        : 'Schedule',
+                    currentRole,
+                    customMenuLabels
+                  )
                 : currentRole === 'student' || currentRole === 'parent'
                   ? canAccessHomework
-                    ? lang === 'th'
-                      ? 'การบ้าน'
-                      : 'Tasks'
+                    ? getNavLabelOverride('homework', organizationType, lang, lang === 'th' ? 'การบ้าน' : 'Tasks', currentRole, customMenuLabels)
                     : canViewGradesStudent
-                      ? lang === 'th'
-                        ? 'เกรด'
-                        : 'Grades'
-                      : lang === 'th'
-                        ? 'ผลงาน'
-                        : 'Portfolio'
-                  : lang === 'th'
-                    ? 'ภาพรวม'
-                    : 'Overview'}
+                      ? getNavLabelOverride('gradebook', organizationType, lang, lang === 'th' ? 'เกรด' : 'Grades', currentRole, customMenuLabels)
+                      : getNavLabelOverride('portfolio', organizationType, lang, lang === 'th' ? 'ผลงาน' : 'Portfolio', currentRole, customMenuLabels)
+                  : getNavLabelOverride('executive_monitor', organizationType, lang, lang === 'th' ? 'ภาพรวม' : 'Overview', currentRole, customMenuLabels)}
             </span>
           </button>
         )}

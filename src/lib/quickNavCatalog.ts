@@ -398,6 +398,59 @@ const DEVELOPER_ONLY_TABS = new Set<NavTab>([
   'admin_superadmin_desk',
 ]);
 
+export function getQuickNavCategoryId(entry: Pick<QuickNavEntry, 'tab' | 'categoryEn'>): string | null {
+  switch (entry.tab) {
+    case 'students':
+    case 'teachers':
+    case 'courses':
+    case 'timetable':
+    case 'gradebook':
+    case 'qualitative_summary':
+      return 'academic_setup';
+    case 'attendance':
+    case 'mobile_checkin':
+    case 'homework':
+    case 'announcements':
+    case 'parent_chat':
+    case 'central_exam_hub':
+      return 'daily_work';
+    case 'behavior_sdq':
+    case 'infirmary':
+    case 'student_id_cards':
+    case 'student_development_book':
+    case 'portfolio':
+      return 'student_care';
+    case 'tuition_billing':
+    case 'school_operations':
+    case 'system_settings':
+    case 'school_gps':
+    case 'school_permissions':
+    case 'admin_student_accounts':
+    case 'admin_saas_audit':
+      return 'administration';
+    case 'realtime_daily':
+    case 'executive_monitor':
+    case 'obec_executive_dashboard':
+    case 'pp6_executive_dashboard':
+    case 'report_insights':
+    case 'executive_warning':
+      return 'report_monitor';
+    case 'games':
+    case 'school_farm':
+    case 'study_streak':
+    case 'boss_raid':
+    case 'hall_of_fame':
+    case 'subject_labs':
+    case 'realworld_quests':
+    case 'career_quest':
+    case 'socratic_tutor':
+    case 'ai_diagnostic':
+      return 'innovation';
+    default:
+      return null;
+  }
+}
+
 export function getQuickNavEntries(
   role: UserRole,
   featureFlags?: SchoolFeatureFlags,

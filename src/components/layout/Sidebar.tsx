@@ -1051,8 +1051,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       if (!item.roles.includes(currentRole)) return;
       if (!isTabEnabledByFeatureFlags(item.id, featureFlags, currentRole)) return;
       if (!isAllowedBySchoolPolicy(item.id)) return;
-      const thLabel = getNavLabelOverride(item.id, organizationType, 'th', item.labelTh, currentRole);
-      const enLabel = getNavLabelOverride(item.id, organizationType, 'en', item.labelEn, currentRole);
+      const thLabel = getNavLabelOverride(item.id, organizationType, 'th', item.labelTh, currentRole, featureFlags?.customMenuLabels);
+      const enLabel = getNavLabelOverride(item.id, organizationType, 'en', item.labelEn, currentRole, featureFlags?.customMenuLabels);
       if (
         item.labelTh.toLowerCase().includes(query) ||
         item.labelEn.toLowerCase().includes(query) ||
@@ -1153,7 +1153,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
               organizationType,
               lang,
               lang === 'th' ? item.labelTh : item.labelEn,
-              currentRole
+              currentRole,
+              featureFlags?.customMenuLabels
             )}
           </span>
         </span>
@@ -1217,12 +1218,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
             title={
               isDeveloperPlatformMode
                 ? (lang === 'th' ? dashboardItem.labelTh : dashboardItem.labelEn)
-                : getNavLabelOverride(dashboardItem.id, organizationType, lang, lang === 'th' ? dashboardItem.labelTh : dashboardItem.labelEn, currentRole)
+                : getNavLabelOverride(dashboardItem.id, organizationType, lang, lang === 'th' ? dashboardItem.labelTh : dashboardItem.labelEn, currentRole, featureFlags?.customMenuLabels)
             }
             aria-label={
               isDeveloperPlatformMode
                 ? (lang === 'th' ? dashboardItem.labelTh : dashboardItem.labelEn)
-                : getNavLabelOverride(dashboardItem.id, organizationType, lang, lang === 'th' ? dashboardItem.labelTh : dashboardItem.labelEn, currentRole)
+                : getNavLabelOverride(dashboardItem.id, organizationType, lang, lang === 'th' ? dashboardItem.labelTh : dashboardItem.labelEn, currentRole, featureFlags?.customMenuLabels)
             }
             className={`${getModuleTone(dashboardItem.id)} relative w-11 h-11 rounded-xl flex items-center justify-center transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tone)]/40 ${
               resolvedSidebarActiveTab === dashboardItem.id || (isDeveloperPlatformMode && currentTab === 'super_admin_console')
@@ -1244,8 +1245,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {cat.items.map((item) => {
                 const Icon = item.icon;
                 const isActive = resolvedSidebarActiveTab === item.id;
-                const catDisplayLabel = getCategoryLabelOverride(cat.id, organizationType, lang, lang === 'th' ? cat.shortLabelTh : cat.shortLabelEn);
-                const itemDisplayLabel = getNavLabelOverride(item.id, organizationType, lang, lang === 'th' ? item.labelTh : item.labelEn, currentRole);
+                const catDisplayLabel = getCategoryLabelOverride(cat.id, organizationType, lang, lang === 'th' ? cat.shortLabelTh : cat.shortLabelEn, featureFlags?.customMenuLabels);
+                const itemDisplayLabel = getNavLabelOverride(item.id, organizationType, lang, lang === 'th' ? item.labelTh : item.labelEn, currentRole, featureFlags?.customMenuLabels);
                 return (
                   <button
                     key={item.id}
@@ -1356,7 +1357,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <span className="truncate">
                   {isDeveloperPlatformMode
                     ? (lang === 'th' ? dashboardItem.labelTh : dashboardItem.labelEn)
-                    : getNavLabelOverride(dashboardItem.id, organizationType, lang, lang === 'th' ? dashboardItem.labelTh : dashboardItem.labelEn, currentRole)}
+                    : getNavLabelOverride(dashboardItem.id, organizationType, lang, lang === 'th' ? dashboardItem.labelTh : dashboardItem.labelEn, currentRole, featureFlags?.customMenuLabels)}
                 </span>
               </button>
             </div>
@@ -1434,7 +1435,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             cat.id,
                             organizationType,
                             lang,
-                            lang === 'th' ? cat.labelTh : cat.labelEn
+                            lang === 'th' ? cat.labelTh : cat.labelEn,
+                            featureFlags?.customMenuLabels
                           )}
                         </span>
                       </span>

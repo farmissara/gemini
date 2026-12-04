@@ -5,6 +5,7 @@ import {
   createStaffInviteEmailRouter,
   isAuthorizedInviteActor,
   resolveInviteSiteOrigin,
+  resolvePublicSiteOrigin,
 } from './staffInviteEmailRoutes.ts';
 
 function fakeReq(headers: Record<string, string>, protocol: 'http' | 'https' = 'https') {
@@ -66,7 +67,7 @@ describe('staff invite email route helpers', () => {
     assert.equal(origin, 'https://portal.baanpakkru.app');
   });
 
-  it('accepts matching host or localhost redirectTo and rejects untrusted cross-origin redirectTo', () => {
+  it('accepts matching host or localhost redirectTo and prefers public proxy origin over loopback host', () => {
     const localOrigin = resolveInviteSiteOrigin(
       fakeReq({ host: 'localhost:3000' }, 'http'),
       'http://localhost:3000/dashboard',
@@ -80,6 +81,20 @@ describe('staff invite email route helpers', () => {
       () => '',
     );
     assert.equal(matchingHostOrigin, 'https://baanpakkru.run.app');
+
+    const proxyOriginWhenHostIsLoopback = resolveInviteSiteOrigin(
+      fakeReq({ host: '127.0.0.1:3000', origin: 'https://ais-dev-demo.run.app' }, 'http'),
+      'https://ais-dev-demo.run.app/',
+      () => '',
+    );
+    assert.equal(proxyOriginWhenHostIsLoopback, 'https://ais-dev-demo.run.app');
+
+    const publicFromHeaders = resolvePublicSiteOrigin(
+      fakeReq({ host: 'localhost:3000', origin: 'https://ais-dev-demo.run.app' }, 'http'),
+      () => '',
+    );
+    assert.equal(publicFromHeaders.siteOrigin, 'https://ais-dev-demo.run.app');
+    assert.equal(publicFromHeaders.source, 'origin');
 
     const fallbackHostOrigin = resolveInviteSiteOrigin(
       fakeReq({ 'x-forwarded-host': 'baanpakkru.run.app, proxy.local', 'x-forwarded-proto': 'https' }),

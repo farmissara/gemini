@@ -35,7 +35,7 @@ Deno.serve(async (request) => {
   const { data: authData, error: authError } = await authClient.auth.getUser(token);
   if (authError || !authData.user) return respond(401, { error: 'Your session is invalid or expired.' });
 
-  let payload: { schoolId?: unknown; studentId?: unknown; email?: unknown };
+  let payload: { schoolId?: unknown; studentId?: unknown; email?: unknown; redirectTo?: unknown };
   try {
     payload = await request.json();
   } catch {
@@ -118,7 +118,18 @@ Deno.serve(async (request) => {
     return respond(500, { error: 'Could not create the student invitation.' });
   }
 
-  const appSiteUrl = Deno.env.get('APP_SITE_URL');
+  const redirectToInput = typeof payload.redirectTo === 'string' && /^https?:\/\//i.test(payload.redirectTo.trim())
+    ? payload.redirectTo.trim()
+    : null;
+  const configuredSiteUrl = Deno.env.get('APP_SITE_URL') || redirectToInput;
+  let appSiteUrl: string | undefined;
+  if (configuredSiteUrl) {
+    try {
+      appSiteUrl = `${new URL(configuredSiteUrl).origin}/`;
+    } catch {
+      appSiteUrl = undefined;
+    }
+  }
   const { error: inviteError } = await serviceClient.auth.admin.inviteUserByEmail(email, {
     ...(appSiteUrl ? { redirectTo: appSiteUrl } : {}),
     data: {

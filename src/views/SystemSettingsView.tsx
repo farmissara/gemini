@@ -46,14 +46,20 @@ import {
   X,
   Gamepad2,
   Phone,
+  ChevronDown,
+  ChevronUp,
+  RotateCcw,
+  Tag,
 } from 'lucide-react';
 import { FutureNavIcon } from '../components/common/FutureIcon';
 import { PageHeader } from '../components/common/PageShell';
-import { AttendanceRecord, Course, GradeRecord, SystemConfig, Student, Teacher, TimetableSlot, AppLanguage, School, CampusGateGeofence, UserRole, SchoolFeatureFlags, AuthUser, PromotionCampaign, OrganizationType } from '../types';
+import { AttendanceRecord, Course, CustomMenuLabelsMap, GradeRecord, SystemConfig, Student, Teacher, TimetableSlot, AppLanguage, School, CampusGateGeofence, UserRole, SchoolFeatureFlags, AuthUser, PromotionCampaign, OrganizationType } from '../types';
 import { getModuleTone } from '../lib/moduleTheme';
 import {
   ORGANIZATION_TYPE_META,
   VALID_ORGANIZATION_TYPES,
+  getCategoryLabelOverride,
+  getNavLabelOverride,
   getOrgTerms,
   normalizeOrganizationType,
 } from '../lib/orgTerminology';
@@ -100,6 +106,7 @@ import {
   applyOrganizationPresetToFlags,
   countEnabledGames,
   getSchoolFeatureFlags,
+  normalizeCustomMenuLabels,
   saveSchoolFeatureFlags,
 } from '../lib/schoolFeatureFlags';
 import { normalizeSelfieRetentionMinutes } from '../lib/selfieCleanupLogic';
@@ -252,6 +259,8 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
     () => externalFeatureFlags || getSchoolFeatureFlags(activeSchool.id, activeSchool.schoolTier || 'level_1')
   );
   const [auditFilter, setAuditFilter] = useState<string>('all');
+  const [showCustomMenuEditor, setShowCustomMenuEditor] = useState(false);
+  const [menuLabelSearch, setMenuLabelSearch] = useState('');
   useEffect(() => {
     setLocalFlags(externalFeatureFlags || getSchoolFeatureFlags(activeSchool.id, activeSchool.schoolTier || 'level_1'));
   }, [activeSchool.id, externalFeatureFlags]);
@@ -1268,6 +1277,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
         autoNotifyMissingCheckinAfterCutoff: attendanceAlertPolicy.autoNotifyMissingCheckinAfterCutoff,
         autoNotifyParentsMissingCheckin: attendanceAlertPolicy.autoNotifyParentsMissingCheckin,
         consecutiveAbsenceAlertDays: attendanceAlertPolicy.consecutiveAbsenceAlertDays,
+        customMenuLabels: normalizeCustomMenuLabels(localFlags.customMenuLabels),
       };
       setLocalFlags(syncedFlags);
       saveSchoolFeatureFlags(activeSchool.id, syncedFlags);
@@ -3094,6 +3104,242 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                   </button>
                 </div>
               </div>
+
+              {/* Custom Menu & Category Labels Editor (Admin / Super Admin) */}
+              {(() => {
+                const CUSTOM_MENU_ITEMS: Array<{
+                  key: string;
+                  kind: 'category' | 'tab';
+                  catOrTabId: string;
+                  baseTh: string;
+                  baseEn: string;
+                }> = [
+                  { key: 'cat:daily_work', kind: 'category', catOrTabId: 'daily_work', baseTh: 'งานประจำวัน & ครู/บุคลากร', baseEn: 'Daily Operations' },
+                  { key: 'cat:academic_setup', kind: 'category', catOrTabId: 'academic_setup', baseTh: 'ทะเบียนและวิชาการ', baseEn: 'Directory & Setup' },
+                  { key: 'cat:student_care', kind: 'category', catOrTabId: 'student_care', baseTh: 'ดูแลผู้เรียน & สวัสดิการ', baseEn: 'Member Care & ID' },
+                  { key: 'cat:administration', kind: 'category', catOrTabId: 'administration', baseTh: 'บริหารจัดการองค์กร', baseEn: 'Administration' },
+                  { key: 'cat:report_monitor', kind: 'category', catOrTabId: 'report_monitor', baseTh: 'รายงาน & ติดตามผล', baseEn: 'Reports & Monitoring' },
+                  { key: 'cat:innovation', kind: 'category', catOrTabId: 'innovation', baseTh: 'นวัตกรรม & AI', baseEn: 'Smart Learning & AI' },
+                  { key: 'dashboard', kind: 'tab', catOrTabId: 'dashboard', baseTh: 'หน้าหลัก', baseEn: 'Overview' },
+                  { key: 'students', kind: 'tab', catOrTabId: 'students', baseTh: 'ทะเบียนนักเรียน', baseEn: 'Student Directory' },
+                  { key: 'teachers', kind: 'tab', catOrTabId: 'teachers', baseTh: 'บุคลากรและครู', baseEn: 'Faculty & Staff' },
+                  { key: 'courses', kind: 'tab', catOrTabId: 'courses', baseTh: 'รายวิชา & หลักสูตร', baseEn: 'Courses & Curriculum' },
+                  { key: 'timetable', kind: 'tab', catOrTabId: 'timetable', baseTh: 'ตารางเรียน & ปฏิทิน', baseEn: 'Timetable & Calendar' },
+                  { key: 'attendance', kind: 'tab', catOrTabId: 'attendance', baseTh: 'เช็คชื่อเข้า/ออก', baseEn: 'Attendance Check-in' },
+                  { key: 'gradebook', kind: 'tab', catOrTabId: 'gradebook', baseTh: 'บันทึกคะแนน & ประเมินผล', baseEn: 'Gradebook & Assessment' },
+                  { key: 'homework', kind: 'tab', catOrTabId: 'homework', baseTh: 'การบ้าน & งานมอบหมาย', baseEn: 'Homework & Tasks' },
+                  { key: 'central_exam_hub', kind: 'tab', catOrTabId: 'central_exam_hub', baseTh: 'คลังข้อสอบกลาง', baseEn: 'Assessment Hub' },
+                  { key: 'announcements', kind: 'tab', catOrTabId: 'announcements', baseTh: 'ข่าวสาร & ประกาศ', baseEn: 'Announcements' },
+                  { key: 'parent_chat', kind: 'tab', catOrTabId: 'parent_chat', baseTh: 'แชทประสานงาน', baseEn: 'Coordinator Chat' },
+                  { key: 'behavior_sdq', kind: 'tab', catOrTabId: 'behavior_sdq', baseTh: 'พฤติกรรม & ความประพฤติ', baseEn: 'Conduct & Behavior' },
+                  { key: 'infirmary', kind: 'tab', catOrTabId: 'infirmary', baseTh: 'ห้องพยาบาล & สวัสดิการ', baseEn: 'First Aid & Wellness' },
+                  { key: 'student_id_cards', kind: 'tab', catOrTabId: 'student_id_cards', baseTh: 'บัตรประจำตัวดิจิทัล', baseEn: 'Digital ID Card' },
+                  { key: 'tuition_billing', kind: 'tab', catOrTabId: 'tuition_billing', baseTh: 'การเงิน & ใบเสร็จ e-Receipt', baseEn: 'Billing & e-Receipt' },
+                  { key: 'school_operations', kind: 'tab', catOrTabId: 'school_operations', baseTh: 'คลังสื่อ พัสดุ & รับสมัคร', baseEn: 'Docs, Assets & Recruitment' },
+                  { key: 'realtime_daily', kind: 'tab', catOrTabId: 'realtime_daily', baseTh: 'ภาพรวมลงเวลา (Live)', baseEn: 'Real-Time Daily Ops' },
+                  { key: 'executive_monitor', kind: 'tab', catOrTabId: 'executive_monitor', baseTh: 'แดชบอร์ดผู้บริหาร', baseEn: 'Executive Dashboard' },
+                  { key: 'executive_warning', kind: 'tab', catOrTabId: 'executive_warning', baseTh: 'เฝ้าระวังกลุ่มเสี่ยง (EWS)', baseEn: 'Risk Monitor (EWS)' },
+                  { key: 'portfolio', kind: 'tab', catOrTabId: 'portfolio', baseTh: 'แฟ้มผลงาน & เกียรติบัตร', baseEn: 'Portfolio & Certificates' },
+                  { key: 'system_settings', kind: 'tab', catOrTabId: 'system_settings', baseTh: 'ตั้งค่า & ศูนย์ควบคุม', baseEn: 'System Settings' },
+                ];
+                const currentCustomLabels: CustomMenuLabelsMap = localFlags.customMenuLabels || {};
+                const customizedCount = Object.keys(normalizeCustomMenuLabels(currentCustomLabels) || {}).length;
+                const q = menuLabelSearch.trim().toLowerCase();
+                const resolvedRows = CUSTOM_MENU_ITEMS.map((item) => {
+                  const defaultTh =
+                    item.kind === 'category'
+                      ? getCategoryLabelOverride(item.catOrTabId, activeOrgType, 'th', item.baseTh, null)
+                      : getNavLabelOverride(item.catOrTabId, activeOrgType, 'th', item.baseTh, currentRole, null);
+                  const defaultEn =
+                    item.kind === 'category'
+                      ? getCategoryLabelOverride(item.catOrTabId, activeOrgType, 'en', item.baseEn, null)
+                      : getNavLabelOverride(item.catOrTabId, activeOrgType, 'en', item.baseEn, currentRole, null);
+                  const customVal = currentCustomLabels[item.key] || {};
+                  return { ...item, defaultTh, defaultEn, customTh: customVal.th || '', customEn: customVal.en || '' };
+                }).filter((row) => {
+                  if (!q) return true;
+                  return [row.key, row.defaultTh, row.defaultEn, row.customTh, row.customEn]
+                    .some((v) => v.toLowerCase().includes(q));
+                });
+
+                const updateCustomMenuEntry = (key: string, field: 'th' | 'en', value: string) => {
+                  setLocalFlags((prev) => {
+                    const prevMap = { ...(prev.customMenuLabels || {}) };
+                    const existing = { ...(prevMap[key] || {}) };
+                    if (value) {
+                      existing[field] = value;
+                    } else {
+                      delete existing[field];
+                    }
+                    if (!existing.th?.trim() && !existing.en?.trim()) {
+                      delete prevMap[key];
+                    } else {
+                      prevMap[key] = existing;
+                    }
+                    return {
+                      ...prev,
+                      customMenuLabels: Object.keys(prevMap).length > 0 ? prevMap : undefined,
+                    };
+                  });
+                };
+
+                const persistCustomMenuLabels = (nextMap?: CustomMenuLabelsMap) => {
+                  const nextFlags: SchoolFeatureFlags = {
+                    ...localFlags,
+                    customMenuLabels: normalizeCustomMenuLabels(nextMap),
+                  };
+                  setLocalFlags(nextFlags);
+                  saveSchoolFeatureFlags(activeSchool.id, nextFlags);
+                  onUpdateFeatureFlags?.(nextFlags);
+                  setSaveSuccess(true);
+                  setTimeout(() => setSaveSuccess(false), 3000);
+                };
+
+                return (
+                  <div className="pt-4 border-t border-[var(--color-border)] space-y-3">
+                    <button
+                      type="button"
+                      onClick={() => setShowCustomMenuEditor((prev) => !prev)}
+                      className="w-full flex items-center justify-between gap-3 text-left rounded-xl p-2.5 bg-[var(--color-card-subtle)] hover:bg-[var(--color-primary-light)]/40 border border-[var(--color-border)] transition cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Tag className="w-4 h-4 text-[var(--color-primary-text)] shrink-0" />
+                          <span className="text-xs font-bold text-[var(--color-text-title)]">
+                            {lang === 'th' ? 'ปรับแต่งชื่อเมนู & หมวดหมู่ด้วยตนเอง (Custom Menu Labels)' : 'Customize Menu & Category Names'}
+                          </span>
+                          {customizedCount > 0 && (
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--color-primary)] text-white text-[10px] font-bold">
+                              {lang === 'th' ? `ปรับแต่งแล้ว ${customizedCount} รายการ` : `${customizedCount} customized`}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-[var(--color-text-muted)] mt-0.5">
+                          {lang === 'th'
+                            ? 'Admin สามารถเปลี่ยนชื่อเมนูและหมวดหมู่ในแถบข้าง ค้นหาด่วน และแถบล่างมือถือได้เองทั้งภาษาไทยและอังกฤษ (เว้นว่างเพื่อใช้ชื่ออัตโนมัติตามประเภทองค์กร)'
+                            : 'Customize sidebar, search palette, and mobile navigation labels in Thai and English. Leave blank to use automatic organization terminology.'}
+                        </p>
+                      </div>
+                      {showCustomMenuEditor ? (
+                        <ChevronUp className="w-4 h-4 text-[var(--color-text-muted)] shrink-0" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4 text-[var(--color-text-muted)] shrink-0" />
+                      )}
+                    </button>
+
+                    {showCustomMenuEditor && (
+                      <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)]/50 p-3.5 space-y-3">
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                          <div className="relative flex-1">
+                            <Search className="w-3.5 h-3.5 text-[var(--color-text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <input
+                              type="text"
+                              value={menuLabelSearch}
+                              onChange={(e) => setMenuLabelSearch(e.target.value)}
+                              placeholder={lang === 'th' ? 'ค้นหาชื่อเมนูหรือหมวดหมู่ที่ต้องการแก้ไข...' : 'Filter menus or categories...'}
+                              className="w-full h-8 pl-8 pr-3 text-xs rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-title)] placeholder:text-[var(--color-text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/25"
+                            />
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              disabled={customizedCount === 0}
+                              onClick={() => persistCustomMenuLabels(undefined)}
+                              className="btn-tool-neutral h-8 px-2.5 text-[11px] disabled:opacity-45"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              <span>{lang === 'th' ? 'รีเซ็ตทั้งหมด' : 'Reset All'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => persistCustomMenuLabels(localFlags.customMenuLabels)}
+                              className="btn-action-primary h-8 px-3 text-[11px]"
+                            >
+                              <Save className="w-3.5 h-3.5" />
+                              <span>{lang === 'th' ? 'บันทึกชื่อเมนู' : 'Save Menu Labels'}</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="max-h-[340px] overflow-y-auto pr-1 space-y-2">
+                          {resolvedRows.map((row) => {
+                            const hasCustom = Boolean(row.customTh.trim() || row.customEn.trim());
+                            return (
+                              <div
+                                key={row.key}
+                                className={`grid grid-cols-1 lg:grid-cols-12 gap-2 items-center p-2.5 rounded-lg border text-xs ${
+                                  hasCustom
+                                    ? 'border-[var(--color-primary)]/45 bg-[var(--color-primary-light)]/25'
+                                    : 'border-[var(--color-border)] bg-[var(--color-card)]'
+                                }`}
+                              >
+                                <div className="lg:col-span-4 min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="px-1.5 py-0.5 rounded bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[9px] font-bold uppercase text-[var(--color-text-muted)] shrink-0">
+                                      {row.kind === 'category' ? (lang === 'th' ? 'หมวด' : 'GROUP') : (lang === 'th' ? 'เมนู' : 'MENU')}
+                                    </span>
+                                    <span className="font-semibold text-[var(--color-text-title)] truncate">
+                                      {lang === 'th' ? row.defaultTh : row.defaultEn}
+                                    </span>
+                                  </div>
+                                  <p className="text-[10px] text-[var(--color-text-muted)] font-mono truncate mt-0.5">
+                                    {row.key} · {lang === 'th' ? row.defaultEn : row.defaultTh}
+                                  </p>
+                                </div>
+
+                                <div className="lg:col-span-3">
+                                  <input
+                                    type="text"
+                                    maxLength={60}
+                                    value={row.customTh}
+                                    onChange={(e) => updateCustomMenuEntry(row.key, 'th', e.target.value)}
+                                    placeholder={`TH: ${row.defaultTh}`}
+                                    aria-label={`ชื่อภาษาไทย ${row.key}`}
+                                    className="w-full h-8 px-2.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs text-[var(--color-text-title)] placeholder:text-[var(--color-text-muted)] focus:outline-none focus:bg-[var(--color-card)] focus:ring-2 focus:ring-[var(--color-primary)]/25"
+                                  />
+                                </div>
+
+                                <div className="lg:col-span-4">
+                                  <input
+                                    type="text"
+                                    maxLength={60}
+                                    value={row.customEn}
+                                    onChange={(e) => updateCustomMenuEntry(row.key, 'en', e.target.value)}
+                                    placeholder={`EN: ${row.defaultEn}`}
+                                    aria-label={`English label ${row.key}`}
+                                    className="w-full h-8 px-2.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-xs text-[var(--color-text-title)] placeholder:text-[var(--color-text-muted)] focus:outline-none focus:bg-[var(--color-card)] focus:ring-2 focus:ring-[var(--color-primary)]/25"
+                                  />
+                                </div>
+
+                                <div className="lg:col-span-1 flex justify-end">
+                                  <button
+                                    type="button"
+                                    disabled={!hasCustom}
+                                    onClick={() => {
+                                      setLocalFlags((prev) => {
+                                        const prevMap = { ...(prev.customMenuLabels || {}) };
+                                        delete prevMap[row.key];
+                                        return {
+                                          ...prev,
+                                          customMenuLabels: Object.keys(prevMap).length > 0 ? prevMap : undefined,
+                                        };
+                                      });
+                                    }}
+                                    title={lang === 'th' ? 'คืนค่าเริ่มต้น' : 'Reset'}
+                                    className="p-1.5 rounded-lg text-[var(--color-text-muted)] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-25 cursor-pointer transition"
+                                  >
+                                    <RotateCcw className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </section>
           )}
 

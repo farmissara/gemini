@@ -2,6 +2,7 @@ import express, { Router, type Request, type Response } from 'express';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { consumeDistributedRateLimit, type EnvReader } from './rateLimiter.ts';
 import { getRequestId, logStructured } from './observability.ts';
+import { resolvePublicSiteOrigin } from './staffInviteEmailRoutes.ts';
 
 function getClients(getEnv: EnvReader, token: string) {
   const url = getEnv('SUPABASE_URL') || getEnv('VITE_SUPABASE_URL');
@@ -142,6 +143,11 @@ async function resolvePortalUserId(
 export function createSessionRouter(getEnv: EnvReader) {
   const router = Router();
   router.use(express.json({ limit: '16kb' }));
+
+  router.get('/site-config', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(resolvePublicSiteOrigin(req, getEnv));
+  });
 
   router.post('/portal-sign-in', async (req: Request, res: Response) => {
     const clients = getAnonAndAdminClients(getEnv);

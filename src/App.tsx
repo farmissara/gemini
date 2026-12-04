@@ -689,6 +689,7 @@ export const App: React.FC = () => {
       onClose={() => setShowCommandPalette(false)}
       lang={prefs.lang}
       currentRole={data.currentRole}
+      organizationType={data.activeSchool?.organizationType}
       isSuperAdminSchoolView={data.isSuperAdminSchoolView}
       featureFlags={scope.activeFeatureFlags}
       currentUser={data.currentUser}
@@ -1402,6 +1403,8 @@ export const App: React.FC = () => {
           currentTab={nav.currentTab}
           activeFeatureFlags={scope.activeFeatureFlags}
           schoolPermissions={scope.schoolPermissions}
+          organizationType={activeOrgType}
+          lang={prefs.lang}
           onChangeProgramMode={nav.handleChangeProgramMode}
           onNavigateTab={nav.navigateToAppTab}
           onOpenProfileModal={() => setShowProfileModal(true)}
