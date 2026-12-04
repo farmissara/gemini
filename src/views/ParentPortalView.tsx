@@ -551,7 +551,7 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
           className="seg-tab-btn px-3.5 py-1.5 text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
         >
           <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-          <span>ติดต่อ{terms.leader} &amp; นัดหมาย</span>
+          <span>{isSchool ? 'ติดต่อครู & นัดหมาย' : `ติดต่อ${terms.leader} & นัดหมาย`}</span>
         </button>
       </div>
 
