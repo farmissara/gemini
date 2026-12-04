@@ -30,7 +30,7 @@ export default defineConfig(() => {
           theme_color: '#1e40af',
           background_color: '#ffffff',
           display: 'standalone',
-          start_url: '/',
+          start_url: '/?source=pwa',
           scope: '/',
           orientation: 'portrait-primary',
           icons: [

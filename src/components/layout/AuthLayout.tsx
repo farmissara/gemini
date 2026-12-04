@@ -7,6 +7,8 @@ import {
   Building2,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Eye,
   EyeOff,
@@ -54,6 +56,7 @@ import {
   type EnrolledBiometricPasskey,
   type WebAuthnSupportInfo,
 } from '../../lib/webAuthn';
+import { usePWAInstall } from '../../hooks/usePWAInstall';
 import { PWAInstallButton } from '../PWAInstallButton';
 import { BaanPakKruLogo } from '../common/BaanPakKruLogo';
 import { FutureIconBadge, FutureNavIcon } from '../common/FutureIcon';
@@ -325,6 +328,8 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
   setThemePalette,
 }) => {
   // Primary Auth State
+  const { isInstalled: isStandaloneApp } = usePWAInstall();
+  const [showMobileShowcase, setShowMobileShowcase] = useState(false);
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [registerStep, setRegisterStep] = useState<1 | 2>(1);
   const [loginMethod, setLoginMethod] = useState<'email' | 'portal'>('email');
@@ -574,7 +579,14 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
     setPortalCodeInput('');
     setLoginMethod('email');
     if (typeof window !== 'undefined') {
-      const cleanUrl = `${window.location.pathname}${window.location.hash}`;
+      const currentParams = new URLSearchParams(window.location.search);
+      const preserved = new URLSearchParams();
+      for (const key of ['source', 'app', 'standalone'] as const) {
+        const val = currentParams.get(key);
+        if (val) preserved.set(key, val);
+      }
+      const nextQuery = preserved.toString();
+      const cleanUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`;
       window.history.replaceState({}, '', cleanUrl);
     }
   };
@@ -1057,10 +1069,10 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
               className="flex items-center gap-2.5 text-lg font-extrabold tracking-tight text-[var(--color-text-title)] whitespace-nowrap shrink-0"
             >
               <BaanPakKruLogo size={32} brandVariant={effectiveBrand.brandKey} />
-              <span className="hidden sm:inline">{effectiveBrand.brandName}</span>
+              <span className={isStandaloneApp ? 'inline truncate' : 'hidden sm:inline'}>{effectiveBrand.brandName}</span>
             </a>
 
-            {!portalSchool && (
+            {!portalSchool && !isStandaloneApp && (
               <div
                 role="group"
                 aria-label={lang === 'th' ? 'เลือกโหมดแบรนด์ตลาด' : 'Select organization mode'}
@@ -1093,7 +1105,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
           </div>
 
           <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-            <PWAInstallButton lang={lang} variant="nav" compactOnMobile />
+            {!isStandaloneApp && <PWAInstallButton lang={lang} variant="nav" compactOnMobile />}
 
             <div className="inline-flex h-9 items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] divide-x divide-[var(--color-border)] overflow-hidden shadow-2xs">
               <button
@@ -1216,22 +1228,41 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
           className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_60%_50%_at_15%_15%,color-mix(in_srgb,var(--color-primary)_10%,transparent),transparent_70%),radial-gradient(ellipse_50%_45%_at_85%_85%,color-mix(in_srgb,var(--tone-2)_8%,transparent),transparent_70%)]"
         />
 
-        <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-10 lg:py-12">
-          {/* Clean Mobile Title */}
-          <div className="mb-5 lg:hidden space-y-1.5">
-            <p className="text-[11px] font-bold tracking-wide text-[var(--color-primary-text)]">
-              {lang === 'th' ? activeHeroMedia.eyebrowTh : activeHeroMedia.eyebrowEn}
-            </p>
-            <h1 className="text-[1.65rem] font-extrabold leading-[1.16] tracking-tight text-[var(--color-text-title)] text-balance">
-              {lang === 'th' ? activeHeroMedia.headlineTh : activeHeroMedia.headlineEn}
-            </h1>
-          </div>
+        <div
+          className={`mx-auto w-full px-4 sm:px-6 ${
+            isStandaloneApp
+              ? 'max-w-[31rem] py-5 sm:py-10'
+              : 'max-w-7xl py-6 sm:py-10 lg:px-10 lg:py-12'
+          }`}
+        >
+          {/* Tablet-only Context Heading (mobile opens straight onto Auth Card without hero clutter) */}
+          {!isStandaloneApp && (
+            <div className="mb-5 hidden md:block lg:hidden space-y-1.5">
+              <p className="text-[11px] font-bold tracking-wide text-[var(--color-primary-text)]">
+                {lang === 'th' ? activeHeroMedia.eyebrowTh : activeHeroMedia.eyebrowEn}
+              </p>
+              <h1 className="text-[1.65rem] font-extrabold leading-[1.16] tracking-tight text-[var(--color-text-title)] text-balance">
+                {lang === 'th' ? activeHeroMedia.headlineTh : activeHeroMedia.headlineEn}
+              </h1>
+            </div>
+          )}
 
-          <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[1.12fr_0.88fr] lg:gap-12 xl:gap-14">
+          <div
+            className={
+              isStandaloneApp
+                ? 'w-full'
+                : 'grid grid-cols-1 items-start gap-8 lg:grid-cols-[1.12fr_0.88fr] lg:gap-12 xl:gap-14'
+            }
+          >
             {/* LEFT COLUMN: Context-Switching Editorial Showcase + Live SaaS Previews + 4-Role Clarity */}
-            <div className="order-2 lg:order-1 space-y-5 min-w-0">
-              {/* Interactive 4-Organization Context Switcher (when not locked to URL portal) */}
-              {!portalSchool && (
+            {!isStandaloneApp && (
+              <div
+                className={`order-2 lg:order-1 space-y-5 min-w-0 ${
+                  showMobileShowcase ? 'block' : 'hidden md:block'
+                }`}
+              >
+                {/* Interactive 4-Organization Context Switcher (when not locked to URL portal) */}
+                {!portalSchool && (
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
@@ -1428,10 +1459,17 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                   ))}
                 </div>
               </div>
-            </div>
+              </div>
+            )}
 
             {/* RIGHT COLUMN: Calm Auth Card */}
-            <div className="order-1 lg:order-2 w-full max-w-[29rem] mx-auto lg:ml-auto lg:mr-0">
+            <div
+              className={
+                isStandaloneApp
+                  ? 'w-full max-w-[29rem] mx-auto'
+                  : 'order-1 lg:order-2 w-full max-w-[29rem] mx-auto lg:ml-auto lg:mr-0'
+              }
+            >
               <div className="overflow-hidden rounded-[1.75rem] border border-[var(--color-border)] bg-[var(--color-card)] shadow-[0_24px_72px_-32px_rgba(37,99,235,0.22)]">
                   {inviteIdParam ? (
                     <>
@@ -2279,34 +2317,102 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                     </>
                   )}
                 </div>
+
+                {/* Standalone App: Quiet Mode Switcher when not scoped to a single org portal */}
+                {isStandaloneApp && !portalSchool && (
+                  <div className="mt-4 flex items-center justify-center">
+                    <div
+                      role="group"
+                      aria-label={lang === 'th' ? 'เลือกโหมดแอป' : 'Select app workspace mode'}
+                      className="inline-flex items-center rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-0.5 text-[11px] shadow-2xs"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleSelectMarketBrand('baanpakkru')}
+                        className={`px-3 py-1.5 rounded-lg font-bold transition cursor-pointer whitespace-nowrap ${
+                          effectiveBrand.brandKey === 'baanpakkru'
+                            ? 'bg-[var(--color-primary)] text-white shadow-2xs'
+                            : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+                        }`}
+                      >
+                        {lang === 'th' ? 'สถานศึกษา · บ้านพักครู' : 'Schools · BaanPakKru'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectMarketBrand('orgverse')}
+                        className={`px-3 py-1.5 rounded-lg font-bold transition cursor-pointer whitespace-nowrap ${
+                          effectiveBrand.brandKey === 'orgverse'
+                            ? 'bg-emerald-600 text-white shadow-2xs'
+                            : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+                        }`}
+                      >
+                        {lang === 'th' ? 'บริษัท / องค์กร · OrgVerse' : 'Org / SME · OrgVerse'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Mobile Web Browser (< md): Single Quiet Expandable Showcase Trigger Below Auth Card */}
+                {!isStandaloneApp && (
+                  <div className="mt-4 md:hidden flex justify-center">
+                    <button
+                      type="button"
+                      onClick={() => setShowMobileShowcase((prev) => !prev)}
+                      aria-expanded={showMobileShowcase}
+                      className="inline-flex items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-4 py-2.5 text-xs font-semibold text-[var(--color-text-title)] hover:bg-[var(--color-card-subtle)] transition cursor-pointer shadow-2xs"
+                    >
+                      <Film className="w-3.5 h-3.5 text-[var(--color-primary-text)] shrink-0" />
+                      <span>
+                        {showMobileShowcase
+                          ? lang === 'th'
+                            ? 'ซ่อนภาพรวมระบบและวิดีโอโมดูล'
+                            : 'Hide product preview & videos'
+                          : lang === 'th'
+                            ? 'ดูภาพรวมระบบและวิดีโอแนะนำโมดูล'
+                            : 'Explore features & module videos'}
+                      </span>
+                      {showMobileShowcase ? (
+                        <ChevronUp className="w-3.5 h-3.5 text-[var(--color-text-muted)] shrink-0" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5 text-[var(--color-text-muted)] shrink-0" />
+                      )}
+                    </button>
+                  </div>
+                )}
               </div>
           </div>
 
-          <ModuleVideoShowcase
-            organizationType={activeContextOrgType}
-            brandName={effectiveBrand.brandName}
-            lang={lang}
-            selectedModuleId={selectedVideoModuleId}
-            onSelectModuleId={setSelectedVideoModuleId}
-          />
+          {!isStandaloneApp && (
+            <div className={showMobileShowcase ? 'block' : 'hidden md:block'}>
+              <ModuleVideoShowcase
+                organizationType={activeContextOrgType}
+                brandName={effectiveBrand.brandName}
+                lang={lang}
+                selectedModuleId={selectedVideoModuleId}
+                onSelectModuleId={setSelectedVideoModuleId}
+              />
+            </div>
+          )}
         </div>
       </main>
 
-      {/* Quiet 1-Line Footer */}
-      <footer className="border-t border-[var(--color-border)]/70 bg-[var(--color-card)]/60 py-4">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 sm:px-6 lg:px-10 text-xs text-[var(--color-text-muted)]">
-          <span>
-            <strong className="font-bold text-[var(--color-text-title)]">{effectiveBrand.brandName}</strong> ·{' '}
-            {lang === 'th' ? effectiveBrand.subtitleTh : effectiveBrand.subtitleEn}
-          </span>
-          <span className="flex items-center gap-1.5">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+      {/* Quiet 1-Line Footer (hidden in installed standalone app mode) */}
+      {!isStandaloneApp && (
+        <footer className="border-t border-[var(--color-border)]/70 bg-[var(--color-card)]/60 py-4">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 sm:px-6 lg:px-10 text-xs text-[var(--color-text-muted)]">
             <span>
-              {lang === 'th' ? `แยกข้อมูลอิสระราย${orgTerms.orgUnit} (PDPA)` : `Tenant-Scoped Privacy (PDPA)`}
+              <strong className="font-bold text-[var(--color-text-title)]">{effectiveBrand.brandName}</strong> ·{' '}
+              {lang === 'th' ? effectiveBrand.subtitleTh : effectiveBrand.subtitleEn}
             </span>
-          </span>
-        </div>
-      </footer>
+            <span className="flex items-center gap-1.5">
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span>
+                {lang === 'th' ? `แยกข้อมูลอิสระราย${orgTerms.orgUnit} (PDPA)` : `Tenant-Scoped Privacy (PDPA)`}
+              </span>
+            </span>
+          </div>
+        </footer>
+      )}
 
       {/* Modal: Forgot / Reset Password (Privacy-Safe, No Personal Admin Email Leak) */}
       <BaseModal
