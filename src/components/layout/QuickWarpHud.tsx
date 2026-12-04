@@ -170,9 +170,12 @@ export const QuickWarpMenu: React.FC<QuickWarpMenuProps> = ({
   const isIsland = variant === 'island';
   const isCompact = variant === 'compact';
 
+  const hasDisplayUtility = /(?:^|\s)(?:hidden|block|inline-block|inline|flex|inline-flex|grid|inline-grid)(?:\s|$)/.test(className);
+  const displayCls = hasDisplayUtility ? '' : 'inline-flex ';
+
   const containerCls = isIsland
-    ? 'inline-flex items-center gap-0.5 rounded-xl bg-[#111B33] border border-white/12 p-0.5'
-    : 'inline-flex items-center gap-0.5 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] p-0.5';
+    ? `${displayCls}items-center gap-0.5 rounded-xl bg-[#111B33] border border-white/12 p-0.5`
+    : `${displayCls}items-center gap-0.5 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] p-0.5`;
 
   return (
     <nav
@@ -315,7 +318,8 @@ export const CentralHudTelemetry: React.FC<CentralHudTelemetryProps> = ({
     </>
   );
 
-  const layoutCls = `inline-flex items-center ${
+  const hasDisplayUtility = /(?:^|\s)(?:hidden|block|inline-block|inline|flex|inline-flex|grid|inline-grid)(?:\s|$)/.test(className);
+  const layoutCls = `${hasDisplayUtility ? '' : 'inline-flex '}items-center ${
     isCompact ? 'gap-1.5 px-1.5 h-7 text-[11px]' : 'gap-2 px-2.5 h-8 text-xs'
   } rounded-xl font-mono font-bold tabular-nums whitespace-nowrap shrink-0 transition ${baseTone} ${className}`.trim();
 

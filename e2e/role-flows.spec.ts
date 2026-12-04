@@ -293,6 +293,14 @@ async function installRoleSessionStubs(
     });
   });
 
+  await page.route('**/api/attendance/**', async (route) => {
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ok: true, cleaned: 0 }),
+    });
+  });
+
   await page.route('**/api/telemetry/**', async (route) => {
     return route.fulfill({
       status: 200,
