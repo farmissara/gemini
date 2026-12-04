@@ -445,7 +445,7 @@ export const FocusToolbar: React.FC<FocusToolbarProps> = ({
   const homeTargetTab: NavTab = isDeveloperPlatformMode ? 'super_admin_console' : 'dashboard';
   const canGoHome = programMode !== 'school_erp' || currentTab !== homeTargetTab;
   const activeTone = getModuleTone(currentTab);
-  const activeGroupMeta = getModuleGroupMeta(currentTab);
+  const activeGroupMeta = getModuleGroupMeta(currentTab, organizationType);
 
   return (
     <div

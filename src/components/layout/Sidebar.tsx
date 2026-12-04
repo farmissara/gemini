@@ -1421,7 +1421,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {visibleCategories.map((cat) => {
                 const isCollapsed = isCategoryCollapsed(cat.id);
                 const catTone = getCategoryTone(cat.id);
-                const catMeta = getCategoryGroupMeta(cat.id);
+                const catMeta = getCategoryGroupMeta(cat.id, organizationType);
                 const hasActiveChild = cat.items.some((i) => i.id === resolvedSidebarActiveTab);
                 const CategoryIcon = cat.icon;
                 const alertBadge = cat.items.find(

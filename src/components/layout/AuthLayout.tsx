@@ -4,7 +4,6 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
-  BookOpen,
   Building2,
   Check,
   CheckCircle2,
@@ -16,10 +15,10 @@ import {
   GraduationCap,
   Info,
   KeyRound,
+  Landmark,
   Lock,
   Mail,
   Moon,
-  QrCode,
   School as SchoolIcon,
   Send,
   ShieldCheck,
@@ -61,11 +60,205 @@ import { THAI_PROVINCES } from '../../data/thaiProvinces';
 import {
   type BrandKey,
   getOrgTerms,
+  getRoleDetailMeta,
   ORGANIZATION_TYPE_META,
   resolveBrandIdentity,
   VALID_ORGANIZATION_TYPES,
 } from '../../lib/orgTerminology';
 import heroClassroomImage from '../../assets/images/hero_classroom_teacher_students_1793958712620.jpg';
+import heroCorporateImage from '../../assets/images/hero_corporate_office_1796382281541.jpg';
+import heroGovernmentImage from '../../assets/images/hero_government_civic_1796382286219.jpg';
+import heroTrainingImage from '../../assets/images/hero_training_workshop_1796382282301.jpg';
+
+interface ShowcaseCardSpec {
+  tab: string;
+  tone: 'tone-1' | 'tone-2' | 'tone-3' | 'tone-6';
+  titleTh: string;
+  titleEn: string;
+  metricTh: string;
+  metricEn: string;
+  metricLabelTh: string;
+  metricLabelEn: string;
+  bulletsTh: [string, string];
+  bulletsEn: [string, string];
+}
+
+const ORG_SHOWCASE_MEDIA: Record<
+  OrganizationType,
+  {
+    image: string;
+    eyebrowTh: string;
+    eyebrowEn: string;
+    headlineTh: string;
+    headlineEn: string;
+    bodyTh: string;
+    bodyEn: string;
+    captionTh: string;
+    captionEn: string;
+    badgeTh: string;
+    badgeEn: string;
+  }
+> = {
+  school: {
+    image: heroClassroomImage,
+    eyebrowTh: 'ระบบบริหารสถานศึกษา · บ้านพักครู · แยกข้อมูลรายโรงเรียน',
+    eyebrowEn: 'School Operations · BaanPakKru · School-Level PDPA',
+    headlineTh: 'งานโรงเรียนครบในที่เดียว คืนเวลาการสอนให้คุณครู',
+    headlineEn: 'School work in one calm place, giving teachers back their time',
+    bodyTh: 'รวมงานวิชาการ ปพ.5 เช็คชื่อ QR·GPS และดูแลผู้เรียน สำหรับผู้บริหาร คุณครู นักเรียน และผู้ปกครอง',
+    bodyEn: 'Academics, QR·GPS attendance, and student care unified for leaders, teachers, students, and parents.',
+    captionTh: 'สภาพแวดล้อมสำหรับโรงเรียนและสถานศึกษา · แยกฐานข้อมูลรายโรงเรียน (PDPA)',
+    captionEn: 'Built for K–12 schools & colleges · School-isolated PDPA workspace',
+    badgeTh: 'วิชาการ · ปพ.5',
+    badgeEn: 'Academics & Care',
+  },
+  company: {
+    image: heroCorporateImage,
+    eyebrowTh: 'OrgVerse · แพลตฟอร์ม HR เงินเดือน กะงาน OT & ผลงานองค์กร',
+    eyebrowEn: 'OrgVerse · Workforce, Shifts, OT, Payroll & KPI Suite',
+    headlineTh: 'คุมกะงาน OT เงินเดือน ภาษี และ KPI โบนัส ในระบบเดียว',
+    headlineEn: 'Unify shifts, OT, payroll, statutory funds, and KPI bonuses',
+    bodyTh: 'ลงเวลา GPS/QR จัดกะงาน อนุมัติใบลา-OT คำนวณเงินเดือน/ปกส./PVD และประเมิน KPI ปรับเงินเดือนครบวงจร',
+    bodyEn: 'GPS/QR attendance, shift & OT approval, payroll/SSO/PVD deductions, benefits, and KPI merit cycles.',
+    captionTh: 'สภาพแวดล้อมสำหรับบริษัทเอกชนและทีมปฏิบัติการ · แยกฐานข้อมูลรายองค์กร',
+    captionEn: 'Built for private enterprises & SMEs · Tenant-isolated workspace',
+    badgeTh: 'HR · OT · Payroll',
+    badgeEn: 'HR · OT · Payroll',
+  },
+  government: {
+    image: heroGovernmentImage,
+    eyebrowTh: 'OrgVerse · ระบบบริหารกำลังคนภาครัฐ หน่วยงานราชการ & อปท.',
+    eyebrowEn: 'OrgVerse · Public Sector Workforce & Agency Operations',
+    headlineTh: 'บริหารกำลังคน กอง/ฝ่าย ลงเวลา และเอกสารราชการอย่างโปร่งใส',
+    headlineEn: 'Transparent workforce, timekeeping, payroll, and agency records',
+    bodyTh: 'ลงเวลาปฏิบัติราชการ GPS จัดเวร/OT อนุมัติใบลาตามสายบังคับบัญชา กบข./กสจ. สารบรรณ และครุภัณฑ์',
+    bodyEn: 'GPS official timekeeping, duty shifts, chain-of-command e-leave, pension funds, archives, and assets.',
+    captionTh: 'สภาพแวดล้อมสำหรับหน่วยงานราชการ เทศบาล อบต. และ อปท.',
+    captionEn: 'Built for government bureaus and local municipal agencies',
+    badgeTh: 'ราชการ · กบข. · สารบรรณ',
+    badgeEn: 'Public Sector HR',
+  },
+  training_center: {
+    image: heroTrainingImage,
+    eyebrowTh: 'OrgVerse · แพลตฟอร์มบริหารสถาบันฝึกอบรมและพัฒนาทักษะ',
+    eyebrowEn: 'OrgVerse · Training Institute, Cohorts & LMS Platform',
+    headlineTh: 'จัดการหลักสูตร รอบอบรม วิทยากร และเกียรติบัตรครบจบที่เดียว',
+    headlineEn: 'Run cohorts, instructors, LMS exams, and certificates cleanly',
+    bodyTh: 'เช็คชื่อเข้าอบรม QR·GPS จัดรอบสอน สั่งเวิร์กชอป คลังข้อสอบ บิล PromptPay และออกวุฒิบัตรดิจิทัล',
+    bodyEn: 'QR·GPS check-in, instructor scheduling, LMS workshops, exam hub, PromptPay billing, and certificates.',
+    captionTh: 'สภาพแวดล้อมสำหรับศูนย์ฝึกอบรม สถาบันพัฒนาทักษะ และกวดวิชา',
+    captionEn: 'Built for training centers, bootcamps, and skill academies',
+    badgeTh: 'หลักสูตร · LMS · วุฒิบัตร',
+    badgeEn: 'Cohorts & LMS',
+  },
+};
+
+const ORG_SHOWCASE_CARDS: Record<OrganizationType, [ShowcaseCardSpec, ShowcaseCardSpec]> = {
+  school: [
+    {
+      tab: 'gradebook',
+      tone: 'tone-1',
+      titleTh: 'สมุดคะแนน ปพ.5 & วัดผล',
+      titleEn: 'Gradebook & Transcripts',
+      metricTh: 'ปพ.1–ปพ.6',
+      metricEn: 'GPA Auto',
+      metricLabelTh: 'คำนวณเกรด & ตัวชี้วัดอัตโนมัติ',
+      metricLabelEn: 'Automated scoring & indicators',
+      bulletsTh: ['สรุปผลรายวิชาและส่งออกเอกสาร สพฐ.', 'แจ้งเตือนคะแนนสำคัญถึงผู้ปกครอง'],
+      bulletsEn: ['Auto-calculate grades & standard reports', 'Notify parents when scores are posted'],
+    },
+    {
+      tab: 'attendance',
+      tone: 'tone-2',
+      titleTh: 'เช็คชื่อ QR·GPS & พอร์ทัลผู้ปกครอง',
+      titleEn: 'QR·GPS Check-In & Family',
+      metricTh: 'เรียลไทม์',
+      metricEn: 'Real-Time',
+      metricLabelTh: 'หน้าเสาธง · รายคาบ · Kiosk',
+      metricLabelEn: 'Gate, assembly & period check-in',
+      bulletsTh: ['ยื่นใบลาออนไลน์และติดตามสถานะทันที', 'ดูแลผู้เรียน SDQ · ห้องพยาบาล · ค่าเทอม'],
+      bulletsEn: ['Online leave approvals & instant alerts', 'Student care SDQ, infirmary & PromptPay'],
+    },
+  ],
+  company: [
+    {
+      tab: 'attendance',
+      tone: 'tone-2',
+      titleTh: 'ลงเวลา GPS · กะงาน & OT',
+      titleEn: 'GPS Attendance, Shifts & OT',
+      metricTh: '98.4%',
+      metricEn: '98.4%',
+      metricLabelTh: 'ตรงเวลาประจำรอบ · เชื่อมสายอนุมัติ',
+      metricLabelEn: 'On-time rate · Direct approval flow',
+      bulletsTh: ['กำหนดรัศมี GPS สาขา / Kiosk สแกนบัตร', 'คำนวณชั่วโมง OT (1.5x / 2x / 3x) และวันลา'],
+      bulletsEn: ['Branch GPS geofencing & QR Kiosk', 'Auto OT multipliers (1.5x–3x) & e-leave'],
+    },
+    {
+      tab: 'hr_payroll',
+      tone: 'tone-6',
+      titleTh: 'เงินเดือน กองทุน & KPI โบนัส',
+      titleEn: 'Payroll, Funds & KPI Bonus',
+      metricTh: 'ครบวงจร',
+      metricEn: 'All-in-One',
+      metricLabelTh: 'สลิปเงินเดือน · ภ.ง.ด.1 · ปกส. · PVD',
+      metricLabelEn: 'Payslips · Tax · SSO · Provident Fund',
+      bulletsTh: ['คำนวณสวัสดิการ หัก-สมทบ และหนังสือรับรอง HR', 'ผูกผลประเมิน KPI ปรับฐานเงินเดือนและโบนัส'],
+      bulletsEn: ['Benefits, deductions & HR certificates', 'Link KPI scores to merit raises & bonus'],
+    },
+  ],
+  government: [
+    {
+      tab: 'attendance',
+      tone: 'tone-2',
+      titleTh: 'ลงเวลาปฏิบัติราชการ & เวร/OT',
+      titleEn: 'Official Timekeeping & Duty',
+      metricTh: 'รายกอง/ฝ่าย',
+      metricEn: 'By Bureau',
+      metricLabelTh: 'เช็คชื่อ GPS · อนุมัติใบลาตามลำดับขั้น',
+      metricLabelEn: 'GPS check-in & chain-of-command leave',
+      bulletsTh: ['บันทึกการปฏิบัติงาน เวรรักษาการณ์ และค่าล่วงเวลา', 'ออกรายงานสรุปเวลาปฏิบัติราชการประจำเดือน'],
+      bulletsEn: ['Log duty shifts, overtime & official leave', 'Monthly civil-service attendance summaries'],
+    },
+    {
+      tab: 'hr_payroll',
+      tone: 'tone-6',
+      titleTh: 'กำลังคน กบข./กสจ. & ครุภัณฑ์',
+      titleEn: 'Workforce, Funds & Assets',
+      metricTh: 'PDPA แยกหน่วย',
+      metricEn: 'Isolated',
+      metricLabelTh: 'เงินเดือน · สิทธิสวัสดิการ · สารบรรณ',
+      metricLabelEn: 'Payroll, pension funds & registry',
+      bulletsTh: ['รองรับข้าราชการ พนักงานราชการ และลูกจ้าง', 'ทะเบียนครุภัณฑ์ การเบิกจ่าย และประเมินราชการ'],
+      bulletsEn: ['Supports civil servants & contract officers', 'Asset registry, circulars & evaluations'],
+    },
+  ],
+  training_center: [
+    {
+      tab: 'courses',
+      tone: 'tone-1',
+      titleTh: 'หลักสูตร รอบอบรม & เช็คชื่อ',
+      titleEn: 'Courses, Cohorts & Check-In',
+      metricTh: '12+ รุ่น',
+      metricEn: 'Cohorts',
+      metricLabelTh: 'ตารางวิทยากร · เช็คชื่อ QR·GPS',
+      metricLabelEn: 'Instructor schedule · QR·GPS check-in',
+      bulletsTh: ['จัดตารางรอบอบรมและบริหารรายชื่อผู้เข้าอบรม', 'คำนวณค่าสอนวิทยากรและติดตามผู้ขาดเรียน'],
+      bulletsEn: ['Manage cohorts, schedules & instructor fees', 'Track session attendance in real time'],
+    },
+    {
+      tab: 'lms_classroom',
+      tone: 'tone-6',
+      titleTh: 'LMS · คลังข้อสอบ & วุฒิบัตร',
+      titleEn: 'LMS, Exams & Certificates',
+      metricTh: 'PromptPay',
+      metricEn: 'PromptPay',
+      metricLabelTh: 'ห้องอบรมออนไลน์ · บิล & เกียรติบัตร QR',
+      metricLabelEn: 'Online LMS · e-Receipt & Certificates',
+      bulletsTh: ['ส่งสื่ออบรม แบบทดสอบ และตรวจผลคะแนนทันที', 'รับชำระค่าอบรม PromptPay พร้อมออกเกียรติบัตร'],
+      bulletsEn: ['Deliver lessons & online skill assessments', 'PromptPay billing & verified e-certificates'],
+    },
+  ],
+};
 
 interface AuthLayoutProps {
   onLogin: (context: AuthContext) => void;
@@ -813,8 +1006,22 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
     }
   };
 
-  const [heroImageFailed, setHeroImageFailed] = useState(false);
+  const [failedHeroImages, setFailedHeroImages] = useState<Partial<Record<OrganizationType, boolean>>>({});
   const isLight = !themePalette.includes('dark') && themePalette !== 'sapphire';
+  const activeHeroMedia = ORG_SHOWCASE_MEDIA[activeContextOrgType];
+  const activeShowcaseCards = ORG_SHOWCASE_CARDS[activeContextOrgType];
+  const heroImageFailed = Boolean(failedHeroImages[activeContextOrgType]);
+  const roleCards = (['admin', 'teacher', 'student', 'parent'] as const).map((roleKey) => ({
+    ...getRoleDetailMeta(roleKey, activeContextOrgType, lang),
+    signInHint:
+      roleKey === 'admin' || roleKey === 'teacher'
+        ? lang === 'th'
+          ? 'ใช้อีเมลบัญชี'
+          : 'Account Email'
+        : lang === 'th'
+          ? `ใช้${orgTerms.orgCodeLabel}`
+          : orgTerms.orgCodeLabel,
+  }));
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--color-canvas)] text-[var(--color-text-body)] transition-colors duration-200">
@@ -988,58 +1195,105 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
 
         <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-10 lg:py-12">
           {/* Clean Mobile Title */}
-          <div className="mb-6 lg:hidden space-y-2">
+          <div className="mb-5 lg:hidden space-y-1.5">
             <p className="text-[11px] font-bold tracking-wide text-[var(--color-primary-text)]">
-              {lang === 'th' ? effectiveBrand.heroEyebrowTh : effectiveBrand.heroEyebrowEn}
+              {lang === 'th' ? activeHeroMedia.eyebrowTh : activeHeroMedia.eyebrowEn}
             </p>
-            <h1 className="text-[1.75rem] font-extrabold leading-[1.16] tracking-tight text-[var(--color-text-title)] text-balance">
-              {lang === 'th' ? effectiveBrand.heroHeadlineTh : effectiveBrand.heroHeadlineEn}
+            <h1 className="text-[1.65rem] font-extrabold leading-[1.16] tracking-tight text-[var(--color-text-title)] text-balance">
+              {lang === 'th' ? activeHeroMedia.headlineTh : activeHeroMedia.headlineEn}
             </h1>
           </div>
 
-          <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-[1.08fr_0.92fr] lg:gap-14 xl:gap-16">
-            {/* LEFT COLUMN: Spacious Editorial Narrative + Single Framed Photo */}
-            <div className="order-2 lg:order-1 space-y-6">
-              <div className="hidden lg:block space-y-3.5">
+          <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[1.12fr_0.88fr] lg:gap-12 xl:gap-14">
+            {/* LEFT COLUMN: Context-Switching Editorial Showcase + Live SaaS Previews + 4-Role Clarity */}
+            <div className="order-2 lg:order-1 space-y-5 min-w-0">
+              {/* Interactive 4-Organization Context Switcher (when not locked to URL portal) */}
+              {!portalSchool && (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+                      {lang === 'th' ? 'เลือกบริบทการใช้งานเพื่อดูตัวอย่างระบบและบทบาท' : 'Preview Workspace & Role Terminology'}
+                    </span>
+                    <span className="text-[11px] font-semibold text-[var(--color-primary-text)] tabular-nums">
+                      {lang === 'th' ? ORGANIZATION_TYPE_META[activeContextOrgType].labelTh : ORGANIZATION_TYPE_META[activeContextOrgType].labelEn}
+                    </span>
+                  </div>
+                  <div
+                    role="group"
+                    aria-label={lang === 'th' ? 'เลือกประเภทองค์กรเพื่อพรีวิวระบบ' : 'Select organization context'}
+                    className="seg-tab-group w-full flex-wrap sm:flex-nowrap justify-between"
+                  >
+                    {VALID_ORGANIZATION_TYPES.map((typeKey) => {
+                      const meta = ORGANIZATION_TYPE_META[typeKey];
+                      const isActive = activeContextOrgType === typeKey;
+                      return (
+                        <button
+                          key={typeKey}
+                          type="button"
+                          data-active={isActive ? 'true' : 'false'}
+                          onClick={() => handleSelectOrganizationType(typeKey)}
+                          className="seg-tab-btn flex-1 text-xs sm:text-[13px] px-2.5 py-1.5"
+                        >
+                          {typeKey === 'school' ? (
+                            <SchoolIcon className="h-3.5 w-3.5 shrink-0" />
+                          ) : typeKey === 'company' ? (
+                            <Building2 className="h-3.5 w-3.5 shrink-0" />
+                          ) : typeKey === 'government' ? (
+                            <Landmark className="h-3.5 w-3.5 shrink-0" />
+                          ) : (
+                            <GraduationCap className="h-3.5 w-3.5 shrink-0" />
+                          )}
+                          <span>{lang === 'th' ? meta.shortTh : meta.shortEn}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="hidden lg:block space-y-2.5">
                 <p className="text-xs font-bold tracking-wide text-[var(--color-primary-text)] flex items-center gap-2">
                   <span className="h-1.5 w-4 rounded-full bg-[var(--color-primary)]" aria-hidden="true" />
                   <span>
-                    {lang === 'th' ? effectiveBrand.heroEyebrowTh : effectiveBrand.heroEyebrowEn}
+                    {lang === 'th' ? activeHeroMedia.eyebrowTh : activeHeroMedia.eyebrowEn}
                   </span>
                 </p>
-                <h1 className="max-w-2xl text-[clamp(2.2rem,3.4vw,3.3rem)] font-extrabold leading-[1.12] tracking-[-0.03em] text-[var(--color-text-title)] text-balance">
-                  {lang === 'th' ? effectiveBrand.heroHeadlineTh : effectiveBrand.heroHeadlineEn}
+                <h1 className="max-w-2xl text-[clamp(2rem,3.1vw,2.9rem)] font-extrabold leading-[1.12] tracking-[-0.03em] text-[var(--color-text-title)] text-balance">
+                  {lang === 'th' ? activeHeroMedia.headlineTh : activeHeroMedia.headlineEn}
                 </h1>
-                <p className="max-w-xl text-[15px] leading-7 text-[var(--color-text-body)]">
-                  {lang === 'th' ? effectiveBrand.heroBodyTh : effectiveBrand.heroBodyEn}
+                <p className="max-w-xl text-[14.5px] leading-6 text-[var(--color-text-body)]">
+                  {lang === 'th' ? activeHeroMedia.bodyTh : activeHeroMedia.bodyEn}
                 </p>
               </div>
 
-              {/* Single Clean Hero Frame */}
-              <div className="overflow-hidden rounded-[1.5rem] border border-[var(--color-border)] bg-[var(--color-card)] shadow-[0_24px_64px_-34px_rgba(15,23,42,0.28)]">
+              {/* Contextual Atmospheric Photo Frame */}
+              <div className="overflow-hidden rounded-[1.35rem] border border-[var(--color-border)] bg-[var(--color-card)] shadow-[0_20px_54px_-32px_rgba(15,23,42,0.28)]">
                 <div className="relative aspect-[16/9] w-full overflow-hidden bg-[var(--color-card-subtle)]">
                   {!heroImageFailed ? (
                     <img
-                      src={heroClassroomImage}
-                      alt={lang === 'th' ? effectiveBrand.brandNameTh : effectiveBrand.brandNameEn}
+                      key={activeContextOrgType}
+                      src={activeHeroMedia.image}
+                      alt={lang === 'th' ? activeHeroMedia.captionTh : activeHeroMedia.captionEn}
                       decoding="async"
                       referrerPolicy="no-referrer"
-                      onError={() => setHeroImageFailed(true)}
+                      onError={() =>
+                        setFailedHeroImages((prev) => ({ ...prev, [activeContextOrgType]: true }))
+                      }
                       className="h-full w-full object-cover"
                     />
                   ) : (
                     <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-[var(--color-text-muted)]">
-                      <SchoolIcon className="h-10 w-10 text-[var(--color-primary)]" />
+                      <Building2 className="h-10 w-10 text-[var(--color-primary)]" />
                       <span className="text-xs font-semibold">{effectiveBrand.brandName}</span>
                     </div>
                   )}
 
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-slate-950/80 via-slate-950/30 to-transparent"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-slate-950/85 via-slate-950/35 to-transparent"
                   />
-                  <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 px-5 pb-4 text-white">
-                    <span className="flex items-center gap-1.5 text-xs font-semibold text-white/95 truncate">
+                  <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 px-4 sm:px-5 pb-3.5 text-white">
+                    <span className="flex items-center gap-2 text-xs font-semibold text-white/95 min-w-0">
                       <ShieldCheck className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
                       <span className="truncate">
                         {portalSchool
@@ -1047,37 +1301,86 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                             ? `กำลังเชื่อมต่อพอร์ทัล: ${portalSchool.nameTh}`
                             : `Connected portal: ${portalSchool.nameEn || portalSchool.nameTh}`
                           : lang === 'th'
-                            ? `ซ่อนรายชื่อ${orgTerms.orgUnit}สาธารณะเพื่อคุ้มครองข้อมูลส่วนบุคคล`
-                            : `Public ${orgTerms.orgUnit} directory hidden for privacy`}
+                            ? activeHeroMedia.captionTh
+                            : activeHeroMedia.captionEn}
                       </span>
                     </span>
-                    <span className="hidden sm:inline font-mono text-[11px] text-white/80 shrink-0">
-                      {lang === 'th' ? 'รองรับ 4 บทบาท' : '4 Role Workspaces'}
+                    <span className="hidden sm:inline font-mono text-[11px] font-semibold text-white/85 shrink-0">
+                      {lang === 'th' ? activeHeroMedia.badgeTh : activeHeroMedia.badgeEn}
                     </span>
                   </div>
                 </div>
               </div>
 
-              {/* Clean Minimal Unboxed Capability Line with Futuristic Icon Badges */}
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-2.5 px-1 text-xs font-semibold text-[var(--color-text-body)]">
-                <span className="inline-flex items-center gap-2">
-                  <FutureIconBadge tone="tone-1" size="xs" variant="glass">
-                    <FutureNavIcon tab="gradebook" size={14} active />
-                  </FutureIconBadge>
-                  <span>{orgTerms.heroPoints[0]}</span>
-                </span>
-                <span className="inline-flex items-center gap-2">
-                  <FutureIconBadge tone="tone-2" size="xs" variant="glass">
-                    <FutureNavIcon tab="attendance" size={14} active />
-                  </FutureIconBadge>
-                  <span>{orgTerms.heroPoints[1]}</span>
-                </span>
-                <span className="inline-flex items-center gap-2">
-                  <FutureIconBadge tone="tone-6" size="xs" variant="glass">
-                    <FutureNavIcon tab="students" size={14} active />
-                  </FutureIconBadge>
-                  <span>{orgTerms.heroPoints[2]}</span>
-                </span>
+              {/* Hybrid A: Live SaaS Product Showcase Cards matching selected organization mode */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                {activeShowcaseCards.map((card) => (
+                  <div
+                    key={`${activeContextOrgType}-${card.tab}`}
+                    className={`${card.tone} saas-card overflow-hidden transition-colors`}
+                  >
+                    <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-[var(--color-border)] bg-[var(--color-card-subtle)]/55">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <FutureIconBadge tone={card.tone} size="sm" variant="glass">
+                          <FutureNavIcon tab={card.tab} size={15} active />
+                        </FutureIconBadge>
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-[var(--color-text-title)] truncate">
+                            {lang === 'th' ? card.titleTh : card.titleEn}
+                          </p>
+                          <p className="text-[11px] text-[var(--color-text-muted)] truncate">
+                            {lang === 'th' ? card.metricLabelTh : card.metricLabelEn}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="shrink-0 font-mono text-xs font-extrabold tabular-nums text-[var(--color-primary-text)]">
+                        {lang === 'th' ? card.metricTh : card.metricEn}
+                      </span>
+                    </div>
+                    <ul className="px-4 py-3 space-y-1.5 text-[11.5px] leading-snug text-[var(--color-text-body)]">
+                      {(lang === 'th' ? card.bulletsTh : card.bulletsEn).map((line) => (
+                        <li key={line} className="flex items-start gap-2">
+                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                          <span>{line}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+
+              {/* 4-Role Clarity Strip: Exact real-world meaning per selected organization */}
+              <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] p-4 shadow-2xs space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-bold text-[var(--color-text-title)]">
+                    {lang === 'th'
+                      ? `โครงสร้าง 4 บทบาทจริงสำหรับ${orgTerms.orgUnit}`
+                      : `4 Real Operational Roles for ${orgTerms.orgUnit}`}
+                  </p>
+                  <span className="text-[11px] font-medium text-[var(--color-text-muted)]">
+                    {lang === 'th' ? 'สิทธิ์และเมนูแยกตามบทบาทอัตโนมัติ' : 'Role-scoped menus & permissions'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {roleCards.map((item) => (
+                    <div
+                      key={`${activeContextOrgType}-${item.role}`}
+                      className="rounded-xl border border-[var(--color-border)]/80 bg-[var(--color-card-subtle)]/55 px-3 py-2.5 space-y-1 min-w-0"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-[var(--color-text-title)] truncate">
+                          {item.label}
+                        </span>
+                        <span className="text-[10.5px] font-semibold text-[var(--color-primary-text)] whitespace-nowrap shrink-0">
+                          {item.signInHint}
+                        </span>
+                      </div>
+                      <p className="text-[11px] leading-relaxed text-[var(--color-text-muted)] line-clamp-2">
+                        {item.description}
+                      </p>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
 
@@ -1427,39 +1730,48 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                           </div>
                         )}
 
-                        {/* Login Sign-In Method Toggle: Email vs School Code / Student ID */}
+                        {/* Login Sign-In Method Toggle: Email vs School/Org Code */}
                         {mode === 'login' && (
-                          <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-1 text-[11px]">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setLoginMethod('email');
-                                setError(null);
-                              }}
-                              className={`flex-1 rounded-lg px-3 py-2 font-bold transition cursor-pointer ${
-                                loginMethod === 'email'
-                                  ? 'bg-[var(--color-card)] text-[var(--color-text-title)] shadow-xs border border-[var(--color-border)]'
-                                  : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
-                              }`}
-                            >
-                              {lang === 'th' ? 'อีเมลบัญชี' : 'Account Email'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setLoginMethod('portal');
-                                setError(null);
-                              }}
-                              className={`flex-1 rounded-lg px-3 py-2 font-bold transition cursor-pointer ${
-                                loginMethod === 'portal'
-                                  ? 'bg-[var(--color-card)] text-[var(--color-text-title)] shadow-xs border border-[var(--color-border)]'
-                                  : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
-                              }`}
-                            >
-                              {lang === 'th'
-                                ? `${orgTerms.orgCodeLabel} (${orgTerms.member} / ${orgTerms.guardian})`
-                                : `${orgTerms.orgCodeLabel} (${orgTerms.member} / ${orgTerms.guardian})`}
-                            </button>
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-1 text-[11px]">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setLoginMethod('email');
+                                  setError(null);
+                                }}
+                                className={`flex-1 rounded-lg px-2.5 py-2 font-bold transition cursor-pointer whitespace-nowrap truncate ${
+                                  loginMethod === 'email'
+                                    ? 'bg-[var(--color-card)] text-[var(--color-text-title)] shadow-xs border border-[var(--color-border)]'
+                                    : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+                                }`}
+                              >
+                                {lang === 'th' ? 'อีเมลบัญชี' : 'Account Email'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setLoginMethod('portal');
+                                  setError(null);
+                                }}
+                                className={`flex-1 rounded-lg px-2.5 py-2 font-bold transition cursor-pointer whitespace-nowrap truncate ${
+                                  loginMethod === 'portal'
+                                    ? 'bg-[var(--color-card)] text-[var(--color-text-title)] shadow-xs border border-[var(--color-border)]'
+                                    : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+                                }`}
+                              >
+                                {`${orgTerms.orgCodeLabel} (${orgTerms.member} / ${orgTerms.guardian})`}
+                              </button>
+                            </div>
+                            <p className="px-0.5 text-[11px] text-[var(--color-text-muted)]">
+                              {loginMethod === 'email'
+                                ? lang === 'th'
+                                  ? `สำหรับ${orgTerms.roleLabels.admin} และ${orgTerms.roleLabels.teacher} ที่ใช้อีเมลองค์กร`
+                                  : `For ${orgTerms.roleLabels.admin} & ${orgTerms.roleLabels.teacher} signing in with email`
+                                : lang === 'th'
+                                  ? `สำหรับ${orgTerms.member}และ${orgTerms.guardian} เข้าใช้งานด้วย${orgTerms.orgCodeLabel}`
+                                  : `For ${orgTerms.member} & ${orgTerms.guardian} using ${orgTerms.orgCodeLabel}`}
+                            </p>
                           </div>
                         )}
 

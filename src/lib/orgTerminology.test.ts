@@ -11,7 +11,9 @@ import {
   isNonSchoolOrganization,
   normalizeOrganizationType,
   resolveBrandIdentity,
+  VALID_ORGANIZATION_TYPES,
 } from './orgTerminology';
+import { getCategoryGroupMeta, getModuleGroupMeta } from './moduleTheme';
 
 describe('orgTerminology — normalization & terminology mapping', () => {
   it('normalizes unknown or missing organizationType values safely to school', () => {
@@ -34,27 +36,29 @@ describe('orgTerminology — normalization & terminology mapping', () => {
     assert.equal(schoolTh.leader, 'ครูผู้สอน');
     assert.equal(schoolTh.groupSub, 'ห้องเรียน');
     assert.equal(schoolTh.roleLabels.teacher, 'อาจารย์');
+    assert.equal(schoolTh.registerAction, 'ลงทะเบียนโรงเรียน');
+    assert.equal(schoolTh.orgCodeLabel, 'รหัสโรงเรียน');
 
     const companyTh = getOrgTerms('company', 'th');
     assert.equal(companyTh.member, 'พนักงาน');
     assert.equal(companyTh.leader, 'หัวหน้างาน / HR');
     assert.equal(companyTh.groupSub, 'แผนก / สาขา');
     assert.equal(companyTh.roleLabels.student, 'พนักงาน');
-    assert.equal(companyTh.roleLabels.teacher, 'หัวหน้าแผนก / HR');
+    assert.equal(companyTh.roleLabels.teacher, 'หัวหน้าแผนก / ผู้จัดการ');
 
     const companyEn = getOrgTerms('company', 'en');
     assert.equal(companyEn.member, 'Employee');
     assert.equal(companyEn.groupSub, 'Department / Branch');
 
     const govTh = getOrgTerms('government', 'th');
-    assert.equal(govTh.member, 'เจ้าหน้าที่ / สมาชิก');
+    assert.equal(govTh.member, 'เจ้าหน้าที่');
     assert.equal(govTh.group, 'สำนัก / กอง');
-    assert.equal(govTh.roleLabels.teacher, 'หัวหน้ากอง / หัวหน้าฝ่าย');
+    assert.equal(govTh.roleLabels.teacher, 'ผอ.กอง / หัวหน้าฝ่าย');
 
     const trainTh = getOrgTerms('training_center', 'th');
-    assert.equal(trainTh.member, 'ผู้เข้าอบรม / ผู้เรียน');
-    assert.equal(trainTh.leader, 'วิทยากร / ติวเตอร์');
-    assert.equal(trainTh.group, 'รุ่น / คอร์ส');
+    assert.equal(trainTh.member, 'ผู้เข้าอบรม');
+    assert.equal(trainTh.leader, 'วิทยากร / ผู้สอน');
+    assert.equal(trainTh.group, 'หลักสูตร');
   });
 
   it('resolves Option B dual-brand identity from org type, query parameters, and hostname', () => {
@@ -97,10 +101,10 @@ describe('orgTerminology — normalization & terminology mapping', () => {
   it('overrides navigation and category labels only for non-school organizations', () => {
     assert.equal(getNavLabelOverride('students', 'school', 'th', 'รายชื่อนักเรียน'), 'รายชื่อนักเรียน');
     assert.equal(getNavLabelOverride('students', 'company', 'th', 'รายชื่อนักเรียน'), 'ทะเบียนพนักงาน');
-    assert.equal(getNavLabelOverride('teachers', 'company', 'th', 'รายชื่อครู'), 'หัวหน้างาน & HR');
-    assert.equal(getNavLabelOverride('gradebook', 'company', 'th', 'บันทึกคะแนน'), 'ประเมินผล KPI & ผลงาน');
-    assert.equal(getNavLabelOverride('central_exam_hub', 'government', 'th', 'คลังข้อสอบ'), 'คลังข้อสอบวัดความรู้บุคลากร');
-    assert.equal(getNavLabelOverride('dashboard', 'company', 'th', 'ภาพรวม', 'teacher'), 'โต๊ะทำงานหัวหน้างาน / HR');
+    assert.equal(getNavLabelOverride('teachers', 'company', 'th', 'รายชื่อครู'), 'ผู้จัดการ & หัวหน้าฝ่าย');
+    assert.equal(getNavLabelOverride('gradebook', 'company', 'th', 'บันทึกคะแนน'), 'ประเมินผล KPI & โบนัส');
+    assert.equal(getNavLabelOverride('central_exam_hub', 'government', 'th', 'คลังข้อสอบ'), 'คลังข้อสอบวัดสมรรถนะเจ้าหน้าที่');
+    assert.equal(getNavLabelOverride('dashboard', 'company', 'th', 'ภาพรวม', 'teacher'), 'โต๊ะทำงานหัวหน้างาน');
 
     assert.equal(getCategoryLabelOverride('academic_setup', 'school', 'th', 'ข้อมูลพื้นฐาน'), 'ข้อมูลพื้นฐาน');
     assert.equal(
@@ -117,9 +121,9 @@ describe('orgTerminology — normalization & terminology mapping', () => {
 
   it('provides org-specific role labels, descriptions, and multi-org platform role metadata', () => {
     assert.equal(getRoleDisplayLabel('student', 'company', 'th'), 'พนักงาน');
-    assert.equal(getRoleDisplayLabel('parent', 'company', 'th'), 'ผู้ติดต่อประสานงาน');
-    assert.equal(getRoleDisplayLabel('teacher', 'training_center', 'th'), 'วิทยากร / ผู้สอน');
-    assert.equal(getRoleDisplayLabel('admin', 'government', 'th'), 'ผู้บริหาร / ปลัด / ผอ.');
+    assert.equal(getRoleDisplayLabel('parent', 'company', 'th'), 'ผู้ประสานงาน / บุคคลติดต่อ');
+    assert.equal(getRoleDisplayLabel('teacher', 'training_center', 'th'), 'วิทยากร / ติวเตอร์');
+    assert.equal(getRoleDisplayLabel('admin', 'government', 'th'), 'ผู้บริหาร / ปลัด / ผอ.สำนัก');
     assert.equal(getRoleDetailMeta('student', 'school', 'th').label, 'นักเรียน');
     assert.ok(getRoleDetailMeta('teacher', 'company', 'th').description.includes('KPI'));
 
@@ -135,8 +139,101 @@ describe('orgTerminology — normalization & terminology mapping', () => {
     };
     assert.equal(getNavLabelOverride('students', 'school', 'th', 'ทะเบียนนักเรียน', 'admin', customLabels), 'รายชื่อผู้รับบริการ');
     assert.equal(getNavLabelOverride('students', 'company', 'en', 'Employee Directory', 'admin', customLabels), 'Member Roster');
-    assert.equal(getNavLabelOverride('courses', 'company', 'th', 'รายวิชา', 'admin', customLabels), 'หลักสูตรอบรม / โครงการ');
+    assert.equal(getNavLabelOverride('courses', 'company', 'th', 'รายวิชา', 'admin', customLabels), 'โครงการ & หลักสูตรอบรม');
     assert.equal(getCategoryLabelOverride('daily_work', 'school', 'th', 'งานประจำวัน', customLabels), 'งานหน้างานประจำวัน');
     assert.equal(getCategoryLabelOverride('daily_work', 'government', 'en', 'Daily Operations', customLabels), 'Daily Field Ops');
+  });
+
+  it('ensures zero school-only jargon leaks into company or government terminology and theme groups', () => {
+    const forbiddenSchoolTerms = ['นักเรียน', 'ผู้ปกครอง', 'สพฐ.', 'หน้าเสาธง', 'ปพ.', 'คุณครู', 'โรงเรียน'];
+    const inspectedTabs = [
+      'dashboard',
+      'students',
+      'teachers',
+      'courses',
+      'timetable',
+      'attendance',
+      'gradebook',
+      'homework',
+      'announcements',
+      'parent_chat',
+      'hr_payroll',
+      'school_operations',
+      'obec_executive_dashboard',
+    ] as const;
+
+    for (const orgType of VALID_ORGANIZATION_TYPES) {
+      for (const lang of ['th', 'en'] as const) {
+        const terms = getOrgTerms(orgType, lang);
+        assert.ok(terms.orgUnit.trim().length > 0);
+        assert.ok(terms.member.trim().length > 0);
+        assert.ok(terms.leader.trim().length > 0);
+        assert.ok(terms.registerAction.trim().length > 0);
+
+        for (const role of ['admin', 'teacher', 'student', 'parent'] as const) {
+          const detail = getRoleDetailMeta(role, orgType, lang);
+          assert.ok(detail.label.trim().length > 0);
+          assert.ok(detail.description.trim().length > 0);
+        }
+      }
+    }
+
+    for (const orgType of ['company', 'government'] as const) {
+      const termsTh = getOrgTerms(orgType, 'th');
+      const allStrings: string[] = [
+        termsTh.orgUnit,
+        termsTh.orgPlural,
+        termsTh.orgCodeLabel,
+        termsTh.member,
+        termsTh.memberPlural,
+        termsTh.memberIdLabel,
+        termsTh.leader,
+        termsTh.leaderPlural,
+        termsTh.homeroomLeader,
+        termsTh.group,
+        termsTh.groupSub,
+        termsTh.periodUnit,
+        termsTh.course,
+        termsTh.evaluation,
+        termsTh.evaluationDoc,
+        termsTh.task,
+        termsTh.guardian,
+        termsTh.attendanceTitle,
+        termsTh.idCardTitle,
+        termsTh.billingTitle,
+        termsTh.operationsTitle,
+        termsTh.lmsTitle,
+        termsTh.examHubTitle,
+        termsTh.careTitle,
+        termsTh.infirmaryTitle,
+        termsTh.portfolioTitle,
+        termsTh.consentDocTitle,
+        termsTh.portalTitle,
+        termsTh.earlyWarningTitle,
+        termsTh.admissionsTitle,
+        termsTh.registerAction,
+        termsTh.registerHeading,
+        termsTh.orgNameLabel,
+        termsTh.adminLabel,
+        ...Object.values(termsTh.roleLabels),
+        ...Object.values(termsTh.roleDescriptions),
+        ...termsTh.heroPoints,
+        getModuleGroupMeta('gradebook', orgType).labelTh,
+        getModuleGroupMeta('attendance', orgType).labelTh,
+        getModuleGroupMeta('students', orgType).labelTh,
+        getCategoryGroupMeta('daily_work', orgType).labelTh,
+        ...inspectedTabs.map((tab) => getNavLabelOverride(tab, orgType, 'th', tab)),
+      ];
+
+      for (const value of allStrings) {
+        for (const forbidden of forbiddenSchoolTerms) {
+          assert.equal(
+            value.includes(forbidden),
+            false,
+            `Unexpected school-only term "${forbidden}" found in "${value}" for orgType="${orgType}"`
+          );
+        }
+      }
+    }
   });
 });

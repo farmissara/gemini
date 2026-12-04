@@ -1503,6 +1503,10 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
     dropped: 'neutral',
   };
 
+  const orgType = normalizeOrganizationType(activeSchool?.organizationType);
+  const terms = getOrgTerms(orgType, lang);
+  const isSchool = orgType === 'school';
+
   return (
     <div className={`${getModuleTone('students')} h-full flex flex-col min-h-0 overflow-hidden gap-4`}>
       {accountsError && (
@@ -1523,11 +1527,6 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
       )}
 
       {/* Clean Unified Workspace Header + Underline Tabs */}
-      {(() => {
-        const orgType = normalizeOrganizationType(activeSchool?.organizationType);
-        const terms = getOrgTerms(orgType, lang);
-        const isSchool = orgType === 'school';
-        return (
           <PageHeader
             noPrint
             icon={<FutureNavIcon tab="students" size={20} active />}
@@ -1574,8 +1573,8 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                   dataGuideId="students-import-export"
                   ariaLabel={
                     selectedQrStudentIds.length > 0
-                      ? `เครื่องมือจัดการชุดนักเรียน (เลือก ${selectedQrStudentIds.length})`
-                      : 'เครื่องมือจัดการชุดนักเรียน'
+                      ? `เครื่องมือจัดการชุด${terms.member} (เลือก ${selectedQrStudentIds.length})`
+                      : `เครื่องมือจัดการชุด${terms.member}`
                   }
                   menuWidth={240}
                   items={[
@@ -1583,7 +1582,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                       ? [
                           {
                             id: 'bulk_add',
-                            label: 'เพิ่มนักเรียนทั้งห้อง (Batch)',
+                            label: isSchool ? 'เพิ่มนักเรียนทั้งห้อง (Batch)' : `เพิ่ม${terms.memberPlural}ยกชุด (Batch)`,
                             icon: <Users className="w-3.5 h-3.5" />,
                             variant: 'success' as const,
                             onClick: () => handleOpenBulkModal(),
@@ -1612,7 +1611,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                       ? [
                           {
                             id: 'promote_students',
-                            label: 'เลื่อนชั้นเรียนข้ามปี',
+                            label: isSchool ? 'เลื่อนชั้นเรียนข้ามปี' : `ปรับระดับ / โอนย้าย${terms.group}`,
                             icon: <GraduationCap className="w-3.5 h-3.5" />,
                             onClick: () => setShowPromotionModal(true),
                           },
@@ -1622,7 +1621,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                       ? [
                           {
                             id: 'room_presets',
-                            label: 'ตั้งค่าระดับชั้น/ห้องเรียน',
+                            label: isSchool ? 'ตั้งค่าระดับชั้น/ห้องเรียน' : `ตั้งค่า${terms.group}/${terms.groupSub}`,
                             icon: <GraduationCap className="w-3.5 h-3.5" />,
                             onClick: () => setShowRoomPresetModal(true),
                           },
@@ -1653,19 +1652,19 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
         subHeaderClassName="!mt-2.5 !pt-0 px-1"
         subHeader={
           <nav
-            aria-label="หมวดหมู่งานทะเบียนนักเรียน"
+            aria-label={`หมวดหมู่งานทะเบียน${terms.member}`}
             data-guide-id="students-tabs"
             className="flex items-center gap-1 overflow-x-auto no-scrollbar"
           >
             {[
-              { id: 'roster' as const, label: 'รายชื่อนักเรียน', icon: Users },
-              { id: 'gradebook' as const, label: 'บันทึกคะแนน & ปพ.', icon: Award },
-              { id: 'moe_registry' as const, label: 'เอกสาร สพฐ. (ปพ.1–8)', icon: FileText },
-              { id: 'dev_book' as const, label: 'สมุดคุณภาพผู้เรียน', icon: BookMarked },
+              { id: 'roster' as const, label: isSchool ? 'รายชื่อนักเรียน' : `รายชื่อ${terms.memberPlural}`, icon: Users },
+              { id: 'gradebook' as const, label: isSchool ? 'บันทึกคะแนน & ปพ.' : terms.evaluation, icon: Award },
+              { id: 'moe_registry' as const, label: isSchool ? 'เอกสาร สพฐ. (ปพ.1–8)' : terms.evaluationDoc, icon: FileText },
+              { id: 'dev_book' as const, label: isSchool ? 'สมุดคุณภาพผู้เรียน' : 'แฟ้มสมรรถนะ & พัฒนาการ', icon: BookMarked },
               ...(canManageApprovals
                 ? [{ id: 'approvals' as const, label: 'อนุมัติบัญชี', icon: UserCheck, count: pendingAccountsCount }]
                 : []),
-              { id: 'analytics' as const, label: 'สถิติระดับชั้น', icon: GraduationCap },
+              { id: 'analytics' as const, label: isSchool ? 'สถิติระดับชั้น' : `สถิติราย${terms.group}`, icon: GraduationCap },
             ].map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
@@ -1695,8 +1694,6 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
           </nav>
         }
           />
-        );
-      })()}
 
       {activeTab === 'roster' && (() => {
         const extraRosterFilterCount =
@@ -1716,7 +1713,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                 <Search className="w-3.5 h-3.5 text-[var(--color-text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
-                  placeholder="ค้นหาชื่อ, รหัสนักเรียน, เลข ปชช. หรือห้อง..."
+                  placeholder={`ค้นหาชื่อ, ${terms.memberIdLabel}, เลข ปชช. หรือ${terms.groupSub}...`}
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   className="w-full h-9 pl-8 pr-7 text-xs rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] focus:outline-none focus:border-[var(--tone)]"
@@ -1734,15 +1731,15 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
               </div>
 
               <select
-                aria-label="กรองตามห้องเรียน"
+                aria-label={`กรองตาม${terms.groupSub}`}
                 value={roomFilter}
                 onChange={(e) => setRoomFilter(e.target.value)}
                 className="h-9 px-2.5 text-xs rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] font-medium focus:outline-none focus:border-[var(--tone)]"
               >
-                <option value="all">ทุกห้องเรียน</option>
+                <option value="all">{isSchool ? 'ทุกห้องเรียน' : `ทุก${terms.groupSub}`}</option>
                 {availableRooms.map((room) => (
                   <option key={room} value={room}>
-                    ห้อง {room}
+                    {isSchool ? `ห้อง ${room}` : room}
                   </option>
                 ))}
               </select>
@@ -1770,7 +1767,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                   <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 dark:text-emerald-200">
                     <UserCheck className="w-3.5 h-3.5 shrink-0" />
                     <span>
-                      ครูประจำชั้น {roomFilter}:{' '}
+                      {terms.homeroomLeader} {roomFilter}:{' '}
                       {resolved.length > 0 ? resolved.map((t) => t.fullNameTh).join(', ') : 'ยังไม่ระบุ'}
                     </span>
                   </span>
@@ -1846,7 +1843,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                 </select>
 
                 <select
-                  aria-label="กรองตามสถานะนักเรียน"
+                  aria-label={`กรองตามสถานะ${terms.member}`}
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
                   className="h-8 px-2.5 text-xs rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] font-medium focus:outline-none focus:border-[var(--tone)]"
@@ -1860,13 +1857,13 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                 </select>
 
                 <select
-                  aria-label="เรียงลำดับนักเรียน"
+                  aria-label={`เรียงลำดับ${terms.member}`}
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
                   className="h-8 px-2.5 text-xs rounded-lg bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)] font-medium focus:outline-none focus:border-[var(--tone)]"
                 >
                   <option value="default">เรียง: ค่าเริ่มต้น</option>
-                  <option value="grade_level">เรียง: ชั้นและห้องเรียน</option>
+                  <option value="grade_level">{isSchool ? 'เรียง: ชั้นและห้องเรียน' : `เรียง: ${terms.group}และ${terms.groupSub}`}</option>
                   <option value="id_asc">เรียง: รหัส น้อย → มาก</option>
                   <option value="id_desc">เรียง: รหัส มาก → น้อย</option>
                   <option value="last_name_asc">เรียง: นามสกุล A–Z / ก–ฮ</option>
@@ -1928,16 +1925,16 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                       type="checkbox"
                       checked={allFilteredSelected}
                       onChange={toggleSelectAllFilteredForQr}
-                      aria-label="เลือกนักเรียนทั้งหมดที่กรอง"
+                      aria-label={`เลือก${terms.member}ทั้งหมดที่กรอง`}
                       title="เลือกทั้งหมด / ยกเลิกทั้งหมด"
                       className="h-4 w-4 rounded border-[var(--color-border)] text-[var(--color-primary)] cursor-pointer accent-[var(--color-primary)]"
                     />
                   </th>
-                  <th className="py-2.5 px-3">นักเรียน</th>
-                  <th className="py-2.5 px-3">ชั้น / ห้อง</th>
+                  <th className="py-2.5 px-3">{terms.member}</th>
+                  <th className="py-2.5 px-3">{isSchool ? 'ชั้น / ห้อง' : `${terms.group} / ${terms.groupSub}`}</th>
                   <th className="py-2.5 px-3">สถานะ</th>
-                  <th className="py-2.5 px-3 text-right">ผลการเรียน</th>
-                  <th className="py-2.5 px-3">ผู้ปกครอง &amp; ติดต่อ</th>
+                  <th className="py-2.5 px-3 text-right">{isSchool ? 'ผลการเรียน' : 'คะแนน / KPI'}</th>
+                  <th className="py-2.5 px-3">{terms.guardian} &amp; ติดต่อ</th>
                   <th className="py-2.5 pl-3 pr-4 text-right w-14">จัดการ</th>
                 </tr>
               </thead>
@@ -1965,8 +1962,8 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                       emptyState={(
                         <EmptyState
                           icon={Users}
-                          title={students.length === 0 ? 'ยังไม่มีข้อมูลนักเรียนในระบบ' : 'ไม่พบนักเรียนที่ตรงกับตัวกรอง'}
-                          description="ลองปรับคำค้นหา ระดับชั้น หรือห้องเรียน หรือกดเพิ่มนักเรียนใหม่"
+                          title={students.length === 0 ? `ยังไม่มีข้อมูล${terms.member}ในระบบ` : `ไม่พบ${terms.member}ที่ตรงกับตัวกรอง`}
+                          description={`ลองปรับคำค้นหา ${terms.group} หรือ${terms.groupSub} หรือกดเพิ่ม${terms.member}ใหม่`}
                         />
                       )}
                   renderRow={(student) => {
@@ -2099,7 +2096,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
 
                         <td className="py-2.5 px-3 align-middle">
                           <div className="text-[var(--color-text-title)] font-medium truncate max-w-[230px]">
-                            {student.guardianName || 'ไม่ระบุผู้ปกครอง'}
+                            {student.guardianName || `ไม่ระบุ${terms.guardian.split('/')[0].trim()}`}
                             {student.guardianRelation && (
                               <span className="text-[var(--color-text-muted)] font-normal"> · {student.guardianRelation}</span>
                             )}
@@ -2114,14 +2111,14 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                             const actionItems: TableActionItem[] = [
                               {
                                 id: 'edit_student_grades',
-                                label: 'บันทึกคะแนนรายบุคคล (ปพ.5)',
+                                label: isSchool ? 'บันทึกคะแนนรายบุคคล (ปพ.5)' : `บันทึกผลประเมิน (${terms.evaluation})`,
                                 icon: <Award className="w-3.5 h-3.5" />,
                                 variant: 'primary',
                                 onClick: () => openStudentInRegistryWorkspace(student, 'database', 'grades'),
                               },
                               {
                                 id: 'moe_docs',
-                                label: 'ออกเอกสาร สพฐ. (ปพ.1–8)',
+                                label: isSchool ? 'ออกเอกสาร สพฐ. (ปพ.1–8)' : `ออกเอกสาร${terms.evaluationDoc}`,
                                 icon: <FileText className="w-3.5 h-3.5" />,
                                 variant: 'primary',
                                 onClick: () => {
@@ -2131,19 +2128,19 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                               },
                               {
                                 id: 'dev_book',
-                                label: 'สมุดคุณภาพผู้เรียน',
+                                label: isSchool ? 'สมุดคุณภาพผู้เรียน' : 'แฟ้มสมรรถนะ & พัฒนาการ',
                                 icon: <BookMarked className="w-3.5 h-3.5" />,
                                 onClick: () => openStudentInDevBook(student),
                               },
                               {
                                 id: 'report_card',
-                                label: 'พิมพ์ใบรายงานผล (ปพ.1 / ปพ.6)',
+                                label: isSchool ? 'พิมพ์ใบรายงานผล (ปพ.1 / ปพ.6)' : `พิมพ์${terms.evaluationDoc}`,
                                 icon: <Printer className="w-3.5 h-3.5" />,
                                 onClick: () => onOpenReportCard(student),
                               },
                               {
                                 id: 'profile',
-                                label: 'ดูประวัตินักเรียน',
+                                label: `ดูประวัติ${terms.member}`,
                                 icon: <UserCheck className="w-3.5 h-3.5" />,
                                 dividerBefore: true,
                                 onClick: () => onSelectStudent(student),
@@ -2151,7 +2148,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                               ...(canManageStudentRecords
                                 ? [{
                                     id: 'edit',
-                                    label: 'แก้ไขข้อมูล / ห้อง / สถานะ',
+                                    label: `แก้ไขข้อมูล / ${terms.groupSub} / สถานะ`,
                                     icon: <Edit3 className="w-3.5 h-3.5" />,
                                     onClick: () => handleOpenEdit(student),
                                   }]
@@ -2160,14 +2157,14 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                                 ? [
                                     {
                                       id: 'invite_student',
-                                      label: 'เชิญนักเรียนตั้งค่าบัญชี',
+                                      label: `เชิญ${terms.member}ตั้งค่าบัญชี`,
                                       icon: <Mail className="w-3.5 h-3.5" />,
                                       disabled: invitingStudentId === student.id,
                                       onClick: () => handleOpenInviteModal(student, 'student'),
                                     },
                                     {
                                       id: 'invite_parent',
-                                      label: 'เชิญผู้ปกครองเข้าใช้งาน',
+                                      label: `เชิญ${terms.guardian.split('/')[0].trim()}เข้าใช้งาน`,
                                       icon: <Send className="w-3.5 h-3.5" />,
                                       variant: 'success' as const,
                                       disabled: invitingStudentId === student.id,
@@ -2179,7 +2176,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                                 ? [
                                     {
                                       id: 'delete',
-                                      label: 'ลบข้อมูลนักเรียน',
+                                      label: `ลบข้อมูล${terms.member}`,
                                       icon: <Trash2 className="w-3.5 h-3.5" />,
                                       variant: 'danger' as const,
                                       dividerBefore: true,
@@ -2237,10 +2234,10 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
               <div className="space-y-1">
                 <h3 className="text-sm font-semibold text-[var(--color-text-title)] flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-[var(--color-primary-text)]" />
-                  <span>กล่องคำขอสมัครเข้าโรงเรียนรออนุมัติ ({pendingOnly.length} รายการ)</span>
+                  <span>กล่องคำขอสมัครเข้า{terms.orgUnit}รออนุมัติ ({pendingOnly.length} รายการ)</span>
                 </h3>
                 <p className="text-xs text-[var(--color-text-muted)]">
-                  ตรวจสอบนักเรียนที่สมัครสมาชิกด้วยตนเองแล้วอนุมัติผูกระเบียน DMC ได้ทันที หากต้องการสร้างรหัสผ่านเริ่มต้นยกห้องหรือดูบัญชีทั้งหมดให้กด{' '}
+                  ตรวจสอบ{terms.member}ที่สมัครสมาชิกด้วยตนเองแล้วอนุมัติผูกทะเบียนได้ทันที หากต้องการสร้างรหัสผ่านเริ่มต้นยกชุดหรือดูบัญชีทั้งหมดให้กด{' '}
                   <strong className="text-[var(--color-text-title)]">จัดการในศูนย์ตั้งค่า</strong>
                 </p>
               </div>
@@ -2287,9 +2284,9 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
             )}
 
             {accountsLoading ? (
-              <p className="py-8 text-center text-xs text-[var(--color-text-muted)]">กำลังโหลดรายการสมัครสมาชิกของนักเรียน...</p>
+              <p className="py-8 text-center text-xs text-[var(--color-text-muted)]">กำลังโหลดรายการสมัครสมาชิกของ{terms.memberPlural}...</p>
             ) : visibleAccountLinks.length === 0 ? (
-              <p className="py-8 text-center text-xs text-[var(--color-text-muted)]">ยังไม่มีคำขอสมัครสมาชิกนักเรียนในโรงเรียนนี้</p>
+              <p className="py-8 text-center text-xs text-[var(--color-text-muted)]">ยังไม่มีคำขอสมัครสมาชิก{terms.member}ใน{terms.orgUnit}นี้</p>
             ) : (
               <div className="overflow-x-auto border border-[var(--color-border)] rounded-xl">
                 <table className="table-comfortable w-full text-left text-xs">
@@ -2297,7 +2294,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                     <tr>
                       <th className="py-2.5 px-3">ผู้สมัคร / อีเมล</th>
                       <th className="py-2.5 px-3 text-center">สถานะบัญชี</th>
-                      <th className="py-2.5 px-3">ผูกระเบียนนักเรียน DMC</th>
+                      <th className="py-2.5 px-3">{isSchool ? 'ผูกระเบียนนักเรียน DMC' : `ผูกระเบียน${terms.member}`}</th>
                       <th className="py-2.5 px-3 text-right w-16">จัดการ</th>
                     </tr>
                   </thead>
@@ -2417,10 +2414,10 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
               <div className="space-y-0.5">
                 <h3 className="text-sm font-semibold text-[var(--color-text-title)] flex items-center gap-2">
                   <Users className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>บัญชีผู้ปกครองที่เชื่อมกับนักเรียนแล้ว ({parentAccounts.length})</span>
+                  <span>บัญชี{terms.guardian}ที่เชื่อมกับ{terms.member}แล้ว ({parentAccounts.length})</span>
                 </h3>
                 <p className="text-xs text-[var(--color-text-muted)]">
-                  สามารถกดปุ่ม <strong className="text-[var(--color-text-title)]">เชิญผู้ปกครองเข้าใช้งาน</strong> ในแท็บทะเบียนรายชื่อ เพื่อสร้างบัญชีทันทีโดยไม่ต้องใช้อีเมล หรือจัดการรหัสผ่านทั้งหมดในศูนย์ตั้งค่า
+                  สามารถกดปุ่ม <strong className="text-[var(--color-text-title)]">เชิญ{terms.guardian.split('/')[0].trim()}เข้าใช้งาน</strong> ในแท็บทะเบียนรายชื่อ เพื่อสร้างบัญชีทันทีโดยไม่ต้องใช้อีเมล หรือจัดการรหัสผ่านทั้งหมดในศูนย์ตั้งค่า
                 </p>
               </div>
               {onOpenStudentAccountsSettings && (
@@ -2429,7 +2426,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                   onClick={onOpenStudentAccountsSettings}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--color-primary-light)] hover:opacity-90 text-xs font-bold text-[var(--color-primary-text)] cursor-pointer shrink-0"
                 >
-                  <span>ออกบัญชีผู้ปกครองทั้งหมด →</span>
+                  <span>ออกบัญชี{terms.guardian.split('/')[0].trim()}ทั้งหมด →</span>
                 </button>
               )}
             </div>

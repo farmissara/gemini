@@ -190,18 +190,79 @@ export const CATEGORY_TONE_MAP: Record<NavCategoryId, ModuleTone> = {
   administration: 'tone-7',
 };
 
+import type { OrganizationType } from '../types';
+
 export function getModuleTone(tab: NavTab): ModuleTone {
   return MODULE_TONE_MAP[tab] ?? 'tone-1';
 }
 
-export function getModuleGroupMeta(tab: NavTab): ModuleGroupMeta {
-  return TONE_GROUP_META[getModuleTone(tab)];
+export function getModuleGroupMeta(tab: NavTab, organizationType?: OrganizationType | string | null): ModuleGroupMeta {
+  const tone = getModuleTone(tab);
+  const base = TONE_GROUP_META[tone];
+  if (!organizationType || organizationType === 'school') {
+    return base;
+  }
+  const isCorpOrGov = organizationType === 'company' || organizationType === 'government';
+  if (tone === 'tone-1') {
+    return {
+      ...base,
+      labelTh: isCorpOrGov ? 'ทำเนียบคน & โครงสร้าง' : 'ทะเบียนผู้เรียน & หลักสูตร',
+      labelEn: isCorpOrGov ? 'Workforce & Structure' : 'Directory & Programs',
+    };
+  }
+  if (tone === 'tone-2') {
+    return {
+      ...base,
+      labelTh: isCorpOrGov ? 'KPI · เงินเดือน & ภารกิจ' : 'ประเมินผล & เวิร์กชอป',
+      labelEn: isCorpOrGov ? 'KPI, Payroll & Tasks' : 'Assessments & Labs',
+    };
+  }
+  if (tone === 'tone-4') {
+    return {
+      ...base,
+      labelTh: isCorpOrGov ? 'ลงเวลา กะงาน & สวัสดิการ' : 'เช็กชื่อ บัตร & ดูแลผู้เรียน',
+      labelEn: isCorpOrGov ? 'Time, Shifts & Welfare' : 'Check-in & Support',
+    };
+  }
+  if (tone === 'tone-6') {
+    return {
+      ...base,
+      labelTh: isCorpOrGov ? 'สื่อสาร & หนังสือเวียน' : 'ประกาศ & ประสานงาน',
+      labelEn: 'Communications & Notices',
+    };
+  }
+  if (tone === 'tone-8') {
+    return {
+      ...base,
+      labelTh: 'รายงานผู้บริหาร & KPI',
+      labelEn: 'Executive Reports & KPI',
+    };
+  }
+  return base;
 }
 
 export function getCategoryTone(categoryId: NavCategoryId): ModuleTone {
   return CATEGORY_TONE_MAP[categoryId] ?? 'tone-1';
 }
 
-export function getCategoryGroupMeta(categoryId: NavCategoryId): ModuleGroupMeta {
-  return TONE_GROUP_META[getCategoryTone(categoryId)];
+export function getCategoryGroupMeta(categoryId: NavCategoryId, organizationType?: OrganizationType | string | null): ModuleGroupMeta {
+  const tone = getCategoryTone(categoryId);
+  const base = TONE_GROUP_META[tone];
+  if (!organizationType || organizationType === 'school') {
+    return base;
+  }
+  const isCorpOrGov = organizationType === 'company' || organizationType === 'government';
+  if (tone === 'tone-1') {
+    return { ...base, labelTh: isCorpOrGov ? 'ทำเนียบคน & โครงสร้าง' : 'ทะเบียน & หลักสูตร', labelEn: 'Directory & Setup' };
+  }
+  if (tone === 'tone-2') {
+    return { ...base, labelTh: isCorpOrGov ? 'KPI · เงินเดือน & ภารกิจ' : 'ประเมินผล & ภารกิจ', labelEn: 'KPI & Operations' };
+  }
+  if (tone === 'tone-4') {
+    return { ...base, labelTh: isCorpOrGov ? 'ลงเวลา กะงาน & สวัสดิการ' : 'เช็กชื่อ & สวัสดิการ', labelEn: 'Attendance & Welfare' };
+  }
+  if (tone === 'tone-8') {
+    return { ...base, labelTh: 'รายงานผู้บริหาร & KPI', labelEn: 'Executive Reports' };
+  }
+  return base;
 }

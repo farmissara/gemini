@@ -143,14 +143,14 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
   const [admissionStatusFilter, setAdmissionStatusFilter] = useState<'all' | AdmissionApplicant['status']>('all');
   const [showAdmissionModal, setShowAdmissionModal] = useState(false);
   const [editingApplicant, setEditingApplicant] = useState<AdmissionApplicant | null>(null);
-  const [appPrefix, setAppPrefix] = useState('เด็กชาย');
+  const [appPrefix, setAppPrefix] = useState(isSchoolOrg ? 'เด็กชาย' : 'คุณ');
   const [appFirstName, setAppFirstName] = useState('');
   const [appLastName, setAppLastName] = useState('');
   const [appNationalId, setAppNationalId] = useState('');
   const [appDob, setAppDob] = useState('2014-05-01');
   const [appGender, setAppGender] = useState<AdmissionApplicant['gender']>('male');
-  const [appGrade, setAppGrade] = useState('ป.1');
-  const [appTrack, setAppTrack] = useState('ห้องเรียนปกติ');
+  const [appGrade, setAppGrade] = useState(isSchoolOrg ? 'ป.1' : '');
+  const [appTrack, setAppTrack] = useState(isSchoolOrg ? 'ห้องเรียนปกติ' : '');
   const [appPrevSchool, setAppPrevSchool] = useState('');
   const [appGuardianName, setAppGuardianName] = useState('');
   const [appGuardianPhone, setAppGuardianPhone] = useState('');
@@ -160,7 +160,7 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
 
   const [enrollingApplicant, setEnrollingApplicant] = useState<AdmissionApplicant | null>(null);
   const [enrollStudentCode, setEnrollStudentCode] = useState('');
-  const [enrollRoom, setEnrollRoom] = useState('ห้อง 1');
+  const [enrollRoom, setEnrollRoom] = useState(isSchoolOrg ? 'ห้อง 1' : '');
 
   useEffect(() => {
     let active = true;
@@ -414,14 +414,14 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
 
   const openNewApplicantModal = () => {
     setEditingApplicant(null);
-    setAppPrefix('เด็กชาย');
+    setAppPrefix(isSchoolOrg ? 'เด็กชาย' : 'คุณ');
     setAppFirstName('');
     setAppLastName('');
     setAppNationalId('');
     setAppDob('2014-05-01');
     setAppGender('male');
-    setAppGrade('ป.1');
-    setAppTrack('ห้องเรียนปกติ');
+    setAppGrade(isSchoolOrg ? 'ป.1' : '');
+    setAppTrack(isSchoolOrg ? 'ห้องเรียนปกติ' : '');
     setAppPrevSchool('');
     setAppGuardianName('');
     setAppGuardianPhone('');
@@ -492,7 +492,7 @@ export const SchoolOperationsView: React.FC<SchoolOperationsViewProps> = ({
   const openEnrollApplicantModal = (app: AdmissionApplicant) => {
     setEnrollingApplicant(app);
     setEnrollStudentCode(`${academicYear.slice(-2)}${String(students.length + 1).padStart(4, '0')}`);
-    setEnrollRoom('ห้อง 1');
+    setEnrollRoom(isSchoolOrg ? 'ห้อง 1' : orgTerms.groupSub);
   };
 
   const handleConfirmEnrollApplicant = async (e: React.FormEvent) => {

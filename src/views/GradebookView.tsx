@@ -230,6 +230,9 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
   lang = 'th',
 }) => {
   const isPersonalGradeViewer = currentRole === 'student' || currentRole === 'parent';
+  const orgType = normalizeOrganizationType(school?.organizationType);
+  const orgTerms = getOrgTerms(orgType, lang);
+  const isSchoolOrg = orgType === 'school';
   const effectiveCanEditGrades =
     typeof canEditGrades === 'boolean'
       ? canEditGrades
@@ -2094,14 +2097,14 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
                   items={[
                     {
                       id: 'mode-gradebook',
-                      label: `สมุดคะแนน (ปพ.5)${activeTab === 'gradebook' ? ' ✓' : ''}`,
+                      label: `${isSchoolOrg ? 'สมุดคะแนน (ปพ.5)' : `สมุด${orgTerms.evaluation}`}${activeTab === 'gradebook' ? ' ✓' : ''}`,
                       icon: <BookOpen className="w-3.5 h-3.5" />,
                       variant: activeTab === 'gradebook' ? 'primary' : 'default',
                       onClick: () => setActiveTab('gradebook'),
                     },
                     {
                       id: 'mode-indicators',
-                      label: `ตัวชี้วัด สพฐ.${activeTab === 'indicators' ? ' ✓' : ''}`,
+                      label: `${isSchoolOrg ? 'ตัวชี้วัด สพฐ.' : 'ตัวชี้วัด & สมรรถนะ (KPI)'}${activeTab === 'indicators' ? ' ✓' : ''}`,
                       icon: <Calculator className="w-3.5 h-3.5" />,
                       variant: activeTab === 'indicators' ? 'primary' : 'default',
                       onClick: () => setActiveTab('indicators'),
@@ -2141,7 +2144,7 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
                       setGradePage(0);
                       setPp5Page(0);
                     }}
-                    placeholder="ค้นหานักเรียน / ห้อง..."
+                    placeholder={`ค้นหา${orgTerms.member} / ${orgTerms.groupSub}...`}
                     className="w-full h-9 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] pl-8 pr-7 text-xs text-[var(--color-text-title)] outline-none focus:border-[var(--tone)]"
                   />
                   {studentSearchTerm && (
@@ -2152,7 +2155,7 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
                         setGradePage(0);
                         setPp5Page(0);
                       }}
-                      aria-label="ล้างคำค้นหานักเรียน"
+                      aria-label={`ล้างคำค้นหา${orgTerms.member}`}
                       className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] hover:text-[var(--color-text-title)] cursor-pointer"
                     >
                       <X className="w-3 h-3" />
@@ -2465,14 +2468,14 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="text-xs font-bold text-[var(--color-text-title)] flex items-center gap-1.5">
                   <Plus className="w-3.5 h-3.5 text-[var(--color-primary-text)]" />
-                  <span>เพิ่มและบันทึกคะแนนนักเรียนใหม่ในรายวิชา {selectedCourse.code}</span>
+                  <span>{`เพิ่มและบันทึกคะแนน${orgTerms.member}ใหม่ใน${orgTerms.course} ${selectedCourse.code}`}</span>
                 </span>
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
                     value={addStudentSearchTerm}
                     onChange={(e) => setAddStudentSearchTerm(e.target.value)}
-                    placeholder="ค้นหานักเรียนที่จะเพิ่ม..."
+                    placeholder={`ค้นหา${orgTerms.member}ที่จะเพิ่ม...`}
                     className="rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-2 py-1 text-xs text-[var(--color-text-title)]"
                   />
                   <button
@@ -2487,7 +2490,7 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-6 gap-2 items-end">
                 <label className="sm:col-span-2">
                   <span className="block text-[11px] font-semibold text-[var(--color-text-muted)] mb-1">
-                    นักเรียน ({filteredAddCandidates.length} คน)
+                    {orgTerms.member} ({filteredAddCandidates.length} คน)
                   </span>
                   <select
                     required
@@ -2495,7 +2498,7 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
                     onChange={(e) => setNewGradeStudentId(e.target.value)}
                     className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-2.5 py-1.5 text-xs text-[var(--color-text-title)]"
                   >
-                    <option value="">-- เลือกนักเรียน --</option>
+                    <option value="">{`-- เลือก${orgTerms.member} --`}</option>
                     {filteredAddCandidates.map((stu) => (
                       <option key={stu.id} value={stu.id}>
                         {stu.studentIdNumber} · {stu.firstNameTh} {stu.lastNameTh} ({stu.gradeLevel} {stu.room})
@@ -2561,7 +2564,7 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>บันทึกและแจ้งเตือนผู้ปกครอง</span>
+                  <span>{isSchoolOrg ? 'บันทึกและแจ้งเตือนผู้ปกครอง' : `บันทึกและแจ้งเตือน${orgTerms.member}`}</span>
                 </button>
               </div>
             </form>
