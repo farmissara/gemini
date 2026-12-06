@@ -128,54 +128,54 @@ const ORG_SHOWCASE_MEDIA: Record<
 > = {
   school: {
     image: heroClassroomImage,
-    eyebrowTh: 'ระบบบริหารสถานศึกษา · บ้านพักครู · แยกข้อมูลรายโรงเรียน',
-    eyebrowEn: 'School Operations · BaanPakKru · School-Level PDPA',
-    headlineTh: 'งานโรงเรียนครบในที่เดียว คืนเวลาการสอนให้คุณครู',
-    headlineEn: 'School work in one calm place, giving teachers back their time',
-    bodyTh: 'รวมงานวิชาการ ปพ.5 เช็คชื่อ QR·GPS และดูแลผู้เรียน สำหรับผู้บริหาร คุณครู นักเรียน และผู้ปกครอง',
-    bodyEn: 'Academics, QR·GPS attendance, and student care unified for leaders, teachers, students, and parents.',
-    captionTh: 'สภาพแวดล้อมสำหรับโรงเรียนและสถานศึกษา · แยกฐานข้อมูลรายโรงเรียน (PDPA)',
-    captionEn: 'Built for K–12 schools & colleges · School-isolated PDPA workspace',
+    eyebrowTh: 'บ้านพักครู · สถานศึกษา',
+    eyebrowEn: 'BaanPakKru · Schools',
+    headlineTh: 'จัดการโรงเรียนครบในที่เดียว',
+    headlineEn: 'School work in one calm workspace',
+    bodyTh: 'งานวิชาการ ปพ.5 เช็คชื่อ QR·GPS และดูแลผู้เรียน',
+    bodyEn: 'Gradebook, QR·GPS attendance, and student care.',
+    captionTh: 'แยกข้อมูลรายโรงเรียน (PDPA)',
+    captionEn: 'School-isolated privacy (PDPA)',
     badgeTh: 'วิชาการ · ปพ.5',
-    badgeEn: 'Academics & Care',
+    badgeEn: 'Academics',
   },
   company: {
     image: heroCorporateImage,
-    eyebrowTh: 'OrgVerse · แพลตฟอร์ม HR เงินเดือน กะงาน OT & ผลงานองค์กร',
-    eyebrowEn: 'OrgVerse · Workforce, Shifts, OT, Payroll & KPI Suite',
-    headlineTh: 'คุมกะงาน OT เงินเดือน ภาษี และ KPI โบนัส ในระบบเดียว',
-    headlineEn: 'Unify shifts, OT, payroll, statutory funds, and KPI bonuses',
-    bodyTh: 'ลงเวลา GPS/QR จัดกะงาน อนุมัติใบลา-OT คำนวณเงินเดือน/ปกส./PVD และประเมิน KPI ปรับเงินเดือนครบวงจร',
-    bodyEn: 'GPS/QR attendance, shift & OT approval, payroll/SSO/PVD deductions, benefits, and KPI merit cycles.',
-    captionTh: 'สภาพแวดล้อมสำหรับบริษัทเอกชนและทีมปฏิบัติการ · แยกฐานข้อมูลรายองค์กร',
-    captionEn: 'Built for private enterprises & SMEs · Tenant-isolated workspace',
+    eyebrowTh: 'OrgVerse · องค์กรเอกชน',
+    eyebrowEn: 'OrgVerse · Enterprises',
+    headlineTh: 'HR เงินเดือน กะงาน และ OT ครบวงจร',
+    headlineEn: 'Shifts, OT, payroll, and KPI bonuses unified',
+    bodyTh: 'ลงเวลา อนุมัติใบลา เงินเดือน กองทุน และประเมิน KPI',
+    bodyEn: 'Timekeeping, payroll, statutory funds, and KPI cycles.',
+    captionTh: 'แยกข้อมูลรายองค์กร (PDPA)',
+    captionEn: 'Tenant-isolated privacy (PDPA)',
     badgeTh: 'HR · OT · Payroll',
-    badgeEn: 'HR · OT · Payroll',
+    badgeEn: 'HR · Payroll',
   },
   government: {
     image: heroGovernmentImage,
-    eyebrowTh: 'OrgVerse · ระบบบริหารกำลังคนภาครัฐ หน่วยงานราชการ & อปท.',
-    eyebrowEn: 'OrgVerse · Public Sector Workforce & Agency Operations',
-    headlineTh: 'บริหารกำลังคน กอง/ฝ่าย ลงเวลา และเอกสารราชการอย่างโปร่งใส',
-    headlineEn: 'Transparent workforce, timekeeping, payroll, and agency records',
-    bodyTh: 'ลงเวลาปฏิบัติราชการ GPS จัดเวร/OT อนุมัติใบลาตามสายบังคับบัญชา กบข./กสจ. สารบรรณ และครุภัณฑ์',
-    bodyEn: 'GPS official timekeeping, duty shifts, chain-of-command e-leave, pension funds, archives, and assets.',
-    captionTh: 'สภาพแวดล้อมสำหรับหน่วยงานราชการ เทศบาล อบต. และ อปท.',
-    captionEn: 'Built for government bureaus and local municipal agencies',
-    badgeTh: 'ราชการ · กบข. · สารบรรณ',
-    badgeEn: 'Public Sector HR',
+    eyebrowTh: 'OrgVerse · หน่วยงานรัฐ & อปท.',
+    eyebrowEn: 'OrgVerse · Public Sector',
+    headlineTh: 'บริหารกำลังคนและงานราชการโปร่งใส',
+    headlineEn: 'Workforce, duty rosters, and agency records',
+    bodyTh: 'ลงเวลาปฏิบัติราชการ เวร ใบลา กบข. และสารบรรณ',
+    bodyEn: 'Timekeeping, duty leave, pension funds, and archives.',
+    captionTh: 'แยกข้อมูลรายหน่วยงาน (PDPA)',
+    captionEn: 'Agency-isolated privacy (PDPA)',
+    badgeTh: 'ราชการ · กบข.',
+    badgeEn: 'Public HR',
   },
   training_center: {
     image: heroTrainingImage,
-    eyebrowTh: 'OrgVerse · แพลตฟอร์มบริหารสถาบันฝึกอบรมและพัฒนาทักษะ',
-    eyebrowEn: 'OrgVerse · Training Institute, Cohorts & LMS Platform',
-    headlineTh: 'จัดการหลักสูตร รอบอบรม วิทยากร และเกียรติบัตรครบจบที่เดียว',
-    headlineEn: 'Run cohorts, instructors, LMS exams, and certificates cleanly',
-    bodyTh: 'เช็คชื่อเข้าอบรม QR·GPS จัดรอบสอน สั่งเวิร์กชอป คลังข้อสอบ บิล PromptPay และออกวุฒิบัตรดิจิทัล',
-    bodyEn: 'QR·GPS check-in, instructor scheduling, LMS workshops, exam hub, PromptPay billing, and certificates.',
-    captionTh: 'สภาพแวดล้อมสำหรับศูนย์ฝึกอบรม สถาบันพัฒนาทักษะ และกวดวิชา',
-    captionEn: 'Built for training centers, bootcamps, and skill academies',
-    badgeTh: 'หลักสูตร · LMS · วุฒิบัตร',
+    eyebrowTh: 'OrgVerse · สถาบันอบรม',
+    eyebrowEn: 'OrgVerse · Training Centers',
+    headlineTh: 'บริหารหลักสูตร วิทยากร และวุฒิบัตร',
+    headlineEn: 'Cohorts, instructors, and verified certificates',
+    bodyTh: 'ตารางสอน เช็คชื่อ LMS ข้อสอบ และบิล PromptPay',
+    bodyEn: 'Scheduling, check-in, LMS exams, and billing.',
+    captionTh: 'แยกข้อมูลรายสถาบัน (PDPA)',
+    captionEn: 'Institute-isolated privacy (PDPA)',
+    badgeTh: 'หลักสูตร · LMS',
     badgeEn: 'Cohorts & LMS',
   },
 };
@@ -946,11 +946,9 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
     signInHint:
       roleKey === 'admin' || roleKey === 'teacher'
         ? lang === 'th'
-          ? 'ใช้อีเมลบัญชี'
-          : 'Account Email'
-        : lang === 'th'
-          ? `ใช้${orgTerms.orgCodeLabel}`
-          : orgTerms.orgCodeLabel,
+          ? 'อีเมล'
+          : 'Email'
+        : orgTerms.orgCodeLabel,
   }));
 
   return (
@@ -1265,20 +1263,15 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                   </div>
                 </div>
 
-                {/* 3. Quiet Unboxed 4-Role Reference Strip (No Cards-Within-Cards) */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2 pt-2 border-t border-[var(--color-border)]/70">
+                {/* 3. Quiet Minimal 4-Role Strip (Title + Sign-In Method Only) */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2.5 border-t border-[var(--color-border)]/70">
                   {roleCards.map((item) => (
                     <div key={`${activeContextOrgType}-${item.role}`} className="min-w-0">
-                      <div className="flex items-baseline justify-between gap-1.5">
-                        <span className="text-xs font-bold text-[var(--color-text-title)] truncate">
-                          {item.label}
-                        </span>
-                        <span className="text-[10px] font-semibold text-[var(--color-primary-text)] whitespace-nowrap shrink-0">
-                          {item.signInHint}
-                        </span>
-                      </div>
-                      <p className="text-[10.5px] leading-snug text-[var(--color-text-muted)] line-clamp-1 mt-0.5">
-                        {item.description}
+                      <p className="text-xs font-bold text-[var(--color-text-title)] truncate">
+                        {item.label}
+                      </p>
+                      <p className="text-[11px] text-[var(--color-text-muted)] truncate">
+                        {item.signInHint}
                       </p>
                     </div>
                   ))}
@@ -1540,27 +1533,23 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                                     : `Sign in to ${effectiveBrand.brandName}`
                                 : orgTerms.registerHeading}
                             </h2>
-                            <p className="text-[11.5px] text-[var(--color-text-muted)] mt-0.5 truncate">
-                              {mode === 'login'
-                                ? isParentPortal
-                                  ? lang === 'th'
-                                    ? `ใช้เบอร์โทร${orgTerms.guardian} หรือ${orgTerms.memberIdLabel} (ไม่ต้องใช้อีเมล)`
-                                    : `Use registered phone or ${orgTerms.memberIdLabel} (no email required)`
-                                  : allowStudentIdInput
-                                    ? identifierMode === 'student_id_only'
+                            {(mode === 'register' || portalSchool) && (
+                              <p className="text-[11.5px] text-[var(--color-text-muted)] mt-0.5 truncate">
+                                {mode === 'login'
+                                  ? isParentPortal
+                                    ? lang === 'th'
+                                      ? `เบอร์โทร${orgTerms.guardian} หรือ${orgTerms.memberIdLabel}`
+                                      : `Registered phone or ${orgTerms.memberIdLabel}`
+                                    : allowStudentIdInput
                                       ? lang === 'th'
-                                        ? `กรอก${orgTerms.memberIdLabel}และรหัสผ่านของคุณ`
-                                        : `Enter your ${orgTerms.memberIdLabel} and password`
-                                      : lang === 'th'
-                                        ? `กรอก${orgTerms.memberIdLabel} หรืออีเมลบัญชี`
-                                        : `Enter ${orgTerms.memberIdLabel} or account email`
-                                    : lang === 'th'
-                                      ? `เข้าใช้งานด้วยอีเมลบัญชี หรือเชื่อม${orgTerms.orgCodeLabel}`
-                                      : `Sign in with email or your ${orgTerms.orgCodeLabel}`
-                                : lang === 'th'
-                                  ? `ขั้นตอนที่ ${registerStep} จาก 2 · ${registerStep === 1 ? `ประเภทและข้อมูล${orgTerms.orgUnit}` : 'บัญชีผู้ดูแลระบบ'}`
-                                  : `Step ${registerStep} of 2 · ${registerStep === 1 ? `${orgTerms.orgUnit} info` : 'Administrator account'}`}
-                            </p>
+                                        ? `${orgTerms.memberIdLabel} หรืออีเมล`
+                                        : `${orgTerms.memberIdLabel} or email`
+                                      : `${orgTerms.orgCodeLabel}`
+                                  : lang === 'th'
+                                    ? `ขั้นตอนที่ ${registerStep}/2`
+                                    : `Step ${registerStep}/2`}
+                              </p>
+                            )}
                           </div>
                         </div>
 
@@ -1640,56 +1629,45 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
 
                         {/* Login Sign-In Method Toggle: Email vs School/Org Code */}
                         {mode === 'login' && (
-                          <div className="space-y-1.5">
-                            <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-1 text-[11px]">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setLoginMethod('email');
-                                  setError(null);
-                                }}
-                                className={`flex-1 rounded-lg px-2.5 py-2 font-bold transition cursor-pointer whitespace-nowrap truncate ${
-                                  loginMethod === 'email'
-                                    ? 'bg-[var(--color-card)] text-[var(--color-text-title)] shadow-xs border border-[var(--color-border)]'
-                                    : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
-                                }`}
-                              >
-                                {lang === 'th' ? 'อีเมลบัญชี' : 'Account Email'}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setLoginMethod('portal');
-                                  setError(null);
-                                }}
-                                className={`flex-1 rounded-lg px-2.5 py-2 font-bold transition cursor-pointer whitespace-nowrap truncate ${
-                                  loginMethod === 'portal'
-                                    ? 'bg-[var(--color-card)] text-[var(--color-text-title)] shadow-xs border border-[var(--color-border)]'
-                                    : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
-                                }`}
-                              >
-                                {`${orgTerms.orgCodeLabel} (${orgTerms.member} / ${orgTerms.guardian})`}
-                              </button>
-                            </div>
-                            <p className="px-0.5 text-[11px] text-[var(--color-text-muted)]">
-                              {loginMethod === 'email'
-                                ? lang === 'th'
-                                  ? `สำหรับ${orgTerms.roleLabels.admin} และ${orgTerms.roleLabels.teacher} ที่ใช้อีเมลองค์กร`
-                                  : `For ${orgTerms.roleLabels.admin} & ${orgTerms.roleLabels.teacher} signing in with email`
-                                : lang === 'th'
-                                  ? `สำหรับ${orgTerms.member}และ${orgTerms.guardian} เข้าใช้งานด้วย${orgTerms.orgCodeLabel}`
-                                  : `For ${orgTerms.member} & ${orgTerms.guardian} using ${orgTerms.orgCodeLabel}`}
-                            </p>
+                          <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-1 text-xs">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setLoginMethod('email');
+                                setError(null);
+                              }}
+                              className={`flex-1 rounded-lg px-2.5 py-2 font-bold transition cursor-pointer whitespace-nowrap truncate ${
+                                loginMethod === 'email'
+                                  ? 'bg-[var(--color-card)] text-[var(--color-text-title)] shadow-xs border border-[var(--color-border)]'
+                                  : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+                              }`}
+                            >
+                              {lang === 'th' ? 'อีเมลบัญชี' : 'Account Email'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setLoginMethod('portal');
+                                setError(null);
+                              }}
+                              className={`flex-1 rounded-lg px-2.5 py-2 font-bold transition cursor-pointer whitespace-nowrap truncate ${
+                                loginMethod === 'portal'
+                                  ? 'bg-[var(--color-card)] text-[var(--color-text-title)] shadow-xs border border-[var(--color-border)]'
+                                  : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+                              }`}
+                            >
+                              {orgTerms.orgCodeLabel}
+                            </button>
                           </div>
                         )}
 
                         {/* School/Org Code Lookup Bar (Privacy-safe: fetches only exact code on demand) */}
                         {mode === 'login' && loginMethod === 'portal' && !portalSchool && (
-                          <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-3.5 space-y-2">
+                          <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-3 space-y-2">
                             <label htmlFor="school-code-lookup-input" className="block text-xs font-semibold text-[var(--color-text-title)]">
                               {lang === 'th'
-                                ? `กรอก${orgTerms.orgCodeLabel}เพื่อเข้าสู่ระบบ${orgTerms.member} หรือ ${orgTerms.guardian} (ไม่ต้องใช้อีเมล)`
-                                : `Enter your ${orgTerms.orgCodeLabel} for ${orgTerms.member} sign-in (no email needed)`}
+                                ? `${orgTerms.orgCodeLabel} (${orgTerms.member} / ${orgTerms.guardian})`
+                                : `${orgTerms.orgCodeLabel} (${orgTerms.member} / ${orgTerms.guardian})`}
                             </label>
                             <div className="flex items-center gap-2">
                               <input
@@ -1990,8 +1968,8 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                                           ? `${orgTerms.memberIdLabel} หรือ อีเมล`
                                           : `${orgTerms.memberIdLabel} or Email`
                                       : lang === 'th'
-                                        ? 'อีเมลบัญชีผู้ใช้'
-                                        : 'Email Address'}
+                                        ? 'อีเมล'
+                                        : 'Email'}
                                 </span>
                                 <input
                                   ref={emailInputRef}
@@ -2111,7 +2089,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                                     disabled={isLoading || !email.trim()}
                                     className="text-[var(--color-text-muted)] hover:text-[var(--color-text-title)] hover:underline font-medium transition cursor-pointer disabled:opacity-50"
                                   >
-                                    {lang === 'th' ? 'ขออนุมัติเปิดใช้งานบัญชี' : 'Request account activation'}
+                                    {lang === 'th' ? 'เปิดใช้งานบัญชี' : 'Activate account'}
                                   </button>
                                 </div>
                               )}
@@ -2212,9 +2190,8 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
       {!isStandaloneApp && (
         <footer className="border-t border-[var(--color-border)]/70 bg-[var(--color-card)]/60 py-2">
           <div className="mx-auto flex max-w-[78rem] flex-wrap items-center justify-between gap-2 px-4 sm:px-6 lg:px-8 text-[11px] text-[var(--color-text-muted)]">
-            <span>
-              <strong className="font-bold text-[var(--color-text-title)]">{effectiveBrand.brandName}</strong> ·{' '}
-              {lang === 'th' ? effectiveBrand.subtitleTh : effectiveBrand.subtitleEn}
+            <span className="font-semibold text-[var(--color-text-title)]">
+              {effectiveBrand.brandName}
             </span>
             <span className="flex items-center gap-1.5">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />

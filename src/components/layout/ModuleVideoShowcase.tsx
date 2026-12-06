@@ -354,12 +354,8 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
               {/* Compact Inline Header + Live KPI */}
               <div className="rounded-xl border border-slate-700/70 bg-[#121e36] px-3 py-2 flex items-center justify-between gap-2.5">
                 <div className="min-w-0 space-y-0.5">
-                  <div className="flex items-center gap-1.5 text-[10.5px] font-semibold">
-                    <span className="text-sky-300 truncate">{localizedScene.metricLabel}</span>
-                    <span aria-hidden="true" className="text-slate-600">·</span>
-                    <span className="text-emerald-300 truncate">
-                      {lang === 'th' ? activeClip.outcomeStatTh : activeClip.outcomeStatEn}
-                    </span>
+                  <div className="text-[10.5px] font-semibold text-sky-300 truncate">
+                    {localizedScene.metricLabel}
                   </div>
                   <h3 className="text-xs sm:text-[13px] font-bold text-white leading-snug truncate">
                     {localizedScene.title}
@@ -370,7 +366,7 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
                     {currentScene.metricValue}
                   </div>
                   <div className="text-[10px] font-mono text-emerald-300 mt-0.5 tabular-nums">
-                    {currentScene.progressPct}% {lang === 'th' ? 'ขั้นตอน' : 'Step'}
+                    {currentScene.progressPct}%
                   </div>
                 </div>
               </div>
@@ -392,7 +388,7 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
 
               {/* Animated Simulated Workflow Rows */}
               <div className="rounded-xl border border-slate-700/80 bg-[#0d172a] p-2 space-y-1.5">
-                {localizedScene.rows.slice(0, 3).map((row, rIdx) => {
+                {localizedScene.rows.slice(0, 2).map((row, rIdx) => {
                   const revealThreshold = rIdx * 0.12;
                   const isVisible = prefersReducedMotion || !isPlaying || sceneRatio >= revealThreshold;
                   const statusColor =
