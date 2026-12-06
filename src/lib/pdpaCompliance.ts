@@ -53,7 +53,7 @@ export const PDPA_PURPOSES: PdpaPurposeMeta[] = [
 export const DEFAULT_PDPA_PURPOSES: Record<PdpaPurposeKey, PdpaConsentStatus> = {
   health_sdq: 'pending',
   photo_attendance: 'pending',
-  official_id_moe: 'granted',
+  official_id_moe: 'pending',
   external_ai: 'pending',
 };
 
@@ -123,16 +123,11 @@ export async function loadPdpaConsents(schoolId: string): Promise<StudentPdpaCon
 export async function savePdpaConsent(
   record: StudentPdpaConsentRecord,
   actor?: { name: string; role: UserRole }
-): Promise<StudentPdpaConsentRecord[]> {
-  const existing = readLocalConsents(record.schoolId);
-  const updated = [
-    record,
-    ...existing.filter((item) => item.studentId !== record.studentId),
-  ];
-  writeLocalConsents(record.schoolId, updated);
+): Promise<{ records: StudentPdpaConsentRecord[]; persistence: 'synced' | 'local-only' }> {
+  const hasSchoolDatabase = Boolean(record.schoolId && record.schoolId !== 'default-school');
+  const client = hasSchoolDatabase ? getSupabaseClient() : null;
 
-  const client = getSupabaseClient();
-  if (client && record.schoolId && record.schoolId !== 'default-school') {
+  if (hasSchoolDatabase && client) {
     const { error } = await client.from('school_pdpa_consents').upsert(
       {
         id: record.id,
@@ -148,10 +143,17 @@ export async function savePdpaConsent(
       },
       { onConflict: 'school_id,student_id' }
     );
-    if (error && !isMissingTableError(error)) {
-      console.warn('[PDPA] save failed:', error.message);
+    if (error) {
+      throw new Error(`ไม่สามารถบันทึกความยินยอมลงฐานข้อมูลโรงเรียนได้: ${error.message}`);
     }
   }
+
+  const existing = readLocalConsents(record.schoolId);
+  const updated = [
+    record,
+    ...existing.filter((item) => item.studentId !== record.studentId),
+  ];
+  writeLocalConsents(record.schoolId, updated);
 
   if (actor) {
     appendAuditLog(record.schoolId, {
@@ -163,7 +165,7 @@ export async function savePdpaConsent(
     });
   }
 
-  return updated;
+  return { records: updated, persistence: hasSchoolDatabase && client ? 'synced' : 'local-only' };
 }
 
 export function logSensitiveDataAccess(params: {

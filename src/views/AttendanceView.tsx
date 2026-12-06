@@ -1364,11 +1364,20 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
               {!isRestrictedViewer && (
                 <div className="pb-3.5 border-b border-[var(--color-border)] flex items-center justify-between gap-2.5">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <img
-                      src={loggedInProfile.avatarUrl}
-                      alt={loggedInProfile.userName}
-                      className="w-9 h-9 rounded-lg object-cover border border-[var(--color-border)] shrink-0"
-                    />
+                    {loggedInProfile.avatarUrl ? (
+                      <img
+                        src={loggedInProfile.avatarUrl}
+                        alt={loggedInProfile.userName}
+                        className="w-9 h-9 rounded-lg object-cover border border-[var(--color-border)] shrink-0"
+                      />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="w-9 h-9 rounded-lg inline-flex items-center justify-center border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-body)] font-semibold shrink-0"
+                      >
+                        {loggedInProfile.userName.trim().charAt(0) || '?'}
+                      </span>
+                    )}
                     <div className="min-w-0">
                       <p className="type-card-title truncate">{loggedInProfile.userName}</p>
                       <p className="type-meta truncate">
@@ -1394,11 +1403,20 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                 {isRestrictedViewer ? (
                   matchedScannerStudent && (
                     <div className="pb-3 border-b border-[var(--color-border)] flex items-center gap-3">
-                      <img
-                        src={matchedScannerStudent.avatarUrl}
-                        alt={matchedScannerStudent.firstNameTh}
-                        className="w-10 h-10 rounded-lg object-cover border border-[var(--color-border)] shrink-0"
-                      />
+                      {matchedScannerStudent.avatarUrl ? (
+                        <img
+                          src={matchedScannerStudent.avatarUrl}
+                          alt={matchedScannerStudent.firstNameTh}
+                          className="w-10 h-10 rounded-lg object-cover border border-[var(--color-border)] shrink-0"
+                        />
+                      ) : (
+                        <span
+                          aria-hidden="true"
+                          className="w-10 h-10 rounded-lg inline-flex items-center justify-center border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-body)] font-semibold shrink-0"
+                        >
+                          {matchedScannerStudent.firstNameTh.trim().charAt(0) || '?'}
+                        </span>
+                      )}
                       <div className="min-w-0">
                         <p className="type-card-title truncate">
                           {matchedScannerStudent.firstNameTh} {matchedScannerStudent.lastNameTh}

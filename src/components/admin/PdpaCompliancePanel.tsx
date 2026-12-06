@@ -148,11 +148,25 @@ export const PdpaCompliancePanel: React.FC<PdpaCompliancePanelProps> = ({
         updatedBy: actorName,
         updatedAt: new Date().toISOString(),
       };
-      const next = await savePdpaConsent(record, { name: actorName, role: currentRole });
+      const { records: next, persistence } = await savePdpaConsent(record, {
+        name: actorName,
+        role: currentRole,
+      });
       setConsents(next);
       setAuditEntries(getAuditLogs(schoolId).filter((l) => SENSITIVE_AUDIT_ACTIONS.has(l.actionType)));
       setEditingStudent(null);
-      emitAppToast({ tone: 'success', message: `บันทึกความยินยอม PDPA ของ ${editingStudent.firstNameTh} แล้ว` });
+      emitAppToast({
+        tone: persistence === 'synced' ? 'success' : 'warning',
+        message:
+          persistence === 'synced'
+            ? `บันทึกความยินยอม PDPA ของ ${editingStudent.firstNameTh} แล้ว`
+            : `บันทึกในอุปกรณ์นี้เท่านั้น ยังไม่ได้ซิงก์ไปฐานข้อมูลของโรงเรียน`,
+      });
+    } catch (error) {
+      emitAppToast({
+        tone: 'error',
+        message: error instanceof Error ? error.message : 'บันทึกความยินยอม PDPA ไม่สำเร็จ',
+      });
     } finally {
       setSavingConsent(false);
     }

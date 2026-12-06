@@ -38,6 +38,13 @@ async function installRoleSessionStubs(
   role: TestRole,
   options?: { forceDesktopView?: boolean },
 ) {
+  const emptyImageSourceErrors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error' && message.text().includes('empty string') && message.text().includes('src attribute')) {
+      emptyImageSourceErrors.push(message.text());
+    }
+  });
+
   const userIdByRole: Record<TestRole, string> = {
     admin: 'user-admin-001',
     teacher: 'user-teacher-001',
@@ -327,6 +334,7 @@ async function installRoleSessionStubs(
   await page.locator('input[type="email"]').first().fill(email);
   await page.locator('input[type="password"]').first().fill('Password123!');
   await page.locator('form button[type="submit"]').first().click();
+  return emptyImageSourceErrors;
 }
 
 async function clickSidebarNavigation(page: Page, isMobile: boolean, labelPattern: RegExp) {
@@ -341,9 +349,17 @@ async function clickSidebarNavigation(page: Page, isMobile: boolean, labelPatter
   await navButton.click();
 }
 
+async function expectNoEmptyImageSources(page: Page, consoleErrors: string[]) {
+  const emptySources = await page.locator('img').evaluateAll((images) =>
+    images.filter((image) => image.getAttribute('src') === '').map((image) => image.outerHTML),
+  );
+  expect(emptySources, `Images with empty src: ${emptySources.join(', ')}`).toEqual([]);
+  expect(consoleErrors).toEqual([]);
+}
+
 test.describe('Post-Login Role Flows (Admin / Teacher / Student / Parent)', () => {
   test('Admin: signs in, opens Tuition Billing + e-Receipt & Gate Kiosk Bridge', async ({ page, isMobile }) => {
-    await installRoleSessionStubs(page, 'admin', { forceDesktopView: isMobile });
+    const emptyImageSourceErrors = await installRoleSessionStubs(page, 'admin', { forceDesktopView: isMobile });
 
     await expect(
       page.locator('main').getByRole('heading', { name: /ภาพรวมโรงเรียน|School Overview/i }).first(),
@@ -361,10 +377,11 @@ test.describe('Post-Login Role Flows (Admin / Teacher / Student / Parent)', () =
     await expect(kioskTab).toBeVisible();
     await kioskTab.click();
     await expect(page.locator('main').getByText(/USB-HID|RFID/i).first()).toBeVisible();
+    await expectNoEmptyImageSources(page, emptyImageSourceErrors);
   });
 
   test('Teacher: signs in, accesses Gradebook & Parent Chat while Tuition Admin stays hidden', async ({ page, isMobile }) => {
-    await installRoleSessionStubs(page, 'teacher', { forceDesktopView: isMobile });
+    const emptyImageSourceErrors = await installRoleSessionStubs(page, 'teacher', { forceDesktopView: isMobile });
 
     await expect(
       page.locator('main').getByRole('heading', { name: /โต๊ะทำงานครู|Teacher's Desk/i }).first(),
@@ -384,18 +401,20 @@ test.describe('Post-Login Role Flows (Admin / Teacher / Student / Parent)', () =
       }
     }
     await expect(page.getByRole('button', { name: /ค่าเทอม & ใบเสร็จ e-Receipt/i })).toHaveCount(0);
+    await expectNoEmptyImageSources(page, emptyImageSourceErrors);
   });
 
   test('Student: signs in and sees student portal only without staff billing/chat tools', async ({ page }) => {
-    await installRoleSessionStubs(page, 'student');
+    const emptyImageSourceErrors = await installRoleSessionStubs(page, 'student');
 
     await expect(page.getByText(/ต้นกล้า|รักเรียน/i).first()).toBeVisible({ timeout: 15000 });
     await expect(page.getByRole('button', { name: /ค่าเทอม & ใบเสร็จ e-Receipt/i })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /แชทครู–ผู้ปกครอง/i })).toHaveCount(0);
+    await expectNoEmptyImageSources(page, emptyImageSourceErrors);
   });
 
   test('Parent: signs in into Parent Portal, opens Tuition PromptPay & Teacher Chat tabs', async ({ page, isMobile }) => {
-    await installRoleSessionStubs(page, 'parent', { forceDesktopView: isMobile });
+    const emptyImageSourceErrors = await installRoleSessionStubs(page, 'parent', { forceDesktopView: isMobile });
 
     await expect(page.getByText(/ต้นกล้า|ผู้ปกครอง/i).first()).toBeVisible({ timeout: 15000 });
 
@@ -410,5 +429,6 @@ test.describe('Post-Login Role Flows (Admin / Teacher / Student / Parent)', () =
     await chatTab.scrollIntoViewIfNeeded();
     await chatTab.click();
     await expect(page.getByText(/เวลาติดต่อ|นัดหมาย/i).first()).toBeVisible({ timeout: 15000 });
+    await expectNoEmptyImageSources(page, emptyImageSourceErrors);
   });
 });

@@ -61,6 +61,7 @@ import {
 import { getLocalDateString } from '../lib/date';
 import { PagedList } from '../components/PagedList';
 import { QrCodeMatrix } from '../components/QrCodeMatrix';
+import { emitAppToast } from '../components/common/ToastProvider';
 import { TuitionBillingView } from './TuitionBillingView';
 import { ParentTeacherChatPanel } from '../components/communication/ParentTeacherChatPanel';
 import {
@@ -441,11 +442,20 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
       <PageHeader
         rawIcon
         icon={
-          <img
-            src={student?.avatarUrl}
-            alt={student?.firstNameEn}
-            className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover border border-[var(--color-border)] ring-1 ring-indigo-500/15"
-          />
+          student?.avatarUrl ? (
+            <img
+              src={student.avatarUrl}
+              alt={student.firstNameEn}
+              className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover border border-[var(--color-border)] ring-1 ring-indigo-500/15"
+            />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl inline-flex items-center justify-center border border-[var(--color-border)] bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200 text-xl font-bold"
+            >
+              {(student?.firstNameTh || student?.firstNameEn || '?').trim().charAt(0)}
+            </span>
+          )
         }
         title={
           <span className="inline-flex flex-wrap items-center gap-2">
@@ -654,11 +664,20 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
               </div>
 
               <div className="flex items-center gap-4">
-                <img
-                  src={student?.avatarUrl}
-                  alt={student?.firstNameEn}
-                  className="w-20 h-24 rounded-xl object-cover border border-white/20"
-                />
+                {student?.avatarUrl ? (
+                  <img
+                    src={student.avatarUrl}
+                    alt={student.firstNameEn}
+                    className="w-20 h-24 rounded-xl object-cover border border-white/20"
+                  />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="w-20 h-24 rounded-xl inline-flex items-center justify-center border border-white/20 bg-white/10 text-white text-2xl font-bold"
+                  >
+                    {(student?.firstNameTh || student?.firstNameEn || '?').trim().charAt(0)}
+                  </span>
+                )}
                 <div className="space-y-1">
                   <h4 className="font-bold text-base text-white">
                     {student?.firstNameTh} {student?.lastNameTh}
@@ -1506,11 +1525,25 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
                   updatedBy: student.guardianName || terms.guardian,
                   updatedAt: new Date().toISOString(),
                 };
-                const nextList = await savePdpaConsent(updated, {
-                  name: student.guardianName || terms.guardian,
-                  role: 'parent',
-                });
-                setPdpaConsents(nextList);
+                try {
+                  const { records: nextList, persistence } = await savePdpaConsent(updated, {
+                    name: student.guardianName || terms.guardian,
+                    role: 'parent',
+                  });
+                  setPdpaConsents(nextList);
+                  emitAppToast({
+                    tone: persistence === 'synced' ? 'success' : 'warning',
+                    message:
+                      persistence === 'synced'
+                        ? 'บันทึกการเปลี่ยนแปลงความยินยอมแล้ว'
+                        : 'บันทึกในอุปกรณ์นี้เท่านั้น ยังไม่ได้ซิงก์ไปฐานข้อมูลของโรงเรียน',
+                  });
+                } catch (error) {
+                  emitAppToast({
+                    tone: 'error',
+                    message: error instanceof Error ? error.message : 'บันทึกความยินยอมไม่สำเร็จ',
+                  });
+                }
               };
 
               return (

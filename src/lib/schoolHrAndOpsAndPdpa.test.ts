@@ -6,7 +6,12 @@ import {
   buildStudentFromAdmission,
   calculateTeacherLeaveQuotaSummary,
 } from './schoolHrAndOpsStore.ts';
-import { computePdpaSummary, maskNationalId } from './pdpaCompliance.ts';
+import {
+  computePdpaSummary,
+  DEFAULT_PDPA_PURPOSES,
+  maskNationalId,
+  savePdpaConsent,
+} from './pdpaCompliance.ts';
 
 function makeTeacher(overrides: Partial<Teacher> = {}): Teacher {
   return {
@@ -197,5 +202,23 @@ test('computePdpaSummary summarizes coverage and consent statuses across purpose
   assert.equal(metrics.byPurpose.health_sdq.granted, 1);
   assert.equal(metrics.byPurpose.health_sdq.withdrawn, 1);
   assert.equal(metrics.byPurpose.health_sdq.pending, 1);
-  assert.equal(metrics.byPurpose.official_id_moe.granted, 3); // stu-3 defaults official_id_moe to granted
+  assert.equal(metrics.byPurpose.official_id_moe.granted, 2);
+  assert.equal(metrics.byPurpose.official_id_moe.pending, 1);
+});
+
+test('savePdpaConsent marks device-only records as local-only', async () => {
+  const result = await savePdpaConsent({
+    id: 'pdpa-local',
+    schoolId: 'default-school',
+    studentId: 'student-local',
+    guardianName: 'ผู้ปกครอง',
+    guardianRelation: 'มารดา',
+    purposes: { ...DEFAULT_PDPA_PURPOSES },
+    consentDate: '2026-12-06',
+    updatedBy: 'ผู้ปกครอง',
+    updatedAt: '2026-12-06T00:00:00.000Z',
+  });
+
+  assert.equal(result.persistence, 'local-only');
+  assert.equal(result.records[0]?.studentId, 'student-local');
 });
