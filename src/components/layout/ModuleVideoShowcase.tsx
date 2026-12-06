@@ -12,6 +12,8 @@ import {
   Play,
   RotateCcw,
   Smile,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import type { AppLanguage, OrganizationType } from '../../types';
@@ -26,6 +28,12 @@ import {
   exportModuleClipToWebm,
   isBrowserVideoExportSupported,
 } from '../../lib/moduleVideoExporter';
+import {
+  playSceneTransitionChime,
+  speakCartoonLine,
+  stopCartoonSpeech,
+} from '../../lib/cartoonAudioEngine';
+import { getCartoonSpeechText } from '../../lib/cartoonPresenterData';
 import { ORGANIZATION_TYPE_META } from '../../lib/orgTerminology';
 import { FutureIconBadge, FutureNavIcon } from '../common/FutureIcon';
 import { BaseModal } from '../common/BaseModal';
@@ -84,6 +92,7 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
   const [isPlaying, setIsPlaying] = useState(() => Boolean(embedded && !prefersReducedMotion));
   const [playbackRate, setPlaybackRate] = useState<1 | 1.5>(1);
   const [includeCartoonHost, setIncludeCartoonHost] = useState(true);
+  const [isSoundEnabled, setIsSoundEnabled] = useState(false);
   const [isFullscreenModalOpen, setIsFullscreenModalOpen] = useState(false);
 
   // WebM video export state
@@ -181,10 +190,23 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
     onSelectModuleId,
   ]);
 
-  // Cleanup any in-flight video export on unmount
+  // Speak cartoon line & play chime when sound is enabled during playback
+  useEffect(() => {
+    if (!isSoundEnabled || !isPlaying) {
+      stopCartoonSpeech();
+      return;
+    }
+    const isFinalScene = sceneIndex >= activeClip.scenes.length - 1;
+    playSceneTransitionChime(sceneIndex, isFinalScene);
+    const line = getCartoonSpeechText(organizationType, activeClip.id, sceneIndex, lang);
+    speakCartoonLine(line, lang);
+  }, [isSoundEnabled, isPlaying, sceneIndex, organizationType, activeClip.id, activeClip.scenes.length, lang]);
+
+  // Cleanup any in-flight video export or speech on unmount
   useEffect(() => {
     return () => {
       exportAbortRef.current?.abort();
+      stopCartoonSpeech();
     };
   }, []);
 
@@ -246,6 +268,7 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
         brandName,
         lang,
         includeCartoonHost,
+        includeAudioTrack: !prefersReducedMotion,
         onProgress: setExportProgress,
         signal: controller.signal,
       });
@@ -696,6 +719,39 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
               : includeCartoonHost
                 ? 'Cartoon Host: On'
                 : 'Cartoon Host: Off'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setIsSoundEnabled((prev) => {
+              const next = !prev;
+              if (!next) {
+                stopCartoonSpeech();
+              } else if (!isPlaying) {
+                setIsPlaying(true);
+              }
+              return next;
+            });
+          }}
+          aria-pressed={isSoundEnabled}
+          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 min-h-9 text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
+            isSoundEnabled
+              ? 'border-emerald-500/60 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+              : 'border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+          }`}
+          title={lang === 'th' ? 'เปิดหรือปิดเสียงพากย์ตัวการ์ตูนและเสียงประกอบฉาก' : 'Toggle cartoon voiceover and scene chimes'}
+        >
+          {isSoundEnabled ? <Volume2 className="h-3.5 w-3.5 shrink-0" /> : <VolumeX className="h-3.5 w-3.5 shrink-0" />}
+          <span>
+            {lang === 'th'
+              ? isSoundEnabled
+                ? 'เสียงพากย์: เปิด'
+                : 'เสียงพากย์: ปิด'
+              : isSoundEnabled
+                ? 'Voice: On'
+                : 'Voice: Off'}
           </span>
         </button>
       </div>

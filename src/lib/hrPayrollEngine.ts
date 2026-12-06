@@ -936,6 +936,14 @@ export function buildDefaultShiftTemplates(
   ];
 }
 
+function escapePayrollCsvCell(v: string | number): string {
+  const raw = String(v ?? '');
+  const formulaSafe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return formulaSafe.includes(',') || formulaSafe.includes('"') || formulaSafe.includes('\n')
+    ? `"${formulaSafe.replace(/"/g, '""')}"`
+    : formulaSafe;
+}
+
 export function buildPayrollRunSummaryCsv(run: PayrollRunRecord): string {
   const headers = [
     'รหัสพนักงาน',
@@ -970,13 +978,6 @@ export function buildPayrollRunSummaryCsv(run: PayrollRunRecord): string {
     'เลขบัญชี',
   ];
 
-  const escape = (v: string | number) => {
-    const s = String(v ?? '');
-    return s.includes(',') || s.includes('"') || s.includes('\n')
-      ? `"${s.replace(/"/g, '""')}"`
-      : s;
-  };
-
   const rows = run.lines.map((l) => [
     l.personCode,
     l.fullName,
@@ -1010,5 +1011,96 @@ export function buildPayrollRunSummaryCsv(run: PayrollRunRecord): string {
     l.bankAccountNo,
   ]);
 
-  return '\uFEFF' + [headers, ...rows].map((row) => row.map(escape).join(',')).join('\n');
+  return '\uFEFF' + [headers, ...rows].map((row) => row.map(escapePayrollCsvCell).join(',')).join('\n');
+}
+
+export function buildBankPayrollTransferCsv(run: PayrollRunRecord, orgCode?: string): string {
+  const headers = [
+    'รหัสพนักงาน',
+    'ชื่อบัญชีผู้รับเงิน',
+    'ธนาคาร',
+    'เลขที่บัญชี',
+    'ยอดโอนสุทธิ (THB)',
+    'วันที่จ่ายเงิน',
+    'หมายเลขอ้างอิงงวด',
+  ];
+
+  const refPrefix = (orgCode || run.schoolId || 'ORG').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 12);
+  const rows = run.lines
+    .filter((line) => line.netPay > 0)
+    .map((line, index) => [
+      line.personCode,
+      line.fullName,
+      line.bankName || 'ยังไม่ระบุธนาคาร',
+      line.bankAccountNo || '-',
+      line.netPay.toFixed(2),
+      run.payDate || `${run.monthKey}-28`,
+      `${refPrefix}-${run.monthKey.replace('-', '')}-${String(index + 1).padStart(3, '0')}`,
+    ]);
+
+  return '\uFEFF' + [headers, ...rows].map((row) => row.map(escapePayrollCsvCell).join(',')).join('\n');
+}
+
+export function buildPnd1TaxFilingCsv(run: PayrollRunRecord): string {
+  const headers = [
+    'รหัสพนักงาน',
+    'ชื่อ-สกุล',
+    'ตำแหน่ง',
+    'แผนก/ฝ่าย',
+    'งวดเดือนภาษี',
+    'เงินได้พึงประเมิน 40(1)',
+    'หักกองทุนสำรองฯ/กบข.',
+    'หักประกันสังคม',
+    'ภาษีหัก ณ ที่จ่าย (ภ.ง.ด.1)',
+    'ยอดสุทธิหลังหักภาษี',
+  ];
+
+  const rows = run.lines.map((line) => [
+    line.personCode,
+    line.fullName,
+    line.positionTitle,
+    line.department,
+    run.monthKey,
+    line.grossPay.toFixed(2),
+    line.pvdEmployee.toFixed(2),
+    line.ssoEmployee.toFixed(2),
+    line.withholdingTax.toFixed(2),
+    line.netPay.toFixed(2),
+  ]);
+
+  return '\uFEFF' + [headers, ...rows].map((row) => row.map(escapePayrollCsvCell).join(',')).join('\n');
+}
+
+export function buildSsoContributionCsv(run: PayrollRunRecord): string {
+  const headers = [
+    'รหัสพนักงาน',
+    'ชื่อ-สกุล',
+    'แผนก/ฝ่าย',
+    'งวดเดือนสมทบ',
+    'ค่าจ้างรวม (Gross)',
+    'ฐานค่าจ้างคำนวณ สปส. (สูงสุด 15,000)',
+    'เงินสมทบผู้ประกันตน',
+    'เงินสมทบนายจ้าง',
+    'รวมนำส่ง สปส.1-10',
+  ];
+
+  const rows = run.lines
+    .filter((line) => line.ssoEmployee > 0 || line.ssoEmployer > 0)
+    .map((line) => {
+      const cappedWage = Math.min(15000, Math.max(1650, line.grossPay));
+      const totalSso = line.ssoEmployee + line.ssoEmployer;
+      return [
+        line.personCode,
+        line.fullName,
+        line.department,
+        run.monthKey,
+        line.grossPay.toFixed(2),
+        cappedWage.toFixed(2),
+        line.ssoEmployee.toFixed(2),
+        line.ssoEmployer.toFixed(2),
+        totalSso.toFixed(2),
+      ];
+    });
+
+  return '\uFEFF' + [headers, ...rows].map((row) => row.map(escapePayrollCsvCell).join(',')).join('\n');
 }

@@ -47,7 +47,10 @@ import type {
   WorkShiftTemplate,
 } from '../types';
 import {
+  buildBankPayrollTransferCsv,
   buildPayrollRunSummaryCsv,
+  buildPnd1TaxFilingCsv,
+  buildSsoContributionCsv,
   calculateAttendanceDisciplineMetrics,
   calculateComprehensiveLeaveBalance,
   calculateOvertimeAmount,
@@ -348,27 +351,63 @@ export const HrPayrollBenefitsView: React.FC<HrPayrollBenefitsViewProps> = ({
     });
   };
 
-  const handleExportPayrollCsv = () => {
-    const run: PayrollRunRecord = {
-      id: existingSavedRun?.id || `payroll-${school.id}-${monthKey}`,
-      schoolId: school.id,
-      monthKey,
-      status: existingSavedRun?.status || 'draft',
-      payDate: `${monthKey}-28`,
-      lines: activePayrollLines,
-      updatedAt: new Date().toISOString(),
-    };
-    const csv = buildPayrollRunSummaryCsv(run);
+  const buildCurrentPayrollRun = (): PayrollRunRecord => ({
+    id: existingSavedRun?.id || `payroll-${school.id}-${monthKey}`,
+    schoolId: school.id,
+    monthKey,
+    status: existingSavedRun?.status || 'draft',
+    payDate: `${monthKey}-28`,
+    lines: activePayrollLines,
+    updatedAt: new Date().toISOString(),
+  });
+
+  const triggerPayrollCsvDownload = (csv: string, filename: string, toastMessage: string) => {
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `payroll-${school.code || school.id}-${monthKey}.csv`);
+    link.setAttribute('download', filename);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-    emitAppToast({ tone: 'success', message: `ส่งออกไฟล์ Payroll งวด ${monthKey} (.csv) แล้ว` });
+    emitAppToast({ tone: 'success', message: toastMessage });
+  };
+
+  const handleExportPayrollCsv = () => {
+    const run = buildCurrentPayrollRun();
+    triggerPayrollCsvDownload(
+      buildPayrollRunSummaryCsv(run),
+      `payroll-${school.code || school.id}-${monthKey}.csv`,
+      `ส่งออกไฟล์ Payroll งวด ${monthKey} (.csv) แล้ว`
+    );
+  };
+
+  const handleExportBankTransferCsv = () => {
+    const run = buildCurrentPayrollRun();
+    triggerPayrollCsvDownload(
+      buildBankPayrollTransferCsv(run, school.code || school.id),
+      `bank-transfer-${school.code || school.id}-${monthKey}.csv`,
+      `ส่งออกไฟล์โอนเงินเดือนธนาคารงวด ${monthKey} (.csv) แล้ว`
+    );
+  };
+
+  const handleExportPnd1Csv = () => {
+    const run = buildCurrentPayrollRun();
+    triggerPayrollCsvDownload(
+      buildPnd1TaxFilingCsv(run),
+      `pnd1-tax-${school.code || school.id}-${monthKey}.csv`,
+      `ส่งออกไฟล์ภาษีหัก ณ ที่จ่าย ภ.ง.ด.1 งวด ${monthKey} (.csv) แล้ว`
+    );
+  };
+
+  const handleExportSsoCsv = () => {
+    const run = buildCurrentPayrollRun();
+    triggerPayrollCsvDownload(
+      buildSsoContributionCsv(run),
+      `sso-1-10-${school.code || school.id}-${monthKey}.csv`,
+      `ส่งออกไฟล์ประกันสังคม สปส.1-10 งวด ${monthKey} (.csv) แล้ว`
+    );
   };
 
   const handleSaveCompensationProfile = () => {
@@ -815,14 +854,40 @@ export const HrPayrollBenefitsView: React.FC<HrPayrollBenefitsViewProps> = ({
               />
             </label>
             {!isEssOnly && (
-              <button
-                type="button"
-                onClick={handleExportPayrollCsv}
-                className="btn-tool-neutral h-9 px-3 text-xs"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>ส่งออก Payroll CSV</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleExportPayrollCsv}
+                  className="btn-tool-neutral h-9 px-3 text-xs whitespace-nowrap shrink-0"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Payroll CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportBankTransferCsv}
+                  className="btn-tool-neutral h-9 px-3 text-xs whitespace-nowrap shrink-0"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>โอนธนาคาร CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportPnd1Csv}
+                  className="btn-tool-neutral h-9 px-3 text-xs whitespace-nowrap shrink-0"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>ภ.ง.ด.1 CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportSsoCsv}
+                  className="btn-tool-neutral h-9 px-3 text-xs whitespace-nowrap shrink-0"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>สปส. 1-10 CSV</span>
+                </button>
+              </div>
             )}
           </div>
         }

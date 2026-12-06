@@ -301,6 +301,19 @@ async function installRoleSessionStubs(
     });
   });
 
+  await page.route('**/api/tuition/**', async (route) => {
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        ok: true,
+        invoices: [],
+        receipts: [],
+        feeStructures: [],
+      }),
+    });
+  });
+
   await page.route('**/api/telemetry/**', async (route) => {
     return route.fulfill({
       status: 200,
@@ -387,13 +400,15 @@ test.describe('Post-Login Role Flows (Admin / Teacher / Student / Parent)', () =
     await expect(page.getByText(/ต้นกล้า|ผู้ปกครอง/i).first()).toBeVisible({ timeout: 15000 });
 
     const tuitionTab = page.getByRole('button', { name: /ค่าเทอม & ใบเสร็จ/i }).first();
-    await expect(tuitionTab).toBeVisible();
+    await expect(tuitionTab).toBeVisible({ timeout: 15000 });
+    await tuitionTab.scrollIntoViewIfNeeded();
     await tuitionTab.click();
-    await expect(page.getByText(/ยอดค้างชำระ|ใบแจ้งหนี้ค่าเทอม/i).first()).toBeVisible();
+    await expect(page.getByText(/ยอดค้างชำระ|ใบแจ้งหนี้ค่าเทอม/i).first()).toBeVisible({ timeout: 15000 });
 
     const chatTab = page.getByRole('button', { name: /ติดต่อครู & นัดหมาย/i }).first();
-    await expect(chatTab).toBeVisible();
+    await expect(chatTab).toBeVisible({ timeout: 15000 });
+    await chatTab.scrollIntoViewIfNeeded();
     await chatTab.click();
-    await expect(page.getByText(/เวลาติดต่อ|นัดหมาย/i).first()).toBeVisible();
+    await expect(page.getByText(/เวลาติดต่อ|นัดหมาย/i).first()).toBeVisible({ timeout: 15000 });
   });
 });

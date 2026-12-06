@@ -64,4 +64,24 @@ test.describe('BaanPakKru Frontend Smoke & E2E', () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('[role="dialog"]')).toHaveCount(0);
   });
+
+  test('renders clean app-only pre-login in PWA standalone launch and inline cartoon video inside topic tabs', async ({ page, isMobile }) => {
+    await page.goto('/?source=pwa');
+    await expect(page.locator('form')).toBeVisible();
+    await expect(page.locator('footer')).toHaveCount(0);
+
+    const overflowPx = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(overflowPx).toBeLessThanOrEqual(2);
+
+    if (!isMobile) {
+      await page.goto('/');
+      const moduleTab = page.getByRole('tab', { name: /เช็คชื่อ & Kiosk|Attendance/i }).first();
+      await expect(moduleTab).toBeVisible();
+      await moduleTab.click();
+      await expect(page.getByRole('button', { name: /การ์ตูนนำเสนอ|Cartoon Host/i }).first()).toBeVisible();
+      await expect(page.getByRole('button', { name: /เสียงพากย์|Voice/i }).first()).toBeVisible();
+    }
+  });
 });

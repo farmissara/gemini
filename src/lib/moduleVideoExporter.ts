@@ -1,6 +1,7 @@
 import type { AppLanguage, OrganizationType } from '../types';
 import { getLocalizedSceneText, type ModuleVideoClip } from '../data/moduleVideoCatalog';
 import { drawCartoonPresenterCanvas } from './cartoonCanvasRenderer';
+import { createExportWebmSoundtrack } from './cartoonAudioEngine';
 
 export interface VideoExportOptions {
   clip: ModuleVideoClip;
@@ -8,6 +9,7 @@ export interface VideoExportOptions {
   brandName: string;
   lang: AppLanguage;
   includeCartoonHost?: boolean;
+  includeAudioTrack?: boolean;
   onProgress?: (percent: number) => void;
   signal?: AbortSignal;
 }
@@ -19,15 +21,23 @@ export function isBrowserVideoExportSupported(): boolean {
   return typeof testCanvas.captureStream === 'function';
 }
 
-export function resolveSupportedWebmMimeType(): string | null {
+export function resolveSupportedWebmMimeType(withAudio = false): string | null {
   if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
     return null;
   }
-  const candidates = [
-    'video/webm;codecs=vp9',
-    'video/webm;codecs=vp8',
-    'video/webm',
-  ];
+  const candidates = withAudio
+    ? [
+        'video/webm;codecs=vp9,opus',
+        'video/webm;codecs=vp8,opus',
+        'video/webm;codecs=vp9',
+        'video/webm;codecs=vp8',
+        'video/webm',
+      ]
+    : [
+        'video/webm;codecs=vp9',
+        'video/webm;codecs=vp8',
+        'video/webm',
+      ];
   for (const mime of candidates) {
     if (MediaRecorder.isTypeSupported(mime)) return mime;
   }
@@ -86,6 +96,7 @@ export async function exportModuleClipToWebm({
   brandName,
   lang,
   includeCartoonHost = true,
+  includeAudioTrack = true,
   onProgress,
   signal,
 }: VideoExportOptions): Promise<{ blob: Blob; filename: string }> {
@@ -97,7 +108,6 @@ export async function exportModuleClipToWebm({
     );
   }
 
-  const mimeType = resolveSupportedWebmMimeType();
   const canvas = document.createElement('canvas');
   canvas.width = 1280;
   canvas.height = 720;
@@ -106,10 +116,32 @@ export async function exportModuleClipToWebm({
     throw new Error('Could not initialize 2D rendering context');
   }
 
-  const stream = canvas.captureStream(30);
-  const recorder = mimeType
-    ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 3_200_000 })
-    : new MediaRecorder(stream);
+  const sceneDurationMs = 3000;
+  const totalMs = clip.scenes.length * sceneDurationMs;
+  const videoStream = canvas.captureStream(30);
+  const soundtrack = includeAudioTrack
+    ? createExportWebmSoundtrack({ sceneCount: clip.scenes.length, sceneDurationMs })
+    : { audioStream: null, cleanup: () => {} };
+
+  const audioTracks = soundtrack.audioStream?.getAudioTracks() ?? [];
+  const combinedStream =
+    audioTracks.length > 0 && typeof MediaStream !== 'undefined'
+      ? new MediaStream([...videoStream.getVideoTracks(), ...audioTracks])
+      : videoStream;
+
+  const mimeType = resolveSupportedWebmMimeType(audioTracks.length > 0);
+  let recorder: MediaRecorder;
+  try {
+    recorder = mimeType
+      ? new MediaRecorder(combinedStream, { mimeType, videoBitsPerSecond: 3_200_000 })
+      : new MediaRecorder(combinedStream);
+  } catch {
+    soundtrack.cleanup();
+    const fallbackMime = resolveSupportedWebmMimeType(false);
+    recorder = fallbackMime
+      ? new MediaRecorder(videoStream, { mimeType: fallbackMime, videoBitsPerSecond: 3_200_000 })
+      : new MediaRecorder(videoStream);
+  }
 
   const chunks: BlobPart[] = [];
   recorder.ondataavailable = (event) => {
@@ -126,8 +158,6 @@ export async function exportModuleClipToWebm({
     };
   });
 
-  const sceneDurationMs = 3000;
-  const totalMs = clip.scenes.length * sceneDurationMs;
   const fontFamily = "'Plus Jakarta Sans', 'Sarabun', 'Noto Sans Thai', sans-serif";
   const clipTitle = lang === 'th' ? clip.titleTh : clip.titleEn;
   const outcomeText = lang === 'th' ? clip.outcomeStatTh : clip.outcomeStatEn;
@@ -136,7 +166,8 @@ export async function exportModuleClipToWebm({
 
   const renderStart = performance.now();
 
-  await new Promise<void>((resolve, reject) => {
+  try {
+    await new Promise<void>((resolve, reject) => {
     let rafId = 0;
 
     const cleanup = () => {
@@ -331,15 +362,18 @@ export async function exportModuleClipToWebm({
     rafId = requestAnimationFrame(drawFrame);
   });
 
-  if (recorder.state !== 'inactive') {
-    recorder.stop();
-  }
-  const blob = await stoppedPromise;
-  stream.getTracks().forEach((track) => track.stop());
-  onProgress?.(100);
+    if (recorder.state !== 'inactive') {
+      recorder.stop();
+    }
+    const blob = await stoppedPromise;
+    onProgress?.(100);
 
-  return {
-    blob,
-    filename: `${brandName.toLowerCase()}-${organizationType}-${clip.id}-overview.webm`,
-  };
+    return {
+      blob,
+      filename: `${brandName.toLowerCase()}-${organizationType}-${clip.id}-overview.webm`,
+    };
+  } finally {
+    videoStream.getTracks().forEach((track) => track.stop());
+    soundtrack.cleanup();
+  }
 }
