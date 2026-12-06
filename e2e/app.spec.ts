@@ -87,11 +87,21 @@ test.describe('BaanPakKru Frontend Smoke & E2E', () => {
       expect(submitBox).toBeTruthy();
       expect((submitBox?.y ?? 0) + (submitBox?.height ?? 0)).toBeLessThanOrEqual(viewportHeight);
 
-      const moduleTab = page.getByRole('tab', { name: /เช็คชื่อ & Kiosk|Attendance/i }).first();
-      await expect(moduleTab).toBeVisible();
-      await moduleTab.click();
+      const topicMenuTrigger = page.getByRole('button', { name: /หัวข้อและคลิปตัวอย่างโมดูล|Topics and module demo videos/i }).first();
+      await expect(topicMenuTrigger).toBeVisible();
+      await topicMenuTrigger.click();
+
+      const moduleMenuItem = page.getByRole('menuitemradio', { name: /เช็คชื่อ & Kiosk|Attendance/i }).first();
+      await expect(moduleMenuItem).toBeVisible();
+      await moduleMenuItem.click();
       await expect(page.getByRole('button', { name: /การ์ตูนนำเสนอ|Cartoon Host/i }).first()).toBeVisible();
       await expect(page.getByRole('button', { name: /เสียงพากย์|Voice/i }).first()).toBeVisible();
+
+      const roleTrigger = page.getByRole('button', { name: /รายละเอียดบทบาท|role details/i }).first();
+      await expect(roleTrigger).toBeVisible();
+      await roleTrigger.click();
+      await expect(page.getByRole('dialog').first()).toBeVisible();
+      await page.keyboard.press('Escape');
     }
   });
 });

@@ -22,6 +22,7 @@ import {
   Lock,
   Mail,
   Moon,
+  MoreHorizontal,
   Play,
   School as SchoolIcon,
   Send,
@@ -937,11 +938,43 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
 
   const [failedHeroImages, setFailedHeroImages] = useState<Partial<Record<OrganizationType, boolean>>>({});
   const [activeShowcaseTab, setActiveShowcaseTab] = useState<'overview' | ModuleShowcaseCategory>('overview');
+  const [isTopicMenuOpen, setIsTopicMenuOpen] = useState(false);
+  const [openRoleDetailKey, setOpenRoleDetailKey] = useState<'admin' | 'teacher' | 'student' | 'parent' | null>(null);
+  const topicMenuRef = useRef<HTMLDivElement | null>(null);
+  const roleStripRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isTopicMenuOpen && !openRoleDetailKey) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (isTopicMenuOpen && topicMenuRef.current && !topicMenuRef.current.contains(target)) {
+        setIsTopicMenuOpen(false);
+      }
+      if (openRoleDetailKey && roleStripRef.current && !roleStripRef.current.contains(target)) {
+        setOpenRoleDetailKey(null);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsTopicMenuOpen(false);
+        setOpenRoleDetailKey(null);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isTopicMenuOpen, openRoleDetailKey]);
+
   const isLight = !themePalette.includes('dark') && themePalette !== 'sapphire';
   const activeHeroMedia = ORG_SHOWCASE_MEDIA[activeContextOrgType];
   const activeModuleCatalog = getModuleVideoCatalog(activeContextOrgType);
   const heroImageFailed = Boolean(failedHeroImages[activeContextOrgType]);
   const roleCards = (['admin', 'teacher', 'student', 'parent'] as const).map((roleKey) => ({
+    roleKey,
     ...getRoleDetailMeta(roleKey, activeContextOrgType, lang),
     signInHint:
       roleKey === 'admin' || roleKey === 'teacher'
@@ -1154,51 +1187,123 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                   </div>
                 </div>
 
-                {/* 2. Single Dominant Visual / Interactive Video Stage with Clean Underline Topic Tabs */}
-                <div className="space-y-2.5">
-                  <div
-                    role="tablist"
-                    aria-label={lang === 'th' ? 'เลือกดูภาพรวมหรือคลิปตัวอย่างแต่ละหัวข้อ' : 'Select overview or module video topic'}
-                    className="flex flex-wrap items-center gap-1 border-b border-[var(--color-border)]/80"
-                  >
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={activeShowcaseTab === 'overview'}
-                      onClick={() => setActiveShowcaseTab('overview')}
-                      className={`relative inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0 border-b-2 -mb-px ${
-                        activeShowcaseTab === 'overview'
-                          ? 'border-[var(--color-primary)] text-[var(--color-primary-text)]'
-                          : 'border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
-                      }`}
-                    >
-                      <span>{lang === 'th' ? 'ภาพรวม' : 'Overview'}</span>
-                    </button>
-
-                    {activeModuleCatalog.map((clip) => {
-                      const isTabActive = activeShowcaseTab === clip.id;
-                      const shortLabel = SHOWCASE_TOPIC_LABELS[activeContextOrgType][clip.id];
-                      return (
+                {/* 2. Single Dominant Visual / Interactive Video Stage with Quiet Three-Dots Topic Menu */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2 min-h-7">
+                    {activeShowcaseTab === 'overview' ? (
+                      <span className="text-xs font-semibold text-[var(--color-text-muted)]">
+                        {lang === 'th' ? 'ภาพรวมระบบ' : 'System Overview'}
+                      </span>
+                    ) : (
+                      <div className="flex items-center gap-2 min-w-0">
                         <button
-                          key={`${activeContextOrgType}-topic-${clip.id}`}
                           type="button"
-                          role="tab"
-                          aria-selected={isTabActive}
-                          onClick={() => setActiveShowcaseTab(clip.id)}
-                          className={`relative inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0 border-b-2 -mb-px ${
-                            isTabActive
-                              ? 'border-[var(--color-primary)] text-[var(--color-primary-text)]'
-                              : 'border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
-                          }`}
+                          onClick={() => {
+                            setActiveShowcaseTab('overview');
+                            setIsTopicMenuOpen(false);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 -ml-2 text-xs font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-text-title)] hover:bg-[var(--color-card)]/80 transition cursor-pointer whitespace-nowrap shrink-0"
                         >
-                          <Film className="h-3 w-3 shrink-0 opacity-80" />
-                          <span>{lang === 'th' ? shortLabel.th : shortLabel.en}</span>
+                          <ArrowLeft className="h-3 w-3" />
+                          <span>{lang === 'th' ? 'ภาพรวม' : 'Overview'}</span>
                         </button>
-                      );
-                    })}
+                        <span className="text-xs font-bold text-[var(--color-primary-text)] truncate">
+                          {lang === 'th'
+                            ? SHOWCASE_TOPIC_LABELS[activeContextOrgType][activeShowcaseTab].th
+                            : SHOWCASE_TOPIC_LABELS[activeContextOrgType][activeShowcaseTab].en}
+                        </span>
+                      </div>
+                    )}
+
+                    <div ref={topicMenuRef} className="relative shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsTopicMenuOpen((prev) => !prev);
+                          setOpenRoleDetailKey(null);
+                        }}
+                        aria-haspopup="menu"
+                        aria-expanded={isTopicMenuOpen}
+                        aria-label={lang === 'th' ? 'หัวข้อและคลิปตัวอย่างโมดูล' : 'Topics and module demo videos'}
+                        title={lang === 'th' ? 'เลือกดูภาพรวมหรือคลิปตัวอย่างแต่ละโมดูล' : 'Browse overview and module clips'}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                          isTopicMenuOpen || activeShowcaseTab !== 'overview'
+                            ? 'border-[var(--color-primary)]/40 bg-[var(--color-card)] text-[var(--color-primary-text)] shadow-2xs'
+                            : 'border-[var(--color-border)] bg-[var(--color-card)]/85 text-[var(--color-text-body)] hover:text-[var(--color-text-title)] hover:bg-[var(--color-card)]'
+                        }`}
+                      >
+                        <MoreHorizontal className="h-4 w-4 shrink-0" />
+                        <span>{lang === 'th' ? 'หัวข้อโมดูล' : 'Modules'}</span>
+                      </button>
+
+                      {isTopicMenuOpen && (
+                        <div
+                          role="menu"
+                          aria-label={lang === 'th' ? 'เลือกหัวข้อคลิปแนะนำระบบ' : 'Select system showcase topic'}
+                          className="absolute right-0 top-full mt-1.5 z-40 w-72 sm:w-80 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] p-1.5 shadow-[0_20px_48px_-16px_rgba(15,23,42,0.24)]"
+                        >
+                          <button
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={activeShowcaseTab === 'overview'}
+                            onClick={() => {
+                              setActiveShowcaseTab('overview');
+                              setIsTopicMenuOpen(false);
+                            }}
+                            className={`w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition cursor-pointer ${
+                              activeShowcaseTab === 'overview'
+                                ? 'bg-[var(--color-primary-light)]/70 text-[var(--color-primary-text)] font-bold'
+                                : 'text-[var(--color-text-title)] hover:bg-[var(--color-card-subtle)] font-semibold'
+                            }`}
+                          >
+                            <span>{lang === 'th' ? 'ภาพรวมระบบ' : 'System Overview'}</span>
+                            {activeShowcaseTab === 'overview' && <Check className="h-3.5 w-3.5 shrink-0" />}
+                          </button>
+
+                          <div className="my-1 border-t border-[var(--color-border)]/70" />
+
+                          <div className="space-y-0.5">
+                            {activeModuleCatalog.map((clip) => {
+                              const isSelected = activeShowcaseTab === clip.id;
+                              const shortLabel = SHOWCASE_TOPIC_LABELS[activeContextOrgType][clip.id];
+                              return (
+                                <button
+                                  key={`${activeContextOrgType}-menu-${clip.id}`}
+                                  type="button"
+                                  role="menuitemradio"
+                                  aria-checked={isSelected}
+                                  onClick={() => {
+                                    setActiveShowcaseTab(clip.id);
+                                    setIsTopicMenuOpen(false);
+                                  }}
+                                  className={`w-full flex items-start justify-between gap-2.5 rounded-xl px-3 py-2 text-left transition cursor-pointer ${
+                                    isSelected
+                                      ? 'bg-[var(--color-primary-light)]/70 text-[var(--color-primary-text)]'
+                                      : 'hover:bg-[var(--color-card-subtle)] text-[var(--color-text-title)]'
+                                  }`}
+                                >
+                                  <div className="flex items-start gap-2 min-w-0">
+                                    <Film className="h-3.5 w-3.5 shrink-0 mt-0.5 opacity-80" />
+                                    <div className="min-w-0">
+                                      <p className="text-xs font-bold leading-snug truncate">
+                                        {lang === 'th' ? shortLabel.th : shortLabel.en}
+                                      </p>
+                                      <p className="text-[11px] text-[var(--color-text-muted)] line-clamp-1 font-normal">
+                                        {lang === 'th' ? clip.taglineTh : clip.taglineEn}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  {isSelected && <Check className="h-3.5 w-3.5 shrink-0 mt-0.5" />}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </div>
 
-                  <div role="tabpanel" className="min-w-0">
+                  <div role="region" aria-label={lang === 'th' ? 'ตัวอย่างการใช้งานระบบ' : 'Product preview'} className="min-w-0">
                     {activeShowcaseTab === 'overview' ? (
                       <div className="relative h-[250px] sm:h-[275px] xl:h-[296px] w-full overflow-hidden rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] shadow-[0_18px_48px_-30px_rgba(15,23,42,0.28)]">
                         {!heroImageFailed ? (
@@ -1263,18 +1368,124 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                   </div>
                 </div>
 
-                {/* 3. Quiet Minimal 4-Role Strip (Title + Sign-In Method Only) */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2.5 border-t border-[var(--color-border)]/70">
-                  {roleCards.map((item) => (
-                    <div key={`${activeContextOrgType}-${item.role}`} className="min-w-0">
-                      <p className="text-xs font-bold text-[var(--color-text-title)] truncate">
-                        {item.label}
-                      </p>
-                      <p className="text-[11px] text-[var(--color-text-muted)] truncate">
-                        {item.signInHint}
-                      </p>
-                    </div>
-                  ))}
+                {/* 3. Quiet Minimal 4-Role Strip with Three-Dots Popover Details */}
+                <div
+                  ref={roleStripRef}
+                  className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2.5 border-t border-[var(--color-border)]/70"
+                >
+                  {roleCards.map((item, idx) => {
+                    const isRoleOpen = openRoleDetailKey === item.roleKey;
+                    const popoverAlignClass =
+                      idx === 0
+                        ? 'left-0'
+                        : idx === 1
+                          ? 'right-0 sm:left-0 sm:right-auto'
+                          : idx === 2
+                            ? 'left-0 sm:left-auto sm:right-0'
+                            : 'right-0';
+                    const isPortalRole = item.roleKey === 'student' || item.roleKey === 'parent';
+
+                    return (
+                      <div key={`${activeContextOrgType}-${item.roleKey}`} className="relative min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenRoleDetailKey((prev) => (prev === item.roleKey ? null : item.roleKey));
+                            setIsTopicMenuOpen(false);
+                          }}
+                          aria-expanded={isRoleOpen}
+                          aria-label={lang === 'th' ? `รายละเอียดบทบาท ${item.label}` : `${item.label} role details`}
+                          className={`group w-full text-left rounded-lg px-2 py-1 -mx-2 -my-1 transition cursor-pointer ${
+                            isRoleOpen
+                              ? 'bg-[var(--color-card)] ring-1 ring-[var(--color-border)]'
+                              : 'hover:bg-[var(--color-card)]/70'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1.5 min-w-0">
+                            <span className="text-xs font-bold text-[var(--color-text-title)] truncate">
+                              {item.label}
+                            </span>
+                            <MoreHorizontal
+                              className={`h-3.5 w-3.5 shrink-0 transition ${
+                                isRoleOpen
+                                  ? 'text-[var(--color-primary-text)]'
+                                  : 'text-[var(--color-text-muted)] group-hover:text-[var(--color-text-title)]'
+                              }`}
+                            />
+                          </div>
+                          <p className="text-[11px] text-[var(--color-text-muted)] truncate">
+                            {item.signInHint}
+                          </p>
+                        </button>
+
+                        {isRoleOpen && (
+                          <div
+                            role="dialog"
+                            aria-label={item.label}
+                            className={`absolute bottom-full mb-2 z-40 w-64 sm:w-72 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] p-3.5 shadow-[0_20px_48px_-16px_rgba(15,23,42,0.24)] space-y-2.5 ${popoverAlignClass}`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="text-xs font-extrabold text-[var(--color-text-title)] truncate">
+                                  {item.label}
+                                </p>
+                                <p className="text-[11px] font-semibold text-[var(--color-primary-text)]">
+                                  {item.signInHint}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setOpenRoleDetailKey(null)}
+                                aria-label={lang === 'th' ? 'ปิดรายละเอียด' : 'Close details'}
+                                className="rounded-lg p-1 text-[var(--color-text-muted)] hover:text-[var(--color-text-title)] hover:bg-[var(--color-card-subtle)] transition cursor-pointer shrink-0"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+
+                            <p className="text-xs leading-relaxed text-[var(--color-text-body)]">
+                              {item.description}
+                            </p>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMode('login');
+                                setError(null);
+                                if (isPortalRole) {
+                                  setLoginMethod('portal');
+                                  setPortalRole(item.role === 'parent' ? 'parent' : 'student');
+                                  window.setTimeout(() => {
+                                    if (!portalSchool) {
+                                      document.getElementById('school-code-lookup-input')?.focus();
+                                    } else {
+                                      emailInputRef.current?.focus();
+                                    }
+                                  }, 50);
+                                } else {
+                                  setLoginMethod('email');
+                                  window.setTimeout(() => emailInputRef.current?.focus(), 50);
+                                }
+                                setOpenRoleDetailKey(null);
+                              }}
+                              className="inline-flex items-center gap-1 text-[11.5px] font-bold text-[var(--color-primary-text)] hover:underline cursor-pointer"
+                            >
+                              <span>
+                                {isPortalRole
+                                  ? lang === 'th'
+                                    ? `เข้าสู่ระบบด้วย${orgTerms.orgCodeLabel}`
+                                    : `Sign in with ${orgTerms.orgCodeLabel}`
+                                  : lang === 'th'
+                                    ? 'เข้าสู่ระบบด้วยอีเมลบัญชี'
+                                    : 'Sign in with Account Email'}
+                              </span>
+                              <ArrowRight className="h-3 w-3 shrink-0" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}
