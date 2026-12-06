@@ -77,6 +77,16 @@ test.describe('BaanPakKru Frontend Smoke & E2E', () => {
 
     if (!isMobile) {
       await page.goto('/');
+      const viewportHeight = await page.evaluate(() => window.innerHeight);
+      const scrollHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+      expect(scrollHeight).toBeLessThanOrEqual(viewportHeight + 4);
+
+      const submitBtn = page.locator('form button[type="submit"]').first();
+      await expect(submitBtn).toBeVisible();
+      const submitBox = await submitBtn.boundingBox();
+      expect(submitBox).toBeTruthy();
+      expect((submitBox?.y ?? 0) + (submitBox?.height ?? 0)).toBeLessThanOrEqual(viewportHeight);
+
       const moduleTab = page.getByRole('tab', { name: /เช็คชื่อ & Kiosk|Attendance/i }).first();
       await expect(moduleTab).toBeVisible();
       await moduleTab.click();

@@ -1084,16 +1084,16 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
   }));
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--color-canvas)] text-[var(--color-text-body)] transition-colors duration-200">
+    <div className="min-h-dvh flex flex-col bg-[var(--color-canvas)] text-[var(--color-text-body)] transition-colors duration-200">
       {/* Quiet Minimal Top Bar */}
       <header className="sticky top-0 z-30 border-b border-[var(--color-border)]/80 bg-[var(--color-card)]/90 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 sm:gap-4 px-2 sm:px-6 lg:px-10">
+        <div className="mx-auto flex h-13 max-w-[84rem] items-center justify-between gap-2 sm:gap-4 px-3 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3 min-w-0">
             <a
               href="#portal-auth"
-              className="flex items-center gap-2.5 text-lg font-extrabold tracking-tight text-[var(--color-text-title)] whitespace-nowrap shrink-0"
+              className="flex items-center gap-2 text-base sm:text-lg font-extrabold tracking-tight text-[var(--color-text-title)] whitespace-nowrap shrink-0"
             >
-              <BaanPakKruLogo size={32} brandVariant={effectiveBrand.brandKey} />
+              <BaanPakKruLogo size={28} brandVariant={effectiveBrand.brandKey} />
               <span className={isStandaloneApp ? 'inline truncate' : 'hidden sm:inline'}>{effectiveBrand.brandName}</span>
             </a>
 
@@ -1256,17 +1256,17 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
         <div
           className={`mx-auto w-full px-4 sm:px-6 ${
             isStandaloneApp
-              ? 'max-w-[31rem] py-5 sm:py-10'
-              : 'max-w-7xl py-6 sm:py-10 lg:px-10 lg:py-12'
+              ? 'max-w-[31rem] py-5 sm:py-8'
+              : 'max-w-[84rem] py-3 sm:py-4 lg:px-8 lg:py-4'
           }`}
         >
           {/* Tablet-only Context Heading (mobile opens straight onto Auth Card without hero clutter) */}
           {!isStandaloneApp && (
-            <div className="mb-5 hidden md:block lg:hidden space-y-1.5">
+            <div className="mb-3 hidden md:block lg:hidden space-y-1">
               <p className="text-[11px] font-bold tracking-wide text-[var(--color-primary-text)]">
                 {lang === 'th' ? activeHeroMedia.eyebrowTh : activeHeroMedia.eyebrowEn}
               </p>
-              <h1 className="text-[1.65rem] font-extrabold leading-[1.16] tracking-tight text-[var(--color-text-title)] text-balance">
+              <h1 className="text-xl font-extrabold leading-tight tracking-tight text-[var(--color-text-title)] text-balance">
                 {lang === 'th' ? activeHeroMedia.headlineTh : activeHeroMedia.headlineEn}
               </h1>
             </div>
@@ -1276,88 +1276,78 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
             className={
               isStandaloneApp
                 ? 'w-full'
-                : 'grid grid-cols-1 items-start gap-8 lg:grid-cols-[1.12fr_0.88fr] lg:gap-12 xl:gap-14'
+                : 'grid grid-cols-1 items-center gap-5 lg:grid-cols-[minmax(0,1.42fr)_390px] xl:grid-cols-[minmax(0,1.48fr)_410px] xl:gap-7'
             }
           >
-            {/* LEFT COLUMN: Context-Switching Editorial Showcase + Live SaaS Previews + 4-Role Clarity */}
+            {/* LEFT COLUMN: Single-Screen Compact Bento Showcase (No Page Scroll Required) */}
             {!isStandaloneApp && (
               <div
-                className={`order-2 lg:order-1 space-y-5 min-w-0 ${
+                className={`order-2 lg:order-1 space-y-2.5 lg:space-y-3 min-w-0 ${
                   showMobileShowcase ? 'block' : 'hidden md:block'
                 }`}
               >
-                {/* Interactive 4-Organization Context Switcher (when not locked to URL portal) */}
-                {!portalSchool && (
-                <div className="space-y-2">
+                {/* Row 1: Eyebrow + 4-Org Switcher on Top Strip, Full-Width Single-Line Headline Below */}
+                <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
-                      {lang === 'th' ? 'เลือกบริบทการใช้งานเพื่อดูตัวอย่างระบบและบทบาท' : 'Preview Workspace & Role Terminology'}
-                    </span>
-                    <span className="text-[11px] font-semibold text-[var(--color-primary-text)] tabular-nums">
-                      {lang === 'th' ? ORGANIZATION_TYPE_META[activeContextOrgType].labelTh : ORGANIZATION_TYPE_META[activeContextOrgType].labelEn}
-                    </span>
+                    <p className="text-[11px] font-bold tracking-wide text-[var(--color-primary-text)] truncate">
+                      {lang === 'th' ? activeHeroMedia.eyebrowTh : activeHeroMedia.eyebrowEn}
+                    </p>
+                    {!portalSchool && (
+                      <div
+                        role="group"
+                        aria-label={lang === 'th' ? 'เลือกประเภทองค์กรเพื่อพรีวิวระบบ' : 'Select organization context'}
+                        className="seg-tab-group w-full sm:w-auto flex-wrap sm:flex-nowrap shrink-0"
+                      >
+                        {VALID_ORGANIZATION_TYPES.map((typeKey) => {
+                          const meta = ORGANIZATION_TYPE_META[typeKey];
+                          const isActive = activeContextOrgType === typeKey;
+                          return (
+                            <button
+                              key={typeKey}
+                              type="button"
+                              data-active={isActive ? 'true' : 'false'}
+                              onClick={() => handleSelectOrganizationType(typeKey)}
+                              className="seg-tab-btn text-[11px] px-2.5 py-1 whitespace-nowrap shrink-0"
+                            >
+                              {typeKey === 'school' ? (
+                                <SchoolIcon className="h-3.5 w-3.5 shrink-0" />
+                              ) : typeKey === 'company' ? (
+                                <Building2 className="h-3.5 w-3.5 shrink-0" />
+                              ) : typeKey === 'government' ? (
+                                <Landmark className="h-3.5 w-3.5 shrink-0" />
+                              ) : (
+                                <GraduationCap className="h-3.5 w-3.5 shrink-0" />
+                              )}
+                              <span>{lang === 'th' ? meta.shortTh : meta.shortEn}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
-                  <div
-                    role="group"
-                    aria-label={lang === 'th' ? 'เลือกประเภทองค์กรเพื่อพรีวิวระบบ' : 'Select organization context'}
-                    className="seg-tab-group w-full flex-wrap sm:flex-nowrap justify-between"
-                  >
-                    {VALID_ORGANIZATION_TYPES.map((typeKey) => {
-                      const meta = ORGANIZATION_TYPE_META[typeKey];
-                      const isActive = activeContextOrgType === typeKey;
-                      return (
-                        <button
-                          key={typeKey}
-                          type="button"
-                          data-active={isActive ? 'true' : 'false'}
-                          onClick={() => handleSelectOrganizationType(typeKey)}
-                          className="seg-tab-btn flex-1 text-xs sm:text-[13px] px-2.5 py-1.5"
-                        >
-                          {typeKey === 'school' ? (
-                            <SchoolIcon className="h-3.5 w-3.5 shrink-0" />
-                          ) : typeKey === 'company' ? (
-                            <Building2 className="h-3.5 w-3.5 shrink-0" />
-                          ) : typeKey === 'government' ? (
-                            <Landmark className="h-3.5 w-3.5 shrink-0" />
-                          ) : (
-                            <GraduationCap className="h-3.5 w-3.5 shrink-0" />
-                          )}
-                          <span>{lang === 'th' ? meta.shortTh : meta.shortEn}</span>
-                        </button>
-                      );
-                    })}
+
+                  <div className="hidden lg:block space-y-0.5">
+                    <h1 className="text-xl xl:text-[1.48rem] font-extrabold leading-[1.18] tracking-[-0.025em] text-[var(--color-text-title)] text-balance">
+                      {lang === 'th' ? activeHeroMedia.headlineTh : activeHeroMedia.headlineEn}
+                    </h1>
+                    <p className="text-xs leading-snug text-[var(--color-text-muted)] line-clamp-1">
+                      {lang === 'th' ? activeHeroMedia.bodyTh : activeHeroMedia.bodyEn}
+                    </p>
                   </div>
                 </div>
-              )}
 
-              <div className="hidden lg:block space-y-2.5">
-                <p className="text-xs font-bold tracking-wide text-[var(--color-primary-text)] flex items-center gap-2">
-                  <span className="h-1.5 w-4 rounded-full bg-[var(--color-primary)]" aria-hidden="true" />
-                  <span>
-                    {lang === 'th' ? activeHeroMedia.eyebrowTh : activeHeroMedia.eyebrowEn}
-                  </span>
-                </p>
-                <h1 className="max-w-2xl text-[clamp(2rem,3.1vw,2.9rem)] font-extrabold leading-[1.12] tracking-[-0.03em] text-[var(--color-text-title)] text-balance">
-                  {lang === 'th' ? activeHeroMedia.headlineTh : activeHeroMedia.headlineEn}
-                </h1>
-                <p className="max-w-xl text-[14.5px] leading-6 text-[var(--color-text-body)]">
-                  {lang === 'th' ? activeHeroMedia.bodyTh : activeHeroMedia.bodyEn}
-                </p>
-              </div>
-
-              {/* Topic Tabs inside Showcase Section: Overview Photo OR Focused Module Video Reel */}
-              <div className="space-y-3">
+                {/* Row 2: 5 Topic Tabs (Clean Wrapping, Zero Horizontal Clipping) */}
                 <div
                   role="tablist"
                   aria-label={lang === 'th' ? 'เลือกดูภาพรวมหรือคลิปตัวอย่างแต่ละหัวข้อ' : 'Select overview or module video topic'}
-                  className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar"
+                  className="flex flex-wrap items-center gap-1.5"
                 >
                   <button
                     type="button"
                     role="tab"
                     aria-selected={activeShowcaseTab === 'overview'}
                     onClick={() => setActiveShowcaseTab('overview')}
-                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11.5px] font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
                       activeShowcaseTab === 'overview'
                         ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-white shadow-2xs'
                         : 'border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-body)] hover:text-[var(--color-text-title)]'
@@ -1376,24 +1366,24 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                         role="tab"
                         aria-selected={isTabActive}
                         onClick={() => setActiveShowcaseTab(clip.id)}
-                        className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
+                        className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11.5px] font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
                           isTabActive
                             ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-white shadow-2xs'
                             : 'border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-body)] hover:text-[var(--color-text-title)]'
                         }`}
                       >
-                        <Film className="h-3.5 w-3.5 shrink-0 opacity-85" />
+                        <Film className="h-3 w-3 shrink-0 opacity-85" />
                         <span>{lang === 'th' ? shortLabel.th : shortLabel.en}</span>
                       </button>
                     );
                   })}
                 </div>
 
-                {/* Active Topic Tab Panel */}
-                <div role="tabpanel">
-                  {activeShowcaseTab === 'overview' ? (
-                    <div className="overflow-hidden rounded-[1.35rem] border border-[var(--color-border)] bg-[var(--color-card)] shadow-[0_20px_54px_-32px_rgba(15,23,42,0.28)]">
-                      <div className="relative aspect-[16/9] w-full overflow-hidden bg-[var(--color-card-subtle)]">
+                {/* Row 3: Active Stage (Photo or Video Reel) + 2 Module Cards SIDE-BY-SIDE */}
+                <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1.28fr)_minmax(0,0.78fr)] gap-3 items-stretch">
+                  <div role="tabpanel" className="min-w-0 flex flex-col justify-center">
+                    {activeShowcaseTab === 'overview' ? (
+                      <div className="relative h-[220px] sm:h-[236px] xl:h-[252px] w-full overflow-hidden rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] shadow-[0_18px_46px_-28px_rgba(15,23,42,0.28)]">
                         {!heroImageFailed ? (
                           <img
                             key={activeContextOrgType}
@@ -1407,7 +1397,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                             className="h-full w-full object-cover"
                           />
                         ) : (
-                          <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-[var(--color-text-muted)]">
+                          <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[var(--color-card-subtle)] text-[var(--color-text-muted)]">
                             <Building2 className="h-10 w-10 text-[var(--color-primary)]" />
                             <span className="text-xs font-semibold">{effectiveBrand.brandName}</span>
                           </div>
@@ -1415,10 +1405,10 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
 
                         <div
                           aria-hidden="true"
-                          className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-slate-950/85 via-slate-950/35 to-transparent"
+                          className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-slate-950/85 via-slate-950/35 to-transparent"
                         />
-                        <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 px-4 sm:px-5 pb-3.5 text-white">
-                          <span className="flex items-center gap-2 text-xs font-semibold text-white/95 min-w-0">
+                        <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 px-3.5 pb-2.5 text-white">
+                          <span className="flex items-center gap-1.5 text-[11.5px] font-semibold text-white/95 min-w-0">
                             <ShieldCheck className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
                             <span className="truncate">
                               {portalSchool
@@ -1430,126 +1420,123 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                                   : activeHeroMedia.captionEn}
                             </span>
                           </span>
-                          <span className="hidden sm:inline font-mono text-[11px] font-semibold text-white/85 shrink-0">
+                          <span className="hidden sm:inline font-mono text-[10.5px] font-semibold text-white/85 shrink-0">
                             {lang === 'th' ? activeHeroMedia.badgeTh : activeHeroMedia.badgeEn}
                           </span>
                         </div>
                       </div>
-                    </div>
-                  ) : (
-                    <ModuleVideoShowcase
-                      embedded
-                      organizationType={activeContextOrgType}
-                      brandName={effectiveBrand.brandName}
-                      lang={lang}
-                      selectedModuleId={activeShowcaseTab}
-                      onSelectModuleId={(id) => setActiveShowcaseTab(id)}
-                    />
-                  )}
-                </div>
-              </div>
+                    ) : (
+                      <ModuleVideoShowcase
+                        embedded
+                        organizationType={activeContextOrgType}
+                        brandName={effectiveBrand.brandName}
+                        lang={lang}
+                        selectedModuleId={activeShowcaseTab}
+                        onSelectModuleId={(id) => setActiveShowcaseTab(id)}
+                      />
+                    )}
+                  </div>
 
-              {/* Hybrid A: Live SaaS Product Showcase Cards (clicking switches directly into the matching topic tab above) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                {activeShowcaseCards.map((card) => {
-                  const isCardSelected = activeShowcaseTab === card.videoModuleId;
-                  return (
-                    <button
-                      key={`${activeContextOrgType}-${card.tab}`}
-                      type="button"
-                      onClick={() => setActiveShowcaseTab(card.videoModuleId)}
-                      className={`${card.tone} saas-card overflow-hidden transition-colors text-left cursor-pointer hover:border-[var(--color-primary)]/60 focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] ${
-                        isCardSelected ? 'border-[var(--color-primary)] ring-2 ring-[var(--color-primary)]/15' : ''
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-[var(--color-border)] bg-[var(--color-card-subtle)]/55">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <FutureIconBadge tone={card.tone} size="sm" variant="glass">
-                            <FutureNavIcon tab={card.tab} size={15} active />
-                          </FutureIconBadge>
-                          <div className="min-w-0">
-                            <p className="text-xs font-bold text-[var(--color-text-title)] truncate">
-                              {lang === 'th' ? card.titleTh : card.titleEn}
-                            </p>
-                            <p className="text-[11px] text-[var(--color-text-muted)] truncate">
-                              {lang === 'th' ? card.metricLabelTh : card.metricLabelEn}
-                            </p>
+                  {/* 2 Highlight Cards Stacked Beside Stage */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 md:grid-rows-2 gap-2.5 min-w-0">
+                    {activeShowcaseCards.map((card) => {
+                      const isCardSelected = activeShowcaseTab === card.videoModuleId;
+                      return (
+                        <button
+                          key={`${activeContextOrgType}-${card.tab}`}
+                          type="button"
+                          onClick={() => setActiveShowcaseTab(card.videoModuleId)}
+                          className={`${card.tone} saas-card overflow-hidden transition-colors text-left cursor-pointer hover:border-[var(--color-primary)]/60 focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] flex flex-col justify-between ${
+                            isCardSelected ? 'border-[var(--color-primary)] ring-2 ring-[var(--color-primary)]/15' : ''
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-[var(--color-border)] bg-[var(--color-card-subtle)]/55">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <FutureIconBadge tone={card.tone} size="sm" variant="glass">
+                                <FutureNavIcon tab={card.tab} size={14} active />
+                              </FutureIconBadge>
+                              <div className="min-w-0">
+                                <p className="text-[11.5px] font-bold text-[var(--color-text-title)] truncate">
+                                  {lang === 'th' ? card.titleTh : card.titleEn}
+                                </p>
+                                <p className="text-[10px] text-[var(--color-text-muted)] truncate">
+                                  {lang === 'th' ? card.metricLabelTh : card.metricLabelEn}
+                                </p>
+                              </div>
+                            </div>
+                            <span className="shrink-0 font-mono text-[11px] font-extrabold tabular-nums text-[var(--color-primary-text)]">
+                              {lang === 'th' ? card.metricTh : card.metricEn}
+                            </span>
                           </div>
-                        </div>
-                        <span className="shrink-0 font-mono text-xs font-extrabold tabular-nums text-[var(--color-primary-text)]">
-                          {lang === 'th' ? card.metricTh : card.metricEn}
-                        </span>
-                      </div>
-                      <ul className="px-4 py-3 space-y-1.5 text-[11.5px] leading-snug text-[var(--color-text-body)]">
-                        {(lang === 'th' ? card.bulletsTh : card.bulletsEn).map((line) => (
-                          <li key={line} className="flex items-start gap-2">
-                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                            <span>{line}</span>
-                          </li>
-                        ))}
-                        <li className="pt-1 flex items-center gap-1.5 text-[11px] font-bold text-[var(--color-primary-text)]">
-                          <Play className="h-3 w-3 shrink-0" />
-                          <span>
-                            {isCardSelected
-                              ? lang === 'th'
-                                ? 'กำลังแสดงคลิปตัวอย่างในแท็บด้านบน'
-                                : 'Playing inside topic tab above'
-                              : lang === 'th'
-                                ? 'เปิดชมคลิปตัวอย่างในแท็บหัวข้อนี้'
-                                : 'Open video clip in topic tab'}
-                          </span>
-                        </li>
-                      </ul>
-                    </button>
-                  );
-                })}
-              </div>
+                          <div className="px-3 py-2 space-y-1 text-[11px] leading-snug text-[var(--color-text-body)]">
+                            <div className="flex items-start gap-1.5">
+                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                              <span className="line-clamp-1">{(lang === 'th' ? card.bulletsTh : card.bulletsEn)[0]}</span>
+                            </div>
+                            <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-[var(--color-primary-text)]">
+                              <Play className="h-3 w-3 shrink-0" />
+                              <span className="truncate">
+                                {isCardSelected
+                                  ? lang === 'th'
+                                    ? 'กำลังเล่นคลิปในแท็บด้านซ้าย'
+                                    : 'Playing in stage panel'
+                                  : lang === 'th'
+                                    ? 'เปิดชมคลิปตัวอย่างในแท็บหัวข้อนี้'
+                                    : 'Watch module video reel'}
+                              </span>
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
 
-              {/* 4-Role Clarity Strip: Exact real-world meaning per selected organization */}
-              <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] p-4 shadow-2xs space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs font-bold text-[var(--color-text-title)]">
-                    {lang === 'th'
-                      ? `โครงสร้าง 4 บทบาทจริงสำหรับ${orgTerms.orgUnit}`
-                      : `4 Real Operational Roles for ${orgTerms.orgUnit}`}
-                  </p>
-                  <span className="text-[11px] font-medium text-[var(--color-text-muted)]">
-                    {lang === 'th' ? 'สิทธิ์และเมนูแยกตามบทบาทอัตโนมัติ' : 'Role-scoped menus & permissions'}
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {roleCards.map((item) => (
-                    <div
-                      key={`${activeContextOrgType}-${item.role}`}
-                      className="rounded-xl border border-[var(--color-border)]/80 bg-[var(--color-card-subtle)]/55 px-3 py-2.5 space-y-1 min-w-0"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-[var(--color-text-title)] truncate">
-                          {item.label}
-                        </span>
-                        <span className="text-[10.5px] font-semibold text-[var(--color-primary-text)] whitespace-nowrap shrink-0">
-                          {item.signInHint}
-                        </span>
+                {/* Row 4: Compact 4-Role Clarity Strip in Single Horizontal Band */}
+                <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] p-2.5 sm:p-3 shadow-2xs space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+                    <p className="text-[11.5px] font-bold text-[var(--color-text-title)]">
+                      {lang === 'th'
+                        ? `โครงสร้าง 4 บทบาทจริงสำหรับ${orgTerms.orgUnit}`
+                        : `4 Real Operational Roles for ${orgTerms.orgUnit}`}
+                    </p>
+                    <span className="text-[10.5px] font-medium text-[var(--color-text-muted)]">
+                      {lang === 'th' ? 'สิทธิ์และเมนูแยกตามบทบาทอัตโนมัติ' : 'Role-scoped menus & permissions'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 xl:grid-cols-4 gap-2">
+                    {roleCards.map((item) => (
+                      <div
+                        key={`${activeContextOrgType}-${item.role}`}
+                        className="rounded-xl border border-[var(--color-border)]/80 bg-[var(--color-card-subtle)]/55 px-2.5 py-2 space-y-0.5 min-w-0"
+                      >
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="text-[11px] font-bold text-[var(--color-text-title)] truncate">
+                            {item.label}
+                          </span>
+                          <span className="text-[9.5px] font-semibold text-[var(--color-primary-text)] whitespace-nowrap shrink-0">
+                            {item.signInHint}
+                          </span>
+                        </div>
+                        <p className="text-[10px] leading-snug text-[var(--color-text-muted)] line-clamp-2">
+                          {item.description}
+                        </p>
                       </div>
-                      <p className="text-[11px] leading-relaxed text-[var(--color-text-muted)] line-clamp-2">
-                        {item.description}
-                      </p>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
-              </div>
               </div>
             )}
 
-            {/* RIGHT COLUMN: Calm Auth Card */}
+            {/* RIGHT COLUMN: Calm Compact Auth Card (Always Above-the-Fold) */}
             <div
               className={
                 isStandaloneApp
                   ? 'w-full max-w-[29rem] mx-auto'
-                  : 'order-1 lg:order-2 w-full max-w-[29rem] mx-auto lg:ml-auto lg:mr-0'
+                  : 'order-1 lg:order-2 w-full max-w-[27rem] mx-auto lg:max-w-none'
               }
             >
-              <div className="overflow-hidden rounded-[1.75rem] border border-[var(--color-border)] bg-[var(--color-card)] shadow-[0_24px_72px_-32px_rgba(37,99,235,0.22)]">
+              <div className="overflow-hidden rounded-[1.5rem] border border-[var(--color-border)] bg-[var(--color-card)] shadow-[0_20px_60px_-28px_rgba(37,99,235,0.22)]">
                   {inviteIdParam ? (
                     <>
                       <div className="p-6 sm:p-7 bg-[var(--color-card-subtle)] border-b border-[var(--color-border)] space-y-4">
@@ -1733,28 +1720,28 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                     </>
                   ) : (
                     <>
-                      <div className="p-6 sm:p-7 bg-[var(--color-card-subtle)] border-b border-[var(--color-border)] space-y-5">
+                      <div className="px-5 py-3.5 sm:px-5 sm:py-4 bg-[var(--color-card-subtle)] border-b border-[var(--color-border)] space-y-3">
                         {/* Connected School Portal Banner */}
                         {portalSchool && mode === 'login' && (
-                          <div className="rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50/90 dark:bg-blue-950/60 p-3 flex items-center justify-between gap-2.5">
-                            <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50/90 dark:bg-blue-950/60 p-2.5 flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
                               {portalSchool.logoUrl ? (
                                 <img
                                   src={portalSchool.logoUrl}
                                   alt={portalSchool.nameTh}
                                   referrerPolicy="no-referrer"
-                                  className="h-9 w-9 rounded-lg object-cover border border-blue-200 dark:border-blue-700 shrink-0 bg-white"
+                                  className="h-8 w-8 rounded-lg object-cover border border-blue-200 dark:border-blue-700 shrink-0 bg-white"
                                 />
                               ) : (
-                                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--color-primary)] text-white shrink-0">
-                                  <SchoolIcon className="h-4.5 w-4.5" />
+                                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--color-primary)] text-white shrink-0">
+                                  <SchoolIcon className="h-4 w-4" />
                                 </div>
                               )}
                               <div className="min-w-0">
                                 <p className="text-xs font-extrabold text-blue-950 dark:text-blue-100 truncate">
                                   {lang === 'th' ? portalSchool.nameTh : portalSchool.nameEn || portalSchool.nameTh}
                                 </p>
-                                <p className="text-[11px] text-blue-800 dark:text-blue-300 font-mono truncate">
+                                <p className="text-[10.5px] text-blue-800 dark:text-blue-300 font-mono truncate">
                                   {orgTerms.orgCodeLabel}: {portalSchool.customLoginSlug || portalSchool.code}
                                 </p>
                               </div>
@@ -1771,16 +1758,16 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                           </div>
                         )}
 
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-2.5">
                           {mode === 'login' ? (
-                            <BaanPakKruLogo size={40} brandVariant={effectiveBrand.brandKey} />
+                            <BaanPakKruLogo size={36} brandVariant={effectiveBrand.brandKey} />
                           ) : (
                             <FutureIconBadge tone="tone-2" size="md" variant="solid">
-                              <Building2 className="h-5 w-5" />
+                              <Building2 className="h-4.5 w-4.5" />
                             </FutureIconBadge>
                           )}
                           <div className="min-w-0">
-                            <h2 className="text-lg font-bold text-[var(--color-text-title)] leading-tight truncate">
+                            <h2 className="text-base sm:text-[17px] font-bold text-[var(--color-text-title)] leading-tight truncate">
                               {mode === 'login'
                                 ? portalSchool && loginMethod === 'portal'
                                   ? portalRole === 'parent'
@@ -1795,7 +1782,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                                     : `Sign in to ${effectiveBrand.brandName}`
                                 : orgTerms.registerHeading}
                             </h2>
-                            <p className="text-xs text-[var(--color-text-muted)] mt-0.5 truncate">
+                            <p className="text-[11.5px] text-[var(--color-text-muted)] mt-0.5 truncate">
                               {mode === 'login'
                                 ? isParentPortal
                                   ? lang === 'th'
@@ -1820,7 +1807,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                         </div>
 
                         {/* Top Mode Switcher */}
-                        <div className="flex gap-1 rounded-2xl bg-[var(--color-card)] border border-[var(--color-border)] p-1.5">
+                        <div className="flex gap-1 rounded-xl bg-[var(--color-card)] border border-[var(--color-border)] p-1">
                           <button
                             type="button"
                             onClick={() => {
@@ -1828,7 +1815,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                               setError(null);
                               setNotice(null);
                             }}
-                            className={`flex-1 rounded-xl py-2.5 text-sm font-bold transition cursor-pointer ${
+                            className={`flex-1 rounded-lg py-2 text-[13px] font-bold transition cursor-pointer ${
                               mode === 'login'
                                 ? 'bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-2nd)] text-white shadow-sm'
                                 : 'text-[var(--color-text-body)] hover:bg-[var(--color-card-subtle)]'
@@ -1844,7 +1831,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                               setError(null);
                               setNotice(null);
                             }}
-                            className={`flex-1 rounded-xl py-2.5 text-sm font-bold transition cursor-pointer ${
+                            className={`flex-1 rounded-lg py-2 text-[13px] font-bold transition cursor-pointer ${
                               mode === 'register'
                                 ? 'bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-2nd)] text-white shadow-sm'
                                 : 'text-[var(--color-text-body)] hover:bg-[var(--color-card-subtle)]'
@@ -1856,7 +1843,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                       </div>
 
                       {/* Form Body */}
-                      <div className="p-6 sm:p-7 space-y-5">
+                      <div className="px-5 py-3.5 space-y-2.5">
                         {error && (
                           <div role="alert" className="rounded-xl border border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/60 p-3 text-[13px] leading-relaxed font-medium text-rose-900 dark:text-rose-200 flex items-start gap-2">
                             <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
@@ -2044,7 +2031,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                           </div>
                         )}
 
-                        <form onSubmit={handleSubmit} className="space-y-3.5">
+                        <form onSubmit={handleSubmit} className="space-y-2.5">
                           {mode === 'register' && registerStep === 1 && (
                             <>
                               <div className="space-y-1.5">
@@ -2272,7 +2259,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                                           ? 'yourname@school.ac.th'
                                           : 'name@organization.com'
                                   }
-                                  className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] shadow-xs px-3.5 py-3 text-base sm:text-sm text-[var(--color-text-title)] outline-none transition placeholder:text-[var(--color-text-muted)] focus:ring-4 focus:ring-[var(--color-primary)]/15 focus:border-[var(--color-primary)] font-medium"
+                                  className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] shadow-xs px-3.5 py-2.5 text-base sm:text-sm text-[var(--color-text-title)] outline-none transition placeholder:text-[var(--color-text-muted)] focus:ring-4 focus:ring-[var(--color-primary)]/15 focus:border-[var(--color-primary)] font-medium"
                                 />
                                 {isParentPortal ? (
                                   <span className="mt-1 block text-[11px] font-normal text-[var(--color-text-muted)]">
@@ -2315,7 +2302,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                                     value={password}
                                     onChange={(e) => setPassword(e.target.value)}
                                     placeholder="••••••••"
-                                    className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] shadow-xs pl-3.5 pr-10 py-3 text-base sm:text-sm text-[var(--color-text-title)] outline-none transition placeholder:text-[var(--color-text-muted)] focus:ring-4 focus:ring-[var(--color-primary)]/15 focus:border-[var(--color-primary)]"
+                                    className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] shadow-xs pl-3.5 pr-10 py-2.5 text-base sm:text-sm text-[var(--color-text-title)] outline-none transition placeholder:text-[var(--color-text-muted)] focus:ring-4 focus:ring-[var(--color-primary)]/15 focus:border-[var(--color-primary)]"
                                   />
                                   <button
                                     type="button"
@@ -2374,7 +2361,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                               <button
                                 type="submit"
                                 disabled={isLoading}
-                                className="w-full btn-action-primary flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold disabled:opacity-50 mt-1 min-h-12 focus:outline-none focus-visible:ring-4 focus-visible:ring-[var(--color-primary)]/25 disabled:cursor-not-allowed"
+                                className="w-full btn-action-primary flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold disabled:opacity-50 mt-0.5 min-h-11 focus:outline-none focus-visible:ring-4 focus-visible:ring-[var(--color-primary)]/25 disabled:cursor-not-allowed"
                               >
                                 {isLoading
                                   ? lang === 'th'
@@ -2465,8 +2452,8 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
 
       {/* Quiet 1-Line Footer (hidden in installed standalone app mode) */}
       {!isStandaloneApp && (
-        <footer className="border-t border-[var(--color-border)]/70 bg-[var(--color-card)]/60 py-4">
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 sm:px-6 lg:px-10 text-xs text-[var(--color-text-muted)]">
+        <footer className="border-t border-[var(--color-border)]/70 bg-[var(--color-card)]/60 py-2">
+          <div className="mx-auto flex max-w-[84rem] flex-wrap items-center justify-between gap-2 px-4 sm:px-6 lg:px-8 text-[11px] text-[var(--color-text-muted)]">
             <span>
               <strong className="font-bold text-[var(--color-text-title)]">{effectiveBrand.brandName}</strong> ·{' '}
               {lang === 'th' ? effectiveBrand.subtitleTh : effectiveBrand.subtitleEn}

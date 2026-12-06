@@ -46,14 +46,14 @@ export const CartoonPresenter: React.FC<CartoonPresenterProps> = ({
 
   return (
     <div
-      className={`flex items-center gap-3 min-w-0 ${
-        compact ? 'flex-row' : 'flex-row sm:items-end'
+      className={`flex items-center min-w-0 ${
+        compact ? 'flex-row gap-2.5' : 'flex-row sm:items-end gap-3'
       }`}
     >
       {/* Animated Vector Cartoon Character */}
       <div
-        className={`relative shrink-0 flex items-center justify-center rounded-2xl border border-slate-700/70 bg-[#101a30] overflow-hidden ${
-          compact ? 'w-[86px] h-[94px]' : 'w-[106px] h-[116px]'
+        className={`relative shrink-0 flex items-center justify-center rounded-xl border border-slate-700/70 bg-[#101a30] overflow-hidden ${
+          compact ? 'w-[70px] h-[74px]' : 'w-[106px] h-[116px] rounded-2xl'
         }`}
         aria-hidden="true"
       >
@@ -212,18 +212,21 @@ export const CartoonPresenter: React.FC<CartoonPresenterProps> = ({
       </div>
 
       {/* Comic Speech Bubble */}
-      <div className="relative flex-1 min-w-0 rounded-2xl border-2 bg-white px-3.5 py-2.5 text-slate-900 shadow-sm"
+      <div
+        className={`relative flex-1 min-w-0 rounded-xl border-2 bg-white text-slate-900 shadow-sm ${
+          compact ? 'px-3 py-1.5' : 'rounded-2xl px-3.5 py-2.5'
+        }`}
         style={{ borderColor: accentHex }}
       >
-        <div className="flex items-center justify-between gap-2 text-[10.5px] font-extrabold uppercase tracking-wide"
+        <div className="flex items-center justify-between gap-2 text-[10px] font-extrabold uppercase tracking-wide"
           style={{ color: accentHex }}
         >
           <span className="truncate">{lang === 'th' ? mascot.nameTh : mascot.nameEn}</span>
-          <span className="text-[10px] font-semibold text-slate-500 truncate">
+          <span className="text-[9.5px] font-semibold text-slate-500 truncate">
             {lang === 'th' ? mascot.roleTh : mascot.roleEn}
           </span>
         </div>
-        <p className={`mt-0.5 font-bold text-slate-900 leading-snug ${compact ? 'text-xs line-clamp-2' : 'text-[13px] line-clamp-3'}`}>
+        <p className={`mt-0.5 font-bold text-slate-900 leading-snug ${compact ? 'text-[11.5px] line-clamp-2' : 'text-[13px] line-clamp-3'}`}>
           “{speechLine}”
         </p>
       </div>

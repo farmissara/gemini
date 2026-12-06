@@ -328,10 +328,10 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
           />
         </div>
 
-        <div className={compactInline ? 'p-4 sm:p-5 space-y-3.5' : 'p-4 sm:p-6 lg:p-7 space-y-5'}>
+        <div className={compactInline ? 'p-3 sm:p-3.5 space-y-2' : 'p-4 sm:p-6 lg:p-7 space-y-5'}>
           {/* Top Metadata Bar inside Video Frame (Zero-Pill Typography) */}
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
-            <div className="flex items-center gap-2 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300">
+            <div className="flex items-center gap-1.5 min-w-0">
               <span className="font-bold text-white truncate">
                 {brandName}
               </span>
@@ -340,7 +340,7 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
                 {lang === 'th' ? activeClip.titleTh : activeClip.titleEn}
               </span>
             </div>
-            <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums text-slate-300 shrink-0">
+            <div className="flex items-center gap-1.5 font-mono text-[10.5px] tabular-nums text-slate-300 shrink-0">
               <span>
                 {lang === 'th' ? `ฉาก ${sceneIndex + 1}/${activeClip.scenes.length}` : `Scene ${sceneIndex + 1}/${activeClip.scenes.length}`}
               </span>
@@ -350,29 +350,26 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
           </div>
 
           {compactInline ? (
-            <div className="space-y-3">
+            <div className="space-y-2">
               {/* Compact Inline Header + Live KPI */}
-              <div className="rounded-xl border border-slate-700/70 bg-[#121e36] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="min-w-0 space-y-1">
-                  <div className="flex items-center gap-2 text-[11px] font-semibold">
+              <div className="rounded-xl border border-slate-700/70 bg-[#121e36] px-3 py-2 flex items-center justify-between gap-2.5">
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-1.5 text-[10.5px] font-semibold">
                     <span className="text-sky-300 truncate">{localizedScene.metricLabel}</span>
                     <span aria-hidden="true" className="text-slate-600">·</span>
                     <span className="text-emerald-300 truncate">
                       {lang === 'th' ? activeClip.outcomeStatTh : activeClip.outcomeStatEn}
                     </span>
                   </div>
-                  <h3 className="text-sm sm:text-base font-bold text-white leading-snug">
+                  <h3 className="text-xs sm:text-[13px] font-bold text-white leading-snug truncate">
                     {localizedScene.title}
                   </h3>
-                  <p className="text-xs leading-relaxed text-slate-300 line-clamp-2">
-                    {localizedScene.caption}
-                  </p>
                 </div>
-                <div className="shrink-0 sm:text-right border-t sm:border-t-0 sm:border-l border-slate-700/60 pt-2 sm:pt-0 sm:pl-4">
-                  <div className="text-2xl sm:text-[1.75rem] font-extrabold leading-none tracking-tight text-white tabular-nums">
+                <div className="shrink-0 text-right border-l border-slate-700/60 pl-3">
+                  <div className="text-lg sm:text-xl font-extrabold leading-none tracking-tight text-white tabular-nums">
                     {currentScene.metricValue}
                   </div>
-                  <div className="text-[11px] font-mono text-emerald-300 mt-1 tabular-nums">
+                  <div className="text-[10px] font-mono text-emerald-300 mt-0.5 tabular-nums">
                     {currentScene.progressPct}% {lang === 'th' ? 'ขั้นตอน' : 'Step'}
                   </div>
                 </div>
@@ -394,8 +391,8 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
               )}
 
               {/* Animated Simulated Workflow Rows */}
-              <div className="rounded-xl border border-slate-700/80 bg-[#0d172a] p-3 space-y-2">
-                {localizedScene.rows.map((row, rIdx) => {
+              <div className="rounded-xl border border-slate-700/80 bg-[#0d172a] p-2 space-y-1.5">
+                {localizedScene.rows.slice(0, 3).map((row, rIdx) => {
                   const revealThreshold = rIdx * 0.12;
                   const isVisible = prefersReducedMotion || !isPlaying || sceneRatio >= revealThreshold;
                   const statusColor =
@@ -410,24 +407,24 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
                       key={`${currentScene.id}-${row.label}`}
                       style={{
                         opacity: isVisible ? 1 : 0.32,
-                        transform: isVisible ? 'translateY(0px)' : 'translateY(5px)',
+                        transform: isVisible ? 'translateY(0px)' : 'translateY(4px)',
                         transition: 'opacity 220ms cubic-bezier(0.16, 1, 0.3, 1), transform 220ms cubic-bezier(0.16, 1, 0.3, 1)',
                       }}
-                      className="rounded-lg border border-slate-700/70 bg-[#152440] px-3 py-2 flex items-center justify-between gap-2.5 min-w-0"
+                      className="rounded-lg border border-slate-700/70 bg-[#152440] px-2.5 py-1 flex items-center justify-between gap-2 min-w-0"
                     >
-                      <div className="flex items-center gap-2 min-w-0">
+                      <div className="flex items-center gap-1.5 min-w-0">
                         {row.status === 'success' ? (
-                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                          <CheckCircle2 className="h-3 w-3 text-emerald-400 shrink-0" />
                         ) : row.status === 'warning' ? (
-                          <AlertCircle className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                          <AlertCircle className="h-3 w-3 text-amber-400 shrink-0" />
                         ) : (
-                          <Info className="h-3.5 w-3.5 text-sky-400 shrink-0" />
+                          <Info className="h-3 w-3 text-sky-400 shrink-0" />
                         )}
-                        <span className="text-xs font-semibold text-slate-100 truncate">
+                        <span className="text-[11px] font-semibold text-slate-100 truncate">
                           {row.label}
                         </span>
                       </div>
-                      <span className={`text-[11.5px] font-bold tabular-nums whitespace-nowrap shrink-0 ${statusColor}`}>
+                      <span className={`text-[11px] font-bold tabular-nums whitespace-nowrap shrink-0 ${statusColor}`}>
                         {row.value}
                       </span>
                     </div>
@@ -436,7 +433,7 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
               </div>
 
               {/* Scene Progress Chapters */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-0.5">
+              <div className="grid grid-cols-4 gap-1.5 pt-0.5">
                 {activeClip.scenes.map((scene, sIdx) => {
                   const isPast = sIdx < sceneIndex;
                   const isCurrent = sIdx === sceneIndex;
@@ -449,7 +446,7 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
                       aria-label={`${lang === 'th' ? 'ไปยังฉากที่' : 'Go to scene'} ${sIdx + 1}`}
                       className="group text-left space-y-1 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 rounded"
                     >
-                      <div className="h-1.5 w-full rounded-full bg-slate-700/80 overflow-hidden">
+                      <div className="h-1 w-full rounded-full bg-slate-700/80 overflow-hidden">
                         <div
                           className="h-full rounded-full transition-[width] duration-75"
                           style={{
@@ -459,7 +456,7 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
                         />
                       </div>
                       <span
-                        className={`block truncate text-[10px] font-medium ${
+                        className={`block truncate text-[9.5px] font-medium ${
                           isCurrent ? 'text-white font-semibold' : 'text-slate-400 group-hover:text-slate-200'
                         }`}
                       >
@@ -636,171 +633,199 @@ export const ModuleVideoShowcase: React.FC<ModuleVideoShowcaseProps> = ({
     );
   };
 
-  const renderTransportBar = (expanded: boolean) => (
-    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-[var(--color-border)] bg-[var(--color-card-subtle)]/75">
-      <div className="flex items-center gap-2 flex-wrap">
-        <button
-          type="button"
-          onClick={() => setIsPlaying((prev) => !prev)}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] px-3.5 py-2 text-xs font-bold text-white shadow-2xs transition cursor-pointer whitespace-nowrap shrink-0 min-h-9"
-        >
-          {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-          <span>
-            {isPlaying
-              ? lang === 'th'
-                ? 'หยุดชั่วคราว'
-                : 'Pause Reel'
-              : lang === 'th'
-                ? 'เล่นคลิปตัวอย่าง'
-                : 'Play Overview'}
-          </span>
-        </button>
-
-        <div className="inline-flex items-center rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] overflow-hidden divide-x divide-[var(--color-border)]">
+  const renderTransportBar = (expanded: boolean) => {
+    const compactBar = embedded && !expanded;
+    return (
+      <div
+        className={`flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border)] bg-[var(--color-card-subtle)]/75 ${
+          compactBar ? 'px-3 py-2' : 'px-4 py-3 gap-3'
+        }`}
+      >
+        <div className="flex items-center gap-1.5 flex-wrap">
           <button
             type="button"
-            onClick={() => handleStepScene(-1)}
-            className="inline-flex items-center justify-center px-2.5 min-h-9 text-[var(--color-text-body)] hover:bg-[var(--color-card-subtle)] hover:text-[var(--color-text-title)] transition cursor-pointer"
-            title={lang === 'th' ? 'ฉากก่อนหน้า' : 'Previous scene'}
-            aria-label={lang === 'th' ? 'ฉากก่อนหน้า' : 'Previous scene'}
+            onClick={() => setIsPlaying((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] font-bold text-white shadow-2xs transition cursor-pointer whitespace-nowrap shrink-0 ${
+              compactBar ? 'px-2.5 py-1.5 text-[11px] min-h-8' : 'px-3.5 py-2 text-xs min-h-9'
+            }`}
           >
-            <ChevronLeft className="h-4 w-4" />
+            {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+            <span>
+              {isPlaying
+                ? lang === 'th'
+                  ? compactBar ? 'หยุด' : 'หยุดชั่วคราว'
+                  : compactBar ? 'Pause' : 'Pause Reel'
+                : lang === 'th'
+                  ? compactBar ? 'เล่น' : 'เล่นคลิปตัวอย่าง'
+                  : compactBar ? 'Play' : 'Play Overview'}
+            </span>
           </button>
+
+          <div className="inline-flex items-center rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] overflow-hidden divide-x divide-[var(--color-border)]">
+            <button
+              type="button"
+              onClick={() => handleStepScene(-1)}
+              className={`inline-flex items-center justify-center text-[var(--color-text-body)] hover:bg-[var(--color-card-subtle)] hover:text-[var(--color-text-title)] transition cursor-pointer ${
+                compactBar ? 'px-2 min-h-8' : 'px-2.5 min-h-9'
+              }`}
+              title={lang === 'th' ? 'ฉากก่อนหน้า' : 'Previous scene'}
+              aria-label={lang === 'th' ? 'ฉากก่อนหน้า' : 'Previous scene'}
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSceneIndex(0);
+                setSceneElapsedMs(0);
+                setIsPlaying(true);
+              }}
+              className={`inline-flex items-center justify-center text-[var(--color-text-body)] hover:bg-[var(--color-card-subtle)] hover:text-[var(--color-text-title)] transition cursor-pointer ${
+                compactBar ? 'px-2 min-h-8' : 'px-2.5 min-h-9'
+              }`}
+              title={lang === 'th' ? 'เริ่มคลิปใหม่' : 'Restart clip'}
+              aria-label={lang === 'th' ? 'เริ่มคลิปใหม่' : 'Restart clip'}
+            >
+              <RotateCcw className="h-3 w-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleStepScene(1)}
+              className={`inline-flex items-center justify-center text-[var(--color-text-body)] hover:bg-[var(--color-card-subtle)] hover:text-[var(--color-text-title)] transition cursor-pointer ${
+                compactBar ? 'px-2 min-h-8' : 'px-2.5 min-h-9'
+              }`}
+              title={lang === 'th' ? 'ฉากถัดไป' : 'Next scene'}
+              aria-label={lang === 'th' ? 'ฉากถัดไป' : 'Next scene'}
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setPlaybackRate((prev) => (prev === 1 ? 1.5 : 1))}
+            className={`inline-flex items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] font-mono font-bold tabular-nums text-[var(--color-text-title)] hover:bg-[var(--color-card-subtle)] transition cursor-pointer whitespace-nowrap shrink-0 ${
+              compactBar ? 'px-2 min-h-8 text-[11px]' : 'px-2.5 min-h-9 text-xs'
+            }`}
+            title={lang === 'th' ? 'สลับความเร็วในการเล่น' : 'Toggle playback speed'}
+          >
+            {playbackRate}x
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIncludeCartoonHost((prev) => !prev)}
+            aria-pressed={includeCartoonHost}
+            className={`inline-flex items-center gap-1 rounded-xl border font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
+              compactBar ? 'px-2 min-h-8 text-[11px]' : 'px-3 min-h-9 text-xs gap-1.5'
+            } ${
+              includeCartoonHost
+                ? 'border-[var(--color-primary)] bg-[var(--color-primary)]/12 text-[var(--color-primary-text)]'
+                : 'border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+            }`}
+            title={lang === 'th' ? 'เปิดหรือปิดตัวการ์ตูนผู้นำเสนอในวิดีโอและไฟล์ .webm' : 'Toggle animated cartoon presenter in player and .webm export'}
+          >
+            <Smile className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              {lang === 'th'
+                ? includeCartoonHost
+                  ? compactBar ? 'การ์ตูนนำเสนอ' : 'การ์ตูนนำเสนอ: เปิด'
+                  : compactBar ? 'ปิดการ์ตูน' : 'การ์ตูนนำเสนอ: ปิด'
+                : includeCartoonHost
+                  ? compactBar ? 'Cartoon Host' : 'Cartoon Host: On'
+                  : compactBar ? 'Host Off' : 'Cartoon Host: Off'}
+            </span>
+          </button>
+
           <button
             type="button"
             onClick={() => {
-              setSceneIndex(0);
-              setSceneElapsedMs(0);
-              setIsPlaying(true);
+              setIsSoundEnabled((prev) => {
+                const next = !prev;
+                if (!next) {
+                  stopCartoonSpeech();
+                } else if (!isPlaying) {
+                  setIsPlaying(true);
+                }
+                return next;
+              });
             }}
-            className="inline-flex items-center justify-center px-2.5 min-h-9 text-[var(--color-text-body)] hover:bg-[var(--color-card-subtle)] hover:text-[var(--color-text-title)] transition cursor-pointer"
-            title={lang === 'th' ? 'เริ่มคลิปใหม่' : 'Restart clip'}
-            aria-label={lang === 'th' ? 'เริ่มคลิปใหม่' : 'Restart clip'}
+            aria-pressed={isSoundEnabled}
+            className={`inline-flex items-center gap-1 rounded-xl border font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
+              compactBar ? 'px-2 min-h-8 text-[11px]' : 'px-3 min-h-9 text-xs gap-1.5'
+            } ${
+              isSoundEnabled
+                ? 'border-emerald-500/60 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                : 'border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+            }`}
+            title={lang === 'th' ? 'เปิดหรือปิดเสียงพากย์ตัวการ์ตูนและเสียงประกอบฉาก' : 'Toggle cartoon voiceover and scene chimes'}
           >
-            <RotateCcw className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => handleStepScene(1)}
-            className="inline-flex items-center justify-center px-2.5 min-h-9 text-[var(--color-text-body)] hover:bg-[var(--color-card-subtle)] hover:text-[var(--color-text-title)] transition cursor-pointer"
-            title={lang === 'th' ? 'ฉากถัดไป' : 'Next scene'}
-            aria-label={lang === 'th' ? 'ฉากถัดไป' : 'Next scene'}
-          >
-            <ChevronRight className="h-4 w-4" />
+            {isSoundEnabled ? <Volume2 className="h-3.5 w-3.5 shrink-0" /> : <VolumeX className="h-3.5 w-3.5 shrink-0" />}
+            <span>
+              {lang === 'th'
+                ? isSoundEnabled
+                  ? 'เสียงพากย์: เปิด'
+                  : compactBar ? 'เสียงพากย์' : 'เสียงพากย์: ปิด'
+                : isSoundEnabled
+                  ? 'Voice: On'
+                  : compactBar ? 'Voice' : 'Voice: Off'}
+            </span>
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setPlaybackRate((prev) => (prev === 1 ? 1.5 : 1))}
-          className="inline-flex items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-2.5 min-h-9 text-xs font-mono font-bold tabular-nums text-[var(--color-text-title)] hover:bg-[var(--color-card-subtle)] transition cursor-pointer whitespace-nowrap shrink-0"
-          title={lang === 'th' ? 'สลับความเร็วในการเล่น' : 'Toggle playback speed'}
-        >
-          {playbackRate}x
-        </button>
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {canExportWebm && (
+            isExporting ? (
+              <button
+                type="button"
+                onClick={() => exportAbortRef.current?.abort()}
+                className={`inline-flex items-center gap-1 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/60 font-bold text-amber-900 dark:text-amber-200 transition cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+                  compactBar ? 'px-2 min-h-8 text-[11px]' : 'px-3 min-h-9 text-xs gap-1.5'
+                }`}
+              >
+                <X className="h-3.5 w-3.5" />
+                <span>
+                  {lang === 'th'
+                    ? compactBar ? `${exportProgress}% · ยกเลิก` : `กำลังสร้างไฟล์ .webm (${exportProgress}%) · ยกเลิก`
+                    : compactBar ? `${exportProgress}% · Cancel` : `Rendering .webm (${exportProgress}%) · Cancel`}
+                </span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void handleExportVideo()}
+                className={`inline-flex items-center gap-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] hover:bg-[var(--color-card-subtle)] font-bold text-[var(--color-text-title)] transition cursor-pointer whitespace-nowrap shrink-0 ${
+                  compactBar ? 'px-2.5 min-h-8 text-[11px]' : 'px-3 min-h-9 text-xs gap-1.5'
+                }`}
+                title={
+                  lang === 'th'
+                    ? 'บันทึกวิดีโอภาพรวมโมดูลนี้เป็นไฟล์ .webm สำหรับนำเสนอผู้บริหาร'
+                    : 'Download this module overview as a .webm video clip'
+                }
+              >
+                <Download className="h-3.5 w-3.5 text-[var(--color-primary-text)]" />
+                <span>{lang === 'th' ? (compactBar ? 'โหลด .webm' : 'ดาวน์โหลดคลิป (.webm)') : (compactBar ? '.webm' : 'Download Clip (.webm)')}</span>
+              </button>
+            )
+          )}
 
-        <button
-          type="button"
-          onClick={() => setIncludeCartoonHost((prev) => !prev)}
-          aria-pressed={includeCartoonHost}
-          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 min-h-9 text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
-            includeCartoonHost
-              ? 'border-[var(--color-primary)] bg-[var(--color-primary)]/12 text-[var(--color-primary-text)]'
-              : 'border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
-          }`}
-          title={lang === 'th' ? 'เปิดหรือปิดตัวการ์ตูนผู้นำเสนอในวิดีโอและไฟล์ .webm' : 'Toggle animated cartoon presenter in player and .webm export'}
-        >
-          <Smile className="h-3.5 w-3.5 shrink-0" />
-          <span>
-            {lang === 'th'
-              ? includeCartoonHost
-                ? 'การ์ตูนนำเสนอ: เปิด'
-                : 'การ์ตูนนำเสนอ: ปิด'
-              : includeCartoonHost
-                ? 'Cartoon Host: On'
-                : 'Cartoon Host: Off'}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setIsSoundEnabled((prev) => {
-              const next = !prev;
-              if (!next) {
-                stopCartoonSpeech();
-              } else if (!isPlaying) {
-                setIsPlaying(true);
-              }
-              return next;
-            });
-          }}
-          aria-pressed={isSoundEnabled}
-          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 min-h-9 text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
-            isSoundEnabled
-              ? 'border-emerald-500/60 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
-              : 'border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
-          }`}
-          title={lang === 'th' ? 'เปิดหรือปิดเสียงพากย์ตัวการ์ตูนและเสียงประกอบฉาก' : 'Toggle cartoon voiceover and scene chimes'}
-        >
-          {isSoundEnabled ? <Volume2 className="h-3.5 w-3.5 shrink-0" /> : <VolumeX className="h-3.5 w-3.5 shrink-0" />}
-          <span>
-            {lang === 'th'
-              ? isSoundEnabled
-                ? 'เสียงพากย์: เปิด'
-                : 'เสียงพากย์: ปิด'
-              : isSoundEnabled
-                ? 'Voice: On'
-                : 'Voice: Off'}
-          </span>
-        </button>
-      </div>
-
-      <div className="flex items-center gap-2 flex-wrap">
-        {canExportWebm && (
-          isExporting ? (
+          {!expanded && (
             <button
               type="button"
-              onClick={() => exportAbortRef.current?.abort()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/60 px-3 min-h-9 text-xs font-bold text-amber-900 dark:text-amber-200 transition cursor-pointer whitespace-nowrap shrink-0 tabular-nums"
+              onClick={() => setIsFullscreenModalOpen(true)}
+              className={`inline-flex items-center gap-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] hover:bg-[var(--color-card-subtle)] font-semibold text-[var(--color-text-body)] hover:text-[var(--color-text-title)] transition cursor-pointer whitespace-nowrap shrink-0 ${
+                compactBar ? 'px-2.5 min-h-8 text-[11px]' : 'px-3 min-h-9 text-xs gap-1.5'
+              }`}
+              title={lang === 'th' ? 'ขยายเต็มจอ' : 'Expand'}
             >
-              <X className="h-3.5 w-3.5" />
-              <span>
-                {lang === 'th'
-                  ? `กำลังสร้างไฟล์ .webm (${exportProgress}%) · ยกเลิก`
-                  : `Rendering .webm (${exportProgress}%) · Cancel`}
-              </span>
+              <Maximize2 className="h-3.5 w-3.5" />
+              <span>{lang === 'th' ? (compactBar ? 'เต็มจอ' : 'ขยายเต็มจอ') : 'Expand'}</span>
             </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => void handleExportVideo()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] hover:bg-[var(--color-card-subtle)] px-3 min-h-9 text-xs font-bold text-[var(--color-text-title)] transition cursor-pointer whitespace-nowrap shrink-0"
-              title={
-                lang === 'th'
-                  ? 'บันทึกวิดีโอภาพรวมโมดูลนี้เป็นไฟล์ .webm สำหรับนำเสนอผู้บริหาร'
-                  : 'Download this module overview as a .webm video clip'
-              }
-            >
-              <Download className="h-3.5 w-3.5 text-[var(--color-primary-text)]" />
-              <span>{lang === 'th' ? 'ดาวน์โหลดคลิป (.webm)' : 'Download Clip (.webm)'}</span>
-            </button>
-          )
-        )}
-
-        {!expanded && (
-          <button
-            type="button"
-            onClick={() => setIsFullscreenModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] hover:bg-[var(--color-card-subtle)] px-3 min-h-9 text-xs font-semibold text-[var(--color-text-body)] hover:text-[var(--color-text-title)] transition cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <Maximize2 className="h-3.5 w-3.5" />
-            <span>{lang === 'th' ? 'ขยายเต็มจอ' : 'Expand'}</span>
-          </button>
-        )}
+          )}
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   const modalElement = (
     <BaseModal
