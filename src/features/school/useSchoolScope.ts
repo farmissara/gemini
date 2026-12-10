@@ -29,6 +29,7 @@ import type {
 } from '../../types';
 import type { NavTab } from '../../components/layout/Sidebar';
 import { belongsToSchool } from '../../lib/schoolDataScope';
+import { filterPeriodAttendanceForTeacherScope } from '../../lib/attendanceScope';
 import { getUnclaimedPublishedPacks } from '../../lib/centralExamBank';
 import { useSchoolPermissions } from '../../lib/schoolPermissions';
 import { getSchoolFeatureFlags } from '../../lib/schoolFeatureFlags';
@@ -446,7 +447,11 @@ export function useSchoolScope(params: UseSchoolScopeParams) {
   const viewPeriodAttendance = isRestrictedViewer
     ? filterPeriodAttendanceForUser(schoolPeriodAttendance, currentUser, schoolStudents)
     : currentRole === 'teacher'
-      ? schoolPeriodAttendance.filter((record) => teacherStudentIds.has(record.studentId) && teacherCourseIds.has(record.courseId))
+      ? filterPeriodAttendanceForTeacherScope(
+          schoolPeriodAttendance,
+          teacherScopedCourses,
+          teacherStudentIds,
+        )
       : schoolPeriodAttendance;
   const viewLeaveRequests = isRestrictedViewer
     ? filterLeaveRequestsForUser(schoolLeaveRequests, currentUser, schoolStudents)

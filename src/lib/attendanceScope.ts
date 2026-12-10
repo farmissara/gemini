@@ -138,6 +138,25 @@ export function filterPeriodAttendanceForCourses(
   return records.filter((record) => allowedStudentIdsByCourse.get(record.courseId)?.has(record.studentId));
 }
 
+export function filterPeriodAttendanceForTeacherScope(
+  records: PeriodAttendanceRecord[],
+  courses: Course[],
+  allowedStudentIds: ReadonlySet<string>
+): PeriodAttendanceRecord[] {
+  const allowedCourseKeys = new Set(
+    courses.flatMap((course) => [course.id, course.code])
+      .map((key) => key.trim().toLocaleLowerCase())
+      .filter(Boolean)
+  );
+  return records.filter((record) =>
+    allowedStudentIds.has(record.studentId) &&
+    (
+      allowedCourseKeys.has(record.courseId.trim().toLocaleLowerCase()) ||
+      allowedCourseKeys.has((record.courseCode || '').trim().toLocaleLowerCase())
+    )
+  );
+}
+
 export interface CurrentUserAttendanceProfile {
   targetId: string;
   userName: string;

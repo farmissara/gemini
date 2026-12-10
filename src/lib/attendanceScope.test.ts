@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   filterAttendanceForTeacherScope,
   filterPeriodAttendanceForCourses,
+  filterPeriodAttendanceForTeacherScope,
   getCourseRosterStudentIds,
   getTeacherHomeroomStudents,
 } from './attendanceScope';
@@ -122,6 +123,22 @@ test('period attendance records are filtered to course students', () => {
       students
     ).map((record) => record.id),
     ['course-1-s401']
+  );
+});
+
+test('teacher period attendance scope matches course ID or course code', () => {
+  const students = new Set(['s401']);
+  const courses = [makeCourse({ id: 'course-uuid', code: 'ว21203' })];
+  const records = [
+    { ...makePeriodRecord('course-uuid', 's401'), courseCode: 'ว21203' },
+    { ...makePeriodRecord('ว21203', 's401'), courseCode: 'ว21203' },
+    { ...makePeriodRecord('other-course', 's401'), courseCode: 'OTHER' },
+    { ...makePeriodRecord('course-uuid', 's402'), courseCode: 'ว21203' },
+  ];
+
+  assert.deepEqual(
+    filterPeriodAttendanceForTeacherScope(records, courses, students).map((record) => record.id),
+    ['course-uuid-s401', 'ว21203-s401'],
   );
 });
 
