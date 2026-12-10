@@ -86,7 +86,10 @@ import {
   updateLeaveRequestStatusInDb,
   uploadSchoolAttachment,
 } from '../../lib/supabase';
-import { writeCampusGatesCache } from '../../services/storage/localStorageService';
+import {
+  writeCampusGatesCache,
+  writePeriodAttendanceCache,
+} from '../../services/storage/localStorageService';
 import { attendanceRecordSchema, validateWithSchema } from '../../lib/formValidation';
 
 export interface CoreSyncSnapshotLike {
@@ -1274,6 +1277,7 @@ export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandler
         if (idx >= 0) updated[idx] = rec;
         else updated.push(rec);
       }
+      writePeriodAttendanceCache(activeSchool.id, updated);
       return updated;
     });
 
@@ -1293,10 +1297,18 @@ export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandler
       if (!isOnlineNow()) {
         queuePeriodAttendance();
       } else {
-        void savePeriodAttendanceBatchToDb(activeSchool.id, taggedRecords).catch((error: unknown) => {
-          queuePeriodAttendance();
-          setDataSyncError(error instanceof Error ? error.message : String(error));
-        });
+        void (async () => {
+          try {
+            const saved = await savePeriodAttendanceBatchToDb(activeSchool.id, taggedRecords);
+            if (!saved) {
+              queuePeriodAttendance();
+              setDataSyncError('ไม่สามารถบันทึกการเช็กชื่อรายคาบลง Supabase ได้ กรุณาตรวจสอบตารางหรือสิทธิ์การเข้าถึง');
+            }
+          } catch (error: unknown) {
+            queuePeriodAttendance();
+            setDataSyncError(error instanceof Error ? error.message : String(error));
+          }
+        })();
       }
     }
 
@@ -1777,7 +1789,10 @@ export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandler
           schoolId: rec.schoolId || item.schoolId,
         }));
         if (queuedRecords.length > 0) {
-          await savePeriodAttendanceBatchToDb(item.schoolId, queuedRecords);
+          const saved = await savePeriodAttendanceBatchToDb(item.schoolId, queuedRecords);
+          if (!saved) {
+            throw new Error('ไม่สามารถบันทึกการเช็กชื่อรายคาบลง Supabase ได้ กรุณาตรวจสอบตารางหรือสิทธิ์การเข้าถึง');
+          }
           setPeriodAttendance((previous) => {
             const updated = [...previous];
             for (const rec of queuedRecords) {

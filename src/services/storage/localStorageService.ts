@@ -1,4 +1,4 @@
-import type { CampusGateGeofence, PortfolioItem } from '../../types';
+import type { CampusGateGeofence, PeriodAttendanceRecord, PortfolioItem } from '../../types';
 
 export type PendingAvatarCache = {
   self?: string;
@@ -25,6 +25,7 @@ export const STORAGE_KEYS = {
   coursesCachePrefix: 'eduverse_courses_',
   gradesCachePrefix: 'eduverse_grades_',
   timetableSlotsCachePrefix: 'eduverse_timetable_slots_',
+  periodAttendanceCachePrefix: 'eduverse_period_attendance_',
   portfolioItemsPrefix: 'eduverse_portfolio_items_',
 } as const;
 
@@ -143,6 +144,22 @@ export function writeCampusGatesCache(schoolId: string, gates: CampusGateGeofenc
   const key = `${STORAGE_KEYS.campusGatesPrefix}${schoolId}`;
   if (gates.length > 0) {
     safeWriteJson(key, gates);
+  } else {
+    safeRemoveStorageItem(key);
+  }
+}
+
+export function readPeriodAttendanceCache(schoolId: string): PeriodAttendanceRecord[] {
+  if (!schoolId) return [];
+  const parsed = safeReadJson<unknown>(`${STORAGE_KEYS.periodAttendanceCachePrefix}${schoolId}`, []);
+  return Array.isArray(parsed) ? parsed as PeriodAttendanceRecord[] : [];
+}
+
+export function writePeriodAttendanceCache(schoolId: string, records: PeriodAttendanceRecord[]): void {
+  if (!schoolId) return;
+  const key = `${STORAGE_KEYS.periodAttendanceCachePrefix}${schoolId}`;
+  if (records.length > 0) {
+    safeWriteJson(key, records.slice(-500));
   } else {
     safeRemoveStorageItem(key);
   }

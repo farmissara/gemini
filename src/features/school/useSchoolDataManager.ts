@@ -131,6 +131,7 @@ import {
   readCampusGatesCache,
   readDeletedIdsCache,
   readPendingAvatarCache,
+  readPeriodAttendanceCache,
   readPortfolioItemsCache,
   safeReadJson,
   safeWriteJson,
@@ -880,7 +881,28 @@ export function useSchoolDataManager({
         setQuestions((prev) => prev.length > 0 ? prev.filter((q) => q.schoolId === activeSchool.id) : []);
         setPlayerScores((prev) => prev);
         setRewardItems((prev) => (prev.length > 0 ? prev : DEFAULT_ARCADE_REWARDS));
-        setPeriodAttendance(data.periodAttendance || []);
+        const remotePeriodAttendance = data.periodAttendance || [];
+        const cachedPeriodAttendance = readPeriodAttendanceCache(activeSchool.id);
+        const mergedPeriodAttendance = [...remotePeriodAttendance];
+        for (const cachedRecord of cachedPeriodAttendance) {
+          const existingIndex = mergedPeriodAttendance.findIndex(
+            (record) =>
+              record.id === cachedRecord.id ||
+              (
+                record.studentId === cachedRecord.studentId &&
+                record.courseId === cachedRecord.courseId &&
+                record.date === cachedRecord.date &&
+                record.periodNumber === cachedRecord.periodNumber &&
+                (record.recordType || 'check_in') === (cachedRecord.recordType || 'check_in')
+              ),
+          );
+          if (existingIndex >= 0) {
+            continue;
+          } else {
+            mergedPeriodAttendance.push(cachedRecord);
+          }
+        }
+        setPeriodAttendance(mergedPeriodAttendance);
         setPortfolioItems((prev) => {
           const cachedPortfolio = readPortfolioItemsCache(activeSchool.id);
           if (cachedPortfolio) return cachedPortfolio;
