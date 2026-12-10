@@ -321,6 +321,29 @@ export async function savePeriodAttendanceBatchToDb(
         .insert(row);
       if (insertError) {
         if (isMissingTableError(insertError)) return false;
+        if (insertError.code === '23505') {
+          const { id: _incomingId, ...updateRow } = row;
+          const { data: updatedRows, error: updateError } = await client
+            .from('period_attendance')
+            .update(updateRow)
+            .eq('school_id', schoolId)
+            .eq('student_id', row.student_id)
+            .eq('course_id', row.course_id)
+            .eq('date', row.date)
+            .eq('period_number', row.period_number)
+            .eq('record_type', row.record_type)
+            .select('id');
+
+          if (updateError) {
+            throw new Error(`ไม่สามารถอัปเดตการเช็คชื่อรายคาบที่มีอยู่ได้: ${updateError.message}`);
+          }
+          if (!updatedRows?.length) {
+            throw new Error(
+              'พบข้อมูลเช็คชื่อคาบนี้อยู่แล้ว แต่บัญชีปัจจุบันไม่มีสิทธิ์อ่านหรือแก้ไขรายการเดิม กรุณาตรวจสอบสิทธิ์ RLS ของตาราง period_attendance',
+            );
+          }
+          continue;
+        }
         throw new Error(`ไม่สามารถบันทึกการเช็คชื่อรายคาบได้: ${insertError.message}`);
       }
     }
