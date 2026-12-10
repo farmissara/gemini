@@ -141,10 +141,11 @@ export function filterPeriodAttendanceForCourses(
 export function filterPeriodAttendanceForTeacherScope(
   records: PeriodAttendanceRecord[],
   courses: Course[],
-  allowedStudentIds: ReadonlySet<string>
+  allowedStudentIds: ReadonlySet<string>,
+  additionalCourseKeys: readonly string[] = []
 ): PeriodAttendanceRecord[] {
   const allowedCourseKeys = new Set(
-    courses.flatMap((course) => [course.id, course.code])
+    [...courses.flatMap((course) => [course.id, course.code]), ...additionalCourseKeys]
       .map((key) => key.trim().toLocaleLowerCase())
       .filter(Boolean)
   );

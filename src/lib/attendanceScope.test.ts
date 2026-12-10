@@ -132,13 +132,14 @@ test('teacher period attendance scope matches course ID or course code', () => {
   const records = [
     { ...makePeriodRecord('course-uuid', 's401'), courseCode: 'ว21203' },
     { ...makePeriodRecord('ว21203', 's401'), courseCode: 'ว21203' },
+    { ...makePeriodRecord('slot-course-id', 's401'), courseCode: '' },
     { ...makePeriodRecord('other-course', 's401'), courseCode: 'OTHER' },
     { ...makePeriodRecord('course-uuid', 's402'), courseCode: 'ว21203' },
   ];
 
   assert.deepEqual(
-    filterPeriodAttendanceForTeacherScope(records, courses, students).map((record) => record.id),
-    ['course-uuid-s401', 'ว21203-s401'],
+    filterPeriodAttendanceForTeacherScope(records, courses, students, ['slot-course-id']).map((record) => record.id),
+    ['course-uuid-s401', 'ว21203-s401', 'slot-course-id-s401'],
   );
 });
 

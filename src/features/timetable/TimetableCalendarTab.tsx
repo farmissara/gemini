@@ -40,6 +40,7 @@ import {
   getCalendarWeekStart,
   getTimetableSlotActivityStatus,
 } from '../../lib/timetableCalendar';
+import { getTimetableDayKeyForDate, getTimetableSlotsForDate } from '../../lib/timetableDayOverride';
 import {
   addSchoolCustomHoliday,
   getHolidayForDate,
@@ -235,23 +236,18 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
     year: 'numeric',
   });
 
-  const selectedDateObj = new Date(`${selectedCalendarDate}T00:00:00Z`);
-  const selectedDayKeyMap: Array<DayOfWeek | null> = [null, 'mon', 'tue', 'wed', 'thu', 'fri', null];
-  const selectedDayKey = selectedDayKeyMap[selectedDateObj.getUTCDay()] || null;
   const selectedDateHolidays: ThaiHoliday[] = getHolidaysForDate(selectedCalendarDate, schoolId);
-  const selectedDaySlots = selectedDayKey
-    ? activeSlots
-        .filter((slot) => slot.dayOfWeek === selectedDayKey)
-        .sort(
-          (a, b) =>
-            (getSlotTimeRange(a)?.start ?? 0) - (getSlotTimeRange(b)?.start ?? 0) ||
-            a.periodNumber - b.periodNumber
-        )
-    : [];
+  const selectedDayOverride = timetableDayOverrides.find((item) => item.date === selectedCalendarDate) || null;
+  const selectedEffectiveDayKey = getTimetableDayKeyForDate(selectedCalendarDate, selectedDayOverride);
+  const selectedDaySlots = getTimetableSlotsForDate(activeSlots, selectedCalendarDate, selectedDayOverride)
+    .sort(
+      (a, b) =>
+        (getSlotTimeRange(a)?.start ?? 0) - (getSlotTimeRange(b)?.start ?? 0) ||
+        a.periodNumber - b.periodNumber
+    );
   const selectedDayAssignments = assignments.filter(
     (a) => a.status !== 'closed' && (a.dueDate || '').slice(0, 10) === selectedCalendarDate
   );
-  const selectedDayOverride = timetableDayOverrides.find((item) => item.date === selectedCalendarDate) || null;
   const [overrideModalOpen, setOverrideModalOpen] = useState(false);
   const [overrideWeekday, setOverrideWeekday] = useState<DayOfWeek>('wed');
   const [overrideSlotIds, setOverrideSlotIds] = useState<string[]>([]);
@@ -577,11 +573,11 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
                   const isToday = cell.dateStr === todayBangkokDate;
                   const isSelected = cell.dateStr === selectedCalendarDate;
                   const isWeekend = isWeekendDate(cell.dateStr);
-                  const cellUtcDay = new Date(`${cell.dateStr}T00:00:00Z`).getUTCDay();
-                  const cellDayKey = (['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][cellUtcDay] || 'sun') as DayOfWeek | 'sun' | 'sat';
+                  const cellOverride = timetableDayOverrides.find((item) => item.date === cell.dateStr) || null;
+                  const hasOpenCellOverride = Boolean(cellOverride && !cellOverride.isClosed);
                   const cellClassCount =
-                    !isWeekend && !primaryHoliday
-                      ? activeSlots.filter((s) => s.dayOfWeek === cellDayKey).length
+                    (!isWeekend && !primaryHoliday) || hasOpenCellOverride
+                      ? getTimetableSlotsForDate(activeSlots, cell.dateStr, cellOverride).length
                       : 0;
                   const cellAsgCount = assignments.filter(
                     (a) => a.status !== 'closed' && (a.dueDate || '').slice(0, 10) === cell.dateStr
@@ -919,9 +915,11 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
               </div>
 
               <div className="space-y-2 overflow-y-auto">
-                {!selectedDayKey ? (
+                {!selectedEffectiveDayKey ? (
                   <p className="py-8 text-center text-xs text-[var(--color-text-muted)]">
-                    วันหยุดสุดสัปดาห์ ({isSchool ? 'ไม่มีตารางเรียนปกติ' : `ไม่มี${terms.operationsTitle}ปกติ`})
+                    {selectedDayOverride?.isClosed
+                      ? 'วันที่เลือกปิดการเรียนการสอน'
+                      : `วันหยุดสุดสัปดาห์ (${isSchool ? 'ไม่มีตารางเรียนปกติ' : `ไม่มี${terms.operationsTitle}ปกติ`})`}
                   </p>
                 ) : selectedDaySlots.length === 0 ? (
                   <p className="py-8 text-center text-xs text-[var(--color-text-muted)]">
@@ -1073,8 +1071,8 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
                 currentUser?.id,
                 currentRole
               );
-              const daySlots = activeSlots
-                .filter((slot) => slot.dayOfWeek === day.key)
+              const dayOverride = timetableDayOverrides.find((item) => item.date === day.date) || null;
+              const daySlots = getTimetableSlotsForDate(activeSlots, day.date, dayOverride)
                 .sort((a, b) => (
                   (getSlotTimeRange(a)?.start ?? 0) - (getSlotTimeRange(b)?.start ?? 0)
                     || a.periodNumber - b.periodNumber

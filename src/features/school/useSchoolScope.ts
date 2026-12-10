@@ -42,6 +42,7 @@ import {
   slotMatchesLoggedInTeacher,
   userMatchesCourse,
 } from '../../lib/courseTeacherFilter';
+import { resolveSlotStudents } from '../../lib/timetableAttendanceStatus';
 import {
   collectStaffAttendanceIds,
   filterAttendanceForTeacherScope,
@@ -250,6 +251,25 @@ export function useSchoolScope(params: UseSchoolScopeParams) {
     teacherStudentIds.add(student.id);
     teacherStudentIds.add(student.studentIdNumber);
   });
+  const teacherPeriodAttendanceStudentIds = new Set(teacherStudentIds);
+  const teacherTimetableCourseKeys = new Set<string>();
+  if (currentRole === 'teacher') {
+    const resolvedRosterKeys = new Set<string>();
+    teacherScopedTimetableSlots
+      .filter((slot) => !isSchoolWideTimetableActivity(slot))
+      .forEach((slot) => {
+        [slot.courseId, slot.courseCode].forEach((key) => {
+          if (key?.trim()) teacherTimetableCourseKeys.add(key.trim());
+        });
+        const rosterKey = [slot.courseId, slot.courseCode, slot.classRoom, slot.room].join('|');
+        if (resolvedRosterKeys.has(rosterKey)) return;
+        resolvedRosterKeys.add(rosterKey);
+        resolveSlotStudents(slot, schoolCourses, schoolStudents).forEach((student) => {
+          teacherPeriodAttendanceStudentIds.add(student.id);
+          teacherPeriodAttendanceStudentIds.add(student.studentIdNumber);
+        });
+      });
+  }
 
   const isRestrictedViewer = currentRole === 'student' || currentRole === 'parent';
   const linkedStudentsForUser = useMemo(
@@ -450,7 +470,8 @@ export function useSchoolScope(params: UseSchoolScopeParams) {
       ? filterPeriodAttendanceForTeacherScope(
           schoolPeriodAttendance,
           teacherScopedCourses,
-          teacherStudentIds,
+          teacherPeriodAttendanceStudentIds,
+          Array.from(teacherTimetableCourseKeys),
         )
       : schoolPeriodAttendance;
   const viewLeaveRequests = isRestrictedViewer

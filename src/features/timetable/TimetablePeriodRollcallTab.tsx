@@ -5,7 +5,6 @@ import {
   AttendanceRecord,
   AuthUser,
   Course,
-  DayOfWeek,
   LeaveRequest,
   PeriodAttendanceRecord,
   SchoolPeriodTime,
@@ -17,6 +16,7 @@ import {
 import { getHolidayForDate } from '../../lib/thaiHolidays';
 import { BangkokClockSnapshot, getTimetableSlotActivityStatus } from '../../lib/timetableCalendar';
 import { getSlotAttendanceAndLeaveSummary } from '../../lib/timetableAttendanceStatus';
+import { getTimetableDayKeyForDate, getTimetableSlotsForDate } from '../../lib/timetableDayOverride';
 import { TimetablePeriodRosterTable } from '../../components/TimetablePeriodRosterTable';
 import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 
@@ -66,35 +66,17 @@ export const TimetablePeriodRollcallTab: React.FC<TimetablePeriodRollcallTabProp
   timetableDayOverrides = [],
 }) => {
   const { isSchool, terms } = useOrgTerminology(lang);
-  const parsedRollcallDate = new Date(`${rollcallDate}T12:00:00`);
-  const rollcallJsDay = Number.isNaN(parsedRollcallDate.getTime()) ? 1 : parsedRollcallDate.getDay();
-  const rollcallWeekdayMap: Record<number, DayOfWeek> = {
-    1: 'mon',
-    2: 'tue',
-    3: 'wed',
-    4: 'thu',
-    5: 'fri',
-  };
-  const rollcallDayKey: DayOfWeek | null = rollcallWeekdayMap[rollcallJsDay] || null;
   const rollcallHoliday = getHolidayForDate(rollcallDate, schoolId);
   const rollcallOverride = timetableDayOverrides.find(
-    (item) => item.date === rollcallDate && !item.isClosed
+    (item) => item.date === rollcallDate
   ) || null;
-  const effectiveDayKey = rollcallOverride?.substituteForWeekday || rollcallDayKey;
-  const daySlots = effectiveDayKey
-    ? activeSlots
-        .filter((s) => s.dayOfWeek === effectiveDayKey)
-        .filter((s) =>
-          rollcallOverride
-            ? rollcallOverride.effectiveSlotIds.length === 0
-              ? true
-              : rollcallOverride.effectiveSlotIds.includes(s.id)
-            : true
-        )
-        .filter((s) => !(rollcallHoliday?.isSchoolDayOff && !rollcallOverride))
+  const isOpenMakeupDay = Boolean(rollcallOverride && !rollcallOverride.isClosed);
+  const effectiveDayKey = getTimetableDayKeyForDate(rollcallDate, rollcallOverride);
+  const daySlots = rollcallHoliday?.isSchoolDayOff && !isOpenMakeupDay
+    ? []
+    : getTimetableSlotsForDate(activeSlots, rollcallDate, rollcallOverride)
         .slice()
-        .sort((a, b) => a.periodNumber - b.periodNumber)
-    : [];
+        .sort((a, b) => a.periodNumber - b.periodNumber);
   const activeRollcallSlot =
     daySlots.find((s) => s.id === rollcallSlotId) ||
     daySlots.find((s) =>
@@ -135,11 +117,23 @@ export const TimetablePeriodRollcallTab: React.FC<TimetablePeriodRollcallTabProp
           <div className="rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 px-3 py-2 text-xs font-bold text-rose-800 dark:text-rose-200 flex items-center gap-2">
             <CalendarDays className="w-4 h-4 shrink-0" />
             <span>วันหยุด: {rollcallHoliday.nameTh} ({rollcallHoliday.nameEn})</span>
-            {rollcallOverride && (
+            {isOpenMakeupDay && (
               <span className="ml-auto rounded-lg bg-emerald-100 px-2 py-1 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
                 เปิดสอนชดเชย
               </span>
             )}
+          </div>
+        )}
+
+        {isOpenMakeupDay && !rollcallHoliday && (
+          <div className="rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+            เปิดสอนชดเชยตามตารางทดแทน
+          </div>
+        )}
+
+        {rollcallOverride?.isClosed && (
+          <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
+            วันที่เลือกปิดการเรียนการสอน
           </div>
         )}
 
@@ -189,10 +183,14 @@ export const TimetablePeriodRollcallTab: React.FC<TimetablePeriodRollcallTabProp
         )}
       </header>
 
-      {!rollcallDayKey ? (
+      {!effectiveDayKey ? (
         <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-xs text-[var(--color-text-muted)] space-y-2">
           <Calendar className="w-9 h-9 opacity-50" />
-          <p>วันที่เลือกตรงกับวันหยุดสุดสัปดาห์ ({isSchool ? 'ไม่มีตารางเรียนปกติ' : `ไม่มี${terms.operationsTitle}ปกติ`})</p>
+          <p>
+            {rollcallOverride?.isClosed
+              ? 'วันที่เลือกปิดการเรียนการสอน'
+              : `วันที่เลือกตรงกับวันหยุดสุดสัปดาห์ (${isSchool ? 'ไม่มีตารางเรียนปกติ' : `ไม่มี${terms.operationsTitle}ปกติ`})`}
+          </p>
         </div>
       ) : !activeRollcallSlot ? (
         <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-xs text-[var(--color-text-muted)] space-y-2">
