@@ -255,6 +255,34 @@ export async function savePeriodAttendanceBatchToDb(
   const client = getSupabaseClient();
   if (!client || records.length === 0) return false;
 
+  const uniqueValues = <T>(values: T[]) => Array.from(new Set(values));
+  const studentIds = uniqueValues(records.map((record) => record.studentId));
+  const courseIds = uniqueValues(records.map((record) => record.courseId));
+  const dates = uniqueValues(records.map((record) => record.date));
+  const periodNumbers = uniqueValues(records.map((record) => record.periodNumber));
+  const recordTypes = uniqueValues(records.map((record) => record.recordType || 'check_in'));
+
+  const { data: existingRows, error: existingError } = await client
+    .from('period_attendance')
+    .select('id, student_id, course_id, date, period_number, record_type')
+    .eq('school_id', schoolId)
+    .in('student_id', studentIds)
+    .in('course_id', courseIds)
+    .in('date', dates)
+    .in('period_number', periodNumbers)
+    .in('record_type', recordTypes);
+
+  if (existingError) {
+    throw createAttendanceSyncError('Period attendance sync failed', existingError);
+  }
+
+  const existingIdBySlot = new Map(
+    (existingRows || []).map((row) => [
+      `${row.student_id}|${row.course_id}|${row.date}|${row.period_number}|${row.record_type || 'check_in'}`,
+      row.id as string,
+    ]),
+  );
+
   const rows = records.map((r) => ({
     id: r.id,
     school_id: schoolId,
@@ -272,12 +300,30 @@ export async function savePeriodAttendanceBatchToDb(
     updated_at: new Date().toISOString(),
   }));
 
-  const { error } = await client
-    .from('period_attendance')
-    .upsert(rows);
-  if (error) {
-    if (isMissingTableError(error)) return false;
-    throw new Error(`ไม่สามารถบันทึกการเช็คชื่อรายคาบได้: ${error.message}`);
+  for (const row of rows) {
+    const slotKey = `${row.student_id}|${row.course_id}|${row.date}|${row.period_number}|${row.record_type}`;
+    const existingId = existingIdBySlot.get(slotKey);
+
+    if (existingId) {
+      const { id: _incomingId, ...updateRow } = row;
+      const { error: updateError } = await client
+        .from('period_attendance')
+        .update(updateRow)
+        .eq('school_id', schoolId)
+        .eq('id', existingId);
+      if (updateError) {
+        if (isMissingTableError(updateError)) return false;
+        throw new Error(`ไม่สามารถอัปเดตการเช็คชื่อรายคาบได้: ${updateError.message}`);
+      }
+    } else {
+      const { error: insertError } = await client
+        .from('period_attendance')
+        .insert(row);
+      if (insertError) {
+        if (isMissingTableError(insertError)) return false;
+        throw new Error(`ไม่สามารถบันทึกการเช็คชื่อรายคาบได้: ${insertError.message}`);
+      }
+    }
   }
   return true;
 }
