@@ -306,14 +306,20 @@ export async function savePeriodAttendanceBatchToDb(
 
     if (existingId) {
       const { id: _incomingId, ...updateRow } = row;
-      const { error: updateError } = await client
+      const { data: updatedRows, error: updateError } = await client
         .from('period_attendance')
         .update(updateRow)
         .eq('school_id', schoolId)
-        .eq('id', existingId);
+        .eq('id', existingId)
+        .select('id');
       if (updateError) {
         if (isMissingTableError(updateError)) return false;
         throw new Error(`ไม่สามารถอัปเดตการเช็คชื่อรายคาบได้: ${updateError.message}`);
+      }
+      if (!updatedRows?.length) {
+        throw new Error(
+          'พบข้อมูลเช็คชื่อคาบนี้อยู่แล้ว แต่ไม่สามารถยืนยันการอัปเดตได้ กรุณาตรวจสอบสิทธิ์อ่าน/แก้ไขตาราง period_attendance',
+        );
       }
     } else {
       const { error: insertError } = await client

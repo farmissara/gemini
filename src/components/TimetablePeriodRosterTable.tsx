@@ -333,8 +333,8 @@ export const TimetablePeriodRosterTable: React.FC<TimetablePeriodRosterTableProp
     setDraftStatuses((prev) => ({ ...prev, [student.id]: status }));
     setFeedbackMsg(
       isNoPhoneProxy
-        ? `${leaderShort}กดรับเช็คชื่อแทน "${student.firstNameTh} ${student.lastNameTh}" และบันทึกลงฐานข้อมูลแล้ว`
-        : `บันทึกสถานะ "${statusLabelTh}" ของ ${student.firstNameTh} ${student.lastNameTh} ลงฐานข้อมูลแล้ว`
+        ? `ส่งคำขอเช็คชื่อแทน "${student.firstNameTh} ${student.lastNameTh}" แล้ว`
+        : `ส่งคำขอบันทึกสถานะ "${statusLabelTh}" ของ ${student.firstNameTh} ${student.lastNameTh} แล้ว`
     );
     window.setTimeout(() => setFeedbackMsg(null), 3500);
   };
@@ -384,8 +384,8 @@ export const TimetablePeriodRosterTable: React.FC<TimetablePeriodRosterTableProp
     setDraftStatuses(nextDrafts);
     setFeedbackMsg(
       defaultStatus === 'absent'
-        ? `บันทึก${absentVerb}/ลาสำหรับ${terms.member}ที่เหลือ ${recordsToSave.length} คนลงฐานข้อมูลแล้ว`
-        : `บันทึก${presentVerb}/ลาสำหรับ${terms.member}ที่เหลือ ${recordsToSave.length} คนลงฐานข้อมูลแล้ว`
+        ? `ส่งคำขอบันทึก${absentVerb}/ลาสำหรับ${terms.member}ที่เหลือ ${recordsToSave.length} คนแล้ว`
+        : `ส่งคำขอบันทึก${presentVerb}/ลาสำหรับ${terms.member}ที่เหลือ ${recordsToSave.length} คนแล้ว`
     );
     window.setTimeout(() => setFeedbackMsg(null), 4000);
   };
