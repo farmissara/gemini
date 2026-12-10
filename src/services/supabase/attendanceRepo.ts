@@ -274,7 +274,7 @@ export async function savePeriodAttendanceBatchToDb(
 
   const { error } = await client
     .from('period_attendance')
-    .upsert(rows, { onConflict: 'school_id,student_id,course_id,date,period_number,record_type' });
+    .upsert(rows);
   if (error) {
     if (isMissingTableError(error)) return false;
     throw new Error(`ไม่สามารถบันทึกการเช็คชื่อรายคาบได้: ${error.message}`);
