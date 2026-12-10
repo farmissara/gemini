@@ -983,8 +983,128 @@ export function useAttendanceAndCareHandlers(params: UseAttendanceAndCareHandler
       schoolId: rec.schoolId || activeSchool.id,
     }));
 
-    const combinedAttendance = [...taggedRecords, ...attendance];
+    const combinedAttendance = [...attendance];
+    for (const rec of taggedRecords) {
+      const recordType = rec.recordType || 'check_in';
+      const existingIndex = combinedAttendance.findIndex(
+        (item) =>
+          item.id === rec.id ||
+          (
+            item.studentId === rec.studentId &&
+            item.date === rec.date &&
+            (item.recordType || 'check_in') === recordType
+          ),
+      );
+      if (existingIndex >= 0) {
+        combinedAttendance[existingIndex] = rec;
+      } else {
+        combinedAttendance.unshift(rec);
+      }
+    }
     setAttendance(combinedAttendance);
+
+    const supabaseClient = getSupabaseClient();
+    if (supabaseClient && activeSchool.id) {
+      void (async () => {
+        for (const rec of taggedRecords) {
+          const queuedRecord = {
+            id: rec.id,
+            schoolId: rec.schoolId || activeSchool.id,
+            studentId: rec.studentId,
+            date: rec.date,
+            time: rec.time,
+            status: rec.status,
+            checkinMethod: rec.checkinMethod,
+            remarks: rec.remarks,
+            recordType: rec.recordType || 'check_in',
+            userName: rec.userName,
+            photoUrl: rec.photoStoragePath || rec.photoUrl,
+          };
+
+          if (!isOnlineNow()) {
+            enqueueOfflineAction({
+              actionType: 'attendance',
+              userId: currentUser?.id || '',
+              schoolId: activeSchool.id,
+              description: `เช็คชื่อรอซิงค์: ${rec.userName || rec.studentId}`,
+              payload: {
+                studentId: rec.studentId,
+                status: rec.status,
+                remarks: rec.remarks,
+                method: rec.checkinMethod,
+                extra: {
+                  date: rec.date,
+                  time: rec.time,
+                  recordId: rec.id,
+                  recordType: rec.recordType || 'check_in',
+                  userName: rec.userName,
+                  userRole: rec.userRole,
+                  userAvatar: rec.userAvatar,
+                  userDepartmentOrRoom: rec.userDepartmentOrRoom,
+                  recordedBy: rec.recordedBy,
+                  recordedByRole: rec.recordedByRole,
+                },
+              },
+            });
+            continue;
+          }
+
+          try {
+            await saveQueuedAttendanceToDb(queuedRecord);
+          } catch (error: unknown) {
+            if (isNetworkAttendanceSyncError(error, isOnlineNow())) {
+              enqueueOfflineAction({
+                actionType: 'attendance',
+                userId: currentUser?.id || '',
+                schoolId: activeSchool.id,
+                description: `เช็คชื่อรอซิงค์: ${rec.userName || rec.studentId}`,
+                payload: {
+                  studentId: rec.studentId,
+                  status: rec.status,
+                  remarks: rec.remarks,
+                  method: rec.checkinMethod,
+                  extra: {
+                    date: rec.date,
+                    time: rec.time,
+                    recordId: rec.id,
+                    recordType: rec.recordType || 'check_in',
+                    userName: rec.userName,
+                    userRole: rec.userRole,
+                  },
+                },
+              });
+              setDataSyncError(error instanceof Error ? error.message : String(error));
+            } else {
+              setDataSyncError(formatAttendanceSyncErrorMessage(error));
+              setAttendance((prev) => {
+                const previousRecord = attendance.find(
+                  (item) =>
+                    item.studentId === rec.studentId &&
+                    item.date === rec.date &&
+                    (item.recordType || 'check_in') === (rec.recordType || 'check_in'),
+                );
+                const index = prev.findIndex(
+                  (item) =>
+                    item.id === rec.id ||
+                    (
+                      item.studentId === rec.studentId &&
+                      item.date === rec.date &&
+                      (item.recordType || 'check_in') === (rec.recordType || 'check_in')
+                    ),
+                );
+                if (index < 0) return prev;
+                if (previousRecord) {
+                  const restored = [...prev];
+                  restored[index] = previousRecord;
+                  return restored;
+                }
+                return prev.filter((_, itemIndex) => itemIndex !== index);
+              });
+            }
+          }
+        }
+      })();
+    }
 
     const bonusByStudent = new Map<string, { present: number; late: number; latestPresentDate: string }>();
     for (const rec of taggedRecords) {
