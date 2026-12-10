@@ -22,6 +22,7 @@ import {
   School,
   SchoolPeriodTime,
   Student,
+  TimetableDayOverride,
   TimetableSlot,
 } from '../../types';
 import { calculateStudentAcademicSummary } from '../../lib/moeGrading';
@@ -55,6 +56,7 @@ interface StudentMobileHomeProps {
   schoolPeriods: SchoolPeriodTime[];
   bangkokClock: BangkokClockSnapshot;
   todayBangkokStr: string;
+  todayDayOverride?: TimetableDayOverride | null;
   todayHoliday: ThaiHoliday | null;
   upcomingHoliday: ThaiHoliday | null;
   pendingHomeworkCount: number;
@@ -121,6 +123,7 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
   schoolPeriods,
   bangkokClock,
   todayBangkokStr,
+  todayDayOverride = null,
   todayHoliday,
   upcomingHoliday,
   pendingHomeworkCount,
@@ -268,8 +271,12 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
 
   // Determine single focus period (active now or next upcoming today)
   const isWeekend = isWeekendDate(todayBangkokStr);
+  const isOpenMakeupDay = Boolean(
+    todayDayOverride && !todayDayOverride.isClosed && todayDayOverride.substituteForWeekday,
+  );
+  const isScheduleDayOff = Boolean((todayHoliday || isWeekend) && !isOpenMakeupDay);
   const activeNowSlot =
-    !todayHoliday && !isWeekend
+    !isScheduleDayOff
       ? todayMySlots.find(
           (s) =>
             getTimetableSlotActivityStatus({
@@ -277,23 +284,25 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
               schoolPeriods,
               now: bangkokClock,
               schoolId: activeSchool.id,
+              dayOverride: todayDayOverride,
             }).isActive
         )
       : undefined;
   const nextUpcomingSlot =
-    !todayHoliday && !isWeekend
+    !isScheduleDayOff
       ? todayMySlots.find((s) => {
           const st = getTimetableSlotActivityStatus({
             slot: s,
             schoolPeriods,
             now: bangkokClock,
             schoolId: activeSchool.id,
+            dayOverride: todayDayOverride,
           });
           return st.endMinutes !== null && st.endMinutes >= bangkokClock.minutes;
         })
       : undefined;
   const featuredSlot =
-    activeNowSlot || nextUpcomingSlot || (!todayHoliday && !isWeekend ? todayMySlots[0] : undefined);
+    activeNowSlot || nextUpcomingSlot || (!isScheduleDayOff ? todayMySlots[0] : undefined);
   const featuredRoom = featuredSlot?.room?.trim();
   const featuredRoomLabel = featuredRoom
     ? isSchoolOrg
@@ -317,6 +326,7 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
         schoolPeriods,
         now: bangkokClock,
         schoolId: activeSchool.id,
+        dayOverride: todayDayOverride,
       })
     : null;
   const featuredCheckStatus = featuredSlot
@@ -566,7 +576,11 @@ export const StudentMobileHome: React.FC<StudentMobileHomeProps> = ({
                 </FutureIconBadge>
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-[var(--color-text-title)] truncate">
-                    {isWeekend
+                    {isOpenMakeupDay
+                      ? lang === 'th'
+                        ? `ไม่มี${orgTerms.periodUnit}ตามตารางทดแทนวันนี้`
+                        : 'No sessions on the make-up schedule today'
+                      : isWeekend
                       ? lang === 'th'
                         ? 'วันหยุดสุดสัปดาห์'
                         : 'Weekend'

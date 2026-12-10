@@ -25,12 +25,12 @@ import {
   AttendanceRecord,
   AuthUser,
   Course,
-  DayOfWeek,
   LeaveRequest,
   PeriodAttendanceRecord,
   SchoolPeriodTime,
   Student,
   Teacher,
+  TimetableDayOverride,
   TimetableSlot,
 } from '../../types';
 import { sendEduVerseNotification } from '../../lib/pushNotifications';
@@ -39,10 +39,11 @@ import { getTimetableSlotCardStyle } from '../../lib/timetableColors';
 import { formatSlotTeachersDisplay, getSlotTeachers } from '../../lib/timetableTeachers';
 import { getSlotAttendanceAndLeaveSummary } from '../../lib/timetableAttendanceStatus';
 import { BangkokClockSnapshot, getTimetableSlotActivityStatus } from '../../lib/timetableCalendar';
-import { getThaiHolidayCategoryLabel, ThaiHoliday } from '../../lib/thaiHolidays';
+import { getThaiHolidayCategoryLabel, isWeekendDate, ThaiHoliday } from '../../lib/thaiHolidays';
 import { enterLandscapeGameMode, exitLandscapeGameMode } from '../../lib/screenOrientation';
 import { printTimetableLandscape, setTimetableLandscapePageRule } from '../../lib/timetablePrint';
 import { findHomeroomTeachersForRoom } from '../../lib/timetableRoomMatch';
+import { getTimetableSlotsForDate } from '../../lib/timetableDayOverride';
 import { TableActionMenu, type TableActionItem } from '../../components/common/TableActionMenu';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import {
@@ -85,8 +86,8 @@ interface TimetableClassroomGridTabProps {
   activeScheduleFilters: TimetableScheduleFilters | null;
   viewAcademicYear: string;
   viewSemester: string;
-  todayDayKey: DayOfWeek | 'sat' | 'sun' | null;
   todayBangkokDate: string;
+  timetableDayOverrides: TimetableDayOverride[];
   bangkokClock: BangkokClockSnapshot;
   currentWeekDaysWithDates: Array<(typeof DAYS)[number] & { date: string; holiday: ThaiHoliday | null }>;
   conflictingSlotIds: Set<string>;
@@ -156,8 +157,8 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
   activeScheduleFilters,
   viewAcademicYear,
   viewSemester,
-  todayDayKey,
   todayBangkokDate,
+  timetableDayOverrides,
   bangkokClock,
   currentWeekDaysWithDates,
   conflictingSlotIds,
@@ -293,8 +294,22 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
         </div>
         <div className="print:hidden flex flex-wrap items-center justify-end gap-1.5">
           {(() => {
-            const todayCandidates = activeSlots
-              .filter((s) => s.dayOfWeek === todayDayKey)
+            const todayDayOverride = timetableDayOverrides.find((override) => override.date === todayBangkokDate);
+            const isOpenMakeupDay = Boolean(
+              todayDayOverride && !todayDayOverride.isClosed && todayDayOverride.substituteForWeekday,
+            );
+            const todayHoliday = currentWeekDaysWithDates.find((day) => day.date === todayBangkokDate)?.holiday;
+            const isTodayScheduleClosed =
+              Boolean(todayDayOverride?.isClosed) ||
+              (!isOpenMakeupDay && (
+                isWeekendDate(todayBangkokDate) ||
+                Boolean(todayHoliday?.isSchoolDayOff)
+              ));
+            const todayCandidates = getTimetableSlotsForDate(
+              activeSlots,
+              todayBangkokDate,
+              todayDayOverride,
+            )
               .slice()
               .sort((a, b) => a.periodNumber - b.periodNumber);
             const activeSlotToday = todayCandidates.find((s) =>
@@ -303,10 +318,13 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                 schoolPeriods,
                 now: bangkokClock,
                 schoolId,
+                dayOverride: todayDayOverride,
               }).isActive
             );
-            const targetSlot = activeSlotToday || todayCandidates[0] || activeSlots[0] || slots[0];
-            const showCheckinBtn = Boolean(canUsePeriodCheckin && hasOpenPeriodCheckinHandler && targetSlot);
+            const targetSlot = activeSlotToday || todayCandidates[0];
+            const showCheckinBtn = Boolean(
+              canUsePeriodCheckin && hasOpenPeriodCheckinHandler && targetSlot && !isTodayScheduleClosed,
+            );
             const showAddBtn = Boolean(isViewingCurrentTerm && canManageTimetable);
             const targetStatus = targetSlot ? getSlotCheckStatusForDate(targetSlot, todayBangkokDate) : null;
             const nextType: 'check_in' | 'check_out' =
@@ -633,14 +651,19 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
             </thead>
             <tbody className="divide-y divide-[var(--color-border)] text-xs">
               {currentWeekDaysWithDates.map((day) => {
-                const isTodayRow = day.key === todayDayKey;
+                const isTodayRow = day.date === todayBangkokDate;
                 const rowHoliday = day.holiday;
+                const dayOverride = timetableDayOverrides.find((override) => override.date === day.date);
+                const isOpenMakeupDay = Boolean(dayOverride && !dayOverride.isClosed && dayOverride.substituteForWeekday);
+                const daySlots = getTimetableSlotsForDate(activeSlots, day.date, dayOverride);
                 return (
                   <tr
                     key={day.key}
                     className={`transition ${
-                      rowHoliday
+                      rowHoliday && !isOpenMakeupDay
                         ? 'bg-rose-50/45 dark:bg-rose-950/20'
+                        : isOpenMakeupDay
+                          ? 'bg-emerald-50/40 dark:bg-emerald-950/20'
                         : isTodayRow
                           ? 'bg-rose-50/20 dark:bg-rose-950/10'
                           : 'hover:bg-[var(--color-card-subtle)]'
@@ -657,12 +680,17 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                           <span className="ml-1 text-rose-700 dark:text-rose-300 font-bold">· วันนี้</span>
                         )}
                       </div>
-                      {rowHoliday && (
+                      {rowHoliday && !isOpenMakeupDay && (
                         <div
                           className="mt-1 rounded-md border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/70 px-1.5 py-0.5 text-[9px] font-bold text-rose-700 dark:text-rose-200 leading-tight"
                           title={`${rowHoliday.nameTh} (${getThaiHolidayCategoryLabel(rowHoliday, lang)})`}
                         >
                           หยุด: {rowHoliday.nameTh}
+                        </div>
+                      )}
+                      {isOpenMakeupDay && (
+                        <div className="mt-1 rounded-md border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/70 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700 dark:text-emerald-200 leading-tight">
+                          เปิดสอนชดเชย
                         </div>
                       )}
                     </td>
@@ -679,9 +707,7 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                         );
                       }
 
-                      const periodSlots = activeSlots.filter(
-                        (s) => s.dayOfWeek === day.key && s.periodNumber === period.periodNumber
-                      );
+                      const periodSlots = daySlots.filter((s) => s.periodNumber === period.periodNumber);
 
                       if (periodSlots.length === 0) {
                         return (
@@ -705,6 +731,7 @@ export const TimetableClassroomGridTab: React.FC<TimetableClassroomGridTabProps>
                                 now: bangkokClock,
                                 schoolId,
                                 targetDateStr: day.date,
+                                dayOverride,
                               });
                               const slotCheckStatus = getSlotCheckStatusForDate(slot, day.date);
                               const nextCheckType: 'check_in' | 'check_out' =

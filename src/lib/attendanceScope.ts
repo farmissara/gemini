@@ -1,5 +1,15 @@
-import { AttendanceRecord, AuthUser, Course, LeaveRequest, PeriodAttendanceRecord, Student, Teacher } from '../types';
+import {
+  AttendanceRecord,
+  AuthUser,
+  Course,
+  LeaveRequest,
+  PeriodAttendanceRecord,
+  Student,
+  Teacher,
+  TimetableSlot,
+} from '../types';
 import { extractShortThaiGradePrefix, normalizeTimetableRoomKey } from './timetableRoomMatch';
+import { resolveSlotStudents } from './timetableAttendanceStatus';
 
 export function resolveOwnStudent(currentUser: AuthUser | null | undefined, students: Student[]): Student | undefined {
   if (!currentUser || students.length === 0) return undefined;
@@ -156,6 +166,34 @@ export function filterPeriodAttendanceForTeacherScope(
       allowedCourseKeys.has((record.courseCode || '').trim().toLocaleLowerCase())
     )
   );
+}
+
+export function buildTeacherPeriodAttendanceScope(
+  slots: readonly TimetableSlot[],
+  courses: Course[],
+  students: Student[],
+  initialStudentIds: ReadonlySet<string>
+): { studentIds: Set<string>; courseKeys: string[] } {
+  const studentIds = new Set(initialStudentIds);
+  const courseKeys = new Set<string>();
+  const resolvedRosterKeys = new Set<string>();
+
+  slots.forEach((slot) => {
+    [slot.courseId, slot.courseCode].forEach((key) => {
+      if (key?.trim()) courseKeys.add(key.trim());
+    });
+
+    const rosterKey = [slot.schoolId, slot.courseId, slot.courseCode, slot.classRoom, slot.room].join('|');
+    if (resolvedRosterKeys.has(rosterKey)) return;
+    resolvedRosterKeys.add(rosterKey);
+
+    resolveSlotStudents(slot, courses, students).forEach((student) => {
+      studentIds.add(student.id);
+      studentIds.add(student.studentIdNumber);
+    });
+  });
+
+  return { studentIds, courseKeys: Array.from(courseKeys) };
 }
 
 export interface CurrentUserAttendanceProfile {

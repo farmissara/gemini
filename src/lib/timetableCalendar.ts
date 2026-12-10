@@ -1,6 +1,7 @@
-import { Assignment, Course, DayOfWeek, SchoolPeriodTime, TimetableSlot } from '../types';
+import { Assignment, Course, DayOfWeek, SchoolPeriodTime, TimetableDayOverride, TimetableSlot } from '../types';
 import { parseSlotTeachersFromRaw } from './timetableTeachers';
 import { getHolidayForDate, getHolidaysInRange, isWeekendDate } from './thaiHolidays';
+import { getTimetableDayKeyForDate } from './timetableDayOverride';
 
 const BANGKOK_OFFSET_MINUTES = 7 * 60;
 const ICAL_DAYS: Record<DayOfWeek, string> = {
@@ -146,34 +147,47 @@ export function getTimetableSlotActivityStatus(params: {
   now: BangkokClockSnapshot;
   schoolId?: string;
   targetDateStr?: string;
+  dayOverride?: TimetableDayOverride | null;
 }): TimetableSlotActivityStatus {
-  const { slot, schoolPeriods = [], now, schoolId, targetDateStr } = params;
+  const { slot, schoolPeriods = [], now, schoolId, targetDateStr, dayOverride } = params;
   const periodDef = schoolPeriods.find((p) => !p.isBreak && p.periodNumber === slot.periodNumber);
   const startTime = (slot.startTime || periodDef?.startTime || '').trim();
   const endTime = (slot.endTime || periodDef?.endTime || '').trim();
   const startMinutes = startTime ? parseTime(startTime) : null;
   const endMinutes = endTime ? parseTime(endTime) : null;
   const checkDateStr = targetDateStr || now.dateStr;
+  const appliesToDate = dayOverride?.date === checkDateStr;
+  const isOpenMakeupDay = Boolean(appliesToDate && !dayOverride?.isClosed);
+  const isClosedOverride = Boolean(appliesToDate && dayOverride?.isClosed);
+  const isNonTeachingWeekend = isWeekendDate(checkDateStr) && !isOpenMakeupDay;
+  const effectiveDayKey = getTimetableDayKeyForDate(checkDateStr, dayOverride);
   const isTodayWeekday =
     checkDateStr === now.dateStr &&
-    !isWeekendDate(checkDateStr) &&
-    slot.dayOfWeek === now.dayKey;
-  const isHolidayOff = Boolean(getHolidayForDate(checkDateStr, schoolId)?.isSchoolDayOff);
+    !isClosedOverride &&
+    (!isWeekendDate(checkDateStr) || isOpenMakeupDay) &&
+    slot.dayOfWeek === effectiveDayKey;
+  const isHolidayOff =
+    isClosedOverride ||
+    (Boolean(getHolidayForDate(checkDateStr, schoolId)?.isSchoolDayOff) && !isOpenMakeupDay);
   const isInTimeWindow =
     startMinutes !== null &&
     endMinutes !== null &&
     now.minutes >= startMinutes &&
     now.minutes <= endMinutes;
-  const isActive = isTodayWeekday && !isHolidayOff && isInTimeWindow;
+  const isActive = isTodayWeekday && !isHolidayOff && !isNonTeachingWeekend && isInTimeWindow;
   const remainingMinutes =
     isActive && endMinutes !== null ? Math.max(0, endMinutes - now.minutes) : null;
   const minutesUntilStart =
-    isTodayWeekday && !isHolidayOff && startMinutes !== null && now.minutes < startMinutes
+    isTodayWeekday &&
+    !isHolidayOff &&
+    !isNonTeachingWeekend &&
+    startMinutes !== null &&
+    now.minutes < startMinutes
       ? startMinutes - now.minutes
       : null;
 
   let missionPhase: TimetableMissionPhase = 'upcoming';
-  if (isHolidayOff || isWeekendDate(checkDateStr)) {
+  if (isHolidayOff || isNonTeachingWeekend) {
     missionPhase = 'holiday';
   } else if (isActive) {
     missionPhase = 'active';

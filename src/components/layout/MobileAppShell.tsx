@@ -12,7 +12,7 @@ import {
   History,
   Megaphone,
 } from 'lucide-react';
-import type { PlayerScore, TimetableSlot } from '../../types';
+import type { PlayerScore, TimetableDayOverride, TimetableSlot } from '../../types';
 import { getLocalDateString } from '../../lib/date';
 import { DEFAULT_SCHOOL_PERIODS } from '../../lib/schoolPeriods';
 import { resolveMatchedTeacherForUser, slotMatchesLoggedInTeacher } from '../../lib/courseTeacherFilter';
@@ -46,6 +46,7 @@ import {
   filterTimetableSlotsForPersonalRole,
 } from '../../lib/studentDataScope';
 import { addCalendarDays, getBangkokClockSnapshot, getCalendarWeekStart } from '../../lib/timetableCalendar';
+import { getTimetableSlotsForDate } from '../../lib/timetableDayOverride';
 import {
   getHolidayForDate,
   getPublicHolidaySyncStatus,
@@ -53,6 +54,7 @@ import {
   syncPublicHolidaysFromApi,
   type HolidaySyncStatus,
 } from '../../lib/thaiHolidays';
+import { getSupabaseClient, loadTimetableDayOverridesFromDb } from '../../services/supabase';
 import { exitLandscapeGameMode } from '../../lib/screenOrientation';
 import { lazyNamedWithRetry } from '../../lib/lazyWithRetry';
 import { PageSkeleton } from '../common/PageSkeleton';
@@ -306,6 +308,46 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
   const todayBangkokStr = bangkokClock.dateStr;
   const currentBangkokYear = Number(todayBangkokStr.slice(0, 4));
   const todayDayKey = bangkokClock.dayKey;
+  const [timetableDayOverrides, setTimetableDayOverrides] = useState<TimetableDayOverride[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    setTimetableDayOverrides([]);
+    const reload = () => {
+      void loadTimetableDayOverridesFromDb(activeSchool.id)
+        .then((rows) => {
+          if (active) setTimetableDayOverrides(rows);
+        })
+        .catch((error) => {
+          console.warn('Could not load mobile timetable day overrides:', error);
+        });
+    };
+    reload();
+
+    const client = getSupabaseClient();
+    const channel = client?.channel(`mobile-timetable-day-overrides:${activeSchool.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'timetable_day_overrides',
+          filter: `school_id=eq.${activeSchool.id}`,
+        },
+        reload,
+      )
+      .subscribe();
+
+    return () => {
+      active = false;
+      if (channel) void client?.removeChannel(channel);
+    };
+  }, [activeSchool.id]);
+
+  const todayDayOverride = timetableDayOverrides.find((override) => override.date === todayBangkokStr) || null;
+  const isOpenMakeupDay = Boolean(
+    todayDayOverride && !todayDayOverride.isClosed && todayDayOverride.substituteForWeekday,
+  );
   const [timetableOnlyMine, setTimetableOnlyMine] = useState<boolean>(currentRole === 'teacher');
   const [mobileTimetableMode, setMobileTimetableMode] = useState<'day' | 'week' | 'grid' | 'calendar'>(
     () => readSavedNavState(currentUser?.id)?.mobileTimetableMode || 'day'
@@ -587,8 +629,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
   );
   const teacherFullName = currentUser?.fullNameTh || currentUser?.fullNameEn || '';
   const todayMySlots = useMemo(() => {
-    return timetableScopeSlots
-      .filter((s) => s.dayOfWeek === todayDayKey)
+    return getTimetableSlotsForDate(timetableScopeSlots, todayBangkokStr, todayDayOverride)
       .filter((s) => {
         if (currentRole === 'teacher') {
           return slotMatchesLoggedInTeacher(s, currentUser, matchedTeacher, timetableScopeCourses);
@@ -597,7 +638,15 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       })
       .slice()
       .sort((a, b) => a.periodNumber - b.periodNumber);
-  }, [timetableScopeSlots, todayDayKey, currentRole, currentUser, matchedTeacher, timetableScopeCourses]);
+  }, [
+    timetableScopeSlots,
+    todayBangkokStr,
+    todayDayOverride,
+    currentRole,
+    currentUser,
+    matchedTeacher,
+    timetableScopeCourses,
+  ]);
 
   const todayHoliday = useMemo(
     () => (holidaySyncTick >= 0 ? getHolidayForDate(todayBangkokStr, activeSchool.id) : null),
@@ -1301,6 +1350,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
                   schoolPeriods={schoolPeriods}
                   bangkokClock={bangkokClock}
                   todayBangkokStr={todayBangkokStr}
+                  todayDayOverride={todayDayOverride}
                   todayHoliday={todayHoliday}
                   upcomingHoliday={upcomingHoliday}
                   pendingHomeworkCount={pendingHomeworkCount}
@@ -1567,6 +1617,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
               currentBangkokYear={currentBangkokYear}
               todayDayKey={todayDayKey}
               todayHoliday={todayHoliday}
+              timetableDayOverrides={timetableDayOverrides}
               todayMySlots={todayMySlots}
               mobileTimetableMode={mobileTimetableMode}
               setMobileTimetableMode={setMobileTimetableMode}

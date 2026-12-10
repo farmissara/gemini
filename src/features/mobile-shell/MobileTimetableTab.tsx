@@ -41,6 +41,7 @@ import type {
   SchoolPeriodTime,
   Student,
   Teacher,
+  TimetableDayOverride,
   TimetableSlot,
   UserRole,
 } from '../../types';
@@ -53,6 +54,7 @@ import {
   getTimetableSlotActivityStatus,
   type BangkokClockSnapshot,
 } from '../../lib/timetableCalendar';
+import { getTimetableSlotsForDate } from '../../lib/timetableDayOverride';
 import {
   CALENDAR_NOTE_COLORS,
   CALENDAR_NOTES_UPDATED_EVENT,
@@ -215,6 +217,7 @@ interface MobileTimetableTabProps {
   currentBangkokYear: number;
   todayDayKey: AnyDayKey;
   todayHoliday: ThaiHoliday | null;
+  timetableDayOverrides: TimetableDayOverride[];
   todayMySlots: TimetableSlot[];
   mobileTimetableMode: MobileTimetableMode;
   setMobileTimetableMode: (mode: MobileTimetableMode) => void;
@@ -264,6 +267,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
   currentBangkokYear,
   todayDayKey,
   todayHoliday,
+  timetableDayOverrides,
   todayMySlots,
   mobileTimetableMode,
   setMobileTimetableMode,
@@ -463,27 +467,32 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
     (a) => a.status !== 'closed' && (a.dueDate || '').slice(0, 10).startsWith(monthPrefix)
   );
 
-  const selectedCalDateObj = new Date(`${mobileSelectedCalendarDate}T00:00:00Z`);
-  const calDayKey =
-    ([null, 'mon', 'tue', 'wed', 'thu', 'fri', null] as const)[selectedCalDateObj.getUTCDay()] || null;
+  const todayDayOverride = timetableDayOverrides.find((override) => override.date === todayBangkokStr) || null;
+  const isOpenMakeupDay = Boolean(
+    todayDayOverride && !todayDayOverride.isClosed && todayDayOverride.substituteForWeekday,
+  );
   const selectedDateHolidays = getHolidaysForDate(mobileSelectedCalendarDate, activeSchool.id);
   const selectedDateAssignments = assignments.filter(
     (a) => a.status !== 'closed' && (a.dueDate || '').slice(0, 10) === mobileSelectedCalendarDate
   );
-  const selectedCalDaySlots = calDayKey
-    ? visibleSlots
-        .filter((s) => s.dayOfWeek === calDayKey)
-        .slice()
-        .sort((a, b) => a.periodNumber - b.periodNumber)
-    : [];
+  const selectedDateOverride = timetableDayOverrides.find(
+    (override) => override.date === mobileSelectedCalendarDate,
+  );
+  const selectedCalDaySlots = getTimetableSlotsForDate(
+    visibleSlots,
+    mobileSelectedCalendarDate,
+    selectedDateOverride,
+  ).sort((a, b) => a.periodNumber - b.periodNumber);
 
   const getActivePeriodLabel = (slot: TimetableSlot, dateStr: string) => {
+    const dayOverride = timetableDayOverrides.find((override) => override.date === dateStr);
     const slotActivity = getTimetableSlotActivityStatus({
       slot,
       schoolPeriods,
       now: bangkokClock,
       schoolId: activeSchool.id,
       targetDateStr: dateStr,
+      dayOverride,
     });
     const status = getSlotTodayCheckStatus(slot, dateStr);
     const nextCheckType: 'check_in' | 'check_out' =
@@ -575,7 +584,8 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
               const dayHolidays = getHolidaysForDate(day.dateStr, activeSchool.id);
               const primaryHoliday = dayHolidays[0] || null;
               const isTodayRow = day.id === todayDayKey;
-              const daySlots = visibleSlots.filter((s) => s.dayOfWeek === day.id);
+              const dayOverride = timetableDayOverrides.find((override) => override.date === day.dateStr);
+              const daySlots = getTimetableSlotsForDate(visibleSlots, day.dateStr, dayOverride);
 
               return (
                 <tr
@@ -885,7 +895,9 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
             {THAI_DAY_META.map((d) => {
               const isSelected = selectedTimetableDay === d.id;
               const isToday = todayDayKey === d.id;
-              const countForDay = visibleSlots.filter((s) => s.dayOfWeek === d.id).length;
+              const countForDay = isToday
+                ? getTimetableSlotsForDate(visibleSlots, todayBangkokStr, todayDayOverride).length
+                : visibleSlots.filter((s) => s.dayOfWeek === d.id).length;
               return (
                 <button
                   key={d.id}
@@ -910,7 +922,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
             })}
           </div>
 
-          {selectedTimetableDay === todayDayKey && todayHoliday && (
+          {selectedTimetableDay === todayDayKey && todayHoliday && !isOpenMakeupDay && (
             <div className="rounded-2xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 p-3.5 text-xs space-y-1">
               <p className="font-bold text-rose-700 dark:text-rose-200 flex items-center gap-1.5">
                 <CalendarDays className="w-4 h-4 shrink-0" />
@@ -923,8 +935,21 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
           )}
 
           {selectedTimetableDay === todayDayKey &&
-            !todayHoliday &&
-            !isWeekendDate(todayBangkokStr) &&
+            isOpenMakeupDay && (
+              <div className="rounded-2xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 p-3.5 text-xs">
+                <p className="font-bold text-emerald-700 dark:text-emerald-200">
+                  วันนี้เปิดสอนชดเชยตามตารางทดแทน
+                </p>
+                {todayHoliday && (
+                  <p className="mt-1 text-[11px] text-emerald-700 dark:text-emerald-300">
+                    วันหยุดตามปฏิทิน: {todayHoliday.nameTh}
+                  </p>
+                )}
+              </div>
+            )}
+
+          {selectedTimetableDay === todayDayKey &&
+            (!todayHoliday && !isWeekendDate(todayBangkokStr) || isOpenMakeupDay) &&
             canSelfCheckin &&
             (currentRole === 'student' || currentRole === 'teacher') &&
             todayMySlots.length > 0 && (
@@ -934,6 +959,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                 schoolPeriods={schoolPeriods}
                 bangkokClock={bangkokClock}
                 schoolId={activeSchool.id}
+                dayOverride={todayDayOverride}
                 targetDateStr={todayBangkokStr}
                 currentRole={currentRole}
                 lang={lang}
@@ -945,10 +971,10 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
             )}
 
           {(() => {
-            const daySlots = visibleSlots
-              .filter((s) => s.dayOfWeek === selectedTimetableDay)
-              .slice()
-              .sort((a, b) => a.periodNumber - b.periodNumber);
+            const daySlots = selectedTimetableDay === todayDayKey
+              ? getTimetableSlotsForDate(visibleSlots, todayBangkokStr, todayDayOverride)
+              : visibleSlots.filter((s) => s.dayOfWeek === selectedTimetableDay);
+            daySlots.sort((a, b) => a.periodNumber - b.periodNumber);
 
             if (daySlots.length === 0) {
               return (
@@ -1246,6 +1272,10 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
             {weeklyDaysWithDates.map((day) => {
               const dayHolidays = getHolidaysForDate(day.dateStr, activeSchool.id);
               const primaryHoliday = dayHolidays[0] || null;
+              const dayOverride = timetableDayOverrides.find((override) => override.date === day.dateStr);
+              const isOpenDayOverride = Boolean(
+                dayOverride && !dayOverride.isClosed && dayOverride.substituteForWeekday,
+              );
               const dayNotes = getVisibleCalendarNotesForDate(
                 activeSchool.id,
                 day.dateStr,
@@ -1255,8 +1285,7 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
               const dayAssignments = assignments.filter(
                 (a) => a.status !== 'closed' && (a.dueDate || '').slice(0, 10) === day.dateStr
               );
-              const daySlots = visibleSlots
-                .filter((s) => s.dayOfWeek === day.id)
+              const daySlots = getTimetableSlotsForDate(visibleSlots, day.dateStr, dayOverride)
                 .slice()
                 .sort((a, b) => a.periodNumber - b.periodNumber);
               const isToday = day.dateStr === todayBangkokStr;
@@ -1265,8 +1294,10 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                 <section
                   key={day.id}
                   className={`rounded-2xl border overflow-hidden ${
-                    primaryHoliday
+                    primaryHoliday && !isOpenDayOverride
                       ? 'border-rose-300 dark:border-rose-800 bg-rose-50/40 dark:bg-rose-950/20'
+                      : isOpenDayOverride
+                        ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/40 dark:bg-emerald-950/20'
                       : isToday
                         ? 'border-[var(--color-primary)] ring-1 ring-[var(--color-primary)]/30 bg-[var(--color-card)]'
                         : 'border-[var(--color-border)] bg-[var(--color-card)]'
@@ -1305,10 +1336,16 @@ export const MobileTimetableTab: React.FC<MobileTimetableTabProps> = ({
                   </div>
 
                   <div className="p-2.5 space-y-1.5">
-                    {primaryHoliday && (
+                    {primaryHoliday && !isOpenDayOverride && (
                       <div className="rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 px-3 py-2 text-xs text-rose-700 dark:text-rose-200 flex items-center gap-1.5 font-bold">
                         <CalendarDays className="w-3.5 h-3.5 shrink-0" />
                         <span>หยุด: {primaryHoliday.nameTh}</span>
+                      </div>
+                    )}
+                    {isOpenDayOverride && (
+                      <div className="rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-200 flex items-center gap-1.5 font-bold">
+                        <CalendarDays className="w-3.5 h-3.5 shrink-0" />
+                        <span>เปิดสอนชดเชยตามตารางทดแทน</span>
                       </div>
                     )}
 

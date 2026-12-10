@@ -1,13 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildTeacherPeriodAttendanceScope,
   filterAttendanceForTeacherScope,
   filterPeriodAttendanceForCourses,
   filterPeriodAttendanceForTeacherScope,
   getCourseRosterStudentIds,
   getTeacherHomeroomStudents,
 } from './attendanceScope';
-import type { AttendanceRecord, AuthUser, Course, PeriodAttendanceRecord, Student, Teacher } from '../types';
+import { isSchoolWideTimetableActivity } from './courseTeacherFilter';
+import type {
+  AttendanceRecord,
+  AuthUser,
+  Course,
+  PeriodAttendanceRecord,
+  Student,
+  Teacher,
+  TimetableSlot,
+} from '../types';
 
 const makeStudent = (id: string, room: string, gradeLevel = 'มัธยมศึกษาปีที่ 4 (M.4)'): Student => ({
   id,
@@ -140,6 +150,46 @@ test('teacher period attendance scope matches course ID or course code', () => {
   assert.deepEqual(
     filterPeriodAttendanceForTeacherScope(records, courses, students, ['slot-course-id']).map((record) => record.id),
     ['course-uuid-s401', 'ว21203-s401', 'slot-course-id-s401'],
+  );
+});
+
+test('teacher period attendance scope includes assigned school-wide activities such as scouts', () => {
+  const scoutSlot: TimetableSlot = {
+    id: 'scout-slot',
+    schoolId: 'school-1',
+    academicYear: '2569',
+    semester: '1',
+    courseCode: 'ก1(23)',
+    courseTitleTh: 'ลูกเสือ',
+    courseTitleEn: 'Scouting',
+    classRoom: 'ม.4/1',
+    teacherName: 'ครูสมหญิง',
+    dayOfWeek: 'wed',
+    periodNumber: 6,
+    startTime: '14:30',
+    endTime: '15:20',
+    room: 'สนาม',
+    colorTag: 'sky',
+  };
+  const students = [makeStudent('s401', '1'), makeStudent('s402', '2')];
+  const scope = buildTeacherPeriodAttendanceScope([scoutSlot], [], students, new Set());
+
+  assert.equal(isSchoolWideTimetableActivity(scoutSlot), true);
+  assert.deepEqual(scope.courseKeys, ['ก1(23)']);
+  assert.equal(scope.studentIds.has('s401'), true);
+  assert.equal(scope.studentIds.has('s402'), false);
+  assert.deepEqual(
+    filterPeriodAttendanceForTeacherScope(
+      [
+        { ...makePeriodRecord('ก1(23)', 's401'), courseCode: 'ก1(23)' },
+        { ...makePeriodRecord('other', 's401'), courseCode: 'OTHER' },
+        { ...makePeriodRecord('ก1(23)', 's402'), courseCode: 'ก1(23)' },
+      ],
+      [],
+      scope.studentIds,
+      scope.courseKeys,
+    ).map((record) => record.id),
+    ['ก1(23)-s401'],
   );
 });
 

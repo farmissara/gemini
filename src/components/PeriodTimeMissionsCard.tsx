@@ -12,6 +12,7 @@ import type {
   AppLanguage,
   PeriodAttendanceRecord,
   SchoolPeriodTime,
+  TimetableDayOverride,
   TimetableSlot,
   UserRole,
 } from '../types';
@@ -31,6 +32,7 @@ interface PeriodTimeMissionsCardProps {
   schoolPeriods: SchoolPeriodTime[];
   bangkokClock: BangkokClockSnapshot;
   schoolId?: string;
+  dayOverride?: TimetableDayOverride | null;
   targetDateStr: string;
   currentRole: UserRole;
   lang?: AppLanguage;
@@ -52,6 +54,7 @@ export const PeriodTimeMissionsCard: React.FC<PeriodTimeMissionsCardProps> = ({
   schoolPeriods,
   bangkokClock,
   schoolId,
+  dayOverride,
   targetDateStr,
   currentRole,
   lang = 'th',
@@ -79,6 +82,7 @@ export const PeriodTimeMissionsCard: React.FC<PeriodTimeMissionsCardProps> = ({
       now: bangkokClock,
       schoolId,
       targetDateStr,
+      dayOverride,
     });
     const checkStatus = getSlotCheckStatus(slot, targetDateStr);
     const completed = checkStatus.hasCheckIn && checkStatus.hasCheckOut;

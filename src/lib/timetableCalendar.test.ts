@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { buildTimetableIcs } from './timetableCalendar';
-import { TimetableSlot } from '../types';
+import { buildTimetableIcs, getTimetableSlotActivityStatus } from './timetableCalendar';
+import type { BangkokClockSnapshot } from './timetableCalendar';
+import { TimetableDayOverride, TimetableSlot } from '../types';
 
 const SAMPLE_SLOTS: TimetableSlot[] = [
   {
@@ -62,5 +63,79 @@ describe('buildTimetableIcs notifications and holiday exclusions', () => {
     // 08:30 Asia/Bangkok (UTC+7) -> 01:30Z on 2026-12-07
     assert.ok(ics.includes('EXDATE:20261207T013000Z'));
     assert.ok(ics.includes('TRIGGER:-PT10M'));
+  });
+});
+
+describe('getTimetableSlotActivityStatus on make-up days', () => {
+  const override = (date: string): TimetableDayOverride => ({
+    id: `override-${date}`,
+    schoolId: 'sch-1',
+    date,
+    isClosed: false,
+    substituteForWeekday: 'mon',
+    effectiveSlotIds: ['slot-1'],
+    reason: 'เปิดสอนชดเชย',
+    createdBy: null,
+    approvedAt: null,
+    updatedAt: date,
+  });
+
+  it('activates the substitute weekday schedule on a school holiday', () => {
+    const now: BangkokClockSnapshot = {
+      dateStr: '2026-12-10',
+      dayKey: 'thu',
+      minutes: 9 * 60,
+      timeLabel: '09:00',
+    };
+    const status = getTimetableSlotActivityStatus({
+      slot: SAMPLE_SLOTS[0],
+      now,
+      schoolId: 'sch-1',
+      targetDateStr: '2026-12-10',
+      dayOverride: override('2026-12-10'),
+    });
+
+    assert.equal(status.isTodayWeekday, true);
+    assert.equal(status.isHolidayOff, false);
+    assert.equal(status.isActive, true);
+    assert.equal(status.missionPhase, 'active');
+  });
+
+  it('activates the substitute weekday schedule on a weekend date', () => {
+    const now: BangkokClockSnapshot = {
+      dateStr: '2026-12-12',
+      dayKey: 'sat',
+      minutes: 9 * 60,
+      timeLabel: '09:00',
+    };
+    const status = getTimetableSlotActivityStatus({
+      slot: SAMPLE_SLOTS[0],
+      now,
+      schoolId: 'sch-1',
+      targetDateStr: '2026-12-12',
+      dayOverride: override('2026-12-12'),
+    });
+
+    assert.equal(status.isTodayWeekday, true);
+    assert.equal(status.isHolidayOff, false);
+    assert.equal(status.isActive, true);
+  });
+
+  it('keeps regular holiday attendance closed when no open override exists', () => {
+    const now: BangkokClockSnapshot = {
+      dateStr: '2026-12-10',
+      dayKey: 'thu',
+      minutes: 9 * 60,
+      timeLabel: '09:00',
+    };
+    const status = getTimetableSlotActivityStatus({
+      slot: { ...SAMPLE_SLOTS[0], dayOfWeek: 'thu' },
+      now,
+      schoolId: 'sch-1',
+      targetDateStr: '2026-12-10',
+    });
+
+    assert.equal(status.isHolidayOff, true);
+    assert.equal(status.isActive, false);
   });
 });

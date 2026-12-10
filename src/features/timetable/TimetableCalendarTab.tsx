@@ -935,6 +935,7 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
                       now: bangkokClock,
                       schoolId,
                       targetDateStr: selectedCalendarDate,
+                      dayOverride: selectedDayOverride,
                     });
                     const nextCheckType: 'check_in' | 'check_out' =
                       status.hasCheckIn && !status.hasCheckOut ? 'check_out' : 'check_in';
@@ -977,7 +978,10 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
                             <SlotStaffStatusBadges
                               slot={slot}
                               dateStr={selectedCalendarDate}
-                              isHolidayOff={selectedDateHolidays.some((h) => h.isSchoolDayOff)}
+                              isHolidayOff={
+                                selectedDateHolidays.some((h) => h.isSchoolDayOff) &&
+                                !Boolean(selectedDayOverride && !selectedDayOverride.isClosed && selectedDayOverride.substituteForWeekday)
+                              }
                               isPersonalViewer={isPersonalViewer}
                               todayBangkokDate={todayBangkokDate}
                               courses={courses}
@@ -1139,6 +1143,7 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
                         now: bangkokClock,
                         schoolId,
                         targetDateStr: day.date,
+                        dayOverride,
                       });
                       const slotStatus = getSlotCheckStatusForDate(slot, day.date);
                       const nextCheckType: 'check_in' | 'check_out' =
@@ -1208,7 +1213,10 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
                           <SlotStaffStatusBadges
                             slot={slot}
                             dateStr={day.date}
-                            isHolidayOff={Boolean(dayHoliday?.isSchoolDayOff)}
+                            isHolidayOff={
+                              Boolean(dayHoliday?.isSchoolDayOff) &&
+                              !Boolean(dayOverride && !dayOverride.isClosed && dayOverride.substituteForWeekday)
+                            }
                             isPersonalViewer={isPersonalViewer}
                             todayBangkokDate={todayBangkokDate}
                             courses={courses}

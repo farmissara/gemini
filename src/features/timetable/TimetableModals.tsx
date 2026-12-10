@@ -24,6 +24,7 @@ import {
   SchoolPeriodTime,
   Student,
   Teacher,
+  TimetableDayOverride,
   TimetableSlot,
 } from '../../types';
 import { addCalendarDays, BangkokClockSnapshot, getTimetableSlotActivityStatus } from '../../lib/timetableCalendar';
@@ -64,6 +65,7 @@ interface TimetableModalsProps {
   showPrimaryCourseCredits: boolean;
   currentUser: AuthUser | null;
   todayBangkokDate: string;
+  timetableDayOverrides: TimetableDayOverride[];
   bangkokClock: BangkokClockSnapshot;
   courses: Course[];
   assignments: Assignment[];
@@ -211,6 +213,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
   showPrimaryCourseCredits,
   currentUser,
   todayBangkokDate,
+  timetableDayOverrides,
   bangkokClock,
   courses,
   assignments,
@@ -575,6 +578,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                     schoolPeriods,
                     now: bangkokClock,
                     schoolId,
+                    dayOverride: timetableDayOverrides.find((override) => override.date === todayBangkokDate),
                   });
                   if (!detailActivity.isActive && (!detailActivity.isTodayWeekday || detailActivity.isHolidayOff)) {
                     return null;

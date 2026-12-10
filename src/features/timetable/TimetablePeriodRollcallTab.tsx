@@ -86,6 +86,7 @@ export const TimetablePeriodRollcallTab: React.FC<TimetablePeriodRollcallTabProp
         now: bangkokClock,
         schoolId,
         targetDateStr: rollcallDate,
+        dayOverride: rollcallOverride,
       }).isActive
     ) ||
     daySlots[0] ||

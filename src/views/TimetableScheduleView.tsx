@@ -26,6 +26,7 @@ import {
   getCalendarWeekStart,
   getTimetableSlotActivityStatus,
 } from '../lib/timetableCalendar';
+import { getTimetableSlotsForDate } from '../lib/timetableDayOverride';
 import {
   getHolidayForDate,
   getHolidaysForYear,
@@ -571,6 +572,7 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
 
   useEffect(() => {
     let active = true;
+    setTimetableDayOverrides([]);
     const reload = () => {
       void loadTimetableDayOverridesFromDb(schoolId)
         .then((rows) => {
@@ -895,6 +897,10 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
       ? getHolidaysInRange(currentWeekStartDate, addCalendarDays(currentWeekStartDate, 6), schoolId)
       : [];
   const todayHoliday = holidayRefreshTick >= 0 ? getHolidayForDate(todayBangkokDate, schoolId) : null;
+  const todayDayOverride = timetableDayOverrides.find((override) => override.date === todayBangkokDate) || null;
+  const isOpenMakeupDay = Boolean(
+    todayDayOverride && !todayDayOverride.isClosed && todayDayOverride.substituteForWeekday,
+  );
   const upcomingHolidaysList = holidayRefreshTick >= 0 ? getUpcomingHolidays(todayBangkokDate, 45, schoolId) : [];
   const yearHolidaysCount =
     holidayRefreshTick >= 0 ? getHolidaysForYear(currentBangkokYear, schoolId).length : 0;
@@ -937,15 +943,14 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
     if (
       viewMode !== 'classroom' ||
       !canUsePeriodCheckin ||
-      todayHoliday ||
-      isWeekendDate(todayBangkokDate) ||
+      (todayHoliday && !isOpenMakeupDay) ||
+      (isWeekendDate(todayBangkokDate) && !isOpenMakeupDay) ||
       (currentRole !== 'student' && currentRole !== 'teacher')
     ) {
       return;
     }
 
-    const myTodayPeriodSlots = slots
-      .filter((s) => s.dayOfWeek === todayDayKey)
+    const myTodayPeriodSlots = getTimetableSlotsForDate(slots, todayBangkokDate, todayDayOverride)
       .filter((s) =>
         currentRole === 'teacher'
           ? slotMatchesLoggedInTeacher(s, currentUser, matchedTeacher, courses)
@@ -963,6 +968,7 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
         now: bangkokClock,
         schoolId,
         targetDateStr: todayBangkokDate,
+        dayOverride: todayDayOverride,
       });
       const checkStatus = getSlotCheckStatusForDate(slot, todayBangkokDate);
       const completed = checkStatus.hasCheckIn && checkStatus.hasCheckOut;
@@ -1017,7 +1023,8 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
     canUsePeriodCheckin,
     todayHoliday,
     todayBangkokDate,
-    todayDayKey,
+    todayDayOverride,
+    isOpenMakeupDay,
     currentRole,
     currentUser,
     matchedTeacher,
@@ -1034,31 +1041,37 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
   useEffect(() => {
     if (viewMode !== 'classroom' || isPersonalViewer) return;
 
-    const focusHoliday =
-      todayHoliday ||
-      currentWeekHolidays[0] ||
-      upcomingHolidaysList[0];
+    const showTodayHoliday = Boolean(todayHoliday && !isOpenMakeupDay);
+    const visibleWeekHolidays = currentWeekHolidays.filter(
+      (holiday) => !(isOpenMakeupDay && holiday.date === todayBangkokDate),
+    );
+    const visibleUpcomingHolidays = upcomingHolidaysList.filter(
+      (holiday) => !(isOpenMakeupDay && holiday.date === todayBangkokDate),
+    );
+    const focusHoliday = (showTodayHoliday ? todayHoliday : null) ||
+      visibleWeekHolidays[0] ||
+      visibleUpcomingHolidays[0];
 
-    const holidaySummaryKey = `${schoolId}:${todayBangkokDate}:${todayHoliday?.id || ''}:${currentWeekHolidays.map((h) => h.id).join(',')}:${upcomingHolidaysList.slice(0, 2).map((h) => h.id).join(',')}`;
+    const holidaySummaryKey = `${schoolId}:${todayBangkokDate}:${isOpenMakeupDay ? 'makeup' : ''}:${todayHoliday?.id || ''}:${currentWeekHolidays.map((h) => h.id).join(',')}:${upcomingHolidaysList.slice(0, 2).map((h) => h.id).join(',')}`;
     if (lastHolidayToastKeyRef.current === holidaySummaryKey) return;
     lastHolidayToastKeyRef.current = holidaySummaryKey;
 
     if (!focusHoliday && yearHolidaysCount === 0) return;
 
-    const title = todayHoliday
+    const title = showTodayHoliday
       ? `วันหยุดราชการไทย (${currentBangkokYear + 543}) — วันนี้หยุด`
-      : currentWeekHolidays.length > 0
+      : visibleWeekHolidays.length > 0
         ? `วันหยุดราชการไทยสัปดาห์นี้ (${currentBangkokYear + 543})`
         : `วันหยุดราชการไทย (${currentBangkokYear + 543})`;
 
-    const message = todayHoliday
+    const message = showTodayHoliday && todayHoliday
       ? `${todayHoliday.nameTh} (${isSchool ? 'งดการเรียนการสอน' : `วันหยุด${terms.orgUnit}`})`
-      : currentWeekHolidays.length > 0
-        ? currentWeekHolidays
+      : visibleWeekHolidays.length > 0
+        ? visibleWeekHolidays
             .map((h) => `${formatShortThaiDate(h.date)} · ${h.nameTh}`)
             .join(' | ')
-        : upcomingHolidaysList.length > 0
-          ? `ถัดไป: ${upcomingHolidaysList
+        : visibleUpcomingHolidays.length > 0
+          ? `ถัดไป: ${visibleUpcomingHolidays
               .slice(0, 2)
               .map((h) => `${formatShortThaiDate(h.date)} · ${h.nameTh}`)
               .join(' | ')}`
@@ -1066,7 +1079,7 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
 
     emitAppToast({
       id: 'timetable-thai-holiday-popup',
-      tone: todayHoliday ? 'warning' : 'info',
+      tone: showTodayHoliday ? 'warning' : 'info',
       title,
       message,
       durationMs: 6500,
@@ -1090,6 +1103,9 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
     todayBangkokDate,
     currentBangkokYear,
     todayHoliday,
+    isOpenMakeupDay,
+    isSchool,
+    terms.orgUnit,
     currentWeekHolidays,
     upcomingHolidaysList,
     yearHolidaysCount,
@@ -2294,8 +2310,8 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
           activeScheduleFilters={activeScheduleFilters}
           viewAcademicYear={viewAcademicYear}
           viewSemester={viewSemester}
-          todayDayKey={todayDayKey}
           todayBangkokDate={todayBangkokDate}
+          timetableDayOverrides={timetableDayOverrides}
           bangkokClock={bangkokClock}
           currentWeekDaysWithDates={currentWeekDaysWithDates}
           conflictingSlotIds={conflictingSlotIds}
@@ -2367,6 +2383,7 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
         showPrimaryCourseCredits={showPrimaryCourseCredits}
         currentUser={currentUser}
         todayBangkokDate={todayBangkokDate}
+        timetableDayOverrides={timetableDayOverrides}
         bangkokClock={bangkokClock}
         courses={courses}
         assignments={assignments}
