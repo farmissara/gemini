@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   AlertTriangle,
   Calendar,
@@ -28,6 +28,7 @@ import {
   SchoolPeriodTime,
   Student,
   Teacher,
+  TimetableDayOverride,
   TimetableSlot,
   UserRole,
 } from '../../types';
@@ -65,6 +66,7 @@ import {
 import { formatSlotTeachersDisplay, getSlotTeachers } from '../../lib/timetableTeachers';
 import { getTimetableSlotCardStyle } from '../../lib/timetableColors';
 import { TableActionMenu } from '../../components/common/TableActionMenu';
+import { BaseModal } from '../../components/common/BaseModal';
 import { DAYS, formatTimeMinutes } from './types';
 import { SlotStaffStatusBadges } from './SlotStaffStatusBadges';
 import { useOrgTerminology } from '../../hooks/useOrgTerminology';
@@ -139,6 +141,9 @@ interface TimetableCalendarTabProps {
   setShowImportExportModal: (show: boolean) => void;
   openGoogleCalendarModal: () => void;
   renderRoomAndTermControls: (showRoomFilter?: boolean) => React.ReactNode;
+  timetableDayOverrides: TimetableDayOverride[];
+  saveTimetableDayOverride: (override: TimetableDayOverride) => Promise<void>;
+  deleteTimetableDayOverride: (date: string) => Promise<void>;
 }
 
 export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
@@ -207,6 +212,9 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
   setShowImportExportModal,
   openGoogleCalendarModal,
   renderRoomAndTermControls,
+  timetableDayOverrides,
+  saveTimetableDayOverride,
+  deleteTimetableDayOverride,
 }) => {
   const { isSchool, terms } = useOrgTerminology(lang);
   const monthHolidays = getHolidaysInMonth(calendarMonthCursor.year, calendarMonthCursor.month, schoolId);
@@ -243,6 +251,21 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
   const selectedDayAssignments = assignments.filter(
     (a) => a.status !== 'closed' && (a.dueDate || '').slice(0, 10) === selectedCalendarDate
   );
+  const selectedDayOverride = timetableDayOverrides.find((item) => item.date === selectedCalendarDate) || null;
+  const [overrideModalOpen, setOverrideModalOpen] = useState(false);
+  const [overrideWeekday, setOverrideWeekday] = useState<DayOfWeek>('wed');
+  const [overrideSlotIds, setOverrideSlotIds] = useState<string[]>([]);
+  const [overrideReason, setOverrideReason] = useState('');
+  const [isSavingOverride, setIsSavingOverride] = useState(false);
+  const [overrideError, setOverrideError] = useState<string | null>(null);
+
+  const openOverrideModal = () => {
+    setOverrideWeekday(selectedDayOverride?.substituteForWeekday || 'wed');
+    setOverrideSlotIds(selectedDayOverride?.effectiveSlotIds || []);
+    setOverrideReason(selectedDayOverride?.reason || 'เปิดสอนชดเชย');
+    setOverrideError(null);
+    setOverrideModalOpen(true);
+  };
   void calendarNotesTick;
   const monthNotesMap = getVisibleCalendarNotesMapForMonth(
     schoolId,
@@ -697,7 +720,7 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
               {selectedDateHolidays.map((h) => (
                 <div
                   key={h.id}
-                  className="rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 p-3 text-xs space-y-1"
+                  className="rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 p-3 text-xs space-y-2"
                 >
                   <p className="font-bold text-rose-800 dark:text-rose-200 flex items-center gap-1.5">
                     <CalendarDays className="w-4 h-4 shrink-0" />
@@ -706,6 +729,33 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
                   <p className="text-[11px] text-rose-700 dark:text-rose-300">
                     {h.nameEn} · {h.isSchoolDayOff ? (isSchool ? 'งดการเรียนการสอนตามปฏิทินวันหยุด' : 'หยุดปฏิบัติงานตามปฏิทินวันหยุด') : `กิจกรรมสำคัญของ${terms.orgUnit}`}
                   </p>
+                  {isAdmin && h.isSchoolDayOff && (
+                    selectedDayOverride && !selectedDayOverride.isClosed ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-lg bg-emerald-100 px-2 py-1 font-bold text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
+                          เปิดสอนชดเชย · ตามตาราง{DAYS.find((d) => d.key === selectedDayOverride.substituteForWeekday)?.th || ''}
+                        </span>
+                        <button type="button" onClick={openOverrideModal} className="rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-2.5 py-1 font-bold text-[var(--color-text-title)] cursor-pointer">
+                          แก้ไข
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void deleteTimetableDayOverride(selectedCalendarDate)}
+                          className="rounded-lg border border-rose-300 px-2.5 py-1 font-bold text-rose-700 cursor-pointer"
+                        >
+                          ยกเลิกการเปิดสอน
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={openOverrideModal}
+                        className="rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-700 cursor-pointer"
+                      >
+                        เปิดสอนชดเชยในวันหยุด
+                      </button>
+                    )
+                  )}
                 </div>
               ))}
 
@@ -1226,6 +1276,132 @@ export const TimetableCalendarTab: React.FC<TimetableCalendarTabProps> = ({
           </div>
         )}
       </div>
+
+      <BaseModal
+        isOpen={overrideModalOpen}
+        onClose={() => {
+          if (!isSavingOverride) setOverrideModalOpen(false);
+        }}
+        closeDisabled={isSavingOverride}
+        role="dialog"
+        zIndexClass="z-[110]"
+        maxWidthClass="max-w-lg"
+        title="เปิดสอนชดเชยในวันหยุด"
+        icon={
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+            <CalendarDays aria-hidden="true" size={18} />
+          </span>
+        }
+        bodyClassName="p-5 space-y-4"
+        footer={
+          <div className="flex justify-end gap-2.5">
+            <button
+              type="button"
+              disabled={isSavingOverride}
+              onClick={() => setOverrideModalOpen(false)}
+              className="rounded-xl border border-[var(--color-border)] px-4 py-2 text-xs font-semibold cursor-pointer disabled:opacity-50"
+            >
+              ยกเลิก
+            </button>
+            <button
+              type="button"
+              disabled={isSavingOverride || (!overrideWeekday || overrideSlotIds.length === 0)}
+              onClick={async () => {
+                if (!overrideWeekday || overrideSlotIds.length === 0) {
+                  setOverrideError('กรุณาเลือกอย่างน้อยหนึ่งคาบ');
+                  return;
+                }
+                setIsSavingOverride(true);
+                setOverrideError(null);
+                try {
+                  const now = new Date().toISOString();
+                  await saveTimetableDayOverride({
+                    id: `ttdo-${schoolId}-${selectedCalendarDate}`,
+                    schoolId,
+                    date: selectedCalendarDate,
+                    isClosed: false,
+                    substituteForWeekday: overrideWeekday,
+                    effectiveSlotIds: overrideSlotIds,
+                    reason: overrideReason.trim() || 'เปิดสอนชดเชย',
+                    createdBy: currentUser?.id || null,
+                    approvedAt: now,
+                    updatedAt: now,
+                  });
+                  setOverrideModalOpen(false);
+                } catch (error) {
+                  setOverrideError(error instanceof Error ? error.message : String(error));
+                } finally {
+                  setIsSavingOverride(false);
+                }
+              }}
+              className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+            >
+              {isSavingOverride ? 'กำลังบันทึก…' : 'บันทึกการเปิดสอน'}
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+            วันที่ {selectedCalendarDate} เป็นวันหยุด แต่จะเก็บการเช็กชื่อด้วยวันที่จริงนี้
+          </div>
+          <label className="block space-y-1">
+            <span className="font-bold text-[var(--color-text-title)]">เลือกใช้ตารางสอนแทน</span>
+            <select
+              value={overrideWeekday}
+              onChange={(e) => {
+                const weekday = e.target.value as DayOfWeek;
+                setOverrideWeekday(weekday);
+                setOverrideSlotIds([]);
+              }}
+              className="h-10 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-3"
+            >
+              {DAYS.map((day) => (
+                <option key={day.key} value={day.key}>ตาราง{day.th}</option>
+              ))}
+            </select>
+          </label>
+          <div className="space-y-2">
+            <span className="font-bold text-[var(--color-text-title)]">เลือกคาบที่เปิดสอน</span>
+            {activeSlots.filter((slot) => slot.dayOfWeek === overrideWeekday).length === 0 ? (
+              <p className="rounded-lg border border-[var(--color-border)] p-3 text-[var(--color-text-muted)]">
+                ไม่มีคาบในตารางที่เลือก
+              </p>
+            ) : (
+              activeSlots
+                .filter((slot) => slot.dayOfWeek === overrideWeekday)
+                .sort((a, b) => a.periodNumber - b.periodNumber)
+                .map((slot) => (
+                  <label key={slot.id} className="flex items-center gap-2 rounded-lg border border-[var(--color-border)] p-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={overrideSlotIds.includes(slot.id)}
+                      onChange={(e) => {
+                        setOverrideSlotIds((previous) =>
+                          e.target.checked
+                            ? [...previous, slot.id]
+                            : previous.filter((id) => id !== slot.id)
+                        );
+                      }}
+                    />
+                    <span>คาบ {slot.periodNumber} · {slot.courseCode} · {slot.courseTitleTh} · {slot.classRoom}</span>
+                  </label>
+                ))
+            )}
+          </div>
+          <label className="block space-y-1">
+            <span className="font-bold text-[var(--color-text-title)]">เหตุผล</span>
+            <input
+              value={overrideReason}
+              onChange={(e) => setOverrideReason(e.target.value)}
+              className="h-10 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-3"
+            />
+          </label>
+          {overrideError && (
+            <p className="rounded-lg border border-rose-300 bg-rose-50 p-2.5 text-rose-700">{overrideError}</p>
+          )}
+        </div>
+      </BaseModal>
     </section>
   );
 };

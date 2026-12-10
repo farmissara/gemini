@@ -22,7 +22,7 @@ const DIRECT_SCHOOL_TABLES = [
   'school_hr_duty_shifts', 'school_lesson_completions', 'school_library_books', 'school_library_loans', 'school_lms_lessons', 'school_moe_qualitative', 'school_package_orders',
   'school_pdpa_consents', 'school_period_times', 'school_questions', 'school_student_records', 'school_ai_requests',
   'staff_parent_invitations', 'student_account_invitations', 'student_career_quests',
-  'student_learning_indicator_scores', 'students', 'teachers', 'timetable_slots',
+  'student_learning_indicator_scores', 'students', 'teachers', 'timetable_slots', 'timetable_day_overrides',
 ] as const;
 const REFERENCE_TABLES = ['central_exam_packs', 'moe_standard_catalog', 'package_catalog'] as const;
 const SYSTEM_ONLY_TABLES = ['super_admin_settings'] as const;
@@ -39,7 +39,7 @@ const RESTORE_ORDER = [
   'school_moe_qualitative', 'school_student_records', 'school_hr_duty_shifts',
   'school_library_books', 'school_library_loans', 'school_assets', 'school_admissions', 'school_pdpa_consents',
   'student_account_invitations', 'staff_parent_invitations',
-  'parent_student_links', 'parent_notification_preferences', 'announcements', 'timetable_slots',
+  'parent_student_links', 'parent_notification_preferences', 'announcements', 'timetable_slots', 'timetable_day_overrides',
   'school_assignments', 'attendance', 'period_attendance', 'grades', 'homework_submissions',
   'leave_requests', 'student_career_quests', 'student_learning_indicator_scores',
   'arcade_player_profiles', 'arcade_reward_events', 'arcade_reward_purchases',

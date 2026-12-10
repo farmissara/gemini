@@ -936,6 +936,19 @@ export interface TimetableSlot {
   totalSemesterHours?: number;
 }
 
+export interface TimetableDayOverride {
+  id: string;
+  schoolId: string;
+  date: string;
+  isClosed: boolean;
+  substituteForWeekday: DayOfWeek | null;
+  effectiveSlotIds: string[];
+  reason: string;
+  createdBy: string | null;
+  approvedAt: string | null;
+  updatedAt: string;
+}
+
 // 2. Behavior Points & SDQ
 export interface BehaviorRecord {
   id: string;

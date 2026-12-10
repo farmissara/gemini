@@ -55,6 +55,9 @@ export {
   deleteGradesForEnrollmentFromDb,
   saveTimetableSlotsToDb,
   deleteTimetableSlotFromDb,
+  loadTimetableDayOverridesFromDb,
+  saveTimetableDayOverrideToDb,
+  deleteTimetableDayOverrideFromDb,
 } from './academicsRepo';
 export {
   saveSchoolPeriodTimes,

@@ -1431,6 +1431,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
         title={pendingSlotConfirm?.title || ''}
         description={pendingSlotConfirm?.description || ''}
         confirmLabel={pendingSlotConfirm?.confirmLabel || 'ยืนยัน'}
+        cancelLabel={pendingSlotConfirm?.cancelLabel || 'ยกเลิก'}
         tone={pendingSlotConfirm?.tone || 'primary'}
         isBusy={isConfirmingSlotAction}
         onCancel={() => {

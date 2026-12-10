@@ -124,6 +124,7 @@ export type PendingSlotConfirmState = {
   title: string;
   description: string;
   confirmLabel: string;
+  cancelLabel?: string;
   tone: 'primary' | 'danger';
   onConfirm: () => Promise<void>;
 };

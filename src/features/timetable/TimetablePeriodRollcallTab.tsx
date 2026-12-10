@@ -11,6 +11,7 @@ import {
   SchoolPeriodTime,
   Student,
   Teacher,
+  TimetableDayOverride,
   TimetableSlot,
 } from '../../types';
 import { getHolidayForDate } from '../../lib/thaiHolidays';
@@ -39,6 +40,7 @@ interface TimetablePeriodRollcallTabProps {
   lang: AppLanguage;
   onRecordPeriodAttendance?: (records: PeriodAttendanceRecord[]) => void;
   renderRoomAndTermControls: (showRoomFilter?: boolean) => React.ReactNode;
+  timetableDayOverrides?: TimetableDayOverride[];
 }
 
 export const TimetablePeriodRollcallTab: React.FC<TimetablePeriodRollcallTabProps> = ({
@@ -61,6 +63,7 @@ export const TimetablePeriodRollcallTab: React.FC<TimetablePeriodRollcallTabProp
   lang,
   onRecordPeriodAttendance,
   renderRoomAndTermControls,
+  timetableDayOverrides = [],
 }) => {
   const { isSchool, terms } = useOrgTerminology(lang);
   const parsedRollcallDate = new Date(`${rollcallDate}T12:00:00`);
@@ -74,9 +77,21 @@ export const TimetablePeriodRollcallTab: React.FC<TimetablePeriodRollcallTabProp
   };
   const rollcallDayKey: DayOfWeek | null = rollcallWeekdayMap[rollcallJsDay] || null;
   const rollcallHoliday = getHolidayForDate(rollcallDate, schoolId);
-  const daySlots = rollcallDayKey
+  const rollcallOverride = timetableDayOverrides.find(
+    (item) => item.date === rollcallDate && !item.isClosed
+  ) || null;
+  const effectiveDayKey = rollcallOverride?.substituteForWeekday || rollcallDayKey;
+  const daySlots = effectiveDayKey
     ? activeSlots
-        .filter((s) => s.dayOfWeek === rollcallDayKey)
+        .filter((s) => s.dayOfWeek === effectiveDayKey)
+        .filter((s) =>
+          rollcallOverride
+            ? rollcallOverride.effectiveSlotIds.length === 0
+              ? true
+              : rollcallOverride.effectiveSlotIds.includes(s.id)
+            : true
+        )
+        .filter((s) => !(rollcallHoliday?.isSchoolDayOff && !rollcallOverride))
         .slice()
         .sort((a, b) => a.periodNumber - b.periodNumber)
     : [];
@@ -120,6 +135,11 @@ export const TimetablePeriodRollcallTab: React.FC<TimetablePeriodRollcallTabProp
           <div className="rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 px-3 py-2 text-xs font-bold text-rose-800 dark:text-rose-200 flex items-center gap-2">
             <CalendarDays className="w-4 h-4 shrink-0" />
             <span>วันหยุด: {rollcallHoliday.nameTh} ({rollcallHoliday.nameEn})</span>
+            {rollcallOverride && (
+              <span className="ml-auto rounded-lg bg-emerald-100 px-2 py-1 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
+                เปิดสอนชดเชย
+              </span>
+            )}
           </div>
         )}
 

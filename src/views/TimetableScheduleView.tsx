@@ -11,7 +11,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { DayOfWeek, SchoolPeriodTime, Teacher, TimetableSlot } from '../types';
+import { DayOfWeek, SchoolPeriodTime, Teacher, TimetableDayOverride, TimetableSlot } from '../types';
 import { sendEduVerseNotification } from '../lib/pushNotifications';
 import { getCourseType, inferCourseLearningArea } from '../lib/courseClassification';
 import { ModuleTourTrigger } from '../components/guide/GuideTourContext';
@@ -98,6 +98,12 @@ import {
   WorkloadStatusFilter,
 } from '../features/timetable';
 import { useOrgTerminology } from '../hooks/useOrgTerminology';
+import {
+  deleteTimetableDayOverrideFromDb,
+  getSupabaseClient,
+  loadTimetableDayOverridesFromDb,
+  saveTimetableDayOverrideToDb,
+} from '../services/supabase';
 
 export type { TimetableScheduleViewProps };
 
@@ -561,8 +567,93 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
   const [newRoom, setNewRoom] = useState('');
   const [newCredits, setNewCredits] = useState<number>(1.5);
   const [newColor, setNewColor] = useState<TimetableSlot['colorTag']>('sky');
+  const [timetableDayOverrides, setTimetableDayOverrides] = useState<TimetableDayOverride[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    const reload = () => {
+      void loadTimetableDayOverridesFromDb(schoolId)
+        .then((rows) => {
+          if (active) setTimetableDayOverrides(rows);
+        })
+        .catch((error) => {
+          console.warn('Could not load timetable day overrides:', error);
+        });
+    };
+    reload();
+
+    const client = getSupabaseClient();
+    const channel = client?.channel(`timetable-day-overrides:${schoolId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'timetable_day_overrides',
+          filter: `school_id=eq.${schoolId}`,
+        },
+        reload,
+      )
+      .subscribe();
+
+    return () => {
+      active = false;
+      if (channel) void client?.removeChannel(channel);
+    };
+  }, [schoolId]);
+
+  const saveTimetableDayOverride = async (override: TimetableDayOverride) => {
+    await saveTimetableDayOverrideToDb(schoolId, override);
+    setTimetableDayOverrides((previous) => [
+      override,
+      ...previous.filter((item) => item.date !== override.date),
+    ].sort((a, b) => a.date.localeCompare(b.date)));
+  };
+
+  const deleteTimetableDayOverride = async (date: string) => {
+    await deleteTimetableDayOverrideFromDb(schoolId, date);
+    setTimetableDayOverrides((previous) => previous.filter((item) => item.date !== date));
+  };
 
   const getPeriodTime = (periodNumber: number) => schoolPeriods.find((period) => period.periodNumber === periodNumber);
+  const getHolidayConflictsForSlotDay = (dayOfWeek: DayOfWeek) => {
+    const jsDayByKey: Record<DayOfWeek, number> = {
+      mon: 1,
+      tue: 2,
+      wed: 3,
+      thu: 4,
+      fri: 5,
+    };
+    const targetJsDay = jsDayByKey[dayOfWeek];
+    const holidays = getHolidaysInRange(
+      todayBangkokDate,
+      addCalendarDays(todayBangkokDate, 365),
+      schoolId
+    );
+
+    return holidays.filter((holiday) => {
+      if (holiday.isSchoolDayOff === false) return false;
+      const parsed = new Date(`${holiday.date}T12:00:00Z`);
+      return !Number.isNaN(parsed.getTime()) && parsed.getUTCDay() === targetJsDay;
+    });
+  };
+  const formatHolidayConflictDate = (dateStr: string) =>
+    new Date(`${dateStr}T12:00:00Z`).toLocaleDateString('th-TH', {
+      timeZone: 'UTC',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+  const getHolidayConflictDescription = (dayOfWeek: DayOfWeek) => {
+    const holidays = getHolidayConflictsForSlotDay(dayOfWeek);
+    if (holidays.length === 0) return '';
+    const label = DAYS.find((day) => day.key === dayOfWeek)?.th || dayOfWeek;
+    const visible = holidays.slice(0, 4).map((holiday) =>
+      `${formatHolidayConflictDate(holiday.date)} — ${holiday.nameTh}`
+    );
+    const remaining = holidays.length - visible.length;
+    return `${label}มีรายการสอนที่ชนวันหยุด: ${visible.join(' · ')}${remaining > 0 ? ` · และอีก ${remaining} รายการ` : ''}`;
+  };
   const parseTimeMinutes = (time: string): number | null => {
     const match = /^(\d{1,2}):(\d{2})$/.exec(time.trim());
     if (!match) return null;
@@ -674,11 +765,17 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
     };
 
     const warnings = [...new Set([...duplicateReasons, ...overlappingReasons])];
-    if (warnings.length > 0) {
+    const holidayConflict = getHolidayConflictDescription(updatedSlot.dayOfWeek);
+    if (warnings.length > 0 || holidayConflict) {
+      const description = [
+        holidayConflict,
+        warnings.length > 0 ? `${warnings.join(' และ ')} — คาบที่แก้ไขยังชนกับรายการข้างต้น` : '',
+      ].filter(Boolean).join('\n');
       setPendingSlotConfirm({
-        title: 'พบตารางสอนซ้อนทับกัน',
-        description: `${warnings.join(' และ ')} — คาบที่แก้ไขยังชนกับรายการข้างต้น ต้องการบันทึกต่อหรือไม่?`,
-        confirmLabel: 'ยืนยันบันทึกทับ',
+        title: holidayConflict ? 'พบตารางสอนชนกับวันหยุดราชการ' : 'พบตารางสอนซ้อนทับกัน',
+        description: `${description}${holidayConflict ? '\nต้องการยืนยันเปิดสอนในวันหยุด หรือปรับแก้ไขคาบนี้?' : ' — ต้องการบันทึกต่อหรือไม่?'}`,
+        confirmLabel: holidayConflict ? 'ยืนยันเปิดสอน' : 'ยืนยันบันทึกทับ',
+        cancelLabel: holidayConflict ? 'ปรับแก้ไขตาราง' : 'ยกเลิก',
         tone: 'primary',
         onConfirm: executeUpdateSlot,
       });
@@ -1457,11 +1554,17 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
     };
 
     const prospectiveReasons = [...new Set([...duplicateReasons, ...overlapWarnings])];
-    if (prospectiveReasons.length > 0) {
+    const holidayConflict = getHolidayConflictDescription(newSlot.dayOfWeek);
+    if (prospectiveReasons.length > 0 || holidayConflict) {
+      const description = [
+        holidayConflict,
+        prospectiveReasons.length > 0 ? `${prospectiveReasons.join(' และ ')} — คาบนี้ยังชนกับรายการตารางสอน` : '',
+      ].filter(Boolean).join('\n');
       setPendingSlotConfirm({
-        title: 'พบตารางซ้อนทับกัน',
-        description: `${prospectiveReasons.join(' และ ')} — ต้องการบันทึก${terms.periodUnit}นี้ทับหรือบันทึกต่อหรือไม่?`,
-        confirmLabel: `ยืนยันเพิ่ม${terms.periodUnit}`,
+        title: holidayConflict ? 'พบตารางสอนชนกับวันหยุดราชการ' : 'พบตารางซ้อนทับกัน',
+        description: `${description}${holidayConflict ? '\nต้องการยืนยันเปิดสอนในวันหยุด หรือปรับแก้ไขคาบนี้?' : ` — ต้องการบันทึก${terms.periodUnit}นี้ทับหรือบันทึกต่อหรือไม่?`}`,
+        confirmLabel: holidayConflict ? 'ยืนยันเปิดสอน' : `ยืนยันเพิ่ม${terms.periodUnit}`,
+        cancelLabel: holidayConflict ? 'ปรับแก้ไขตาราง' : 'ยกเลิก',
         tone: 'primary',
         onConfirm: executeAddSlot,
       });
@@ -2027,6 +2130,7 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
           lang={lang}
           onRecordPeriodAttendance={onRecordPeriodAttendance}
           renderRoomAndTermControls={renderRoomAndTermControls}
+          timetableDayOverrides={timetableDayOverrides}
         />
       ) : viewMode === 'substitute' ? (
         <TimetableSubstituteTab
@@ -2156,6 +2260,9 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
           setShowImportExportModal={setShowImportExportModal}
           openGoogleCalendarModal={openGoogleCalendarModal}
           renderRoomAndTermControls={renderRoomAndTermControls}
+          timetableDayOverrides={timetableDayOverrides}
+          saveTimetableDayOverride={saveTimetableDayOverride}
+          deleteTimetableDayOverride={deleteTimetableDayOverride}
         />
       ) : (
         <TimetableClassroomGridTab

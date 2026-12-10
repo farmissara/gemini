@@ -1,4 +1,4 @@
-import type { Assignment, HomeworkSubmission, TimetableSlot } from '../../types';
+import type { Assignment, HomeworkSubmission, TimetableDayOverride, TimetableSlot } from '../../types';
 import { serializeSlotTeacherForDb } from '../../lib/timetableTeachers';
 import { getSupabaseClient, isMissingTableError } from './client';
 
@@ -232,4 +232,120 @@ export async function deleteTimetableSlotFromDb(schoolId: string, slotId: string
     .eq('school_id', schoolId)
     .eq('id', slotId);
   if (error) throw new Error(`Could not delete timetable slot from Supabase: ${error.message}`);
+}
+
+export async function loadTimetableDayOverridesFromDb(schoolId: string): Promise<TimetableDayOverride[]> {
+  const client = getSupabaseClient();
+  const cacheKey = `eduverse_timetable_day_overrides_${schoolId}`;
+  const readCache = (): TimetableDayOverride[] => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const parsed = JSON.parse(window.localStorage.getItem(cacheKey) || '[]');
+      return Array.isArray(parsed) ? parsed as TimetableDayOverride[] : [];
+    } catch {
+      return [];
+    }
+  };
+  if (!client) return readCache();
+
+  const { data, error } = await client
+    .from('timetable_day_overrides')
+    .select('id, school_id, date, is_closed, substitute_for_weekday, effective_slot_ids, reason, created_by, approved_at, updated_at')
+    .eq('school_id', schoolId)
+    .order('date', { ascending: true });
+
+  if (error) {
+    if (!isMissingTableError(error)) throw new Error(`Could not load timetable day overrides: ${error.message}`);
+    return readCache();
+  }
+
+  const overrides = (data || []).map((row: Record<string, unknown>) => ({
+    id: String(row.id),
+    schoolId: String(row.school_id),
+    date: String(row.date),
+    isClosed: Boolean(row.is_closed),
+    substituteForWeekday: row.substitute_for_weekday as TimetableDayOverride['substituteForWeekday'],
+    effectiveSlotIds: Array.isArray(row.effective_slot_ids)
+      ? row.effective_slot_ids.map(String)
+      : [],
+    reason: String(row.reason || ''),
+    createdBy: row.created_by ? String(row.created_by) : null,
+    approvedAt: row.approved_at ? String(row.approved_at) : null,
+    updatedAt: String(row.updated_at || new Date().toISOString()),
+  }));
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(cacheKey, JSON.stringify(overrides));
+    } catch {
+      // Cache is optional; Supabase remains authoritative.
+    }
+  }
+  return overrides;
+}
+
+export async function saveTimetableDayOverrideToDb(
+  schoolId: string,
+  override: TimetableDayOverride,
+): Promise<void> {
+  const client = getSupabaseClient();
+  if (!client) throw new Error('Supabase is not configured.');
+
+  const { error } = await client
+    .from('timetable_day_overrides')
+    .upsert({
+      id: override.id,
+      school_id: schoolId,
+      date: override.date,
+      is_closed: override.isClosed,
+      substitute_for_weekday: override.substituteForWeekday,
+      effective_slot_ids: override.effectiveSlotIds,
+      reason: override.reason,
+      created_by: override.createdBy,
+      approved_at: override.approvedAt,
+      updated_at: override.updatedAt,
+    }, { onConflict: 'school_id,date' });
+
+  if (error) throw new Error(`Could not save timetable day override: ${error.message}`);
+
+  if (typeof window !== 'undefined') {
+    try {
+      const cacheKey = `eduverse_timetable_day_overrides_${schoolId}`;
+      const parsed = JSON.parse(window.localStorage.getItem(cacheKey) || '[]');
+      const previous = Array.isArray(parsed) ? parsed as TimetableDayOverride[] : [];
+      const next = [override, ...previous.filter((item) => item.date !== override.date)]
+        .sort((a, b) => a.date.localeCompare(b.date));
+      window.localStorage.setItem(cacheKey, JSON.stringify(next));
+    } catch {
+      // Cache is optional.
+    }
+  }
+}
+
+export async function deleteTimetableDayOverrideFromDb(
+  schoolId: string,
+  date: string,
+): Promise<void> {
+  const client = getSupabaseClient();
+  if (!client) throw new Error('Supabase is not configured.');
+
+  const { error } = await client
+    .from('timetable_day_overrides')
+    .delete()
+    .eq('school_id', schoolId)
+    .eq('date', date);
+  if (error) throw new Error(`Could not delete timetable day override: ${error.message}`);
+
+  if (typeof window !== 'undefined') {
+    try {
+      const cacheKey = `eduverse_timetable_day_overrides_${schoolId}`;
+      const parsed = JSON.parse(window.localStorage.getItem(cacheKey) || '[]');
+      const previous = Array.isArray(parsed) ? parsed as TimetableDayOverride[] : [];
+      window.localStorage.setItem(
+        cacheKey,
+        JSON.stringify(previous.filter((item) => item.date !== date)),
+      );
+    } catch {
+      // Cache is optional.
+    }
+  }
 }
