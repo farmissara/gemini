@@ -75,9 +75,22 @@ export function lazyWithRetry<T extends React.ComponentType<any>>(
   });
 }
 
+export function requireLazyNamedExport<T extends object, K extends keyof T>(
+  module: T | null | undefined,
+  exportName: K,
+): T[K] {
+  const component = module?.[exportName];
+  if (component == null) {
+    throw new Error(`Failed to fetch dynamically imported module export "${String(exportName)}"`);
+  }
+  return component;
+}
+
 export function lazyNamedWithRetry<T extends Record<string, any>, K extends keyof T>(
   factory: () => Promise<T>,
   exportName: K,
 ): React.LazyExoticComponent<T[K]> {
-  return lazyWithRetry(() => factory().then((mod) => ({ default: mod[exportName] })));
+  return lazyWithRetry(() => factory().then((mod) => ({
+    default: requireLazyNamedExport(mod, exportName),
+  })));
 }
