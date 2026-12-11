@@ -99,7 +99,6 @@ import {
 } from '../lib/cameraStream';
 import {
   composeLiveVideoSnapshot,
-  composeSimulatedStudioSnapshot,
   type PlacedSticker,
   type SelfieCameraEffectId,
   type SelfieFilterId,
@@ -337,7 +336,6 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   const [availableCameras, setAvailableCameras] = useState<MediaDeviceInfo[]>([]);
   const [activeCameraId, setActiveCameraId] = useState<string | null>(null);
   const [capturedPhotoUrl, setCapturedPhotoUrl] = useState<string | null>(null);
-  const [isSimulatedPhoto, setIsSimulatedPhoto] = useState(false);
   const [isCapturing, setIsCapturing] = useState(false);
   const [isFlashActive, setIsFlashActive] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -1331,7 +1329,6 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
           studioOptions
         );
         if (composited) {
-          setIsSimulatedPhoto(false);
           setCapturedPhotoUrl(composited);
           setIsCapturing(false);
           return;
@@ -1341,36 +1338,9 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       }
     }
 
-    if (isSelfCheckin) {
-      setIsSimulatedPhoto(false);
-      setCapturedPhotoUrl('');
-      setIsCapturing(false);
-      setSelfieActionError('ยังไม่มีภาพจากกล้องจริง กรุณาเปิดกล้องและอนุญาตสิทธิ์กล้องก่อนถ่ายภาพเช็คอิน');
-      return;
-    }
-
-    setIsSimulatedPhoto(true);
-    if (currentUser?.role !== 'student') {
-      try {
-        const simulatedStudioUrl = composeSimulatedStudioSnapshot(
-          activePersonName || 'ผู้ใช้งาน',
-          studioOptions
-        );
-        if (simulatedStudioUrl) {
-          setCapturedPhotoUrl(simulatedStudioUrl);
-          setIsCapturing(false);
-          return;
-        }
-      } catch (e) {
-        console.error('Simulated studio capture failed:', e);
-      }
-    }
-
-    const fallbackPhoto =
-      activePersonDefaultAvatar ||
-      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500';
-    setCapturedPhotoUrl(fallbackPhoto);
+    setCapturedPhotoUrl(null);
     setIsCapturing(false);
+    setSelfieActionError('ไม่พบภาพถ่ายจากกล้องจริง กรุณาเปิดกล้องและอนุญาตสิทธิ์กล้องก่อนถ่ายภาพเช็คอิน');
   };
 
   const handleCaptureSnapshot = () => {
@@ -1564,10 +1534,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       showCheckinErrorPopup('ไม่พบข้อมูลผู้ใช้งานสำหรับเช็คอิน กรุณาติดต่อผู้ดูแลระบบ');
       return false;
     }
-    if (
-      (currentUser?.role === 'student' || isSelfCheckin) &&
-      (isSimulatedPhoto || !capturedPhotoUrl?.startsWith('data:image/jpeg;base64,'))
-    ) {
+    if (!capturedPhotoUrl?.startsWith('data:image/jpeg;base64,')) {
       showCheckinErrorPopup('ยังไม่มีภาพถ่ายจากกล้องจริง กรุณาเปิดกล้องและถ่ายภาพก่อนยืนยันเช็คอิน');
       return false;
     }
@@ -1592,10 +1559,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       return false;
     }
 
-    const photoToSave =
-      capturedPhotoUrl ||
-      activePersonDefaultAvatar ||
-      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500';
+    const photoToSave = capturedPhotoUrl;
     const nowTime = new Date().toLocaleTimeString('th-TH', {
       hour: '2-digit',
       minute: '2-digit',
@@ -1620,7 +1584,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       userType: effectiveUserType,
       userName: activePersonName,
       userRole: activePersonRole,
-      userAvatar: photoToSave,
+      userAvatar: activePersonDefaultAvatar,
       userDepartmentOrRoom: activeDepartmentOrRoom,
       recordType: checkType,
       date: getLocalDateString(),
@@ -1654,13 +1618,19 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
           );
           return false;
         }
-      } else if (currentUser?.id && photoToSave.startsWith('data:image/') && _school?.id) {
+      } else {
+        if (!currentUser?.id || !_school?.id) {
+          throw new Error('ไม่พบข้อมูลบัญชีหรือโรงเรียนสำหรับบันทึกรูปถ่ายเช็คชื่อ');
+        }
         photoStoragePath = await uploadAttendanceSelfiePhoto({
           schoolId: _school.id,
           userId: currentUser.id,
           recordId,
           photoDataUrl: photoToSave,
         });
+      }
+      if (!photoStoragePath) {
+        throw new Error('อัปโหลดรูปถ่ายเช็คชื่อไม่สำเร็จ จึงยังไม่ได้บันทึกเวลาเข้า/ออก');
       }
 
       const saved = await onRecordAttendance(targetId, status, remarks, 'selfie_geofence', {
@@ -1670,7 +1640,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
         teacherId: effectiveUserType === 'teacher' ? targetId : undefined,
         userName: activePersonName,
         userRole: activePersonRole,
-        userAvatar: photoToSave,
+        userAvatar: activePersonDefaultAvatar,
         userDepartmentOrRoom: activeDepartmentOrRoom,
         recordId,
         photoStoragePath,
@@ -1693,6 +1663,12 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
         );
         return false;
       }
+    } catch (error) {
+      showCheckinErrorPopup(
+        error instanceof Error ? error.message : 'บันทึกรูปถ่ายเช็คชื่อไม่สำเร็จ จึงยังไม่ได้บันทึกเวลาเข้า/ออก',
+        { photoUrl: photoToSave, time: nowTime },
+      );
+      return false;
     } finally {
       setIsSavingAttendance(false);
     }

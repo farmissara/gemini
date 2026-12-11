@@ -117,7 +117,7 @@ test('buildPersonalDailyAttendanceRows merges gate check-in, check-out, leave, a
   assert.equal(nov23.statusKey, 'absent');
 });
 
-test('resolveRecordPhotoSource returns storage path or data url when present', () => {
+test('resolveRecordPhotoSource returns only an attendance photo, never a profile avatar', () => {
   assert.equal(
     resolveRecordPhotoSource({
       id: '1',
@@ -138,8 +138,20 @@ test('resolveRecordPhotoSource returns storage path or data url when present', (
       time: '07:50',
       status: 'present',
       checkinMethod: 'selfie_geofence',
-      userAvatar: 'data:image/jpeg;base64,abc',
+      photoUrl: 'data:image/jpeg;base64,abc',
     }),
     'data:image/jpeg;base64,abc'
+  );
+  assert.equal(
+    resolveRecordPhotoSource({
+      id: '3',
+      studentId: 's1',
+      date: '2026-11-26',
+      time: '07:50',
+      status: 'present',
+      checkinMethod: 'selfie_geofence',
+      userAvatar: 'https://example.com/profile.jpg',
+    }),
+    undefined
   );
 });

@@ -114,14 +114,6 @@ export function resolveRecordPhotoSource(record?: AttendanceRecord): string | un
   if (!record) return undefined;
   if (record.photoUrl?.trim()) return record.photoUrl.trim();
   if (record.photoStoragePath?.trim()) return record.photoStoragePath.trim();
-  if (
-    record.userAvatar?.trim() &&
-    (record.checkinMethod === 'selfie_geofence' ||
-      record.userAvatar.startsWith('data:image/') ||
-      record.userAvatar.includes('/'))
-  ) {
-    return record.userAvatar.trim();
-  }
   return undefined;
 }
 

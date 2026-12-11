@@ -303,7 +303,7 @@ export const ContinuousRapidScannerModal: React.FC<ContinuousRapidScannerModalPr
           : `สแกนบัตร${terms.leader}/บุคลากรออกงาน (Rapid Checkout)`;
       const staffExtra = {
         recordType: scanMode,
-        photoUrl: matchedTeacher.avatarUrl,
+        userAvatar: matchedTeacher.avatarUrl,
         userType: 'teacher' as const,
         teacherId: matchedTeacher.id,
         userName: matchedTeacher.fullNameTh,
@@ -387,7 +387,7 @@ export const ContinuousRapidScannerModal: React.FC<ContinuousRapidScannerModalPr
       : isSchool ? 'สแกนบัตรเลิกเรียน (Rapid Checkout)' : 'สแกนบัตรออกงาน (Rapid Checkout)';
     const extraPayload = {
       recordType: scanMode,
-      photoUrl: matchedStu.avatarUrl,
+      userAvatar: matchedStu.avatarUrl,
       userType: 'student' as const,
       userName: `${matchedStu.firstNameTh} ${matchedStu.lastNameTh}`,
       userRole: `${terms.member} (${matchedStu.gradeLevel})`,

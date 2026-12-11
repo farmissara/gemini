@@ -57,23 +57,15 @@ export async function saveStudentSelfAttendance(record: AttendanceRecord, userId
 
   if (
     insertError &&
-    /photo_url|record_type|user_name|schema cache|could not find the '.*' column/i.test(insertError.message)
+    /user_name/i.test(insertError.message) &&
+    !/photo_url|record_type/i.test(insertError.message)
   ) {
     console.warn(
-      '[Attendance] Retrying insert with base attendance columns due to missing columns in Supabase schema cache:',
+      '[Attendance] Retrying insert without user_name due to a missing Supabase column:',
       insertError.message,
     );
-    const fallbackAttempt = await client.from('attendance').insert({
-      id: record.id,
-      school_id: record.schoolId,
-      student_id: record.studentId,
-      date: record.date,
-      time: record.time,
-      status: record.status,
-      checkin_method: record.checkinMethod,
-      remarks: record.remarks ? `${record.remarks} [Photo: ${photoStoragePath}]` : `Photo: ${photoStoragePath}`,
-      line_notification_sent: false,
-    });
+    const { user_name: _userName, ...fallbackPayload } = insertPayload;
+    const fallbackAttempt = await client.from('attendance').insert(fallbackPayload);
     insertError = fallbackAttempt.error;
   }
 
@@ -97,24 +89,19 @@ export async function uploadAttendanceSelfiePhoto(params: {
   userId: string;
   recordId: string;
   photoDataUrl: string;
-}): Promise<string | undefined> {
+}): Promise<string> {
   const client = getSupabaseClient();
-  if (!client) return undefined;
-  if (!params.photoDataUrl.startsWith('data:image/')) return undefined;
-  try {
-    const photoBlob = await (await fetch(params.photoDataUrl)).blob();
-    const photoStoragePath = `${params.schoolId}/${params.userId}/${params.recordId}.jpg`;
-    const { error } = await client.storage
-      .from('attendance-selfies')
-      .upload(photoStoragePath, photoBlob, { contentType: 'image/jpeg', upsert: false });
-    if (error) {
-      console.warn('[Attendance] Selfie upload failed:', error.message);
-      return undefined;
-    }
-    return photoStoragePath;
-  } catch {
-    return undefined;
+  if (!client) throw new Error('Supabase is not configured.');
+  if (!params.photoDataUrl.startsWith('data:image/jpeg;base64,')) {
+    throw new Error('A real camera photo is required to save this check-in.');
   }
+  const photoBlob = await (await fetch(params.photoDataUrl)).blob();
+  const photoStoragePath = `${params.schoolId}/${params.userId}/${params.recordId}.jpg`;
+  const { error } = await client.storage
+    .from('attendance-selfies')
+    .upload(photoStoragePath, photoBlob, { contentType: 'image/jpeg', upsert: false });
+  if (error) throw new Error(`Could not save attendance photo: ${error.message}`);
+  return photoStoragePath;
 }
 
 export async function removeAttendanceSelfiePhoto(photoStoragePath?: string): Promise<void> {
@@ -163,21 +150,22 @@ export async function saveQueuedAttendanceToDb(record: {
     remarks: record.remarks || null,
     line_notification_sent: false,
   };
-  const { error } = await client.from('attendance').upsert({
+  const attendanceRow = {
     ...baseRow,
     record_type: record.recordType || 'check_in',
-    user_name: record.userName || null,
+    ...(record.userName ? { user_name: record.userName } : {}),
     ...(record.photoUrl ? { photo_url: record.photoUrl } : {}),
-  });
+  };
+  const { error } = await client.from('attendance').upsert(attendanceRow);
   if (!error) return;
-  if (
-    error.code === 'PGRST204' ||
-    error.code === '42703' ||
-    /photo_url|record_type|user_name|schema cache|could not find the '.*' column/i.test(error.message)
-  ) {
-    const fallback = await client.from('attendance').upsert(baseRow);
-    if (!fallback.error) return;
-    throw createAttendanceSyncError('Attendance sync failed', fallback.error);
+  if (/user_name/i.test(error.message) && !/photo_url|record_type/i.test(error.message)) {
+    const { error: fallbackError } = await client.from('attendance').upsert({
+      ...baseRow,
+      record_type: record.recordType || 'check_in',
+      ...(record.photoUrl ? { photo_url: record.photoUrl } : {}),
+    });
+    if (!fallbackError) return;
+    throw createAttendanceSyncError('Attendance sync failed', fallbackError);
   }
   throw createAttendanceSyncError('Attendance sync failed', error);
 }
