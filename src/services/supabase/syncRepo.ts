@@ -13,6 +13,7 @@ import { computeRecordVersion, detectOptimisticConflict } from '../../lib/optimi
 import { getSupabaseClient, isMissingTableError } from './client';
 import { mapTeacherToDb } from './mappers';
 import { invalidateSchoolQueryCaches } from './paginatedQueries';
+import { normalizeTimetableRoomKey } from '../../lib/timetableRoomMatch';
 
 export async function syncDataToSupabase(payload: {
   school: School;
@@ -70,7 +71,7 @@ export async function syncDataToSupabase(payload: {
           gender: s.gender,
           date_of_birth: s.dateOfBirth,
           grade_level: s.gradeLevel,
-          room: s.room,
+          room: normalizeTimetableRoomKey(s.room) || s.room,
           status: s.status,
           avatar_url: s.avatarUrl,
           gpa: s.gpa,

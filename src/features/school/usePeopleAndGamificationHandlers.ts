@@ -67,6 +67,7 @@ import {
 } from '../../services/storage/localStorageService';
 import { emitAppToast } from '../../components/common/ToastProvider';
 import { getSupabaseClient } from '../../services/supabase/client';
+import { normalizeTimetableRoomKey } from '../../lib/timetableRoomMatch';
 import {
   checkStudentAdditionQuota,
   getSchoolFeatureFlags,
@@ -260,7 +261,7 @@ export function usePeopleAndGamificationHandlers(params: UsePeopleAndGamificatio
           gender: updatedStudent.gender,
           date_of_birth: updatedStudent.dateOfBirth || null,
           grade_level: updatedStudent.gradeLevel,
-          room: updatedStudent.room,
+          room: normalizeTimetableRoomKey(updatedStudent.room) || updatedStudent.room,
           status: updatedStudent.status || 'active',
           avatar_url: updatedStudent.avatarUrl || null,
           gpa: Number(updatedStudent.gpa) || 0,
@@ -441,7 +442,13 @@ export function usePeopleAndGamificationHandlers(params: UsePeopleAndGamificatio
 
   // Teacher Handlers
   const handleAddTeacher = async (newTeacher: Teacher): Promise<void> => {
-    const fullTeacher = { ...newTeacher, schoolId: activeSchool.id };
+    const fullTeacher = {
+      ...newTeacher,
+      schoolId: activeSchool.id,
+      homeroomClasses: (newTeacher.homeroomClasses || [])
+        .map((room) => normalizeTimetableRoomKey(room))
+        .filter(Boolean),
+    };
     setTeachers((prev) => [fullTeacher, ...prev]);
     try {
       await saveTeachersToDb(activeSchool.id, [fullTeacher]);
@@ -453,6 +460,12 @@ export function usePeopleAndGamificationHandlers(params: UsePeopleAndGamificatio
   };
 
   const handleUpdateTeacher = async (updatedTeacher: Teacher): Promise<void> => {
+    updatedTeacher = {
+      ...updatedTeacher,
+      homeroomClasses: (updatedTeacher.homeroomClasses || [])
+        .map((room) => normalizeTimetableRoomKey(room))
+        .filter(Boolean),
+    };
     const previousTeacher = teachers.find((t) => t.id === updatedTeacher.id);
     const avatarChanged = Boolean(
       updatedTeacher.avatarUrl && updatedTeacher.avatarUrl !== (previousTeacher?.avatarUrl || ''),

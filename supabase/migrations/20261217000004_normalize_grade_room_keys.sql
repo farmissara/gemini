@@ -1,0 +1,52 @@
+BEGIN;
+
+CREATE OR REPLACE FUNCTION public.normalize_thai_room_key(value TEXT)
+RETURNS TEXT
+LANGUAGE SQL
+IMMUTABLE
+STRICT
+AS $$
+    SELECT CASE
+        WHEN trim(value) = '' THEN ''
+        ELSE lower(
+            regexp_replace(
+                regexp_replace(
+                    regexp_replace(
+                        trim(value),
+                        '(มัธยมศึกษาปีที่|มัธยมปีที่|มัธยมศึกษา)\s*([0-9]+)', 'ม.\2', 'gi'
+                    ),
+                    '(ประถมศึกษาปีที่|ประถมปีที่|ประถมศึกษา)\s*([0-9]+)', 'ป.\2', 'gi'
+                ),
+                '(อนุบาลปีที่|อนุบาล)\s*([0-9]+)', 'อ.\2', 'gi'
+            )
+        )
+    END
+$$;
+
+UPDATE public.students
+SET room = public.normalize_thai_room_key(room)
+WHERE room IS NOT NULL
+  AND public.normalize_thai_room_key(room) <> room;
+
+UPDATE public.teachers
+SET homeroom_classes = COALESCE(
+    (
+        SELECT jsonb_agg(DISTINCT normalized_room)
+        FROM jsonb_array_elements_text(
+            CASE
+                WHEN jsonb_typeof(homeroom_classes) = 'array' THEN homeroom_classes
+                ELSE '[]'::jsonb
+            END
+        ) AS room_value(normalized_raw),
+        LATERAL (
+            SELECT public.normalize_thai_room_key(normalized_raw) AS normalized_room
+        ) AS normalized
+        WHERE normalized_room <> ''
+    ),
+    '[]'::jsonb
+)
+WHERE homeroom_classes IS NOT NULL;
+
+NOTIFY pgrst, 'reload schema';
+
+COMMIT;

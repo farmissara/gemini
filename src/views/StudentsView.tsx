@@ -63,6 +63,7 @@ import { PageHeader } from '../components/common/PageShell';
 import { getOrgTerms, normalizeOrganizationType } from '../lib/orgTerminology';
 import { getSupabaseClient, queryStudentsPaginated } from '../lib/supabase';
 import { findHomeroomTeachersForRoom } from '../lib/timetableRoomMatch';
+import { normalizeTimetableRoomKey } from '../lib/timetableRoomMatch';
 import {
   formatStudentIdPolicySummary,
   normalizeSchoolStudentIdPolicy,
@@ -1306,7 +1307,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
         gender: formData.gender,
         dateOfBirth: formData.dateOfBirth,
         gradeLevel: formData.gradeLevel.trim() || 'มัธยมศึกษาปีที่ 4 (M.4)',
-        room: formData.room.trim() || 'ม.4/1',
+        room: normalizeTimetableRoomKey(formData.room) || formData.room.trim() || 'ม.4/1',
         status: formData.status,
         guardianName: finalGuardianName,
         guardianRelation: finalGuardianRelation,
@@ -1356,7 +1357,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
       gender: formData.gender,
       dateOfBirth: formData.dateOfBirth,
       gradeLevel: formData.gradeLevel.trim() || 'มัธยมศึกษาปีที่ 4 (M.4)',
-      room: formData.room.trim() || 'ม.4/1',
+      room: normalizeTimetableRoomKey(formData.room) || formData.room.trim() || 'ม.4/1',
       status: formData.status || 'active',
       avatarUrl: formData.avatarUrl || '',
       gpa: Number(formData.gpa),
