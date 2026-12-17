@@ -1573,6 +1573,7 @@ export interface AuditLogEntry {
     | 'academic_risk_alert'
     | 'homeroom_digest_sent'
     | 'sensitive_data_view'
+    | 'emergency_sos'
     | 'sensitive_data_export'
     | 'pdpa_consent_updated'
     | 'auto_backup_run'

@@ -72,6 +72,7 @@ import {
   type MobileQuickMenuItem,
 } from '../../features/mobile-shell/MobileHeaderAndNav';
 import { MobileTeacherParentHome } from '../../features/mobile-shell/MobileTeacherParentHome';
+import { EmergencySOSButton } from '../../features/emergency/EmergencySOSButton';
 import {
   MOBILE_TONE_TARGET,
   type ActiveGameView,
@@ -1909,6 +1910,16 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
           </Suspense>
         </ViewErrorBoundary>
       </main>
+
+      {currentUser && (
+        <EmergencySOSButton
+          lang={lang}
+          currentUser={currentUser}
+          activeSchool={activeSchool}
+          students={students}
+          teachers={teachers}
+        />
+      )}
 
       {/* 3. CLEAN APPLE/LINEAR 4-TAB BOTTOM NAVIGATION */}
       <MobileBottomNav
