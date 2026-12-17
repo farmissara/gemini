@@ -54,8 +54,8 @@ import { DEFAULT_STAFF_POSITION_OPTIONS } from '../lib/schoolSettings';
 import { useSchoolCustomPresets } from '../lib/schoolCustomPresets';
 import { getModuleTone } from '../lib/moduleTheme';
 import {
+  canonicalSchoolRoom,
   dedupeTimetableRooms,
-  extractShortThaiGradePrefix,
   isSameTimetableRoom,
   normalizeTimetableRoomKey,
 } from '../lib/timetableRoomMatch';
@@ -266,16 +266,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
     }
   };
   const studentHomeroomOptions = dedupeTimetableRooms([
-    students.map((student) => {
-      const gradePrefix = extractShortThaiGradePrefix(student.gradeLevel);
-      const room = (student.room || '')
-        .trim()
-        .replace(/^(?:ห้องเรียน|ห้อง|room|class)\s*/i, '');
-      if (!gradePrefix) return room || '';
-      if (!room) return gradePrefix;
-      if (extractShortThaiGradePrefix(room)) return room;
-      return `${gradePrefix}/${room}`;
-    }),
+    students.map((student) => canonicalSchoolRoom(student.gradeLevel, student.room)),
   ]);
   const homeroomClassOptions = dedupeTimetableRooms([
     teachers.flatMap((t) => t.homeroomClasses || []),

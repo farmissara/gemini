@@ -62,7 +62,11 @@ import { BaseModal } from '../components/common/BaseModal';
 import { PageHeader } from '../components/common/PageShell';
 import { getOrgTerms, normalizeOrganizationType } from '../lib/orgTerminology';
 import { getSupabaseClient, queryStudentsPaginated } from '../lib/supabase';
-import { findHomeroomTeachersForRoom, normalizeThaiGradeLevel } from '../lib/timetableRoomMatch';
+import {
+  extractShortThaiGradePrefix,
+  findHomeroomTeachersForRoom,
+  normalizeThaiGradeLevel,
+} from '../lib/timetableRoomMatch';
 import { normalizeTimetableRoomKey } from '../lib/timetableRoomMatch';
 import {
   formatStudentIdPolicySummary,
@@ -1890,11 +1894,16 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                 </span>
               </div>
               {(() => {
+                const roomValue = (formData.room || '').trim();
+                const roomLabel =
+                  formData.gradeLevel && roomValue
+                    ? extractShortThaiGradePrefix(roomValue)
+                      ? roomValue
+                      : `${formData.gradeLevel}/${roomValue}`
+                    : roomValue || formData.gradeLevel;
                 const matchedTeachers = findHomeroomTeachersForRoom(
                   teachers,
-                  formData.gradeLevel && formData.room
-                    ? `${formData.gradeLevel}/${formData.room}`
-                    : formData.room || formData.gradeLevel
+                  roomLabel
                 );
                 if (matchedTeachers.length > 0) {
                   return (

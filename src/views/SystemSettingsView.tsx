@@ -110,6 +110,7 @@ import {
   saveSchoolFeatureFlags,
 } from '../lib/schoolFeatureFlags';
 import { normalizeSelfieRetentionMinutes } from '../lib/selfieCleanupLogic';
+import { normalizeTimetableRoomKey } from '../lib/timetableRoomMatch';
 import {
   normalizeAbsenceGraceMinutes,
   normalizeAcademicRiskMinScorePercent,
@@ -965,7 +966,11 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
       setRoomOptionsSaveError(`เฉพาะ${orgTerms.roleLabels.admin}เท่านั้นที่แก้ไขรายการ${orgTerms.groupSub}ได้`);
       return;
     }
-    const roomOptions = [...new Set(customPresets.roomOptions.map((room) => room.trim()).filter(Boolean))];
+    const roomOptions = [...new Set(
+      customPresets.roomOptions
+        .map((room) => normalizeTimetableRoomKey(room))
+        .filter(Boolean)
+    )];
     if (roomOptions.length === 0) {
       setRoomOptionsSaveError(`ต้องมี${orgTerms.groupSub}อย่างน้อย 1 รายการ`);
       return;

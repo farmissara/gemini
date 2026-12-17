@@ -53,6 +53,35 @@ export function extractShortThaiGradePrefix(gradeLevel?: string | null): string 
   return '';
 }
 
+export function canonicalSchoolRoom(gradeLevel?: string | null, room?: string | null): string {
+  const gradePrefix = extractShortThaiGradePrefix(gradeLevel || '');
+  const rawRoom = (room || '').normalize('NFC').trim();
+  if (!rawRoom) return gradePrefix;
+
+  const roomKey = normalizeTimetableRoomKey(rawRoom);
+  if (!roomKey) return gradePrefix;
+
+  if (roomKey === gradePrefix?.toLocaleLowerCase()) return gradePrefix;
+  if (!roomKey.includes('/') && roomKey === normalizeTimetableRoomKey(gradeLevel || '').toLocaleLowerCase()) {
+    return gradePrefix;
+  }
+
+  const roomGradePrefix = extractShortThaiGradePrefix(roomKey);
+  if (roomGradePrefix) {
+    if (roomKey.includes('/')) return normalizeTimetableRoomKey(roomKey);
+    return gradePrefix;
+  }
+
+  if (!gradePrefix) return normalizeTimetableRoomKey(roomKey);
+  if (roomKey.includes('/')) {
+    const [roomGrade, ...roomParts] = roomKey.split('/');
+    if (extractShortThaiGradePrefix(roomGrade)) {
+      return normalizeTimetableRoomKey([roomGrade, ...roomParts].join('/'));
+    }
+  }
+  return normalizeTimetableRoomKey(`${gradePrefix}/${roomKey}`);
+}
+
 export function normalizeTimetableRoomKey(value?: string | null): string {
   const raw = (value || '')
     .normalize('NFC')

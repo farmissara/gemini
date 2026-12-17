@@ -120,6 +120,7 @@ import { getSchoolFeatureFlags } from '../../lib/schoolFeatureFlags';
 import { normalizeSelfieRetentionMinutes } from '../../lib/selfieCleanupLogic';
 import { useSchoolPermissions } from '../../lib/schoolPermissions';
 import { resolveOwnStudent, resolveOwnTeacher } from '../../lib/attendanceScope';
+import { canonicalSchoolRoom, normalizeTimetableRoomKey } from '../../lib/timetableRoomMatch';
 import {
   getBiometricSoftLock,
   getPasskeyForUser,
@@ -1347,6 +1348,61 @@ export function useSchoolDataManager({
     try {
       if (!currentUser || !['admin', 'super_admin'].includes(currentUser.role)) {
         throw new Error('เฉพาะผู้ดูแลโรงเรียนเท่านั้นที่แก้ไขการตั้งค่าโรงเรียนได้');
+      }
+      if (updates.roomOptions) {
+        const previousRoomOptions = activeSchool.roomOptions || [];
+        const nextRoomOptions = updates.roomOptions;
+        const roomRenames = new Map<string, string>();
+        if (previousRoomOptions.length === nextRoomOptions.length) {
+          previousRoomOptions.forEach((previousRoom, index) => {
+            const previousKey = normalizeTimetableRoomKey(previousRoom);
+            const nextKey = normalizeTimetableRoomKey(nextRoomOptions[index] || '');
+            if (previousKey && nextKey && previousKey !== nextKey) {
+              roomRenames.set(previousKey, nextKey);
+            }
+          });
+        }
+
+        if (roomRenames.size > 0) {
+          setStudents((current) => current.map((student) => {
+            if (!belongsToSchool(student, activeSchool.id)) return student;
+            const currentRoom = normalizeTimetableRoomKey(
+              canonicalSchoolRoom(student.gradeLevel, student.room)
+            );
+            const nextRoom = roomRenames.get(currentRoom);
+            return nextRoom ? { ...student, room: nextRoom } : student;
+          }));
+          setTeachers((current) => current.map((teacher) => {
+            if (!belongsToSchool(teacher, activeSchool.id)) return teacher;
+            const homeroomClasses = (teacher.homeroomClasses || []).map((room) => {
+              const key = normalizeTimetableRoomKey(room);
+              return roomRenames.get(key) || room;
+            });
+            return { ...teacher, homeroomClasses };
+          }));
+          setCourses((current) => current.map((course) => {
+            if (!belongsToSchool(course, activeSchool.id)) return course;
+            const key = normalizeTimetableRoomKey(course.room);
+            return roomRenames.get(key) ? { ...course, room: roomRenames.get(key)! } : course;
+          }));
+          setTimetableSlots((current) => current.map((slot) => {
+            if (!belongsToSchool(slot, activeSchool.id)) return slot;
+            const roomKey = normalizeTimetableRoomKey(slot.room);
+            const classRoomKey = normalizeTimetableRoomKey(slot.classRoom);
+            return {
+              ...slot,
+              ...(roomRenames.get(roomKey) ? { room: roomRenames.get(roomKey)! } : {}),
+              ...(roomRenames.get(classRoomKey) ? { classRoom: roomRenames.get(classRoomKey)! } : {}),
+            };
+          }));
+          setAttendance((current) => current.map((record) => {
+            if (!belongsToSchool(record, activeSchool.id) || !record.userDepartmentOrRoom) return record;
+            const roomKey = normalizeTimetableRoomKey(record.userDepartmentOrRoom);
+            return roomRenames.get(roomKey)
+              ? { ...record, userDepartmentOrRoom: roomRenames.get(roomKey)! }
+              : record;
+          }));
+        }
       }
       await updateSchoolSettingsInSupabase(activeSchool.id, updates);
       if (updates.gradingSystem && updates.gradingSystem !== systemConfig.gradingSystem) {

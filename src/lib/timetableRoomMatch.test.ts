@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  canonicalSchoolRoom,
   dedupeTimetableRooms,
   extractShortThaiGradePrefix,
   findHomeroomTeachersForRoom,
@@ -10,6 +11,13 @@ import {
 } from './timetableRoomMatch';
 import { filterTimetableSlotsForPersonalRole } from './studentDataScope';
 import type { AuthUser, Student, TimetableSlot } from '../types';
+
+test('canonicalSchoolRoom combines grade and room into one standard label', () => {
+  assert.equal(canonicalSchoolRoom('มัธยมศึกษาปีที่ 3 (M.3)', '1'), 'ม.3/1');
+  assert.equal(canonicalSchoolRoom('ม.3', 'ม.3/2'), 'ม.3/2');
+  assert.equal(canonicalSchoolRoom('ม.3', 'ม.3'), 'ม.3');
+  assert.equal(canonicalSchoolRoom('มัธยมศึกษาปีที่ 3 (M.3)', 'ห้อง 3'), 'ม.3/3');
+});
 
 test('normalizeTimetableRoomKey handles spacing, missing dot, and full Thai grade prefixes while keeping room numbers distinct', () => {
   assert.equal(normalizeTimetableRoomKey('ป1/1'), 'ป.1/1');
