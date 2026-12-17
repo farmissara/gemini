@@ -1392,55 +1392,75 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
 
     setIsGpsLoading(true);
     setGpsError(null);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
-        setRealGpsCoords({ lat, lng });
+    let fallbackAttempted = false;
 
-        let nearestGate = selectedGate || normalizedGates[0];
-        let minDist = calculateHaversineDistanceMeters(lat, lng, nearestGate.lat, nearestGate.lng);
-        for (const gate of normalizedGates) {
-          const dGate = calculateHaversineDistanceMeters(lat, lng, gate.lat, gate.lng);
-          if (dGate < minDist) {
-            minDist = dGate;
-            nearestGate = gate;
+    const applyPosition = (pos: GeolocationPosition) => {
+      const lat = pos.coords.latitude;
+      const lng = pos.coords.longitude;
+      setRealGpsCoords({ lat, lng });
+
+      let nearestGate = selectedGate || normalizedGates[0];
+      let minDist = calculateHaversineDistanceMeters(lat, lng, nearestGate.lat, nearestGate.lng);
+      for (const gate of normalizedGates) {
+        const dGate = calculateHaversineDistanceMeters(lat, lng, gate.lat, gate.lng);
+        if (dGate < minDist) {
+          minDist = dGate;
+          nearestGate = gate;
+        }
+      }
+      if (nearestGate && nearestGate.id !== selectedGate?.id) {
+        setSelectedGateId(nearestGate.id);
+      }
+
+      setCurrentGpsDistance(minDist);
+      setGpsError(null);
+      setIsGpsLoading(false);
+    };
+
+    const requestPosition = (highAccuracy: boolean) => {
+      navigator.geolocation.getCurrentPosition(
+        applyPosition,
+        (error) => {
+          if (
+            !highAccuracy ||
+            fallbackAttempted ||
+            error.code === error.PERMISSION_DENIED
+          ) {
+            setIsGpsLoading(false);
+            setCurrentGpsDistance(null);
+            setRealGpsCoords(null);
+            if (error.code === error.PERMISSION_DENIED) {
+              setGpsError(
+                lang === 'th'
+                  ? 'กรุณาอนุญาตสิทธิ์เข้าถึงตำแหน่ง GPS (Location) ในเบราว์เซอร์แล้วกดอัปเดตพิกัด'
+                  : 'Please allow Location access in your browser and refresh GPS.'
+              );
+            } else if (error.code === error.TIMEOUT) {
+              setGpsError(
+                lang === 'th'
+                  ? 'หมดเวลาการค้นหาสัญญาณ GPS กรุณาออกไปพื้นที่เปิดกว้างและกดอัปเดตพิกัดอีกครั้ง'
+                  : 'GPS lookup timed out. Please move to an open area and try again.'
+              );
+            } else {
+              setGpsError(
+                lang === 'th'
+                  ? 'ไม่สามารถอ่านตำแหน่ง GPS ปัจจุบันได้ กรุณาตรวจสอบสัญญาณตำแหน่งของเครื่อง'
+                  : 'Unable to determine current GPS position.'
+              );
+            }
+            return;
           }
-        }
-        if (nearestGate && nearestGate.id !== selectedGate?.id) {
-          setSelectedGateId(nearestGate.id);
-        }
 
-        setCurrentGpsDistance(minDist);
-        setGpsError(null);
-        setIsGpsLoading(false);
-      },
-      (error) => {
-        setIsGpsLoading(false);
-        setCurrentGpsDistance(null);
-        setRealGpsCoords(null);
-        if (error.code === error.PERMISSION_DENIED) {
-          setGpsError(
-            lang === 'th'
-              ? 'กรุณาอนุญาตสิทธิ์เข้าถึงตำแหน่ง GPS (Location) ในเบราว์เซอร์แล้วกดอัปเดตพิกัด'
-              : 'Please allow Location access in your browser and refresh GPS.'
-          );
-        } else if (error.code === error.TIMEOUT) {
-          setGpsError(
-            lang === 'th'
-              ? 'หมดเวลาการค้นหาสัญญาณ GPS กรุณากดอัปเดตพิกัดอีกครั้ง'
-              : 'GPS lookup timed out. Please try again.'
-          );
-        } else {
-          setGpsError(
-            lang === 'th'
-              ? 'ไม่สามารถอ่านตำแหน่ง GPS ปัจจุบันได้ กรุณาตรวจสอบสัญญาณตำแหน่งของเครื่อง'
-              : 'Unable to determine current GPS position.'
-          );
-        }
-      },
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
-    );
+          fallbackAttempted = true;
+          requestPosition(false);
+        },
+        highAccuracy
+          ? { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+          : { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 }
+      );
+    };
+
+    requestPosition(true);
   };
 
   useEffect(() => {
