@@ -312,6 +312,30 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
   const todayDayKey = bangkokClock.dayKey;
   const [timetableDayOverrides, setTimetableDayOverrides] = useState<TimetableDayOverride[]>([]);
   const [activeEmergencyIncidentId, setActiveEmergencyIncidentId] = useState<string | null>(null);
+  const emergencySeenRef = useRef<Set<string>>(new Set());
+
+  const shouldShowEmergencyIncidentForCurrentRole = (
+    row: { target_user_ids?: string[] | null; target_student_ids?: string[] | null }
+  ) => {
+    if (!currentUser) return false;
+    if (['admin', 'super_admin'].includes(currentRole)) return true;
+    if (currentRole !== 'teacher') return false;
+    const targetUserIds = Array.isArray(row.target_user_ids) ? row.target_user_ids : [];
+    return targetUserIds.length === 0 || targetUserIds.includes(currentUser.id);
+  };
+
+  const showEmergencyIncidentOnce = (row: {
+    id?: string;
+    status?: string;
+    target_user_ids?: string[] | null;
+    target_student_ids?: string[] | null;
+  }) => {
+    if (!row?.id || row.status !== 'open') return;
+    if (!shouldShowEmergencyIncidentForCurrentRole(row)) return;
+    if (emergencySeenRef.current.has(row.id)) return;
+    emergencySeenRef.current.add(row.id);
+    setActiveEmergencyIncidentId(row.id);
+  };
 
   useEffect(() => {
     if (!['teacher', 'admin', 'super_admin'].includes(currentRole)) return;
@@ -327,7 +351,10 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
           : typeof metadata.incidentId === 'string'
             ? metadata.incidentId
             : null;
-      if (incidentId) setActiveEmergencyIncidentId(incidentId);
+      if (incidentId) {
+        emergencySeenRef.current.add(incidentId);
+        setActiveEmergencyIncidentId(incidentId);
+      }
     };
     window.addEventListener('eduverse:notification', handleEmergencyNotification);
     return () => window.removeEventListener('eduverse:notification', handleEmergencyNotification);
@@ -348,10 +375,13 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
           filter: `school_id=eq.${activeSchool.id}`,
         },
         (payload) => {
-          const row = payload.new as { id?: string; status?: string } | undefined;
-          if (row?.id && row.status !== 'resolved' && row.status !== 'cancelled') {
-            setActiveEmergencyIncidentId(row.id);
-          }
+          const row = payload.new as {
+            id?: string;
+            status?: string;
+            target_user_ids?: string[] | null;
+            target_student_ids?: string[] | null;
+          } | undefined;
+          if (row) showEmergencyIncidentOnce(row);
         }
       )
       .subscribe();
@@ -359,6 +389,42 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
       void client.removeChannel(channel);
     };
   }, [activeSchool.id, currentRole]);
+
+  useEffect(() => {
+    if (!['teacher', 'admin', 'super_admin'].includes(currentRole)) return;
+    const client = getSupabaseClient();
+    if (!client) return;
+    let active = true;
+
+    const pollOpenIncidents = async () => {
+      const { data, error } = await client
+        .from('emergency_incidents')
+        .select('id,status,target_user_ids,target_student_ids')
+        .eq('school_id', activeSchool.id)
+        .eq('status', 'open')
+        .order('created_at', { ascending: false })
+        .limit(10);
+      if (!active) return;
+      if (error) {
+        console.warn('Could not poll emergency incidents:', error.message);
+        return;
+      }
+      const rows = (data || []) as Array<{
+        id: string;
+        status: 'open';
+        target_user_ids?: string[] | null;
+        target_student_ids?: string[] | null;
+      }>;
+      rows.forEach(showEmergencyIncidentOnce);
+    };
+
+    void pollOpenIncidents();
+    const intervalId = window.setInterval(() => void pollOpenIncidents(), 3000);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+    };
+  }, [activeSchool.id, currentRole, currentUser?.id]);
 
   useEffect(() => {
     let active = true;
