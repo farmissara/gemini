@@ -39,6 +39,7 @@ import { SchoolErpViewSwitch } from './features/navigation/SchoolErpViewSwitch';
 import { AppModalsHost } from './features/navigation/AppModalsHost';
 import { BiometricLockScreen } from './features/auth/BiometricLockScreen';
 import { useScheduleNotificationWatcher } from './features/school/useScheduleNotificationWatcher';
+import { useEmergencyIncidentMonitor } from './features/emergency/useEmergencyIncidentMonitor';
 import { useSchoolScope } from './features/school/useSchoolScope';
 import { SchoolDataProvider } from './features/school/SchoolDataContext';
 import {
@@ -491,6 +492,13 @@ export const App: React.FC = () => {
     schoolCourses: scope.schoolCourses,
   });
 
+  const emergencyMonitor = useEmergencyIncidentMonitor({
+    currentUser: data.currentUser,
+    schoolId: data.activeSchool.id,
+    teachers: scope.schoolTeachers,
+    ownStudentIds: scope.ownStudentIds,
+  });
+
   useEffect(() => {
     if (!data.currentUser || typeof document === 'undefined') return;
     const isDevPlatform = data.currentRole === 'super_admin' && !data.isSuperAdminSchoolView;
@@ -638,6 +646,8 @@ export const App: React.FC = () => {
       setShowSchemaMigrationModal={setShowSchemaMigrationModal}
       showCentralExamPopup={showCentralExamPopup}
       setShowCentralExamPopup={setShowCentralExamPopup}
+      activeEmergencyIncidentId={emergencyMonitor.activeIncidentId}
+      onCloseEmergencyIncident={emergencyMonitor.closeIncident}
       confirmModal={confirmModal}
       setConfirmModal={setConfirmModal}
       isConfirmModalBusy={isConfirmModalBusy}
@@ -855,6 +865,8 @@ export const App: React.FC = () => {
               onEquipCosmetic={data.handleEquipCosmetic}
               onReviewRedemption={data.handleReviewRedemption}
               onCreateCustomReward={data.handleCreateCustomReward}
+              emergencyOpenCount={emergencyMonitor.openIncidentCount}
+              onOpenEmergencyIncident={emergencyMonitor.openIncident}
             />
             {sharedModalsHost}
             {commandPalette}
@@ -1069,6 +1081,8 @@ export const App: React.FC = () => {
             canWarpIsland={canWarpIsland}
             onQuickWarp={handleQuickWarp}
             organizationType={activeOrgType}
+            emergencyOpenCount={emergencyMonitor.openIncidentCount}
+            onOpenEmergencyIncident={emergencyMonitor.openIncident}
           />
         )}
 

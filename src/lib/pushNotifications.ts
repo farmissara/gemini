@@ -274,6 +274,9 @@ export function isNotificationVisibleForUser(
     currentUser.id,
     ...(currentUser.studentRecordId ? [currentUser.studentRecordId] : []),
     ...(currentUser.studentIdNumber ? [currentUser.studentIdNumber] : []),
+    ...(currentUser.teacherRecordId ? [currentUser.teacherRecordId] : []),
+    ...(currentUser.teacherIdNumber ? [currentUser.teacherIdNumber] : []),
+    ...(currentUser.email ? [currentUser.email.trim().toLowerCase()] : []),
     ...ownStudentIds.filter(Boolean),
   ]);
 
@@ -306,7 +309,9 @@ export function isNotificationVisibleForUser(
 
   // Teacher & Admin isolation
   if (targetUserIds.length > 0 && !isBroadcast) {
-    if (targetUserIds.includes(currentUser.id)) return true;
+    if (targetUserIds.some((id) => personalIds.has(id) || personalIds.has(id.toLowerCase()))) {
+      return true;
+    }
     // If explicitly targeted at specific roles too (e.g. teacher/admin report), check role
     if (targetRoles.length > 0 && targetRoles.includes(role)) return true;
     return false;

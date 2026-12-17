@@ -131,3 +131,59 @@ export function findHomeroomTeachersForRoom<T extends { homeroomClasses?: string
     })
   );
 }
+
+export function isSameThaiGradeLevel(gradeA?: string | null, gradeB?: string | null): boolean {
+  const rawA = (gradeA || '').normalize('NFC').trim();
+  const rawB = (gradeB || '').normalize('NFC').trim();
+  if (!rawA || !rawB) return false;
+  if (rawA.includes('/') || rawB.includes('/')) return false;
+
+  const normA = normalizeThaiGradeLevel(rawA).toLocaleLowerCase();
+  const normB = normalizeThaiGradeLevel(rawB).toLocaleLowerCase();
+  if (normA && normB && normA === normB) return true;
+
+  const shortA = extractShortThaiGradePrefix(rawA).toLocaleLowerCase();
+  const shortB = extractShortThaiGradePrefix(rawB).toLocaleLowerCase();
+  return Boolean(shortA && shortB && shortA === shortB);
+}
+
+export function syncRoomPrefixWithGrade(nextGradeLevel: string, currentRoom: string): string {
+  const nextPrefix = extractShortThaiGradePrefix(nextGradeLevel);
+  const trimmedRoom = (currentRoom || '').normalize('NFC').trim();
+  if (!nextPrefix || !trimmedRoom) return currentRoom;
+
+  const roomKey = normalizeTimetableRoomKey(trimmedRoom);
+  const slashIdx = roomKey.indexOf('/');
+  if (slashIdx <= 0) return currentRoom;
+
+  const roomGradePart = roomKey.slice(0, slashIdx);
+  const roomSuffixPart = roomKey.slice(slashIdx + 1).trim();
+  const currentRoomPrefix = extractShortThaiGradePrefix(roomGradePart);
+  if (!currentRoomPrefix || !roomSuffixPart || currentRoomPrefix === nextPrefix) {
+    return currentRoom;
+  }
+  return `${nextPrefix}/${roomSuffixPart}`;
+}
+
+export function studentMatchesRoomOrGrade(
+  student: { gradeLevel?: string | null; room?: string | null; enrolledRooms?: string[] | null },
+  target?: string | null,
+): boolean {
+  const cleanTarget = (target || '').normalize('NFC').trim();
+  if (!cleanTarget) return false;
+
+  if (!cleanTarget.includes('/') && isSameThaiGradeLevel(student.gradeLevel, cleanTarget)) {
+    return true;
+  }
+
+  const canonical = canonicalSchoolRoom(student.gradeLevel, student.room);
+  const candidates = [
+    student.room || '',
+    canonical,
+    ...(student.enrolledRooms || []),
+    ...(student.enrolledRooms || []).map((r) => canonicalSchoolRoom(student.gradeLevel, r)),
+  ].filter(Boolean);
+
+  return candidates.some((candidate) => isSameTimetableRoom(candidate, cleanTarget));
+}
+

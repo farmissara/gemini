@@ -62,6 +62,7 @@ import {
 import { getScopedNotificationsForUser, getScopedUnreadCountForUser } from '../../lib/pushNotifications';
 import { getParentUnreadNotificationCount } from '../../lib/parentNotifications';
 import { fetchCoordinationMessages } from '../../lib/coordinationDesk';
+import { canonicalSchoolRoom, normalizeTimetableRoomKey } from '../../lib/timetableRoomMatch';
 
 export function normalizeTimetableAcademicYear(value?: string): string {
   const raw = (value || '').trim();
@@ -72,12 +73,7 @@ export function normalizeTimetableAcademicYear(value?: string): string {
 }
 
 const normalizeRoomScope = (value: string) =>
-  value
-    .normalize('NFC')
-    .trim()
-    .toLocaleLowerCase()
-    .replace(/^(?:ห้องเรียน|ห้อง|room|class)\s*/i, '')
-    .replace(/\s+/g, '');
+  normalizeTimetableRoomKey(value.replace(/\s*\([^)]*\)\s*$/, '').trim());
 
 export interface UseSchoolScopeParams {
   activeSchool: School;
@@ -243,8 +239,10 @@ export function useSchoolScope(params: UseSchoolScopeParams) {
     ? schoolStudents.filter((student) => {
         if (teacherStudentKeys.has(student.id) || teacherStudentKeys.has(student.studentIdNumber)) return true;
         const rooms = [student.room, ...(student.enrolledRooms || [])].filter(Boolean);
-        const gradeShort = student.gradeLevel.match(/(?:อ|ป|ม)\.?\s*\d{1,2}/i)?.[0] || '';
-        const candidates = rooms.flatMap((room) => [room, gradeShort ? `${gradeShort}/${room}` : '']);
+        const candidates = rooms.flatMap((room) => [
+          room,
+          canonicalSchoolRoom(student.gradeLevel, room),
+        ]);
         return candidates.some((room) => teacherRoomKeys.has(normalizeRoomScope(room)));
       })
     : schoolStudents;

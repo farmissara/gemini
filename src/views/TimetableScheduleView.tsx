@@ -55,8 +55,10 @@ import {
 } from '../lib/timetableTeachers';
 import { emitAppToast } from '../components/common/ToastProvider';
 import {
+  canonicalSchoolRoom,
   dedupeTimetableRooms,
   isSameTimetableRoom,
+  normalizeThaiGradeLevel,
   normalizeTimetableRoomKey,
 } from '../lib/timetableRoomMatch';
 import {
@@ -380,17 +382,17 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
     '';
   const gradeRooms = new Map<string, Set<string>>();
   students.forEach((student) => {
-    const gradeLevel = student.gradeLevel.trim();
-    const classRoom = normalizeTeacherName(student.room);
-    if (!gradeLevel || !classRoom) return;
+    const gradeLevel = normalizeThaiGradeLevel(student.gradeLevel) || student.gradeLevel.trim();
+    const classRoomKey = normalizeTimetableRoomKey(canonicalSchoolRoom(student.gradeLevel, student.room));
+    if (!gradeLevel || !classRoomKey) return;
     const rooms = gradeRooms.get(gradeLevel) || new Set<string>();
-    rooms.add(classRoom);
+    rooms.add(classRoomKey);
     gradeRooms.set(gradeLevel, rooms);
   });
   const mappedClassRooms = new Set([...gradeRooms.values()].flatMap((rooms) => [...rooms]));
   const unassignedClassRooms = new Set(
     slots
-      .map((slot) => normalizeTeacherName(slot.classRoom))
+      .map((slot) => normalizeTimetableRoomKey(slot.classRoom))
       .filter((classRoom) => classRoom && !mappedClassRooms.has(classRoom))
   );
   if (unassignedClassRooms.size > 0) {
@@ -857,7 +859,7 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
   const filterSlotsByScheduleSettings = (filters: TimetableScheduleFilters) => slots.filter((slot) => {
     if (filters.gradeLevel) {
       const roomsInGrade = gradeRooms.get(filters.gradeLevel);
-      if (!roomsInGrade?.has(normalizeTeacherName(slot.classRoom))) return false;
+      if (!roomsInGrade?.has(normalizeTimetableRoomKey(slot.classRoom))) return false;
     }
     if (filters.classRoom && !isSameTimetableRoom(slot.classRoom, filters.classRoom)) return false;
     if (filters.teacherName && !slotHasTeacher(slot, filters.teacherName)) {

@@ -125,6 +125,13 @@ import { useOptionalSchoolData } from '../features/school/SchoolDataContext';
 import { getSupabaseClient, queryGradesPaginated } from '../lib/supabase';
 import { gradeScoresSchema, validateWithSchema } from '../lib/formValidation';
 import { useUnsavedChangesGuard } from '../hooks/useUnsavedChangesGuard';
+import {
+  canonicalSchoolRoom,
+  dedupeTimetableRooms,
+  isSameThaiGradeLevel,
+  isSameTimetableRoom,
+  normalizeThaiGradeLevel,
+} from '../lib/timetableRoomMatch';
 
 interface GradebookViewProps {
   students: Student[];
@@ -468,14 +475,35 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
       academicRisk,
     }];
   });
-  const gradeRoomOptions = Array.from(new Set(gradebookRows.map(({ student }) => student.room).filter(Boolean)))
-    .sort((a, b) => a.localeCompare(b, 'th'));
-  const gradeLevelOptions = Array.from(new Set(gradebookRows.map(({ student }) => student.gradeLevel).filter(Boolean)))
-    .sort((a, b) => a.localeCompare(b, 'th'));
+  const gradeRoomOptions = dedupeTimetableRooms([
+    gradebookRows.map(({ student }) => canonicalSchoolRoom(student.gradeLevel, student.room)).filter(Boolean),
+  ]).sort((a, b) => a.localeCompare(b, 'th', { numeric: true }));
+  const gradeLevelOptions = Array.from(
+    gradebookRows.reduce((map, { student }) => {
+      const raw = (student.gradeLevel || '').trim();
+      if (!raw) return map;
+      const normalized = normalizeThaiGradeLevel(raw) || raw;
+      const key = normalized.toLocaleLowerCase();
+      if (!map.has(key)) map.set(key, normalized);
+      return map;
+    }, new Map<string, string>()).values()
+  ).sort((a, b) => a.localeCompare(b, 'th', { numeric: true }));
   const normalizedStudentSearch = studentSearchTerm.trim().toLowerCase();
   const filteredGradebookRows = gradebookRows.filter(({ grade, student, eligibility }) => {
-    if (gradeRoomFilter !== 'all' && student.room !== gradeRoomFilter) return false;
-    if (gradeLevelFilter !== 'all' && student.gradeLevel !== gradeLevelFilter) return false;
+    if (
+      gradeRoomFilter !== 'all' &&
+      !isSameTimetableRoom(canonicalSchoolRoom(student.gradeLevel, student.room), gradeRoomFilter) &&
+      !isSameTimetableRoom(student.room, gradeRoomFilter)
+    ) {
+      return false;
+    }
+    if (
+      gradeLevelFilter !== 'all' &&
+      !isSameThaiGradeLevel(student.gradeLevel, gradeLevelFilter) &&
+      student.gradeLevel !== gradeLevelFilter
+    ) {
+      return false;
+    }
     if (gradeEligibilityFilter === 'at_risk' && !eligibility.isAtRiskMs) return false;
     if (gradeEligibilityFilter === 'near_risk' && eligibility.riskTier !== 'warning') return false;
     if (gradeEligibilityFilter === 'eligible' && eligibility.isAtRiskMs) return false;
@@ -516,10 +544,17 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
   const courseIsActivity = isActivityCourse(selectedCourse);
 
   const pp3LevelStudents = students.filter((student) => matchesEducationLevelFilter(student.gradeLevel, pp3LevelFilter));
-  const pp3RoomOptions = Array.from(new Set(pp3LevelStudents.map((s) => s.room).filter(Boolean)))
-    .sort((a, b) => a.localeCompare(b, 'th'));
+  const pp3RoomOptions = dedupeTimetableRooms([
+    pp3LevelStudents.map((s) => canonicalSchoolRoom(s.gradeLevel, s.room)).filter(Boolean),
+  ]).sort((a, b) => a.localeCompare(b, 'th', { numeric: true }));
   const pp3EligibleStudents = pp3LevelStudents.filter((student) => {
-    if (pp3RoomFilter !== 'all' && student.room !== pp3RoomFilter) return false;
+    if (
+      pp3RoomFilter !== 'all' &&
+      !isSameTimetableRoom(canonicalSchoolRoom(student.gradeLevel, student.room), pp3RoomFilter) &&
+      !isSameTimetableRoom(student.room, pp3RoomFilter)
+    ) {
+      return false;
+    }
     if (!normalizedStudentSearch) return true;
     return [
       student.studentIdNumber,
@@ -532,10 +567,17 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
   });
 
   const onetLevelStudents = students.filter((student) => matchesEducationLevelFilter(student.gradeLevel, onetLevelFilter));
-  const onetRoomOptions = Array.from(new Set(onetLevelStudents.map((s) => s.room).filter(Boolean)))
-    .sort((a, b) => a.localeCompare(b, 'th'));
+  const onetRoomOptions = dedupeTimetableRooms([
+    onetLevelStudents.map((s) => canonicalSchoolRoom(s.gradeLevel, s.room)).filter(Boolean),
+  ]).sort((a, b) => a.localeCompare(b, 'th', { numeric: true }));
   const onetEligibleStudents = onetLevelStudents.filter((student) => {
-    if (onetRoomFilter !== 'all' && student.room !== onetRoomFilter) return false;
+    if (
+      onetRoomFilter !== 'all' &&
+      !isSameTimetableRoom(canonicalSchoolRoom(student.gradeLevel, student.room), onetRoomFilter) &&
+      !isSameTimetableRoom(student.room, onetRoomFilter)
+    ) {
+      return false;
+    }
     if (!normalizedStudentSearch) return true;
     return [
       student.studentIdNumber,

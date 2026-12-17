@@ -21,6 +21,7 @@ import {
   Download,
 } from 'lucide-react';
 import { getLocalDateString } from '../lib/date';
+import { studentMatchesRoomOrGrade } from '../lib/timetableRoomMatch';
 
 interface WeeklyAttendanceGridProps {
   students: Student[];
@@ -124,13 +125,13 @@ export const WeeklyAttendanceGrid: React.FC<WeeklyAttendanceGridProps> = ({
       : null;
 
     return students.filter((s) => {
-      if (classFilter !== 'all' && s.room !== classFilter && s.gradeLevel !== classFilter) {
+      if (classFilter !== 'all' && !studentMatchesRoomOrGrade(s, classFilter)) {
         return false;
       }
       if (selectedCourse) {
         if (enrolledSet) {
           if (!enrolledSet.has(s.id)) return false;
-        } else if (selectedCourse.room && s.room !== selectedCourse.room) {
+        } else if (selectedCourse.room && !studentMatchesRoomOrGrade(s, selectedCourse.room)) {
           return false;
         }
       }

@@ -20,6 +20,11 @@ import {
   getCourseType,
   inferCourseLearningArea,
 } from './courseClassification';
+import {
+  canonicalSchoolRoom,
+  extractShortThaiGradePrefix,
+  normalizeThaiGradeLevel,
+} from './timetableRoomMatch';
 
 export type ManagedImportEntity =
   | 'students'
@@ -666,6 +671,8 @@ export function validateAndParseMappedRows(
       const gender = rawGender.includes('fe') || rawGender === 'หญิง' || rawGender === 'f' ? 'female' : 'male';
       const parsedDob = normalizeSpreadsheetDate(rawDob) || '2010-01-01';
       const parsedGpa = rawGpa !== '' ? Math.min(4, Math.max(0, Number(Number(rawGpa).toFixed(2)))) : 0;
+      const normalizedGradeLevel = normalizeThaiGradeLevel(gradeLevel) || gradeLevel;
+      const normalizedRoom = canonicalSchoolRoom(normalizedGradeLevel, room) || room;
 
       const record: Student = {
         id: `stu-imp-${Date.now()}-${idx}`,
@@ -678,8 +685,8 @@ export function validateAndParseMappedRows(
         lastNameEn: getVal(row, 'lastNameEn') || lastNameTh,
         gender,
         dateOfBirth: parsedDob,
-        gradeLevel,
-        room,
+        gradeLevel: normalizedGradeLevel,
+        room: normalizedRoom,
         gpa: parsedGpa,
         status: 'active',
         avatarUrl: gender === 'female'
@@ -750,7 +757,15 @@ export function validateAndParseMappedRows(
         positionTitle: getVal(row, 'positionTitle') || 'ครูผู้สอน',
         academicStanding: getVal(row, 'academicStanding') || 'ครู',
         teacherLicenseNo: getVal(row, 'teacherLicenseNo') || 'รอระบุ',
-        homeroomClasses: homeroomRaw ? homeroomRaw.split(/[;,]/).map((s) => s.trim()).filter(Boolean) : [],
+        homeroomClasses: homeroomRaw
+          ? Array.from(new Set(
+              homeroomRaw
+                .split(/[;,]/)
+                .map((s) => s.trim())
+                .filter(Boolean)
+                .map((s) => (extractShortThaiGradePrefix(s) ? canonicalSchoolRoom('', s) || s : s))
+            ))
+          : [],
         teachingGrades: [],
         teachingSubjects: [],
         paPortfolio: [],

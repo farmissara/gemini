@@ -31,6 +31,7 @@ import { addCalendarDays, BangkokClockSnapshot, getTimetableSlotActivityStatus }
 import { formatSemesterLabel } from '../../lib/schoolSettings';
 import { shouldShowCourseCredits } from '../../lib/moeGrading';
 import { formatSlotTeachersDisplay, getSlotTeachers, normalizeTeacherName } from '../../lib/timetableTeachers';
+import { normalizeTimetableRoomKey } from '../../lib/timetableRoomMatch';
 import { getTimetableSlotCardStyle } from '../../lib/timetableColors';
 import { CourseTeacherOption } from '../../lib/courseTeacherFilter';
 import { GoogleCalendarSyncModal } from '../../components/GoogleCalendarSyncModal';
@@ -724,7 +725,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                       </select>
                     </label>
                     <label className="space-y-1 text-[10px] text-[var(--color-text-muted)]">
-                      {terms.group}
+                      {terms.groupSub}
                       <select
                         value={editSlotDraft.classRoom}
                         onChange={(event) => setEditSlotDraft((previous) => previous
@@ -806,7 +807,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
               ) : (
                 <div className="space-y-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-3">
                   <div className="flex justify-between">
-                    <span className="text-[var(--color-text-muted)]">{terms.group}:</span>
+                    <span className="text-[var(--color-text-muted)]">{terms.groupSub}:</span>
                     <span className="font-bold text-[var(--color-text-title)]">{selectedSlotForDetail.classRoom}</span>
                   </div>
                   <div className="flex justify-between gap-2">
@@ -1098,16 +1099,16 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
               {/* Classroom destination & Color tag */}
               <div className="space-y-3">
                 <div>
-                  <label className="block text-[var(--color-text-body)] mb-1 font-semibold">{isSchool ? 'ห้องเรียนผู้เรียน' : `${terms.group}เป้าหมาย`}</label>
+                  <label className="block text-[var(--color-text-body)] mb-1 font-semibold">{isSchool ? 'ห้องเรียนผู้เรียน' : `${terms.groupSub}เป้าหมาย`}</label>
                   <select
                     required
                     value={newClassRoom}
                     onChange={(e) => setNewClassRoom(e.target.value)}
                     className="w-full bg-[var(--color-card-subtle)] border border-[var(--color-border)] rounded-xl p-2.5 text-[var(--color-text-title)] font-bold"
                   >
-                    <option value="">เลือก{terms.group}ปลายทาง</option>
+                    <option value="">เลือก{terms.groupSub}ปลายทาง</option>
                     {(activeScheduleFilters?.gradeLevel
-                      ? uniqueClassRooms.filter((room) => gradeRooms.get(activeScheduleFilters.gradeLevel)?.has(normalizeTeacherName(room)))
+                      ? uniqueClassRooms.filter((room) => gradeRooms.get(activeScheduleFilters.gradeLevel)?.has(normalizeTimetableRoomKey(room)))
                       : uniqueClassRooms
                     ).map((room) => (
                       <option key={room} value={room}>{room}</option>
@@ -1135,7 +1136,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                   .filter(Boolean)
                   .join(' · ') || 'ตารางที่กรอง'
               : selectedClassRoom === ALL_CLASSROOMS
-                ? `ทุก${terms.group} (${uniqueClassRooms.length})`
+                ? `ทุก${terms.groupSub} (${uniqueClassRooms.length})`
                 : selectedClassRoom || terms.operationsTitle
           }
           defaultStartDate={calendarWeekStart}
@@ -1160,8 +1161,8 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
                   .filter(Boolean)
                   .join(' · ') || 'ตารางที่กรอง'
               : selectedClassRoom === ALL_CLASSROOMS
-                ? `ทุก${terms.group} (${uniqueClassRooms.length})`
-                : selectedClassRoom || `ทุก${terms.group}`
+                ? `ทุก${terms.groupSub} (${uniqueClassRooms.length})`
+                : selectedClassRoom || `ทุก${terms.groupSub}`
           }
           onImportSlots={async (importedSlots) => {
             if (onImportSlots) {
@@ -1222,7 +1223,7 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
       >
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="space-y-1 text-xs font-semibold">
-            <span>{terms.groupSub}</span>
+            <span>{terms.group}</span>
             <select
               value={scheduleFilterDraft.gradeLevel}
               onChange={(event) => setScheduleFilterDraft((previous) => ({
@@ -1232,20 +1233,20 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
               }))}
               className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-2 text-[var(--color-text-title)]"
             >
-              <option value="">ทุก{terms.groupSub}</option>
+              <option value="">ทุก{terms.group}</option>
               {gradeLevels.map((gradeLevel) => (
                 <option key={gradeLevel} value={gradeLevel}>
-                  {gradeLevel === UNASSIGNED_GRADE_LEVEL ? `ไม่ระบุ${terms.groupSub}` : gradeLevel}
+                  {gradeLevel === UNASSIGNED_GRADE_LEVEL ? `ไม่ระบุ${terms.group}` : gradeLevel}
                 </option>
               ))}
             </select>
             <span className="block text-[10px] font-normal text-[var(--color-text-muted)]">
-              {terms.group}ที่ไม่มี{terms.member}ผูก{terms.groupSub}จะแสดงเป็น “ไม่ระบุ{terms.groupSub}”
+              {terms.groupSub}ที่ไม่มี{terms.member}ผูก{terms.group}จะแสดงเป็น “ไม่ระบุ{terms.group}”
             </span>
           </label>
 
           <label className="space-y-1 text-xs font-semibold">
-            <span>{terms.group}</span>
+            <span>{terms.groupSub}</span>
             <select
               value={scheduleFilterDraft.classRoom}
               onChange={(event) => setScheduleFilterDraft((previous) => ({
@@ -1255,10 +1256,10 @@ export const TimetableModals: React.FC<TimetableModalsProps> = ({
               className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-3 py-2 text-[var(--color-text-title)]"
             >
               <option value="">
-                {scheduleFilterDraft.gradeLevel ? `ทุก${terms.group}ใน${terms.groupSub}` : `ทุก${terms.group}`}
+                {scheduleFilterDraft.gradeLevel ? `ทุก${terms.groupSub}ใน${terms.group}` : `ทุก${terms.groupSub}`}
               </option>
               {(scheduleFilterDraft.gradeLevel
-                ? uniqueClassRooms.filter((room) => gradeRooms.get(scheduleFilterDraft.gradeLevel)?.has(normalizeTeacherName(room)))
+                ? uniqueClassRooms.filter((room) => gradeRooms.get(scheduleFilterDraft.gradeLevel)?.has(normalizeTimetableRoomKey(room)))
                 : uniqueClassRooms
               ).map((room) => (
                 <option key={room} value={room}>{room}</option>

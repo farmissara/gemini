@@ -23,6 +23,13 @@ import {
 } from 'lucide-react';
 import { BaseModal } from '../common/BaseModal';
 import { useOrgTerminology } from '../../hooks/useOrgTerminology';
+import {
+  canonicalSchoolRoom,
+  dedupeTimetableRooms,
+  isSameThaiGradeLevel,
+  isSameTimetableRoom,
+  normalizeThaiGradeLevel,
+} from '../../lib/timetableRoomMatch';
 
 interface StudentPromotionModalProps {
   isOpen: boolean;
@@ -50,11 +57,15 @@ export const StudentPromotionModal: React.FC<StudentPromotionModalProps> = ({
   const { isSchool, terms } = useOrgTerminology('th');
   // Extract distinct grade levels and rooms from existing students
   const availableGrades = useMemo(() => {
-    const set = new Set<string>();
+    const map = new Map<string, string>();
     students.forEach((s) => {
-      if (s.gradeLevel) set.add(s.gradeLevel.trim());
+      const raw = (s.gradeLevel || '').trim();
+      if (!raw) return;
+      const normalized = normalizeThaiGradeLevel(raw) || raw;
+      const key = normalized.toLocaleLowerCase();
+      if (!map.has(key)) map.set(key, normalized);
     });
-    return Array.from(set).sort();
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b, 'th', { numeric: true }));
   }, [students]);
 
   const [selectedSourceGrade, setSelectedSourceGrade] = useState<string>(
@@ -76,13 +87,13 @@ export const StudentPromotionModal: React.FC<StudentPromotionModalProps> = ({
 
   // Available rooms for selected grade
   const availableRoomsForGrade = useMemo(() => {
-    const rooms = new Set<string>();
-    students
-      .filter((s) => s.gradeLevel === selectedSourceGrade)
-      .forEach((s) => {
-        if (s.room) rooms.add(s.room.trim());
-      });
-    return Array.from(rooms).sort();
+    const rooms = students
+      .filter((s) => isSameThaiGradeLevel(s.gradeLevel, selectedSourceGrade))
+      .map((s) => canonicalSchoolRoom(s.gradeLevel, s.room))
+      .filter(Boolean);
+    return dedupeTimetableRooms([rooms]).sort((a, b) =>
+      a.localeCompare(b, 'th', { numeric: true, sensitivity: 'base' })
+    );
   }, [students, selectedSourceGrade]);
 
   // Update target grade whenever source grade changes
@@ -99,8 +110,11 @@ export const StudentPromotionModal: React.FC<StudentPromotionModalProps> = ({
   // Active students in the chosen source grade/room
   const sourceStudents = useMemo(() => {
     return students.filter((s) => {
-      const matchGrade = s.gradeLevel === selectedSourceGrade;
-      const matchRoom = selectedSourceRoom === 'all' || s.room === selectedSourceRoom;
+      const matchGrade = isSameThaiGradeLevel(s.gradeLevel, selectedSourceGrade);
+      const matchRoom =
+        selectedSourceRoom === 'all' ||
+        isSameTimetableRoom(canonicalSchoolRoom(s.gradeLevel, s.room), selectedSourceRoom) ||
+        isSameTimetableRoom(s.room, selectedSourceRoom);
       const matchStatus = s.status === 'active' || s.status === 'transferred_in';
       const matchSearch =
         !searchTerm.trim() ||
@@ -177,15 +191,19 @@ export const StudentPromotionModal: React.FC<StudentPromotionModalProps> = ({
           gradeLevel: isSchool ? 'สำเร็จการศึกษา (Graduated)' : 'สำเร็จหลักสูตร / สิ้นสุดรอบ (Completed)',
         };
       } else if (action === 'repeat') {
+        const repeatGrade = normalizeThaiGradeLevel(s.gradeLevel) || s.gradeLevel;
+        const rawRepeatRoom = override.targetRoom?.trim() || s.room;
         return {
           ...s,
-          // Stays in same grade
-          room: override.targetRoom?.trim() || s.room,
+          gradeLevel: repeatGrade,
+          room: canonicalSchoolRoom(repeatGrade, rawRepeatRoom) || rawRepeatRoom,
         };
       } else {
         // Normal promote
-        const nextG = override.targetGrade?.trim() || targetGrade.trim() || defaultNext.nextGrade;
-        const nextR = override.targetRoom?.trim() || targetRoom.trim() || getNextRoom(s.room);
+        const rawNextG = override.targetGrade?.trim() || targetGrade.trim() || defaultNext.nextGrade;
+        const nextG = normalizeThaiGradeLevel(rawNextG) || rawNextG;
+        const rawNextR = override.targetRoom?.trim() || targetRoom.trim() || getNextRoom(s.room);
+        const nextR = canonicalSchoolRoom(nextG, rawNextR) || rawNextR;
         return {
           ...s,
           gradeLevel: nextG,

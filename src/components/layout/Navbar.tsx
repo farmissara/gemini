@@ -40,6 +40,7 @@ import {
   useLiveIslandTelemetry,
   type QuickWarpTarget,
 } from './QuickWarpHud';
+import { EmergencySOSButton } from '../../features/emergency/EmergencySOSButton';
 
 interface NavbarProps {
   currentTab?: string;
@@ -96,6 +97,8 @@ interface NavbarProps {
   isGameViewActive?: boolean;
   onToggleGameView?: () => void;
   organizationType?: OrganizationType;
+  emergencyOpenCount?: number;
+  onOpenEmergencyIncident?: (incidentId: string) => void;
 }
 
 const buildInitialsAvatar = (name?: string) => {
@@ -152,6 +155,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   canWarpIsland = false,
   onQuickWarp,
   organizationType,
+  emergencyOpenCount = 0,
+  onOpenEmergencyIncident,
 }) => {
   const [isToolsMenuOpen, setIsToolsMenuOpen] = useState(false);
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
@@ -394,6 +399,19 @@ export const Navbar: React.FC<NavbarProps> = ({
             showEnergy={isIslandActive}
             onWarpToIsland={!isIslandActive && onQuickWarp ? () => onQuickWarp('island') : undefined}
             className="hidden sm:inline-flex"
+          />
+        )}
+
+        {!focusMode && currentUser && activeSchool?.id && canAccessSchoolOperations && (
+          <EmergencySOSButton
+            variant="navbar"
+            lang={lang}
+            currentUser={currentUser}
+            activeSchool={activeSchool}
+            students={students}
+            teachers={teachers}
+            openCaseCount={emergencyOpenCount}
+            onOpenActiveCase={onOpenEmergencyIncident}
           />
         )}
 

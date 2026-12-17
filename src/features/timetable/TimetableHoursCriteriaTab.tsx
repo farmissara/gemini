@@ -89,7 +89,7 @@ export const TimetableHoursCriteriaTab: React.FC<TimetableHoursCriteriaTabProps>
                 <td colSpan={showCreditsColumn ? 9 : 8} className="p-8 text-center text-xs text-[var(--color-text-muted)]">
                   {isSchool
                     ? 'ยังไม่มีการจัดตารางสอนสำหรับห้องนี้ กดปุ่ม "+ เพิ่มคาบเรียน" เพื่อเริ่มต้นจัดตาราง'
-                    : `ยังไม่มีการจัด${terms.operationsTitle}สำหรับ${terms.group}นี้ กดปุ่ม "+ เพิ่ม${terms.periodUnit}" เพื่อเริ่มต้นจัดตาราง`}
+                    : `ยังไม่มีการจัด${terms.operationsTitle}สำหรับ${terms.groupSub}นี้ กดปุ่ม "+ เพิ่ม${terms.periodUnit}" เพื่อเริ่มต้นจัดตาราง`}
                 </td>
               </tr>
             ) : (

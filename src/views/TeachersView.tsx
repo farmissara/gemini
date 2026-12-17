@@ -52,12 +52,15 @@ import { StaffOrganizationView } from './StaffOrganizationView';
 import { getTeacherDuplicateReasons } from '../lib/duplicateRecords';
 import { DEFAULT_STAFF_POSITION_OPTIONS } from '../lib/schoolSettings';
 import { useSchoolCustomPresets } from '../lib/schoolCustomPresets';
+import { ALL_GRADE_LEVELS } from '../data/studentAcademicData';
 import { getModuleTone } from '../lib/moduleTheme';
 import {
   canonicalSchoolRoom,
   dedupeTimetableRooms,
+  extractShortThaiGradePrefix,
+  isSameThaiGradeLevel,
   isSameTimetableRoom,
-  normalizeTimetableRoomKey,
+  normalizeThaiGradeLevel,
 } from '../lib/timetableRoomMatch';
 import { loadStaffInviteRpcSql, saveTeachersToDb } from '../lib/supabase';
 import { emitAppToast } from '../components/common/ToastProvider';
@@ -265,13 +268,60 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
       setPositionFilter(newTitle);
     }
   };
+  const normalizeTeacherHomeroomLabel = (rawRoom: string): string => {
+    const trimmed = rawRoom.normalize('NFC').trim();
+    if (!trimmed) return '';
+    if (extractShortThaiGradePrefix(trimmed)) {
+      return canonicalSchoolRoom('', trimmed) || trimmed;
+    }
+    return trimmed;
+  };
+  const dedupeTeacherHomerooms = (rooms: string[] | undefined): string[] => {
+    const result: string[] = [];
+    for (const rawRoom of rooms || []) {
+      const normalized = normalizeTeacherHomeroomLabel(rawRoom);
+      if (!normalized) continue;
+      if (!result.some((existing) => isSameTimetableRoom(existing, normalized))) {
+        result.push(normalized);
+      }
+    }
+    return result;
+  };
+  const dedupeTeacherGrades = (grades: string[] | undefined): string[] => {
+    const result: string[] = [];
+    for (const rawGrade of grades || []) {
+      const trimmed = (rawGrade || '').normalize('NFC').trim();
+      if (!trimmed) continue;
+      const normalized = normalizeThaiGradeLevel(trimmed) || trimmed;
+      if (
+        !result.some(
+          (existing) =>
+            isSameThaiGradeLevel(existing, normalized) ||
+            existing.toLocaleLowerCase() === normalized.toLocaleLowerCase()
+        )
+      ) {
+        result.push(normalized);
+      }
+    }
+    return result;
+  };
   const studentHomeroomOptions = dedupeTimetableRooms([
     students.map((student) => canonicalSchoolRoom(student.gradeLevel, student.room)),
+    presets.roomOptions,
   ]);
   const homeroomClassOptions = dedupeTimetableRooms([
     teachers.flatMap((t) => t.homeroomClasses || []),
     studentHomeroomOptions,
   ]).sort((a, b) => a.localeCompare(b, 'th'));
+  const teachingGradeSuggestions = useMemo(
+    () =>
+      dedupeTeacherGrades([
+        ...ALL_GRADE_LEVELS.map((g) => g.value),
+        ...presets.gradeLevels,
+        ...students.map((s) => s.gradeLevel),
+      ]),
+    [presets.gradeLevels, students]
+  );
 
   const filteredTeachers = teachers.filter((t) => {
     const q = searchTerm.toLowerCase();
@@ -413,11 +463,8 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
       const updated: Teacher = {
         ...editingTeacher,
         ...formData,
-        homeroomClasses: Array.from(new Set(
-          (formData.homeroomClasses || [])
-            .map((room) => normalizeTimetableRoomKey(room))
-            .filter(Boolean)
-        )),
+        homeroomClasses: dedupeTeacherHomerooms(formData.homeroomClasses),
+        teachingGrades: dedupeTeacherGrades(formData.teachingGrades),
         reportsToTeacherId,
         positionTitle: formData.positionTitle?.trim() || '',
         fullNameTh: validatedFullNameTh,
@@ -440,9 +487,9 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
           }
           setShowAddModal(false);
           setEditingTeacher(null);
-          emitAppToast({ tone: 'success', message: 'บันทึกข้อมูลครูประจำชั้นสำเร็จ' });
+          emitAppToast({ tone: 'success', message: 'บันทึกข้อมูลครู/บุคลากรสำเร็จ' });
         } catch (error) {
-          const message = error instanceof Error ? error.message : 'บันทึกข้อมูลครูประจำชั้นไม่สำเร็จ';
+          const message = error instanceof Error ? error.message : 'บันทึกข้อมูลครู/บุคลากรไม่สำเร็จ';
           setFormError(message);
           emitAppToast({ tone: 'error', message });
         }
@@ -483,12 +530,8 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
         department: formData.department?.trim() || departments[0] || 'ฝ่ายบริหารงานทั่วไป',
         teacherLicenseNo: formData.teacherLicenseNo?.trim() || '',
         teachingSubjects: formData.teachingSubjects || [],
-        homeroomClasses: Array.from(new Set(
-          (formData.homeroomClasses || [])
-            .map((room) => normalizeTimetableRoomKey(room))
-            .filter(Boolean)
-        )),
-        teachingGrades: formData.teachingGrades || [],
+        homeroomClasses: dedupeTeacherHomerooms(formData.homeroomClasses),
+        teachingGrades: dedupeTeacherGrades(formData.teachingGrades),
         isSchoolAdmin: Boolean(formData.isSchoolAdmin),
         teachingExperienceYears: experience,
         otherSkills: formData.otherSkills || [],
@@ -1232,6 +1275,31 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                     )}
                   </div>
 
+                  {isSchoolOrg && (teacher.teachingGrades || []).filter((g) => Boolean(g?.trim())).length > 0 && (
+                    <div className="flex items-start gap-1.5">
+                      <GraduationCap className="w-3.5 h-3.5 text-[var(--color-primary-text)] shrink-0 mt-0.5" />
+                      <div className="flex flex-wrap items-center gap-1 min-w-0">
+                        <span className="text-[11px] font-semibold text-[var(--color-text-muted)]">สอนชั้น:</span>
+                        {(teacher.teachingGrades || [])
+                          .filter((g) => Boolean(g?.trim()))
+                          .slice(0, 3)
+                          .map((grade, idx) => (
+                            <span
+                              key={`${grade}-${idx}`}
+                              className="inline-flex items-center rounded-md border border-[var(--color-border)] bg-[var(--color-card-subtle)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--color-text-body)]"
+                            >
+                              {grade}
+                            </span>
+                          ))}
+                        {(teacher.teachingGrades || []).filter((g) => Boolean(g?.trim())).length > 3 && (
+                          <span className="text-[10px] font-semibold text-[var(--color-text-muted)]">
+                            +{(teacher.teachingGrades || []).filter((g) => Boolean(g?.trim())).length - 3}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
                   {(teacher.major.trim() || teacher.minor?.trim() || typeof teacher.teachingExperienceYears === 'number') && (
                     <div className="p-2 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] space-y-1">
                       {teacher.major.trim() && (
@@ -1296,7 +1364,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                 <tr>
                   <th className="px-4 py-3">{isSchoolOrg ? 'ครูผู้สอน' : orgLeaderShort}</th>
                   <th className="px-4 py-3">{isSchoolOrg ? 'ครูประจำชั้น / ที่ปรึกษา' : `${orgTerms.groupSub}ที่ดูแล`}</th>
-                  <th className="px-4 py-3">{orgTerms.group}</th>
+                  <th className="px-4 py-3">{isSchoolOrg ? 'กลุ่มสาระ / ฝ่ายงาน' : orgTerms.group}</th>
                   <th className="px-4 py-3">{isSchoolOrg ? 'วิชาเอก / โท' : 'ความเชี่ยวชาญ'}</th>
                   <th className="px-4 py-3">ตำแหน่ง</th>
                   <th className="px-4 py-3">{isSchoolOrg ? 'วิทยฐานะ (ว.PA)' : 'ระดับ / สัญญาจ้าง'}</th>
@@ -1603,7 +1671,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                         </div>
                       </div>
                       <div>
-                        <span className="text-[var(--color-text-muted)] block">{orgTerms.group}:</span>
+                        <span className="text-[var(--color-text-muted)] block">{isSchoolOrg ? 'กลุ่มสาระ / ฝ่ายงาน:' : `${orgTerms.group}:`}</span>
                         <span className="font-semibold text-[var(--color-text-title)]">{selectedTeacherForDetail.department}</span>
                       </div>
                       <div>
@@ -2205,12 +2273,12 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                   </datalist>
                 </div>
                 <div>
-                  <label className="block text-[var(--color-text-title)] font-bold mb-1">{orgTerms.group}</label>
+                  <label className="block text-[var(--color-text-title)] font-bold mb-1">{isSchoolOrg ? 'กลุ่มสาระ / ฝ่ายงาน' : orgTerms.group}</label>
                   <input
                     list="teacher-departments"
                     value={formData.department || ''}
                     onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-                    placeholder={`เลือกหรือพิมพ์${orgTerms.group}`}
+                    placeholder={isSchoolOrg ? 'เลือกหรือพิมพ์กลุ่มสาระ / ฝ่ายงาน' : `เลือกหรือพิมพ์${orgTerms.group}`}
                     className="w-full px-3 py-2 text-xs rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)]"
                   />
                   <datalist id="teacher-departments">
@@ -2393,30 +2461,30 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                       onKeyDown={(e) => {
                         if (e.key !== 'Enter') return;
                         e.preventDefault();
-                        const value = homeroomInput.trim();
-                        if (!value) return;
+                        const normalized = normalizeTeacherHomeroomLabel(homeroomInput);
+                        if (!normalized) return;
                         const existing = formData.homeroomClasses || [];
-                        if (!existing.some((cls) => isSameTimetableRoom(cls, value))) {
-                          setFormData({ ...formData, homeroomClasses: [...existing, value] });
+                        if (!existing.some((cls) => isSameTimetableRoom(cls, normalized))) {
+                          setFormData({ ...formData, homeroomClasses: [...existing, normalized] });
                         }
                         setHomeroomInput('');
                       }}
-                      placeholder={isSchoolOrg ? 'เช่น ป.1/1 แล้วกดเพิ่ม' : `ระบุ${orgTerms.groupSub}แล้วกดเพิ่ม`}
+                      placeholder={isSchoolOrg ? 'เช่น ป.1/1, ม.4/1 แล้วกดเพิ่ม' : `ระบุ${orgTerms.groupSub}แล้วกดเพิ่ม`}
                       className="min-w-0 flex-1 px-3 py-2 text-xs rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)]"
                     />
                     <datalist id="teacher-homeroom-room-suggestions">
-                      {studentHomeroomOptions.map((room) => (
+                      {homeroomClassOptions.map((room) => (
                         <option key={room} value={room} />
                       ))}
                     </datalist>
                     <button
                       type="button"
                       onClick={() => {
-                        const value = homeroomInput.trim();
-                        if (!value) return;
+                        const normalized = normalizeTeacherHomeroomLabel(homeroomInput);
+                        if (!normalized) return;
                         const existing = formData.homeroomClasses || [];
-                        if (!existing.some((cls) => isSameTimetableRoom(cls, value))) {
-                          setFormData({ ...formData, homeroomClasses: [...existing, value] });
+                        if (!existing.some((cls) => isSameTimetableRoom(cls, normalized))) {
+                          setFormData({ ...formData, homeroomClasses: [...existing, normalized] });
                         }
                         setHomeroomInput('');
                       }}
@@ -2425,6 +2493,11 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                       เพิ่ม
                     </button>
                   </div>
+                  {isSchoolOrg && (
+                    <p className="mt-1 text-[10px] text-[var(--color-text-muted)]">
+                      ระบุเฉพาะห้องเรียนที่เป็นครูประจำชั้น/ที่ปรึกษา (เช่น ป.1/1, ม.4/1)
+                    </p>
+                  )}
                   <div className="mt-1 flex flex-wrap gap-1">
                     {(formData.homeroomClasses || []).map((room, idx) => (
                       <span key={`${room}-${idx}`} className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-1 text-emerald-900 dark:text-emerald-200 font-semibold">
@@ -2442,17 +2515,53 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                   <div className="flex gap-2">
                     <input
                       type="text"
+                      list="teacher-grade-level-suggestions"
                       value={gradeInput}
                       onChange={(e) => setGradeInput(e.target.value)}
-                      placeholder={isSchoolOrg ? 'พิมพ์ระดับชั้นแล้วกดเพิ่ม' : `พิมพ์${orgTerms.group}แล้วกดเพิ่ม`}
+                      onKeyDown={(e) => {
+                        if (e.key !== 'Enter') return;
+                        e.preventDefault();
+                        const trimmed = gradeInput.trim();
+                        if (!trimmed) return;
+                        const normalized = isSchoolOrg ? (normalizeThaiGradeLevel(trimmed) || trimmed) : trimmed;
+                        const existing = formData.teachingGrades || [];
+                        if (
+                          !existing.some(
+                            (g) =>
+                              isSameThaiGradeLevel(g, normalized) ||
+                              g.toLocaleLowerCase() === normalized.toLocaleLowerCase()
+                          )
+                        ) {
+                          setFormData({ ...formData, teachingGrades: [...existing, normalized] });
+                        }
+                        setGradeInput('');
+                      }}
+                      placeholder={isSchoolOrg ? 'เช่น ม.4 หรือ ประถมศึกษาปีที่ 1' : `พิมพ์${orgTerms.group}แล้วกดเพิ่ม`}
                       className="min-w-0 flex-1 px-3 py-2 text-xs rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)]"
                     />
+                    {isSchoolOrg && (
+                      <datalist id="teacher-grade-level-suggestions">
+                        {teachingGradeSuggestions.map((grade) => (
+                          <option key={grade} value={grade} />
+                        ))}
+                      </datalist>
+                    )}
                     <button
                       type="button"
                       onClick={() => {
-                        const value = gradeInput.trim();
-                        if (!value) return;
-                        setFormData({ ...formData, teachingGrades: [...(formData.teachingGrades || []), value] });
+                        const trimmed = gradeInput.trim();
+                        if (!trimmed) return;
+                        const normalized = isSchoolOrg ? (normalizeThaiGradeLevel(trimmed) || trimmed) : trimmed;
+                        const existing = formData.teachingGrades || [];
+                        if (
+                          !existing.some(
+                            (g) =>
+                              isSameThaiGradeLevel(g, normalized) ||
+                              g.toLocaleLowerCase() === normalized.toLocaleLowerCase()
+                          )
+                        ) {
+                          setFormData({ ...formData, teachingGrades: [...existing, normalized] });
+                        }
                         setGradeInput('');
                       }}
                       className="px-3 py-2 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] font-semibold cursor-pointer"
@@ -2460,6 +2569,11 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                       เพิ่ม
                     </button>
                   </div>
+                  {isSchoolOrg && (
+                    <p className="mt-1 text-[10px] text-[var(--color-text-muted)]">
+                      ระบุระดับชั้นที่เข้าสอน (คนละส่วนกับห้องประจำชั้นและกลุ่มสาระ)
+                    </p>
+                  )}
                   <div className="mt-1 flex flex-wrap gap-1">
                     {(formData.teachingGrades || []).map((grade, idx) => (
                       <span key={`${grade}-${idx}`} className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-border)] px-2 py-1">
@@ -2778,7 +2892,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
         isOpen={showStaffMetaModal}
         onClose={() => setShowStaffMetaModal(false)}
         title={isSchoolOrg ? 'จัดการกลุ่มสาระ ฝ่ายงาน และวิทยฐานะ (Admin กำหนดเองได้)' : `จัดการ${orgTerms.group} และระดับตำแหน่ง (Admin กำหนดเองได้)`}
-        subtitle={`เพิ่มหรือลบรายชื่อ${orgTerms.group} และระดับตำแหน่งที่ใช้ใน${orgTerms.orgUnit} (สำหรับตำแหน่งบุคลากร จัดการได้ที่ปุ่ม "ตั้งค่าตำแหน่งบุคลากร")`}
+        subtitle={`เพิ่มหรือลบรายชื่อ${isSchoolOrg ? 'กลุ่มสาระ / ฝ่ายงาน' : orgTerms.group} และระดับตำแหน่งที่ใช้ใน${orgTerms.orgUnit} (สำหรับตำแหน่งบุคลากร จัดการได้ที่ปุ่ม "ตั้งค่าตำแหน่งบุคลากร")`}
         icon={<Building2 className="w-4 h-4 text-[var(--color-primary-text)]" />}
         maxWidthClass="max-w-2xl"
         heightClass="max-h-[90vh]"
@@ -2788,13 +2902,13 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
 
             {/* Departments */}
             <div className="space-y-2">
-              <div className="font-bold text-[var(--color-text-title)]">1. {orgTerms.group} ({departments.length})</div>
+              <div className="font-bold text-[var(--color-text-title)]">1. {isSchoolOrg ? 'กลุ่มสาระ / ฝ่ายงาน' : orgTerms.group} ({departments.length})</div>
               <div className="flex gap-2">
                 <input
                   type="text"
                   value={newDepartmentInput}
                   onChange={(e) => setNewDepartmentInput(e.target.value)}
-                  placeholder={`เพิ่ม${orgTerms.group}ใหม่`}
+                  placeholder={isSchoolOrg ? 'เพิ่มกลุ่มสาระ / ฝ่ายงานใหม่' : `เพิ่ม${orgTerms.group}ใหม่`}
                   className="flex-1 px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)]"
                 />
                 <button
@@ -2807,7 +2921,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                   }}
                   className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer"
                 >
-                  + เพิ่ม{orgTerms.group}
+                  + เพิ่ม{isSchoolOrg ? 'กลุ่มสาระ / ฝ่ายงาน' : orgTerms.group}
                 </button>
               </div>
               <div className="flex flex-wrap gap-1.5">

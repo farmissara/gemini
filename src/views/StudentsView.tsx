@@ -64,11 +64,15 @@ import { getOrgTerms, normalizeOrganizationType } from '../lib/orgTerminology';
 import { getSupabaseClient, queryStudentsPaginated } from '../lib/supabase';
 import {
   canonicalSchoolRoom,
+  dedupeTimetableRooms,
   extractShortThaiGradePrefix,
   findHomeroomTeachersForRoom,
+  isSameThaiGradeLevel,
+  isSameTimetableRoom,
   normalizeThaiGradeLevel,
+  normalizeTimetableRoomKey,
+  syncRoomPrefixWithGrade,
 } from '../lib/timetableRoomMatch';
-import { normalizeTimetableRoomKey } from '../lib/timetableRoomMatch';
 import {
   formatStudentIdPolicySummary,
   normalizeSchoolStudentIdPolicy,
@@ -826,11 +830,15 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
 
   // Distinct grade levels in active students for filter
   const existingGradeLevels = useMemo(() => {
-    const set = new Set<string>();
+    const map = new Map<string, string>();
     students.forEach((s) => {
-      if (s.gradeLevel) set.add(s.gradeLevel.trim());
+      const raw = (s.gradeLevel || '').trim();
+      if (!raw) return;
+      const normalized = normalizeThaiGradeLevel(raw) || raw;
+      const key = normalized.toLocaleLowerCase();
+      if (!map.has(key)) map.set(key, normalized);
     });
-    return Array.from(set).sort();
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b, 'th', { numeric: true }));
   }, [students]);
 
   // Student form state
@@ -894,57 +902,34 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
 
   const matchesGradeFilterValue = useCallback((gradeLevel: string, filterVal: string) => {
     if (filterVal === 'all') return true;
-    const g = gradeLevel || '';
+    const g = (gradeLevel || '').normalize('NFC').trim();
     if (filterVal === 'cat_kindergarten') {
-      return g.includes('อนุบาล') || g.includes('K.') || g.includes('อ.');
+      return /(?:อนุบาล|อ\s*\.?\s*[1-3]\b|k\s*\.?\s*[1-3]\b)/i.test(g);
     }
     if (filterVal === 'cat_primary') {
-      return g.includes('ประถมศึกษา') || g.includes('P.') || g.includes('ป.');
+      return /(?:ประถม|ป\s*\.?\s*[1-6]\b|p\s*\.?\s*[1-6]\b|grade\s*[1-6]\b)/i.test(g);
     }
     if (filterVal === 'cat_lower_sec') {
-      return (
-        g.includes('มัธยมศึกษาปีที่ 1') ||
-        g.includes('มัธยมศึกษาปีที่ 2') ||
-        g.includes('มัธยมศึกษาปีที่ 3') ||
-        g.includes('M.1') ||
-        g.includes('M.2') ||
-        g.includes('M.3') ||
-        g.includes('ม.1') ||
-        g.includes('ม.2') ||
-        g.includes('ม.3')
-      );
+      return /(?:มัธยม(?:ศึกษาปีที่|ปีที่)?\s*[1-3]\b|ม\s*\.?\s*[1-3]\b|m\s*\.?\s*[1-3]\b|grade\s*[7-9]\b)/i.test(g);
     }
     if (filterVal === 'cat_upper_sec') {
-      return (
-        g.includes('มัธยมศึกษาปีที่ 4') ||
-        g.includes('มัธยมศึกษาปีที่ 5') ||
-        g.includes('มัธยมศึกษาปีที่ 6') ||
-        g.includes('M.4') ||
-        g.includes('M.5') ||
-        g.includes('M.6') ||
-        g.includes('ม.4') ||
-        g.includes('ม.5') ||
-        g.includes('ม.6') ||
-        g.includes('Grade 10') ||
-        g.includes('Grade 11') ||
-        g.includes('Grade 12')
-      );
+      return /(?:มัธยม(?:ศึกษาปีที่|ปีที่)?\s*[4-6]\b|ม\s*\.?\s*[4-6]\b|m\s*\.?\s*[4-6]\b|grade\s*1[0-2]\b)/i.test(g);
     }
-    return g.includes(filterVal) || g === filterVal;
+    return isSameThaiGradeLevel(g, filterVal) || g.includes(filterVal) || g === filterVal;
   }, []);
 
   const availableRooms = useMemo(() => {
-    const set = new Set<string>();
-    students.forEach((s) => {
-      if (!matchesGradeFilterValue(s.gradeLevel || '', gradeFilter)) return;
-      const canonicalRoom = canonicalSchoolRoom(s.gradeLevel, s.room);
-      if (canonicalRoom) set.add(canonicalRoom);
-    });
-    return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+    const rawRooms = students
+      .filter((s) => matchesGradeFilterValue(s.gradeLevel || '', gradeFilter))
+      .map((s) => canonicalSchoolRoom(s.gradeLevel, s.room))
+      .filter(Boolean);
+    return dedupeTimetableRooms([rawRooms]).sort((a, b) =>
+      a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+    );
   }, [students, gradeFilter, matchesGradeFilterValue]);
 
   useEffect(() => {
-    if (roomFilter !== 'all' && !availableRooms.includes(roomFilter)) {
+    if (roomFilter !== 'all' && !availableRooms.some((r) => isSameTimetableRoom(r, roomFilter))) {
       setRoomFilter('all');
     }
   }, [availableRooms, roomFilter]);
@@ -1054,8 +1039,8 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
       const matchesGrade = matchesGradeFilterValue(s.gradeLevel || '', gradeFilter);
       const matchesRoom =
         roomFilter === 'all' ||
-        canonicalSchoolRoom(s.gradeLevel, s.room).toLocaleLowerCase() ===
-          roomFilter.toLocaleLowerCase();
+        isSameTimetableRoom(canonicalSchoolRoom(s.gradeLevel, s.room), roomFilter) ||
+        isSameTimetableRoom(s.room, roomFilter);
 
       let matchesStatus = true;
       if (statusFilter !== 'all') {
@@ -1442,6 +1427,12 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
       setBulkAddError('กรุณาระบุระดับชั้นและห้องเรียน');
       return;
     }
+    const canonicalBulkGrade = normalizeThaiGradeLevel(bulkGradeLevel) || bulkGradeLevel.trim();
+    const canonicalBulkRoom = canonicalSchoolRoom(canonicalBulkGrade, bulkRoom) || bulkRoom.trim();
+    if (extractShortThaiGradePrefix(canonicalBulkGrade) && !canonicalBulkRoom.includes('/')) {
+      setBulkAddError('กรุณาระบุเลขห้องเรียน เช่น 1 หรือ ม.4/1');
+      return;
+    }
 
     let parsedRows: Array<{ studentIdNumber: string; firstNameTh: string; lastNameTh: string; gender: 'male' | 'female' | 'other' }> = [];
     if (bulkMode === 'table') {
@@ -1511,8 +1502,8 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
       lastNameTh: row.lastNameTh,
       gender: row.gender,
       dateOfBirth: '',
-      gradeLevel: bulkGradeLevel.trim(),
-      room: bulkRoom.trim(),
+      gradeLevel: canonicalBulkGrade,
+      room: canonicalBulkRoom,
       status: 'active',
       avatarUrl: '',
       gpa: 0,
@@ -1849,9 +1840,10 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
               </button>
 
               {roomFilter !== 'all' && teachers.length > 0 && (() => {
+                const gradeForRoom = gradeFilter === 'all' || gradeFilter.startsWith('cat_') ? '' : gradeFilter;
                 const resolved = findHomeroomTeachersForRoom(
                   teachers,
-                  canonicalSchoolRoom(gradeFilter, roomFilter)
+                  canonicalSchoolRoom(gradeForRoom, roomFilter)
                 );
                 return (
                   <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 dark:text-emerald-200">
@@ -1904,36 +1896,6 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                   </button>
                 )}
               </div>
-            </div>
-
-            <div className="p-3.5 rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30">
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <span className="text-xs font-bold text-[var(--color-text-title)]">
-                  ครูประจำชั้น
-                </span>
-                <span className="text-[10px] text-[var(--color-text-muted)]">
-                  ตั้งในข้อมูลครูผู้สอน
-                </span>
-              </div>
-              {(() => {
-                const roomLabel = canonicalSchoolRoom(formData.gradeLevel, formData.room);
-                const matchedTeachers = findHomeroomTeachersForRoom(
-                  teachers,
-                  roomLabel
-                );
-                if (matchedTeachers.length > 0) {
-                  return (
-                    <div className="text-xs font-bold text-emerald-800 dark:text-emerald-200">
-                      {matchedTeachers.map((teacher) => teacher.fullNameTh).join(', ')}
-                    </div>
-                  );
-                }
-                return (
-                  <div className="text-xs font-semibold text-amber-700 dark:text-amber-300">
-                    ยังไม่ระบุครูประจำชั้นในห้องนี้
-                  </div>
-                );
-              })()}
             </div>
 
             {showMoreRosterFilters && (
@@ -2812,7 +2774,11 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                   <input
                     list="bulk-grade-levels"
                     value={bulkGradeLevel}
-                    onChange={(event) => setBulkGradeLevel(event.target.value)}
+                    onChange={(event) => {
+                      const nextGrade = event.target.value;
+                      setBulkGradeLevel(nextGrade);
+                      setBulkRoom((prevRoom) => syncRoomPrefixWithGrade(nextGrade, prevRoom));
+                    }}
                     className="mt-1 w-full px-3 py-2 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)]"
                     placeholder="เช่น มัธยมศึกษาปีที่ 4 (M.4)"
                   />
@@ -3198,7 +3164,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                     <div>
                       <div className="flex items-center justify-between mb-1">
                         <label className="block text-[var(--color-text-title)] font-bold">
-                          ระดับชั้น (Grade) *
+                          ระดับชั้น (Grade Level) *
                         </label>
                         <span className="text-[10px] text-[var(--color-primary-text)] font-semibold">แก้ไขได้อิสระ</span>
                       </div>
@@ -3206,7 +3172,14 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                         list="modal-all-grade-levels"
                         required
                         value={formData.gradeLevel}
-                        onChange={(e) => setFormData({ ...formData, gradeLevel: e.target.value })}
+                        onChange={(e) => {
+                          const nextGrade = e.target.value;
+                          setFormData((prev) => ({
+                            ...prev,
+                            gradeLevel: nextGrade,
+                            room: syncRoomPrefixWithGrade(nextGrade, prev.room),
+                          }));
+                        }}
                         placeholder="พิมพ์หรือเลือกระดับชั้น (อ.1 ถึง ม.6)"
                         className="w-full px-3 py-2 rounded-xl bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-title)] font-bold text-[var(--color-primary-text)]"
                       />
@@ -3225,12 +3198,18 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                       </label>
                       <input
                         type="text"
+                        list="modal-student-room-options"
                         required
                         value={formData.room}
                         onChange={(e) => setFormData({ ...formData, room: e.target.value })}
-                        placeholder="เช่น ม.4/1 หรือ Room 401"
+                        placeholder="เช่น ม.4/1 หรือ 1"
                         className="w-full px-3 py-2 rounded-xl bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-title)] font-semibold"
                       />
+                      <datalist id="modal-student-room-options">
+                        {roomOptions.map((rm) => (
+                          <option key={rm} value={rm} />
+                        ))}
+                      </datalist>
                     </div>
 
                     <div>
@@ -3250,6 +3229,28 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                       </select>
                     </div>
                   </div>
+
+                  {teachers.length > 0 && (
+                    <div className="p-3 rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[var(--color-text-title)] flex items-center gap-1.5">
+                        <UserCheck className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+                        <span>{terms.homeroomLeader} ({canonicalSchoolRoom(formData.gradeLevel, formData.room) || formData.room || '—'})</span>
+                      </span>
+                      {(() => {
+                        const roomLabel = canonicalSchoolRoom(formData.gradeLevel, formData.room);
+                        const matchedTeachers = findHomeroomTeachersForRoom(teachers, roomLabel);
+                        return matchedTeachers.length > 0 ? (
+                          <span className="text-xs font-bold text-emerald-800 dark:text-emerald-200">
+                            {matchedTeachers.map((teacher) => teacher.fullNameTh).join(', ')}
+                          </span>
+                        ) : (
+                          <span className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+                            ยังไม่ระบุครูประจำชั้นในห้องนี้ (ตั้งค่าที่เมนูข้อมูลครูผู้สอน)
+                          </span>
+                        );
+                      })()}
+                    </div>
+                  )}
                 </div>
               )}
 

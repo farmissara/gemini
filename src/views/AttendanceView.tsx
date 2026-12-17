@@ -53,6 +53,12 @@ import { FutureNavIcon } from '../components/common/FutureIcon';
 import { PageHeader } from '../components/common/PageShell';
 import { getOrgTerms, normalizeOrganizationType } from '../lib/orgTerminology';
 import {
+  canonicalSchoolRoom,
+  dedupeTimetableRooms,
+  isSameTimetableRoom,
+  studentMatchesRoomOrGrade,
+} from '../lib/timetableRoomMatch';
+import {
   filterAttendanceForUser,
   filterLeaveRequestsForUser,
   getAllowedStudentScope,
@@ -380,21 +386,20 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
   );
 
   const availableClasses = useMemo(() => {
-    const rooms = new Set<string>();
-    scopedStudents.forEach((s) => {
-      if (s.room?.trim()) rooms.add(s.room.trim());
-    });
-    attendance.forEach((a) => {
-      if (a.userDepartmentOrRoom?.trim()) rooms.add(a.userDepartmentOrRoom.trim());
-    });
-    return Array.from(rooms).sort((a, b) => a.localeCompare(b, 'th'));
+    const studentRooms = scopedStudents
+      .map((s) => canonicalSchoolRoom(s.gradeLevel, s.room))
+      .filter(Boolean);
+    const logRooms = attendance
+      .map((a) => (a.userDepartmentOrRoom || '').trim())
+      .filter(Boolean);
+    return dedupeTimetableRooms([studentRooms, logRooms]).sort((a, b) => a.localeCompare(b, 'th', { numeric: true }));
   }, [scopedStudents, attendance]);
 
   const effectiveRollCallRoom = rollCallRoom === 'all' ? (availableClasses[0] || 'all') : rollCallRoom;
   const rollCallStudents = useMemo(() => {
     const base = effectiveRollCallRoom === 'all'
       ? scopedStudents
-      : scopedStudents.filter((s) => s.room === effectiveRollCallRoom);
+      : scopedStudents.filter((s) => studentMatchesRoomOrGrade(s, effectiveRollCallRoom));
     return base.slice().sort((a, b) => a.studentIdNumber.localeCompare(b.studentIdNumber, 'th'));
   }, [scopedStudents, effectiveRollCallRoom]);
 
@@ -473,9 +478,9 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
     const enrolledSet = hasCourseScope
       ? new Set(targetCourses.flatMap((c) => c.enrolledStudentIds || []))
       : null;
-    const roomSet = hasCourseScope
-      ? new Set(targetCourses.map((c) => c.room).filter(Boolean))
-      : null;
+    const roomList = hasCourseScope
+      ? targetCourses.map((c) => c.room).filter(Boolean)
+      : [];
     const targetCourseById = new Map(targetCourses.map((c) => [c.id, c]));
 
     const studentById = new Map(students.map((s) => [s.id, s]));
@@ -489,7 +494,10 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
     const matchesClass = (roomOrDept?: string, studentId?: string) => {
       if (classFilter === 'all') return true;
       const stu = studentId ? studentById.get(studentId) : undefined;
-      return roomOrDept === classFilter || stu?.room === classFilter || stu?.gradeLevel === classFilter;
+      return (
+        isSameTimetableRoom(roomOrDept, classFilter) ||
+        (stu ? studentMatchesRoomOrGrade(stu, classFilter) : false)
+      );
     };
 
     const matchesCourseGate = (log: AttendanceRecord) => {
@@ -498,11 +506,12 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
       if (enrolledSet && enrolledSet.size > 0 && enrolledSet.has(log.studentId)) {
         return true;
       }
-      if (roomSet && roomSet.size > 0) {
+      if (roomList.length > 0) {
         const stu = studentById.get(log.studentId);
-        return Boolean(
-          (log.userDepartmentOrRoom && roomSet.has(log.userDepartmentOrRoom)) ||
-          (stu?.room && roomSet.has(stu.room))
+        return roomList.some(
+          (courseRoom) =>
+            isSameTimetableRoom(log.userDepartmentOrRoom, courseRoom) ||
+            (stu ? studentMatchesRoomOrGrade(stu, courseRoom) : false)
         );
       }
       return enrolledSet ? enrolledSet.size === 0 : false;
@@ -849,13 +858,22 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
           if (activeStart && a.date < activeStart) return false;
           if (activeEnd && a.date > activeEnd) return false;
           const stu = students.find((s) => s.id === a.studentId);
-          if (classFilter !== 'all' && a.userDepartmentOrRoom !== classFilter && stu?.room !== classFilter && stu?.gradeLevel !== classFilter) {
+          if (
+            classFilter !== 'all' &&
+            !isSameTimetableRoom(a.userDepartmentOrRoom, classFilter) &&
+            !(stu && studentMatchesRoomOrGrade(stu, classFilter))
+          ) {
             return false;
           }
           if (selectedCourseObj) {
             const enrolled = selectedCourseObj.enrolledStudentIds || [];
             if (enrolled.length > 0 && !enrolled.includes(a.studentId)) return false;
-            if (enrolled.length === 0 && selectedCourseObj.room && a.userDepartmentOrRoom !== selectedCourseObj.room && stu?.room !== selectedCourseObj.room) {
+            if (
+              enrolled.length === 0 &&
+              selectedCourseObj.room &&
+              !isSameTimetableRoom(a.userDepartmentOrRoom, selectedCourseObj.room) &&
+              !(stu && studentMatchesRoomOrGrade(stu, selectedCourseObj.room))
+            ) {
               return false;
             }
           }

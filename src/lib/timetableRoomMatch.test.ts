@@ -5,9 +5,12 @@ import {
   dedupeTimetableRooms,
   extractShortThaiGradePrefix,
   findHomeroomTeachersForRoom,
+  isSameThaiGradeLevel,
   isSameTimetableRoom,
   normalizeTimetableRoomKey,
   normalizeThaiGradeLevel,
+  studentMatchesRoomOrGrade,
+  syncRoomPrefixWithGrade,
 } from './timetableRoomMatch';
 import { filterTimetableSlotsForPersonalRole } from './studentDataScope';
 import type { AuthUser, Student, TimetableSlot } from '../types';
@@ -152,3 +155,32 @@ test('findHomeroomTeachersForRoom matches normalized room names without leaking 
   );
   assert.deepEqual(findHomeroomTeachersForRoom(teachers, ''), []);
 });
+
+test('isSameThaiGradeLevel matches short, full Thai, and English grade formats without confusing numbers', () => {
+  assert.equal(isSameThaiGradeLevel('ม.4', 'มัธยมศึกษาปีที่ 4 (M.4)'), true);
+  assert.equal(isSameThaiGradeLevel('ป1', 'ประถมศึกษาปีที่ 1 (P.1)'), true);
+  assert.equal(isSameThaiGradeLevel('P.3', 'ป.3'), true);
+  assert.equal(isSameThaiGradeLevel('อนุบาล 2', 'อนุบาล 2 (K.2)'), true);
+  assert.equal(isSameThaiGradeLevel('ม.1', 'ม.4'), false);
+  assert.equal(isSameThaiGradeLevel('ป.1', 'ม.1'), false);
+  assert.equal(isSameThaiGradeLevel('ประถมศึกษาปีที่ 1 (P.1)', 'ป.1/1'), false);
+});
+
+test('syncRoomPrefixWithGrade updates Thai room prefix cleanly when grade level changes', () => {
+  assert.equal(syncRoomPrefixWithGrade('มัธยมศึกษาปีที่ 5 (M.5)', 'ม.4/1'), 'ม.5/1');
+  assert.equal(syncRoomPrefixWithGrade('ป.2', 'ป1/3'), 'ป.2/3');
+  assert.equal(syncRoomPrefixWithGrade('มัธยมศึกษาปีที่ 4 (M.4)', 'ห้อง 401 (วิทย์-คณิต)'), 'ห้อง 401 (วิทย์-คณิต)');
+  assert.equal(syncRoomPrefixWithGrade('ม.4', '1'), '1');
+});
+
+test('studentMatchesRoomOrGrade aligns student gradeLevel+room with teacher homeroom formats without cross-room leakage', () => {
+  const p1Room1 = { gradeLevel: 'ประถมศึกษาปีที่ 1 (P.1)', room: '1' };
+  const p1Room10 = { gradeLevel: 'ประถมศึกษาปีที่ 1 (P.1)', room: '10' };
+
+  assert.equal(studentMatchesRoomOrGrade(p1Room1, 'ป1/1'), true);
+  assert.equal(studentMatchesRoomOrGrade(p1Room1, 'ป.1/1'), true);
+  assert.equal(studentMatchesRoomOrGrade(p1Room1, 'ป.1'), true);
+  assert.equal(studentMatchesRoomOrGrade(p1Room10, 'ป.1/1'), false);
+  assert.equal(studentMatchesRoomOrGrade(p1Room1, 'ป.1/2'), false);
+});
+

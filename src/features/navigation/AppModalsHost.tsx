@@ -29,6 +29,7 @@ import type { OfflineQueueItem } from '../../lib/offlineSync';
 import { ConfirmActionModal } from '../../components/modals/ConfirmActionModal';
 import { OfflineIndicator } from '../../components/layout/OfflineIndicator';
 import { SchemaMigrationModal } from '../school/SchemaMigrationModal';
+import { EmergencyIncidentAlertModal } from '../emergency/EmergencyIncidentAlertModal';
 import { lazyNamedWithRetry as lazyNamed } from '../../lib/lazyWithRetry';
 
 const SchoolSwitcherModal = lazyNamed(() => import('../../components/modals/SchoolSwitcherModal'), 'SchoolSwitcherModal');
@@ -104,6 +105,8 @@ export interface AppModalsHostProps {
   setShowSchemaMigrationModal: (show: boolean) => void;
   showCentralExamPopup: boolean;
   setShowCentralExamPopup: (show: boolean) => void;
+  activeEmergencyIncidentId?: string | null;
+  onCloseEmergencyIncident?: () => void;
   confirmModal: ConfirmModalConfig | null;
   setConfirmModal: (cfg: ConfirmModalConfig | null) => void;
   isConfirmModalBusy: boolean;
@@ -199,6 +202,8 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = (props) => {
     setShowSchemaMigrationModal,
     showCentralExamPopup,
     setShowCentralExamPopup,
+    activeEmergencyIncidentId = null,
+    onCloseEmergencyIncident,
     confirmModal,
     setConfirmModal,
     isConfirmModalBusy,
@@ -459,6 +464,16 @@ export const AppModalsHost: React.FC<AppModalsHostProps> = (props) => {
             setIsConfirmModalBusy(false);
           }
         }}
+      />
+
+      <EmergencyIncidentAlertModal
+        incidentId={activeEmergencyIncidentId}
+        onClose={() => onCloseEmergencyIncident?.()}
+        lang={lang}
+        currentUser={currentUser}
+        activeSchool={activeSchool}
+        students={schoolStudents.length > 0 ? schoolStudents : viewStudents}
+        teachers={schoolTeachers.length > 0 ? schoolTeachers : viewTeachers}
       />
 
       <OfflineIndicator

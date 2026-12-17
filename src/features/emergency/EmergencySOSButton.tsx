@@ -1,19 +1,32 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Ambulance, Camera, CheckCircle2, FileAudio, LocateFixed, Mic, ShieldAlert, Trash2, Video } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  Camera,
+  CheckCircle2,
+  FileAudio,
+  HeartPulse,
+  LocateFixed,
+  Mic,
+  PhoneCall,
+  RefreshCw,
+  ShieldAlert,
+  Siren,
+  Trash2,
+  Video,
+  XCircle,
+} from 'lucide-react';
 import type { AuthUser, School, Student, Teacher } from '../../types';
 import { BaseModal } from '../../components/common/BaseModal';
-import { appendAuditLog } from '../../lib/auditLog';
-import { sendEduVerseNotification } from '../../lib/pushNotifications';
-import { getSupabaseClient } from '../../services/supabase/client';
-import { resolveOwnStudent } from '../../lib/attendanceScope';
-import { canonicalSchoolRoom, findHomeroomTeachersForRoom } from '../../lib/timetableRoomMatch';
-
-export type EmergencyIncidentType =
-  | 'danger'
-  | 'medical'
-  | 'violence'
-  | 'accident'
-  | 'other';
+import {
+  EMERGENCY_INCIDENT_TYPES,
+  EMERGENCY_QUICK_LOCATIONS_EN,
+  EMERGENCY_QUICK_LOCATIONS_TH,
+  getIncidentTypeLabel,
+  submitEmergencyIncident,
+  transitionEmergencyIncidentStatus,
+  type EmergencyIncidentRecord,
+  type EmergencyIncidentType,
+} from '../../lib/emergencySos';
 
 interface EmergencySOSButtonProps {
   lang: 'th' | 'en';
@@ -21,19 +34,38 @@ interface EmergencySOSButtonProps {
   activeSchool: School;
   students?: Student[];
   teachers?: Teacher[];
+  variant?: 'floating' | 'navbar';
+  openCaseCount?: number;
+  hasBottomNav?: boolean;
+  onOpenActiveCase?: (incidentId: string) => void;
 }
 
-const EMERGENCY_TYPES: Array<{
-  id: EmergencyIncidentType;
-  labelTh: string;
-  labelEn: string;
-}> = [
-  { id: 'danger', labelTh: 'อันตราย/ภัยคุกคาม', labelEn: 'Danger or threat' },
-  { id: 'medical', labelTh: 'เจ็บป่วยฉุกเฉิน', labelEn: 'Medical emergency' },
-  { id: 'violence', labelTh: 'ถูกทำร้าย/ล่วงละเมิด', labelEn: 'Violence or abuse' },
-  { id: 'accident', labelTh: 'อุบัติเหตุ', labelEn: 'Accident' },
-  { id: 'other', labelTh: 'ช่วยเหลือด่วน', labelEn: 'Urgent help' },
-];
+type GpsState =
+  | { status: 'idle' }
+  | { status: 'locating' }
+  | { status: 'ready'; lat: number; lng: number; accuracy: number }
+  | { status: 'unavailable'; reason: string };
+
+interface EvidenceAttachment {
+  file: File;
+  kind: 'photo' | 'video' | 'audio';
+  previewUrl?: string;
+}
+
+const HOLD_DURATION_MS = 1400;
+
+const INCIDENT_ICONS: Record<EmergencyIncidentType, React.ComponentType<{ className?: string }>> = {
+  medical: HeartPulse,
+  accident: AlertTriangle,
+  danger: ShieldAlert,
+  violence: Siren,
+  other: PhoneCall,
+};
+
+function formatFileSizeMb(bytes: number): string {
+  const mb = bytes / (1024 * 1024);
+  return mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
 
 export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
   lang,
@@ -41,81 +73,82 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
   activeSchool,
   students = [],
   teachers = [],
+  variant = 'floating',
+  openCaseCount = 0,
+  hasBottomNav = true,
+  onOpenActiveCase,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const [incidentType, setIncidentType] = useState<EmergencyIncidentType>('danger');
+  const [incidentType, setIncidentType] = useState<EmergencyIncidentType>('medical');
+  const [placeNote, setPlaceNote] = useState('');
+  const [detailNote, setDetailNote] = useState('');
+  const [gpsState, setGpsState] = useState<GpsState>({ status: 'idle' });
   const [isSending, setIsSending] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
   const [holdProgress, setHoldProgress] = useState(0);
-  const [sent, setSent] = useState(false);
+  const [submittedIncident, setSubmittedIncident] = useState<EmergencyIncidentRecord | null>(null);
+  const [warnings, setWarnings] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [evidenceFiles, setEvidenceFiles] = useState<Array<{ file: File; kind: 'photo' | 'video' | 'audio' }>>([]);
-  const [locationStatus, setLocationStatus] = useState<string | null>(null);
+  const [evidenceFiles, setEvidenceFiles] = useState<EvidenceAttachment[]>([]);
+
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
   const audioInputRef = useRef<HTMLInputElement | null>(null);
   const holdTimerRef = useRef<number | null>(null);
   const holdStartedRef = useRef<number | null>(null);
+  const holdTriggeredRef = useRef(false);
+  const modalMountedRef = useRef(true);
+  const evidenceRef = useRef<EvidenceAttachment[]>([]);
 
-  useEffect(() => () => {
-    if (holdTimerRef.current !== null) window.clearInterval(holdTimerRef.current);
+  useEffect(() => {
+    evidenceRef.current = evidenceFiles;
+  }, [evidenceFiles]);
+
+  useEffect(() => {
+    modalMountedRef.current = true;
+    return () => {
+      modalMountedRef.current = false;
+      if (holdTimerRef.current !== null) window.clearInterval(holdTimerRef.current);
+      evidenceRef.current.forEach((item) => {
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      });
+    };
   }, []);
 
-  const resetHold = () => {
+  const clearEvidencePreviews = useCallback((items: EvidenceAttachment[]) => {
+    items.forEach((item) => {
+      if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+    });
+  }, []);
+
+  const resetHold = useCallback(() => {
     if (holdTimerRef.current !== null) {
       window.clearInterval(holdTimerRef.current);
       holdTimerRef.current = null;
     }
     holdStartedRef.current = null;
     setHoldProgress(0);
-  };
+  }, []);
 
-  const openModal = () => {
-    setSent(false);
-    setError(null);
-    setLocationStatus(null);
-    setEvidenceFiles([]);
-    setIsOpen(true);
-  };
-
-  const addEvidence = (
-    incoming: FileList | null,
-    kind: 'photo' | 'video' | 'audio'
-  ) => {
-    if (!incoming || incoming.length === 0) return;
-    const file = incoming[0];
-    const maxBytes =
-      kind === 'photo' ? 8 * 1024 * 1024 :
-      kind === 'audio' ? 12 * 1024 * 1024 :
-      40 * 1024 * 1024;
-    if (file.size > maxBytes) {
-      setError(
-        lang === 'th'
-          ? `ไฟล์${kind === 'photo' ? 'รูปภาพ' : kind === 'video' ? 'วิดีโอ' : 'เสียง'}ใหญ่เกินกำหนด`
-          : `The ${kind} file is too large`
-      );
-      return;
-    }
-    setError(null);
-    setEvidenceFiles((current) => {
-      const next = current.filter((item) => item.kind !== kind);
-      return [...next, { file, kind }].slice(0, 3);
-    });
-  };
-
-  const removeEvidence = (kind: 'photo' | 'video' | 'audio') => {
-    setEvidenceFiles((current) => current.filter((item) => item.kind !== kind));
-  };
-
-  const getLocation = (): Promise<
-    { lat: number; lng: number; accuracy: number } | { locationError: string }
-  > =>
-    new Promise((resolve) => {
-      if (!navigator.geolocation) {
-        resolve({ locationError: 'อุปกรณ์หรือเบราว์เซอร์ไม่รองรับ GPS' });
+  const probeLocation = useCallback((): Promise<GpsState> => {
+    return new Promise((resolve) => {
+      if (typeof navigator === 'undefined' || !navigator.geolocation) {
+        const unavailable: GpsState = {
+          status: 'unavailable',
+          reason:
+            lang === 'th'
+              ? 'เบราว์เซอร์หรืออุปกรณ์นี้ไม่รองรับ GPS'
+              : 'Device or browser does not support GPS',
+        };
+        if (modalMountedRef.current) setGpsState(unavailable);
+        resolve(unavailable);
         return;
       }
 
-      const toPosition = (position: GeolocationPosition) => ({
+      if (modalMountedRef.current) setGpsState({ status: 'locating' });
+
+      const toReady = (position: GeolocationPosition): GpsState => ({
+        status: 'ready',
         lat: position.coords.latitude,
         lng: position.coords.longitude,
         accuracy: Number.isFinite(position.coords.accuracy)
@@ -123,331 +156,492 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
           : 0,
       });
 
+      const toReason = (err: GeolocationPositionError): string => {
+        if (err.code === err.PERMISSION_DENIED) {
+          return lang === 'th'
+            ? 'ยังไม่ได้อนุญาตสิทธิ์ตำแหน่ง (ส่งแจ้งเหตุได้โดยระบุสถานที่)'
+            : 'Location permission denied (you can type your location instead)';
+        }
+        if (err.code === err.TIMEOUT) {
+          return lang === 'th'
+            ? 'รับสัญญาณ GPS ช้า (ส่งแจ้งเหตุได้ทันทีโดยระบุจุดเกิดเหตุ)'
+            : 'GPS timed out (you can still send with a location note)';
+        }
+        return lang === 'th'
+          ? 'ไม่พบสัญญาณ GPS (ส่งแจ้งเหตุได้ทันทีโดยระบุจุดเกิดเหตุ)'
+          : 'GPS signal unavailable (you can still send with a location note)';
+      };
+
       navigator.geolocation.getCurrentPosition(
-        (position) => resolve(toPosition(position)),
+        (position) => {
+          const ready = toReady(position);
+          if (modalMountedRef.current) setGpsState(ready);
+          resolve(ready);
+        },
         (firstError) => {
           if (firstError.code === firstError.PERMISSION_DENIED) {
-            resolve({ locationError: 'ผู้แจ้งยังไม่ได้อนุญาตให้ใช้พิกัดตำแหน่ง' });
+            const unavailable: GpsState = {
+              status: 'unavailable',
+              reason: toReason(firstError),
+            };
+            if (modalMountedRef.current) setGpsState(unavailable);
+            resolve(unavailable);
             return;
           }
           navigator.geolocation.getCurrentPosition(
-            (position) => resolve(toPosition(position)),
-            (secondError) => {
-              if (secondError.code === secondError.PERMISSION_DENIED) {
-                resolve({ locationError: 'ผู้แจ้งยังไม่ได้อนุญาตให้ใช้พิกัดตำแหน่ง' });
-              } else if (secondError.code === secondError.TIMEOUT) {
-                resolve({ locationError: 'อุปกรณ์ไม่รับสัญญาณ GPS ภายในเวลาที่กำหนด' });
-              } else {
-                resolve({ locationError: 'ไม่สามารถอ่านพิกัดตำแหน่งปัจจุบันได้' });
-              }
+            (position) => {
+              const ready = toReady(position);
+              if (modalMountedRef.current) setGpsState(ready);
+              resolve(ready);
             },
-            { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 }
+            (secondError) => {
+              const unavailable: GpsState = {
+                status: 'unavailable',
+                reason: toReason(secondError),
+              };
+              if (modalMountedRef.current) setGpsState(unavailable);
+              resolve(unavailable);
+            },
+            { enableHighAccuracy: false, timeout: 7000, maximumAge: 60000 }
           );
         },
-        { enableHighAccuracy: true, timeout: 6000, maximumAge: 0 }
+        { enableHighAccuracy: true, timeout: 4500, maximumAge: 15000 }
       );
     });
+  }, [lang]);
 
-  const submitEmergency = async () => {
-    if (!currentUser || isSending) return;
+  const openModal = () => {
     resetHold();
-    setIsSending(true);
+    holdTriggeredRef.current = false;
+    setSubmittedIncident(null);
     setError(null);
+    setWarnings([]);
+    setPlaceNote('');
+    setDetailNote('');
+    setEvidenceFiles((prev) => {
+      clearEvidencePreviews(prev);
+      return [];
+    });
+    setIsOpen(true);
+    void probeLocation();
+  };
 
-    const locationResult = await getLocation();
-    const location = 'locationError' in locationResult ? null : locationResult;
-    const locationError =
-      'locationError' in locationResult ? locationResult.locationError : null;
-    setLocationStatus(locationError);
-    if (!location) {
-      setIsSending(false);
+  const closeModal = () => {
+    resetHold();
+    setEvidenceFiles((prev) => {
+      clearEvidencePreviews(prev);
+      return [];
+    });
+    setIsOpen(false);
+  };
+
+  const addEvidence = (
+    event: React.ChangeEvent<HTMLInputElement>,
+    kind: 'photo' | 'video' | 'audio'
+  ) => {
+    const incoming = event.target.files;
+    // Allow picking the exact same file again if removed and re-added
+    event.target.value = '';
+    if (!incoming || incoming.length === 0) return;
+
+    const file = incoming[0];
+    const maxBytes =
+      kind === 'photo' ? 8 * 1024 * 1024 : kind === 'audio' ? 12 * 1024 * 1024 : 40 * 1024 * 1024;
+
+    if (file.size > maxBytes) {
       setError(
         lang === 'th'
-          ? `ส่งไม่สำเร็จ: กรุณาเปิดสิทธิ์พิกัดตำแหน่งและอยู่ในสัญญาณ GPS แล้วกดส่งอีกครั้ง (${locationError || 'ไม่มีพิกัด'})`
-          : `Send failed: allow location access and enable GPS, then try again (${locationError || 'Location unavailable'})`
+          ? `ไฟล์${kind === 'photo' ? 'รูปภาพ' : kind === 'video' ? 'วิดีโอ' : 'เสียง'}มีขนาดใหญ่เกินกำหนด`
+          : `The selected ${kind} file exceeds the size limit`
       );
       return;
     }
-    const incidentId = `sos-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const selectedType = EMERGENCY_TYPES.find((item) => item.id === incidentType);
-    const ownStudentForReporter =
-      currentUser.role === 'student' || currentUser.role === 'parent'
-        ? resolveOwnStudent(currentUser, students)
-        : undefined;
-    const reporterName = ownStudentForReporter
-      ? `${ownStudentForReporter.firstNameTh} ${ownStudentForReporter.lastNameTh}`.trim()
-      : currentUser.fullNameTh || currentUser.fullNameEn || currentUser.email || 'ผู้แจ้งเหตุ';
-    const locationText = location
-      ? `พิกัด ${location.lat.toFixed(6)}, ${location.lng.toFixed(6)} (ความแม่นยำ ±${location.accuracy} ม.)`
-      : `ไม่ได้รับพิกัดจากอุปกรณ์ — ${locationError || 'สัญญาณตำแหน่งไม่พร้อมใช้งาน'}`;
-    const incidentLabel = lang === 'th'
-      ? selectedType?.labelTh || 'เหตุฉุกเฉิน'
-      : selectedType?.labelEn || 'Emergency';
-    const reporterRoleLabel =
-      currentUser.role === 'student'
-        ? (lang === 'th' ? 'นักเรียน' : 'Student')
-        : currentUser.role === 'teacher'
-          ? (lang === 'th' ? 'ครู' : 'Teacher')
-          : currentUser.role === 'parent'
-            ? (lang === 'th' ? 'ผู้ปกครอง' : 'Parent')
-            : (lang === 'th' ? 'ผู้บริหาร' : 'Administrator');
 
-    appendAuditLog(activeSchool.id, {
-      actorName: reporterName,
-      actorRole: currentUser.role,
-      actionType: 'emergency_sos',
-      targetLabel: reporterName,
-      details: `${incidentLabel} · ${locationText} · Incident ${incidentId}`,
+    setError(null);
+    const previewUrl = kind === 'photo' ? URL.createObjectURL(file) : undefined;
+    setEvidenceFiles((current) => {
+      const existing = current.find((item) => item.kind === kind);
+      if (existing?.previewUrl) URL.revokeObjectURL(existing.previewUrl);
+      const next = current.filter((item) => item.kind !== kind);
+      return [...next, { file, kind, previewUrl }].slice(0, 3);
     });
-
-    const client = getSupabaseClient();
-    const ownStudent = ownStudentForReporter;
-    const homeroomTeacherIds = ownStudent
-      ? findHomeroomTeachersForRoom(
-          teachers,
-          canonicalSchoolRoom(ownStudent.gradeLevel, ownStudent.room)
-        ).map((teacher) => teacher.id)
-      : [];
-    const targetUserIds = Array.from(
-      new Set(
-        homeroomTeacherIds.length > 0
-          ? homeroomTeacherIds
-          : teachers.map((teacher) => teacher.id).filter(Boolean)
-      )
-    ).slice(0, 20);
-    const targetStudentIds =
-      currentUser.role === 'student' || currentUser.role === 'parent'
-        ? ownStudent
-          ? [ownStudent.id]
-          : currentUser.studentRecordId
-            ? [currentUser.studentRecordId]
-            : []
-        : [];
-    const evidencePaths: string[] = [];
-    const evidenceTypes: string[] = [];
-
-    if (client) {
-      for (const [index, evidence] of evidenceFiles.entries()) {
-        const rawExtension = evidence.file.name.split('.').pop()?.toLowerCase() || '';
-        const safeExtension = /^[a-z0-9]{1,8}$/.test(rawExtension) ? rawExtension : (
-          evidence.kind === 'photo' ? 'jpg' :
-          evidence.kind === 'video' ? 'mp4' :
-          'm4a'
-        );
-        const path =
-          `${activeSchool.id}/${currentUser.id}/${incidentId}/` +
-          `${evidence.kind}-${index + 1}.${safeExtension}`;
-        const { error: uploadError } = await client.storage
-          .from('emergency-evidence')
-          .upload(path, evidence.file, {
-            contentType: evidence.file.type || undefined,
-            upsert: false,
-            cacheControl: '3600',
-          });
-        if (uploadError) {
-          console.error('Could not upload emergency evidence:', uploadError);
-          setError(
-            lang === 'th'
-              ? 'ส่งข้อความฉุกเฉินแล้วแต่อัปโหลดหลักฐานบางส่วนไม่สำเร็จ'
-              : 'The alert was sent, but some evidence could not be uploaded.'
-          );
-        } else {
-          evidencePaths.push(path);
-          evidenceTypes.push(evidence.kind);
-        }
-      }
-    }
-
-    if (client) {
-      try {
-        const { error: insertError } = await client.from('emergency_incidents').insert({
-          id: incidentId,
-          school_id: activeSchool.id,
-          reporter_user_id: currentUser.id,
-          reporter_name: reporterName,
-          reporter_role: currentUser.role,
-          incident_type: incidentType,
-          latitude: location?.lat ?? null,
-          longitude: location?.lng ?? null,
-          location_accuracy_meters: location?.accuracy ?? null,
-          location_error: locationError,
-          target_user_ids: targetUserIds,
-          target_student_ids: targetStudentIds,
-          evidence_paths: evidencePaths,
-          evidence_types: evidenceTypes,
-          status: 'open',
-        });
-        if (insertError) throw insertError;
-      } catch (insertFailure) {
-        console.error('Could not persist emergency incident:', insertFailure);
-      }
-    }
-
-    const notificationBase = {
-      title: `🚨 ฉุกเฉิน: ${incidentLabel} — ${reporterName} (${reporterRoleLabel})`,
-      body: `${locationText} · กรุณาตรวจสอบและตอบกลับทันที`,
-      category: 'system' as const,
-      priority: 'urgent' as const,
-      tag: incidentId,
-      dedupeByTag: false,
-      schoolId: activeSchool.id,
-      dispatchRemotePush: true,
-      excludeSelf: true,
-      data: {
-        url: '/?tab=dashboard&emergency=' + encodeURIComponent(incidentId),
-        incidentId,
-        incidentType,
-        latitude: location?.lat,
-        longitude: location?.lng,
-        locationError,
-        evidenceCount: evidencePaths.length,
-      },
-      metadata: {
-        schoolId: activeSchool.id,
-        incidentId,
-        incidentType,
-        location,
-      },
-    };
-
-    if (currentUser.role === 'student' || currentUser.role === 'parent') {
-      if (targetUserIds.length > 0) {
-        await sendEduVerseNotification({
-          ...notificationBase,
-          targetUserIds,
-          targetRoles: ['teacher'],
-        });
-      } else {
-        await sendEduVerseNotification({
-          ...notificationBase,
-          targetRoles: ['teacher'],
-        });
-      }
-      if (targetStudentIds.length > 0) {
-        await sendEduVerseNotification({
-          ...notificationBase,
-          targetStudentIds,
-          targetRoles: ['parent'],
-        });
-      }
-      await sendEduVerseNotification({
-        ...notificationBase,
-        targetRoles: ['admin', 'super_admin'],
-      });
-    } else if (currentUser.role === 'teacher') {
-      await sendEduVerseNotification({
-        ...notificationBase,
-        targetRoles: ['admin', 'super_admin'],
-      });
-    } else {
-      await sendEduVerseNotification({
-        ...notificationBase,
-        targetRoles: ['teacher', 'admin', 'super_admin'],
-      });
-    }
-
-    setIsSending(false);
-    setSent(true);
   };
 
+  const removeEvidence = (kind: 'photo' | 'video' | 'audio') => {
+    setEvidenceFiles((current) => {
+      const target = current.find((item) => item.kind === kind);
+      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+      return current.filter((item) => item.kind !== kind);
+    });
+  };
+
+  const submitEmergency = useCallback(async () => {
+    if (!currentUser || isSending || holdTriggeredRef.current) return;
+    holdTriggeredRef.current = true;
+    resetHold();
+    setIsSending(true);
+    setError(null);
+    setWarnings([]);
+
+    try {
+      // Reuse already-acquired GPS immediately so SOS doesn't stall indoors;
+      // if still locating, race a brief 1.8s GPS window before sending anyway.
+      let resolvedGps = gpsState;
+      if (resolvedGps.status === 'idle' || resolvedGps.status === 'locating') {
+        resolvedGps = await Promise.race<GpsState>([
+          probeLocation(),
+          new Promise<GpsState>((resolve) =>
+            window.setTimeout(
+              () =>
+                resolve({
+                  status: 'unavailable',
+                  reason:
+                    lang === 'th'
+                      ? 'ข้ามการรอพิกัดเพื่อให้ส่งแจ้งเหตุได้ทันที'
+                      : 'Sent without waiting for slow GPS lock',
+                }),
+              1800
+            )
+          ),
+        ]);
+      }
+
+      const location =
+        resolvedGps.status === 'ready'
+          ? { lat: resolvedGps.lat, lng: resolvedGps.lng, accuracy: resolvedGps.accuracy }
+          : null;
+      const locationError =
+        resolvedGps.status === 'unavailable' ? resolvedGps.reason : null;
+
+      const result = await submitEmergencyIncident({
+        lang,
+        currentUser,
+        activeSchool,
+        incidentType,
+        placeNote,
+        detailNote,
+        location,
+        locationError,
+        evidenceFiles: evidenceFiles.map(({ file, kind }) => ({ file, kind })),
+        students,
+        teachers,
+      });
+
+      const nextWarnings = [result.evidenceWarning, result.serverSyncWarning].filter(
+        (w): w is string => Boolean(w)
+      );
+
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        try {
+          navigator.vibrate([180, 70, 240]);
+        } catch {
+          // ignore vibration errors
+        }
+      }
+
+      setWarnings(nextWarnings);
+      setSubmittedIncident(result.incident);
+    } catch (err) {
+      holdTriggeredRef.current = false;
+      setError(
+        err instanceof Error
+          ? err.message
+          : lang === 'th'
+            ? 'เกิดข้อผิดพลาดระหว่างส่งแจ้งเหตุ กรุณาลองอีกครั้งหรือโทรสายด่วนทันที'
+            : 'Could not dispatch emergency alert. Please retry or call emergency services.'
+      );
+    } finally {
+      setIsSending(false);
+    }
+  }, [
+    currentUser,
+    isSending,
+    resetHold,
+    gpsState,
+    probeLocation,
+    lang,
+    activeSchool,
+    incidentType,
+    placeNote,
+    detailNote,
+    evidenceFiles,
+    students,
+    teachers,
+  ]);
+
   const beginHold = () => {
-    if (isSending || sent) return;
+    if (isSending || submittedIncident || holdTimerRef.current !== null) return;
+    holdTriggeredRef.current = false;
     holdStartedRef.current = Date.now();
     holdTimerRef.current = window.setInterval(() => {
       if (holdStartedRef.current === null) return;
       const elapsed = Date.now() - holdStartedRef.current;
-      const progress = Math.min(100, (elapsed / 1600) * 100);
+      const progress = Math.min(100, (elapsed / HOLD_DURATION_MS) * 100);
       setHoldProgress(progress);
-      if (elapsed >= 1600) {
+      if (elapsed >= HOLD_DURATION_MS) {
         resetHold();
         void submitEmergency();
       }
-    }, 40);
+    }, 30);
   };
+
+  const handleCancelSubmittedIncident = async () => {
+    if (!submittedIncident || !currentUser || isCancelling) return;
+    setIsCancelling(true);
+    const { incident } = await transitionEmergencyIncidentStatus({
+      incident: submittedIncident,
+      nextStatus: 'cancelled',
+      currentUser,
+      schoolId: activeSchool.id,
+      resolutionNote:
+        lang === 'th' ? 'ผู้แจ้งกดยกเลิกสัญญาณ SOS (แจ้งผิดพลาด)' : 'Cancelled by reporter',
+      lang,
+    });
+    setSubmittedIncident(incident);
+    setIsCancelling(false);
+  };
+
+  const quickLocations =
+    lang === 'th' ? EMERGENCY_QUICK_LOCATIONS_TH : EMERGENCY_QUICK_LOCATIONS_EN;
+
+  const remainingSeconds = Math.max(
+    0,
+    ((HOLD_DURATION_MS * (1 - holdProgress / 100)) / 1000)
+  ).toFixed(1);
 
   return (
     <>
-      <button
-        type="button"
-        onClick={openModal}
-        className="fixed right-3 bottom-[68px] z-[48] w-[58px] h-[58px] rounded-full bg-rose-600 text-white shadow-[0_10px_30px_rgba(225,29,72,.38)] border-4 border-white/90 flex flex-col items-center justify-center cursor-pointer active:scale-95 transition-transform"
-        aria-label={lang === 'th' ? 'แจ้งเหตุฉุกเฉินและส่งพิกัดด่วน' : 'Emergency SOS and current location'}
-      >
-        <ShieldAlert className="w-5 h-5" />
-        <span className="text-[9px] font-black leading-none mt-0.5">SOS</span>
-      </button>
+      {variant === 'navbar' ? (
+        <button
+          type="button"
+          onClick={openModal}
+          data-guide-id="nav-emergency-sos"
+          className="relative inline-flex items-center gap-1.5 h-8 sm:h-9 px-2.5 sm:px-3 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-[0.98] text-white text-xs font-black tracking-wide shadow-xs transition cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/60"
+          aria-label={lang === 'th' ? 'แจ้งเหตุฉุกเฉิน SOS' : 'Emergency SOS'}
+          title={lang === 'th' ? 'แจ้งเหตุฉุกเฉินและส่งพิกัดด่วน (SOS)' : 'Send Emergency SOS alert'}
+        >
+          <ShieldAlert className="w-4 h-4 shrink-0" />
+          <span>SOS</span>
+          {openCaseCount > 0 && (
+            <span className="ml-0.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-white text-rose-700 text-[10px] font-black tabular-nums">
+              {openCaseCount}
+            </span>
+          )}
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={openModal}
+          className={`fixed right-3 ${
+            hasBottomNav ? 'bottom-[74px]' : 'bottom-4'
+          } z-[48] h-12 px-3.5 rounded-2xl bg-rose-600 hover:bg-rose-700 active:scale-95 text-white shadow-[0_10px_28px_-4px_rgba(225,29,72,0.45)] ring-2 ring-white/90 dark:ring-slate-900/90 inline-flex items-center gap-1.5 cursor-pointer transition`}
+          aria-label={lang === 'th' ? 'แจ้งเหตุฉุกเฉินและส่งพิกัดด่วน' : 'Emergency SOS and current location'}
+        >
+          <ShieldAlert className="w-5 h-5 shrink-0" />
+          <span className="text-xs font-black tracking-wider">SOS</span>
+          {openCaseCount > 0 && (
+            <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-white text-rose-700 text-[10px] font-black tabular-nums">
+              {openCaseCount}
+            </span>
+          )}
+        </button>
+      )}
 
       <BaseModal
         isOpen={isOpen}
-        onClose={() => {
-          resetHold();
-          setIsOpen(false);
-        }}
-        hideHeader
-        title={lang === 'th' ? 'แจ้งเหตุฉุกเฉิน' : 'Emergency SOS'}
-        maxWidthClass="max-w-md"
+        onClose={closeModal}
+        title={
+          submittedIncident
+            ? lang === 'th'
+              ? 'ส่งสัญญาณฉุกเฉินแล้ว'
+              : 'Emergency Alert Sent'
+            : lang === 'th'
+              ? 'แจ้งเหตุฉุกเฉิน (SOS)'
+              : 'Emergency SOS Alert'
+        }
+        subtitle={
+          submittedIncident
+            ? `${lang === 'th' ? 'รหัสเคส' : 'Case'} ${submittedIncident.id}`
+            : lang === 'th'
+              ? `${activeSchool.nameTh} · ส่งถึงครูที่ปรึกษาและผู้บริหารทันที`
+              : `${activeSchool.nameEn} · Instant alert to homeroom teachers & staff`
+        }
+        icon={<ShieldAlert className="w-5 h-5 text-rose-600 dark:text-rose-400" />}
+        maxWidthClass="max-w-lg"
         showMobileHandle
-        bodyClassName="p-5 space-y-4"
+        bodyClassName="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4"
       >
-        {!sent ? (
+        {!submittedIncident ? (
           <>
-            <div className="text-center">
-              <div className="w-14 h-14 mx-auto rounded-full bg-rose-100 text-rose-700 border border-rose-300 flex items-center justify-center">
-                <ShieldAlert className="w-8 h-8" />
+            {/* Live GPS pre-check banner (never blocks submission) */}
+            <div
+              className={`rounded-xl border px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-xs ${
+                gpsState.status === 'ready'
+                  ? 'border-emerald-200 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/35 text-emerald-900 dark:text-emerald-200'
+                  : gpsState.status === 'locating'
+                    ? 'border-sky-200 dark:border-sky-800/70 bg-sky-50 dark:bg-sky-950/35 text-sky-900 dark:text-sky-200'
+                    : 'border-amber-200 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/35 text-amber-900 dark:text-amber-200'
+              }`}
+            >
+              <div className="flex items-start gap-2 min-w-0">
+                <LocateFixed className="w-4 h-4 shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  {gpsState.status === 'ready' ? (
+                    <>
+                      <div className="font-bold">
+                        {lang === 'th' ? 'พร้อมส่งพิกัดตำแหน่งปัจจุบัน' : 'Current GPS coordinates ready'}
+                      </div>
+                      <div className="text-[11px] opacity-90 tabular-nums truncate">
+                        {gpsState.lat.toFixed(5)}, {gpsState.lng.toFixed(5)} (±{gpsState.accuracy}{' '}
+                        {lang === 'th' ? 'ม.' : 'm'})
+                      </div>
+                    </>
+                  ) : gpsState.status === 'locating' ? (
+                    <>
+                      <div className="font-bold">
+                        {lang === 'th' ? 'กำลังดึงพิกัด GPS...' : 'Acquiring GPS location...'}
+                      </div>
+                      <div className="text-[11px] opacity-90">
+                        {lang === 'th'
+                          ? 'ไม่ต้องรอจนเสร็จ สามารถระบุจุดเกิดเหตุแล้วกดส่งได้ทันที'
+                          : 'You can add a room note and send immediately'}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="font-bold">
+                        {lang === 'th' ? 'ส่งเหตุฉุกเฉินได้แม้ไม่มีสัญญาณ GPS' : 'SOS sends even without GPS'}
+                      </div>
+                      <div className="text-[11px] opacity-90">
+                        {gpsState.status === 'unavailable' ? gpsState.reason : ''}
+                      </div>
+                    </>
+                  )}
+                </div>
               </div>
-              <h2 className="mt-3 type-section-title text-rose-700">
-                {lang === 'th' ? 'ปุ่มแจ้งเหตุฉุกเฉิน SOS' : 'Emergency SOS'}
-              </h2>
-              <p className="type-meta mt-1">
+              <button
+                type="button"
+                onClick={() => void probeLocation()}
+                className="shrink-0 h-8 px-2.5 rounded-lg border border-current/25 bg-white/70 dark:bg-slate-900/50 text-[11px] font-bold inline-flex items-center gap-1 hover:opacity-90 cursor-pointer"
+                title={lang === 'th' ? 'ค้นหาพิกัดใหม่' : 'Refresh GPS'}
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${gpsState.status === 'locating' ? 'animate-spin' : ''}`}
+                />
+                <span>{lang === 'th' ? 'รีเฟรช' : 'Retry'}</span>
+              </button>
+            </div>
+
+            {/* Incident Type Selector */}
+            <div className="space-y-2">
+              <label className="block text-xs font-bold text-[var(--color-text-title)]">
+                {lang === 'th' ? '1. เลือกประเภทเหตุฉุกเฉิน' : '1. Select emergency type'}
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {EMERGENCY_INCIDENT_TYPES.map((item, idx) => {
+                  const Icon = INCIDENT_ICONS[item.id];
+                  const selected = incidentType === item.id;
+                  const spanClass =
+                    idx === EMERGENCY_INCIDENT_TYPES.length - 1 ? 'sm:col-span-2' : '';
+                  return (
+                    <button
+                      type="button"
+                      key={item.id}
+                      onClick={() => setIncidentType(item.id)}
+                      className={`${spanClass} text-left rounded-xl border px-3 py-2.5 transition cursor-pointer flex items-start gap-2.5 ${
+                        selected
+                          ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/45 text-rose-950 dark:text-rose-100 ring-1 ring-rose-500/40'
+                          : 'border-[var(--color-border)] bg-[var(--color-card)] hover:bg-[var(--color-card-subtle)] text-[var(--color-text-body)]'
+                      }`}
+                    >
+                      <span
+                        className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
+                          selected
+                            ? 'bg-rose-600 text-white'
+                            : 'bg-[var(--color-card-subtle)] text-rose-600 dark:text-rose-400'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-xs font-bold leading-snug">
+                          {lang === 'th' ? item.labelTh : item.labelEn}
+                        </span>
+                        <span className="block text-[11px] text-[var(--color-text-muted)] leading-snug mt-0.5">
+                          {lang === 'th' ? item.hintTh : item.hintEn}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Quick Place / Room Note */}
+            <div className="space-y-2">
+              <label
+                htmlFor="sos-place-note"
+                className="block text-xs font-bold text-[var(--color-text-title)]"
+              >
                 {lang === 'th'
-                  ? 'ใช้เฉพาะเมื่อต้องการความช่วยเหลือจริง กดค้าง 1.6 วินาทีเพื่อส่ง'
-                  : 'Use only for real emergencies. Press and hold for 1.6 seconds.'}
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-3 text-left space-y-2">
-              <div className="flex gap-2 text-xs text-[var(--color-text-body)]">
-                <LocateFixed className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                <span>
-                  {lang === 'th'
-                    ? 'ระบบจะขอพิกัดเฉพาะเมื่อกดค้างส่ง ไม่ติดตามตำแหน่งตลอดเวลา'
-                    : 'Location is requested only when the SOS is sent. It is not continuously tracked.'}
-                </span>
+                  ? '2. จุดเกิดเหตุ / ห้อง / รายละเอียดเพิ่มเติม (ไม่บังคับ)'
+                  : '2. Exact location or brief note (optional)'}
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {quickLocations.map((preset) => {
+                  const active = placeNote === preset;
+                  return (
+                    <button
+                      type="button"
+                      key={preset}
+                      onClick={() => setPlaceNote(active ? '' : preset)}
+                      className={`h-7 px-2.5 rounded-lg border text-[11px] font-semibold transition cursor-pointer ${
+                        active
+                          ? 'border-[var(--color-primary)] bg-[var(--color-primary-light)] text-[var(--color-primary-text)]'
+                          : 'border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-body)] hover:text-[var(--color-text-title)]'
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  );
+                })}
               </div>
-              <div className="flex gap-2 text-xs text-[var(--color-text-body)]">
-                <Ambulance className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                <span>
-                  {lang === 'th'
-                    ? 'จะแจ้งครู ผู้บริหาร และผู้ปกครองที่เกี่ยวข้องผ่านแอปและการแจ้งเตือน'
-                    : 'Teachers, administrators and related guardians are notified.'}
-                </span>
-              </div>
+              <input
+                id="sos-place-note"
+                type="text"
+                value={placeNote}
+                maxLength={120}
+                onChange={(e) => setPlaceNote(e.target.value)}
+                placeholder={
+                  lang === 'th'
+                    ? 'ระบุอาคาร ชั้น หรือจุดสังเกต เช่น อาคาร 2 ชั้น 3 หน้าห้องสมุด'
+                    : 'Building, floor, or landmark (e.g. Building 2, Room 304)'
+                }
+                className="w-full h-10 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-3 text-xs text-[var(--color-text-title)] placeholder:text-[var(--color-text-muted)]"
+              />
+              <input
+                type="text"
+                value={detailNote}
+                maxLength={180}
+                onChange={(e) => setDetailNote(e.target.value)}
+                aria-label={lang === 'th' ? 'อาการหรือสถานการณ์' : 'Situation detail'}
+                placeholder={
+                  lang === 'th'
+                    ? 'ระบุอาการหรือสิ่งที่ต้องการด่วน (เช่น เพื่อนเป็นลม ต้องการรถพยาบาล)'
+                    : 'Optional details (e.g. student fainted, need nurse)'
+                }
+                className="w-full h-10 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-3 text-xs text-[var(--color-text-title)] placeholder:text-[var(--color-text-muted)]"
+              />
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              {EMERGENCY_TYPES.map((item) => (
-                <button
-                  type="button"
-                  key={item.id}
-                  onClick={() => setIncidentType(item.id)}
-                  className={`min-h-[42px] px-2 py-2 rounded-xl border text-xs font-bold ${
-                    incidentType === item.id
-                      ? 'border-rose-500 bg-rose-50 text-rose-800'
-                      : 'border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-body)]'
-                  }`}
-                >
-                  {lang === 'th' ? item.labelTh : item.labelEn}
-                </button>
-              ))}
-            </div>
-
+            {/* Evidence Attachments */}
             <input
               ref={photoInputRef}
               type="file"
               accept="image/*"
               capture="environment"
               className="hidden"
-              onChange={(event) => addEvidence(event.target.files, 'photo')}
+              onChange={(event) => addEvidence(event, 'photo')}
             />
             <input
               ref={videoInputRef}
@@ -455,7 +649,7 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
               accept="video/*"
               capture="environment"
               className="hidden"
-              onChange={(event) => addEvidence(event.target.files, 'video')}
+              onChange={(event) => addEvidence(event, 'video')}
             />
             <input
               ref={audioInputRef}
@@ -463,129 +657,256 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
               accept="audio/*"
               capture="user"
               className="hidden"
-              onChange={(event) => addEvidence(event.target.files, 'audio')}
+              onChange={(event) => addEvidence(event, 'audio')}
             />
 
             <div className="space-y-2">
-              <p className="text-xs font-bold text-[var(--color-text-title)]">
-                {lang === 'th' ? 'แนบหลักฐาน (ไม่บังคับ)' : 'Evidence (optional)'}
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[var(--color-text-title)]">
+                  {lang === 'th' ? '3. แนบหลักฐานภาพ/เสียง (ไม่บังคับ)' : '3. Attach evidence (optional)'}
+                </span>
+                <span className="text-[10px] text-[var(--color-text-muted)]">
+                  {lang === 'th' ? 'รูป 8MB · คลิป 40MB · เสียง 12MB' : 'Photo 8MB · Clip 40MB · Audio 12MB'}
+                </span>
+              </div>
               <div className="grid grid-cols-3 gap-2">
-                {([
-                  { kind: 'photo' as const, icon: Camera, labelTh: 'ถ่ายรูป', labelEn: 'Photo' },
-                  { kind: 'video' as const, icon: Video, labelTh: 'คลิปสั้น', labelEn: 'Short clip' },
-                  { kind: 'audio' as const, icon: Mic, labelTh: 'บันทึกเสียง', labelEn: 'Audio' },
-                ]).map(({ kind, icon: Icon, labelTh, labelEn }) => {
+                {(
+                  [
+                    { kind: 'photo' as const, icon: Camera, labelTh: 'ถ่ายรูป', labelEn: 'Photo' },
+                    { kind: 'video' as const, icon: Video, labelTh: 'วิดีโอสั้น', labelEn: 'Video' },
+                    { kind: 'audio' as const, icon: Mic, labelTh: 'เสียง', labelEn: 'Audio' },
+                  ]
+                ).map(({ kind, icon: Icon, labelTh, labelEn }) => {
                   const evidence = evidenceFiles.find((item) => item.kind === kind);
                   return (
-                    <button
-                      type="button"
+                    <div
                       key={kind}
-                      onClick={() => {
-                        if (kind === 'photo') photoInputRef.current?.click();
-                        if (kind === 'video') videoInputRef.current?.click();
-                        if (kind === 'audio') audioInputRef.current?.click();
-                      }}
-                      className={`min-h-[68px] rounded-xl border px-2 py-2 text-[11px] font-bold flex flex-col items-center justify-center gap-1 ${
+                      className={`relative rounded-xl border p-2 text-center transition flex flex-col items-center justify-center min-h-[76px] ${
                         evidence
-                          ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
+                          ? 'border-emerald-400 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/35 text-emerald-900 dark:text-emerald-200'
                           : 'border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-body)]'
                       }`}
                     >
-                      {kind === 'audio' ? <FileAudio className="w-5 h-5" /> : <Icon className="w-5 h-5" />}
-                      <span className="truncate max-w-full">
-                        {evidence ? evidence.file.name : (lang === 'th' ? labelTh : labelEn)}
-                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (kind === 'photo') photoInputRef.current?.click();
+                          if (kind === 'video') videoInputRef.current?.click();
+                          if (kind === 'audio') audioInputRef.current?.click();
+                        }}
+                        className="w-full flex flex-col items-center justify-center gap-1 cursor-pointer"
+                      >
+                        {evidence?.previewUrl ? (
+                          <img
+                            src={evidence.previewUrl}
+                            alt={evidence.file.name}
+                            className="w-10 h-10 rounded-lg object-cover border border-emerald-300 dark:border-emerald-700"
+                          />
+                        ) : kind === 'audio' ? (
+                          <FileAudio className="w-5 h-5" />
+                        ) : (
+                          <Icon className="w-5 h-5" />
+                        )}
+                        <span className="text-[11px] font-bold truncate max-w-full">
+                          {evidence
+                            ? formatFileSizeMb(evidence.file.size)
+                            : lang === 'th'
+                              ? labelTh
+                              : labelEn}
+                        </span>
+                      </button>
                       {evidence && (
-                        <span
-                          role="button"
-                          tabIndex={0}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            removeEvidence(kind);
-                          }}
-                          onKeyDown={(event) => {
-                            if (event.key === 'Enter' || event.key === ' ') {
-                              event.preventDefault();
-                              event.stopPropagation();
-                              removeEvidence(kind);
-                            }
-                          }}
-                          className="inline-flex items-center gap-1 text-[10px] text-rose-700"
+                        <button
+                          type="button"
+                          onClick={() => removeEvidence(kind)}
+                          aria-label={lang === 'th' ? 'ลบไฟล์แนบ' : 'Remove attachment'}
+                          className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
                         >
                           <Trash2 className="w-3 h-3" />
-                          {lang === 'th' ? 'ลบ' : 'Remove'}
-                        </span>
+                          <span>{lang === 'th' ? 'ลบ' : 'Remove'}</span>
+                        </button>
                       )}
-                    </button>
+                    </div>
                   );
                 })}
               </div>
-              <p className="text-[10px] text-[var(--color-text-muted)]">
-                {lang === 'th'
-                  ? 'รูปไม่เกิน 8 MB · คลิปไม่เกิน 40 MB · เสียงไม่เกิน 12 MB'
-                  : 'Photo 8 MB max · Clip 40 MB max · Audio 12 MB max'}
-              </p>
             </div>
 
             {error && (
-              <div className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-800 flex gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0" />
-                {error}
+              <div
+                role="alert"
+                className="rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-3 py-2.5 text-xs font-medium text-rose-900 dark:text-rose-200 flex items-start gap-2"
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{error}</span>
               </div>
             )}
 
-            <button
-              type="button"
-              onPointerDown={beginHold}
-              onPointerUp={resetHold}
-              onPointerCancel={resetHold}
-              onPointerLeave={resetHold}
-              disabled={isSending}
-              className="relative w-full min-h-[56px] overflow-hidden rounded-2xl bg-rose-700 text-white text-sm font-black flex items-center justify-center gap-2 select-none touch-none"
-            >
-              <span
-                className="absolute inset-y-0 left-0 bg-rose-500 transition-[width] duration-75"
-                style={{ width: `${holdProgress}%` }}
-              />
-              <span className="relative z-10">
-                {isSending
-                  ? (lang === 'th' ? 'กำลังส่ง...' : 'Sending...')
-                  : (lang === 'th' ? 'กดค้างส่ง SOS' : 'Press and hold to send SOS')}
-              </span>
-            </button>
+            {/* Press and hold trigger */}
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  try {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  } catch {
+                    // ignore environments without pointer capture
+                  }
+                  beginHold();
+                }}
+                onPointerUp={resetHold}
+                onPointerCancel={resetHold}
+                onKeyDown={(e) => {
+                  if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+                    e.preventDefault();
+                    beginHold();
+                  }
+                }}
+                onKeyUp={(e) => {
+                  if (e.key === ' ' || e.key === 'Enter') {
+                    e.preventDefault();
+                    resetHold();
+                  }
+                }}
+                disabled={isSending}
+                className="relative w-full min-h-[58px] overflow-hidden rounded-2xl bg-rose-700 hover:bg-rose-800 disabled:opacity-70 text-white text-sm font-black flex items-center justify-center gap-2 select-none touch-none cursor-pointer shadow-sm transition"
+              >
+                <span
+                  className="absolute inset-y-0 left-0 bg-rose-500 transition-[width] duration-75"
+                  style={{ width: `${holdProgress}%` }}
+                />
+                <ShieldAlert className="w-5 h-5 relative z-10 shrink-0" />
+                <span className="relative z-10 tabular-nums">
+                  {isSending
+                    ? lang === 'th'
+                      ? 'กำลังส่งสัญญาณฉุกเฉิน...'
+                      : 'Sending emergency alert...'
+                    : holdProgress > 0
+                      ? lang === 'th'
+                        ? `กดค้างไว้อีก ${remainingSeconds} วิ...`
+                        : `Keep holding (${remainingSeconds}s)...`
+                      : lang === 'th'
+                        ? 'กดค้าง 1.4 วิ เพื่อส่ง SOS ทันที'
+                        : 'Press and hold 1.4s to send SOS'}
+                </span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setIsOpen(false)}
-              className="w-full min-h-[38px] text-xs font-bold text-[var(--color-text-muted)]"
-            >
-              {lang === 'th' ? 'ยกเลิก' : 'Cancel'}
-            </button>
+              <p className="text-[11px] text-center text-[var(--color-text-muted)]">
+                {lang === 'th'
+                  ? 'ระบบบันทึกตำแหน่งเฉพาะขณะส่งแจ้งเหตุ ไม่ติดตามตลอดเวลา'
+                  : 'Location is captured once on dispatch and never tracked in the background.'}
+              </p>
+            </div>
           </>
         ) : (
-          <div className="py-3 text-center space-y-3">
-            <CheckCircle2 className="w-14 h-14 mx-auto text-emerald-600" />
-            <h2 className="type-section-title">
-              {lang === 'th' ? 'ส่งแจ้งเหตุฉุกเฉินแล้ว' : 'Emergency alert sent'}
-            </h2>
-            <p className="type-meta">
-              {lang === 'th'
-                ? 'ผู้รับแจ้งควรรีบติดต่อและประสานความช่วยเหลือ หากอันตรายร้ายแรงให้โทร 191 หรือ 1669'
-                : 'Recipients should respond immediately. For severe danger, call local emergency services.'}
-            </p>
-            {locationStatus && (
-              <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900">
-                {lang === 'th' ? `ไม่มีพิกัด: ${locationStatus}` : `Location unavailable: ${locationStatus}`}
+          <div className="space-y-4">
+            <div
+              className={`rounded-2xl border p-4 text-center space-y-2 ${
+                submittedIncident.status === 'cancelled'
+                  ? 'border-[var(--color-border)] bg-[var(--color-card-subtle)]'
+                  : 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/35'
+              }`}
+            >
+              {submittedIncident.status === 'cancelled' ? (
+                <XCircle className="w-12 h-12 mx-auto text-[var(--color-text-muted)]" />
+              ) : (
+                <CheckCircle2 className="w-12 h-12 mx-auto text-emerald-600 dark:text-emerald-400" />
+              )}
+              <h3 className="text-base font-extrabold text-[var(--color-text-title)]">
+                {submittedIncident.status === 'cancelled'
+                  ? lang === 'th'
+                    ? 'ยกเลิกเคสฉุกเฉินแล้ว'
+                    : 'Emergency alert cancelled'
+                  : lang === 'th'
+                    ? 'แจ้งเหตุฉุกเฉินถึงเจ้าหน้าที่แล้ว'
+                    : 'Emergency responders notified'}
+              </h3>
+              <p className="text-xs text-[var(--color-text-body)]">
+                {getIncidentTypeLabel(submittedIncident.incident_type, lang)}
+                {submittedIncident.place_note ? ` · ${submittedIncident.place_note}` : ''}
+              </p>
+              <div className="text-[11px] text-[var(--color-text-muted)] tabular-nums">
+                {submittedIncident.latitude != null && submittedIncident.longitude != null
+                  ? `GPS ${submittedIncident.latitude.toFixed(5)}, ${submittedIncident.longitude.toFixed(5)}`
+                  : submittedIncident.location_error || ''}
+              </div>
+            </div>
+
+            {warnings.length > 0 && (
+              <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/35 px-3 py-2.5 text-xs text-amber-900 dark:text-amber-200 space-y-1">
+                {warnings.map((msg, idx) => (
+                  <p key={idx}>{msg}</p>
+                ))}
               </div>
             )}
-            <button
-              type="button"
-              onClick={() => setIsOpen(false)}
-              className="w-full min-h-[44px] rounded-xl bg-[var(--color-primary)] text-white text-sm font-bold"
-            >
-              {lang === 'th' ? 'ปิด' : 'Close'}
-            </button>
+
+            {/* Quick Emergency Hotlines */}
+            <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] p-3 space-y-2">
+              <div className="text-xs font-bold text-[var(--color-text-title)]">
+                {lang === 'th' ? 'โทรฉุกเฉินเร่งด่วน (แตะเพื่อโทร)' : 'Quick Emergency Hotlines'}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { number: '1669', labelTh: 'การแพทย์ฉุกเฉิน 1669', labelEn: 'Medical EMS 1669' },
+                  { number: '191', labelTh: 'เหตุด่วนเหตุร้าย 191', labelEn: 'Police 191' },
+                  { number: '199', labelTh: 'ดับเพลิง/กู้ภัย 199', labelEn: 'Fire & Rescue 199' },
+                  ...(activeSchool.phone?.trim()
+                    ? [
+                        {
+                          number: activeSchool.phone.trim(),
+                          labelTh: `ห้องธุรการ (${activeSchool.phone.trim()})`,
+                          labelEn: `School (${activeSchool.phone.trim()})`,
+                        },
+                      ]
+                    : []),
+                ].map((line) => (
+                  <a
+                    key={line.number}
+                    href={`tel:${line.number.replace(/[^0-9+]/g, '')}`}
+                    className="h-10 px-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs font-bold text-[var(--color-text-title)] inline-flex items-center gap-2 transition"
+                  >
+                    <PhoneCall className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+                    <span className="truncate">{lang === 'th' ? line.labelTh : line.labelEn}</span>
+                  </a>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const id = submittedIncident.id;
+                  closeModal();
+                  if (onOpenActiveCase) {
+                    onOpenActiveCase(id);
+                  } else {
+                    window.dispatchEvent(
+                      new CustomEvent('eduverse:open-emergency', { detail: { incidentId: id } })
+                    );
+                  }
+                }}
+                className="flex-1 min-h-[44px] rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold cursor-pointer transition"
+              >
+                {lang === 'th' ? 'ติดตามสถานะเคส' : 'Track case status'}
+              </button>
+              {submittedIncident.status !== 'cancelled' && (
+                <button
+                  type="button"
+                  disabled={isCancelling}
+                  onClick={() => void handleCancelSubmittedIncident()}
+                  className="min-h-[44px] px-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] hover:bg-[var(--color-card-subtle)] text-xs font-bold text-[var(--color-text-body)] cursor-pointer transition disabled:opacity-60"
+                >
+                  {isCancelling
+                    ? lang === 'th'
+                      ? 'กำลังยกเลิก...'
+                      : 'Cancelling...'
+                    : lang === 'th'
+                      ? 'แจ้งผิดพลาด / ยกเลิกเคส'
+                      : 'False alarm / Cancel'}
+                </button>
+              )}
+            </div>
           </div>
         )}
       </BaseModal>

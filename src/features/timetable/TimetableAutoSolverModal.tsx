@@ -91,7 +91,7 @@ export const TimetableAutoSolverModal: React.FC<TimetableAutoSolverModalProps> =
       subtitle={
         isSchool
           ? 'ตรวจสอบการชนของห้องเรียน ครูผู้สอน ห้องปฏิบัติการพิเศษ และจำกัดคาบสอนต่อเนื่องให้อัตโนมัติ'
-          : `ตรวจสอบการชนของ${terms.group} ${terms.leader} สถานที่ปฏิบัติงาน และจำกัด${terms.periodUnit}ต่อเนื่องให้อัตโนมัติ`
+          : `ตรวจสอบการชนของ${terms.groupSub} ${terms.leader} สถานที่ปฏิบัติงาน และจำกัด${terms.periodUnit}ต่อเนื่องให้อัตโนมัติ`
       }
       footer={
         <div className="flex justify-end gap-2">
@@ -132,7 +132,7 @@ export const TimetableAutoSolverModal: React.FC<TimetableAutoSolverModalProps> =
       <div className="space-y-4 text-xs">
         <div>
           <label className="block font-bold mb-1.5">
-            เลือก{terms.group}เป้าหมาย ({selectedRooms.length} {isSchool ? 'ห้อง' : terms.group} • {terms.course}ที่จับคู่ {derivedRequirements.length} รายการ)
+            เลือก{terms.groupSub}เป้าหมาย ({selectedRooms.length} {isSchool ? 'ห้อง' : terms.groupSub} • {terms.course}ที่จับคู่ {derivedRequirements.length} รายการ)
           </label>
           <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]">
             {uniqueClassRooms.map((room) => {

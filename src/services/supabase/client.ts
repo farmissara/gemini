@@ -4,10 +4,11 @@ const STORAGE_KEY_URL = 'eduverse_supabase_url';
 const STORAGE_KEY_ANON = 'eduverse_supabase_anon_key';
 
 export function getSupabaseCredentials(): { url: string; key: string; isCustom: boolean } {
-  const envUrl = (import.meta.env.VITE_SUPABASE_URL as string) || '';
+  const env = (import.meta as { env?: Record<string, string | undefined> }).env;
+  const envUrl = (env?.VITE_SUPABASE_URL as string) || '';
   const envKey =
-    (import.meta.env.VITE_SUPABASE_ANON_KEY as string) ||
-    (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string) ||
+    (env?.VITE_SUPABASE_ANON_KEY as string) ||
+    (env?.VITE_SUPABASE_PUBLISHABLE_KEY as string) ||
     '';
 
   // Project environment settings take precedence over legacy browser overrides.

@@ -246,4 +246,6 @@ export interface MobileAppShellProps {
   canSwitchAdminTeacherMode?: boolean;
   onSwitchOperationalRole?: (nextRole: 'admin' | 'teacher') => void;
   onToggleGameView?: () => void;
+  emergencyOpenCount?: number;
+  onOpenEmergencyIncident?: (incidentId: string) => void;
 }

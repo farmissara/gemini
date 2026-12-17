@@ -50,6 +50,13 @@ import {
   PDPA_PURPOSES,
 } from '../../lib/pdpaCompliance';
 import { useOrgTerminology } from '../../hooks/useOrgTerminology';
+import {
+  canonicalSchoolRoom,
+  extractShortThaiGradePrefix,
+  normalizeThaiGradeLevel,
+  syncRoomPrefixWithGrade,
+} from '../../lib/timetableRoomMatch';
+import { useSchoolCustomPresets } from '../../lib/schoolCustomPresets';
 
 interface StudentDetailModalProps {
   student: Student;
@@ -83,6 +90,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
   currentRole = 'teacher',
 }) => {
   const { isSchool, terms, brand } = useOrgTerminology('th');
+  const { presets } = useSchoolCustomPresets(student.schoolId || 'default-school');
   const [revealNationalId, setRevealNationalId] = useState(false);
   const [pdpaRecord, setPdpaRecord] = useState<StudentPdpaConsentRecord | null>(null);
 
@@ -111,6 +119,14 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
   const [editRoom, setEditRoom] = useState(student.room);
   const [editStatus, setEditStatus] = useState<StudentStatus>(student.status || 'active');
   const [editGpa, setEditGpa] = useState<number>(Number(student.gpa) || 0.0);
+  const [classEditError, setClassEditError] = useState<string | null>(null);
+  useEffect(() => {
+    setEditGradeLevel(student.gradeLevel);
+    setEditRoom(student.room);
+    setEditStatus(student.status || 'active');
+    setEditGpa(Number(student.gpa) || 0.0);
+    setClassEditError(null);
+  }, [student.id, student.gradeLevel, student.room, student.status, student.gpa]);
   const [sharedCareer, setSharedCareer] = useState<StudentCareerQuestState | null>(() =>
     getSharedCareerSnapshotForStudent(student.schoolId || 'default-school', student.id)
   );
@@ -265,11 +281,22 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
   };
 
   const handleSaveClassEdit = () => {
+    const normalizedGrade = isSchool
+      ? normalizeThaiGradeLevel(editGradeLevel) || editGradeLevel.trim() || student.gradeLevel
+      : editGradeLevel.trim() || student.gradeLevel;
+    const normalizedRoom = isSchool
+      ? canonicalSchoolRoom(normalizedGrade, editRoom) || editRoom.trim() || student.room
+      : editRoom.trim() || student.room;
+    if (isSchool && extractShortThaiGradePrefix(normalizedGrade) && !normalizedRoom.includes('/')) {
+      setClassEditError('กรุณาระบุเลขห้องเรียน เช่น 1 หรือ ม.4/1');
+      return;
+    }
+    setClassEditError(null);
     if (onUpdateStudent) {
       onUpdateStudent({
         ...student,
-        gradeLevel: editGradeLevel.trim() || student.gradeLevel,
-        room: editRoom.trim() || student.room,
+        gradeLevel: normalizedGrade,
+        room: normalizedRoom,
         status: editStatus,
         gpa: Math.min(4.0, Math.max(0, Number(editGpa) || 0)),
       });
@@ -418,7 +445,14 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                 <input
                   list="quick-grade-levels"
                   value={editGradeLevel}
-                  onChange={(e) => setEditGradeLevel(e.target.value)}
+                  onChange={(e) => {
+                    const nextGrade = e.target.value;
+                    setClassEditError(null);
+                    setEditGradeLevel(nextGrade);
+                    if (isSchool) {
+                      setEditRoom((prevRoom) => syncRoomPrefixWithGrade(nextGrade, prevRoom));
+                    }
+                  }}
                   placeholder={`พิมพ์หรือเลือก${terms.group}`}
                   className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-title)] font-medium"
                 />
@@ -437,12 +471,26 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                 </label>
                 <input
                   type="text"
+                  list="quick-room-options"
                   value={editRoom}
-                  onChange={(e) => setEditRoom(e.target.value)}
-                  placeholder={isSchool ? 'เช่น Room 401 หรือ ม.4/1' : `ระบุ${terms.groupSub}`}
+                  onChange={(e) => {
+                    setClassEditError(null);
+                    setEditRoom(e.target.value);
+                  }}
+                  placeholder={isSchool ? 'เช่น ม.4/1 หรือ 1' : `ระบุ${terms.groupSub}`}
                   className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-title)] font-medium"
                 />
+                <datalist id="quick-room-options">
+                  {presets.roomOptions.map((rm) => (
+                    <option key={rm} value={rm} />
+                  ))}
+                </datalist>
               </div>
+              {classEditError && (
+                <p role="alert" className="sm:col-span-4 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                  {classEditError}
+                </p>
+              )}
 
               {!academicSummary.hideGpaCalculations && (
                 <div>

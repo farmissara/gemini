@@ -202,7 +202,7 @@ export const TimetableWorkloadTab: React.FC<TimetableWorkloadTabProps> = ({
             type="search"
             value={workloadSearchTerm}
             onChange={(event) => setWorkloadSearchTerm(event.target.value)}
-            placeholder={isSchool ? 'ค้นหาชื่อครู วิชา รหัสวิชา หรือห้อง' : `ค้นหาชื่อ${terms.leader} ${terms.course} รหัส หรือ${terms.group}`}
+            placeholder={isSchool ? 'ค้นหาชื่อครู วิชา รหัสวิชา หรือห้อง' : `ค้นหาชื่อ${terms.leader} ${terms.course} รหัส หรือ${terms.groupSub}`}
             aria-label={`ค้นหาภาระงาน${terms.leader}`}
             className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card-subtle)] py-1.5 pl-8 pr-3 text-xs text-[var(--color-text-title)] outline-none focus:border-[var(--color-primary)]"
           />
@@ -333,7 +333,7 @@ export const TimetableWorkloadTab: React.FC<TimetableWorkloadTabProps> = ({
                           </div>
                           {subject.rooms.length > 0 && (
                             <div className="mt-1 text-[10px] text-[var(--color-text-muted)]">
-                              {isSchool ? 'ห้อง' : terms.group} {subject.rooms.join(', ')}
+                              {isSchool ? 'ห้อง' : terms.groupSub} {subject.rooms.join(', ')}
                             </div>
                           )}
                         </div>

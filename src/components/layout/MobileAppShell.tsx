@@ -73,7 +73,6 @@ import {
 } from '../../features/mobile-shell/MobileHeaderAndNav';
 import { MobileTeacherParentHome } from '../../features/mobile-shell/MobileTeacherParentHome';
 import { EmergencySOSButton } from '../../features/emergency/EmergencySOSButton';
-import { EmergencyIncidentAlertModal } from '../../features/emergency/EmergencyIncidentAlertModal';
 import {
   MOBILE_TONE_TARGET,
   type ActiveGameView,
@@ -263,6 +262,8 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
   canSwitchAdminTeacherMode = false,
   onSwitchOperationalRole,
   onToggleGameView,
+  emergencyOpenCount = 0,
+  onOpenEmergencyIncident,
 }) => {
   const [activeTab, setActiveTab] = useState<MobileTab>(() => {
     if (initialPeriodCourseId || initialPeriodNumber || initialMobileTab !== 'home') {
@@ -311,132 +312,6 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
   const currentBangkokYear = Number(todayBangkokStr.slice(0, 4));
   const todayDayKey = bangkokClock.dayKey;
   const [timetableDayOverrides, setTimetableDayOverrides] = useState<TimetableDayOverride[]>([]);
-  const [activeEmergencyIncidentId, setActiveEmergencyIncidentId] = useState<string | null>(null);
-  const emergencySeenRef = useRef<Set<string>>(new Set());
-
-  const shouldShowEmergencyIncidentForCurrentRole = (
-    row: { target_user_ids?: string[] | null; target_student_ids?: string[] | null }
-  ) => {
-    if (!currentUser) return false;
-    if (['admin', 'super_admin'].includes(currentRole)) return true;
-    if (currentRole !== 'teacher') return false;
-    const targetUserIds = Array.isArray(row.target_user_ids) ? row.target_user_ids : [];
-    return targetUserIds.length === 0 || targetUserIds.includes(currentUser.id);
-  };
-
-  const showEmergencyIncidentOnce = (row: {
-    id?: string;
-    status?: string;
-    target_user_ids?: string[] | null;
-    target_student_ids?: string[] | null;
-  }) => {
-    if (!row?.id || row.status !== 'open') return;
-    if (!shouldShowEmergencyIncidentForCurrentRole(row)) return;
-    if (emergencySeenRef.current.has(row.id)) return;
-    emergencySeenRef.current.add(row.id);
-    setActiveEmergencyIncidentId(row.id);
-  };
-
-  useEffect(() => {
-    if (!['teacher', 'admin', 'super_admin'].includes(currentRole)) return;
-    const handleEmergencyNotification = (event: Event) => {
-      const detail = (event as CustomEvent<Record<string, unknown>>).detail;
-      const metadata =
-        detail?.metadata && typeof detail.metadata === 'object'
-          ? detail.metadata as Record<string, unknown>
-          : {};
-      const incidentId =
-        typeof detail?.incidentId === 'string'
-          ? detail.incidentId
-          : typeof metadata.incidentId === 'string'
-            ? metadata.incidentId
-            : null;
-      if (incidentId) {
-        emergencySeenRef.current.add(incidentId);
-        setActiveEmergencyIncidentId(incidentId);
-      }
-    };
-    window.addEventListener('eduverse:notification', handleEmergencyNotification);
-    return () => window.removeEventListener('eduverse:notification', handleEmergencyNotification);
-  }, [currentRole]);
-
-  useEffect(() => {
-    if (!['teacher', 'admin', 'super_admin'].includes(currentRole)) return;
-    const handleOpenEmergency = (event: Event) => {
-      const detail = (event as CustomEvent<Record<string, unknown>>).detail;
-      if (typeof detail?.incidentId === 'string') {
-        setActiveEmergencyIncidentId(detail.incidentId);
-      }
-    };
-    window.addEventListener('eduverse:open-emergency', handleOpenEmergency);
-    return () => window.removeEventListener('eduverse:open-emergency', handleOpenEmergency);
-  }, [currentRole]);
-
-  useEffect(() => {
-    if (!['teacher', 'admin', 'super_admin'].includes(currentRole)) return;
-    const client = getSupabaseClient();
-    if (!client) return;
-    const channel = client
-      .channel(`mobile-emergency-incidents:${activeSchool.id}`)
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'emergency_incidents',
-          filter: `school_id=eq.${activeSchool.id}`,
-        },
-        (payload) => {
-          const row = payload.new as {
-            id?: string;
-            status?: string;
-            target_user_ids?: string[] | null;
-            target_student_ids?: string[] | null;
-          } | undefined;
-          if (row) showEmergencyIncidentOnce(row);
-        }
-      )
-      .subscribe();
-    return () => {
-      void client.removeChannel(channel);
-    };
-  }, [activeSchool.id, currentRole]);
-
-  useEffect(() => {
-    if (!['teacher', 'admin', 'super_admin'].includes(currentRole)) return;
-    const client = getSupabaseClient();
-    if (!client) return;
-    let active = true;
-
-    const pollOpenIncidents = async () => {
-      const { data, error } = await client
-        .from('emergency_incidents')
-        .select('id,status,target_user_ids,target_student_ids')
-        .eq('school_id', activeSchool.id)
-        .eq('status', 'open')
-        .order('created_at', { ascending: false })
-        .limit(10);
-      if (!active) return;
-      if (error) {
-        console.warn('Could not poll emergency incidents:', error.message);
-        return;
-      }
-      const rows = (data || []) as Array<{
-        id: string;
-        status: 'open';
-        target_user_ids?: string[] | null;
-        target_student_ids?: string[] | null;
-      }>;
-      rows.forEach(showEmergencyIncidentOnce);
-    };
-
-    void pollOpenIncidents();
-    const intervalId = window.setInterval(() => void pollOpenIncidents(), 3000);
-    return () => {
-      active = false;
-      window.clearInterval(intervalId);
-    };
-  }, [activeSchool.id, currentRole, currentUser?.id]);
 
   useEffect(() => {
     let active = true;
@@ -2038,23 +1913,17 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
         </ViewErrorBoundary>
       </main>
 
-      {currentUser && (
+      {currentUser && activeGameView === 'hub' && (
         <EmergencySOSButton
+          variant="floating"
           lang={lang}
           currentUser={currentUser}
           activeSchool={activeSchool}
-          students={students}
-          teachers={teachers}
-        />
-      )}
-
-      {currentUser && ['teacher', 'admin', 'super_admin'].includes(currentRole) && (
-        <EmergencyIncidentAlertModal
-          incidentId={activeEmergencyIncidentId}
-          onClose={() => setActiveEmergencyIncidentId(null)}
-          lang={lang}
-          currentUser={currentUser}
-          activeSchool={activeSchool}
+          students={allSchoolStudents ?? students}
+          teachers={allSchoolTeachers ?? teachers}
+          openCaseCount={emergencyOpenCount}
+          hasBottomNav={currentRole !== 'parent' && !(currentRole === 'super_admin' && !_isSuperAdminSchoolView)}
+          onOpenActiveCase={onOpenEmergencyIncident}
         />
       )}
 

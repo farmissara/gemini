@@ -37,6 +37,12 @@ import { getSupabaseClient } from '../../lib/supabase';
 import { clearSchoolSnapshotsForUser } from '../../lib/offlineSchoolCache';
 import { clearAuditLogs } from '../../lib/auditLog';
 import { useOrgTerminology } from '../../hooks/useOrgTerminology';
+import { ALL_GRADE_LEVELS } from '../../data/studentAcademicData';
+import {
+  canonicalSchoolRoom,
+  normalizeThaiGradeLevel,
+  syncRoomPrefixWithGrade,
+} from '../../lib/timetableRoomMatch';
 
 interface UserProfileModalProps {
   currentUser: AuthUser;
@@ -222,7 +228,18 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
   const handleSubmitProfile = (e: React.FormEvent) => {
     e.preventDefault();
-    onSaveProfile(formData);
+    let nextData = formData;
+    if (isSchool && formData.role === 'student') {
+      const normalizedGrade = normalizeThaiGradeLevel(formData.gradeLevel) || formData.gradeLevel?.trim() || '';
+      const normalizedRoom = canonicalSchoolRoom(normalizedGrade, formData.room) || formData.room?.trim() || '';
+      nextData = {
+        ...formData,
+        gradeLevel: normalizedGrade,
+        room: normalizedRoom,
+      };
+      setFormData(nextData);
+    }
+    onSaveProfile(nextData);
     showToast('✅ บันทึกข้อมูลโปรไฟล์และอัปเดตระบบเรียบร้อยแล้ว');
   };
 
@@ -688,22 +705,43 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                     {/* Grade Level & Room */}
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">{terms.group}</label>
+                        <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">
+                          {isSchool ? 'ระดับชั้น (Grade Level)' : terms.group}
+                        </label>
                         <input
                           type="text"
+                          list="profile-grade-levels"
                           value={formData.gradeLevel || ''}
-                          onChange={e => handleChange('gradeLevel', e.target.value)}
-                          placeholder={isSchool ? 'เช่น ม.4' : `ระบุ${terms.group}`}
+                          onChange={(e) => {
+                            const nextGrade = e.target.value;
+                            setFormData((prev) => ({
+                              ...prev,
+                              gradeLevel: nextGrade,
+                              room: isSchool ? syncRoomPrefixWithGrade(nextGrade, prev.room || '') : prev.room,
+                            }));
+                          }}
+                          placeholder={isSchool ? 'เช่น มัธยมศึกษาปีที่ 4 (M.4) หรือ ม.4' : `ระบุ${terms.group}`}
                           className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] focus:ring-2 focus:ring-[var(--color-primary)]"
                         />
+                        {isSchool && (
+                          <datalist id="profile-grade-levels">
+                            {ALL_GRADE_LEVELS.map((g) => (
+                              <option key={g.value} value={g.value}>
+                                {g.labelTh}
+                              </option>
+                            ))}
+                          </datalist>
+                        )}
                       </div>
                       <div>
-                        <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">{terms.groupSub}</label>
+                        <label className="text-xs font-bold text-[var(--color-text-body)] block mb-1">
+                          {isSchool ? 'ห้องเรียน (Room)' : terms.groupSub}
+                        </label>
                         <input
                           type="text"
                           value={formData.room || ''}
                           onChange={e => handleChange('room', e.target.value)}
-                          placeholder={isSchool ? 'เช่น ห้อง 1' : `ระบุ${terms.groupSub}`}
+                          placeholder={isSchool ? 'เช่น ม.4/1 หรือ 1' : `ระบุ${terms.groupSub}`}
                           className="w-full px-3 py-2 text-xs rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)] focus:ring-2 focus:ring-[var(--color-primary)]"
                         />
                       </div>
@@ -956,6 +994,43 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                         placeholder={isSchool ? 'คส. 6110900045678' : 'ระบุเลขทะเบียน (ถ้ามี)'}
                       />
                     </div>
+
+                    {isSchool && (
+                      <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)]">
+                        <div>
+                          <span className="text-[11px] font-bold text-[var(--color-text-body)] block mb-1">
+                            ห้องประจำชั้น / ที่ปรึกษา (Homeroom)
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {Array.from(new Set([...(formData.homeroomClasses || []), ...(formData.homeroomClass ? [formData.homeroomClass] : [])].map((r) => r.trim()).filter(Boolean))).length > 0 ? (
+                              Array.from(new Set([...(formData.homeroomClasses || []), ...(formData.homeroomClass ? [formData.homeroomClass] : [])].map((r) => r.trim()).filter(Boolean))).map((room, idx) => (
+                                <span key={`${room}-${idx}`} className="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200 text-xs font-bold">
+                                  {room}
+                                </span>
+                              ))
+                            ) : (
+                              <span className="text-xs text-[var(--color-text-muted)]">ยังไม่ได้กำหนด (ตั้งค่าที่เมนูข้อมูลครูผู้สอน)</span>
+                            )}
+                          </div>
+                        </div>
+                        <div>
+                          <span className="text-[11px] font-bold text-[var(--color-text-body)] block mb-1">
+                            ระดับชั้นที่สอน (Teaching Grades)
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {(formData.teachingGrades || []).filter((g) => Boolean(g?.trim())).length > 0 ? (
+                              (formData.teachingGrades || []).filter((g) => Boolean(g?.trim())).map((grade, idx) => (
+                                <span key={`${grade}-${idx}`} className="px-2 py-0.5 rounded-md bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-title)] text-xs font-semibold">
+                                  {grade}
+                                </span>
+                              ))
+                            ) : (
+                              <span className="text-xs text-[var(--color-text-muted)]">ยังไม่ได้ระบุ</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )}
 
                     {/* Teaching Subjects */}
                     <div className="md:col-span-2">
