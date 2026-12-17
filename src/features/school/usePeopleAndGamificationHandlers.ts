@@ -66,6 +66,7 @@ import {
   writePortfolioItemsCache,
 } from '../../services/storage/localStorageService';
 import { emitAppToast } from '../../components/common/ToastProvider';
+import { getSupabaseClient } from '../../services/supabase/client';
 import {
   checkStudentAdditionQuota,
   getSchoolFeatureFlags,
@@ -232,7 +233,7 @@ export function usePeopleAndGamificationHandlers(params: UsePeopleAndGamificatio
     }
   }, [currentUser, activeSchool.id, setStudents, setTeachers]);
 
-  const handleUpdateStudent = (updatedStudent: Student) => {
+  const handleUpdateStudent = async (updatedStudent: Student): Promise<void> => {
     const previousStudent = students.find((s) => s.id === updatedStudent.id);
     const avatarChanged = Boolean(
       updatedStudent.avatarUrl && updatedStudent.avatarUrl !== (previousStudent?.avatarUrl || ''),
@@ -242,6 +243,34 @@ export function usePeopleAndGamificationHandlers(params: UsePeopleAndGamificatio
         currentUser.role === 'student' &&
         resolveOwnStudent(currentUser, [updatedStudent]),
     );
+
+    const client = getSupabaseClient();
+    if (client) {
+      const { error } = await client
+        .from('students')
+        .upsert({
+          id: updatedStudent.id,
+          school_id: activeSchool.id,
+          student_id_number: updatedStudent.studentIdNumber,
+          national_id: updatedStudent.nationalId || null,
+          first_name_en: updatedStudent.firstNameEn,
+          last_name_en: updatedStudent.lastNameEn,
+          first_name_th: updatedStudent.firstNameTh,
+          last_name_th: updatedStudent.lastNameTh,
+          gender: updatedStudent.gender,
+          date_of_birth: updatedStudent.dateOfBirth || null,
+          grade_level: updatedStudent.gradeLevel,
+          room: updatedStudent.room,
+          status: updatedStudent.status || 'active',
+          avatar_url: updatedStudent.avatarUrl || null,
+          gpa: Number(updatedStudent.gpa) || 0,
+          guardian_name: updatedStudent.guardianName || null,
+          guardian_relation: updatedStudent.guardianRelation || null,
+          guardian_phone: updatedStudent.guardianPhone || null,
+          guardian_email: updatedStudent.guardianEmail || null,
+        }, { onConflict: 'id,school_id' });
+      if (error) throw new Error(`บันทึกข้อมูลนักเรียนลง Supabase ไม่สำเร็จ: ${error.message}`);
+    }
 
     setStudents((prev) => {
       const next = prev.map((s) => (s.id === updatedStudent.id ? updatedStudent : s));

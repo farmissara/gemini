@@ -1303,10 +1303,17 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
         gpa: Number(formData.gpa),
         avatarUrl: formData.avatarUrl || editingStudent.avatarUrl,
       };
-      const applyEdit = () => {
-        onUpdateStudent?.(updated);
-        setEditingStudent(null);
-        setShowAddModal(false);
+      const applyEdit = async () => {
+        try {
+          await Promise.resolve(onUpdateStudent?.(updated));
+          setEditingStudent(null);
+          setShowAddModal(false);
+          emitAppToast({ tone: 'success', message: `บันทึกข้อมูลนักเรียน "${updated.firstNameTh} ${updated.lastNameTh}" สำเร็จ` });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : 'บันทึกข้อมูลนักเรียนไม่สำเร็จ';
+          setStudentFormError(message);
+          emitAppToast({ tone: 'error', message });
+        }
       };
       const duplicateReasons = getStudentDuplicateReasons([updated], students, [editingStudent.id]);
       if (duplicateReasons.length > 0) {
