@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Teacher, AppLanguage, UserRole, TeacherPortfolioWork, LeaveRequest, OrganizationType } from '../types';
+import { Teacher, Student, AppLanguage, UserRole, TeacherPortfolioWork, LeaveRequest, OrganizationType } from '../types';
 import { ModuleTourTrigger } from '../components/guide/GuideTourContext';
 import { FutureNavIcon } from '../components/common/FutureIcon';
 import { BaseModal } from '../components/common/BaseModal';
@@ -53,7 +53,12 @@ import { getTeacherDuplicateReasons } from '../lib/duplicateRecords';
 import { DEFAULT_STAFF_POSITION_OPTIONS } from '../lib/schoolSettings';
 import { useSchoolCustomPresets } from '../lib/schoolCustomPresets';
 import { getModuleTone } from '../lib/moduleTheme';
-import { dedupeTimetableRooms, isSameTimetableRoom, normalizeTimetableRoomKey } from '../lib/timetableRoomMatch';
+import {
+  dedupeTimetableRooms,
+  extractShortThaiGradePrefix,
+  isSameTimetableRoom,
+  normalizeTimetableRoomKey,
+} from '../lib/timetableRoomMatch';
 import { loadStaffInviteRpcSql, saveTeachersToDb } from '../lib/supabase';
 import { emitAppToast } from '../components/common/ToastProvider';
 import {
@@ -75,6 +80,7 @@ import { teacherFormSchema, validateWithSchema } from '../lib/formValidation';
 
 interface TeachersViewProps {
   teachers: Teacher[];
+  students?: Student[];
   leaveRequests?: LeaveRequest[];
   lang: AppLanguage;
   currentRole: UserRole;
@@ -111,6 +117,7 @@ const getSubordinateTeacherIds = (teachers: Teacher[], teacherId: string): Set<s
 
 export const TeachersView: React.FC<TeachersViewProps> = ({
   teachers: rawTeachers,
+  students = [],
   leaveRequests = [],
   lang,
   currentRole,
@@ -258,8 +265,21 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
       setPositionFilter(newTitle);
     }
   };
+  const studentHomeroomOptions = dedupeTimetableRooms([
+    students.map((student) => {
+      const gradePrefix = extractShortThaiGradePrefix(student.gradeLevel);
+      const room = (student.room || '')
+        .trim()
+        .replace(/^(?:ห้องเรียน|ห้อง|room|class)\s*/i, '');
+      if (!gradePrefix) return room || '';
+      if (!room) return gradePrefix;
+      if (extractShortThaiGradePrefix(room)) return room;
+      return `${gradePrefix}/${room}`;
+    }),
+  ]);
   const homeroomClassOptions = dedupeTimetableRooms([
     teachers.flatMap((t) => t.homeroomClasses || []),
+    studentHomeroomOptions,
   ]).sort((a, b) => a.localeCompare(b, 'th'));
 
   const filteredTeachers = teachers.filter((t) => {
@@ -2394,7 +2414,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                       className="min-w-0 flex-1 px-3 py-2 text-xs rounded-xl bg-[var(--color-card-subtle)] border border-[var(--color-border)] text-[var(--color-text-title)]"
                     />
                     <datalist id="teacher-homeroom-room-suggestions">
-                      {dedupeTimetableRooms([presets.roomOptions, homeroomClassOptions]).map((room) => (
+                      {studentHomeroomOptions.map((room) => (
                         <option key={room} value={room} />
                       ))}
                     </datalist>

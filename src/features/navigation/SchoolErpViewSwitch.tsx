@@ -777,6 +777,7 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
               {currentTab === 'teachers' && ['super_admin', 'admin', 'teacher'].includes(currentRole) && (
                 <TeachersView
                   teachers={viewTeachers}
+                  students={props.schoolStudents ?? viewStudents}
                   leaveRequests={viewLeaveRequests}
                   lang={lang}
                   currentRole={currentRole}
