@@ -17,6 +17,8 @@ import {
   Megaphone,
   Timer,
   FileText,
+  ShieldAlert,
+  MapPin,
 } from 'lucide-react';
 import {
   EduVerseNotification,
@@ -54,6 +56,7 @@ import {
 import { BaseModal } from '../common/BaseModal';
 import { BaanPakKruLogo } from '../common/BaanPakKruLogo';
 import { useOrgTerminology } from '../../hooks/useOrgTerminology';
+import { getSupabaseClient } from '../../services/supabase/client';
 
 interface NotificationCenterModalProps {
   isOpen: boolean;
@@ -101,10 +104,53 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
   const [excuseSubmitting, setExcuseSubmitting] = useState<boolean>(false);
   const [excuseError, setExcuseError] = useState<string>('');
   const [excuseSubmittedMap, setExcuseSubmittedMap] = useState<Record<string, boolean>>({});
+  const [emergencyIncidents, setEmergencyIncidents] = useState<Array<{
+    id: string;
+    reporter_name: string;
+    reporter_role: string;
+    incident_type: 'danger' | 'medical' | 'violence' | 'accident' | 'other';
+    latitude: number | null;
+    longitude: number | null;
+    location_error: string | null;
+    status: 'open' | 'acknowledged' | 'responding' | 'resolved' | 'cancelled';
+    created_at: string;
+  }>>([]);
   const actionSequenceRef = useRef(0);
 
   const effectiveSchoolId = schoolId || currentUser.schoolId;
   const canSimulateNotifications = !import.meta.env.PROD && ['admin', 'super_admin', 'teacher'].includes(currentUser.role);
+
+  useEffect(() => {
+    if (!isOpen || !effectiveSchoolId) return;
+    if (!['teacher', 'admin', 'super_admin'].includes(currentUser.role)) return;
+    const client = getSupabaseClient();
+    if (!client) return;
+    let active = true;
+
+    const loadEmergencyIncidents = async () => {
+      const { data, error } = await client
+        .from('emergency_incidents')
+        .select('id,reporter_name,reporter_role,incident_type,latitude,longitude,location_error,status,created_at')
+        .eq('school_id', effectiveSchoolId)
+        .neq('status', 'resolved')
+        .neq('status', 'cancelled')
+        .order('created_at', { ascending: false })
+        .limit(30);
+      if (!active) return;
+      if (error) {
+        console.warn('Could not load emergency incidents:', error.message);
+        return;
+      }
+      setEmergencyIncidents((data || []) as typeof emergencyIncidents);
+    };
+
+    void loadEmergencyIncidents();
+    const intervalId = window.setInterval(() => void loadEmergencyIncidents(), 5000);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+    };
+  }, [isOpen, effectiveSchoolId, currentUser.role]);
 
   const refreshPushStatus = useCallback(async () => {
     const status = await getDeviceWebPushStatus();
@@ -681,6 +727,93 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
           <div className="px-4 py-2 border-b border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200 text-xs font-medium shrink-0">
             {pushFeedback}
           </div>
+        )}
+
+        {activeTab === 'list' && ['teacher', 'admin', 'super_admin'].includes(currentUser.role) && (
+          <section className="px-3 py-2.5 border-b border-rose-200 dark:border-rose-900 bg-rose-50/70 dark:bg-rose-950/25 shrink-0">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <div className="flex items-center gap-2 text-xs font-black text-rose-800 dark:text-rose-200">
+                <ShieldAlert className="w-4 h-4" />
+                {lang === 'th' ? 'เหตุฉุกเฉินล่าสุด' : 'Recent emergency incidents'}
+              </div>
+              <span className="text-[10px] font-bold text-rose-700 dark:text-rose-300">
+                {emergencyIncidents.filter((item) => item.status === 'open').length}
+              </span>
+            </div>
+            {emergencyIncidents.length === 0 ? (
+              <p className="text-[11px] text-[var(--color-text-muted)]">
+                {lang === 'th' ? 'ยังไม่มีเคสฉุกเฉินในโรงเรียน' : 'No emergency incidents'}
+              </p>
+            ) : (
+              <div className="flex gap-2 overflow-x-auto pb-1">
+                {emergencyIncidents.slice(0, 6).map((incident) => {
+                  const mapUrl =
+                    incident.latitude != null && incident.longitude != null
+                      ? `https://www.google.com/maps?q=${incident.latitude},${incident.longitude}`
+                      : null;
+                  const roleLabel =
+                    incident.reporter_role === 'student'
+                      ? (lang === 'th' ? 'นักเรียน' : 'Student')
+                      : incident.reporter_role === 'teacher'
+                        ? (lang === 'th' ? 'ครู' : 'Teacher')
+                        : incident.reporter_role === 'parent'
+                          ? (lang === 'th' ? 'ผู้ปกครอง' : 'Parent')
+                          : (lang === 'th' ? 'ผู้บริหาร' : 'Administrator');
+                  const incidentLabel =
+                    incident.incident_type === 'danger'
+                      ? (lang === 'th' ? 'อันตราย/ภัยคุกคาม' : 'Danger')
+                      : incident.incident_type === 'medical'
+                        ? (lang === 'th' ? 'เจ็บป่วยฉุกเฉิน' : 'Medical')
+                        : incident.incident_type === 'violence'
+                          ? (lang === 'th' ? 'ถูกทำร้าย/ล่วงละเมิด' : 'Violence')
+                          : incident.incident_type === 'accident'
+                            ? (lang === 'th' ? 'อุบัติเหตุ' : 'Accident')
+                            : (lang === 'th' ? 'ช่วยเหลือด่วน' : 'Urgent help');
+                  return (
+                    <div
+                      key={incident.id}
+                      className="min-w-[230px] max-w-[230px] rounded-xl border border-rose-200 dark:border-rose-900 bg-[var(--color-card)] p-2.5 space-y-1.5"
+                    >
+                      <div className="text-[11px] font-black text-rose-800 dark:text-rose-200 truncate">
+                        {incidentLabel}
+                      </div>
+                      <div className="text-[11px] font-bold text-[var(--color-text-title)] truncate">
+                        {incident.reporter_name} · {roleLabel}
+                      </div>
+                      <div className="text-[10px] text-[var(--color-text-muted)]">
+                        {new Date(incident.created_at).toLocaleString(lang === 'th' ? 'th-TH' : 'en-US')}
+                      </div>
+                      <div className="flex gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            window.dispatchEvent(new CustomEvent('eduverse:open-emergency', {
+                              detail: { incidentId: incident.id },
+                            }));
+                            onClose();
+                          }}
+                          className="flex-1 min-h-[32px] rounded-lg bg-rose-600 text-white text-[10px] font-bold"
+                        >
+                          {lang === 'th' ? 'ดูเคส' : 'Open case'}
+                        </button>
+                        {mapUrl && (
+                          <a
+                            href={mapUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="w-9 h-8 rounded-lg border border-sky-300 text-sky-700 flex items-center justify-center"
+                            aria-label={lang === 'th' ? 'เปิดพิกัดบนแผนที่' : 'Open map'}
+                          >
+                            <MapPin className="w-4 h-4" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
         )}
 
         {canSimulateNotifications && testSentNotice && (
