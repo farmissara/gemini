@@ -413,6 +413,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
     action: () => Promise<void> | void;
   } | null>(null);
   const [isConfirmingAction, setIsConfirmingAction] = useState(false);
+  const [isSavingStudent, setIsSavingStudent] = useState(false);
 
   const refreshAccountLinks = useCallback(async () => {
     if (!canManageApprovals) return;
@@ -1274,8 +1275,20 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
     const primaryGuardian = guardiansList.find(g => g.isPrimary) || guardiansList[0];
     const finalGuardianName = primaryGuardian?.name?.trim() || formData.guardianName.trim() || 'Parent / Guardian';
     const finalGuardianRelation = primaryGuardian?.relation || 'ผู้ปกครอง';
-    const finalGuardianPhone = primaryGuardian?.phone?.trim() || formData.guardianPhone.trim() || '081-000-0000';
-    const finalGuardianEmail = primaryGuardian?.email?.trim() || formData.guardianEmail.trim() || 'guardian@email.com';
+    const rawGuardianPhone =
+      primaryGuardian?.phone?.trim() ||
+      formData.guardianPhone.trim();
+    const finalGuardianPhone =
+      rawGuardianPhone && !/^081-$/.test(rawGuardianPhone)
+        ? rawGuardianPhone
+        : '';
+    const rawGuardianEmail =
+      primaryGuardian?.email?.trim() ||
+      formData.guardianEmail.trim();
+    const finalGuardianEmail =
+      rawGuardianEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawGuardianEmail)
+        ? rawGuardianEmail
+        : '';
     const finalGuardians = guardiansList.map((g, idx) => ({
       ...g,
       isPrimary: primaryGuardian ? g.id === primaryGuardian.id : idx === 0,
@@ -1304,6 +1317,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
         avatarUrl: formData.avatarUrl || editingStudent.avatarUrl,
       };
       const applyEdit = async () => {
+        setIsSavingStudent(true);
         try {
           await Promise.resolve(onUpdateStudent?.(updated));
           setEditingStudent(null);
@@ -1313,6 +1327,8 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
           const message = error instanceof Error ? error.message : 'บันทึกข้อมูลนักเรียนไม่สำเร็จ';
           setStudentFormError(message);
           emitAppToast({ tone: 'error', message });
+        } finally {
+          setIsSavingStudent(false);
         }
       };
       const duplicateReasons = getStudentDuplicateReasons([updated], students, [editingStudent.id]);
@@ -3455,9 +3471,14 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
 
                   <button
                     type="submit"
-                    className="px-5 py-2 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white font-bold shadow-md cursor-pointer transition"
+                    disabled={isSavingStudent}
+                    className="px-5 py-2 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold shadow-md cursor-pointer transition"
                   >
-                    {editingStudent ? 'บันทึกการแก้ไข' : 'บันทึกข้อมูลนักเรียน'}
+                    {isSavingStudent
+                      ? 'กำลังบันทึก...'
+                      : editingStudent
+                        ? 'บันทึกการแก้ไข'
+                        : 'บันทึกข้อมูลนักเรียน'}
                   </button>
                 </div>
               </div>
