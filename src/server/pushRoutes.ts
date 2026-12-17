@@ -872,6 +872,32 @@ export function createPushRouter(getEnv: EnvReader) {
 
       const recipientProfileIds = new Set<string>(targetUserIds);
 
+      if (targetUserIds.length > 0) {
+        const { data: teacherRows } = await auth.serviceClient
+          .from('teachers')
+          .select('id,email')
+          .eq('school_id', scope.schoolId)
+          .in('id', targetUserIds);
+        const teacherEmails = Array.from(new Set(
+          (teacherRows || [])
+            .map((row) => String(row.email || '').trim().toLowerCase())
+            .filter(Boolean)
+        ));
+        if (teacherEmails.length > 0) {
+          const { data: teacherProfiles } = await auth.serviceClient
+            .from('user_profiles')
+            .select('id,email')
+            .eq('school_id', scope.schoolId)
+            .eq('status', 'active');
+          for (const profile of teacherProfiles || []) {
+            const profileEmail = String(profile.email || '').trim().toLowerCase();
+            if (teacherEmails.includes(profileEmail)) {
+              recipientProfileIds.add(String(profile.id));
+            }
+          }
+        }
+      }
+
       // Resolve student profiles & linked parent profiles within the target school.
       if (targetStudentIds.length > 0) {
         const [{ data: studentProfiles }, { data: parentLinks }] = await Promise.all([

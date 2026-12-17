@@ -1849,12 +1849,10 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
               </button>
 
               {roomFilter !== 'all' && teachers.length > 0 && (() => {
-                const candidateRoom =
-                  !roomFilter.includes('/') && gradeFilter !== 'all' && !gradeFilter.startsWith('cat_')
-                    ? `${gradeFilter}/${roomFilter}`
-                    : roomFilter;
-                const matched = findHomeroomTeachersForRoom(teachers, roomFilter);
-                const resolved = matched.length > 0 ? matched : findHomeroomTeachersForRoom(teachers, candidateRoom);
+                const resolved = findHomeroomTeachersForRoom(
+                  teachers,
+                  canonicalSchoolRoom(gradeFilter, roomFilter)
+                );
                 return (
                   <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 dark:text-emerald-200">
                     <UserCheck className="w-3.5 h-3.5 shrink-0" />
@@ -1918,13 +1916,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                 </span>
               </div>
               {(() => {
-                const roomValue = (formData.room || '').trim();
-                const roomLabel =
-                  formData.gradeLevel && roomValue
-                    ? extractShortThaiGradePrefix(roomValue)
-                      ? roomValue
-                      : `${formData.gradeLevel}/${roomValue}`
-                    : roomValue || formData.gradeLevel;
+                const roomLabel = canonicalSchoolRoom(formData.gradeLevel, formData.room);
                 const matchedTeachers = findHomeroomTeachersForRoom(
                   teachers,
                   roomLabel
@@ -2112,6 +2104,10 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                     const engFullName = `${student.firstNameEn || ''} ${student.lastNameEn || ''}`.trim();
                     const showEnglishSubtitle = Boolean(engFullName) && engFullName.toLowerCase() !== thaiFullName.toLowerCase();
                     const compactGrade = formatCompactGradeLabel(student.gradeLevel);
+                    const homeroomTeachers = findHomeroomTeachersForRoom(
+                      teachers,
+                      canonicalSchoolRoom(student.gradeLevel, student.room),
+                    );
 
                     return (
                       <tr
@@ -2179,6 +2175,12 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                             label={statusCfg.labelTh}
                             title={statusCfg.descriptionTh}
                           />
+                          <div className="mt-1 max-w-[190px] text-[10px] leading-tight text-[var(--color-text-muted)]">
+                            <span className="font-semibold">{terms.homeroomLeader}:</span>{' '}
+                            {homeroomTeachers.length > 0
+                              ? homeroomTeachers.map((teacher) => teacher.fullNameTh || teacher.fullNameEn).filter(Boolean).join(', ')
+                              : 'ยังไม่ระบุ'}
+                          </div>
                         </td>
 
                         <td className="py-2.5 px-3 align-middle text-right whitespace-nowrap">

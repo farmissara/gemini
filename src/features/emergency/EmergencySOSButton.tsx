@@ -6,7 +6,7 @@ import { appendAuditLog } from '../../lib/auditLog';
 import { sendEduVerseNotification } from '../../lib/pushNotifications';
 import { getSupabaseClient } from '../../services/supabase/client';
 import { resolveOwnStudent } from '../../lib/attendanceScope';
-import { findHomeroomTeachersForRoom, normalizeTimetableRoomKey } from '../../lib/timetableRoomMatch';
+import { canonicalSchoolRoom, findHomeroomTeachersForRoom } from '../../lib/timetableRoomMatch';
 
 export type EmergencyIncidentType =
   | 'danger'
@@ -205,7 +205,7 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
     const homeroomTeacherIds = ownStudent
       ? findHomeroomTeachersForRoom(
           teachers,
-          normalizeTimetableRoomKey(ownStudent.room) || ownStudent.gradeLevel
+          canonicalSchoolRoom(ownStudent.gradeLevel, ownStudent.room)
         ).map((teacher) => teacher.id)
       : [];
     const targetUserIds = Array.from(

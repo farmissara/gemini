@@ -8,6 +8,7 @@ import {
   Teacher,
   TimetableSlot,
 } from '../types';
+import { canonicalSchoolRoom, findHomeroomTeachersForRoom } from './timetableRoomMatch';
 
 const DUAL_LEAVE_STORAGE_PREFIX = 'eduverse_leave_dual_approval_v1_';
 
@@ -74,25 +75,22 @@ export function resolveStudentLeaveApprovers(params: {
   courseId?: string;
 }): {
   homeroomTeacherName: string;
+  homeroomTeacherIds: string[];
   subjectTeacherNames: string[];
   subjectApprovals: LeaveSubjectApproval[];
 } {
   const { student, teachers, courses, timetableSlots = [], courseId } = params;
-  const studentRoomToken = normalizeRoomToken(student?.room);
-  const studentGradeLower = (student?.gradeLevel || '').trim().toLowerCase();
+  const studentRoomToken = normalizeRoomToken(
+    student ? canonicalSchoolRoom(student.gradeLevel, student.room) : '',
+  );
 
   // 1. Resolve Homeroom Teacher(s)
-  const matchedHomerooms = teachers.filter((t) => {
-    if (!student) return false;
-    return (t.homeroomClasses || []).some((cls) => {
-      const clsToken = normalizeRoomToken(cls);
-      const clsLower = cls.trim().toLowerCase();
-      return (
-        (studentRoomToken && clsToken && (clsToken.includes(studentRoomToken) || studentRoomToken.includes(clsToken))) ||
-        (studentGradeLower && studentRoomToken && clsLower.includes(studentGradeLower) && clsLower.includes(studentRoomToken))
-      );
-    });
-  });
+  const matchedHomerooms = student
+    ? findHomeroomTeachersForRoom(
+        teachers,
+        canonicalSchoolRoom(student.gradeLevel, student.room),
+      )
+    : [];
 
   const homeroomTeacherName =
     matchedHomerooms.length > 0
@@ -100,6 +98,7 @@ export function resolveStudentLeaveApprovers(params: {
       : student?.room
         ? `ครูประจำชั้นห้อง ${student.room}`
         : 'ครูประจำชั้น';
+  const homeroomTeacherIds = matchedHomerooms.map((t) => t.id).filter(Boolean);
 
   // 2. Resolve Subject Teachers (from courses + timetable slots)
   const subjectMap = new Map<string, LeaveSubjectApproval>();
@@ -188,6 +187,7 @@ export function resolveStudentLeaveApprovers(params: {
 
   return {
     homeroomTeacherName,
+    homeroomTeacherIds,
     subjectTeacherNames,
     subjectApprovals,
   };

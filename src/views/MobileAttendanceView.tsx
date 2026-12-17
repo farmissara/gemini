@@ -1816,6 +1816,11 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
         body: `ส่งอนุมัติ${terms.homeroomLeader} (${dualApprovers.homeroomTeacherName}) และ${terms.leader} (${dualApprovers.subjectTeacherNames.slice(0, 3).join(', ')})`,
         category: 'announcement',
         priority: 'urgent',
+        schoolId: activeSchoolId,
+        targetUserIds: dualApprovers.homeroomTeacherIds,
+        targetRoles: ['teacher', 'admin', 'super_admin'],
+        dispatchRemotePush: true,
+        excludeSelf: false,
       }).catch((err) => {
         console.warn('[MobileAttendance] Failed to send student leave notification:', err);
       });
