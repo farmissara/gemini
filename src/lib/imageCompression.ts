@@ -5,6 +5,27 @@ export interface ImageCompressionOptions {
   mimeType?: 'image/jpeg' | 'image/webp';
 }
 
+export function jpegDataUrlToBlob(dataUrl: string): Blob {
+  if (!dataUrl.startsWith('data:image/jpeg;base64,')) {
+    throw new Error('รูปถ่ายไม่ใช่ไฟล์ JPEG จากกล้อง');
+  }
+  const base64 = dataUrl.slice('data:image/jpeg;base64,'.length).replace(/\s/g, '');
+  if (!base64) {
+    throw new Error('ข้อมูลรูปถ่ายว่างเปล่า');
+  }
+
+  try {
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: 'image/jpeg' });
+  } catch {
+    throw new Error('แปลงรูปถ่ายจากกล้องไม่สำเร็จ กรุณาถ่ายรูปใหม่');
+  }
+}
+
 export function computeScaledDimensions(
   width: number,
   height: number,

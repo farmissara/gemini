@@ -11,6 +11,7 @@ import {
   isNetworkAttendanceSyncError,
   isNonRetryableAttendanceSyncError,
 } from '../../lib/attendanceSyncError';
+import { jpegDataUrlToBlob } from '../../lib/imageCompression';
 import { getSupabaseClient, isMissingTableError } from './client';
 
 export {
@@ -29,12 +30,17 @@ export async function saveStudentSelfAttendance(record: AttendanceRecord, userId
     throw new Error('A real camera photo is required to save this check-in.');
   }
 
-  const photoBlob = await (await fetch(record.photoUrl)).blob();
+  const photoBlob = jpegDataUrlToBlob(record.photoUrl);
   const photoStoragePath = `${record.schoolId}/${userId}/${record.id}.jpg`;
   const { error: uploadError } = await client.storage
     .from('attendance-selfies')
     .upload(photoStoragePath, photoBlob, { contentType: 'image/jpeg', upsert: false });
-  if (uploadError) throw new Error(`Could not save attendance photo: ${uploadError.message}`);
+  if (uploadError) {
+    if (/load failed/i.test(uploadError.message)) {
+      throw new Error('อัปโหลดรูปถ่ายเช็คชื่อล้มเหลว กรุณาตรวจสอบสัญญาณอินเทอร์เน็ตแล้วลองใหม่');
+    }
+    throw new Error(`Could not save attendance photo: ${uploadError.message}`);
+  }
 
   let insertError: { message: string } | null = null;
   const insertPayload = {
@@ -95,12 +101,17 @@ export async function uploadAttendanceSelfiePhoto(params: {
   if (!params.photoDataUrl.startsWith('data:image/jpeg;base64,')) {
     throw new Error('A real camera photo is required to save this check-in.');
   }
-  const photoBlob = await (await fetch(params.photoDataUrl)).blob();
+  const photoBlob = jpegDataUrlToBlob(params.photoDataUrl);
   const photoStoragePath = `${params.schoolId}/${params.userId}/${params.recordId}.jpg`;
   const { error } = await client.storage
     .from('attendance-selfies')
     .upload(photoStoragePath, photoBlob, { contentType: 'image/jpeg', upsert: false });
-  if (error) throw new Error(`Could not save attendance photo: ${error.message}`);
+  if (error) {
+    if (/load failed/i.test(error.message)) {
+      throw new Error('อัปโหลดรูปถ่ายเช็คชื่อล้มเหลว กรุณาตรวจสอบสัญญาณอินเทอร์เน็ตแล้วลองใหม่');
+    }
+    throw new Error(`Could not save attendance photo: ${error.message}`);
+  }
   return photoStoragePath;
 }
 

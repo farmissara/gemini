@@ -513,6 +513,7 @@ CREATE TABLE IF NOT EXISTS public.user_profiles (
     full_name_th TEXT NOT NULL DEFAULT '',
     full_name_en TEXT NOT NULL DEFAULT '',
     avatar_url TEXT NOT NULL DEFAULT '',
+    email TEXT,
     phone TEXT,
     status TEXT NOT NULL DEFAULT 'active',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -522,7 +523,8 @@ CREATE TABLE IF NOT EXISTS public.user_profiles (
 );
 
 ALTER TABLE public.user_profiles
-    ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active';
+    ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active',
+    ADD COLUMN IF NOT EXISTS email TEXT;
 
 DO $$
 BEGIN
@@ -728,14 +730,16 @@ BEGIN
         );
 
         INSERT INTO public.user_profiles (
-            id, school_id, role, full_name_th, full_name_en, phone, status
+            id, school_id, role, full_name_th, full_name_en, avatar_url, phone, email, status
         ) VALUES (
             NEW.id,
             new_school_id,
             'admin',
             COALESCE(NULLIF(BTRIM(NEW.raw_user_meta_data ->> 'full_name_th'), ''), school_name_th),
             COALESCE(NULLIF(BTRIM(NEW.raw_user_meta_data ->> 'full_name_en'), ''), school_name_en, school_name_th),
+            '',
             NULLIF(BTRIM(NEW.raw_user_meta_data ->> 'phone'), ''),
+            NULLIF(lower(trim(NEW.email)), ''),
             school_status
         );
     ELSIF signup_type = 'student' THEN
@@ -747,7 +751,7 @@ BEGIN
         END IF;
 
         INSERT INTO public.user_profiles (
-            id, school_id, role, full_name_th, full_name_en, avatar_url, phone, status
+            id, school_id, role, full_name_th, full_name_en, avatar_url, phone, email, status
         ) VALUES (
             NEW.id,
             requested_school_id,
@@ -756,6 +760,7 @@ BEGIN
             COALESCE(NEW.raw_user_meta_data ->> 'full_name_en', ''),
             COALESCE(NEW.raw_user_meta_data ->> 'avatar_url', ''),
             NEW.raw_user_meta_data ->> 'phone',
+            NULLIF(lower(trim(NEW.email)), ''),
             'pending'
         );
     ELSE
@@ -831,6 +836,25 @@ DROP TRIGGER IF EXISTS on_auth_user_email_confirmed ON auth.users;
 CREATE TRIGGER on_auth_user_email_confirmed
     AFTER UPDATE OF email_confirmed_at ON auth.users
     FOR EACH ROW EXECUTE FUNCTION public.activate_verified_school_signup();
+
+CREATE OR REPLACE FUNCTION public.sync_user_profile_email()
+RETURNS TRIGGER
+LANGUAGE PLPGSQL
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+    UPDATE public.user_profiles
+    SET email = NULLIF(lower(trim(NEW.email)), '')
+    WHERE id = NEW.id;
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS on_auth_user_email_sync ON auth.users;
+CREATE TRIGGER on_auth_user_email_sync
+    AFTER INSERT OR UPDATE OF email ON auth.users
+    FOR EACH ROW EXECUTE FUNCTION public.sync_user_profile_email();
 
 DROP FUNCTION IF EXISTS public.create_student_profile_for_signup();
 
