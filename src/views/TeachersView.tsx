@@ -53,8 +53,9 @@ import { getTeacherDuplicateReasons } from '../lib/duplicateRecords';
 import { DEFAULT_STAFF_POSITION_OPTIONS } from '../lib/schoolSettings';
 import { useSchoolCustomPresets } from '../lib/schoolCustomPresets';
 import { getModuleTone } from '../lib/moduleTheme';
-import { dedupeTimetableRooms, isSameTimetableRoom } from '../lib/timetableRoomMatch';
+import { dedupeTimetableRooms, isSameTimetableRoom, normalizeTimetableRoomKey } from '../lib/timetableRoomMatch';
 import { loadStaffInviteRpcSql, saveTeachersToDb } from '../lib/supabase';
+import { emitAppToast } from '../components/common/ToastProvider';
 import {
   approveStaffParentAccountInSupabase,
   InviteBackendSetupError,
@@ -79,7 +80,7 @@ interface TeachersViewProps {
   currentRole: UserRole;
   schoolId?: string;
   onAddTeacher?: (teacher: Teacher) => void;
-  onUpdateTeacher?: (teacher: Teacher) => void;
+  onUpdateTeacher?: (teacher: Teacher) => void | Promise<void>;
   onDeleteTeacher?: (teacherId: string) => void;
   onPurgeSampleTeachers?: () => void;
   onOpenImportExport?: () => void;
@@ -401,6 +402,11 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
       const updated: Teacher = {
         ...editingTeacher,
         ...formData,
+        homeroomClasses: Array.from(new Set(
+          (formData.homeroomClasses || [])
+            .map((room) => normalizeTimetableRoomKey(room))
+            .filter(Boolean)
+        )),
         reportsToTeacherId,
         positionTitle: formData.positionTitle?.trim() || '',
         fullNameTh: validatedFullNameTh,
@@ -415,13 +421,20 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
         teacherLicenseNo: formData.teacherLicenseNo?.trim() || '',
         teachingExperienceYears: experience,
       };
-      const applyUpdate = () => {
-        onUpdateTeacher(updated);
-        if (selectedTeacherForDetail && selectedTeacherForDetail.id === updated.id) {
-          setSelectedTeacherForDetail(updated);
+      const applyUpdate = async () => {
+        try {
+          await Promise.resolve(onUpdateTeacher(updated));
+          if (selectedTeacherForDetail && selectedTeacherForDetail.id === updated.id) {
+            setSelectedTeacherForDetail(updated);
+          }
+          setShowAddModal(false);
+          setEditingTeacher(null);
+          emitAppToast({ tone: 'success', message: 'บันทึกข้อมูลครูประจำชั้นสำเร็จ' });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : 'บันทึกข้อมูลครูประจำชั้นไม่สำเร็จ';
+          setFormError(message);
+          emitAppToast({ tone: 'error', message });
         }
-        setShowAddModal(false);
-        setEditingTeacher(null);
       };
       const duplicateReasons = getTeacherDuplicateReasons(
         [updated],
@@ -459,7 +472,11 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
         department: formData.department?.trim() || departments[0] || 'ฝ่ายบริหารงานทั่วไป',
         teacherLicenseNo: formData.teacherLicenseNo?.trim() || '',
         teachingSubjects: formData.teachingSubjects || [],
-        homeroomClasses: formData.homeroomClasses || [],
+        homeroomClasses: Array.from(new Set(
+          (formData.homeroomClasses || [])
+            .map((room) => normalizeTimetableRoomKey(room))
+            .filter(Boolean)
+        )),
         teachingGrades: formData.teachingGrades || [],
         isSchoolAdmin: Boolean(formData.isSchoolAdmin),
         teachingExperienceYears: experience,

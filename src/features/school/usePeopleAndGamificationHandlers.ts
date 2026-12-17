@@ -440,12 +440,19 @@ export function usePeopleAndGamificationHandlers(params: UsePeopleAndGamificatio
   };
 
   // Teacher Handlers
-  const handleAddTeacher = (newTeacher: Teacher) => {
+  const handleAddTeacher = async (newTeacher: Teacher): Promise<void> => {
     const fullTeacher = { ...newTeacher, schoolId: activeSchool.id };
     setTeachers((prev) => [fullTeacher, ...prev]);
+    try {
+      await saveTeachersToDb(activeSchool.id, [fullTeacher]);
+      setDataSyncError(null);
+    } catch (error) {
+      setDataSyncError(error instanceof Error ? error.message : 'บันทึกข้อมูลครูลงฐานข้อมูลไม่สำเร็จ');
+      throw error;
+    }
   };
 
-  const handleUpdateTeacher = (updatedTeacher: Teacher) => {
+  const handleUpdateTeacher = async (updatedTeacher: Teacher): Promise<void> => {
     const previousTeacher = teachers.find((t) => t.id === updatedTeacher.id);
     const avatarChanged = Boolean(
       updatedTeacher.avatarUrl && updatedTeacher.avatarUrl !== (previousTeacher?.avatarUrl || ''),
@@ -463,6 +470,14 @@ export function usePeopleAndGamificationHandlers(params: UsePeopleAndGamificatio
       }
       return next;
     });
+
+    try {
+      await saveTeachersToDb(activeSchool.id, [updatedTeacher]);
+      setDataSyncError(null);
+    } catch (error) {
+      setDataSyncError(error instanceof Error ? error.message : 'บันทึกข้อมูลครูลงฐานข้อมูลไม่สำเร็จ');
+      throw error;
+    }
 
     if (isOwnTeacher && avatarChanged) {
       setCurrentUser((prev) => (prev ? { ...prev, avatarUrl: updatedTeacher.avatarUrl } : prev));
