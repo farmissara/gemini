@@ -233,6 +233,7 @@ interface SchoolRow {
   ai_student_enabled?: boolean | null;
   staff_position_options?: string[] | null;
   room_options?: string[] | null;
+  grade_level_international_mappings?: Record<string, string> | null;
   show_primary_course_credits?: boolean | null;
   student_login_identifier_type?: School['studentLoginIdentifierType'] | null;
   custom_login_slug?: string | null;
@@ -293,6 +294,11 @@ function mapSchool(row: SchoolRow): School {
     aiStudentEnabled: row.ai_student_enabled ?? false,
     staffPositionOptions: row.staff_position_options || DEFAULT_STAFF_POSITION_OPTIONS,
     roomOptions: row.room_options?.length ? row.room_options : undefined,
+    gradeLevelInternationalMappings:
+      row.grade_level_international_mappings &&
+      typeof row.grade_level_international_mappings === 'object'
+        ? row.grade_level_international_mappings
+        : undefined,
     showPrimaryCourseCredits: row.show_primary_course_credits ?? false,
     studentLoginIdentifierType: row.student_login_identifier_type || 'both',
     customLoginSlug: row.custom_login_slug || undefined,

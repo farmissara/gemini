@@ -139,6 +139,9 @@ export function getSchoolSettingsUpdate(updates: Partial<School>) {
     ...(updates.gradingSystem !== undefined ? { grading_system: updates.gradingSystem } : {}),
     ...(updates.staffPositionOptions !== undefined ? { staff_position_options: updates.staffPositionOptions } : {}),
     ...(updates.roomOptions !== undefined ? { room_options: updates.roomOptions } : {}),
+    ...(updates.gradeLevelInternationalMappings !== undefined
+      ? { grade_level_international_mappings: updates.gradeLevelInternationalMappings }
+      : {}),
     ...(updates.showPrimaryCourseCredits !== undefined
       ? { show_primary_course_credits: updates.showPrimaryCourseCredits }
       : {}),

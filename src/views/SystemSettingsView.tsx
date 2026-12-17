@@ -112,6 +112,9 @@ import {
 import { normalizeSelfieRetentionMinutes } from '../lib/selfieCleanupLogic';
 import { normalizeTimetableRoomKey } from '../lib/timetableRoomMatch';
 import {
+  DEFAULT_THAI_INTERNATIONAL_GRADE_MAPPING,
+} from '../lib/gradeLevelCrosswalk';
+import {
   normalizeAbsenceGraceMinutes,
   normalizeAcademicRiskMinScorePercent,
   normalizeAcademicRiskMissingThreshold,
@@ -340,6 +343,14 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
   const [schoolLogoSuccess, setSchoolLogoSuccess] = useState<string | null>(null);
   const [roomOptionsSaving, setRoomOptionsSaving] = useState(false);
   const [roomOptionsSaveError, setRoomOptionsSaveError] = useState<string | null>(null);
+  const [gradeMappings, setGradeMappings] = useState<Record<string, string>>(
+    () => ({
+      ...DEFAULT_THAI_INTERNATIONAL_GRADE_MAPPING,
+      ...(activeSchool.gradeLevelInternationalMappings || {}),
+    }),
+  );
+  const [gradeMappingsSaving, setGradeMappingsSaving] = useState(false);
+  const [gradeMappingsError, setGradeMappingsError] = useState<string | null>(null);
   const [savingPrimaryCourseCreditSetting, setSavingPrimaryCourseCreditSetting] = useState(false);
   const [primaryCourseCreditSettingError, setPrimaryCourseCreditSettingError] = useState<string | null>(null);
   const schoolLogoInputRef = useRef<HTMLInputElement>(null);
@@ -354,6 +365,13 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
       updateCustomPresets({ roomOptions: activeSchool.roomOptions });
     }
   }, [activeSchool.id, activeSchool.roomOptions, updateCustomPresets]);
+
+  useEffect(() => {
+    setGradeMappings({
+      ...DEFAULT_THAI_INTERNATIONAL_GRADE_MAPPING,
+      ...(activeSchool.gradeLevelInternationalMappings || {}),
+    });
+  }, [activeSchool.id, activeSchool.gradeLevelInternationalMappings]);
 
   useEffect(() => {
     if (
@@ -1005,6 +1023,22 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
       setRoomOptionsSaveError(error instanceof Error ? error.message : `บันทึกรายการ${orgTerms.groupSub}ไม่สำเร็จ`);
     } finally {
       setRoomOptionsSaving(false);
+    }
+  };
+
+  const handleSaveGradeMappings = async () => {
+    if (!onUpdateSchool) {
+      setGradeMappingsError('ไม่พบช่องทางบันทึกการตั้งค่าโรงเรียน');
+      return;
+    }
+    setGradeMappingsSaving(true);
+    setGradeMappingsError(null);
+    try {
+      await onUpdateSchool({ gradeLevelInternationalMappings: gradeMappings });
+    } catch (error) {
+      setGradeMappingsError(error instanceof Error ? error.message : 'บันทึกการเทียบระดับชั้นไม่สำเร็จ');
+    } finally {
+      setGradeMappingsSaving(false);
     }
   };
 
@@ -3777,6 +3811,35 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
                     onChange={(e) => updateCustomPresets({ gradeLevels: e.target.value.split('\n').map((s) => s.trim()).filter(Boolean) })}
                     className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-title)]"
                   />
+                </div>
+                <div className="space-y-2 md:col-span-2">
+                  <label className="font-semibold text-[var(--color-text-body)]">เทียบระดับชั้นไทยกับระบบสากล (ไทย=สากล)</label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {Object.keys(DEFAULT_THAI_INTERNATIONAL_GRADE_MAPPING).map((thaiGrade) => (
+                      <label key={thaiGrade} className="flex items-center gap-2 rounded-lg border border-[var(--color-border)] px-2 py-1.5 text-xs">
+                        <span className="w-24 shrink-0 font-semibold">{thaiGrade}</span>
+                        <span>=</span>
+                        <input
+                          value={gradeMappings[thaiGrade] || ''}
+                          onChange={(event) => setGradeMappings((current) => ({
+                            ...current,
+                            [thaiGrade]: event.target.value,
+                          }))}
+                          className="min-w-0 flex-1 rounded border border-[var(--color-border)] bg-[var(--color-card)] px-2 py-1"
+                          disabled={!['admin', 'super_admin'].includes(currentRole)}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleSaveGradeMappings()}
+                    disabled={gradeMappingsSaving || !['admin', 'super_admin'].includes(currentRole)}
+                    className="px-3 py-1.5 rounded-lg bg-[var(--color-primary)] text-white text-[11px] font-bold disabled:opacity-50"
+                  >
+                    {gradeMappingsSaving ? 'กำลังบันทึก...' : 'บันทึกการเทียบระดับชั้น'}
+                  </button>
+                  {gradeMappingsError && <p role="alert" className="text-[11px] text-rose-700">{gradeMappingsError}</p>}
                 </div>
                 <div className="space-y-1">
                   <label className="font-semibold text-[var(--color-text-body)]">{orgTerms.groupSub} (1 รายการ/บรรทัด)</label>

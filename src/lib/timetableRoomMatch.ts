@@ -124,16 +124,10 @@ export function findHomeroomTeachersForRoom<T extends { homeroomClasses?: string
 ): T[] {
   const targetKey = normalizeTimetableRoomKey(classRoom);
   if (!targetKey) return [];
-  const targetGrade = extractShortThaiGradePrefix(targetKey);
   return teachers.filter((teacher) =>
     (teacher.homeroomClasses || []).some((room) => {
       const roomKey = normalizeTimetableRoomKey(room);
-      if (roomKey === targetKey) return true;
-      if (!roomKey) return false;
-      if (!targetGrade) return false;
-      const teacherGrade = extractShortThaiGradePrefix(roomKey);
-      if (teacherGrade !== targetGrade) return false;
-      return !targetKey.includes('/');
+      return Boolean(roomKey && roomKey === targetKey);
     })
   );
 }

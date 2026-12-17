@@ -148,7 +148,7 @@ test('findHomeroomTeachersForRoom matches normalized room names without leaking 
   );
   assert.deepEqual(
     findHomeroomTeachersForRoom(teachers, 'ป.1').map((t) => t.id),
-    ['t1', 't2', 't3']
+    []
   );
   assert.deepEqual(findHomeroomTeachersForRoom(teachers, ''), []);
 });

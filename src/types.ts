@@ -55,6 +55,7 @@ export interface School {
   gradingSystem?: GradingSystem;
   staffPositionOptions?: string[];
   roomOptions?: string[];
+  gradeLevelInternationalMappings?: Record<string, string>;
   showPrimaryCourseCredits?: boolean;
   createdAt: string;
   status: 'active' | 'pending' | 'suspended';
