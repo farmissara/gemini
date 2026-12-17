@@ -58,6 +58,7 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [evidenceFiles, setEvidenceFiles] = useState<Array<{ file: File; kind: 'photo' | 'video' | 'audio' }>>([]);
   const [locationStatus, setLocationStatus] = useState<string | null>(null);
+  const [includeLocation, setIncludeLocation] = useState(true);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
   const audioInputRef = useRef<HTMLInputElement | null>(null);
@@ -81,6 +82,7 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
     setSent(false);
     setError(null);
     setLocationStatus(null);
+    setIncludeLocation(true);
     setEvidenceFiles([]);
     setIsOpen(true);
   };
@@ -162,7 +164,9 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
     setIsSending(true);
     setError(null);
 
-    const locationResult = await getLocation();
+    const locationResult = includeLocation
+      ? await getLocation()
+      : { locationError: 'ผู้แจ้งเลือกไม่แนบพิกัดตำแหน่ง' };
     const location = 'locationError' in locationResult ? null : locationResult;
     const locationError =
       'locationError' in locationResult ? locationResult.locationError : null;
@@ -304,6 +308,11 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
           targetUserIds,
           targetRoles: ['teacher'],
         });
+      } else {
+        await sendEduVerseNotification({
+          ...notificationBase,
+          targetRoles: ['teacher'],
+        });
       }
       if (targetStudentIds.length > 0) {
         await sendEduVerseNotification({
@@ -405,6 +414,34 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
                 </span>
               </div>
             </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={includeLocation}
+              onClick={() => setIncludeLocation((current) => !current)}
+              className={`w-full min-h-[48px] rounded-xl border px-3 py-2 flex items-center justify-between gap-3 text-left ${
+                includeLocation
+                  ? 'border-sky-300 bg-sky-50 text-sky-900'
+                  : 'border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-body)]'
+              }`}
+            >
+              <span className="flex items-center gap-2 text-xs font-bold">
+                <LocateFixed className="w-4 h-4" />
+                {lang === 'th' ? 'แนบพิกัดตำแหน่งฉุกเฉิน' : 'Attach emergency location'}
+              </span>
+              <span
+                className={`relative w-10 h-6 rounded-full transition ${
+                  includeLocation ? 'bg-sky-600' : 'bg-slate-300'
+                }`}
+              >
+                <span
+                  className={`absolute top-1 w-4 h-4 rounded-full bg-white shadow transition ${
+                    includeLocation ? 'left-5' : 'left-1'
+                  }`}
+                />
+              </span>
+            </button>
 
             <div className="grid grid-cols-2 gap-2">
               {EMERGENCY_TYPES.map((item) => (
