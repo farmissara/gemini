@@ -81,8 +81,10 @@ import {
   listStudentAccountLinks,
   ParentCredentialResult,
   resetParentLoginPassword,
+  resetStudentLoginPassword,
   StaffParentAccountLink,
   StudentAccountLink,
+  TemporaryStudentCredential,
   TeacherParentInviteResult,
   updateStudentAccountStatusInSupabase,
 } from '../lib/authDb';
@@ -402,6 +404,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
   const [inviteBackendMissing, setInviteBackendMissing] = useState<{ message: string; detail?: string } | null>(null);
   const [resendingSystemEmail, setResendingSystemEmail] = useState(false);
   const [copiedInviteField, setCopiedInviteField] = useState<'link' | 'message' | 'sql' | 'password' | null>(null);
+  const [studentResetCredential, setStudentResetCredential] = useState<TemporaryStudentCredential | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<{
     title: string;
     description: string;
@@ -508,6 +511,43 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
     } finally {
       setProcessingAccountId(null);
     }
+  };
+
+  const handleRequestResetStudentPassword = (student: Student) => {
+    setPendingConfirm({
+      title: `รีเซ็ตรหัสผ่าน${terms.member}`,
+      description: `ต้องการรีเซ็ตรหัสผ่านเริ่มต้นให้ "${student.firstNameTh} ${student.lastNameTh}" (${student.studentIdNumber}) หรือไม่?`,
+      detailNote: 'บัญชีนักเรียนเดิมจะถูกตั้งให้ต้องเปลี่ยนรหัสผ่านใหม่ ข้อมูลทะเบียนและข้อมูลการเรียนจะไม่ถูกลบ',
+      confirmLabel: 'ยืนยันรีเซ็ตรหัสผ่าน',
+      action: async () => {
+        setProcessingAccountId(student.id);
+        setAccountsError(null);
+        setAccountsSuccess(null);
+        try {
+          const credential = await resetStudentLoginPassword(
+            schoolId,
+            student.id,
+            {
+              defaultPasswordType: studentIdPolicy.defaultPasswordType,
+              shortIdPasswordPrefix: studentIdPolicy.shortIdPasswordPrefix,
+            }
+          );
+          setStudentResetCredential(credential);
+          const message = `รีเซ็ตรหัสผ่านเริ่มต้นให้${terms.member} ${credential.studentIdNumber} เรียบร้อยแล้ว`;
+          setAccountsSuccess(message);
+          emitAppToast({ tone: 'success', message });
+          await refreshAccountLinks();
+        } catch (error) {
+          const message = error instanceof Error
+            ? error.message
+            : `ไม่สามารถรีเซ็ตรหัสผ่าน${terms.member}ได้`;
+          setAccountsError(message);
+          emitAppToast({ tone: 'error', message });
+        } finally {
+          setProcessingAccountId(null);
+        }
+      },
+    });
   };
 
   const handleRequestDeleteStudentAccount = (account: StudentAccountLink) => {
@@ -2156,6 +2196,14 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                               ...(canManageApprovals
                                 ? [
                                     {
+                                      id: 'reset_student_password',
+                                      label: `รีเซ็ตรหัสผ่าน${terms.member}`,
+                                      icon: <KeyRound className="w-3.5 h-3.5" />,
+                                      variant: 'primary' as const,
+                                      disabled: processingAccountId === student.id,
+                                      onClick: () => handleRequestResetStudentPassword(student),
+                                    },
+                                    {
                                       id: 'invite_student',
                                       label: `เชิญ${terms.member}ตั้งค่าบัญชี`,
                                       icon: <Mail className="w-3.5 h-3.5" />,
@@ -3424,6 +3472,55 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
         onRetryInvite={submitInviteDialogAction}
         onEmailResentSuccess={setAccountsSuccess}
       />
+
+      <BaseModal
+        isOpen={Boolean(studentResetCredential)}
+        onClose={() => setStudentResetCredential(null)}
+        title={`รีเซ็ตรหัสผ่าน${terms.member}สำเร็จ`}
+        subtitle="รหัสนี้เป็นรหัสเริ่มต้น ผู้ใช้งานจะต้องเปลี่ยนรหัสเมื่อเข้าสู่ระบบครั้งถัดไป"
+        icon={<KeyRound className="w-4 h-4 text-[var(--color-primary-text)]" />}
+        maxWidthClass="max-w-md"
+        surfaceClassName="rounded-3xl"
+        bodyClassName="p-5 space-y-4"
+      >
+        {studentResetCredential && (
+          <>
+            <div className="rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/40 p-4 space-y-3">
+              <div>
+                <p className="text-[11px] text-[var(--color-text-muted)]">ชื่อผู้ใช้ / รหัสนักเรียน</p>
+                <p className="mt-1 font-mono text-base font-black select-all text-[var(--color-text-title)]">
+                  {studentResetCredential.studentIdNumber}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-[var(--color-text-muted)]">รหัสผ่านเริ่มต้น</p>
+                <p className="mt-1 font-mono text-xl font-black select-all text-rose-700 dark:text-rose-300">
+                  {studentResetCredential.temporaryPassword}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                await navigator.clipboard?.writeText(
+                  `ชื่อผู้ใช้: ${studentResetCredential.studentIdNumber}\nรหัสผ่านเริ่มต้น: ${studentResetCredential.temporaryPassword}`
+                );
+                emitAppToast({ tone: 'success', message: 'คัดลอกชื่อผู้ใช้และรหัสผ่านเริ่มต้นแล้ว' });
+              }}
+              className="w-full min-h-[44px] rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] text-sm font-bold text-[var(--color-text-title)]"
+            >
+              คัดลอกชื่อผู้ใช้และรหัสผ่าน
+            </button>
+            <button
+              type="button"
+              onClick={() => setStudentResetCredential(null)}
+              className="w-full min-h-[44px] rounded-xl bg-[var(--color-primary)] text-white text-sm font-bold"
+            >
+              ปิด
+            </button>
+          </>
+        )}
+      </BaseModal>
 
       <ConfirmActionModal
         isOpen={Boolean(pendingConfirm)}

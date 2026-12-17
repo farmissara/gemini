@@ -73,6 +73,7 @@ import {
 } from '../../features/mobile-shell/MobileHeaderAndNav';
 import { MobileTeacherParentHome } from '../../features/mobile-shell/MobileTeacherParentHome';
 import { EmergencySOSButton } from '../../features/emergency/EmergencySOSButton';
+import { EmergencyIncidentAlertModal } from '../../features/emergency/EmergencyIncidentAlertModal';
 import {
   MOBILE_TONE_TARGET,
   type ActiveGameView,
@@ -310,6 +311,54 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
   const currentBangkokYear = Number(todayBangkokStr.slice(0, 4));
   const todayDayKey = bangkokClock.dayKey;
   const [timetableDayOverrides, setTimetableDayOverrides] = useState<TimetableDayOverride[]>([]);
+  const [activeEmergencyIncidentId, setActiveEmergencyIncidentId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!['teacher', 'admin', 'super_admin'].includes(currentRole)) return;
+    const handleEmergencyNotification = (event: Event) => {
+      const detail = (event as CustomEvent<Record<string, unknown>>).detail;
+      const metadata =
+        detail?.metadata && typeof detail.metadata === 'object'
+          ? detail.metadata as Record<string, unknown>
+          : {};
+      const incidentId =
+        typeof detail?.incidentId === 'string'
+          ? detail.incidentId
+          : typeof metadata.incidentId === 'string'
+            ? metadata.incidentId
+            : null;
+      if (incidentId) setActiveEmergencyIncidentId(incidentId);
+    };
+    window.addEventListener('eduverse:notification', handleEmergencyNotification);
+    return () => window.removeEventListener('eduverse:notification', handleEmergencyNotification);
+  }, [currentRole]);
+
+  useEffect(() => {
+    if (!['teacher', 'admin', 'super_admin'].includes(currentRole)) return;
+    const client = getSupabaseClient();
+    if (!client) return;
+    const channel = client
+      .channel(`mobile-emergency-incidents:${activeSchool.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'emergency_incidents',
+          filter: `school_id=eq.${activeSchool.id}`,
+        },
+        (payload) => {
+          const row = payload.new as { id?: string; status?: string } | undefined;
+          if (row?.id && row.status !== 'resolved' && row.status !== 'cancelled') {
+            setActiveEmergencyIncidentId(row.id);
+          }
+        }
+      )
+      .subscribe();
+    return () => {
+      void client.removeChannel(channel);
+    };
+  }, [activeSchool.id, currentRole]);
 
   useEffect(() => {
     let active = true;
@@ -1918,6 +1967,16 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
           activeSchool={activeSchool}
           students={students}
           teachers={teachers}
+        />
+      )}
+
+      {currentUser && ['teacher', 'admin', 'super_admin'].includes(currentRole) && (
+        <EmergencyIncidentAlertModal
+          incidentId={activeEmergencyIncidentId}
+          onClose={() => setActiveEmergencyIncidentId(null)}
+          lang={lang}
+          currentUser={currentUser}
+          activeSchool={activeSchool}
         />
       )}
 
