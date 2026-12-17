@@ -19,7 +19,7 @@ const optionalPhoneSchema = z
   .trim()
   .optional()
   .default('')
-  .refine((val) => !val || /^[0-9+\-\s()]{8,20}$/.test(val), {
+  .refine((val) => !val || val === '081-' || /^[0-9+\-\s()]{8,20}$/.test(val), {
     message: 'เบอร์โทรศัพท์ควรมีตัวเลข 8-20 หลัก',
   });
 

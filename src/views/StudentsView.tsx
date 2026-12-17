@@ -1180,7 +1180,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
       room: student.room,
       status: student.status || 'active',
       guardianName: student.guardianName,
-      guardianPhone: student.guardianPhone,
+      guardianPhone: student.guardianPhone === '081-' ? '' : student.guardianPhone,
       guardianEmail: student.guardianEmail,
       gpa: editSummary.hasRecordedGrades && editSummary.gpax !== null ? editSummary.gpax : 0,
       avatarUrl: student.avatarUrl,
@@ -1262,7 +1262,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
       gradeLevel: formData.gradeLevel,
       room: formData.room,
       guardianName: formData.guardianName,
-      guardianPhone: formData.guardianPhone,
+      guardianPhone: formData.guardianPhone === '081-' ? '' : formData.guardianPhone,
       guardianEmail: formData.guardianEmail,
       gpa: Number(formData.gpa) || 0,
     });
