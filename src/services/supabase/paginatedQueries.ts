@@ -2,6 +2,7 @@ import type { AttendanceRecord, GradeRecord, Student } from '../../types';
 import { fetchWithCache, invalidateQueryPrefix } from '../../lib/queryCache';
 import { getSupabaseClient, isMissingTableError } from './client';
 import { mapAttendanceDbRow, type AttendanceDbRow } from './mappers';
+import { normalizeTimetableRoomKey } from '../../lib/timetableRoomMatch';
 
 export interface PaginatedResult<T> {
   rows: T[];
@@ -88,7 +89,13 @@ export async function queryStudentsPaginated(
         query = query.eq('grade_level', params.gradeLevel);
       }
       if (params.room && params.room !== 'ALL') {
-        query = query.eq('room', params.room);
+        const roomKey = normalizeTimetableRoomKey(params.room);
+        const roomSuffix = roomKey.includes('/') ? roomKey.split('/').slice(1).join('/') : roomKey;
+        if (roomSuffix !== roomKey) {
+          query = query.or(`room.eq.${roomKey},room.eq.${roomSuffix}`);
+        } else {
+          query = query.eq('room', roomKey);
+        }
       }
       if (params.status && params.status !== 'ALL') {
         query = query.eq('status', params.status);

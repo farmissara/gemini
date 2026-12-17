@@ -975,6 +975,23 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
       setRoomOptionsSaveError(`ต้องมี${orgTerms.groupSub}อย่างน้อย 1 รายการ`);
       return;
     }
+    const previousRoomOptions = (activeSchool.roomOptions || []).map(normalizeTimetableRoomKey).filter(Boolean);
+    const previousSet = new Set(previousRoomOptions);
+    const nextSet = new Set(roomOptions);
+    const removedRooms = previousRoomOptions.filter((room) => !nextSet.has(room));
+    const addedRooms = roomOptions.filter((room) => !previousSet.has(room));
+    if (previousRoomOptions.length === roomOptions.length) {
+      const unambiguousRename =
+        removedRooms.length === addedRooms.length &&
+        removedRooms.every((removedRoom) => {
+          const index = previousRoomOptions.indexOf(removedRoom);
+          return addedRooms[removedRooms.indexOf(removedRoom)] === roomOptions[index];
+        });
+      if (previousRoomOptions.join('\n') !== roomOptions.join('\n') && !unambiguousRename) {
+        setRoomOptionsSaveError('กรุณาแก้ชื่อห้องทีละรายการในตำแหน่งเดิม; ห้ามสลับลำดับหรือเปลี่ยนหลายรายการพร้อมกัน');
+        return;
+      }
+    }
     if (!onUpdateSchool) {
       setRoomOptionsSaveError(`ไม่พบช่องทางบันทึกการตั้งค่า${orgTerms.orgUnit}`);
       return;

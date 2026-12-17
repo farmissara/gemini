@@ -63,6 +63,7 @@ import { PageHeader } from '../components/common/PageShell';
 import { getOrgTerms, normalizeOrganizationType } from '../lib/orgTerminology';
 import { getSupabaseClient, queryStudentsPaginated } from '../lib/supabase';
 import {
+  canonicalSchoolRoom,
   extractShortThaiGradePrefix,
   findHomeroomTeachersForRoom,
   normalizeThaiGradeLevel,
@@ -936,7 +937,8 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
     const set = new Set<string>();
     students.forEach((s) => {
       if (!matchesGradeFilterValue(s.gradeLevel || '', gradeFilter)) return;
-      if (s.room && s.room.trim()) set.add(s.room.trim());
+      const canonicalRoom = canonicalSchoolRoom(s.gradeLevel, s.room);
+      if (canonicalRoom) set.add(canonicalRoom);
     });
     return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
   }, [students, gradeFilter, matchesGradeFilterValue]);
@@ -963,6 +965,10 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
   useEffect(() => {
     setServerPage(0);
   }, [activeSchool?.id, searchTerm, gradeFilter, roomFilter, statusFilter, sortBy]);
+
+  useEffect(() => {
+    setSelectedQrStudentIds([]);
+  }, [activeSchool?.id, searchTerm, gradeFilter, roomFilter, statusFilter]);
 
   useEffect(() => {
     const client = getSupabaseClient();
@@ -1046,7 +1052,10 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
         (s.nationalId && s.nationalId.toLowerCase().includes(query));
 
       const matchesGrade = matchesGradeFilterValue(s.gradeLevel || '', gradeFilter);
-      const matchesRoom = roomFilter === 'all' || (s.room || '').trim() === roomFilter;
+      const matchesRoom =
+        roomFilter === 'all' ||
+        canonicalSchoolRoom(s.gradeLevel, s.room).toLocaleLowerCase() ===
+          roomFilter.toLocaleLowerCase();
 
       let matchesStatus = true;
       if (statusFilter !== 'all') {
@@ -1299,6 +1308,21 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
       isPrimary: primaryGuardian ? g.id === primaryGuardian.id : idx === 0,
     }));
 
+    const canonicalGradeLevel =
+      normalizeThaiGradeLevel(formData.gradeLevel) || 'มัธยมศึกษาปีที่ 4 (M.4)';
+    const canonicalRoom =
+      canonicalSchoolRoom(canonicalGradeLevel, formData.room) ||
+      formData.room.trim() ||
+      'ม.4/1';
+    if (
+      extractShortThaiGradePrefix(canonicalGradeLevel) &&
+      !canonicalRoom.includes('/')
+    ) {
+      setStudentFormStep(1);
+      setStudentFormError('กรุณาระบุเลขห้องเรียน เช่น 1 หรือ ม.3/1');
+      return;
+    }
+
     if (editingStudent) {
       const updated: Student = {
         ...editingStudent,
@@ -1310,8 +1334,8 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
         nationalId: formData.nationalId.trim() || undefined,
         gender: formData.gender,
         dateOfBirth: formData.dateOfBirth,
-        gradeLevel: normalizeThaiGradeLevel(formData.gradeLevel) || 'มัธยมศึกษาปีที่ 4 (M.4)',
-        room: normalizeTimetableRoomKey(formData.room) || formData.room.trim() || 'ม.4/1',
+        gradeLevel: canonicalGradeLevel,
+        room: canonicalRoom,
         status: formData.status,
         guardianName: finalGuardianName,
         guardianRelation: finalGuardianRelation,
@@ -1360,8 +1384,8 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
       lastNameTh: formData.lastNameTh.trim(),
       gender: formData.gender,
       dateOfBirth: formData.dateOfBirth,
-      gradeLevel: normalizeThaiGradeLevel(formData.gradeLevel) || 'มัธยมศึกษาปีที่ 4 (M.4)',
-      room: normalizeTimetableRoomKey(formData.room) || formData.room.trim() || 'ม.4/1',
+      gradeLevel: canonicalGradeLevel,
+      room: canonicalRoom,
       status: formData.status || 'active',
       avatarUrl: formData.avatarUrl || '',
       gpa: Number(formData.gpa),

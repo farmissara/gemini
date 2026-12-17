@@ -1353,10 +1353,22 @@ export function useSchoolDataManager({
         const previousRoomOptions = activeSchool.roomOptions || [];
         const nextRoomOptions = updates.roomOptions;
         const roomRenames = new Map<string, string>();
-        if (previousRoomOptions.length === nextRoomOptions.length) {
-          previousRoomOptions.forEach((previousRoom, index) => {
-            const previousKey = normalizeTimetableRoomKey(previousRoom);
-            const nextKey = normalizeTimetableRoomKey(nextRoomOptions[index] || '');
+        const previousKeys = previousRoomOptions.map(normalizeTimetableRoomKey);
+        const nextKeys = nextRoomOptions.map(normalizeTimetableRoomKey);
+        const previousSet = new Set(previousKeys);
+        const nextSet = new Set(nextKeys);
+        const removedKeys = previousKeys.filter((key) => !nextSet.has(key));
+        const addedKeys = nextKeys.filter((key) => !previousSet.has(key));
+        const unambiguousRename =
+          previousKeys.length === nextKeys.length &&
+          removedKeys.length === addedKeys.length &&
+          removedKeys.every((removedKey) => {
+            const index = previousKeys.indexOf(removedKey);
+            return addedKeys[removedKeys.indexOf(removedKey)] === nextKeys[index];
+          });
+        if (unambiguousRename) {
+          previousKeys.forEach((previousKey, index) => {
+            const nextKey = nextKeys[index];
             if (previousKey && nextKey && previousKey !== nextKey) {
               roomRenames.set(previousKey, nextKey);
             }
@@ -1395,6 +1407,20 @@ export function useSchoolDataManager({
               ...(roomRenames.get(classRoomKey) ? { classRoom: roomRenames.get(classRoomKey)! } : {}),
             };
           }));
+          const renamedTimetableSlots = timetableSlots
+            .filter((slot) => belongsToSchool(slot, activeSchool.id))
+            .map((slot) => {
+              const roomKey = normalizeTimetableRoomKey(slot.room);
+              const classRoomKey = normalizeTimetableRoomKey(slot.classRoom);
+              return {
+                ...slot,
+                ...(roomRenames.get(roomKey) ? { room: roomRenames.get(roomKey)! } : {}),
+                ...(roomRenames.get(classRoomKey) ? { classRoom: roomRenames.get(classRoomKey)! } : {}),
+              };
+            });
+          if (renamedTimetableSlots.length > 0) {
+            await saveTimetableSlotsToDb(activeSchool.id, renamedTimetableSlots);
+          }
           setAttendance((current) => current.map((record) => {
             if (!belongsToSchool(record, activeSchool.id) || !record.userDepartmentOrRoom) return record;
             const roomKey = normalizeTimetableRoomKey(record.userDepartmentOrRoom);
