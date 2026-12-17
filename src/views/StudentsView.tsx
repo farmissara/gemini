@@ -1863,6 +1863,37 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
               </div>
             </div>
 
+            <div className="p-3.5 rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30">
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <span className="text-xs font-bold text-[var(--color-text-title)]">
+                  ครูประจำชั้น
+                </span>
+                <span className="text-[10px] text-[var(--color-text-muted)]">
+                  ตั้งในข้อมูลครูผู้สอน
+                </span>
+              </div>
+              {(() => {
+                const matchedTeachers = findHomeroomTeachersForRoom(
+                  teachers,
+                  formData.gradeLevel && formData.room
+                    ? `${formData.gradeLevel}/${formData.room}`
+                    : formData.room || formData.gradeLevel
+                );
+                if (matchedTeachers.length > 0) {
+                  return (
+                    <div className="text-xs font-bold text-emerald-800 dark:text-emerald-200">
+                      {matchedTeachers.map((teacher) => teacher.fullNameTh).join(', ')}
+                    </div>
+                  );
+                }
+                return (
+                  <div className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+                    ยังไม่ระบุครูประจำชั้นในห้องนี้
+                  </div>
+                );
+              })()}
+            </div>
+
             {showMoreRosterFilters && (
               <div className="pt-2 border-t border-[var(--color-border)] flex flex-wrap items-center gap-2">
                 <select
