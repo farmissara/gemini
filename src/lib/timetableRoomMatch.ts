@@ -10,6 +10,32 @@ function replaceFullThaiGradeNames(value: string): string {
     .replace(/(?:ระดับชั้น\s*)?(?:ชั้น\s*)?อนุบาล\s*(\d{1,2})(?:\s*\([^)]*\))?/gi, 'อ.$1');
 }
 
+export function normalizeThaiGradeLevel(value?: string | null): string {
+  const raw = (value || '').normalize('NFC').trim();
+  if (!raw) return '';
+
+  const replaced = replaceFullThaiGradeNames(raw);
+  const thaiMatch = replaced.match(/([อปม])\s*\.?\s*(\d{1,2})/i);
+  if (thaiMatch) {
+    const prefix = thaiMatch[1].toLowerCase();
+    const number = thaiMatch[2];
+    if (prefix === 'อ') return `อนุบาล ${number} (K.${number})`;
+    if (prefix === 'ป') return `ประถมศึกษาปีที่ ${number} (P.${number})`;
+    if (prefix === 'ม') return `มัธยมศึกษาปีที่ ${number} (M.${number})`;
+  }
+
+  const enMatch = replaced.match(/\b(K|P|M)\.?\s*(\d{1,2})\b/i);
+  if (enMatch) {
+    const prefix = enMatch[1].toLowerCase();
+    const number = enMatch[2];
+    if (prefix === 'k') return `อนุบาล ${number} (K.${number})`;
+    if (prefix === 'p') return `ประถมศึกษาปีที่ ${number} (P.${number})`;
+    if (prefix === 'm') return `มัธยมศึกษาปีที่ ${number} (M.${number})`;
+  }
+
+  return raw;
+}
+
 export function extractShortThaiGradePrefix(gradeLevel?: string | null): string {
   const raw = (gradeLevel || '').normalize('NFC').trim();
   if (!raw) return '';
@@ -69,7 +95,16 @@ export function findHomeroomTeachersForRoom<T extends { homeroomClasses?: string
 ): T[] {
   const targetKey = normalizeTimetableRoomKey(classRoom);
   if (!targetKey) return [];
+  const targetGrade = extractShortThaiGradePrefix(targetKey);
   return teachers.filter((teacher) =>
-    (teacher.homeroomClasses || []).some((room) => normalizeTimetableRoomKey(room) === targetKey)
+    (teacher.homeroomClasses || []).some((room) => {
+      const roomKey = normalizeTimetableRoomKey(room);
+      if (roomKey === targetKey) return true;
+      if (!roomKey) return false;
+      if (!targetGrade) return false;
+      const teacherGrade = extractShortThaiGradePrefix(roomKey);
+      if (teacherGrade !== targetGrade) return false;
+      return !targetKey.includes('/');
+    })
   );
 }

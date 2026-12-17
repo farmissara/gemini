@@ -62,7 +62,7 @@ import { BaseModal } from '../components/common/BaseModal';
 import { PageHeader } from '../components/common/PageShell';
 import { getOrgTerms, normalizeOrganizationType } from '../lib/orgTerminology';
 import { getSupabaseClient, queryStudentsPaginated } from '../lib/supabase';
-import { findHomeroomTeachersForRoom } from '../lib/timetableRoomMatch';
+import { findHomeroomTeachersForRoom, normalizeThaiGradeLevel } from '../lib/timetableRoomMatch';
 import { normalizeTimetableRoomKey } from '../lib/timetableRoomMatch';
 import {
   formatStudentIdPolicySummary,
@@ -1306,7 +1306,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
         nationalId: formData.nationalId.trim() || undefined,
         gender: formData.gender,
         dateOfBirth: formData.dateOfBirth,
-        gradeLevel: formData.gradeLevel.trim() || 'มัธยมศึกษาปีที่ 4 (M.4)',
+        gradeLevel: normalizeThaiGradeLevel(formData.gradeLevel) || 'มัธยมศึกษาปีที่ 4 (M.4)',
         room: normalizeTimetableRoomKey(formData.room) || formData.room.trim() || 'ม.4/1',
         status: formData.status,
         guardianName: finalGuardianName,
@@ -1356,7 +1356,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
       lastNameTh: formData.lastNameTh.trim(),
       gender: formData.gender,
       dateOfBirth: formData.dateOfBirth,
-      gradeLevel: formData.gradeLevel.trim() || 'มัธยมศึกษาปีที่ 4 (M.4)',
+      gradeLevel: normalizeThaiGradeLevel(formData.gradeLevel) || 'มัธยมศึกษาปีที่ 4 (M.4)',
       room: normalizeTimetableRoomKey(formData.room) || formData.room.trim() || 'ม.4/1',
       status: formData.status || 'active',
       avatarUrl: formData.avatarUrl || '',

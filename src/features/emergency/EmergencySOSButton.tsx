@@ -6,6 +6,7 @@ import { appendAuditLog } from '../../lib/auditLog';
 import { sendEduVerseNotification } from '../../lib/pushNotifications';
 import { getSupabaseClient } from '../../services/supabase/client';
 import { resolveOwnStudent } from '../../lib/attendanceScope';
+import { findHomeroomTeachersForRoom, normalizeTimetableRoomKey } from '../../lib/timetableRoomMatch';
 
 export type EmergencyIncidentType =
   | 'danger'
@@ -33,15 +34,6 @@ const EMERGENCY_TYPES: Array<{
   { id: 'accident', labelTh: 'อุบัติเหตุ', labelEn: 'Accident' },
   { id: 'other', labelTh: 'ช่วยเหลือด่วน', labelEn: 'Urgent help' },
 ];
-
-function normalizeRoom(value?: string | null): string {
-  return (value || '')
-    .toLowerCase()
-    .replace(/ห้อง/g, '')
-    .replace(/room/g, '')
-    .replace(/[^a-z0-9ก-๙]+/g, '')
-    .trim();
-}
 
 export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
   lang,
@@ -211,14 +203,10 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
     const client = getSupabaseClient();
     const ownStudent = ownStudentForReporter;
     const homeroomTeacherIds = ownStudent
-      ? teachers
-          .filter((teacher) =>
-            (teacher.homeroomClasses || []).some((className) =>
-              normalizeRoom(className) === normalizeRoom(ownStudent.room)
-              || normalizeRoom(className).includes(normalizeRoom(ownStudent.gradeLevel))
-            )
-          )
-          .map((teacher) => teacher.id)
+      ? findHomeroomTeachersForRoom(
+          teachers,
+          normalizeTimetableRoomKey(ownStudent.room) || ownStudent.gradeLevel
+        ).map((teacher) => teacher.id)
       : [];
     const targetUserIds = Array.from(
       new Set(

@@ -68,6 +68,7 @@ import {
 import { emitAppToast } from '../../components/common/ToastProvider';
 import { getSupabaseClient } from '../../services/supabase/client';
 import { normalizeTimetableRoomKey } from '../../lib/timetableRoomMatch';
+import { normalizeThaiGradeLevel } from '../../lib/timetableRoomMatch';
 import {
   checkStudentAdditionQuota,
   getSchoolFeatureFlags,
@@ -260,7 +261,7 @@ export function usePeopleAndGamificationHandlers(params: UsePeopleAndGamificatio
           last_name_th: updatedStudent.lastNameTh,
           gender: updatedStudent.gender,
           date_of_birth: updatedStudent.dateOfBirth || null,
-          grade_level: updatedStudent.gradeLevel,
+          grade_level: normalizeThaiGradeLevel(updatedStudent.gradeLevel) || updatedStudent.gradeLevel,
           room: normalizeTimetableRoomKey(updatedStudent.room) || updatedStudent.room,
           status: updatedStudent.status || 'active',
           avatar_url: updatedStudent.avatarUrl || null,

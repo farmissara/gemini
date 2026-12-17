@@ -6,6 +6,7 @@ import {
   findHomeroomTeachersForRoom,
   isSameTimetableRoom,
   normalizeTimetableRoomKey,
+  normalizeThaiGradeLevel,
 } from './timetableRoomMatch';
 import { filterTimetableSlotsForPersonalRole } from './studentDataScope';
 import type { AuthUser, Student, TimetableSlot } from '../types';
@@ -22,6 +23,13 @@ test('normalizeTimetableRoomKey handles spacing, missing dot, and full Thai grad
   assert.equal(isSameTimetableRoom('ป.1/1', 'ป.1/10'), false);
   assert.equal(isSameTimetableRoom('ป.1/1', 'ป.1/2'), false);
   assert.equal(isSameTimetableRoom('ป.1', 'ป.1/1'), false);
+});
+
+test('normalizeThaiGradeLevel canonicalizes short and full grade labels', () => {
+  assert.equal(normalizeThaiGradeLevel('ม.3'), 'มัธยมศึกษาปีที่ 3 (M.3)');
+  assert.equal(normalizeThaiGradeLevel('มัธยมศึกษาปีที่ 3 (M.3)'), 'มัธยมศึกษาปีที่ 3 (M.3)');
+  assert.equal(normalizeThaiGradeLevel('ป.1'), 'ประถมศึกษาปีที่ 1 (P.1)');
+  assert.equal(normalizeThaiGradeLevel('อนุบาล 2'), 'อนุบาล 2 (K.2)');
 });
 
 test('extractShortThaiGradePrefix extracts Thai grade prefix from Thai or English grade labels', () => {
@@ -129,6 +137,10 @@ test('findHomeroomTeachersForRoom matches normalized room names without leaking 
   assert.deepEqual(
     findHomeroomTeachersForRoom(teachers, 'ป.1/10').map((t) => t.id),
     ['t2']
+  );
+  assert.deepEqual(
+    findHomeroomTeachersForRoom(teachers, 'ป.1').map((t) => t.id),
+    ['t1', 't2', 't3']
   );
   assert.deepEqual(findHomeroomTeachersForRoom(teachers, ''), []);
 });
