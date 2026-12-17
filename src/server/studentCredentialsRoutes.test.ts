@@ -17,7 +17,7 @@ describe('student credentials route helpers', () => {
   it('uses trimmed student ID number and supports short-ID prefix and birthdate initial passwords', () => {
     assert.equal(getStudentInitialPassword(' ED-69001 '), 'ED-69001');
     assert.equal(getStudentInitialPassword('68010025'), '68010025');
-    assert.equal(getStudentInitialPassword('1001'), '1001');
+    assert.equal(getStudentInitialPassword('1001'), '001001');
     assert.equal(
       getStudentInitialPassword('1001', { defaultPasswordType: 'student_id', shortIdPasswordPrefix: '00' }),
       '001001'
@@ -25,6 +25,14 @@ describe('student credentials route helpers', () => {
     assert.equal(
       getStudentInitialPassword('1001', { defaultPasswordType: 'birthdate', dateOfBirth: '2008-04-12' }),
       '12042551'
+    );
+    assert.equal(
+      getStudentInitialPassword('test'),
+      '00test'
+    );
+    assert.equal(
+      getStudentInitialPassword('test', { defaultPasswordType: 'student_id', shortIdPasswordPrefix: 'A' }),
+      '0Atest'
     );
     assert.equal(getStudentInitialPassword('   '), '');
   });

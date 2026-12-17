@@ -71,9 +71,10 @@ function getStudentInitialPassword(
   }
   const prefix = (options?.shortIdPasswordPrefix || '').trim();
   if (rawId.length < 6 && prefix) {
-    return `${prefix}${rawId}`;
+    const prefixed = `${prefix}${rawId}`;
+    return prefixed.length >= 6 ? prefixed : prefixed.padStart(6, '0');
   }
-  return rawId;
+  return rawId.length >= 6 ? rawId : rawId.padStart(6, '0');
 }
 
 function getParentInitialPassword(
