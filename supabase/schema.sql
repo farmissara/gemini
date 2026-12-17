@@ -608,6 +608,7 @@ CREATE TABLE IF NOT EXISTS public.emergency_incidents (
     latitude DOUBLE PRECISION,
     longitude DOUBLE PRECISION,
     location_accuracy_meters INTEGER,
+    location_error TEXT,
     target_user_ids TEXT[] NOT NULL DEFAULT '{}',
     target_student_ids TEXT[] NOT NULL DEFAULT '{}',
     evidence_paths TEXT[] NOT NULL DEFAULT '{}',

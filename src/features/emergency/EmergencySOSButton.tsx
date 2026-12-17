@@ -57,6 +57,7 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [evidenceFiles, setEvidenceFiles] = useState<Array<{ file: File; kind: 'photo' | 'video' | 'audio' }>>([]);
+  const [locationStatus, setLocationStatus] = useState<string | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
   const audioInputRef = useRef<HTMLInputElement | null>(null);
@@ -79,6 +80,7 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
   const openModal = () => {
     setSent(false);
     setError(null);
+    setLocationStatus(null);
     setEvidenceFiles([]);
     setIsOpen(true);
   };
@@ -112,23 +114,45 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
     setEvidenceFiles((current) => current.filter((item) => item.kind !== kind));
   };
 
-  const getLocation = (): Promise<{ lat: number; lng: number; accuracy: number } | null> =>
+  const getLocation = (): Promise<
+    { lat: number; lng: number; accuracy: number } | { locationError: string }
+  > =>
     new Promise((resolve) => {
       if (!navigator.geolocation) {
-        resolve(null);
+        resolve({ locationError: 'อุปกรณ์หรือเบราว์เซอร์ไม่รองรับ GPS' });
         return;
       }
+
+      const toPosition = (position: GeolocationPosition) => ({
+        lat: position.coords.latitude,
+        lng: position.coords.longitude,
+        accuracy: Number.isFinite(position.coords.accuracy)
+          ? Math.round(position.coords.accuracy)
+          : 0,
+      });
+
       navigator.geolocation.getCurrentPosition(
-        (position) =>
-          resolve({
-            lat: position.coords.latitude,
-            lng: position.coords.longitude,
-            accuracy: Number.isFinite(position.coords.accuracy)
-              ? Math.round(position.coords.accuracy)
-              : 0,
-          }),
-        () => resolve(null),
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        (position) => resolve(toPosition(position)),
+        (firstError) => {
+          if (firstError.code === firstError.PERMISSION_DENIED) {
+            resolve({ locationError: 'ผู้แจ้งยังไม่ได้อนุญาตให้ใช้พิกัดตำแหน่ง' });
+            return;
+          }
+          navigator.geolocation.getCurrentPosition(
+            (position) => resolve(toPosition(position)),
+            (secondError) => {
+              if (secondError.code === secondError.PERMISSION_DENIED) {
+                resolve({ locationError: 'ผู้แจ้งยังไม่ได้อนุญาตให้ใช้พิกัดตำแหน่ง' });
+              } else if (secondError.code === secondError.TIMEOUT) {
+                resolve({ locationError: 'อุปกรณ์ไม่รับสัญญาณ GPS ภายในเวลาที่กำหนด' });
+              } else {
+                resolve({ locationError: 'ไม่สามารถอ่านพิกัดตำแหน่งปัจจุบันได้' });
+              }
+            },
+            { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 }
+          );
+        },
+        { enableHighAccuracy: true, timeout: 6000, maximumAge: 0 }
       );
     });
 
@@ -138,14 +162,18 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
     setIsSending(true);
     setError(null);
 
-    const location = await getLocation();
+    const locationResult = await getLocation();
+    const location = 'locationError' in locationResult ? null : locationResult;
+    const locationError =
+      'locationError' in locationResult ? locationResult.locationError : null;
+    setLocationStatus(locationError);
     const incidentId = `sos-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const selectedType = EMERGENCY_TYPES.find((item) => item.id === incidentType);
     const reporterName =
       currentUser.fullNameTh || currentUser.fullNameEn || currentUser.email || 'ผู้แจ้งเหตุ';
     const locationText = location
       ? `พิกัด ${location.lat.toFixed(6)}, ${location.lng.toFixed(6)} (ความแม่นยำ ±${location.accuracy} ม.)`
-      : 'ไม่ได้รับพิกัดจากอุปกรณ์';
+      : `ไม่ได้รับพิกัดจากอุปกรณ์ — ${locationError || 'สัญญาณตำแหน่งไม่พร้อมใช้งาน'}`;
     const incidentLabel = lang === 'th'
       ? selectedType?.labelTh || 'เหตุฉุกเฉิน'
       : selectedType?.labelEn || 'Emergency';
@@ -229,6 +257,7 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
           latitude: location?.lat ?? null,
           longitude: location?.lng ?? null,
           location_accuracy_meters: location?.accuracy ?? null,
+          location_error: locationError,
           target_user_ids: targetUserIds,
           target_student_ids: targetStudentIds,
           evidence_paths: evidencePaths,
@@ -257,6 +286,7 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
         incidentType,
         latitude: location?.lat,
         longitude: location?.lng,
+        locationError,
         evidenceCount: evidencePaths.length,
       },
       metadata: {
@@ -526,6 +556,11 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
                 ? 'ผู้รับแจ้งควรรีบติดต่อและประสานความช่วยเหลือ หากอันตรายร้ายแรงให้โทร 191 หรือ 1669'
                 : 'Recipients should respond immediately. For severe danger, call local emergency services.'}
             </p>
+            {locationStatus && (
+              <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900">
+                {lang === 'th' ? `ไม่มีพิกัด: ${locationStatus}` : `Location unavailable: ${locationStatus}`}
+              </div>
+            )}
             <button
               type="button"
               onClick={() => setIsOpen(false)}

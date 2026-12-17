@@ -14,6 +14,7 @@ interface EmergencyIncidentRow {
   latitude: number | null;
   longitude: number | null;
   location_accuracy_meters: number | null;
+  location_error: string | null;
   target_user_ids: string[];
   target_student_ids: string[];
   evidence_paths: string[];
@@ -218,6 +219,13 @@ export const EmergencyIncidentAlertModal: React.FC<EmergencyIncidentAlertModalPr
               {lang === 'th' ? 'เปิดพิกัดบนแผนที่' : 'Open location map'}
               <ExternalLink className="w-4 h-4" />
             </a>
+          )}
+          {!locationUrl && incident.location_error && (
+            <div className="w-full rounded-xl border border-amber-300 bg-amber-50 px-3 py-3 text-xs font-bold text-amber-900 text-center">
+              {lang === 'th'
+                ? `ไม่มีพิกัด: ${incident.location_error}`
+                : `Location unavailable: ${incident.location_error}`}
+            </div>
           )}
 
           {evidenceUrls.length > 0 && (

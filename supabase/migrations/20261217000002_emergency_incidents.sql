@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS public.emergency_incidents (
     latitude DOUBLE PRECISION,
     longitude DOUBLE PRECISION,
     location_accuracy_meters INTEGER,
+    location_error TEXT,
     target_user_ids TEXT[] NOT NULL DEFAULT '{}',
     target_student_ids TEXT[] NOT NULL DEFAULT '{}',
     status TEXT NOT NULL DEFAULT 'open'
@@ -24,6 +25,7 @@ CREATE TABLE IF NOT EXISTS public.emergency_incidents (
 );
 
 ALTER TABLE public.emergency_incidents
+    ADD COLUMN IF NOT EXISTS location_error TEXT,
     ADD COLUMN IF NOT EXISTS target_user_ids TEXT[] NOT NULL DEFAULT '{}',
     ADD COLUMN IF NOT EXISTS target_student_ids TEXT[] NOT NULL DEFAULT '{}',
     ADD COLUMN IF NOT EXISTS evidence_paths TEXT[] NOT NULL DEFAULT '{}',
