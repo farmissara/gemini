@@ -872,6 +872,22 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                         {notif.body}
                       </p>
 
+                      {notif.metadata?.incidentId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const incidentId = String(notif.metadata?.incidentId);
+                            window.dispatchEvent(new CustomEvent('eduverse:open-emergency', {
+                              detail: { incidentId },
+                            }));
+                            onClose();
+                          }}
+                          className="mt-2.5 w-full min-h-[40px] rounded-xl border border-rose-300 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 text-xs font-black hover:bg-rose-100 dark:hover:bg-rose-950 cursor-pointer"
+                        >
+                          {lang === 'th' ? 'เปิดข้อมูลเหตุฉุกเฉินและพิกัด' : 'Open emergency incident and location'}
+                        </button>
+                      )}
+
                       {currentUser.role === 'parent' &&
                         notif.category === 'attendance' &&
                         linkedStudents.length > 0 &&

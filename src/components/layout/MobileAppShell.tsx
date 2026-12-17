@@ -362,6 +362,18 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
 
   useEffect(() => {
     if (!['teacher', 'admin', 'super_admin'].includes(currentRole)) return;
+    const handleOpenEmergency = (event: Event) => {
+      const detail = (event as CustomEvent<Record<string, unknown>>).detail;
+      if (typeof detail?.incidentId === 'string') {
+        setActiveEmergencyIncidentId(detail.incidentId);
+      }
+    };
+    window.addEventListener('eduverse:open-emergency', handleOpenEmergency);
+    return () => window.removeEventListener('eduverse:open-emergency', handleOpenEmergency);
+  }, [currentRole]);
+
+  useEffect(() => {
+    if (!['teacher', 'admin', 'super_admin'].includes(currentRole)) return;
     const client = getSupabaseClient();
     if (!client) return;
     const channel = client

@@ -204,7 +204,15 @@ export const EmergencyIncidentAlertModal: React.FC<EmergencyIncidentAlertModalPr
               {incident.reporter_name}
             </p>
             <p className="text-xs text-[var(--color-text-muted)]">
-              {createdTime} · {incident.reporter_role}
+              {createdTime} · {
+                incident.reporter_role === 'student'
+                  ? (lang === 'th' ? 'นักเรียน' : 'Student')
+                  : incident.reporter_role === 'teacher'
+                    ? (lang === 'th' ? 'ครู' : 'Teacher')
+                    : incident.reporter_role === 'parent'
+                      ? (lang === 'th' ? 'ผู้ปกครอง' : 'Parent')
+                      : (lang === 'th' ? 'ผู้บริหาร' : 'Administrator')
+              }
             </p>
           </div>
 

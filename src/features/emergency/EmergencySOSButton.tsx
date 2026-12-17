@@ -58,7 +58,6 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [evidenceFiles, setEvidenceFiles] = useState<Array<{ file: File; kind: 'photo' | 'video' | 'audio' }>>([]);
   const [locationStatus, setLocationStatus] = useState<string | null>(null);
-  const [includeLocation, setIncludeLocation] = useState(true);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
   const audioInputRef = useRef<HTMLInputElement | null>(null);
@@ -82,7 +81,6 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
     setSent(false);
     setError(null);
     setLocationStatus(null);
-    setIncludeLocation(true);
     setEvidenceFiles([]);
     setIsOpen(true);
   };
@@ -164,23 +162,43 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
     setIsSending(true);
     setError(null);
 
-    const locationResult = includeLocation
-      ? await getLocation()
-      : { locationError: 'ผู้แจ้งเลือกไม่แนบพิกัดตำแหน่ง' };
+    const locationResult = await getLocation();
     const location = 'locationError' in locationResult ? null : locationResult;
     const locationError =
       'locationError' in locationResult ? locationResult.locationError : null;
     setLocationStatus(locationError);
+    if (!location) {
+      setIsSending(false);
+      setError(
+        lang === 'th'
+          ? `ส่งไม่สำเร็จ: กรุณาเปิดสิทธิ์พิกัดตำแหน่งและอยู่ในสัญญาณ GPS แล้วกดส่งอีกครั้ง (${locationError || 'ไม่มีพิกัด'})`
+          : `Send failed: allow location access and enable GPS, then try again (${locationError || 'Location unavailable'})`
+      );
+      return;
+    }
     const incidentId = `sos-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const selectedType = EMERGENCY_TYPES.find((item) => item.id === incidentType);
-    const reporterName =
-      currentUser.fullNameTh || currentUser.fullNameEn || currentUser.email || 'ผู้แจ้งเหตุ';
+    const ownStudentForReporter =
+      currentUser.role === 'student' || currentUser.role === 'parent'
+        ? resolveOwnStudent(currentUser, students)
+        : undefined;
+    const reporterName = ownStudentForReporter
+      ? `${ownStudentForReporter.firstNameTh} ${ownStudentForReporter.lastNameTh}`.trim()
+      : currentUser.fullNameTh || currentUser.fullNameEn || currentUser.email || 'ผู้แจ้งเหตุ';
     const locationText = location
       ? `พิกัด ${location.lat.toFixed(6)}, ${location.lng.toFixed(6)} (ความแม่นยำ ±${location.accuracy} ม.)`
       : `ไม่ได้รับพิกัดจากอุปกรณ์ — ${locationError || 'สัญญาณตำแหน่งไม่พร้อมใช้งาน'}`;
     const incidentLabel = lang === 'th'
       ? selectedType?.labelTh || 'เหตุฉุกเฉิน'
       : selectedType?.labelEn || 'Emergency';
+    const reporterRoleLabel =
+      currentUser.role === 'student'
+        ? (lang === 'th' ? 'นักเรียน' : 'Student')
+        : currentUser.role === 'teacher'
+          ? (lang === 'th' ? 'ครู' : 'Teacher')
+          : currentUser.role === 'parent'
+            ? (lang === 'th' ? 'ผู้ปกครอง' : 'Parent')
+            : (lang === 'th' ? 'ผู้บริหาร' : 'Administrator');
 
     appendAuditLog(activeSchool.id, {
       actorName: reporterName,
@@ -191,10 +209,7 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
     });
 
     const client = getSupabaseClient();
-    const ownStudent =
-      currentUser.role === 'student' || currentUser.role === 'parent'
-        ? resolveOwnStudent(currentUser, students)
-        : undefined;
+    const ownStudent = ownStudentForReporter;
     const homeroomTeacherIds = ownStudent
       ? teachers
           .filter((teacher) =>
@@ -205,7 +220,13 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
           )
           .map((teacher) => teacher.id)
       : [];
-    const targetUserIds = Array.from(new Set(homeroomTeacherIds)).slice(0, 20);
+    const targetUserIds = Array.from(
+      new Set(
+        homeroomTeacherIds.length > 0
+          ? homeroomTeacherIds
+          : teachers.map((teacher) => teacher.id).filter(Boolean)
+      )
+    ).slice(0, 20);
     const targetStudentIds =
       currentUser.role === 'student' || currentUser.role === 'parent'
         ? ownStudent
@@ -275,7 +296,7 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
     }
 
     const notificationBase = {
-      title: `🚨 ฉุกเฉิน: ${incidentLabel} — ${reporterName}`,
+      title: `🚨 ฉุกเฉิน: ${incidentLabel} — ${reporterName} (${reporterRoleLabel})`,
       body: `${locationText} · กรุณาตรวจสอบและตอบกลับทันที`,
       category: 'system' as const,
       priority: 'urgent' as const,
@@ -414,34 +435,6 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
                 </span>
               </div>
             </div>
-
-            <button
-              type="button"
-              role="switch"
-              aria-checked={includeLocation}
-              onClick={() => setIncludeLocation((current) => !current)}
-              className={`w-full min-h-[48px] rounded-xl border px-3 py-2 flex items-center justify-between gap-3 text-left ${
-                includeLocation
-                  ? 'border-sky-300 bg-sky-50 text-sky-900'
-                  : 'border-[var(--color-border)] bg-[var(--color-card-subtle)] text-[var(--color-text-body)]'
-              }`}
-            >
-              <span className="flex items-center gap-2 text-xs font-bold">
-                <LocateFixed className="w-4 h-4" />
-                {lang === 'th' ? 'แนบพิกัดตำแหน่งฉุกเฉิน' : 'Attach emergency location'}
-              </span>
-              <span
-                className={`relative w-10 h-6 rounded-full transition ${
-                  includeLocation ? 'bg-sky-600' : 'bg-slate-300'
-                }`}
-              >
-                <span
-                  className={`absolute top-1 w-4 h-4 rounded-full bg-white shadow transition ${
-                    includeLocation ? 'left-5' : 'left-1'
-                  }`}
-                />
-              </span>
-            </button>
 
             <div className="grid grid-cols-2 gap-2">
               {EMERGENCY_TYPES.map((item) => (
