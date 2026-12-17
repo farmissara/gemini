@@ -47,9 +47,9 @@ export const studentFormSchema = z.object({
       (val) => {
         if (!val) return true;
         const clean = val.replace(/[\s-]/g, '');
-        return /^\d{13}$/.test(clean) && validateThaiNationalIdChecksum(clean);
+        return /^\d{13}$/.test(clean);
       },
-      { message: 'เลขประจำตัวประชาชนต้องเป็นตัวเลข 13 หลักและถูกต้องตามหลักตรวจสอบ' },
+      { message: 'เลขประจำตัวประชาชนต้องเป็นตัวเลข 13 หลัก' },
     ),
   firstNameTh: z.string().trim().min(1, 'กรุณากรอกชื่อ (ภาษาไทย)').max(120),
   lastNameTh: z.string().trim().min(1, 'กรุณากรอกนามสกุล (ภาษาไทย)').max(120),
