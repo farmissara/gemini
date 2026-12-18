@@ -1,5 +1,5 @@
-import React, { Suspense, useEffect, useRef, useState } from 'react';
-import { RotateCw, X } from 'lucide-react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { RotateCw, Siren, X } from 'lucide-react';
 import type { NavTab } from './components/layout/Sidebar';
 import type { Student } from './types';
 import type { GuideModuleId, ModuleGuideRoleView } from './components/modals/ModuleGuideModal';
@@ -40,6 +40,7 @@ import { AppModalsHost } from './features/navigation/AppModalsHost';
 import { BiometricLockScreen } from './features/auth/BiometricLockScreen';
 import { useScheduleNotificationWatcher } from './features/school/useScheduleNotificationWatcher';
 import { useEmergencyIncidentMonitor } from './features/emergency/useEmergencyIncidentMonitor';
+import { canUserManageEmergencyIncident, getIncidentTypeLabel } from './lib/emergencySos';
 import { useSchoolScope } from './features/school/useSchoolScope';
 import { SchoolDataProvider } from './features/school/SchoolDataContext';
 import {
@@ -103,10 +104,14 @@ export const App: React.FC = () => {
     navCallbacksRef,
   });
 
-  const activeFeatureFlags = data.activeSchool.id
-    ? (data.featureFlagsBySchool[data.activeSchool.id] ||
-      getSchoolFeatureFlags(data.activeSchool.id, data.activeSchool.schoolTier || 'level_1'))
-    : undefined;
+  const activeFeatureFlags = useMemo(
+    () =>
+      data.activeSchool.id
+        ? (data.featureFlagsBySchool[data.activeSchool.id] ||
+          getSchoolFeatureFlags(data.activeSchool.id, data.activeSchool.schoolTier || 'level_1'))
+        : undefined,
+    [data.activeSchool.id, data.activeSchool.schoolTier, data.featureFlagsBySchool]
+  );
 
   const requestUnsavedConfirm = (proceed: () => void) => {
     setConfirmModal({
@@ -1085,6 +1090,36 @@ export const App: React.FC = () => {
             onOpenEmergencyIncident={emergencyMonitor.openIncident}
           />
         )}
+
+        {!nav.useImmersiveGameLayout &&
+          canUserManageEmergencyIncident(data.currentRole) &&
+          emergencyMonitor.openIncidentCount > 0 &&
+          !emergencyMonitor.activeIncidentId && (() => {
+            const firstOpen = emergencyMonitor.openIncidents.find((item) => item.status === 'open');
+            if (!firstOpen) return null;
+            return (
+              <div
+                role="alert"
+                className="no-print shrink-0 bg-rose-700 text-white px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 border-b border-rose-800 shadow-sm"
+              >
+                <div className="flex items-center gap-2.5 min-w-0 text-xs font-bold">
+                  <Siren className="w-4 h-4 shrink-0 animate-pulse" />
+                  <span className="truncate">
+                    {prefs.lang === 'th'
+                      ? `มีเหตุฉุกเฉินรอรับเรื่อง (${emergencyMonitor.openIncidentCount} เคส): ${getIncidentTypeLabel(firstOpen.incident_type, 'th')} — ${firstOpen.reporter_name}`
+                      : `Pending Emergency SOS (${emergencyMonitor.openIncidentCount}): ${getIncidentTypeLabel(firstOpen.incident_type, 'en')} — ${firstOpen.reporter_name}`}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => emergencyMonitor.openIncident(firstOpen.id)}
+                  className="h-7 px-3 rounded-lg bg-white text-rose-800 hover:bg-rose-50 text-xs font-black cursor-pointer shrink-0 transition"
+                >
+                  {prefs.lang === 'th' ? 'เปิดหน้าจอเต็มเพื่อรับเรื่อง' : 'Open Full-Screen Alert'}
+                </button>
+              </div>
+            );
+          })()}
 
         {!nav.useImmersiveGameLayout && data.dataSyncError && (
           <div role="alert" className="ui-alert shrink-0 mx-4 sm:mx-6 mt-2 items-center justify-between" data-state="danger">

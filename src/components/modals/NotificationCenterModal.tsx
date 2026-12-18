@@ -78,14 +78,29 @@ interface NotificationCenterModalProps {
   lang?: AppLanguage;
 }
 
+const EMPTY_OWN_STUDENT_IDS: string[] = [];
+const EMPTY_LINKED_STUDENTS: Student[] = [];
+const EMPTY_ANNOUNCEMENTS: Announcement[] = [];
+
+function isSameNotificationList(a: EduVerseNotification[], b: EduVerseNotification[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i].id !== b[i].id || a[i].read !== b[i].read || a[i].timestamp !== b[i].timestamp) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = ({
   isOpen,
   onClose,
   currentUser,
   schoolId,
-  ownStudentIds = [],
-  linkedStudents = [],
-  announcements = [],
+  ownStudentIds = EMPTY_OWN_STUDENT_IDS,
+  linkedStudents = EMPTY_LINKED_STUDENTS,
+  announcements = EMPTY_ANNOUNCEMENTS,
   onParentLeaveSubmitted,
   onUnreadCountChange,
   lang = 'th',
@@ -114,6 +129,15 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
   const [emergencyIncidents, setEmergencyIncidents] = useState<EmergencyIncidentRecord[]>([]);
   const [showClosedEmergency, setShowClosedEmergency] = useState(false);
   const actionSequenceRef = useRef(0);
+  const onUnreadCountChangeRef = useRef(onUnreadCountChange);
+  onUnreadCountChangeRef.current = onUnreadCountChange;
+  const lastReportedUnreadRef = useRef<number | null>(null);
+
+  const reportUnreadCount = useCallback((count: number) => {
+    if (lastReportedUnreadRef.current === count) return;
+    lastReportedUnreadRef.current = count;
+    onUnreadCountChangeRef.current?.(count);
+  }, []);
 
   const effectiveSchoolId = schoolId || currentUser.schoolId;
   const canSimulateNotifications = !import.meta.env.PROD && ['admin', 'super_admin', 'teacher'].includes(currentUser.role);
@@ -179,24 +203,24 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
           const merged = [...items, ...schoolAndHolidayAlerts].sort(
             (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
           );
-          setNotifications(merged);
+          setNotifications((prev) => (isSameNotificationList(prev, merged) ? prev : merged));
           setParentPreferences(preferences);
-          onUnreadCountChange?.(merged.filter((item) => !item.read).length);
+          reportUnreadCount(merged.filter((item) => !item.read).length);
         })
         .catch((error: unknown) => {
           if (seqAtStart !== actionSequenceRef.current) return;
           const fallback = loadScopedNotifications();
-          setNotifications(fallback);
-          onUnreadCountChange?.(fallback.filter((i) => !i.read).length);
+          setNotifications((prev) => (isSameNotificationList(prev, fallback) ? prev : fallback));
+          reportUnreadCount(fallback.filter((i) => !i.read).length);
           setParentError(error instanceof Error ? error.message : `โหลดการแจ้งเตือนของ${terms.member}ไม่สำเร็จ`);
         });
     } else {
       const scoped = loadScopedNotifications();
-      setNotifications(scoped);
+      setNotifications((prev) => (isSameNotificationList(prev, scoped) ? prev : scoped));
       setSettings(getNotificationSettings());
-      onUnreadCountChange?.(scoped.filter((item) => !item.read).length);
+      reportUnreadCount(scoped.filter((item) => !item.read).length);
     }
-  }, [isOpen, currentUser.role, loadScopedNotifications, onUnreadCountChange, refreshPushStatus]);
+  }, [isOpen, currentUser.role, loadScopedNotifications, reportUnreadCount, refreshPushStatus, terms.member]);
 
   useEffect(() => {
     if (!isOpen || currentUser.role !== 'parent') return;
@@ -215,8 +239,8 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
         const merged = [...items, ...schoolAndHolidayAlerts].sort(
           (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
         );
-        setNotifications(merged);
-        onUnreadCountChange?.(merged.filter((item) => !item.read).length);
+        setNotifications((prev) => (isSameNotificationList(prev, merged) ? prev : merged));
+        reportUnreadCount(merged.filter((item) => !item.read).length);
       } catch (error) {
         if (active && seqAtStart === actionSequenceRef.current) {
           setParentError(error instanceof Error ? error.message : `โหลดการแจ้งเตือนของ${terms.member}ไม่สำเร็จ`);
@@ -237,19 +261,19 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('focus', onVisibilityChange);
     };
-  }, [isOpen, currentUser.role, loadScopedNotifications, onUnreadCountChange]);
+  }, [isOpen, currentUser.role, loadScopedNotifications, reportUnreadCount, terms.member]);
 
   // Listen to notification updates while modal is open
   useEffect(() => {
     if (currentUser.role === 'parent') return;
     const handler = () => {
       const scoped = loadScopedNotifications();
-      setNotifications(scoped);
-      onUnreadCountChange?.(scoped.filter((item) => !item.read).length);
+      setNotifications((prev) => (isSameNotificationList(prev, scoped) ? prev : scoped));
+      reportUnreadCount(scoped.filter((item) => !item.read).length);
     };
     window.addEventListener('eduverse:notification', handler);
     return () => window.removeEventListener('eduverse:notification', handler);
-  }, [currentUser.role, loadScopedNotifications, onUnreadCountChange]);
+  }, [currentUser.role, loadScopedNotifications, reportUnreadCount]);
 
   const handleRequestPermission = async () => {
     if (currentUser.role === 'parent') {

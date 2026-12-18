@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
   CheckCircle2,
@@ -110,18 +110,25 @@ import {
 
 export type { TimetableScheduleViewProps };
 
+const EMPTY_ASSIGNMENTS: TimetableScheduleViewProps['assignments'] = [];
+const EMPTY_SEMESTER_OPTIONS = ['1', '2', 'Summer'];
+const EMPTY_LEAVE_REQUESTS: TimetableScheduleViewProps['leaveRequests'] = [];
+const EMPTY_ATTENDANCE: TimetableScheduleViewProps['attendance'] = [];
+const EMPTY_PERIOD_ATTENDANCE: TimetableScheduleViewProps['periodAttendance'] = [];
+const NOOP_ASYNC = async () => {};
+
 export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
   slots: allTimetableSlots,
   courses,
-  assignments = [],
+  assignments = EMPTY_ASSIGNMENTS,
   teachers,
   students,
-  onAddSlot = async () => {},
+  onAddSlot = NOOP_ASYNC,
   onUpdateSlot,
-  onDeleteSlot = async () => {},
+  onDeleteSlot = NOOP_ASYNC,
   onImportSlots,
   schoolPeriods,
-  onSaveSchoolPeriods = async () => {},
+  onSaveSchoolPeriods = NOOP_ASYNC,
   lang,
   currentRole,
   currentUser = null,
@@ -129,7 +136,7 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
   schoolName,
   academicYear,
   currentSemester,
-  semesterOptions = ['1', '2', 'Summer'],
+  semesterOptions = EMPTY_SEMESTER_OPTIONS,
   teachingLoadMinPeriods,
   teachingLoadMaxPeriods,
   roomOptions: savedRoomOptions,
@@ -137,9 +144,9 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
   onUpdateRoomOptions,
   onUpdateTeachingLoadThresholds,
   onUpdateAcademicPeriod,
-  leaveRequests = [],
-  attendance = [],
-  periodAttendance = [],
+  leaveRequests = EMPTY_LEAVE_REQUESTS,
+  attendance = EMPTY_ATTENDANCE,
+  periodAttendance = EMPTY_PERIOD_ATTENDANCE,
   canSelfCheckin = true,
   onOpenPeriodCheckin,
   onRecordPeriodAttendance,
@@ -357,29 +364,42 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
   }, [isPersonalViewer, viewMode]);
 
   // Classroom selection (strictly scoped for student/parent)
-  const uniqueClassRooms = isPersonalViewer
-    ? dedupeTimetableRooms([slots.map((s) => s.classRoom)])
-    : dedupeTimetableRooms([
-        slots.map((s) => s.classRoom),
-        students.map((st) => st.room),
-        roomOptions,
-      ]);
-  const slotCountByRoomKey = new Map<string, number>();
-  slots.forEach((slot) => {
-    const key = normalizeTimetableRoomKey(slot.classRoom);
-    if (!key) return;
-    slotCountByRoomKey.set(key, (slotCountByRoomKey.get(key) || 0) + 1);
-  });
-  const studentCountByRoomKey = new Map<string, number>();
-  students.forEach((student) => {
-    const key = normalizeTimetableRoomKey(student.room);
-    if (!key) return;
-    studentCountByRoomKey.set(key, (studentCountByRoomKey.get(key) || 0) + 1);
-  });
-  const firstScheduledClassRoom =
-    uniqueClassRooms.find((room) => (slotCountByRoomKey.get(normalizeTimetableRoomKey(room)) || 0) > 0) ||
-    uniqueClassRooms[0] ||
-    '';
+  const uniqueClassRooms = useMemo(
+    () =>
+      isPersonalViewer
+        ? dedupeTimetableRooms([slots.map((s) => s.classRoom)])
+        : dedupeTimetableRooms([
+            slots.map((s) => s.classRoom),
+            students.map((st) => st.room),
+            roomOptions,
+          ]),
+    [isPersonalViewer, slots, students, roomOptions]
+  );
+  const slotCountByRoomKey = useMemo(() => {
+    const map = new Map<string, number>();
+    slots.forEach((slot) => {
+      const key = normalizeTimetableRoomKey(slot.classRoom);
+      if (!key) return;
+      map.set(key, (map.get(key) || 0) + 1);
+    });
+    return map;
+  }, [slots]);
+  const studentCountByRoomKey = useMemo(() => {
+    const map = new Map<string, number>();
+    students.forEach((student) => {
+      const key = normalizeTimetableRoomKey(student.room);
+      if (!key) return;
+      map.set(key, (map.get(key) || 0) + 1);
+    });
+    return map;
+  }, [students]);
+  const firstScheduledClassRoom = useMemo(
+    () =>
+      uniqueClassRooms.find((room) => (slotCountByRoomKey.get(normalizeTimetableRoomKey(room)) || 0) > 0) ||
+      uniqueClassRooms[0] ||
+      '',
+    [uniqueClassRooms, slotCountByRoomKey]
+  );
   const gradeRooms = new Map<string, Set<string>>();
   students.forEach((student) => {
     const gradeLevel = normalizeThaiGradeLevel(student.gradeLevel) || student.gradeLevel.trim();
@@ -420,10 +440,10 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
       isSameTimetableRoom(room, selectedClassRoom)
     );
     if (!matchingExistingRoom) {
-      if (firstScheduledClassRoom) {
+      if (firstScheduledClassRoom && selectedClassRoom !== firstScheduledClassRoom) {
         setSelectedClassRoom(firstScheduledClassRoom);
       } else if (uniqueClassRooms.length === 0 && !isPersonalViewer) {
-        setSelectedClassRoom(ALL_CLASSROOMS);
+        setSelectedClassRoom((prev) => (prev === ALL_CLASSROOMS ? prev : ALL_CLASSROOMS));
       }
       return;
     }
@@ -444,9 +464,9 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
     myCoursesOnly,
     selectedClassRoom,
     uniqueClassRooms,
+    slotCountByRoomKey,
     firstScheduledClassRoom,
     isPersonalViewer,
-    slots.length,
   ]);
 
   const handleViewModeChange = (mode: TimetableViewMode) => {
@@ -894,16 +914,25 @@ export const TimetableScheduleView: React.FC<TimetableScheduleViewProps> = ({
       holiday: holidayRefreshTick >= 0 ? getHolidayForDate(date, schoolId) : null,
     };
   });
-  const currentWeekHolidays =
-    holidayRefreshTick >= 0
-      ? getHolidaysInRange(currentWeekStartDate, addCalendarDays(currentWeekStartDate, 6), schoolId)
-      : [];
-  const todayHoliday = holidayRefreshTick >= 0 ? getHolidayForDate(todayBangkokDate, schoolId) : null;
+  const currentWeekHolidays = useMemo(
+    () =>
+      holidayRefreshTick >= 0
+        ? getHolidaysInRange(currentWeekStartDate, addCalendarDays(currentWeekStartDate, 6), schoolId)
+        : [],
+    [holidayRefreshTick, currentWeekStartDate, schoolId]
+  );
+  const todayHoliday = useMemo(
+    () => (holidayRefreshTick >= 0 ? getHolidayForDate(todayBangkokDate, schoolId) : null),
+    [holidayRefreshTick, todayBangkokDate, schoolId]
+  );
   const todayDayOverride = timetableDayOverrides.find((override) => override.date === todayBangkokDate) || null;
   const isOpenMakeupDay = Boolean(
     todayDayOverride && !todayDayOverride.isClosed && todayDayOverride.substituteForWeekday,
   );
-  const upcomingHolidaysList = holidayRefreshTick >= 0 ? getUpcomingHolidays(todayBangkokDate, 45, schoolId) : [];
+  const upcomingHolidaysList = useMemo(
+    () => (holidayRefreshTick >= 0 ? getUpcomingHolidays(todayBangkokDate, 45, schoolId) : []),
+    [holidayRefreshTick, todayBangkokDate, schoolId]
+  );
   const yearHolidaysCount =
     holidayRefreshTick >= 0 ? getHolidaysForYear(currentBangkokYear, schoolId).length : 0;
 

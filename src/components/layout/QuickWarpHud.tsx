@@ -25,13 +25,21 @@ export interface IslandTelemetrySnapshot {
   hasPlayerScore: boolean;
 }
 
+const EMPTY_STUDENTS: Student[] = [];
+const EMPTY_PLAYER_SCORES: PlayerScore[] = [];
+
 export function useLiveIslandTelemetry(params: {
   schoolId?: string;
   currentUser: AuthUser | null;
   students?: Student[];
   playerScores?: PlayerScore[];
 }): IslandTelemetrySnapshot {
-  const { schoolId, currentUser, students = [], playerScores = [] } = params;
+  const {
+    schoolId,
+    currentUser,
+    students = EMPTY_STUDENTS,
+    playerScores = EMPTY_PLAYER_SCORES,
+  } = params;
   const effectiveSchoolId = schoolId || currentUser?.schoolId || 'default-school';
   const effectiveUserId = currentUser?.id || 'guest-farmer';
   const [syncTick, setSyncTick] = useState(0);
@@ -72,7 +80,7 @@ export function useLiveIslandTelemetry(params: {
           currentUser,
           students
         );
-        setSnapshot({
+        const nextSnapshot: IslandTelemetrySnapshot = {
           level: Math.floor(exp / 500) + 1,
           exp,
           gems: playerScore?.gems || 0,
@@ -81,7 +89,19 @@ export function useLiveIslandTelemetry(params: {
           maxEnergy: lifeCityEngine.getMaxEnergyForState(bundle.cityState),
           day: bundle.cityState.day,
           hasPlayerScore: Boolean(playerScore),
-        });
+        };
+        setSnapshot((prev) =>
+          prev.level === nextSnapshot.level &&
+          prev.exp === nextSnapshot.exp &&
+          prev.gems === nextSnapshot.gems &&
+          prev.coins === nextSnapshot.coins &&
+          prev.energy === nextSnapshot.energy &&
+          prev.maxEnergy === nextSnapshot.maxEnergy &&
+          prev.day === nextSnapshot.day &&
+          prev.hasPlayerScore === nextSnapshot.hasPlayerScore
+            ? prev
+            : nextSnapshot
+        );
       }).catch((error: unknown) => {
         console.error('[Quick Warp] Could not load game telemetry:', error);
       });

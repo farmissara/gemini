@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { 
   Sparkles, 
   CheckCircle2, 
@@ -171,16 +171,22 @@ function deriveLiveDimensions(
   });
 }
 
+const EMPTY_STUDENTS: Student[] = [];
+const EMPTY_COURSES: Course[] = [];
+const EMPTY_GRADES: GradeRecord[] = [];
+const EMPTY_HOMEWORK: HomeworkSubmission[] = [];
+const EMPTY_ATTENDANCE: AttendanceRecord[] = [];
+
 export const AiDiagnosticLearningView: React.FC<AiDiagnosticLearningViewProps> = ({
   lang = 'th',
   currentRole = 'teacher',
   currentUserName = 'อาจารย์ผู้สอน',
   currentUser = null,
-  students = [],
-  courses = [],
-  grades = [],
-  homeworkSubmissions = [],
-  attendance = [],
+  students = EMPTY_STUDENTS,
+  courses = EMPTY_COURSES,
+  grades = EMPTY_GRADES,
+  homeworkSubmissions = EMPTY_HOMEWORK,
+  attendance = EMPTY_ATTENDANCE,
   initialFocusTopic = null,
   onPracticeInSocraticTutor,
 }) => {
@@ -252,7 +258,10 @@ export const AiDiagnosticLearningView: React.FC<AiDiagnosticLearningViewProps> =
   );
 
   const [dimensions, setDimensions] = useState<CompetencyDimension[]>(computedDimensions);
+  const lastComputedDimsRef = useRef<CompetencyDimension[]>(computedDimensions);
   useEffect(() => {
+    if (lastComputedDimsRef.current === computedDimensions) return;
+    lastComputedDimsRef.current = computedDimensions;
     setDimensions(computedDimensions);
   }, [computedDimensions]);
 
@@ -295,9 +304,11 @@ export const AiDiagnosticLearningView: React.FC<AiDiagnosticLearningViewProps> =
 
   const [diagnostics, setDiagnostics] = useState<StudentWeaknessDiagnostic[]>(derivedInitialDiagnostics);
   const [aiGeneratedFlag, setAiGeneratedFlag] = useState(false);
+  const lastDerivedDiagRef = useRef<StudentWeaknessDiagnostic[]>(derivedInitialDiagnostics);
 
   useEffect(() => {
-    if (!aiGeneratedFlag) {
+    if (!aiGeneratedFlag && lastDerivedDiagRef.current !== derivedInitialDiagnostics) {
+      lastDerivedDiagRef.current = derivedInitialDiagnostics;
       setDiagnostics(derivedInitialDiagnostics);
     }
   }, [aiGeneratedFlag, derivedInitialDiagnostics]);

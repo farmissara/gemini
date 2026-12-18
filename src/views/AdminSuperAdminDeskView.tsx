@@ -87,13 +87,17 @@ export const AdminSuperAdminDeskView: React.FC<AdminSuperAdminDeskViewProps> = (
   const [showCameraCaptureModal, setShowCameraCaptureModal] = useState(false);
   const [previewImageAttachment, setPreviewImageAttachment] = useState<AdminCoordinationAttachment | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const onUnreadCountChangeRef = useRef(onUnreadCountChange);
+  onUnreadCountChangeRef.current = onUnreadCountChange;
+  const lastUnreadReportedRef = useRef<number | null>(null);
+  const attemptedReadMarkIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (!isSuperAdmin) {
-      setSelectedSchoolId(activeSchool.id);
-      setComposeSchoolId(activeSchool.id);
+      setSelectedSchoolId((prev) => (prev === activeSchool.id ? prev : activeSchool.id));
+      setComposeSchoolId((prev) => (prev === activeSchool.id ? prev : activeSchool.id));
     } else if (selectedSchoolId !== 'all') {
-      setComposeSchoolId(selectedSchoolId);
+      setComposeSchoolId((prev) => (prev === selectedSchoolId ? prev : selectedSchoolId));
     }
   }, [activeSchool.id, isSuperAdmin, selectedSchoolId]);
 
@@ -109,6 +113,12 @@ export const AdminSuperAdminDeskView: React.FC<AdminSuperAdminDeskViewProps> = (
     [activeSchool.id, isSuperAdmin]
   );
 
+  const reportUnread = useCallback((count: number) => {
+    if (lastUnreadReportedRef.current === count) return;
+    lastUnreadReportedRef.current = count;
+    onUnreadCountChangeRef.current?.(count);
+  }, []);
+
   const loadMessages = useCallback(async () => {
     setLoading(true);
     setErrorMsg(null);
@@ -116,14 +126,14 @@ export const AdminSuperAdminDeskView: React.FC<AdminSuperAdminDeskViewProps> = (
       const targetScope = isSuperAdmin ? undefined : activeSchool.id;
       const list = await fetchCoordinationMessages(targetScope);
       setMessages(list);
-      onUnreadCountChange?.(computeUnreadForRole(list));
+      reportUnread(computeUnreadForRole(list));
     } catch (error) {
       setMessages([]);
       setErrorMsg(error instanceof Error ? error.message : 'ไม่สามารถโหลดข้อความประสานงานได้');
     } finally {
       setLoading(false);
     }
-  }, [activeSchool.id, computeUnreadForRole, isSuperAdmin, onUnreadCountChange]);
+  }, [activeSchool.id, computeUnreadForRole, isSuperAdmin, reportUnread]);
 
   useEffect(() => {
     void loadMessages();
@@ -147,6 +157,7 @@ export const AdminSuperAdminDeskView: React.FC<AdminSuperAdminDeskViewProps> = (
   useEffect(() => {
     if (messages.length === 0) return;
     const unreadIncoming = messages.filter((m) => {
+      if (attemptedReadMarkIdsRef.current.has(m.id)) return false;
       if (isSuperAdmin) {
         const matchesSchool = selectedSchoolId === 'all' || m.schoolId === selectedSchoolId;
         return matchesSchool && m.senderRole === 'admin' && !m.readBySuperAdmin;
@@ -155,6 +166,7 @@ export const AdminSuperAdminDeskView: React.FC<AdminSuperAdminDeskViewProps> = (
     });
 
     if (unreadIncoming.length === 0) return;
+    unreadIncoming.forEach((item) => attemptedReadMarkIdsRef.current.add(item.id));
 
     let cancelled = false;
     (async () => {
@@ -175,7 +187,7 @@ export const AdminSuperAdminDeskView: React.FC<AdminSuperAdminDeskViewProps> = (
         if (!cancelled) {
           const scoped = isSuperAdmin ? latest : latest.filter((m) => m.schoolId === activeSchool.id);
           setMessages(scoped);
-          onUnreadCountChange?.(computeUnreadForRole(scoped));
+          reportUnread(computeUnreadForRole(scoped));
         }
       } catch (error) {
         if (!cancelled) {
@@ -187,7 +199,7 @@ export const AdminSuperAdminDeskView: React.FC<AdminSuperAdminDeskViewProps> = (
     return () => {
       cancelled = true;
     };
-  }, [activeSchool.id, computeUnreadForRole, isSuperAdmin, messages, onUnreadCountChange, selectedSchoolId]);
+  }, [activeSchool.id, computeUnreadForRole, isSuperAdmin, messages, reportUnread, selectedSchoolId]);
 
   const schoolSummaries = useMemo(() => {
     return schools.map((school) => {

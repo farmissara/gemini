@@ -135,16 +135,22 @@ import { useOrgTerminology } from '../hooks/useOrgTerminology';
 
 export type { MobileAttendanceViewProps };
 
+const EMPTY_TEACHERS: MobileAttendanceViewProps['teachers'] = [];
+const EMPTY_CAMPUS_GATES: MobileAttendanceViewProps['campusGates'] = [];
+const EMPTY_LEAVE_REQUESTS: MobileAttendanceViewProps['leaveRequests'] = [];
+const EMPTY_SCHOOL_PERIODS: MobileAttendanceViewProps['schoolPeriods'] = [];
+const EMPTY_TIMETABLE_SLOTS: MobileAttendanceViewProps['timetableSlots'] = [];
+
 export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   students,
-  teachers = [],
+  teachers = EMPTY_TEACHERS,
   courses,
   attendance,
   periodAttendance,
   currentUser,
   school: _school,
-  campusGates = [],
-  leaveRequests = [],
+  campusGates = EMPTY_CAMPUS_GATES,
+  leaveRequests = EMPTY_LEAVE_REQUESTS,
   lang,
   onRecordAttendance,
   onRecordPeriodAttendance,
@@ -166,8 +172,8 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   onAttendanceAudienceChange,
   filterTabsByAudience = false,
   hideStaffOverviewTabs = false,
-  schoolPeriods = [],
-  timetableSlots = [],
+  schoolPeriods = EMPTY_SCHOOL_PERIODS,
+  timetableSlots = EMPTY_TIMETABLE_SLOTS,
   onUpdateCampusGates,
   onSaveCampusGates,
   onUpdateSchoolCoordinates,
@@ -179,10 +185,22 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   const isRestrictedViewer = isRestrictedAttendanceViewer(currentUser);
   const isStudentOnly = effectiveRole === 'student';
   const isStaffUser = !isRestrictedViewer;
-  const studentScope = getAllowedStudentScope(currentUser, students);
-  const ownStudent = resolveOwnStudent(currentUser, students);
-  const ownTeacher = resolveOwnTeacher(currentUser, teachers);
-  const scopedStudents = isRestrictedViewer ? studentScope.allowedStudents : students;
+  const studentScope = useMemo(
+    () => getAllowedStudentScope(currentUser, students),
+    [currentUser, students]
+  );
+  const ownStudent = useMemo(
+    () => resolveOwnStudent(currentUser, students),
+    [currentUser, students]
+  );
+  const ownTeacher = useMemo(
+    () => resolveOwnTeacher(currentUser, teachers),
+    [currentUser, teachers]
+  );
+  const scopedStudents = useMemo(
+    () => (isRestrictedViewer ? studentScope.allowedStudents : students),
+    [isRestrictedViewer, studentScope.allowedStudents, students]
+  );
   const teacherHomeroomStudents = useMemo(
     () => getTeacherHomeroomStudents(currentUser, teachers, students),
     [currentUser, teachers, students]
@@ -193,8 +211,14 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   );
   const gateRosterStudents = scopedStudents;
   const attendanceStudentScope = scopedStudents;
-  const scopedLeaveRequests = filterLeaveRequestsForUser(leaveRequests, currentUser, students);
-  const scopedPeriodAttendance = filterPeriodAttendanceForUser(periodAttendance, currentUser, students);
+  const scopedLeaveRequests = useMemo(
+    () => filterLeaveRequestsForUser(leaveRequests, currentUser, students),
+    [leaveRequests, currentUser, students]
+  );
+  const scopedPeriodAttendance = useMemo(
+    () => filterPeriodAttendanceForUser(periodAttendance, currentUser, students),
+    [periodAttendance, currentUser, students]
+  );
 
   const safeInitialSubTab: AttendanceSubTab =
     (!isStaffUser && initialSubTab === 'teacher_proxy') ||
@@ -278,19 +302,22 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
 
   useEffect(() => {
     if (isRestrictedViewer) {
-      setAttendanceMode('self');
-      setActiveUserType('student');
+      setAttendanceMode((prev) => (prev === 'self' ? prev : 'self'));
+      setActiveUserType((prev) => (prev === 'student' ? prev : 'student'));
       if (ownStudent && !scopedStudents.some((s) => s.id === selectedStudentId)) {
-        setSelectedStudentId(ownStudent.id);
+        setSelectedStudentId((prev) => (prev === ownStudent.id ? prev : ownStudent.id));
       }
     } else if (currentUser?.role === 'teacher') {
-      setActiveUserType('teacher');
-      if (ownTeacher) setSelectedTeacherId(ownTeacher.id);
+      setActiveUserType((prev) => (prev === 'teacher' ? prev : 'teacher'));
+      if (ownTeacher) {
+        setSelectedTeacherId((prev) => (prev === ownTeacher.id ? prev : ownTeacher.id));
+      }
       if (!attendanceStudentScope.some((student) => student.id === selectedStudentId)) {
-        setSelectedStudentId(attendanceStudentScope[0]?.id || '');
+        const fallbackId = attendanceStudentScope[0]?.id || '';
+        setSelectedStudentId((prev) => (prev === fallbackId ? prev : fallbackId));
       }
     }
-  }, [isRestrictedViewer, currentUser?.role, ownStudent, ownTeacher, attendanceStudentScope, selectedStudentId]);
+  }, [isRestrictedViewer, currentUser?.role, ownStudent, ownTeacher, attendanceStudentScope, scopedStudents, selectedStudentId]);
 
   const normalizedGates = useMemo<CampusGateGeofence[]>(() => {
     const cleaned = sanitizeSchoolCampusGates(campusGates, _school?.id);

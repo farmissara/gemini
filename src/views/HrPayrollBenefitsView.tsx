@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   Briefcase,
@@ -127,6 +127,8 @@ const WEEKDAY_LABELS: Array<{ id: WeekdayCode; label: string }> = [
   { id: 'sun', label: 'อา.' },
 ];
 
+const EMPTY_STAFF_POSITION_OPTIONS: string[] = [];
+
 export const HrPayrollBenefitsView: React.FC<HrPayrollBenefitsViewProps> = ({
   school,
   currentUser,
@@ -135,7 +137,7 @@ export const HrPayrollBenefitsView: React.FC<HrPayrollBenefitsViewProps> = ({
   students,
   attendance,
   leaveRequests,
-  staffPositionOptions = [],
+  staffPositionOptions = EMPTY_STAFF_POSITION_OPTIONS,
   lang,
   onUpdateTeacher,
 }) => {
@@ -149,6 +151,18 @@ export const HrPayrollBenefitsView: React.FC<HrPayrollBenefitsViewProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('all');
 
+  const hrInitSignature = useMemo(
+    () =>
+      [
+        school.id,
+        orgType,
+        teachers.map((t) => `${t.id}:${t.fullNameTh}:${t.positionTitle || ''}`).join(','),
+        students.length,
+        staffPositionOptions.join('|'),
+      ].join('::'),
+    [school.id, orgType, teachers, students.length, staffPositionOptions]
+  );
+
   const [workspace, setWorkspace] = useState<HrWorkspaceState>(() =>
     loadOrInitHrWorkspace({
       schoolId: school.id,
@@ -158,8 +172,11 @@ export const HrPayrollBenefitsView: React.FC<HrPayrollBenefitsViewProps> = ({
       staffPositionOptions,
     })
   );
+  const lastHrInitSignatureRef = useRef<string>(hrInitSignature);
 
   useEffect(() => {
+    if (lastHrInitSignatureRef.current === hrInitSignature) return;
+    lastHrInitSignatureRef.current = hrInitSignature;
     setWorkspace(
       loadOrInitHrWorkspace({
         schoolId: school.id,
@@ -169,7 +186,7 @@ export const HrPayrollBenefitsView: React.FC<HrPayrollBenefitsViewProps> = ({
         staffPositionOptions,
       })
     );
-  }, [school.id, orgType, teachers, students, staffPositionOptions]);
+  }, [hrInitSignature, school.id, orgType, teachers, students, staffPositionOptions]);
 
   // Identify current logged-in person for ESS isolation & self-actions
   const myProfile = useMemo(() => {

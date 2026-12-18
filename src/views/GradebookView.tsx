@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AdaptivePracticeTopic,
   AppLanguage,
@@ -195,9 +195,21 @@ interface GradebookViewProps {
   lang?: AppLanguage;
 }
 
+const EMPTY_TEACHERS: Teacher[] = [];
+const EMPTY_TIMETABLE_SLOTS: TimetableSlot[] = [];
+const EMPTY_ATTENDANCE: AttendanceRecord[] = [];
+const EMPTY_PERIOD_ATTENDANCE: PeriodAttendanceRecord[] = [];
+const EMPTY_LEAVE_REQUESTS: LeaveRequest[] = [];
+const EMPTY_REMEDIATION_LOGS: ExamRemediationLog[] = [];
+const EMPTY_BEHAVIOR_RECORDS: BehaviorRecord[] = [];
+const EMPTY_SDQ_ASSESSMENTS: SdqAssessment[] = [];
+const EMPTY_INFIRMARY_VISITS: InfirmaryVisit[] = [];
+const EMPTY_HOMEWORK_SUBMISSIONS: HomeworkSubmission[] = [];
+const EMPTY_ASSIGNMENTS: Assignment[] = [];
+
 export const GradebookView: React.FC<GradebookViewProps> = ({
   students,
-  teachers = [],
+  teachers = EMPTY_TEACHERS,
   courses,
   grades,
   systemConfig,
@@ -210,18 +222,18 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
   onDeleteGrade,
   onNotifyGradeChange,
   onOpenReportCard,
-  timetableSlots = [],
-  attendance = [],
-  periodAttendance = [],
-  leaveRequests = [],
+  timetableSlots = EMPTY_TIMETABLE_SLOTS,
+  attendance = EMPTY_ATTENDANCE,
+  periodAttendance = EMPTY_PERIOD_ATTENDANCE,
+  leaveRequests = EMPTY_LEAVE_REQUESTS,
   featureFlags,
-  remediationLogs = [],
+  remediationLogs = EMPTY_REMEDIATION_LOGS,
   onCreateRemediationLog,
-  behaviorRecords = [],
-  sdqAssessments = [],
-  infirmaryVisits = [],
-  homeworkSubmissions = [],
-  assignments = [],
+  behaviorRecords = EMPTY_BEHAVIOR_RECORDS,
+  sdqAssessments = EMPTY_SDQ_ASSESSMENTS,
+  infirmaryVisits = EMPTY_INFIRMARY_VISITS,
+  homeworkSubmissions = EMPTY_HOMEWORK_SUBMISSIONS,
+  assignments = EMPTY_ASSIGNMENTS,
   onAddStudent,
   onUpdateStudent,
   onDeleteStudent,
@@ -404,8 +416,14 @@ export const GradebookView: React.FC<GradebookViewProps> = ({
       s.gradeLevel,
     ].some((v) => (v || '').toLowerCase().includes(q));
   });
-  const courseTeacherOptions = buildCourseTeacherOptions(courses, teachers);
-  const loggedInTeacherFilterKey = resolveTeacherFilterKeyForUser(currentUser, teachers, courseTeacherOptions);
+  const courseTeacherOptions = useMemo(
+    () => buildCourseTeacherOptions(courses, teachers),
+    [courses, teachers]
+  );
+  const loggedInTeacherFilterKey = useMemo(
+    () => resolveTeacherFilterKeyForUser(currentUser, teachers, courseTeacherOptions),
+    [currentUser, teachers, courseTeacherOptions]
+  );
   const loggedInTeacherOption = loggedInTeacherFilterKey
     ? courseTeacherOptions.find((opt) => opt.key === loggedInTeacherFilterKey)
     : undefined;

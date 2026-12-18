@@ -61,16 +61,29 @@ interface DigitalIdCardViewProps {
   onUpdateOwnAvatar?: (avatarUrl: string) => void;
 }
 
+const EMPTY_TEACHERS: Teacher[] = [];
+const EMPTY_TIMETABLE_SLOTS: TimetableSlot[] = [];
+const EMPTY_COURSES: Course[] = [];
+const EMPTY_SCHOOL_PERIODS: SchoolPeriodTime[] = [];
+
+function isSameIdSet(prev: Set<string>, next: Set<string>): boolean {
+  if (prev.size !== next.size) return false;
+  for (const id of prev) {
+    if (!next.has(id)) return false;
+  }
+  return true;
+}
+
 export const DigitalIdCardView: React.FC<DigitalIdCardViewProps> = ({
   students,
-  teachers = [],
+  teachers = EMPTY_TEACHERS,
   school,
   lang,
   currentRole,
   currentUser,
-  timetableSlots = [],
-  courses = [],
-  schoolPeriods = [],
+  timetableSlots = EMPTY_TIMETABLE_SLOTS,
+  courses = EMPTY_COURSES,
+  schoolPeriods = EMPTY_SCHOOL_PERIODS,
   onUpdateStudent,
   onUpdateTeacher,
   onUpdateOwnAvatar,
@@ -195,32 +208,32 @@ export const DigitalIdCardView: React.FC<DigitalIdCardViewProps> = ({
   }, [visibleTeachers, selectedTeacherId]);
 
   useEffect(() => {
+    const valid = new Set(visibleStudents.map((s) => s.id));
     if (!batchStudentSelectionTouched) {
-      setSelectedBatchStudentIds(new Set(visibleStudents.map((s) => s.id)));
+      setSelectedBatchStudentIds((prev) => (isSameIdSet(prev, valid) ? prev : valid));
       return;
     }
-    const valid = new Set(visibleStudents.map((s) => s.id));
     setSelectedBatchStudentIds((prev) => {
       const next = new Set<string>();
       prev.forEach((id) => {
         if (valid.has(id)) next.add(id);
       });
-      return next;
+      return isSameIdSet(prev, next) ? prev : next;
     });
   }, [visibleStudents, batchStudentSelectionTouched]);
 
   useEffect(() => {
+    const valid = new Set(visibleTeachers.map((t) => t.id));
     if (!batchTeacherSelectionTouched) {
-      setSelectedBatchTeacherIds(new Set(visibleTeachers.map((t) => t.id)));
+      setSelectedBatchTeacherIds((prev) => (isSameIdSet(prev, valid) ? prev : valid));
       return;
     }
-    const valid = new Set(visibleTeachers.map((t) => t.id));
     setSelectedBatchTeacherIds((prev) => {
       const next = new Set<string>();
       prev.forEach((id) => {
         if (valid.has(id)) next.add(id);
       });
-      return next;
+      return isSameIdSet(prev, next) ? prev : next;
     });
   }, [visibleTeachers, batchTeacherSelectionTouched]);
 

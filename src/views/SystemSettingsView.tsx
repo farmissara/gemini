@@ -929,18 +929,44 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
   });
 
   useEffect(() => {
-    setGeneralConfig((current) => ({
-      ...current,
-      academicYear: systemConfig.academicYear,
-      currentSemester: systemConfig.currentSemester,
-      semesterOptions: systemConfig.semesterOptions || DEFAULT_SEMESTER_OPTIONS,
-      gradingSystem: systemConfig.gradingSystem || 'thai',
-      staffPositionOptions: systemConfig.staffPositionOptions || DEFAULT_STAFF_POSITION_OPTIONS,
-      schoolStartTime: systemConfig.schoolStartTime || '07:50',
-      lateCutoffTime: systemConfig.lateCutoffTime || '08:00',
-      absenceCutoffTime: systemConfig.absenceCutoffTime || '09:00',
-      checkoutStartTime: systemConfig.checkoutStartTime || '15:30',
-    }));
+    setGeneralConfig((current) => {
+      const nextAcademicYear = systemConfig.academicYear;
+      const nextSemester = systemConfig.currentSemester;
+      const nextSemesterOptions = systemConfig.semesterOptions || DEFAULT_SEMESTER_OPTIONS;
+      const nextGradingSystem = systemConfig.gradingSystem || 'thai';
+      const nextStaffPositionOptions = systemConfig.staffPositionOptions || DEFAULT_STAFF_POSITION_OPTIONS;
+      const nextStartTime = systemConfig.schoolStartTime || '07:50';
+      const nextLateCutoff = systemConfig.lateCutoffTime || '08:00';
+      const nextAbsenceCutoff = systemConfig.absenceCutoffTime || '09:00';
+      const nextCheckoutStart = systemConfig.checkoutStartTime || '15:30';
+
+      if (
+        current.academicYear === nextAcademicYear &&
+        current.currentSemester === nextSemester &&
+        current.semesterOptions === nextSemesterOptions &&
+        current.gradingSystem === nextGradingSystem &&
+        current.staffPositionOptions === nextStaffPositionOptions &&
+        current.schoolStartTime === nextStartTime &&
+        current.lateCutoffTime === nextLateCutoff &&
+        current.absenceCutoffTime === nextAbsenceCutoff &&
+        current.checkoutStartTime === nextCheckoutStart
+      ) {
+        return current;
+      }
+
+      return {
+        ...current,
+        academicYear: nextAcademicYear,
+        currentSemester: nextSemester,
+        semesterOptions: nextSemesterOptions,
+        gradingSystem: nextGradingSystem,
+        staffPositionOptions: nextStaffPositionOptions,
+        schoolStartTime: nextStartTime,
+        lateCutoffTime: nextLateCutoff,
+        absenceCutoffTime: nextAbsenceCutoff,
+        checkoutStartTime: nextCheckoutStart,
+      };
+    });
   }, [
     activeSchool.id,
     systemConfig.academicYear,

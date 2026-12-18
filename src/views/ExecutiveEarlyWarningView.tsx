@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { 
   ShieldAlert, 
   AlertTriangle, 
@@ -164,23 +164,38 @@ interface ExecutiveEarlyWarningViewProps {
   }>;
 }
 
+const EMPTY_STUDENTS: Student[] = [];
+const EMPTY_TEACHERS: Teacher[] = [];
+const EMPTY_ATTENDANCE: AttendanceRecord[] = [];
+const EMPTY_PERIOD_ATTENDANCE: PeriodAttendanceRecord[] = [];
+const EMPTY_TIMETABLE_SLOTS: TimetableSlot[] = [];
+const EMPTY_LEAVE_REQUESTS: LeaveRequest[] = [];
+const EMPTY_GRADES: GradeRecord[] = [];
+const EMPTY_COURSES: Course[] = [];
+const EMPTY_SDQ_ASSESSMENTS: SdqAssessment[] = [];
+const EMPTY_BEHAVIOR_RECORDS: BehaviorRecord[] = [];
+const EMPTY_INFIRMARY_VISITS: InfirmaryVisit[] = [];
+const EMPTY_HOMEWORK_SUBMISSIONS: HomeworkSubmission[] = [];
+const EMPTY_ASSIGNMENTS: Assignment[] = [];
+const EMPTY_REMEDIATION_LOGS: ExamRemediationLog[] = [];
+
 export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps> = ({
   schoolId = 'default-school',
   organizationType,
-  students = [],
-  teachers = [],
-  attendance = [],
-  periodAttendance = [],
-  timetableSlots = [],
-  leaveRequests = [],
-  grades = [],
-  courses = [],
-  sdqAssessments = [],
-  behaviorRecords = [],
-  infirmaryVisits = [],
-  homeworkSubmissions = [],
-  assignments = [],
-  remediationLogs = [],
+  students = EMPTY_STUDENTS,
+  teachers = EMPTY_TEACHERS,
+  attendance = EMPTY_ATTENDANCE,
+  periodAttendance = EMPTY_PERIOD_ATTENDANCE,
+  timetableSlots = EMPTY_TIMETABLE_SLOTS,
+  leaveRequests = EMPTY_LEAVE_REQUESTS,
+  grades = EMPTY_GRADES,
+  courses = EMPTY_COURSES,
+  sdqAssessments = EMPTY_SDQ_ASSESSMENTS,
+  behaviorRecords = EMPTY_BEHAVIOR_RECORDS,
+  infirmaryVisits = EMPTY_INFIRMARY_VISITS,
+  homeworkSubmissions = EMPTY_HOMEWORK_SUBMISSIONS,
+  assignments = EMPTY_ASSIGNMENTS,
+  remediationLogs = EMPTY_REMEDIATION_LOGS,
   featureFlags,
   lang = 'th',
   currentRole = 'super_admin',
@@ -192,7 +207,7 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
   onDispatchAcademicRiskAlerts,
 }) => {
   const orgType = normalizeOrganizationType(organizationType);
-  const orgTerms = getOrgTerms(orgType, lang);
+  const orgTerms = useMemo(() => getOrgTerms(orgType, lang), [orgType, lang]);
   const isSchoolOrg = orgType === 'school';
   const resolvedActorName = currentUserName?.trim() || (isSchoolOrg ? 'ผู้อำนวยการสถานศึกษา' : orgTerms.adminLabel);
   // Threshold Configurations
@@ -627,8 +642,11 @@ export const ExecutiveEarlyWarningView: React.FC<ExecutiveEarlyWarningViewProps>
 
   // Profiles State
   const [profiles, setProfiles] = useState<EnrichedStudentRiskProfile[]>(computedProfiles);
+  const lastSyncedComputedProfilesRef = useRef<EnrichedStudentRiskProfile[]>(computedProfiles);
 
   React.useEffect(() => {
+    if (lastSyncedComputedProfilesRef.current === computedProfiles) return;
+    lastSyncedComputedProfilesRef.current = computedProfiles;
     setProfiles(computedProfiles);
   }, [computedProfiles]);
 

@@ -157,7 +157,9 @@ export const EMERGENCY_QUICK_LOCATIONS_EN = [
   'Restroom / Hallway',
 ] as const;
 
-const LOCAL_INCIDENTS_STORAGE_KEY = 'eduverse_emergency_incidents_v1';
+export const EMERGENCY_LOCAL_STORAGE_KEY = 'eduverse_emergency_incidents_v1';
+export const EMERGENCY_BROADCAST_CHANNEL = 'eduverse_emergency_sos_channel';
+const LOCAL_INCIDENTS_STORAGE_KEY = EMERGENCY_LOCAL_STORAGE_KEY;
 const MAX_LOCAL_INCIDENTS = 60;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -417,6 +419,82 @@ export function isActiveEmergencyStatus(status: EmergencyIncidentStatus): boolea
   return status === 'open' || status === 'acknowledged' || status === 'responding';
 }
 
+export function shouldAutoOpenEmergencyPopup(params: {
+  incident: Pick<
+    EmergencyIncidentRecord,
+    'id' | 'school_id' | 'reporter_user_id' | 'target_user_ids' | 'target_student_ids' | 'status'
+  >;
+  currentUser: AuthUser | null | undefined;
+  teachers?: readonly Teacher[];
+  ownStudentIds?: readonly string[];
+  seenIds?: ReadonlySet<string>;
+}): boolean {
+  const { incident, currentUser, teachers = [], ownStudentIds = [], seenIds } = params;
+  if (!currentUser || !canUserManageEmergencyIncident(currentUser.role)) {
+    return false;
+  }
+  if (incident.status !== 'open') {
+    return false;
+  }
+  if (incident.reporter_user_id && incident.reporter_user_id === currentUser.id) {
+    return false;
+  }
+  if (seenIds?.has(incident.id)) {
+    return false;
+  }
+  return canUserAccessEmergencyIncident(incident, currentUser, teachers, ownStudentIds);
+}
+
+let lastSirenPlayedAt = 0;
+
+export function playEmergencySiren(): void {
+  if (typeof window === 'undefined') return;
+  const now = Date.now();
+  if (now - lastSirenPlayedAt < 1800) return;
+  lastSirenPlayedAt = now;
+
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+
+    const ctx = new AudioCtx();
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
+
+    const pattern: Array<{ freq: number; start: number; dur: number }> = [
+      { freq: 880, start: 0, dur: 0.18 },
+      { freq: 660, start: 0.2, dur: 0.18 },
+      { freq: 920, start: 0.42, dur: 0.18 },
+      { freq: 660, start: 0.62, dur: 0.18 },
+      { freq: 960, start: 0.85, dur: 0.28 },
+    ];
+
+    const startTime = ctx.currentTime + 0.02;
+    for (const note of pattern) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(note.freq, startTime + note.start);
+      gain.gain.setValueAtTime(0.001, startTime + note.start);
+      gain.gain.exponentialRampToValueAtTime(0.18, startTime + note.start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, startTime + note.start + note.dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(startTime + note.start);
+      osc.stop(startTime + note.start + note.dur + 0.02);
+    }
+
+    window.setTimeout(() => {
+      void ctx.close().catch(() => {});
+    }, 1500);
+  } catch {
+    // Ignore Web Audio restrictions when autoplay is blocked
+  }
+}
+
 export function resolveReporterEmergencyContext(
   incident: Pick<EmergencyIncidentRecord, 'reporter_user_id' | 'reporter_name' | 'reporter_role' | 'target_student_ids'>,
   students: readonly Student[],
@@ -508,8 +586,16 @@ export function emitEmergencyIncidentUpdated(detail: {
   incidentId: string;
   incident?: EmergencyIncidentRecord;
 }): void {
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('eduverse:emergency-updated', { detail }));
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('eduverse:emergency-updated', { detail }));
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      const channel = new BroadcastChannel(EMERGENCY_BROADCAST_CHANNEL);
+      channel.postMessage(detail);
+      channel.close();
+    }
+  } catch {
+    // Ignore BroadcastChannel errors in unsupported contexts
   }
 }
 
@@ -878,6 +964,7 @@ export async function submitEmergencyIncident(
       schoolId: activeSchool.id,
       incidentId,
       incidentType,
+      reporterUserId: currentUser.id,
       location,
       placeNote: placeNote.trim() || undefined,
     },

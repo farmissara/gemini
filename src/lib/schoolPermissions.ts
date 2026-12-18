@@ -363,23 +363,37 @@ export function isSchoolPolicyEnabled(
   return policyMap[policyId] !== false;
 }
 
+function isSamePermissionMap(
+  a: Record<SchoolPolicyId, boolean>,
+  b: Record<SchoolPolicyId, boolean>
+): boolean {
+  const keysA = Object.keys(a) as SchoolPolicyId[];
+  const keysB = Object.keys(b) as SchoolPolicyId[];
+  if (keysA.length !== keysB.length) return false;
+  return keysA.every((key) => a[key] === b[key]);
+}
+
 export function useSchoolPermissions(schoolId: string): Record<SchoolPolicyId, boolean> {
   const [policyMap, setPolicyMap] = useState<Record<SchoolPolicyId, boolean>>(() =>
     getSchoolPermissionMap(schoolId)
   );
 
   useEffect(() => {
-    setPolicyMap(getSchoolPermissionMap(schoolId));
+    const applyLatest = () => {
+      const next = getSchoolPermissionMap(schoolId);
+      setPolicyMap((prev) => (isSamePermissionMap(prev, next) ? prev : next));
+    };
+    applyLatest();
     if (typeof window === 'undefined') return;
     const handleUpdate = (event: Event) => {
       const custom = event as CustomEvent<{ schoolId?: string }>;
       if (!custom.detail?.schoolId || custom.detail.schoolId === schoolId) {
-        setPolicyMap(getSchoolPermissionMap(schoolId));
+        applyLatest();
       }
     };
     const handleStorage = (event: StorageEvent) => {
       if (event.key === getSchoolPermissionsStorageKey(schoolId)) {
-        setPolicyMap(getSchoolPermissionMap(schoolId));
+        applyLatest();
       }
     };
     window.addEventListener(SCHOOL_PERMISSIONS_UPDATED_EVENT, handleUpdate);

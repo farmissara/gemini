@@ -7,6 +7,7 @@ import {
   mergeEmergencyIncidents,
   parseLocationContext,
   resolveReporterEmergencyContext,
+  shouldAutoOpenEmergencyPopup,
   submitEmergencyIncident,
   transitionEmergencyIncidentStatus,
   listLocalEmergencyIncidentsForSchool,
@@ -374,4 +375,110 @@ test('submitEmergencyIncident and transitionEmergencyIncidentStatus work offline
   );
   assert.equal(merged[0]?.place_note, 'โรงอาหาร');
   assert.equal(merged[0]?.status, 'resolved');
+});
+
+test('shouldAutoOpenEmergencyPopup pops up immediately on open SOS for assigned teachers/admins without interrupting reporter or duplicate alerts', () => {
+  const teacher = makeTeacher();
+  const student = makeStudent();
+  const targetIds = collectTeacherTargetIds([teacher], student);
+
+  const openIncident: EmergencyIncidentRecord = {
+    id: 'sos-popup-1',
+    school_id: 'school-1',
+    reporter_user_id: 'auth-student-1',
+    reporter_name: 'สมชาย ใจดี',
+    reporter_role: 'student',
+    incident_type: 'danger',
+    latitude: 13.7563,
+    longitude: 100.5018,
+    location_accuracy_meters: 15,
+    location_error: null,
+    target_user_ids: targetIds,
+    target_student_ids: ['stu-1'],
+    evidence_paths: [],
+    evidence_types: [],
+    status: 'open',
+    created_at: new Date().toISOString(),
+  };
+
+  const teacherUser: AuthUser = {
+    id: 'auth-teacher-1',
+    schoolId: 'school-1',
+    role: 'teacher',
+    email: 'aree@test.ac.th',
+    fullNameTh: 'ครูอารี มีเมตตา',
+    fullNameEn: 'Aree',
+    avatarUrl: '',
+    teacherRecordId: teacher.id,
+  };
+
+  const selfTeacherUser: AuthUser = {
+    ...teacherUser,
+    id: 'auth-student-1',
+  };
+
+  const studentUser: AuthUser = {
+    id: 'auth-student-1',
+    schoolId: 'school-1',
+    role: 'student',
+    email: 'stu1@test.ac.th',
+    fullNameTh: 'สมชาย ใจดี',
+    fullNameEn: 'Somchai',
+    avatarUrl: '',
+    studentRecordId: student.id,
+  };
+
+  assert.equal(
+    shouldAutoOpenEmergencyPopup({
+      incident: openIncident,
+      currentUser: teacherUser,
+      teachers: [teacher],
+      seenIds: new Set(),
+    }),
+    true
+  );
+
+  // Already seen should not re-trigger
+  assert.equal(
+    shouldAutoOpenEmergencyPopup({
+      incident: openIncident,
+      currentUser: teacherUser,
+      teachers: [teacher],
+      seenIds: new Set(['sos-popup-1']),
+    }),
+    false
+  );
+
+  // Acknowledged incident does not hijack screen automatically
+  assert.equal(
+    shouldAutoOpenEmergencyPopup({
+      incident: { ...openIncident, status: 'acknowledged' },
+      currentUser: teacherUser,
+      teachers: [teacher],
+      seenIds: new Set(),
+    }),
+    false
+  );
+
+  // Reporter does not get hijacked by own SOS
+  assert.equal(
+    shouldAutoOpenEmergencyPopup({
+      incident: openIncident,
+      currentUser: selfTeacherUser,
+      teachers: [teacher],
+      seenIds: new Set(),
+    }),
+    false
+  );
+
+  // Students do not receive staff critical popups
+  assert.equal(
+    shouldAutoOpenEmergencyPopup({
+      incident: openIncident,
+      currentUser: studentUser,
+      teachers: [teacher],
+      seenIds: new Set(),
+    }),
+    false
+  );
 });
