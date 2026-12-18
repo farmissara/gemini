@@ -8,6 +8,7 @@ import {
   createPushRouter,
   getVapidConfig,
   isAllowedPushEndpoint,
+  isUuidValue,
   normalizeBase64UrlKey,
   normalizeVapidSubject,
   resolvePushTargetScope,
@@ -89,6 +90,27 @@ test('resolvePushTargetScope enforces role and school tenant isolation', () => {
   );
   assert.equal(superAdminScope.allowed, true);
   assert.equal(superAdminScope.schoolId, 'sch-2');
+
+  const studentEmergencyScope = resolvePushTargetScope(
+    { id: 'u-student', role: 'student', schoolId: 'sch-1' },
+    'sch-1',
+    { emergencyIncidentId: 'sos-123' }
+  );
+  assert.equal(studentEmergencyScope.allowed, true);
+  assert.equal(studentEmergencyScope.requiresEmergencyVerification, true);
+  assert.equal(studentEmergencyScope.emergencyIncidentId, 'sos-123');
+
+  const crossSchoolStudentEmergency = resolvePushTargetScope(
+    { id: 'u-student', role: 'student', schoolId: 'sch-1' },
+    'sch-2',
+    { emergencyIncidentId: 'sos-123' }
+  );
+  assert.equal(crossSchoolStudentEmergency.allowed, false);
+  assert.equal(crossSchoolStudentEmergency.statusCode, 403);
+
+  assert.equal(isUuidValue('550e8400-e29b-41d4-a716-446655440000'), true);
+  assert.equal(isUuidValue('tch-record-101'), false);
+  assert.equal(isUuidValue('aree@test.ac.th'), false);
 });
 
 test('normalizeVapidSubject and normalizeBase64UrlKey handle bare emails, quotes, and padding', () => {

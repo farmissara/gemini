@@ -21,6 +21,7 @@ import type { AuthUser, School, Student, Teacher } from '../../types';
 import { BaseModal } from '../../components/common/BaseModal';
 import { getSupabaseClient } from '../../services/supabase/client';
 import {
+  canReporterCancelEmergencyIncident,
   canUserManageEmergencyIncident,
   EMERGENCY_STATUS_META,
   fetchEmergencyIncidentById,
@@ -227,7 +228,7 @@ export const EmergencyIncidentAlertModal: React.FC<EmergencyIncidentAlertModalPr
   );
 
   const canManage = canUserManageEmergencyIncident(currentUser?.role);
-  const isReporter = Boolean(incident && currentUser && incident.reporter_user_id === currentUser.id);
+  const canReporterCancel = canReporterCancelEmergencyIncident(incident, currentUser);
   const statusMeta = incident ? EMERGENCY_STATUS_META[incident.status] : null;
   const incidentLabel = incident ? getIncidentTypeLabel(incident.incident_type, lang) : '';
 
@@ -880,7 +881,7 @@ export const EmergencyIncidentAlertModal: React.FC<EmergencyIncidentAlertModalPr
                 </section>
 
                 {/* Reporter Cancel Option */}
-                {!canManage && isReporter && incident.status !== 'resolved' && incident.status !== 'cancelled' && (
+                {canReporterCancel && (
                   <button
                     type="button"
                     disabled={Boolean(busyAction)}

@@ -37,12 +37,20 @@ export interface PushDispatchScopeResult {
   statusCode?: number;
   error?: string;
   schoolId: string | null;
+  requiresEmergencyVerification?: boolean;
+  emergencyIncidentId?: string;
 }
 
 const VALID_ROLES = new Set(['super_admin', 'admin', 'teacher', 'student', 'parent']);
 const STAFF_DISPATCH_ROLES = new Set(['super_admin', 'admin', 'teacher']);
+const EMERGENCY_RECIPIENT_ROLES = new Set(['super_admin', 'admin', 'teacher', 'parent']);
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DISPATCH_WINDOW_MS = 5 * 60 * 1000;
 const DISPATCH_RATE_LIMIT = 60;
+
+export function isUuidValue(value: unknown): value is string {
+  return typeof value === 'string' && UUID_RE.test(value.trim());
+}
 
 export function isAllowedPushEndpoint(value: unknown): value is string {
   if (typeof value !== 'string') return false;
@@ -113,17 +121,45 @@ export function sanitizePushMessagePayload(raw: unknown): SanitizedPushMessage |
 
 export function resolvePushTargetScope(
   actor: PushActor,
-  requestedSchoolId?: unknown
+  requestedSchoolId?: unknown,
+  options?: { emergencyIncidentId?: unknown }
 ): PushDispatchScopeResult {
+  const reqSchool = typeof requestedSchoolId === 'string' ? requestedSchoolId.trim() : '';
+  const emergencyIncidentId =
+    typeof options?.emergencyIncidentId === 'string' ? options.emergencyIncidentId.trim() : '';
+
   if (!STAFF_DISPATCH_ROLES.has(actor.role)) {
+    if (!emergencyIncidentId) {
+      return {
+        allowed: false,
+        statusCode: 403,
+        error: 'เฉพาะผู้ดูแลระบบหรือครูเท่านั้นที่สามารถส่งแจ้งเตือนไปยังผู้ใช้อื่นได้',
+        schoolId: actor.schoolId,
+      };
+    }
+    if (!actor.schoolId) {
+      return {
+        allowed: false,
+        statusCode: 403,
+        error: 'บัญชีของคุณยังไม่ได้ผูกกับโรงเรียน',
+        schoolId: null,
+      };
+    }
+    if (reqSchool && reqSchool !== actor.schoolId) {
+      return {
+        allowed: false,
+        statusCode: 403,
+        error: 'ไม่สามารถส่งแจ้งเตือนข้ามโรงเรียนได้',
+        schoolId: actor.schoolId,
+      };
+    }
     return {
-      allowed: false,
-      statusCode: 403,
-      error: 'เฉพาะผู้ดูแลระบบหรือครูเท่านั้นที่สามารถส่งแจ้งเตือนไปยังผู้ใช้อื่นได้',
+      allowed: true,
       schoolId: actor.schoolId,
+      requiresEmergencyVerification: true,
+      emergencyIncidentId,
     };
   }
-  const reqSchool = typeof requestedSchoolId === 'string' ? requestedSchoolId.trim() : '';
   if (actor.role === 'super_admin') {
     const resolved = reqSchool || actor.schoolId || null;
     if (!resolved) {
@@ -827,7 +863,9 @@ export function createPushRouter(getEnv: EnvReader) {
       const auth = await authenticateActiveActor(req, res, getEnv);
       if (!auth) return;
 
-      const scope = resolvePushTargetScope(auth.actor, req.body?.schoolId);
+      const scope = resolvePushTargetScope(auth.actor, req.body?.schoolId, {
+        emergencyIncidentId: req.body?.emergencyIncidentId,
+      });
       if (!scope.allowed || !scope.schoolId) {
         res.status(scope.statusCode || 403).json({ error: 'DISPATCH_FORBIDDEN', message: scope.error });
         return;
@@ -846,13 +884,7 @@ export function createPushRouter(getEnv: EnvReader) {
         return;
       }
 
-      const message = sanitizePushMessagePayload(req.body);
-      if (!message) {
-        res.status(400).json({ error: 'INVALID_PAYLOAD', message: 'ต้องระบุ title และ body ของแจ้งเตือน' });
-        return;
-      }
-
-      const targetRoles = Array.isArray(req.body?.targetRoles)
+      let targetRoles = Array.isArray(req.body?.targetRoles)
         ? (req.body.targetRoles as unknown[])
             .filter((r): r is string => typeof r === 'string' && VALID_ROLES.has(r))
         : [];
@@ -862,27 +894,107 @@ export function createPushRouter(getEnv: EnvReader) {
             .map((id) => id.trim())
             .slice(0, 200)
         : [];
-      const targetStudentIds = Array.isArray(req.body?.targetStudentIds)
+      let targetStudentIds = Array.isArray(req.body?.targetStudentIds)
         ? (req.body.targetStudentIds as unknown[])
             .filter((id): id is string => typeof id === 'string' && Boolean(id.trim()))
             .map((id) => id.trim())
             .slice(0, 200)
         : [];
+      let isBroadcastRequested = req.body?.isBroadcast === true;
       const excludeSelf = req.body?.excludeSelf === true;
 
-      const recipientProfileIds = new Set<string>(targetUserIds);
+      if (scope.requiresEmergencyVerification) {
+        const { data: incidentRow, error: incidentError } = await auth.serviceClient
+          .from('emergency_incidents')
+          .select('id, school_id, reporter_user_id, target_student_ids, status, created_at')
+          .eq('id', scope.emergencyIncidentId || '')
+          .eq('school_id', scope.schoolId)
+          .eq('reporter_user_id', auth.actor.id)
+          .maybeSingle();
+
+        if (incidentError || !incidentRow) {
+          res.status(403).json({
+            error: 'EMERGENCY_INCIDENT_NOT_FOUND',
+            message: 'ไม่พบเคสแจ้งเหตุฉุกเฉินของคุณสำหรับการส่งแจ้งเตือน',
+          });
+          return;
+        }
+
+        const createdMs = new Date(String(incidentRow.created_at || '')).getTime();
+        if (Number.isFinite(createdMs) && Date.now() - createdMs > 24 * 60 * 60 * 1000) {
+          res.status(403).json({
+            error: 'EMERGENCY_INCIDENT_EXPIRED',
+            message: 'เคสแจ้งเหตุฉุกเฉินนี้เกินระยะเวลาการส่งแจ้งเตือนอัตโนมัติแล้ว',
+          });
+          return;
+        }
+
+        isBroadcastRequested = false;
+        targetRoles = targetRoles.filter((r) => EMERGENCY_RECIPIENT_ROLES.has(r));
+        if (targetRoles.length === 0) {
+          targetRoles = ['teacher', 'admin', 'super_admin'];
+        }
+        const incidentStudentIds = new Set<string>(
+          Array.isArray(incidentRow.target_student_ids)
+            ? incidentRow.target_student_ids.map(String)
+            : []
+        );
+        targetStudentIds = targetStudentIds.filter((id) => incidentStudentIds.has(id));
+      }
+
+      const message = sanitizePushMessagePayload(req.body);
+      if (!message) {
+        res.status(400).json({ error: 'INVALID_PAYLOAD', message: 'ต้องระบุ title และ body ของแจ้งเตือน' });
+        return;
+      }
+
+      const recipientProfileIds = new Set<string>();
+
+      const directUuidIds = targetUserIds.filter((id) => isUuidValue(id));
+      if (directUuidIds.length > 0) {
+        const { data: directProfiles } = await auth.serviceClient
+          .from('user_profiles')
+          .select('id, role')
+          .eq('school_id', scope.schoolId)
+          .eq('status', 'active')
+          .in('id', directUuidIds);
+        for (const dp of directProfiles || []) {
+          if ((targetRoles.length === 0 || targetRoles.includes(String(dp.role))) && isUuidValue(dp.id)) {
+            recipientProfileIds.add(String(dp.id));
+          }
+        }
+      }
 
       if (targetUserIds.length > 0) {
-        const { data: teacherRows } = await auth.serviceClient
-          .from('teachers')
-          .select('id,email')
-          .eq('school_id', scope.schoolId)
-          .in('id', targetUserIds);
-        const teacherEmails = Array.from(new Set(
-          (teacherRows || [])
+        const directEmails = targetUserIds
+          .filter((id) => id.includes('@'))
+          .map((id) => id.toLowerCase());
+        const nonEmailIds = targetUserIds.filter((id) => !id.includes('@'));
+
+        const teacherLookupRows: Array<{ id?: string; email?: string | null }> = [];
+        if (nonEmailIds.length > 0) {
+          const [{ data: byIdRows }, { data: byNumberRows }] = await Promise.all([
+            auth.serviceClient
+              .from('teachers')
+              .select('id,email')
+              .eq('school_id', scope.schoolId)
+              .in('id', nonEmailIds),
+            auth.serviceClient
+              .from('teachers')
+              .select('id,email')
+              .eq('school_id', scope.schoolId)
+              .in('teacher_id_number', nonEmailIds),
+          ]);
+          if (byIdRows) teacherLookupRows.push(...byIdRows);
+          if (byNumberRows) teacherLookupRows.push(...byNumberRows);
+        }
+
+        const teacherEmails = Array.from(new Set([
+          ...directEmails,
+          ...teacherLookupRows
             .map((row) => String(row.email || '').trim().toLowerCase())
-            .filter(Boolean)
-        ));
+            .filter(Boolean),
+        ]));
         if (teacherEmails.length > 0) {
           const { data: teacherProfiles } = await auth.serviceClient
             .from('user_profiles')
@@ -891,7 +1003,7 @@ export function createPushRouter(getEnv: EnvReader) {
             .eq('status', 'active');
           for (const profile of teacherProfiles || []) {
             const profileEmail = String(profile.email || '').trim().toLowerCase();
-            if (teacherEmails.includes(profileEmail)) {
+            if (teacherEmails.includes(profileEmail) && isUuidValue(profile.id)) {
               recipientProfileIds.add(String(profile.id));
             }
           }
@@ -906,7 +1018,7 @@ export function createPushRouter(getEnv: EnvReader) {
             .select('id, role')
             .eq('school_id', scope.schoolId)
             .eq('status', 'active')
-            .in('student_record_id', targetStudentIds),
+            .in('student_id', targetStudentIds),
           auth.serviceClient
             .from('parent_student_links')
             .select('profile_id')
@@ -915,12 +1027,12 @@ export function createPushRouter(getEnv: EnvReader) {
         ]);
 
         for (const sp of studentProfiles || []) {
-          if (targetRoles.length === 0 || targetRoles.includes(String(sp.role))) {
+          if ((targetRoles.length === 0 || targetRoles.includes(String(sp.role))) && isUuidValue(sp.id)) {
             recipientProfileIds.add(String(sp.id));
           }
         }
         for (const link of parentLinks || []) {
-          if (targetRoles.length === 0 || targetRoles.includes('parent')) {
+          if ((targetRoles.length === 0 || targetRoles.includes('parent')) && isUuidValue(link.profile_id)) {
             recipientProfileIds.add(String(link.profile_id));
           }
         }
@@ -929,6 +1041,7 @@ export function createPushRouter(getEnv: EnvReader) {
       const subscriptions: StoredPushSubscription[] = [];
 
       const isTargetedScope = targetUserIds.length > 0 || targetStudentIds.length > 0;
+      const shouldIncludeParentSubs = targetRoles.length === 0 || targetRoles.includes('parent');
 
       if (recipientProfileIds.size > 0) {
         if (excludeSelf) recipientProfileIds.delete(auth.actor.id);
@@ -943,7 +1056,15 @@ export function createPushRouter(getEnv: EnvReader) {
           if (targetRoles.length > 0) {
             query = query.in('role', targetRoles);
           }
-          const { data: appSubs, error: appErr } = await query;
+          const [{ data: appSubs, error: appErr }, { data: parentSubs }] = await Promise.all([
+            query,
+            shouldIncludeParentSubs
+              ? auth.serviceClient
+                  .from('parent_push_subscriptions')
+                  .select('id, endpoint, p256dh, auth')
+                  .in('profile_id', ids)
+              : Promise.resolve({ data: [] as Array<{ id: string; endpoint: string; p256dh: string; auth: string }> }),
+          ]);
           if (appErr && isMissingTableError(appErr)) {
             res.json({ ok: false, migrationRequired: true, delivered: 0, failures: 0 });
             return;
@@ -957,8 +1078,21 @@ export function createPushRouter(getEnv: EnvReader) {
               auth: s.auth,
             });
           }
+          for (const s of parentSubs || []) {
+            subscriptions.push({
+              source: 'parent',
+              id: s.id,
+              endpoint: s.endpoint,
+              p256dh: s.p256dh,
+              auth: s.auth,
+            });
+          }
         }
-      } else if ((!isTargetedScope && targetRoles.length > 0) || req.body?.isBroadcast === true) {
+      } else if (
+        (!isTargetedScope && targetRoles.length > 0) ||
+        isBroadcastRequested ||
+        (scope.requiresEmergencyVerification && targetUserIds.length > 0 && targetRoles.length > 0)
+      ) {
         const rolesToNotify = targetRoles.length > 0 ? targetRoles : Array.from(VALID_ROLES);
         let query = auth.serviceClient
           .from('app_push_subscriptions')

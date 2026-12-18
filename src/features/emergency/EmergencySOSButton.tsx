@@ -18,9 +18,11 @@ import {
 import type { AuthUser, School, Student, Teacher } from '../../types';
 import { BaseModal } from '../../components/common/BaseModal';
 import {
+  canReporterCancelEmergencyIncident,
   EMERGENCY_INCIDENT_TYPES,
   EMERGENCY_QUICK_LOCATIONS_EN,
   EMERGENCY_QUICK_LOCATIONS_TH,
+  EMERGENCY_STATUS_META,
   getIncidentTypeLabel,
   submitEmergencyIncident,
   transitionEmergencyIncidentStatus,
@@ -114,6 +116,23 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
       });
     };
   }, []);
+
+  const submittedIncidentId = submittedIncident?.id;
+  useEffect(() => {
+    if (!submittedIncidentId) return;
+    const handleUpdated = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ incidentId?: string; incident?: EmergencyIncidentRecord }>
+      ).detail;
+      if (detail?.incidentId === submittedIncidentId && detail.incident) {
+        setSubmittedIncident(detail.incident);
+      }
+    };
+    window.addEventListener('eduverse:emergency-updated', handleUpdated);
+    return () => {
+      window.removeEventListener('eduverse:emergency-updated', handleUpdated);
+    };
+  }, [submittedIncidentId]);
 
   const clearEvidencePreviews = useCallback((items: EvidenceAttachment[]) => {
     items.forEach((item) => {
@@ -388,7 +407,8 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
   const handleCancelSubmittedIncident = async () => {
     if (!submittedIncident || !currentUser || isCancelling) return;
     setIsCancelling(true);
-    const { incident } = await transitionEmergencyIncidentStatus({
+    setError(null);
+    const { incident, error: cancelError } = await transitionEmergencyIncidentStatus({
       incident: submittedIncident,
       nextStatus: 'cancelled',
       currentUser,
@@ -398,6 +418,9 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
       lang,
     });
     setSubmittedIncident(incident);
+    if (cancelError) {
+      setError(cancelError);
+    }
     setIsCancelling(false);
   };
 
@@ -817,9 +840,13 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
                   ? lang === 'th'
                     ? 'ยกเลิกเคสฉุกเฉินแล้ว'
                     : 'Emergency alert cancelled'
-                  : lang === 'th'
-                    ? 'แจ้งเหตุฉุกเฉินถึงเจ้าหน้าที่แล้ว'
-                    : 'Emergency responders notified'}
+                  : submittedIncident.status === 'open'
+                    ? lang === 'th'
+                      ? 'แจ้งเหตุฉุกเฉินถึงเจ้าหน้าที่แล้ว'
+                      : 'Emergency responders notified'
+                    : lang === 'th'
+                      ? EMERGENCY_STATUS_META[submittedIncident.status].labelTh
+                      : EMERGENCY_STATUS_META[submittedIncident.status].labelEn}
               </h3>
               <p className="text-xs text-[var(--color-text-body)]">
                 {getIncidentTypeLabel(submittedIncident.incident_type, lang)}
@@ -831,6 +858,16 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
                   : submittedIncident.location_error || ''}
               </div>
             </div>
+
+            {error && (
+              <div
+                role="alert"
+                className="rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-3 py-2.5 text-xs font-medium text-rose-900 dark:text-rose-200 flex items-start gap-2"
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{error}</span>
+              </div>
+            )}
 
             {warnings.length > 0 && (
               <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/35 px-3 py-2.5 text-xs text-amber-900 dark:text-amber-200 space-y-1">
@@ -890,7 +927,9 @@ export const EmergencySOSButton: React.FC<EmergencySOSButtonProps> = ({
               >
                 {lang === 'th' ? 'ติดตามสถานะเคส' : 'Track case status'}
               </button>
-              {submittedIncident.status !== 'cancelled' && (
+              {(submittedIncident.status === 'open' &&
+                (canReporterCancelEmergencyIncident(submittedIncident, currentUser) ||
+                  submittedIncident.reporter_user_id === currentUser?.id)) && (
                 <button
                   type="button"
                   disabled={isCancelling}

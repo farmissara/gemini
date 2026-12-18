@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  canReporterCancelEmergencyIncident,
   canUserAccessEmergencyIncident,
   collectTeacherTargetIds,
   encodeLocationContext,
@@ -481,4 +482,72 @@ test('shouldAutoOpenEmergencyPopup pops up immediately on open SOS for assigned 
     }),
     false
   );
+});
+
+test('canReporterCancelEmergencyIncident allows reporter cancel only while incident is open', async () => {
+  installMockLocalStorage();
+  const school = makeSchool();
+  const student = makeStudent();
+  const teacher = makeTeacher();
+
+  const studentUser: AuthUser = {
+    id: 'auth-student-1',
+    schoolId: school.id,
+    role: 'student',
+    email: 'stu1@test.ac.th',
+    fullNameTh: 'สมชาย ใจดี',
+    fullNameEn: 'Somchai',
+    avatarUrl: '',
+    studentRecordId: student.id,
+  };
+  const otherStudentUser: AuthUser = {
+    ...studentUser,
+    id: 'auth-student-2',
+    studentRecordId: 'stu-2',
+  };
+  const teacherUser: AuthUser = {
+    id: 'auth-teacher-1',
+    schoolId: school.id,
+    role: 'teacher',
+    email: 'aree@test.ac.th',
+    fullNameTh: 'ครูอารี มีเมตตา',
+    fullNameEn: 'Aree',
+    avatarUrl: '',
+    teacherRecordId: teacher.id,
+  };
+
+  const created = await submitEmergencyIncident({
+    lang: 'th',
+    currentUser: studentUser,
+    activeSchool: school,
+    incidentType: 'medical',
+    placeNote: 'ห้องสมุด',
+    location: null,
+    locationError: null,
+    evidenceFiles: [],
+    students: [student],
+    teachers: [teacher],
+  });
+
+  assert.equal(canReporterCancelEmergencyIncident(created.incident, studentUser), true);
+  assert.equal(canReporterCancelEmergencyIncident(created.incident, otherStudentUser), false);
+  assert.equal(canReporterCancelEmergencyIncident(created.incident, teacherUser), false);
+
+  const acked = await transitionEmergencyIncidentStatus({
+    incident: created.incident,
+    nextStatus: 'acknowledged',
+    currentUser: teacherUser,
+    schoolId: school.id,
+  });
+
+  assert.equal(canReporterCancelEmergencyIncident(acked.incident, studentUser), false);
+
+  const blockedCancel = await transitionEmergencyIncidentStatus({
+    incident: acked.incident,
+    nextStatus: 'cancelled',
+    currentUser: studentUser,
+    schoolId: school.id,
+  });
+  assert.ok(blockedCancel.error);
+  assert.equal(blockedCancel.incident.status, 'acknowledged');
 });

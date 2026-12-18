@@ -997,6 +997,7 @@ export async function dispatchServerWebPush(params: {
   targetRoles?: UserRole[];
   isBroadcast?: boolean;
   excludeSelf?: boolean;
+  emergencyIncidentId?: string;
 }): Promise<void> {
   if (typeof window === 'undefined' || !params.schoolId) return;
   const token = await getSupabaseAccessToken();
@@ -1022,6 +1023,7 @@ export async function dispatchServerWebPush(params: {
         targetRoles: params.targetRoles,
         isBroadcast: params.isBroadcast,
         excludeSelf: params.excludeSelf ?? false,
+        ...(params.emergencyIncidentId ? { emergencyIncidentId: params.emergencyIncidentId } : {}),
       }),
     });
   } catch {
@@ -1045,6 +1047,7 @@ export async function sendEduVerseNotification(params: {
   isBroadcast?: boolean;
   dispatchRemotePush?: boolean;
   excludeSelf?: boolean;
+  emergencyIncidentId?: string;
   sourceKind?: 'push' | 'announcement' | 'holiday';
   data?: Record<string, any>;
   metadata?: Record<string, any>;
@@ -1130,6 +1133,7 @@ export async function sendEduVerseNotification(params: {
       targetRoles: notifItem.targetRoles,
       isBroadcast: notifItem.isBroadcast,
       excludeSelf: params.excludeSelf,
+      emergencyIncidentId: params.emergencyIncidentId,
     });
   }
 

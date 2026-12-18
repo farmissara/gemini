@@ -415,6 +415,15 @@ export function canUserManageEmergencyIncident(
   return role === 'teacher' || role === 'admin' || role === 'super_admin';
 }
 
+export function canReporterCancelEmergencyIncident(
+  incident: Pick<EmergencyIncidentRecord, 'reporter_user_id' | 'status'> | null | undefined,
+  currentUser: Pick<AuthUser, 'id' | 'role'> | null | undefined
+): boolean {
+  if (!incident || !currentUser) return false;
+  if (canUserManageEmergencyIncident(currentUser.role)) return false;
+  return incident.reporter_user_id === currentUser.id && incident.status === 'open';
+}
+
 export function isActiveEmergencyStatus(status: EmergencyIncidentStatus): boolean {
   return status === 'open' || status === 'acknowledged' || status === 'responding';
 }
@@ -951,6 +960,7 @@ export async function submitEmergencyIncident(
     schoolId: activeSchool.id,
     dispatchRemotePush: true,
     excludeSelf: true,
+    emergencyIncidentId: incidentId,
     data: {
       url: '/?tab=dashboard&emergency=' + encodeURIComponent(incidentId),
       incidentId,
@@ -1037,7 +1047,23 @@ export async function transitionEmergencyIncidentStatus(params: {
     }
   }
 
+  const isReporterCancel =
+    !canUserManageEmergencyIncident(currentUser.role) &&
+    nextStatus === 'cancelled' &&
+    incident.reporter_user_id === currentUser.id;
+
+  if (isReporterCancel && incident.status !== 'open') {
+    return {
+      incident,
+      error:
+        lang === 'th'
+          ? 'เจ้าหน้าที่รับเรื่องแล้วหรือเคสถูกปิดแล้ว ไม่สามารถยกเลิกด้วยตนเองได้'
+          : 'This incident is already being handled or closed and can no longer be cancelled.',
+    };
+  }
+
   let syncError: string | null = null;
+  let serverRow: Record<string, unknown> | null = null;
   const client = safeGetSupabaseClient();
   if (client && isUuidString(currentUser.id)) {
     const dbPatch: Record<string, unknown> = {
@@ -1048,18 +1074,31 @@ export async function transitionEmergencyIncidentStatus(params: {
       ...(patch.resolved_by !== undefined ? { resolved_by: patch.resolved_by } : {}),
       ...(patch.resolution_note !== undefined ? { resolution_note: patch.resolution_note } : {}),
     };
-    const { error } = await client
+
+    let query = client
       .from('emergency_incidents')
       .update(dbPatch)
       .eq('id', incident.id)
       .eq('school_id', schoolId);
+    if (isReporterCancel) {
+      query = query.eq('status', 'open');
+    }
+
+    const { data, error } = await query.select('*').maybeSingle();
     if (error) {
-      // Reporters cannot UPDATE emergency_incidents directly under staff-only RLS;
-      // when cancelling own incident, notify staff and update local cache cleanly.
-      const isReporterCancel =
-        nextStatus === 'cancelled' && incident.reporter_user_id === currentUser.id;
-      if (!isReporterCancel) {
-        syncError = error.message;
+      syncError = error.message;
+    } else if (data) {
+      serverRow = data as Record<string, unknown>;
+    } else if (isReporterCancel) {
+      const latest = await fetchEmergencyIncidentById(schoolId, incident.id);
+      if (latest && latest.status !== 'open') {
+        return {
+          incident: latest,
+          error:
+            lang === 'th'
+              ? 'เจ้าหน้าที่รับเรื่องแล้วหรือเคสถูกปิดแล้ว ไม่สามารถยกเลิกด้วยตนเองได้'
+              : 'Staff already acknowledged this incident.',
+        };
       }
     }
   }
@@ -1068,17 +1107,21 @@ export async function transitionEmergencyIncidentStatus(params: {
     return { incident, error: syncError };
   }
 
+  const mergedSource = serverRow
+    ? normalizeEmergencyIncidentRow(serverRow, incident)
+    : incident;
+
   const updated = upsertLocalEmergencyIncident({
-    ...incident,
+    ...mergedSource,
     status: nextStatus,
     acknowledged_at:
-      (patch.acknowledged_at as string | null | undefined) ?? incident.acknowledged_at,
+      (patch.acknowledged_at as string | null | undefined) ?? mergedSource.acknowledged_at,
     acknowledged_by:
-      (patch.acknowledged_by as string | null | undefined) ?? incident.acknowledged_by,
-    resolved_at: (patch.resolved_at as string | null | undefined) ?? incident.resolved_at,
-    resolved_by: (patch.resolved_by as string | null | undefined) ?? incident.resolved_by,
+      (patch.acknowledged_by as string | null | undefined) ?? mergedSource.acknowledged_by,
+    resolved_at: (patch.resolved_at as string | null | undefined) ?? mergedSource.resolved_at,
+    resolved_by: (patch.resolved_by as string | null | undefined) ?? mergedSource.resolved_by,
     resolution_note:
-      (patch.resolution_note as string | null | undefined) ?? incident.resolution_note,
+      (patch.resolution_note as string | null | undefined) ?? mergedSource.resolution_note,
   });
 
   const statusMeta = EMERGENCY_STATUS_META[nextStatus];
@@ -1106,6 +1149,7 @@ export async function transitionEmergencyIncidentStatus(params: {
       targetRoles: ['teacher', 'admin', 'super_admin'],
       dispatchRemotePush: true,
       excludeSelf: true,
+      emergencyIncidentId: incident.id,
       metadata: { schoolId, incidentId: incident.id },
     });
   } else if (nextStatus === 'acknowledged' || nextStatus === 'responding' || nextStatus === 'resolved') {
