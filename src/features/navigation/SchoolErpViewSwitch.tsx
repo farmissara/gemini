@@ -219,7 +219,7 @@ export interface SchoolErpViewSwitchProps {
   onLoadAttendanceRange: (startDate?: string | null, endDate?: string | null, studentId?: string) => Promise<void>;
   onViewSchool: (school: School) => void;
   onToggleSchoolStatus: (schoolId: string, nextStatus: School['status']) => Promise<void>;
-  onUpdateSchoolFeatureFlags: (schoolId: string, flags: SchoolFeatureFlags) => void;
+  onUpdateSchoolFeatureFlags: (schoolId: string, flags: SchoolFeatureFlags, options?: { skipDbSync?: boolean }) => void;
   onCleanupDueSelfies?: (options?: { silent?: boolean; retentionMinutes?: number }) => Promise<{
     deletedPhotosCount: number;
     clearedRecordsCount: number;
@@ -613,7 +613,7 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                   onCopyCoursesToSchool={props.onCopyCoursesToSchool}
                   onUpdateConfig={setSystemConfig}
                   featureFlags={activeFeatureFlags}
-                  onUpdateFeatureFlags={(flags) => props.onUpdateSchoolFeatureFlags(activeSchool.id, flags)}
+                  onUpdateFeatureFlags={(flags, options) => props.onUpdateSchoolFeatureFlags(activeSchool.id, flags, options)}
                   onCleanupDueSelfies={props.onCleanupDueSelfies}
                   onRunAbsenceAlertSweep={props.onRunAbsenceAlertSweep}
                   onRunSafeCheckoutSweep={props.onRunSafeCheckoutSweep}

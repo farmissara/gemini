@@ -169,7 +169,19 @@ export async function loadSchoolFeatureFlagsFromDb(
       return localFlags;
     }
 
-    const policy = normalizeAttendanceAlertPolicy(rawFlags);
+    let hasLocalStoredFlags = false;
+    if (typeof window !== 'undefined') {
+      try {
+        hasLocalStoredFlags = Boolean(window.localStorage.getItem(`eduverse_feature_flags_v1_${schoolId}`));
+      } catch {
+        hasLocalStoredFlags = false;
+      }
+    }
+
+    const policy = normalizeAttendanceAlertPolicy(
+      rawFlags,
+      hasLocalStoredFlags ? localFlags : undefined
+    );
     const merged: SchoolFeatureFlags = {
       ...basePreset,
       ...rawFlags,
@@ -197,6 +209,102 @@ export async function loadSchoolFeatureFlagsFromDb(
     return merged;
   } catch {
     return localFlags;
+  }
+}
+
+export async function saveSchoolAttendancePolicyToDb(
+  schoolId: string,
+  baseFlags: SchoolFeatureFlags,
+  policyPatch: Partial<SchoolFeatureFlags>
+): Promise<{ savedToSupabase: boolean; warning?: string; flags: SchoolFeatureFlags }> {
+  const mergedInput: SchoolFeatureFlags = {
+    ...baseFlags,
+    ...policyPatch,
+  };
+  const policy = normalizeAttendanceAlertPolicy(mergedInput);
+  const normalizedTier = normalizeSchoolTier(mergedInput.tier);
+  const normalizedLocal: SchoolFeatureFlags = {
+    ...mergedInput,
+    ...policy,
+    tier: normalizedTier,
+    autoDeleteSelfiesAfterCheckout: mergedInput.autoDeleteSelfiesAfterCheckout !== false,
+    selfieRetentionAfterCheckoutMinutes: normalizeSelfieRetentionMinutes(
+      mergedInput.selfieRetentionAfterCheckoutMinutes
+    ),
+    gameControls: normalizeGameControls(mergedInput.gameControls),
+    customMenuLabels: normalizeCustomMenuLabels(mergedInput.customMenuLabels),
+  };
+
+  saveSchoolFeatureFlags(schoolId, normalizedLocal);
+
+  const client = getSupabaseClient();
+  if (!client || !schoolId) {
+    return { savedToSupabase: false, flags: normalizedLocal };
+  }
+
+  try {
+    // Read existing server feature_flags first so we never mutate package_tier,
+    // ai_student_enabled, or module entitlements when saving attendance times/policy.
+    const { data: existingRow, error: readError } = await client
+      .from('schools')
+      .select('feature_flags')
+      .eq('id', schoolId)
+      .maybeSingle();
+
+    if (readError) {
+      if (isSchemaMissingError(readError)) {
+        return {
+          savedToSupabase: false,
+          warning: 'บันทึกเวลาเรียนไว้ในเครื่องนี้แล้ว (รัน migration 20261123 เพื่อซิงค์ Supabase)',
+          flags: normalizedLocal,
+        };
+      }
+      return { savedToSupabase: false, warning: readError.message, flags: normalizedLocal };
+    }
+
+    const currentServerFlags =
+      existingRow?.feature_flags && typeof existingRow.feature_flags === 'object'
+        ? (existingRow.feature_flags as Record<string, unknown>)
+        : {};
+
+    const nextServerFlags: Record<string, unknown> = {
+      ...currentServerFlags,
+      ...policy,
+      ...(typeof policyPatch.autoDeleteSelfiesAfterCheckout === 'boolean'
+        ? { autoDeleteSelfiesAfterCheckout: policyPatch.autoDeleteSelfiesAfterCheckout }
+        : {}),
+      ...(policyPatch.selfieRetentionAfterCheckoutMinutes !== undefined
+        ? {
+            selfieRetentionAfterCheckoutMinutes: normalizeSelfieRetentionMinutes(
+              policyPatch.selfieRetentionAfterCheckoutMinutes
+            ),
+          }
+        : {}),
+    };
+
+    const { error: updateError } = await client
+      .from('schools')
+      .update({ feature_flags: nextServerFlags })
+      .eq('id', schoolId);
+
+    if (updateError) {
+      if (isSchemaMissingError(updateError)) {
+        return {
+          savedToSupabase: false,
+          warning: 'บันทึกเวลาเรียนไว้ในเครื่องนี้แล้ว (รัน migration 20261123 เพื่อซิงค์ Supabase)',
+          flags: normalizedLocal,
+        };
+      }
+      return { savedToSupabase: false, warning: updateError.message, flags: normalizedLocal };
+    }
+
+    return { savedToSupabase: true, flags: normalizedLocal };
+  } catch (err) {
+    return {
+      savedToSupabase: false,
+      warning: err instanceof Error ? err.message : String(err),
+      flags: normalizedLocal,
+    };
   }
 }
 

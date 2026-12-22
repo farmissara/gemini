@@ -121,8 +121,10 @@ import {
   normalizeAttendanceAlertPolicy,
   normalizeCheckoutGraceMinutes,
   normalizeConsecutiveAbsenceDays,
+  normalizeCutoffTime,
   normalizeExamWarningThresholdPercent,
 } from '../lib/attendanceAlertsLogic';
+import { saveSchoolAttendancePolicyToDb } from '../lib/schoolPackageStore';
 import {
   runAbsenceAlertSweepOnServer,
   runSafeCheckoutSweepOnServer,
@@ -181,7 +183,7 @@ interface SystemSettingsViewProps {
   onCopyCoursesToSchool?: (newCourses: Course[]) => void;
   onUpdateConfig: (updated: SystemConfig) => void;
   featureFlags?: SchoolFeatureFlags;
-  onUpdateFeatureFlags?: (flags: SchoolFeatureFlags) => void;
+  onUpdateFeatureFlags?: (flags: SchoolFeatureFlags, options?: { skipDbSync?: boolean }) => void;
   onCleanupDueSelfies?: (options?: { silent?: boolean; retentionMinutes?: number }) => Promise<{
     deletedPhotosCount: number;
     clearedRecordsCount: number;
@@ -274,6 +276,8 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [isSavingSettings, setIsSavingSettings] = useState(false);
+  const [saveSuccessMessage, setSaveSuccessMessage] = useState<string | null>(null);
   const [isCleaningSelfies, setIsCleaningSelfies] = useState(false);
   const [selfieCleanupFeedback, setSelfieCleanupFeedback] = useState<{
     type: 'success' | 'error';
@@ -911,6 +915,23 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
     }
   };
 
+  const persistedSchoolStartTime = normalizeCutoffTime(
+    externalFeatureFlags?.schoolStartTime ?? localFlags.schoolStartTime ?? systemConfig.schoolStartTime,
+    systemConfig.schoolStartTime || '07:50',
+  );
+  const persistedLateCutoffTime = normalizeCutoffTime(
+    externalFeatureFlags?.lateCutoffTime ?? localFlags.lateCutoffTime ?? systemConfig.lateCutoffTime,
+    systemConfig.lateCutoffTime || '08:00',
+  );
+  const persistedAbsenceCutoffTime = normalizeCutoffTime(
+    externalFeatureFlags?.absenceCutoffTime ?? localFlags.absenceCutoffTime ?? systemConfig.absenceCutoffTime,
+    systemConfig.absenceCutoffTime || '09:00',
+  );
+  const persistedCheckoutStartTime = normalizeCutoffTime(
+    externalFeatureFlags?.checkoutStartTime ?? localFlags.checkoutStartTime ?? systemConfig.checkoutStartTime,
+    systemConfig.checkoutStartTime || '15:30',
+  );
+
   // Form State
   const [generalConfig, setGeneralConfig] = useState({
     academicYear: systemConfig.academicYear,
@@ -918,10 +939,10 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
     semesterOptions: systemConfig.semesterOptions || DEFAULT_SEMESTER_OPTIONS,
     gradingSystem: systemConfig.gradingSystem || 'thai',
     staffPositionOptions: systemConfig.staffPositionOptions || DEFAULT_STAFF_POSITION_OPTIONS,
-    schoolStartTime: systemConfig.schoolStartTime || '07:50',
-    lateCutoffTime: systemConfig.lateCutoffTime || '08:00',
-    absenceCutoffTime: systemConfig.absenceCutoffTime || '09:00',
-    checkoutStartTime: systemConfig.checkoutStartTime || '15:30',
+    schoolStartTime: persistedSchoolStartTime,
+    lateCutoffTime: persistedLateCutoffTime,
+    absenceCutoffTime: persistedAbsenceCutoffTime,
+    checkoutStartTime: persistedCheckoutStartTime,
     resendFromEmail: systemConfig.resendFromEmail,
     resendApiKeyConfigured: systemConfig.resendApiKeyConfigured,
     masterEmail: systemConfig.masterEmail || 'baanpakkru@gmail.com',
@@ -935,10 +956,10 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
       const nextSemesterOptions = systemConfig.semesterOptions || DEFAULT_SEMESTER_OPTIONS;
       const nextGradingSystem = systemConfig.gradingSystem || 'thai';
       const nextStaffPositionOptions = systemConfig.staffPositionOptions || DEFAULT_STAFF_POSITION_OPTIONS;
-      const nextStartTime = systemConfig.schoolStartTime || '07:50';
-      const nextLateCutoff = systemConfig.lateCutoffTime || '08:00';
-      const nextAbsenceCutoff = systemConfig.absenceCutoffTime || '09:00';
-      const nextCheckoutStart = systemConfig.checkoutStartTime || '15:30';
+      const nextStartTime = persistedSchoolStartTime;
+      const nextLateCutoff = persistedLateCutoffTime;
+      const nextAbsenceCutoff = persistedAbsenceCutoffTime;
+      const nextCheckoutStart = persistedCheckoutStartTime;
 
       if (
         current.academicYear === nextAcademicYear &&
@@ -974,10 +995,10 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
     systemConfig.semesterOptions,
     systemConfig.gradingSystem,
     systemConfig.staffPositionOptions,
-    systemConfig.schoolStartTime,
-    systemConfig.lateCutoffTime,
-    systemConfig.absenceCutoffTime,
-    systemConfig.checkoutStartTime,
+    persistedSchoolStartTime,
+    persistedLateCutoffTime,
+    persistedAbsenceCutoffTime,
+    persistedCheckoutStartTime,
   ]);
 
   const handleCopy = (text: string, fieldName: string) => {
@@ -1160,18 +1181,43 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
     [localFlags],
   );
 
+  const isAttendanceTimesDirty =
+    generalConfig.schoolStartTime !== persistedSchoolStartTime ||
+    generalConfig.lateCutoffTime !== persistedLateCutoffTime ||
+    generalConfig.absenceCutoffTime !== persistedAbsenceCutoffTime ||
+    generalConfig.checkoutStartTime !== persistedCheckoutStartTime;
+
   const updateAttendancePolicyFlags = (partial: Partial<SchoolFeatureFlags>, feedbackMsg?: string) => {
+    const normalizedTimes = {
+      schoolStartTime: normalizeCutoffTime(generalConfig.schoolStartTime, persistedSchoolStartTime),
+      lateCutoffTime: normalizeCutoffTime(generalConfig.lateCutoffTime, persistedLateCutoffTime),
+      absenceCutoffTime: normalizeCutoffTime(generalConfig.absenceCutoffTime, persistedAbsenceCutoffTime),
+      checkoutStartTime: normalizeCutoffTime(generalConfig.checkoutStartTime, persistedCheckoutStartTime),
+    };
+    const policyPatch: Partial<SchoolFeatureFlags> = {
+      ...normalizedTimes,
+      ...partial,
+    };
     const nextFlags: SchoolFeatureFlags = {
       ...localFlags,
-      schoolStartTime: generalConfig.schoolStartTime,
-      lateCutoffTime: generalConfig.lateCutoffTime,
-      absenceCutoffTime: generalConfig.absenceCutoffTime,
-      checkoutStartTime: generalConfig.checkoutStartTime,
-      ...partial,
+      ...policyPatch,
     };
     setLocalFlags(nextFlags);
     saveSchoolFeatureFlags(activeSchool.id, nextFlags);
-    onUpdateFeatureFlags?.(nextFlags);
+    onUpdateFeatureFlags?.(nextFlags, { skipDbSync: true });
+    onUpdateConfig({
+      ...systemConfig,
+      schoolStartTime: nextFlags.schoolStartTime || normalizedTimes.schoolStartTime,
+      lateCutoffTime: nextFlags.lateCutoffTime || normalizedTimes.lateCutoffTime,
+      absenceCutoffTime: nextFlags.absenceCutoffTime || normalizedTimes.absenceCutoffTime,
+      checkoutStartTime: nextFlags.checkoutStartTime || normalizedTimes.checkoutStartTime,
+    });
+    setSaveError(null);
+    void saveSchoolAttendancePolicyToDb(activeSchool.id, localFlags, policyPatch).then((result) => {
+      if (result.warning) {
+        setSaveError(`บันทึกในเครื่องแล้ว แต่ไม่สามารถซิงค์กับฐานข้อมูลได้: ${result.warning}`);
+      }
+    });
     if (feedbackMsg) {
       setQuickSwitchMessage(feedbackMsg);
       window.setTimeout(() => setQuickSwitchMessage(null), 3000);
@@ -1316,14 +1362,105 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
     }
   };
 
-  const handleSave = async () => {
+  const handleSaveAttendanceCutoff = async () => {
+    const timeRegex = /^([01]\d|2[0-3]):([0-5]\d)$/;
+    const rawTimes = {
+      schoolStartTime: generalConfig.schoolStartTime.trim(),
+      lateCutoffTime: generalConfig.lateCutoffTime.trim(),
+      absenceCutoffTime: generalConfig.absenceCutoffTime.trim(),
+      checkoutStartTime: generalConfig.checkoutStartTime.trim(),
+    };
+    if (
+      !timeRegex.test(rawTimes.schoolStartTime) ||
+      !timeRegex.test(rawTimes.lateCutoffTime) ||
+      !timeRegex.test(rawTimes.absenceCutoffTime) ||
+      !timeRegex.test(rawTimes.checkoutStartTime)
+    ) {
+      setSaveError(
+        lang === 'th'
+          ? 'กรุณาระบุเวลาในรูปแบบ ชม.:นาที (00:00–23:59) ให้ครบทั้ง 4 ช่อง'
+          : 'Please enter valid times (HH:MM) for all 4 fields.',
+      );
+      return;
+    }
+
+    setIsSavingSettings(true);
     setSaveError(null);
+    setSaveSuccess(false);
+    setSaveSuccessMessage(null);
+    try {
+      const policyPatch: Partial<SchoolFeatureFlags> = {
+        ...rawTimes,
+        absenceAlertGraceMinutes: attendanceAlertPolicy.absenceAlertGraceMinutes,
+        autoNotifyParentOnAbsent: attendanceAlertPolicy.autoNotifyParentOnAbsent,
+        autoNotifyMissingCheckinAfterCutoff: attendanceAlertPolicy.autoNotifyMissingCheckinAfterCutoff,
+        autoNotifyParentsMissingCheckin: attendanceAlertPolicy.autoNotifyParentsMissingCheckin,
+        consecutiveAbsenceAlertDays: attendanceAlertPolicy.consecutiveAbsenceAlertDays,
+        safeCheckoutAlertEnabled: attendanceAlertPolicy.safeCheckoutAlertEnabled,
+        autoNotifyParentOnCheckout: attendanceAlertPolicy.autoNotifyParentOnCheckout,
+        checkoutAlertGraceMinutes: attendanceAlertPolicy.checkoutAlertGraceMinutes,
+      };
+      const result = await saveSchoolAttendancePolicyToDb(activeSchool.id, localFlags, policyPatch);
+      const syncedFlags = result.flags;
+      setLocalFlags(syncedFlags);
+      setGeneralConfig((prev) => ({
+        ...prev,
+        ...rawTimes,
+      }));
+      onUpdateFeatureFlags?.(syncedFlags, { skipDbSync: true });
+      onUpdateConfig({
+        ...systemConfig,
+        ...rawTimes,
+      });
+      if (result.warning) {
+        setSaveError(`บันทึกเวลาเรียนในเครื่องนี้แล้ว แต่ไม่สามารถซิงค์กับฐานข้อมูลได้: ${result.warning}`);
+      } else {
+        const msg =
+          lang === 'th'
+            ? `บันทึกเวลาเรียน & การมาเรียนแล้ว (เริ่ม ${rawTimes.schoolStartTime} น. · ตัดสาย ${rawTimes.lateCutoffTime} น. · ตัดขาด ${rawTimes.absenceCutoffTime} น. · เช็คเอาท์ ${rawTimes.checkoutStartTime} น.)${result.savedToSupabase ? '' : ' · บันทึกไว้ในเครื่องนี้'}`
+            : `Saved attendance schedule (${rawTimes.schoolStartTime} / ${rawTimes.lateCutoffTime} / ${rawTimes.absenceCutoffTime} / ${rawTimes.checkoutStartTime})`;
+        setSaveSuccessMessage(msg);
+        setSaveSuccess(true);
+        setQuickSwitchMessage(msg);
+        window.setTimeout(() => setQuickSwitchMessage(null), 3500);
+        window.setTimeout(() => setSaveSuccess(false), 3500);
+      }
+    } catch (error) {
+      setSaveError(
+        error instanceof Error
+          ? error.message
+          : lang === 'th'
+            ? 'บันทึกเวลาเรียน & การมาเรียนไม่สำเร็จ'
+            : 'Failed to save attendance times',
+      );
+    } finally {
+      setIsSavingSettings(false);
+    }
+  };
+
+  const handleSave = async () => {
+    if (activeTab === 'attendance_cutoff') {
+      await handleSaveAttendanceCutoff();
+      return;
+    }
+
+    setSaveError(null);
+    setSaveSuccess(false);
+    setSaveSuccessMessage(null);
     const semesterOptions = [...new Set(generalConfig.semesterOptions.map((term) => term.trim()).filter(Boolean))];
     const staffPositionOptions = [...new Set(generalConfig.staffPositionOptions.map((position) => position.trim()).filter(Boolean))];
     if (semesterOptions.length === 0 || staffPositionOptions.length === 0) {
       setSaveError(`กรุณาระบุ${orgTerms.termSemesterLabel}และตำแหน่งบุคลากรอย่างน้อยประเภทละ 1 รายการ`);
       return;
     }
+
+    const normalizedTimes = {
+      schoolStartTime: normalizeCutoffTime(generalConfig.schoolStartTime, persistedSchoolStartTime),
+      lateCutoffTime: normalizeCutoffTime(generalConfig.lateCutoffTime, persistedLateCutoffTime),
+      absenceCutoffTime: normalizeCutoffTime(generalConfig.absenceCutoffTime, persistedAbsenceCutoffTime),
+      checkoutStartTime: normalizeCutoffTime(generalConfig.checkoutStartTime, persistedCheckoutStartTime),
+    };
+
     const updated: SystemConfig = {
       ...systemConfig,
       academicYear: generalConfig.academicYear,
@@ -1331,32 +1468,42 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
       semesterOptions,
       gradingSystem: generalConfig.gradingSystem,
       staffPositionOptions,
-      schoolStartTime: generalConfig.schoolStartTime,
-      lateCutoffTime: generalConfig.lateCutoffTime,
-      absenceCutoffTime: generalConfig.absenceCutoffTime,
-      checkoutStartTime: generalConfig.checkoutStartTime,
+      ...normalizedTimes,
       resendFromEmail: generalConfig.resendFromEmail,
       resendApiKeyConfigured: generalConfig.resendApiKeyConfigured,
       masterEmail: generalConfig.masterEmail,
       replyToEmail: generalConfig.replyToEmail,
     };
 
+    const schoolGeneralChanged =
+      generalConfig.academicYear !== activeSchool.academicYear ||
+      generalConfig.currentSemester !== activeSchool.currentSemester ||
+      generalConfig.gradingSystem !== (activeSchool.gradingSystem || 'thai') ||
+      JSON.stringify(semesterOptions) !== JSON.stringify(activeSchool.semesterOptions || DEFAULT_SEMESTER_OPTIONS) ||
+      JSON.stringify(staffPositionOptions) !== JSON.stringify(activeSchool.staffPositionOptions || DEFAULT_STAFF_POSITION_OPTIONS);
+
+    setIsSavingSettings(true);
     try {
-      if (['admin', 'super_admin'].includes(currentRole)) {
-        await onUpdateSchool?.({
-          academicYear: generalConfig.academicYear,
-          currentSemester: generalConfig.currentSemester,
-          semesterOptions,
-          gradingSystem: generalConfig.gradingSystem,
-          staffPositionOptions,
-        });
+      let schoolSaveWarning: string | null = null;
+      if (['admin', 'super_admin'].includes(currentRole) && (activeTab === 'school_general' || schoolGeneralChanged)) {
+        try {
+          await onUpdateSchool?.({
+            academicYear: generalConfig.academicYear,
+            currentSemester: generalConfig.currentSemester,
+            semesterOptions,
+            gradingSystem: generalConfig.gradingSystem,
+            staffPositionOptions,
+          });
+        } catch (schoolErr) {
+          schoolSaveWarning = schoolErr instanceof Error ? schoolErr.message : `บันทึกการตั้งค่า${orgTerms.orgUnit}ไม่สำเร็จ`;
+          if (activeTab === 'school_general') {
+            throw schoolErr;
+          }
+        }
       }
-      const syncedFlags: SchoolFeatureFlags = {
-        ...localFlags,
-        schoolStartTime: generalConfig.schoolStartTime,
-        lateCutoffTime: generalConfig.lateCutoffTime,
-        absenceCutoffTime: generalConfig.absenceCutoffTime,
-        checkoutStartTime: generalConfig.checkoutStartTime,
+
+      const policyPatch: Partial<SchoolFeatureFlags> = {
+        ...normalizedTimes,
         absenceAlertGraceMinutes: attendanceAlertPolicy.absenceAlertGraceMinutes,
         autoNotifyParentOnAbsent: attendanceAlertPolicy.autoNotifyParentOnAbsent,
         autoNotifyMissingCheckinAfterCutoff: attendanceAlertPolicy.autoNotifyMissingCheckinAfterCutoff,
@@ -1364,14 +1511,35 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
         consecutiveAbsenceAlertDays: attendanceAlertPolicy.consecutiveAbsenceAlertDays,
         customMenuLabels: normalizeCustomMenuLabels(localFlags.customMenuLabels),
       };
-      setLocalFlags(syncedFlags);
+      const result = await saveSchoolAttendancePolicyToDb(activeSchool.id, localFlags, policyPatch);
+      const syncedFlags: SchoolFeatureFlags = {
+        ...result.flags,
+        customMenuLabels: normalizeCustomMenuLabels(localFlags.customMenuLabels),
+      };
       saveSchoolFeatureFlags(activeSchool.id, syncedFlags);
-      onUpdateFeatureFlags?.(syncedFlags);
+      setLocalFlags(syncedFlags);
+      onUpdateFeatureFlags?.(syncedFlags, { skipDbSync: true });
       onUpdateConfig(updated);
-      setSaveSuccess(true);
-      setTimeout(() => setSaveSuccess(false), 3000);
+
+      if (result.warning || schoolSaveWarning) {
+        setSaveError(
+          [schoolSaveWarning, result.warning ? `บันทึกเวลาเรียนในเครื่องแล้ว แต่ไม่สามารถซิงค์กับฐานข้อมูลได้: ${result.warning}` : null]
+            .filter(Boolean)
+            .join(' · '),
+        );
+      } else {
+        setSaveSuccessMessage(
+          lang === 'th'
+            ? 'บันทึกการตั้งค่าระบบและเงื่อนไขการแจ้งเตือนเรียบร้อยแล้ว'
+            : 'System settings saved successfully.',
+        );
+        setSaveSuccess(true);
+        setTimeout(() => setSaveSuccess(false), 3000);
+      }
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : `บันทึกการตั้งค่า${orgTerms.orgUnit}ไม่สำเร็จ`);
+    } finally {
+      setIsSavingSettings(false);
     }
   };
 
@@ -1458,10 +1626,11 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
             <button
               type="button"
               onClick={handleSave}
-              className="btn-action-primary px-4 py-2 whitespace-nowrap shrink-0"
+              disabled={isSavingSettings}
+              className="btn-action-primary px-4 py-2 whitespace-nowrap shrink-0 disabled:opacity-60"
             >
-              <Save className="w-3.5 h-3.5" />
-              <span>{lang === 'th' ? 'บันทึกการตั้งค่า' : 'Save Settings'}</span>
+              {isSavingSettings ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+              <span>{lang === 'th' ? (isSavingSettings ? 'กำลังบันทึก...' : 'บันทึกการตั้งค่า') : (isSavingSettings ? 'Saving...' : 'Save Settings')}</span>
             </button>
           </>
         }
@@ -1472,13 +1641,31 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
         <div className="px-4 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200 text-xs font-medium flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-300 shrink-0" />
-            <span>บันทึกการตั้งค่าระบบและเงื่อนไขการแจ้งเตือน LINE เรียบร้อยแล้ว</span>
+            <span>{saveSuccessMessage || 'บันทึกการตั้งค่าระบบและเงื่อนไขการแจ้งเตือนเรียบร้อยแล้ว'}</span>
           </div>
           <button
             type="button"
             onClick={() => setSaveSuccess(false)}
             aria-label="ปิดการแจ้งเตือน"
             className="text-emerald-800 dark:text-emerald-200 hover:text-emerald-950 dark:hover:text-white p-1 rounded cursor-pointer inline-flex items-center justify-center"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Save Error Banner (visible across all settings tabs) */}
+      {saveError && (
+        <div role="alert" className="px-4 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-700 text-rose-900 dark:text-rose-200 text-xs font-medium flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <ShieldAlert className="w-4 h-4 text-rose-700 dark:text-rose-300 shrink-0" />
+            <span>{saveError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSaveError(null)}
+            aria-label="ปิดข้อความผิดพลาด"
+            className="text-rose-800 dark:text-rose-200 hover:text-rose-950 dark:hover:text-white p-1 rounded cursor-pointer inline-flex items-center justify-center"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -2095,11 +2282,27 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({
           )}
 
           <div className="bg-[var(--color-card)] rounded-2xl p-5 border border-[var(--color-border)] shadow-xs space-y-4">
-            <div className="flex items-center gap-2 text-[var(--color-text-title)]">
-              <Clock className="w-4 h-4 text-emerald-700 dark:text-emerald-300" />
-              <h3 className="font-bold text-sm">
-                {lang === 'th' ? 'การตั้งค่าเวลาเข้า-ออกและเกณฑ์ตัดสายอัตโนมัติ (Cutoff Times)' : 'Attendance & Cutoff Time Settings'}
-              </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[var(--color-text-title)]">
+                <Clock className="w-4 h-4 text-emerald-700 dark:text-emerald-300" />
+                <h3 className="font-bold text-sm">
+                  {lang === 'th' ? 'การตั้งค่าเวลาเข้า-ออกและเกณฑ์ตัดสายอัตโนมัติ (Cutoff Times)' : 'Attendance & Cutoff Time Settings'}
+                </h3>
+                {isAttendanceTimesDirty && (
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">
+                    {lang === 'th' ? 'ยังไม่บันทึก' : 'Unsaved'}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleSaveAttendanceCutoff()}
+                disabled={isSavingSettings}
+                className="btn-action-primary px-3.5 py-1.5 text-xs whitespace-nowrap shrink-0 disabled:opacity-60"
+              >
+                {isSavingSettings ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                <span>{lang === 'th' ? (isSavingSettings ? 'กำลังบันทึก...' : 'บันทึกเวลาเข้า-ออก') : (isSavingSettings ? 'Saving...' : 'Save Times')}</span>
+              </button>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-1">

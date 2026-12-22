@@ -117,6 +117,7 @@ import {
   getCachedRemediations,
 } from '../../services/supabase/schoolCareClient';
 import { getSchoolFeatureFlags } from '../../lib/schoolFeatureFlags';
+import { normalizeCutoffTime } from '../../lib/attendanceAlertsLogic';
 import { normalizeSelfieRetentionMinutes } from '../../lib/selfieCleanupLogic';
 import { useSchoolPermissions } from '../../lib/schoolPermissions';
 import { resolveOwnStudent, resolveOwnTeacher } from '../../lib/attendanceScope';
@@ -1046,10 +1047,14 @@ export function useSchoolDataManager({
         active = false;
       };
     }
+    const cachedFlags = getSchoolFeatureFlags(activeSchool.id, activeSchool.schoolTier || 'level_1');
+    setFeatureFlagsBySchool((prev) => (prev[activeSchool.id] ? prev : { ...prev, [activeSchool.id]: cachedFlags }));
+    setSystemConfig((prev) => applyAttendanceTimesToConfig(prev, cachedFlags));
     loadSchoolFeatureFlagsFromDb(activeSchool.id, activeSchool.schoolTier || 'level_1')
       .then((flags) => {
         if (!active) return;
         setFeatureFlagsBySchool((prev) => ({ ...prev, [activeSchool.id]: flags }));
+        setSystemConfig((prev) => applyAttendanceTimesToConfig(prev, flags));
       })
       .catch((error) => {
         console.warn('[FeatureFlags] Could not load school feature flags:', error);
@@ -1307,19 +1312,53 @@ export function useSchoolDataManager({
     onRecordAttendance: attendanceAndCareHandlers.handleRecordAttendance,
   });
 
+  const applyAttendanceTimesToConfig = (
+    prev: SystemConfig,
+    flags: Partial<SchoolFeatureFlags> | null | undefined,
+  ): SystemConfig => {
+    if (!flags) return prev;
+    const nextStart = normalizeCutoffTime(flags.schoolStartTime, prev.schoolStartTime || '07:50');
+    const nextLate = normalizeCutoffTime(flags.lateCutoffTime, prev.lateCutoffTime || '08:00');
+    const nextAbsence = normalizeCutoffTime(flags.absenceCutoffTime, prev.absenceCutoffTime || '09:00');
+    const nextCheckout = normalizeCutoffTime(flags.checkoutStartTime, prev.checkoutStartTime || '15:30');
+    if (
+      prev.schoolStartTime === nextStart &&
+      prev.lateCutoffTime === nextLate &&
+      prev.absenceCutoffTime === nextAbsence &&
+      prev.checkoutStartTime === nextCheckout
+    ) {
+      return prev;
+    }
+    return {
+      ...prev,
+      schoolStartTime: nextStart,
+      lateCutoffTime: nextLate,
+      absenceCutoffTime: nextAbsence,
+      checkoutStartTime: nextCheckout,
+    };
+  };
+
   // School & Auth Actions
   const handleSelectActiveSchool = (school: School) => {
     setActiveSchool(school);
-    setSystemConfig((prev) => ({
-      ...prev,
-      schoolNameEn: school.nameEn,
-      schoolNameTh: school.nameTh,
-      academicYear: school.academicYear,
-      currentSemester: school.currentSemester,
-      semesterOptions: school.semesterOptions || DEFAULT_SEMESTER_OPTIONS,
-      gradingSystem: school.gradingSystem || 'thai',
-      staffPositionOptions: school.staffPositionOptions || DEFAULT_STAFF_POSITION_OPTIONS,
-    }));
+    const schoolFlags =
+      featureFlagsBySchool[school.id] ||
+      getSchoolFeatureFlags(school.id, school.schoolTier || 'level_1');
+    setSystemConfig((prev) =>
+      applyAttendanceTimesToConfig(
+        {
+          ...prev,
+          schoolNameEn: school.nameEn,
+          schoolNameTh: school.nameTh,
+          academicYear: school.academicYear,
+          currentSemester: school.currentSemester,
+          semesterOptions: school.semesterOptions || DEFAULT_SEMESTER_OPTIONS,
+          gradingSystem: school.gradingSystem || 'thai',
+          staffPositionOptions: school.staffPositionOptions || DEFAULT_STAFF_POSITION_OPTIONS,
+        },
+        schoolFlags,
+      ),
+    );
   };
 
   const handleViewSchool = (school: School) => {
@@ -1535,7 +1574,11 @@ export function useSchoolDataManager({
     }
   };
 
-  const handleUpdateSchoolFeatureFlags = (schoolId: string, flags: SchoolFeatureFlags) => {
+  const handleUpdateSchoolFeatureFlags = (
+    schoolId: string,
+    flags: SchoolFeatureFlags,
+    options?: { skipDbSync?: boolean },
+  ) => {
     setFeatureFlagsBySchool((prev) => ({ ...prev, [schoolId]: flags }));
     setSchools((prev) =>
       prev.map((school) =>
@@ -1549,7 +1592,12 @@ export function useSchoolDataManager({
         ? { ...prev, schoolTier: flags.tier, aiStudentEnabled: flags.allowStudentsAi }
         : prev
     );
-    void saveSchoolFeatureFlagsToDb(schoolId, flags);
+    if (schoolId === activeSchool.id) {
+      setSystemConfig((prev) => applyAttendanceTimesToConfig(prev, flags));
+    }
+    if (!options?.skipDbSync) {
+      void saveSchoolFeatureFlagsToDb(schoolId, flags);
+    }
     if (currentUser) {
       appendAuditLog(schoolId, {
         actorName: currentUser.fullNameTh || currentUser.fullNameEn || currentUser.email,
