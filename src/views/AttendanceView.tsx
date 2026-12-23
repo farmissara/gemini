@@ -93,12 +93,16 @@ import {
   loadAttendanceCorrections,
   parseTimeToMinutes,
 } from '../lib/attendanceCorrections';
-import { buildPersonalDailyAttendanceRows } from '../lib/personalAttendanceHistory';
+import {
+  buildCorrectionPrefillFromHistoryRow,
+  buildPersonalDailyAttendanceRows,
+} from '../lib/personalAttendanceHistory';
 import { sendEduVerseNotification } from '../lib/pushNotifications';
 import { TableActionMenu } from '../components/common/TableActionMenu';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { getSupabaseClient, queryAttendancePaginated } from '../lib/supabase';
 import {
+  DEFAULT_CHECKOUT_START_TIME,
   DEFAULT_LATE_CUTOFF_TIME,
   normalizeCutoffTime,
   selectMissingCheckoutStudents,
@@ -1092,6 +1096,16 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
     );
   }, [activeSchool?.id, activeSchool?.schoolTier, _featureFlags?.lateCutoffTime]);
 
+  const effectiveCheckoutStartTime = useMemo(() => {
+    const storedFlags = activeSchool?.id
+      ? getSchoolFeatureFlags(activeSchool.id, activeSchool.schoolTier || 'level_1')
+      : undefined;
+    return normalizeCutoffTime(
+      _featureFlags?.checkoutStartTime ?? storedFlags?.checkoutStartTime,
+      DEFAULT_CHECKOUT_START_TIME
+    );
+  }, [activeSchool?.id, activeSchool?.schoolTier, _featureFlags?.checkoutStartTime]);
+
   const myPersonalRows = useMemo(
     () =>
       buildPersonalDailyAttendanceRows({
@@ -1103,6 +1117,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
         todayDateStr,
         daysLookback: 30,
         lateCutoffTime: effectiveLateCutoffTime,
+        checkoutStartTime: effectiveCheckoutStartTime,
       }),
     [
       myPersonalTargetIds,
@@ -1112,6 +1127,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
       activeSchoolId,
       todayDateStr,
       effectiveLateCutoffTime,
+      effectiveCheckoutStartTime,
     ]
   );
 
@@ -2220,23 +2236,8 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                     rows={myPersonalRows}
                     historyMaxHeightClass="max-h-[300px]"
                     onOpenCorrectionFromHistory={(row) => {
-                      const targetScope =
-                        row.checkInTime && !row.checkOutTime ? 'gate_checkout' : 'gate_checkin';
-                      const issueType = !row.checkInTime
-                        ? 'forgot_checkin'
-                        : !row.checkOutTime
-                          ? 'forgot_checkout'
-                          : row.statusKey === 'late'
-                            ? 'late_arrival'
-                            : 'time_mismatch';
                       setCorrectionPrefill({
-                        targetScope,
-                        issueType,
-                        date: row.date,
-                        originalTime:
-                          targetScope === 'gate_checkout'
-                            ? row.checkOutTime || ''
-                            : row.checkInTime || '',
+                        ...buildCorrectionPrefillFromHistoryRow(row),
                         requesterId: loggedInProfile.targetId,
                       });
                       setActiveTab('time_corrections');

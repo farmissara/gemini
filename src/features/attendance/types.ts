@@ -113,4 +113,5 @@ export interface MobileAttendanceViewProps {
   onSaveCampusGates?: (gates: CampusGateGeofence[]) => Promise<boolean>;
   onUpdateSchoolCoordinates?: (lat: number, lng: number, radiusMeters: number) => void;
   lateCutoffTime?: string;
+  checkoutStartTime?: string;
 }

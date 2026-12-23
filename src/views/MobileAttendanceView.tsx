@@ -22,7 +22,11 @@ import {
 import { getLocalDateString } from '../lib/date';
 import { findMatchingStudents, resolveSingleMatchedStudent } from '../lib/studentLookup';
 import { getBangkokClockSnapshot } from '../lib/timetableCalendar';
-import { DEFAULT_LATE_CUTOFF_TIME, normalizeCutoffTime } from '../lib/attendanceAlertsLogic';
+import {
+  DEFAULT_CHECKOUT_START_TIME,
+  DEFAULT_LATE_CUTOFF_TIME,
+  normalizeCutoffTime,
+} from '../lib/attendanceAlertsLogic';
 import { getSchoolFeatureFlags } from '../lib/schoolFeatureFlags';
 import { loadSavedPeriodQrSessions, validatePeriodQrTokenState } from '../lib/periodQrTokens';
 import {
@@ -56,6 +60,7 @@ import type {
 } from '../types';
 import { saveStudentSelfAttendance, uploadAttendanceSelfiePhoto } from '../lib/supabase';
 import {
+  buildCorrectionPrefillFromHistoryRow,
   buildPersonalDailyAttendanceRows,
   type PersonalDailyAttendanceRow,
 } from '../lib/personalAttendanceHistory';
@@ -180,6 +185,7 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   onSaveCampusGates,
   onUpdateSchoolCoordinates,
   lateCutoffTime,
+  checkoutStartTime,
 }) => {
   const effectiveLateCutoffTime = useMemo(() => {
     const storedFlags = _school?.id
@@ -190,6 +196,15 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       DEFAULT_LATE_CUTOFF_TIME,
     );
   }, [_school?.id, _school?.schoolTier, lateCutoffTime]);
+  const effectiveCheckoutStartTime = useMemo(() => {
+    const storedFlags = _school?.id
+      ? getSchoolFeatureFlags(_school.id, _school.schoolTier || 'level_1')
+      : undefined;
+    return normalizeCutoffTime(
+      checkoutStartTime ?? storedFlags?.checkoutStartTime,
+      DEFAULT_CHECKOUT_START_TIME,
+    );
+  }, [_school?.id, _school?.schoolTier, checkoutStartTime]);
   const effectiveRole: UserRole = currentUser?.role || currentRole || 'student';
   const { isSchool, terms } = useOrgTerminology(lang, _school?.organizationType);
   const isSchoolAdmin = effectiveRole === 'admin' || effectiveRole === 'super_admin';
@@ -1171,8 +1186,19 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       todayDateStr,
       daysLookback: 30,
       lateCutoffTime: effectiveLateCutoffTime,
+      checkoutStartTime: effectiveCheckoutStartTime,
     });
-  }, [activeTargetMatchIds, attendance, leaveRequests, activeSchoolId, todayDateStr, correctionRevision, subTab, effectiveLateCutoffTime]);
+  }, [
+    activeTargetMatchIds,
+    attendance,
+    leaveRequests,
+    activeSchoolId,
+    todayDateStr,
+    correctionRevision,
+    subTab,
+    effectiveLateCutoffTime,
+    effectiveCheckoutStartTime,
+  ]);
 
   useEffect(() => {
     if (activeTodayCheckIn && !activeTodayCheckOut && !activeTodayCheckIn.checkOutTime) {
@@ -3239,23 +3265,8 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
             showHistoryTable={true}
             historyMaxHeightClass={embeddedMobile ? 'max-h-[calc(100dvh-270px)]' : 'max-h-[460px]'}
             onOpenCorrectionFromHistory={(row) => {
-              const targetScope =
-                row.checkInTime && !row.checkOutTime ? 'gate_checkout' : 'gate_checkin';
-              const issueType = !row.checkInTime
-                ? 'forgot_checkin'
-                : !row.checkOutTime
-                  ? 'forgot_checkout'
-                  : row.statusKey === 'late'
-                    ? 'late_arrival'
-                    : 'time_mismatch';
               setCorrectionPrefill({
-                targetScope,
-                issueType,
-                date: row.date,
-                originalTime:
-                  targetScope === 'gate_checkout'
-                    ? row.checkOutTime || ''
-                    : row.checkInTime || '',
+                ...buildCorrectionPrefillFromHistoryRow(row),
                 requesterId: activeTargetId,
               });
               setSubTab('corrections');

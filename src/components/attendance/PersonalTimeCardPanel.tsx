@@ -13,6 +13,7 @@ import { BaseModal } from '../common/BaseModal';
 import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 import {
   formatShortAttendanceTime,
+  getCompletenessLabel,
   getStatusLabel,
   resolveRecordPhotoSource,
   type PersonalDailyAttendanceRow,
@@ -50,7 +51,9 @@ export const PersonalTimeCardPanel: React.FC<PersonalTimeCardPanelProps> = ({
   const { orgType, isSchool, terms } = useOrgTerminology(lang);
   const checkInThLabel = isSchool ? 'เข้าโรงเรียน' : `เข้า${terms.orgUnit}`;
   const checkOutThLabel = isSchool ? 'ออกโรงเรียน' : `ออก${terms.orgUnit}`;
-  const [historyFilter, setHistoryFilter] = useState<'all' | 'present' | 'late' | 'absent_leave'>('all');
+  const [historyFilter, setHistoryFilter] = useState<
+    'all' | 'present' | 'late' | 'incomplete' | 'absent_leave'
+  >('all');
   const [actionRowMenu, setActionRowMenu] = useState<PersonalDailyAttendanceRow | null>(null);
   const [photoPreviewTarget, setPhotoPreviewTarget] = useState<{
     title: string;
@@ -66,10 +69,12 @@ export const PersonalTimeCardPanel: React.FC<PersonalTimeCardPanelProps> = ({
     todayCheckOutRecord?.time || todayCheckInRecord?.checkOutTime
   );
 
+  const incompleteCount = rows.filter((row) => row.isIncomplete).length;
   const filteredRows = rows.filter((row) => {
     if (historyFilter === 'all') return true;
     if (historyFilter === 'present') return row.statusKey === 'present';
     if (historyFilter === 'late') return row.statusKey === 'late';
+    if (historyFilter === 'incomplete') return row.isIncomplete;
     return row.statusKey === 'absent' || row.statusKey === 'leave';
   });
 
@@ -158,14 +163,17 @@ export const PersonalTimeCardPanel: React.FC<PersonalTimeCardPanelProps> = ({
               </p>
               <p className="text-[11px] text-[var(--color-text-muted)]">
                 {todayCheckInRecord
-                  ? (rows.find((r) => r.date === todayCheckInRecord.date)?.statusKey ??
-                      todayCheckInRecord.status) === 'late'
-                    ? lang === 'th'
-                      ? 'มาสาย'
-                      : 'Late'
-                    : lang === 'th'
-                      ? 'ตรงเวลา'
-                      : 'On time'
+                  ? (() => {
+                      const todayRow = rows.find((r) => r.date === todayCheckInRecord.date);
+                      const statusKey = todayRow?.statusKey ?? todayCheckInRecord.status;
+                      if (statusKey === 'late') {
+                        return lang === 'th' ? 'มาสาย' : 'Late';
+                      }
+                      if (todayRow?.completenessKey === 'in_progress') {
+                        return lang === 'th' ? 'กำลังปฏิบัติงาน' : 'In progress';
+                      }
+                      return lang === 'th' ? 'ตรงเวลา' : 'On time';
+                    })()
                   : onSelectCheckType
                     ? lang === 'th'
                       ? activeCheckType === 'check_in'
@@ -272,12 +280,23 @@ export const PersonalTimeCardPanel: React.FC<PersonalTimeCardPanelProps> = ({
           </span>
         </div>
 
-        <div className="px-2.5 py-2 border-b border-[var(--color-border)] bg-[var(--color-card-subtle)] grid grid-cols-4 gap-1">
+        <div className="px-2.5 py-2 border-b border-[var(--color-border)] bg-[var(--color-card-subtle)] grid grid-cols-5 gap-1">
           {(
             [
               { id: 'all', label: lang === 'th' ? 'ทั้งหมด' : 'All' },
               { id: 'present', label: lang === 'th' ? 'ปกติ' : 'On time' },
               { id: 'late', label: lang === 'th' ? 'สาย' : 'Late' },
+              {
+                id: 'incomplete',
+                label:
+                  lang === 'th'
+                    ? incompleteCount > 0
+                      ? `ไม่ครบ (${incompleteCount})`
+                      : 'ไม่ครบ'
+                    : incompleteCount > 0
+                      ? `Inc. (${incompleteCount})`
+                      : 'Incomplete',
+              },
               { id: 'absent_leave', label: lang === 'th' ? 'ลา/ขาด' : 'Leave/Abs' },
             ] as const
           ).map((tab) => {
@@ -287,10 +306,12 @@ export const PersonalTimeCardPanel: React.FC<PersonalTimeCardPanelProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setHistoryFilter(tab.id)}
-                className={`min-h-[34px] rounded-lg text-[11px] font-semibold cursor-pointer transition ${
+                className={`min-h-[34px] px-1 rounded-lg text-[10px] sm:text-[11px] font-semibold cursor-pointer transition whitespace-nowrap truncate ${
                   active
                     ? 'bg-[var(--color-card)] text-[var(--color-primary-text)] border border-[var(--color-border)] shadow-2xs'
-                    : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
+                    : tab.id === 'incomplete' && incompleteCount > 0
+                      ? 'text-amber-700 dark:text-amber-400 hover:bg-amber-50/70 dark:hover:bg-amber-950/30'
+                      : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-title)]'
                 }`}
               >
                 {tab.label}
@@ -299,8 +320,27 @@ export const PersonalTimeCardPanel: React.FC<PersonalTimeCardPanelProps> = ({
           })}
         </div>
 
+        {incompleteCount > 0 && (
+          <div className="px-3 py-2 border-b border-amber-200/80 dark:border-amber-900/50 bg-amber-50/75 dark:bg-amber-950/25 flex items-center justify-between gap-2 text-[11px] text-amber-800 dark:text-amber-200">
+            <span className="min-w-0">
+              {lang === 'th'
+                ? `พบ ${incompleteCount} วันข้อมูลไม่ครบ (ลืมลงเวลาออก / ออกก่อนเวลา / ไม่เต็มวัน) · กด ⋮ เพื่อยื่นแก้เวลาหรือใบลาให้รายงานสมบูรณ์`
+                : `${incompleteCount} incomplete day(s) found · Open ⋮ to submit a correction or leave request`}
+            </span>
+            {historyFilter !== 'incomplete' && (
+              <button
+                type="button"
+                onClick={() => setHistoryFilter('incomplete')}
+                className="shrink-0 font-bold underline underline-offset-2 cursor-pointer"
+              >
+                {lang === 'th' ? 'ดูรายการ' : 'Filter'}
+              </button>
+            )}
+          </div>
+        )}
+
         <div className={`${historyMaxHeightClass} overflow-y-auto`}>
-          <div className="sticky top-0 z-10 grid grid-cols-[minmax(76px,1.2fr)_42px_42px_38px_minmax(56px,0.85fr)_38px] sm:grid-cols-[minmax(96px,1.25fr)_52px_52px_48px_minmax(72px,0.9fr)_42px] items-center gap-1 px-2.5 sm:px-3 py-2 border-b border-[var(--color-border)] bg-[var(--color-card)] text-[11px] font-bold text-[var(--color-text-muted)]">
+          <div className="sticky top-0 z-10 grid grid-cols-[minmax(76px,1.2fr)_42px_42px_38px_minmax(76px,1.05fr)_36px] sm:grid-cols-[minmax(96px,1.25fr)_52px_52px_48px_minmax(96px,1.1fr)_42px] items-center gap-1 px-2.5 sm:px-3 py-2 border-b border-[var(--color-border)] bg-[var(--color-card)] text-[11px] font-bold text-[var(--color-text-muted)]">
             <span>{lang === 'th' ? 'วันที่' : 'Date'}</span>
             <span className="text-center">{lang === 'th' ? 'เข้า' : 'In'}</span>
             <span className="text-center">{lang === 'th' ? 'ออก' : 'Out'}</span>
@@ -342,10 +382,17 @@ export const PersonalTimeCardPanel: React.FC<PersonalTimeCardPanelProps> = ({
                         : row.statusKey === 'pending_today'
                           ? 'text-[var(--color-text-muted)]'
                           : 'text-rose-700 dark:text-rose-400';
+                const completenessLabel = getCompletenessLabel(row, lang);
+                const completenessTextClass =
+                  row.completenessKey === 'missing_checkout'
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : row.completenessKey === 'in_progress'
+                      ? 'text-sky-600 dark:text-sky-400'
+                      : 'text-amber-700 dark:text-amber-400';
                 return (
                   <div
                     key={row.date}
-                    className="grid grid-cols-[minmax(76px,1.2fr)_42px_42px_38px_minmax(56px,0.85fr)_38px] sm:grid-cols-[minmax(96px,1.25fr)_52px_52px_48px_minmax(72px,0.9fr)_42px] items-center gap-1 pl-2.5 sm:pl-3 pr-1 py-1.5 text-xs hover:bg-[var(--color-card-subtle)] transition"
+                    className="grid grid-cols-[minmax(76px,1.2fr)_42px_42px_38px_minmax(76px,1.05fr)_36px] sm:grid-cols-[minmax(96px,1.25fr)_52px_52px_48px_minmax(96px,1.1fr)_42px] items-center gap-1 pl-2.5 sm:pl-3 pr-1 py-1.5 text-xs hover:bg-[var(--color-card-subtle)] transition"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-1 min-w-0">
@@ -402,11 +449,18 @@ export const PersonalTimeCardPanel: React.FC<PersonalTimeCardPanelProps> = ({
                       {row.durationLabel || '-'}
                     </span>
 
-                    <div className="flex items-center justify-center gap-1 min-w-0">
-                      <span className={`w-2 h-2 rounded-full shrink-0 ${dotClass}`} aria-hidden="true" />
-                      <span className={`text-[11px] font-semibold truncate ${statusTextClass}`}>
-                        {getStatusLabel(row, lang)}
-                      </span>
+                    <div className="flex flex-col items-center justify-center min-w-0 leading-tight">
+                      <div className="flex items-center justify-center gap-1 min-w-0 max-w-full">
+                        <span className={`w-2 h-2 rounded-full shrink-0 ${dotClass}`} aria-hidden="true" />
+                        <span className={`text-[11px] font-semibold truncate ${statusTextClass}`}>
+                          {getStatusLabel(row, lang)}
+                        </span>
+                      </div>
+                      {completenessLabel && (
+                        <span className={`text-[10px] font-medium truncate max-w-full ${completenessTextClass}`}>
+                          {completenessLabel}
+                        </span>
+                      )}
                     </div>
 
                     <button
@@ -417,7 +471,7 @@ export const PersonalTimeCardPanel: React.FC<PersonalTimeCardPanelProps> = ({
                           ? `จัดการรายการวันที่ ${row.dateLabelTh}`
                           : `Manage record for ${row.dateLabelEn}`
                       }
-                      className="min-h-[44px] min-w-[40px] rounded-xl hover:bg-[var(--color-card-subtle)] active:bg-[var(--color-border)]/40 text-[var(--color-text-muted)] hover:text-[var(--color-text-title)] flex items-center justify-center cursor-pointer transition"
+                      className="min-h-[44px] min-w-[36px] sm:min-w-[40px] rounded-xl hover:bg-[var(--color-card-subtle)] active:bg-[var(--color-border)]/40 text-[var(--color-text-muted)] hover:text-[var(--color-text-title)] flex items-center justify-center cursor-pointer transition"
                     >
                       <MoreVertical className="w-4 h-4" />
                     </button>
@@ -451,6 +505,17 @@ export const PersonalTimeCardPanel: React.FC<PersonalTimeCardPanelProps> = ({
       >
         {actionRowMenu && (
           <>
+            {actionRowMenu.isIncomplete && (
+              <div className="mb-1 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/80 dark:bg-amber-950/30 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200">
+                {lang === 'th'
+                  ? actionRowMenu.completenessKey === 'missing_checkout'
+                    ? 'ยังไม่มีเวลาลงออกงาน — แนะนำให้กด "ขอแก้เวลาออก" เพื่อให้รายงานในฐานข้อมูลสมบูรณ์'
+                    : actionRowMenu.completenessKey === 'early_checkout'
+                      ? 'ลงเวลาออกก่อนเวลาที่โรงเรียนกำหนด — แนะนำให้ยื่นแก้เวลาหรือยื่นใบลา/ไปราชการชี้แจง'
+                      : 'ชั่วโมงทำงานไม่ครบเกณฑ์เต็มวัน — แนะนำให้ตรวจสอบเวลาเข้า-ออก หรือยื่นใบลาบางส่วนเพื่อยืนยัน'
+                  : 'Incomplete attendance record — please submit a time correction or leave request to complete the report.'}
+              </div>
+            )}
             {onOpenCorrectionFromHistory && (
               <button
                 type="button"
@@ -459,16 +524,30 @@ export const PersonalTimeCardPanel: React.FC<PersonalTimeCardPanelProps> = ({
                   setActionRowMenu(null);
                   onOpenCorrectionFromHistory(row);
                 }}
-                className="w-full min-h-[48px] px-3.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:bg-[var(--color-card)] flex items-center gap-3 text-left cursor-pointer transition"
+                className={`w-full min-h-[48px] px-3.5 rounded-xl border flex items-center gap-3 text-left cursor-pointer transition ${
+                  actionRowMenu.completenessKey === 'missing_checkout' ||
+                  actionRowMenu.completenessKey === 'early_checkout' ||
+                  actionRowMenu.completenessKey === 'incomplete_hours'
+                    ? 'border-amber-300 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-950/25 hover:bg-amber-50 dark:hover:bg-amber-950/40'
+                    : 'border-[var(--color-border)] bg-[var(--color-card-subtle)] hover:bg-[var(--color-card)]'
+                }`}
               >
                 <FileEdit className="w-4 h-4 text-[var(--color-primary-text)] shrink-0" />
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-[var(--color-text-title)]">
-                    {lang === 'th' ? 'ขอแก้เวลา / ยืนยันเวลา' : 'Request Time Correction'}
+                    {lang === 'th'
+                      ? actionRowMenu.completenessKey === 'missing_checkout'
+                        ? 'ขอแก้เวลาออก (แนะนำ)'
+                        : actionRowMenu.isIncomplete
+                          ? 'ขอแก้เวลา / ยืนยันเวลา (แนะนำ)'
+                          : 'ขอแก้เวลา / ยืนยันเวลา'
+                      : 'Request Time Correction'}
                   </p>
                   <p className="text-[11px] text-[var(--color-text-muted)]">
                     {lang === 'th'
-                      ? 'กรณีลืมสแกนเข้า-ออก มาสาย หรือเวลาคลาดเคลื่อน'
+                      ? actionRowMenu.completenessKey === 'missing_checkout'
+                        ? 'ระบุเวลาออกงานจริงเพื่อส่งผู้บริหารอนุมัติ'
+                        : 'กรณีลืมสแกนเข้า-ออก มาสาย หรือเวลาคลาดเคลื่อน'
                       : 'Forgot scan, late arrival, or mismatch'}
                   </p>
                 </div>

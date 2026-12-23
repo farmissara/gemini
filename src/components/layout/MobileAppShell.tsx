@@ -1530,6 +1530,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
                 timetableSlots={timetableScopeSlots}
                 leaveRequests={leaveRequests}
                 lateCutoffTime={featureFlags?.lateCutoffTime ?? systemConfig?.lateCutoffTime}
+                checkoutStartTime={featureFlags?.checkoutStartTime ?? systemConfig?.checkoutStartTime}
                 lang={lang}
                 onRecordAttendance={onRecordAttendance}
                 onRecordPeriodAttendance={onRecordPeriodAttendance}
@@ -1811,6 +1812,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
               lang={lang}
               schoolId={activeSchool.id}
               lateCutoffTime={featureFlags?.lateCutoffTime ?? systemConfig?.lateCutoffTime}
+              checkoutStartTime={featureFlags?.checkoutStartTime ?? systemConfig?.checkoutStartTime}
               personName={
                 ownStudent
                   ? `${ownStudent.firstNameTh} ${ownStudent.lastNameTh}`

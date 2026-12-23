@@ -15,6 +15,21 @@ export type PersonalAttendanceDayStatus =
   | 'absent'
   | 'pending_today';
 
+export type PersonalAttendanceCompleteness =
+  | 'complete'
+  | 'in_progress'
+  | 'missing_checkout'
+  | 'early_checkout'
+  | 'incomplete_hours'
+  | 'not_applicable';
+
+export type PersonalAttendanceRecommendedFix =
+  | 'forgot_checkout'
+  | 'forgot_checkin'
+  | 'early_checkout'
+  | 'late_arrival'
+  | 'leave';
+
 export interface PersonalDailyAttendanceRow {
   date: string;
   dateLabelTh: string;
@@ -22,9 +37,15 @@ export interface PersonalDailyAttendanceRow {
   checkInTime?: string;
   checkOutTime?: string;
   durationLabel?: string;
+  durationMinutes?: number;
   statusKey: PersonalAttendanceDayStatus;
   statusLabelTh: string;
   statusLabelEn: string;
+  completenessKey: PersonalAttendanceCompleteness;
+  completenessLabelTh?: string;
+  completenessLabelEn?: string;
+  isIncomplete: boolean;
+  recommendedFix?: PersonalAttendanceRecommendedFix;
   checkInRecord?: AttendanceRecord;
   checkOutRecord?: AttendanceRecord;
   leaveRequest?: LeaveRequest;
@@ -148,6 +169,8 @@ export function buildPersonalDailyAttendanceRows(params: {
   todayDateStr?: string;
   daysLookback?: number;
   lateCutoffTime?: string;
+  checkoutStartTime?: string;
+  minimumFullDayMinutes?: number;
 }): PersonalDailyAttendanceRow[] {
   const idSet = new Set(
     Array.from(params.targetIds)
@@ -260,6 +283,82 @@ export function buildPersonalDailyAttendanceRows(params: {
       statusLabelEn = 'Absent';
     }
 
+    const checkInMinutes = parseTimeToMinutes(checkInTime);
+    const checkOutMinutes = parseTimeToMinutes(checkOutTime);
+    const durationMinutes =
+      checkInMinutes !== null && checkOutMinutes !== null && checkOutMinutes >= checkInMinutes
+        ? checkOutMinutes - checkInMinutes
+        : undefined;
+    const checkoutCutoffMinutes = parseTimeToMinutes(params.checkoutStartTime);
+    const lateCutoffMinutes = parseTimeToMinutes(params.lateCutoffTime);
+    const derivedMinFullDayMinutes =
+      params.minimumFullDayMinutes !== undefined
+        ? params.minimumFullDayMinutes
+        : checkoutCutoffMinutes !== null &&
+            lateCutoffMinutes !== null &&
+            checkoutCutoffMinutes > lateCutoffMinutes
+          ? checkoutCutoffMinutes - lateCutoffMinutes
+          : undefined;
+
+    let completenessKey: PersonalAttendanceCompleteness = 'not_applicable';
+    let completenessLabelTh: string | undefined;
+    let completenessLabelEn: string | undefined;
+    let isIncomplete = false;
+    let recommendedFix: PersonalAttendanceRecommendedFix | undefined;
+
+    if (statusKey === 'absent') {
+      recommendedFix = checkInRecord ? 'forgot_checkin' : 'leave';
+    } else if (statusKey === 'present' || statusKey === 'late') {
+      if (!checkOutTime) {
+        if (date === todayStr) {
+          completenessKey = 'in_progress';
+          completenessLabelTh = 'กำลังปฏิบัติงาน';
+          completenessLabelEn = 'In progress';
+        } else {
+          completenessKey = 'missing_checkout';
+          completenessLabelTh = 'ลืมลงเวลาออก';
+          completenessLabelEn = 'Missing out';
+          isIncomplete = true;
+          recommendedFix = 'forgot_checkout';
+        }
+      } else if (
+        checkInMinutes !== null &&
+        checkOutMinutes !== null &&
+        checkOutMinutes < checkInMinutes
+      ) {
+        completenessKey = 'incomplete_hours';
+        completenessLabelTh = 'เวลาไม่ถูกต้อง';
+        completenessLabelEn = 'Invalid time';
+        isIncomplete = true;
+        recommendedFix = 'early_checkout';
+      } else if (
+        checkoutCutoffMinutes !== null &&
+        checkOutMinutes !== null &&
+        checkOutMinutes < checkoutCutoffMinutes
+      ) {
+        completenessKey = 'early_checkout';
+        completenessLabelTh = 'ออกก่อนเวลา';
+        completenessLabelEn = 'Early out';
+        isIncomplete = true;
+        recommendedFix = 'early_checkout';
+      } else if (
+        derivedMinFullDayMinutes !== undefined &&
+        durationMinutes !== undefined &&
+        durationMinutes < derivedMinFullDayMinutes
+      ) {
+        completenessKey = 'incomplete_hours';
+        completenessLabelTh = 'ไม่เต็มวัน';
+        completenessLabelEn = 'Partial day';
+        isIncomplete = true;
+        recommendedFix = 'early_checkout';
+      } else {
+        completenessKey = 'complete';
+        if (statusKey === 'late') {
+          recommendedFix = 'late_arrival';
+        }
+      }
+    }
+
     return {
       date,
       dateLabelTh: formatThaiShortDateLabel(date),
@@ -267,9 +366,15 @@ export function buildPersonalDailyAttendanceRows(params: {
       checkInTime,
       checkOutTime,
       durationLabel,
+      durationMinutes,
       statusKey,
       statusLabelTh,
       statusLabelEn,
+      completenessKey,
+      completenessLabelTh,
+      completenessLabelEn,
+      isIncomplete,
+      recommendedFix,
       checkInRecord,
       checkOutRecord,
       leaveRequest,
@@ -278,6 +383,59 @@ export function buildPersonalDailyAttendanceRows(params: {
   });
 }
 
+export function buildCorrectionPrefillFromHistoryRow(row: PersonalDailyAttendanceRow): {
+  targetScope: 'gate_checkin' | 'gate_checkout';
+  issueType: 'forgot_checkin' | 'forgot_checkout' | 'late_arrival' | 'time_mismatch';
+  date: string;
+  originalTime: string;
+} {
+  if (row.recommendedFix === 'forgot_checkout' || (row.checkInTime && !row.checkOutTime)) {
+    return {
+      targetScope: 'gate_checkout',
+      issueType: 'forgot_checkout',
+      date: row.date,
+      originalTime: row.checkOutTime || '',
+    };
+  }
+  if (row.recommendedFix === 'early_checkout') {
+    return {
+      targetScope: 'gate_checkout',
+      issueType: 'time_mismatch',
+      date: row.date,
+      originalTime: row.checkOutTime || '',
+    };
+  }
+  if (!row.checkInTime) {
+    return {
+      targetScope: 'gate_checkin',
+      issueType: 'forgot_checkin',
+      date: row.date,
+      originalTime: '',
+    };
+  }
+  if (row.statusKey === 'late') {
+    return {
+      targetScope: 'gate_checkin',
+      issueType: 'late_arrival',
+      date: row.date,
+      originalTime: row.checkInTime || '',
+    };
+  }
+  return {
+    targetScope: 'gate_checkin',
+    issueType: 'time_mismatch',
+    date: row.date,
+    originalTime: row.checkInTime || '',
+  };
+}
+
 export function getStatusLabel(row: PersonalDailyAttendanceRow, lang: AppLanguage): string {
   return lang === 'th' ? row.statusLabelTh : row.statusLabelEn;
+}
+
+export function getCompletenessLabel(
+  row: PersonalDailyAttendanceRow,
+  lang: AppLanguage
+): string | undefined {
+  return lang === 'th' ? row.completenessLabelTh : row.completenessLabelEn;
 }

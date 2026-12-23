@@ -46,11 +46,16 @@ import {
   type CorrectionTargetScope,
 } from '../../lib/attendanceCorrections';
 import {
+  buildCorrectionPrefillFromHistoryRow,
   buildPersonalDailyAttendanceRows,
   formatThaiShortDateLabel,
   resolveDisplayCheckInStatus,
 } from '../../lib/personalAttendanceHistory';
-import { DEFAULT_LATE_CUTOFF_TIME, normalizeCutoffTime } from '../../lib/attendanceAlertsLogic';
+import {
+  DEFAULT_CHECKOUT_START_TIME,
+  DEFAULT_LATE_CUTOFF_TIME,
+  normalizeCutoffTime,
+} from '../../lib/attendanceAlertsLogic';
 import { getSchoolFeatureFlags } from '../../lib/schoolFeatureFlags';
 import { getLocalDateString } from '../../lib/date';
 import { useSchoolCustomPresets } from '../../lib/schoolCustomPresets';
@@ -84,6 +89,7 @@ interface MobileAttendanceHistoryTabProps {
   onOpenCorrectionFromHistory?: (prefill: HistoryCorrectionPrefill) => void;
   onOpenLeaveFromHistory?: (date: string) => void;
   lateCutoffTime?: string;
+  checkoutStartTime?: string;
 }
 
 export const MobileAttendanceHistoryTab: React.FC<MobileAttendanceHistoryTabProps> = ({
@@ -99,6 +105,7 @@ export const MobileAttendanceHistoryTab: React.FC<MobileAttendanceHistoryTabProp
   onOpenCorrectionFromHistory,
   onOpenLeaveFromHistory,
   lateCutoffTime,
+  checkoutStartTime,
 }) => {
   const effectiveLateCutoffTime = useMemo(
     () =>
@@ -107,6 +114,14 @@ export const MobileAttendanceHistoryTab: React.FC<MobileAttendanceHistoryTabProp
         DEFAULT_LATE_CUTOFF_TIME
       ),
     [schoolId, lateCutoffTime]
+  );
+  const effectiveCheckoutStartTime = useMemo(
+    () =>
+      normalizeCutoffTime(
+        checkoutStartTime ?? getSchoolFeatureFlags(schoolId).checkoutStartTime,
+        DEFAULT_CHECKOUT_START_TIME
+      ),
+    [schoolId, checkoutStartTime]
   );
   const { isSchool, terms } = useOrgTerminology(lang);
   const [mode, setMode] = useState<'daily' | 'period'>('daily');
@@ -166,8 +181,18 @@ export const MobileAttendanceHistoryTab: React.FC<MobileAttendanceHistoryTabProp
         todayDateStr,
         daysLookback: 30,
         lateCutoffTime: effectiveLateCutoffTime,
+        checkoutStartTime: effectiveCheckoutStartTime,
       }),
-    [targetIdSet, scopedAttendance, leaveRequests, schoolId, todayDateStr, correctionRevision, effectiveLateCutoffTime]
+    [
+      targetIdSet,
+      scopedAttendance,
+      leaveRequests,
+      schoolId,
+      todayDateStr,
+      correctionRevision,
+      effectiveLateCutoffTime,
+      effectiveCheckoutStartTime,
+    ]
   );
 
   const presentCount = scopedAttendance.filter(
@@ -294,24 +319,7 @@ export const MobileAttendanceHistoryTab: React.FC<MobileAttendanceHistoryTabProp
           onOpenCorrectionFromHistory={
             onOpenCorrectionFromHistory
               ? (row) => {
-                  const targetScope =
-                    row.checkInTime && !row.checkOutTime ? 'gate_checkout' : 'gate_checkin';
-                  const issueType: CorrectionIssueType = !row.checkInTime
-                    ? 'forgot_checkin'
-                    : !row.checkOutTime
-                      ? 'forgot_checkout'
-                      : row.statusKey === 'late'
-                        ? 'late_arrival'
-                        : 'time_mismatch';
-                  onOpenCorrectionFromHistory({
-                    targetScope,
-                    issueType,
-                    date: row.date,
-                    originalTime:
-                      targetScope === 'gate_checkout'
-                        ? row.checkOutTime || ''
-                        : row.checkInTime || '',
-                  });
+                  onOpenCorrectionFromHistory(buildCorrectionPrefillFromHistoryRow(row));
                 }
               : undefined
           }
