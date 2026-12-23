@@ -2319,6 +2319,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
             schoolId={activeSchool?.id || currentUser?.schoolId || 'school-1'}
             students={students}
             onRecordAttendance={onRecordAttendance}
+            lateCutoffTime={_featureFlags?.lateCutoffTime}
           />
         </div>
       )}

@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { EnvReader } from './rateLimiter.ts';
+import { DEFAULT_LATE_CUTOFF_TIME, normalizeCutoffTime } from '../lib/attendanceAlertsLogic.ts';
 
 function getSupabaseClients(getEnv: EnvReader, token?: string): {
   admin: SupabaseClient;
@@ -294,6 +295,22 @@ export function createKioskBridgeRouter(getEnv: EnvReader) {
     const rawEvents = Array.isArray(body.events) ? body.events.slice(0, 100) : [body];
     const results: Array<{ externalEventId: string; status: string; studentName?: string }> = [];
 
+    let schoolLateCutoffTime = DEFAULT_LATE_CUTOFF_TIME;
+    try {
+      const { data: schoolRow } = await clients.admin
+        .from('schools')
+        .select('feature_flags')
+        .eq('id', device.schoolId)
+        .maybeSingle();
+      const flags =
+        schoolRow?.feature_flags && typeof schoolRow.feature_flags === 'object'
+          ? (schoolRow.feature_flags as Record<string, unknown>)
+          : {};
+      schoolLateCutoffTime = normalizeCutoffTime(flags.lateCutoffTime, DEFAULT_LATE_CUTOFF_TIME);
+    } catch {
+      schoolLateCutoffTime = DEFAULT_LATE_CUTOFF_TIME;
+    }
+
     for (const item of rawEvents) {
       if (!item || typeof item !== 'object') continue;
       const evt = item as Record<string, unknown>;
@@ -350,11 +367,11 @@ export function createKioskBridgeRouter(getEnv: EnvReader) {
         timeZone: 'Asia/Bangkok',
         hour: '2-digit',
         minute: '2-digit',
-        hour12: false,
+        hourCycle: 'h23',
       }).format(new Date(capturedAt));
 
       let attendanceRecordId: string | null = null;
-      const attendanceStatus = bkkTime > '08:15' && direction === 'check_in' ? 'late' : 'present';
+      const attendanceStatus = bkkTime > schoolLateCutoffTime && direction === 'check_in' ? 'late' : 'present';
 
       if (studentRow) {
         attendanceRecordId = `att_kiosk_${Date.now()}_${randomBytes(3).toString('hex')}`;

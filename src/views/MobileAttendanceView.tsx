@@ -22,6 +22,8 @@ import {
 import { getLocalDateString } from '../lib/date';
 import { findMatchingStudents, resolveSingleMatchedStudent } from '../lib/studentLookup';
 import { getBangkokClockSnapshot } from '../lib/timetableCalendar';
+import { DEFAULT_LATE_CUTOFF_TIME, normalizeCutoffTime } from '../lib/attendanceAlertsLogic';
+import { getSchoolFeatureFlags } from '../lib/schoolFeatureFlags';
 import { loadSavedPeriodQrSessions, validatePeriodQrTokenState } from '../lib/periodQrTokens';
 import {
   filterLeaveRequestsForUser,
@@ -177,7 +179,17 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
   onUpdateCampusGates,
   onSaveCampusGates,
   onUpdateSchoolCoordinates,
+  lateCutoffTime,
 }) => {
+  const effectiveLateCutoffTime = useMemo(() => {
+    const storedFlags = _school?.id
+      ? getSchoolFeatureFlags(_school.id, _school.schoolTier || 'level_1')
+      : undefined;
+    return normalizeCutoffTime(
+      lateCutoffTime ?? storedFlags?.lateCutoffTime,
+      DEFAULT_LATE_CUTOFF_TIME,
+    );
+  }, [_school?.id, _school?.schoolTier, lateCutoffTime]);
   const effectiveRole: UserRole = currentUser?.role || currentRole || 'student';
   const { isSchool, terms } = useOrgTerminology(lang, _school?.organizationType);
   const isSchoolAdmin = effectiveRole === 'admin' || effectiveRole === 'super_admin';
@@ -1607,7 +1619,8 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
     }
 
     const photoToSave = capturedPhotoUrl;
-    const nowTime = new Date().toLocaleTimeString('th-TH', {
+    const nowDate = new Date();
+    const nowTime = nowDate.toLocaleTimeString('th-TH', {
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit',
@@ -1617,9 +1630,9 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       ? `${activePersonRole} (${activePersonName}) ถ่ายรูปเซลฟี่${checkType === 'check_in' ? 'เช็คชื่อเข้า' : 'เช็คชื่อออก'}ผ่านมือถือ ที่${selectedGate.nameTh} (ระยะ GPS: ${currentGpsDistance} ม.)`
       : `เจ้าหน้าที่ ${currentUser?.fullNameTh || terms.leader} บันทึกเช็คชื่อแทน${effectiveUserType === 'teacher' ? terms.leader : terms.member} (${activePersonName}) ที่${selectedGate.nameTh} (ระยะ GPS: ${currentGpsDistance} ม.)`;
 
-    const [h, m] = nowTime.split(':').map(Number);
-    const minutes = (h || 0) * 60 + (m || 0);
-    const isLate = checkType === 'check_in' && minutes > 8 * 60;
+    const checkInMinutes = getBangkokClockSnapshot(nowDate).minutes;
+    const lateCutoffMinutes = parseTimeToMinutes(effectiveLateCutoffTime) ?? (8 * 60 + 30);
+    const isLate = checkType === 'check_in' && checkInMinutes > lateCutoffMinutes;
     const status: AttendanceStatus = isLate ? 'late' : 'present';
 
     const recordId = `att-${Date.now()}-${Math.floor(Math.random() * 1000)}`;

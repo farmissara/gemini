@@ -15,6 +15,9 @@ import { StatusBadge } from '../common/StatusBadge';
 import { useToast } from '../common/ToastProvider';
 import { useOrgTerminology } from '../../hooks/useOrgTerminology';
 import { getSupabaseClient } from '../../services/supabase/client';
+import { DEFAULT_LATE_CUTOFF_TIME, normalizeCutoffTime } from '../../lib/attendanceAlertsLogic';
+import { parseTimeToMinutes } from '../../lib/attendanceCorrections';
+import { getSchoolFeatureFlags } from '../../lib/schoolFeatureFlags';
 import type {
   AttendanceCheckType,
   AttendanceRecord,
@@ -28,6 +31,7 @@ import type {
 interface GateKioskBridgePanelProps {
   schoolId: string;
   students: Student[];
+  lateCutoffTime?: string;
   onRecordAttendance: (
     studentId: string,
     status: AttendanceStatus,
@@ -57,6 +61,7 @@ async function getAccessToken(): Promise<string | null> {
 export const GateKioskBridgePanel: React.FC<GateKioskBridgePanelProps> = ({
   schoolId,
   students,
+  lateCutoffTime,
   onRecordAttendance,
 }) => {
   const toast = useToast();
@@ -215,9 +220,15 @@ export const GateKioskBridgePanel: React.FC<GateKioskBridgePanelProps> = ({
       timeZone: 'Asia/Bangkok',
       hour: '2-digit',
       minute: '2-digit',
-      hour12: false,
+      hourCycle: 'h23',
     }).format(now);
-    const attStatus: AttendanceStatus = timeStr > '08:15' && hidDirection === 'check_in' ? 'late' : 'present';
+    const effectiveLateCutoff = normalizeCutoffTime(
+      lateCutoffTime ?? getSchoolFeatureFlags(schoolId).lateCutoffTime,
+      DEFAULT_LATE_CUTOFF_TIME,
+    );
+    const scanMinutes = parseTimeToMinutes(timeStr) ?? (now.getHours() * 60 + now.getMinutes());
+    const cutoffMinutes = parseTimeToMinutes(effectiveLateCutoff) ?? (8 * 60 + 30);
+    const attStatus: AttendanceStatus = scanMinutes > cutoffMinutes && hidDirection === 'check_in' ? 'late' : 'present';
 
     if (matched) {
       const fullName = `${matched.firstNameTh} ${matched.lastNameTh}`.trim();

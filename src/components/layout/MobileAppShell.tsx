@@ -1529,6 +1529,7 @@ export const MobileAppShell: React.FC<MobileAppShellProps> = ({
                 schoolPeriods={schoolPeriods}
                 timetableSlots={timetableScopeSlots}
                 leaveRequests={leaveRequests}
+                lateCutoffTime={systemConfig?.lateCutoffTime}
                 lang={lang}
                 onRecordAttendance={onRecordAttendance}
                 onRecordPeriodAttendance={onRecordPeriodAttendance}
