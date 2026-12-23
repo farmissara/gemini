@@ -1113,6 +1113,9 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       if (ownTeacher?.teacherIdNumber) ids.add(ownTeacher.teacherIdNumber);
     } else if (effectiveUserType === 'teacher' && selectedTeacher?.id) {
       ids.add(selectedTeacher.id);
+      if (ownTeacher?.id && selectedTeacher.id === ownTeacher.id && currentUser?.id) {
+        ids.add(currentUser.id);
+      }
     } else if (effectiveUserType === 'student' && selectedStudent?.id) {
       ids.add(selectedStudent.id);
     }
@@ -1763,10 +1766,20 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
     const selectedCourseObj = courses.find((c) => c.id === leaveCourseId);
     const substituteTeacherObj = teachers.find((t) => t.id === leaveSubstituteTeacherId);
 
+    const resolvedLeaveUserRole: 'student' | 'teacher' = isSelfCheckin
+      ? loggedInProfile.userType === 'student'
+        ? 'student'
+        : 'teacher'
+      : effectiveUserType;
+
     const targetLeaveUserId = isSelfCheckin
-      ? loggedInProfile.targetId
+      ? resolvedLeaveUserRole === 'teacher' && currentUser?.id
+        ? currentUser.id
+        : loggedInProfile.targetId
       : effectiveUserType === 'teacher'
-        ? selectedTeacher?.id || ''
+        ? ownTeacher?.id && selectedTeacher?.id === ownTeacher.id && currentUser?.id
+          ? currentUser.id
+          : selectedTeacher?.id || ''
         : selectedStudent?.id || '';
 
     if (!targetLeaveUserId) {
@@ -1777,12 +1790,6 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       );
       return;
     }
-
-    const resolvedLeaveUserRole: 'student' | 'teacher' = isSelfCheckin
-      ? loggedInProfile.userType === 'student'
-        ? 'student'
-        : 'teacher'
-      : effectiveUserType;
     const leaveTargetStudent =
       resolvedLeaveUserRole === 'student'
         ? students.find((s) => s.id === targetLeaveUserId) || selectedStudent || ownStudent

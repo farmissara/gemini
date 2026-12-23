@@ -185,7 +185,7 @@ export async function saveLeaveRequestToDb(schoolId: string, req: LeaveRequest):
   const client = getSupabaseClient();
   if (!client) return false;
 
-  const { error } = await client.from('leave_requests').upsert({
+  const { error } = await client.from('leave_requests').insert({
     id: req.id,
     school_id: schoolId,
     user_id: req.userId,
