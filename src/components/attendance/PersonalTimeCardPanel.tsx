@@ -158,7 +158,8 @@ export const PersonalTimeCardPanel: React.FC<PersonalTimeCardPanelProps> = ({
               </p>
               <p className="text-[11px] text-[var(--color-text-muted)]">
                 {todayCheckInRecord
-                  ? todayCheckInRecord.status === 'late'
+                  ? (rows.find((r) => r.date === todayCheckInRecord.date)?.statusKey ??
+                      todayCheckInRecord.status) === 'late'
                     ? lang === 'th'
                       ? 'มาสาย'
                       : 'Late'

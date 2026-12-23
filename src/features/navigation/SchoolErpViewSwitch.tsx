@@ -1180,7 +1180,7 @@ export const SchoolErpViewSwitch: React.FC<SchoolErpViewSwitchProps> = (props) =
                   schoolPeriods={schoolPeriods}
                   timetableSlots={viewTimetableSlots}
                   leaveRequests={viewLeaveRequests}
-                  lateCutoffTime={systemConfig?.lateCutoffTime}
+                  lateCutoffTime={activeFeatureFlags?.lateCutoffTime ?? systemConfig?.lateCutoffTime}
                   lang={lang}
                   initialSubTab={timetableCheckinTarget ? 'period_checkin' : (deepLinkParams?.subTab || 'selfie_mobile')}
                   initialPeriodCourseId={timetableCheckinTarget?.courseId ?? deepLinkParams?.courseId}

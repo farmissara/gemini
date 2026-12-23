@@ -98,7 +98,12 @@ import { sendEduVerseNotification } from '../lib/pushNotifications';
 import { TableActionMenu } from '../components/common/TableActionMenu';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { getSupabaseClient, queryAttendancePaginated } from '../lib/supabase';
-import { selectMissingCheckoutStudents } from '../lib/attendanceAlertsLogic';
+import {
+  DEFAULT_LATE_CUTOFF_TIME,
+  normalizeCutoffTime,
+  selectMissingCheckoutStudents,
+} from '../lib/attendanceAlertsLogic';
+import { getSchoolFeatureFlags } from '../lib/schoolFeatureFlags';
 import {
   runSafeCheckoutSweepOnServer,
   type SafeCheckoutSweepClientResult,
@@ -1077,6 +1082,16 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
     [attendance, todayDateStr, myPersonalTargetIds]
   );
 
+  const effectiveLateCutoffTime = useMemo(() => {
+    const storedFlags = activeSchool?.id
+      ? getSchoolFeatureFlags(activeSchool.id, activeSchool.schoolTier || 'level_1')
+      : undefined;
+    return normalizeCutoffTime(
+      _featureFlags?.lateCutoffTime ?? storedFlags?.lateCutoffTime,
+      DEFAULT_LATE_CUTOFF_TIME
+    );
+  }, [activeSchool?.id, activeSchool?.schoolTier, _featureFlags?.lateCutoffTime]);
+
   const myPersonalRows = useMemo(
     () =>
       buildPersonalDailyAttendanceRows({
@@ -1087,8 +1102,17 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
         schoolId: activeSchoolId,
         todayDateStr,
         daysLookback: 30,
+        lateCutoffTime: effectiveLateCutoffTime,
       }),
-    [myPersonalTargetIds, attendance, leaveRequests, correctionRequestsList, activeSchoolId, todayDateStr]
+    [
+      myPersonalTargetIds,
+      attendance,
+      leaveRequests,
+      correctionRequestsList,
+      activeSchoolId,
+      todayDateStr,
+      effectiveLateCutoffTime,
+    ]
   );
 
   return (
@@ -2319,7 +2343,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
             schoolId={activeSchool?.id || currentUser?.schoolId || 'school-1'}
             students={students}
             onRecordAttendance={onRecordAttendance}
-            lateCutoffTime={_featureFlags?.lateCutoffTime}
+            lateCutoffTime={effectiveLateCutoffTime}
           />
         </div>
       )}

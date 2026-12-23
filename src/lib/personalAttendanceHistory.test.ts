@@ -155,3 +155,115 @@ test('resolveRecordPhotoSource returns only an attendance photo, never a profile
     undefined
   );
 });
+
+test('buildPersonalDailyAttendanceRows re-evaluates legacy late check-ins against school lateCutoffTime', () => {
+  const attendance: AttendanceRecord[] = [
+    {
+      id: 'att-tue',
+      studentId: 't-1',
+      teacherId: 't-1',
+      userType: 'teacher',
+      recordType: 'check_in',
+      date: '2026-12-22',
+      time: '08:01:00',
+      status: 'late',
+      checkinMethod: 'selfie_geofence',
+    },
+    {
+      id: 'att-mon',
+      studentId: 't-1',
+      teacherId: 't-1',
+      userType: 'teacher',
+      recordType: 'check_in',
+      date: '2026-12-21',
+      time: '08:50:00',
+      status: 'late',
+      checkinMethod: 'selfie_geofence',
+    },
+    {
+      id: 'att-fri',
+      studentId: 't-1',
+      teacherId: 't-1',
+      userType: 'teacher',
+      recordType: 'check_in',
+      date: '2026-12-18',
+      time: '08:07:00',
+      status: 'late',
+      checkinMethod: 'selfie_geofence',
+    },
+    {
+      id: 'att-thu',
+      studentId: 't-1',
+      teacherId: 't-1',
+      userType: 'teacher',
+      recordType: 'check_in',
+      date: '2026-12-17',
+      time: '13:48:00',
+      status: 'late',
+      checkinMethod: 'selfie_geofence',
+    },
+    {
+      id: 'att-wed-exact',
+      studentId: 't-1',
+      teacherId: 't-1',
+      userType: 'teacher',
+      recordType: 'check_in',
+      date: '2026-12-16',
+      time: '08:30:00',
+      status: 'late',
+      checkinMethod: 'selfie_geofence',
+    },
+    {
+      id: 'att-tue-approved-late',
+      studentId: 't-1',
+      teacherId: 't-1',
+      userType: 'teacher',
+      recordType: 'check_in',
+      date: '2026-12-15',
+      time: '08:10:00',
+      status: 'late',
+      checkinMethod: 'selfie_geofence',
+    },
+  ];
+  const corrections: AttendanceCorrectionRequest[] = [
+    {
+      id: 'corr-approved-late',
+      schoolId: 'sch-1',
+      requesterId: 't-1',
+      requesterName: 'ครูสมศรี',
+      requesterRole: 'teacher',
+      targetScope: 'gate_checkin',
+      issueType: 'late_arrival',
+      date: '2026-12-15',
+      originalTime: '08:10',
+      requestedTime: '08:10',
+      requestedStatus: 'late',
+      reason: 'อนุมัติบันทึกมาสาย',
+      stage: 'approved',
+      createdAt: '2026-12-15T09:00:00Z',
+    },
+  ];
+
+  const rows = buildPersonalDailyAttendanceRows({
+    targetIds: ['t-1'],
+    attendance,
+    leaveRequests: [],
+    correctionRequests: corrections,
+    schoolId: 'sch-1',
+    todayDateStr: '2026-12-23',
+    daysLookback: 14,
+    lateCutoffTime: '08:30',
+  });
+
+  const byDate = new Map(rows.map((r) => [r.date, r]));
+  assert.equal(byDate.get('2026-12-23')?.statusKey, 'pending_today');
+  assert.equal(byDate.get('2026-12-22')?.statusKey, 'present');
+  assert.equal(byDate.get('2026-12-22')?.statusLabelTh, 'ปกติ');
+  assert.equal(byDate.get('2026-12-21')?.statusKey, 'late');
+  assert.equal(byDate.get('2026-12-18')?.statusKey, 'present');
+  assert.equal(byDate.get('2026-12-17')?.statusKey, 'late');
+  assert.equal(byDate.get('2026-12-16')?.statusKey, 'present');
+  assert.equal(byDate.get('2026-12-15')?.statusKey, 'late');
+  assert.equal(byDate.get('2026-12-14')?.statusKey, 'absent');
+});
+

@@ -117,6 +117,28 @@ export function resolveRecordPhotoSource(record?: AttendanceRecord): string | un
   return undefined;
 }
 
+export function resolveDisplayCheckInStatus(
+  record: AttendanceRecord,
+  lateCutoffTime?: string,
+  correctionRequest?: AttendanceCorrectionRequest
+): AttendanceRecord['status'] {
+  if (record.status !== 'late' || !lateCutoffTime) {
+    return record.status;
+  }
+  if (
+    correctionRequest?.stage === 'approved' &&
+    correctionRequest.requestedStatus === 'late'
+  ) {
+    return 'late';
+  }
+  const checkInMinutes = parseTimeToMinutes(record.time);
+  const cutoffMinutes = parseTimeToMinutes(lateCutoffTime);
+  if (checkInMinutes === null || cutoffMinutes === null) {
+    return record.status;
+  }
+  return checkInMinutes <= cutoffMinutes ? 'present' : 'late';
+}
+
 export function buildPersonalDailyAttendanceRows(params: {
   targetIds: Iterable<string>;
   attendance: AttendanceRecord[];
@@ -125,6 +147,7 @@ export function buildPersonalDailyAttendanceRows(params: {
   schoolId?: string;
   todayDateStr?: string;
   daysLookback?: number;
+  lateCutoffTime?: string;
 }): PersonalDailyAttendanceRow[] {
   const idSet = new Set(
     Array.from(params.targetIds)
@@ -202,7 +225,11 @@ export function buildPersonalDailyAttendanceRows(params: {
     let statusLabelTh: string;
     let statusLabelEn: string;
 
-    if (leaveRequest || checkInRecord?.status === 'leave') {
+    const effectiveCheckInStatus = checkInRecord
+      ? resolveDisplayCheckInStatus(checkInRecord, params.lateCutoffTime, correctionRequest)
+      : undefined;
+
+    if (leaveRequest || effectiveCheckInStatus === 'leave') {
       statusKey = 'leave';
       statusLabelTh =
         leaveRequest?.leaveType === 'sick'
@@ -211,11 +238,11 @@ export function buildPersonalDailyAttendanceRows(params: {
             ? 'ไปราชการ'
             : 'ลากิจ';
       statusLabelEn = 'Leave';
-    } else if (checkInRecord?.status === 'absent') {
+    } else if (effectiveCheckInStatus === 'absent') {
       statusKey = 'absent';
       statusLabelTh = 'ขาด';
       statusLabelEn = 'Absent';
-    } else if (checkInRecord?.status === 'late') {
+    } else if (effectiveCheckInStatus === 'late') {
       statusKey = 'late';
       statusLabelTh = 'สาย';
       statusLabelEn = 'Late';

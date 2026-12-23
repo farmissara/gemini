@@ -48,7 +48,10 @@ import {
 import {
   buildPersonalDailyAttendanceRows,
   formatThaiShortDateLabel,
+  resolveDisplayCheckInStatus,
 } from '../../lib/personalAttendanceHistory';
+import { DEFAULT_LATE_CUTOFF_TIME, normalizeCutoffTime } from '../../lib/attendanceAlertsLogic';
+import { getSchoolFeatureFlags } from '../../lib/schoolFeatureFlags';
 import { getLocalDateString } from '../../lib/date';
 import { useSchoolCustomPresets } from '../../lib/schoolCustomPresets';
 import { PersonalTimeCardPanel } from '../../components/attendance/PersonalTimeCardPanel';
@@ -80,6 +83,7 @@ interface MobileAttendanceHistoryTabProps {
   onBackHome: () => void;
   onOpenCorrectionFromHistory?: (prefill: HistoryCorrectionPrefill) => void;
   onOpenLeaveFromHistory?: (date: string) => void;
+  lateCutoffTime?: string;
 }
 
 export const MobileAttendanceHistoryTab: React.FC<MobileAttendanceHistoryTabProps> = ({
@@ -94,7 +98,16 @@ export const MobileAttendanceHistoryTab: React.FC<MobileAttendanceHistoryTabProp
   onBackHome,
   onOpenCorrectionFromHistory,
   onOpenLeaveFromHistory,
+  lateCutoffTime,
 }) => {
+  const effectiveLateCutoffTime = useMemo(
+    () =>
+      normalizeCutoffTime(
+        lateCutoffTime ?? getSchoolFeatureFlags(schoolId).lateCutoffTime,
+        DEFAULT_LATE_CUTOFF_TIME
+      ),
+    [schoolId, lateCutoffTime]
+  );
   const { isSchool, terms } = useOrgTerminology(lang);
   const [mode, setMode] = useState<'daily' | 'period'>('daily');
   const [statusFilter, setStatusFilter] = useState<'all' | 'present' | 'late' | 'absent' | 'leave'>('all');
@@ -152,12 +165,17 @@ export const MobileAttendanceHistoryTab: React.FC<MobileAttendanceHistoryTabProp
         schoolId,
         todayDateStr,
         daysLookback: 30,
+        lateCutoffTime: effectiveLateCutoffTime,
       }),
-    [targetIdSet, scopedAttendance, leaveRequests, schoolId, todayDateStr, correctionRevision]
+    [targetIdSet, scopedAttendance, leaveRequests, schoolId, todayDateStr, correctionRevision, effectiveLateCutoffTime]
   );
 
-  const presentCount = scopedAttendance.filter((r) => r.status === 'present').length;
-  const lateCount = scopedAttendance.filter((r) => r.status === 'late').length;
+  const presentCount = scopedAttendance.filter(
+    (r) => resolveDisplayCheckInStatus(r, effectiveLateCutoffTime) === 'present'
+  ).length;
+  const lateCount = scopedAttendance.filter(
+    (r) => resolveDisplayCheckInStatus(r, effectiveLateCutoffTime) === 'late'
+  ).length;
   const otherCount = Math.max(0, scopedAttendance.length - presentCount - lateCount);
   const rate =
     scopedAttendance.length > 0

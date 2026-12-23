@@ -1167,8 +1167,9 @@ export const MobileAttendanceView: React.FC<MobileAttendanceViewProps> = ({
       schoolId: activeSchoolId,
       todayDateStr,
       daysLookback: 30,
+      lateCutoffTime: effectiveLateCutoffTime,
     });
-  }, [activeTargetMatchIds, attendance, leaveRequests, activeSchoolId, todayDateStr, correctionRevision, subTab]);
+  }, [activeTargetMatchIds, attendance, leaveRequests, activeSchoolId, todayDateStr, correctionRevision, subTab, effectiveLateCutoffTime]);
 
   useEffect(() => {
     if (activeTodayCheckIn && !activeTodayCheckOut && !activeTodayCheckIn.checkOutTime) {
